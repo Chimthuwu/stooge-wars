@@ -3,3 +3,4 @@ _attached/
 *.exe
 *.pck
 build/
+.wrangler/

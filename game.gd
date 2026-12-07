@@ -3,6 +3,7 @@ extends Node3D
 const ArenaBuilder := preload("res://arena_builder.gd")
 const TextureFactory := preload("res://texture_factory.gd")
 const DeadhallLevel := preload("res://deadhall_level.gd")
+const Multiplayer := preload("res://mp.gd")
 
 const TARGET_FRAGS := 10
 const MAX_SPEED := 12.0
@@ -266,6 +267,9 @@ func get_bot_spawn() -> Vector3:
 	else:
 		return Vector3(0, 1, 36)
 
+var mp
+var room_input: LineEdit
+var lock_grace := 0.0
 var player_shape: CollisionShape3D
 var flashlight: SpotLight3D
 var crouching := false
@@ -288,10 +292,22 @@ func _ready() -> void:
 	_make_player()
 	_make_bot()
 	_build_arena()
+	mp = Multiplayer.new()
+	mp.game = self
+	add_child(mp)
+	mp.changed.connect(_on_room_changed)
 	_show_title()
 
 func _process(delta: float) -> void:
 	_update_stance(delta)
+	if OS.has_feature("web") and game_state == "playing" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		lock_grace += delta
+		if lock_grace > 0.4:
+			lock_grace = 0.0
+			game_state = "paused"
+			_show_overlay("PAUSED", "Click resume to carry on")
+	else:
+		lock_grace = 0.0
 	if game_state == "playing":
 		camera.rotation.z = move_toward(camera.rotation.z, 0.0, delta * 0.35)
 		if grapple_attached:
@@ -488,16 +504,19 @@ func _update_slide_kick(delta: float) -> void:
 	slide_time -= delta
 	kick_leg.position = kick_leg.position.lerp(Vector3(-0.22, -0.4, -0.85), minf(1.0, delta * 16.0))
 	if not kick_landed:
-		var to_bot := bot.global_position - player.global_position
-		var flat := Vector3(to_bot.x, 0, to_bot.z)
-		if flat.length() <= KICK_REACH and absf(to_bot.y) < 1.6 and flat.normalized().dot(slide_direction) > 0.4:
-			kick_landed = true
-			bot.move_and_collide(slide_direction * 1.5)
-			bot.velocity.y = 6.0
-			_trigger_hitmarker()
-			_play_cue_3d("blast", bot.global_position)
-			_feedback("SLIDE KICK", 1.2, 2)
-			_bot_damage(KICK_DAMAGE, bot.global_position, true)
+		for enemy in _enemies():
+			var to_enemy: Vector3 = enemy.global_position - player.global_position
+			var flat := Vector3(to_enemy.x, 0, to_enemy.z)
+			if flat.length() <= KICK_REACH and absf(to_enemy.y) < 1.6 and flat.normalized().dot(slide_direction) > 0.4:
+				kick_landed = true
+				if enemy == bot:
+					bot.move_and_collide(slide_direction * 1.5)
+					bot.velocity.y = 6.0
+				_trigger_hitmarker()
+				_play_cue_3d("blast", enemy.global_position)
+				_feedback("SLIDE KICK", 1.2, 2)
+				_damage_enemy(enemy, KICK_DAMAGE, enemy.global_position, true)
+				break
 	if slide_time <= 0.0:
 		_end_slide()
 
@@ -972,8 +991,9 @@ func _build_world() -> void:
 	environment.glow_hdr_threshold = 1.0
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	environment.adjustment_enabled = true
-	environment.adjustment_contrast = 1.18
-	environment.adjustment_saturation = 0.88
+	environment.adjustment_contrast = 1.02
+	environment.adjustment_brightness = 1.18
+	environment.adjustment_saturation = 0.55
 	
 	world_environment.environment = environment
 	add_child(world_environment)
@@ -1049,7 +1069,7 @@ func _apply_arena_grade(choice: int) -> void:
 		arena_key_light.light_energy = 1.8
 		arena_key_light.light_color = Color(0.738, 0.71, 0.66)
 	# Darker and grittier, but still readable without the flashlight.
-	environment.ambient_light_energy *= 1.0 if choice == 4 else 0.85
+	environment.ambient_light_energy *= 1.0 if choice == 4 else 1.3
 	environment.tonemap_exposure *= 1.15 if choice == 4 else 0.95
 	environment.glow_intensity *= 0.5
 	environment.glow_hdr_threshold = 1.25
@@ -1058,7 +1078,11 @@ func _apply_arena_grade(choice: int) -> void:
 	if choice == 4:
 		# Deadhall is mostly indoors and was the hardest to see in.
 		environment.ambient_light_color = environment.ambient_light_color.lightened(0.25)
-	environment.ambient_light_color = environment.ambient_light_color.lerp(Color(0.52, 0.5, 0.46), 0.5)
+	environment.ambient_light_color = environment.ambient_light_color.lerp(Color(0.47, 0.49, 0.48), 0.85)
+	# Coloured lamps and haze are what made everything read as one colour.
+	arena_key_light.light_color = arena_key_light.light_color.lerp(Color(0.84, 0.85, 0.83), 0.8)
+	var haze := environment.fog_light_color.get_luminance()
+	environment.fog_light_color = environment.fog_light_color.lerp(Color(haze, haze, haze * 0.95), 0.8)
 
 func _setup_audio() -> void:
 	var bus := AudioServer.get_bus_index("Master")
@@ -2159,7 +2183,9 @@ func _style_overlay_button(button: Button, accent: Color) -> void:
 	button.add_theme_color_override("font_outline_color", Color(0.019, 0.018, 0.017))
 
 func _show_title() -> void:
-	_show_overlay("ION CIRCUIT", "FIRST TO 10 FRAGS\nWASD MOVE  •  SHIFT SPRINT  •  C CROUCH  •  SPRINT + C SLIDE KICK  •  SPACE JUMP / GLIDE\nLEFT CLICK FIRE  •  RIGHT CLICK AIM  •  WHEEL OR 1 / 2 / 3 WEAPONS\nQ GRAPPLE  •  F FLASHLIGHT  •  DOUBLE-TAP A / D DODGE  •  ESC PAUSE")
+	room_input = null
+	var heading := "FIRST TO 10 FRAGS" if not mp.connected() else "ROOM  %s   •   %d PLAYER%s%s" % [mp.room.to_upper(), mp.player_count(), "" if mp.player_count() == 1 else "S", "   •   YOU HOST" if mp.host_id == mp.my_id else ""]
+	_show_overlay("STOOGE WARS", heading + "\nWASD MOVE  •  SHIFT SPRINT  •  C CROUCH  •  SPRINT + C SLIDE KICK  •  SPACE JUMP / GLIDE\nLEFT CLICK FIRE  •  RIGHT CLICK AIM  •  WHEEL OR 1 / 2 / 3 WEAPONS\nQ GRAPPLE  •  F FLASHLIGHT  •  DOUBLE-TAP A / D DODGE  •  ESC PAUSE")
 
 func _go_to_menu() -> void:
 	game_state = "title"
@@ -2171,6 +2197,68 @@ func _go_to_menu() -> void:
 	projectiles.clear()
 	_reset_movement()
 	_show_title()
+
+# The room's arena, as chosen by its host.
+func _set_arena(choice: int) -> void:
+	var wanted := clampi(choice, 0, 4)
+	if wanted == arena_choice:
+		return
+	arena_choice = (wanted + 4) % 5
+	_toggle_arena()
+	if game_state == "playing" or game_state == "paused":
+		_restore_player_spawn()
+
+func _play_again() -> void:
+	if mp.connected():
+		mp.reset_scores()
+		mp.send({"t": "restart"})
+	_start_match()
+
+func _next_arena() -> void:
+	_toggle_arena()
+	if mp.connected():
+		mp.send({"t": "arena", "a": arena_choice})
+	_show_title()
+
+func _on_room_changed() -> void:
+	if not screen.visible:
+		return
+	if game_state == "title":
+		if is_instance_valid(room_input) and not mp.connected() and mp.socket == null:
+			_show_multiplayer()
+		elif mp.connected() or not is_instance_valid(room_input):
+			_show_title()
+
+func _room_from_address() -> String:
+	if OS.has_feature("web"):
+		var found = JavaScriptBridge.eval("new URLSearchParams(location.search).get('room') || ''")
+		if found is String:
+			return found
+	return ""
+
+func _show_multiplayer() -> void:
+	_show_overlay("MULTIPLAYER", mp.problem if not mp.problem.is_empty() else "Everyone who types the same room name plays together.\nUp to six players. First to 10 frags.")
+	room_input = LineEdit.new()
+	room_input.placeholder_text = "ROOM NAME"
+	room_input.text = mp.room if not mp.room.is_empty() else _room_from_address()
+	room_input.max_length = 24
+	room_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	room_input.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	room_input.position = Vector2(-210, 302)
+	room_input.size = Vector2(420, 44)
+	room_input.text_submitted.connect(func(text): _join_room(text))
+	screen.add_child(room_input)
+	_menu_button("JOIN ROOM", 352, ArenaBuilder.CYAN, func(): _join_room(room_input.text))
+	_menu_button("BACK", 402, ArenaBuilder.AMBER, func():
+		mp.leave()
+		_show_title())
+	room_input.grab_focus()
+
+func _join_room(room_name: String) -> void:
+	mp.join(room_name)
+	if is_instance_valid(room_input) and mp.problem.is_empty():
+		room_input.editable = false
+		room_input.text = "CONNECTING…"
 
 func _menu_button(text: String, y: float, accent: Color, action: Callable) -> Button:
 	var button := Button.new()
@@ -2239,13 +2327,21 @@ func _show_overlay(title: String, body: String) -> void:
 	var first: Button
 	if title == "PAUSED":
 		first = _menu_button("RESUME MATCH", 302, ArenaBuilder.CYAN, _overlay_primary)
-		_menu_button("RESTART MATCH", 352, ArenaBuilder.CYAN, _start_match)
+		if not mp.connected():
+			_menu_button("RESTART MATCH", 352, ArenaBuilder.CYAN, _start_match)
 		_menu_button("MAIN MENU", 402, ArenaBuilder.AMBER, _go_to_menu)
+	elif title == "MULTIPLAYER":
+		_add_settings(screen, 540)
+		return
 	else:
-		first = _menu_button("START MATCH" if title == "ION CIRCUIT" else "PLAY AGAIN", 302, ArenaBuilder.CYAN, _start_match)
-		arena_selector = _menu_button("ARENA: " + _arena_name() + "   [CHANGE]", 352, ArenaBuilder.AMBER, _toggle_arena)
-		if title == "ION CIRCUIT":
-			_menu_button("MULTIPLAYER  (COMING SOON)", 402, ArenaBuilder.CYAN, func(): pass).disabled = true
+		first = _menu_button("START MATCH" if title == "STOOGE WARS" else "PLAY AGAIN", 302, ArenaBuilder.CYAN, _start_match if title == "STOOGE WARS" else _play_again)
+		if title == "STOOGE WARS":
+			arena_selector = _menu_button("ARENA: " + _arena_name() + "   [CHANGE]", 352, ArenaBuilder.AMBER, _next_arena)
+			arena_selector.disabled = mp.connected() and mp.host_id != mp.my_id
+			if mp.connected():
+				_menu_button("LEAVE ROOM", 402, ArenaBuilder.CYAN, func(): mp.leave())
+			else:
+				_menu_button("MULTIPLAYER", 402, ArenaBuilder.CYAN, _show_multiplayer)
 		else:
 			_menu_button("MAIN MENU", 402, ArenaBuilder.AMBER, _go_to_menu)
 	# A web page can't close itself.
@@ -2406,6 +2502,7 @@ func _start_match() -> void:
 	_switch_weapon_model(0)
 	screen.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	mp.after_start()
 	_update_hud()
 
 func _fire() -> void:
@@ -2414,6 +2511,7 @@ func _fire() -> void:
 	if fire_wait > 0.0 or ammo <= 0:
 		return
 	fire_wait = 0.22
+	_share_shot(0)
 	_play_cue("rifle")
 	_trigger_weapon_recoil(0)
 	ammo -= 1
@@ -2430,10 +2528,10 @@ func _fire() -> void:
 		var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
 		_spawn_tracer_beam(muzzle_pos, hit_pos)
 		_impact_effect(hit_pos, false, hit_normal)
-		if hit.collider == bot:
-			_bot_damage(34, hit_pos, true)
+		if _is_enemy(hit.collider):
+			_damage_enemy(hit.collider, 34, hit_pos, true)
 			_trigger_hitmarker()
-			_feedback("RIVAL HIT", 1.35, 1)
+			_feedback("HIT", 1.35, 1)
 		else:
 			_place_impact_mark(hit, false)
 			_play_cue_3d("impact", hit_pos)
@@ -2443,12 +2541,45 @@ func _fire() -> void:
 		
 	_update_hud()
 
+func _share_shot(weapon: int) -> void:
+	if mp.connected():
+		var from := camera.global_position - Vector3.UP * 0.25
+		var forward := -camera.global_transform.basis.z
+		mp.send({"t": "fx", "w": weapon, "o": [from.x, from.y, from.z], "d": [forward.x, forward.y, forward.z]})
+
+# Only the look and sound: the player who fired decides what was hit.
+func _remote_shot(weapon: int, from: Vector3, direction: Vector3) -> void:
+	if game_state != "playing" or direction.length_squared() < 0.01:
+		return
+	var forward := direction.normalized()
+	var reach := 14.0 if weapon == 2 else 120.0
+	var query := PhysicsRayQueryParameters3D.create(from + forward * 0.8, from + forward * reach)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var end: Vector3 = from + forward * reach if hit.is_empty() else hit.position
+	_play_cue_3d(["rifle", "rocket", "flak"][clampi(weapon, 0, 2)], from)
+	if weapon == 1:
+		var rocket := Node3D.new()
+		add_child(rocket)
+		rocket.position = from + forward * 0.9
+		ArenaBuilder.add_detail(rocket, "Warhead", Vector3.ZERO, Vector3(0.3, 0.3, 0.3), ArenaBuilder.palette_material("amber"))
+		var flight := create_tween().bind_node(rocket)
+		flight.tween_property(rocket, "position", end, from.distance_to(end) / 24.0)
+		flight.tween_callback(func():
+			_impact_effect(end, true)
+			_play_cue_3d("blast", end)
+			rocket.queue_free())
+		return
+	_spawn_tracer_beam(from + forward * 0.8, end)
+	if not hit.is_empty():
+		_spawn_impact_sparks(end, hit.get("normal", Vector3.UP), false)
+
 func _fire_rocket() -> void:
 	if switch_state != SwitchState.NONE and not queued_rocket_fire:
 		return
 	if rocket_wait > 0.0 or rocket_ammo <= 0:
 		return
 	rocket_wait = 0.85
+	_share_shot(1)
 	_play_cue("rocket")
 	launcher_heat = minf(1.0, launcher_heat + 0.65)
 	selected_weapon = 1
@@ -2547,6 +2678,7 @@ func _fire_flak() -> void:
 	flak_ammo -= 1
 	flak_heat = minf(1.0, flak_heat + 0.8)
 	_play_cue("flak")
+	_share_shot(2)
 	_trigger_weapon_recoil(2)
 	var origin := camera.global_position
 	var basis := camera.global_transform.basis
@@ -2595,9 +2727,9 @@ func _update_flak_pellets(delta: float) -> void:
 				_flak_spark_batch(pos, normal)
 				_play_cue_3d("pellet_bounce", pos)
 				impact_batch = true
-			if hit.collider == bot:
+			if _is_enemy(hit.collider):
 				var damage := maxi(2, roundi(9.0 - 0.35 * float(data.distance)))
-				_bot_damage(damage, pos, false, not bot_feedback)
+				_damage_enemy(hit.collider, damage, pos, false, not bot_feedback)
 				bot_feedback = true
 				var burst: Dictionary = data.burst
 				if not burst.hitmarker:
@@ -2711,19 +2843,20 @@ func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D
 	_impact_effect(impact, true, normal)
 	_place_impact_mark(hit, true)
 	_play_cue_3d("blast", impact)
-	var bot_target := bot.global_position + Vector3.UP * 0.8
 	var player_target := player.global_position + Vector3.UP * 0.8
 	var direct_target: Object = hit.get("collider") if not hit.is_empty() else null
 
-	if direct_target == bot:
-		_bot_damage(60, impact, true)
-		_trigger_hitmarker()
-	elif impact.distance_to(bot_target) < 2.8:
-		if _blast_exposed(impact, bot_target, bot, normal):
-			_bot_damage(60, impact, true)
+	for enemy in _enemies():
+		var target: Vector3 = enemy.global_position + Vector3.UP * 0.8
+		if direct_target == enemy:
+			_damage_enemy(enemy, 60, impact, true)
 			_trigger_hitmarker()
-		else:
-			_trigger_shield_hit(impact, bot_target)
+		elif impact.distance_to(target) < 2.8:
+			if _blast_exposed(impact, target, enemy, normal):
+				_damage_enemy(enemy, 60, impact, true)
+				_trigger_hitmarker()
+			else:
+				_trigger_shield_hit(impact, target)
 
 	if game_state != "playing":
 		if is_instance_valid(projectile):
@@ -2741,6 +2874,8 @@ func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D
 
 # Complete Bot Tier Traversal, Combat, and Fallback Behaviors
 func _update_bot(delta: float) -> void:
+	if mp.active():
+		return
 	if not is_instance_valid(bot):
 		return
 	if bot.global_position.y < -5.0:
@@ -3086,6 +3221,8 @@ func _update_bot_chassis_rotation(delta: float) -> void:
 
 # Procedural Animation Blending Rig Driver
 func _update_bot_procedural_rig(delta: float) -> void:
+	if mp.active():
+		return
 	if not is_instance_valid(bot) or not is_instance_valid(bot_torso_pivot):
 		return
 
@@ -3308,6 +3445,21 @@ func _find_nearest_ramp(bot_pos: Vector3, player_pos: Vector3) -> Dictionary:
 			best_ramp = ramp
 	return best_ramp
 
+# The computer rival when playing alone, otherwise the other players.
+func _enemies() -> Array:
+	return mp.enemies() if mp.active() else [bot]
+
+func _is_enemy(body) -> bool:
+	return mp.is_enemy(body) if mp.active() else body == bot
+
+func _damage_enemy(body, amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, visual_feedback: bool = true) -> void:
+	if body == bot:
+		_bot_damage(amount, origin, directional, visual_feedback)
+		return
+	if directional:
+		_play_cue_3d("impact", origin)
+	mp.hit(body, amount, origin)
+
 func _bot_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, visual_feedback: bool = true) -> void:
 	# Directional metallic hull-impact cue at the hit location.
 	if directional:
@@ -3355,18 +3507,28 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 		tw.tween_property(damage_vignette, "modulate:a", 0.0, 0.35)
 
 	if health <= 0:
-		bot_score += 1
+		var was_paused := game_state == "paused"
+		var online: bool = mp.connected() and mp.active()
+		if not online:
+			bot_score += 1
 		_spawn_elimination_burst(player.global_position, false)
 		_play_cue("elimination")
 		health = 100
 		_restore_player_spawn()
 		_reset_bot_navigation()
 		_feedback("ELIMINATED — RESPAWNED", 1.2, 3)
-		_check_end()
+		if online:
+			mp.died()
+		else:
+			_check_end()
+		# Dying with the menu open leaves it open.
+		if was_paused and game_state == "playing":
+			game_state = "paused"
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_update_hud()
 
 func _restore_player_spawn() -> void:
-	player.position = get_player_spawn()
+	player.position = mp.spawn_point() if mp.active() else get_player_spawn()
 	player.velocity = Vector3.ZERO
 	_reset_player_jump()
 	# Godot's forward direction is -Z; point horizontally at the arena center.
@@ -3468,7 +3630,7 @@ func _trigger_muzzle_flash(kind: int) -> void:
 func _update_hud() -> void:
 	health_label.text = str(health)
 	ammo_label.text = "%s   %02d" % [["RIFLE", "LAUNCHER", "FLAK"][selected_weapon], [ammo, rocket_ammo, flak_ammo][selected_weapon]]
-	score_label.text = "YOU %d   —   %d RIVAL" % [player_score, bot_score]
+	score_label.text = "YOU %d   —   %d %s" % [player_score, bot_score, "BEST" if mp and mp.active() else "RIVAL"]
 	weapon_tag.text = "1 RIFLE %02d   2 LAUNCH %02d   3 FLAK %02d" % [ammo, rocket_ammo, flak_ammo]
 	weapon_art.visible = hud_detail_level >= 2
 	notice_plate.visible = not notice_label.text.is_empty() and (hud_detail_level == 3 or notice_label.text == "ELIMINATED — RESPAWNED")

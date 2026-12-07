@@ -5,12 +5,12 @@ const TextureFactory := preload("res://texture_factory.gd")
 # Shared industrial palette. Materials are created per use so animated fades
 # and heat never mutate another object.
 const CARBON := Color(0.199, 0.191, 0.178)
-const STEEL := Color(0.38, 0.31, 0.24)
-const LIGHT_STEEL := Color(0.56, 0.43, 0.29)
+const STEEL := Color(0.31, 0.30, 0.28)
+const LIGHT_STEEL := Color(0.43, 0.41, 0.37)
 const DECK := Color(0.344, 0.33, 0.307)
 # The accent colour. It was cyan; the name stays so every use follows it.
-const CYAN := Color(0.62, 0.45, 0.24)
-const AMBER := Color(1.0, 0.36, 0.055)
+const CYAN := Color(0.55, 0.52, 0.45)
+const AMBER := Color(0.78, 0.36, 0.13)
 const HEALTH := Color(0.22, 0.95, 0.30)
 const FLAK := Color(1.0, 0.14, 0.055)
 static var quake_materials: Dictionary = {}
@@ -114,8 +114,8 @@ static func palette_material(family: String) -> StandardMaterial3D:
 		"light_steel": return _textured(create_material(LIGHT_STEEL, 0.65, 0.5), "bronze")
 		"deck": return _textured(create_material(DECK, 0.55, 0.65), "tread")
 		"hazard": return _textured(create_material(Color(0.85, 0.72, 0.53), 0.35, 0.7), "hazard")
-		"cyan": return create_material(CYAN.darkened(0.25), 0.7, 0.5, CYAN, 0.35)
-		"amber": return create_material(AMBER.darkened(0.3), 0.3, 0.5, AMBER, 0.7)
+		"cyan": return create_material(CYAN.darkened(0.35), 0.7, 0.55, CYAN, 0.18)
+		"amber": return create_material(AMBER.darkened(0.45), 0.3, 0.55, AMBER, 0.4)
 		"health": return create_material(HEALTH, 0.2, 0.25, HEALTH, 2.8)
 		"flak": return create_material(FLAK, 0.2, 0.3, FLAK, 2.6)
 	return create_material(CARBON)
@@ -218,7 +218,7 @@ static func add_arena_fill(parent: Node3D, pos: Vector3, color: Color, radius: f
 	var light := OmniLight3D.new()
 	light.name = "ArenaFill"
 	light.position = pos
-	light.light_color = color.lerp(Color(0.9, 0.8, 0.66), 0.75)
+	light.light_color = color.lerp(Color(0.82, 0.83, 0.8), 0.85)
 	light.light_energy = 1.1
 	light.omni_range = radius
 	light.shadow_enabled = false
