@@ -1801,6 +1801,15 @@ func _build_viewmodels() -> void:
 	viewmodel_container.add_child(viewmodel_flash_light)
 	for part in viewmodel_container.find_children("*", "GeometryInstance3D", true, false):
 		part.layers = VIEWMODEL_LAYER
+	# Fill lights for the gun alone, so it keeps its shape in deep shade.
+	for spec in [[Vector3(-0.5, 0.35, -0.1), Color(1.0, 0.9, 0.78), 0.4], [Vector3(0.7, 0.1, -0.9), Color(0.75, 0.8, 0.9), 0.28]]:
+		var fill := OmniLight3D.new()
+		fill.position = spec[0]
+		fill.light_color = spec[1]
+		fill.light_energy = spec[2]
+		fill.omni_range = 2.2
+		fill.light_cull_mask = VIEWMODEL_LAYER
+		camera.add_child(fill)
 
 func _get_rifle_muzzle_pos() -> Vector3:
 	if is_instance_valid(viewmodel_rifle) and viewmodel_rifle.visible:
