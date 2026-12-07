@@ -10,6 +10,7 @@ const PX := 600
 class Stub:
 	var ArenaBuilder = preload("res://arena_builder.gd")
 	var jump_pads: Array = []
+	var camera = null
 	var player = null
 
 func _init() -> void:
@@ -28,7 +29,8 @@ func _init() -> void:
 						world.build_chunk(Vector3i(x, y, z))
 		var above := Image.create(PX, PX, false, Image.FORMAT_RGB8)
 		var side := Image.create(PX, PX, false, Image.FORMAT_RGB8)
-		var solids: Array = world.find_children("*", "CollisionShape3D", true, false)
+		# The moon's ground is a mesh, far above what the maps cover.
+		var solids: Array = world.find_children("*", "CollisionShape3D", true, false).filter(func(s): return not s.shape is ConcavePolygonShape3D)
 		# Lowest first, so what is higher draws on top.
 		solids.sort_custom(func(a, b): return _at(a, world).origin.y < _at(b, world).origin.y)
 		for solid in solids:

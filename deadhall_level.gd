@@ -78,7 +78,6 @@ static func build(root: Node3D) -> Dictionary:
 	_box(root, "PitWallZ", Vector3(23, -3.5, -6.5), Vector3(33, 0, -6), rust)
 	_box(root, "PitWallZ", Vector3(23, -3.5, 6), Vector3(33, 0, 6.5), rust)
 	_box(root, "LavaBed", Vector3(23, LAVA_FLOOR_Y - 0.2, -6), Vector3(33, LAVA_FLOOR_Y, 6), lava)
-	_box(root, "LavaSurface", Vector3(23, LAVA_SURFACE_Y - 0.08, -6), Vector3(33, LAVA_SURFACE_Y, 6), lava, false)
 	_box(root, "SlimeChannelBed", Vector3(10, -3.5, -35), Vector3(20, -3.0, 35), floor_mat)
 	_box(root, "SlimeChannel", Vector3(12, -2.95, -31), Vector3(19, -2.8, 31), slime, false)
 	_box(root, "SlimeChannelWall", Vector3(10, -3.0, -35), Vector3(10.5, 0, 35), stone)
@@ -88,9 +87,7 @@ static func build(root: Node3D) -> Dictionary:
 	# A solid cross-bridge reconnects the two floor halves over the slime cut.
 	_box(root, "SlimeCrossBridge", Vector3(9.5, -0.15, -1.6), Vector3(20.5, 0.25, 1.6), rust)
 	_box(root, "LavaBridge", Vector3(21.8, -0.2, -1.2), Vector3(34.2, 0.2, 1.2), rust)
-	# Raised rim trim, purely visual, safely outside the route.
-	_box(root, "PitLip", Vector3(22.8, 0.02, -6.1), Vector3(33.2, 0.14, -5.98), trim, false)
-	_box(root, "PitLip", Vector3(22.8, 0.02, 5.98), Vector3(33.2, 0.14, 6.1), trim, false)
+	# The molten surface, glowing pit walls and stone rim come from lava.gd's dress().
 
 	# Eighty-metre perimeter and compact arena rooms.
 	Builder.add_wall(root, "OuterWest", "x", -40.5, -39.5, -40, 40, -1, 8, [], stone)

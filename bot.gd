@@ -150,6 +150,7 @@ func damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = fal
 func _make_bot() -> void:
 	bot = CharacterBody3D.new()
 	bot.name = "Bot%d" % id
+	bot.platform_floor_layers = 0
 	bot.position = game.get_bot_spawn()
 	game.add_child(bot)
 

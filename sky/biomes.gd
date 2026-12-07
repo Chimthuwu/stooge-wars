@@ -23,7 +23,8 @@ const DATA := [
 static var materials: Dictionary = {}
 
 static func at(pos: Vector3, home: Vector3) -> int:
-	if pos.distance_to(home) < 55.0:
+	# The moon and the way up to it keep their own rules.
+	if pos.distance_to(home) < 55.0 or pos.y > 860.0:
 		return PLAIN
 	var region := Vector3i(((pos + Vector3(90, -565, 90)) / REGION).floor())
 	return posmod(hash([7123, region.x, region.y, region.z]), 4)

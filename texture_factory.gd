@@ -242,6 +242,38 @@ static func sky(choice: int) -> ImageTexture:
 	skies[choice] = texture
 	return texture
 
+static var dust: ImageTexture
+
+# Pitted grey ground for the moon: speckle and many small craters, tiling.
+static func moon_dust() -> ImageTexture:
+	if dust:
+		return dust
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5150
+	var image := Image.create(256, 256, false, Image.FORMAT_RGB8)
+	for y in range(256):
+		for x in range(256):
+			var shade := 0.86 + rng.randf_range(-0.09, 0.09) + 0.05 * sin(x * TAU / 64.0) * sin(y * TAU / 85.333)
+			image.set_pixel(x, y, Color(shade, shade, shade))
+	for i in 130:
+		var middle := Vector2(rng.randf() * 256.0, rng.randf() * 256.0)
+		var radius := 2.0 + pow(rng.randf(), 3.0) * 20.0
+		var reach := ceili(radius * 1.3)
+		for dy in range(-reach, reach + 1):
+			for dx in range(-reach, reach + 1):
+				var d := Vector2(dx, dy).length() / radius
+				if d > 1.3:
+					continue
+				var x := posmod(int(middle.x) + dx, 256)
+				var y := posmod(int(middle.y) + dy, 256)
+				# Shadowed on one side inside, bright round the lip.
+				var change := (dx + dy) / radius * 0.17 - 0.07 if d < 0.85 else 0.16 * maxf(0.0, 1.0 - absf(d - 1.0) * 4.0)
+				var shade := clampf(image.get_pixel(x, y).r + change, 0.3, 1.0)
+				image.set_pixel(x, y, Color(shade, shade, shade))
+	image.generate_mipmaps()
+	dust = ImageTexture.create_from_image(image)
+	return dust
+
 static func quake_surface(kind: String) -> ImageTexture:
 	if quake_surfaces.has(kind):
 		return quake_surfaces[kind]

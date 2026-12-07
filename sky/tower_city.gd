@@ -12,9 +12,33 @@ func build_home() -> void:
 	concrete = matte(Color(0.2, 0.18, 0.25))
 	window_light = glow(Color(0.55, 0.36, 0.14))
 	home = Vector3(22, HOME_HEIGHT, 22)
+	look_index = 0
+	moon = Vector3(640, 1480, -640)
+
+# The arcologies: giants on the horizon. block x, block z, height, width.
+const GIANTS := [[-17, -21, 1250.0, 90.0], [24, 9, 1050.0, 70.0], [-25, 8, 1420.0, 100.0],
+	[5, 26, 950.0, 60.0], [11, -29, 1150.0, 80.0]]
+const FAR := 34              # blocks of silhouette each way
+const FAR_ROWS := 3          # rows of it worked out each frame while moving
+
+var known: Dictionary = {}   # tower() results
+var far_walls: MultiMeshInstance3D
+var far_centre := Vector2i.ZERO
+var next_centre := Vector2i.ZERO
+var next_row := FAR + 1
+var next_items: Array = []
 
 # Which tower stands on a block: its top height, width and colour. Height 0 means a gap.
 func tower(x: int, z: int) -> Dictionary:
+	var key := Vector2i(x, z)
+	if not known.has(key):
+		known[key] = _make_tower(x, z)
+	return known[key]
+
+func _make_tower(x: int, z: int) -> Dictionary:
+	for giant in GIANTS:
+		if absi(x - giant[0]) <= 1 and absi(z - giant[1]) <= 1:
+			return {"top": 0.0, "width": 0.0, "rim": 0, "giant": true}
 	if x == 0 and z == 0:
 		return {"top": HOME_HEIGHT, "width": 20.0, "rim": 0}
 	var rng := RandomNumberGenerator.new()
@@ -66,30 +90,145 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 					block(root, middle + Vector3(-width * 0.2, here.top + 1.2, -width * 0.2), Vector3(3.5, 2.4, 3.5), concrete, (here.rim + 1) % 4)
 				elif roll < 0.65:
 					block(root, middle + Vector3(width * 0.25, here.top + 6.0, width * 0.25), Vector3(0.7, 12.0, 0.7), concrete)
-	_bridge(root, key, here, middle, floor_y, ceiling)
+	_bridge(root, key, floor_y, ceiling)
 	# A sign hung out over an empty block: something to swing from.
-	if here.top == 0.0 and rng.randf() < 0.16:
+	if here.top == 0.0 and not here.has("giant") and rng.randf() < 0.16:
 		var rim := rng.randi_range(0, 3)
 		var at := middle + Vector3(rng.randf_range(-10, 10), floor_y + rng.randf_range(2, 12), rng.randf_range(-10, 10))
 		block(root, at, Vector3(12.0, 4.0, 0.5), concrete, rim, rng.randi_range(0, 1) * PI * 0.5)
 
+# The skybridge from a block to the next one east or south, if there is one.
+func bridge(x: int, z: int, step: Vector2i) -> Dictionary:
+	var here := tower(x, z)
+	var there := tower(x + step.x, z + step.y)
+	if here.top == 0.0 or there.top == 0.0:
+		return {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([SEED, "bridge", x, z, step.x])
+	if rng.randf() > 0.3:
+		return {}
+	var height := minf(here.top, there.top) - rng.randf_range(6.0, 40.0)
+	var length: float = BLOCK - (here.width + there.width) * 0.5
+	var along := Vector3(step.x, 0, step.y)
+	var at: Vector3 = Vector3((x + 0.5) * BLOCK, height, (z + 0.5) * BLOCK) + along * (here.width * 0.5 + length * 0.5)
+	return {"at": at, "size": Vector3(length, 0.6, 3.0) if step.x else Vector3(3.0, 0.6, length), "rim": rng.randi_range(0, 3)}
+
 # A skybridge to the next tower east or south, where both are tall enough.
-func _bridge(root: Node3D, key: Vector3i, here: Dictionary, middle: Vector3, floor_y: float, ceiling: float) -> void:
+func _bridge(root: Node3D, key: Vector3i, floor_y: float, ceiling: float) -> void:
 	for step in [Vector2i(1, 0), Vector2i(0, 1)]:
-		var there := tower(key.x + step.x, key.z + step.y)
-		if here.top == 0.0 or there.top == 0.0:
+		var span := bridge(key.x, key.z, step)
+		if not span.is_empty() and span.at.y >= floor_y and span.at.y < ceiling:
+			block(root, span.at, span.size, dark, span.rim)
+
+# ---------------------------------------------------------------- the distance
+
+func build_far() -> void:
+	far_walls = Far.batch(self, Far.box(), far_material)
+	var items: Array = []
+	for row in range(-FAR, FAR + 1):
+		_far_row(far_centre, row, items)
+	Far.fill(far_walls, items)
+	_build_giants()
+
+# As you travel, the next field of silhouettes is worked out a little at a time.
+func update_far() -> void:
+	if next_row > FAR:
+		var moved := (Vector2i(centre.x, centre.z) - far_centre).abs()
+		if moved.x < 5 and moved.y < 5:
+			return
+		next_centre = Vector2i(centre.x, centre.z)
+		next_row = -FAR
+		next_items = []
+	for i in FAR_ROWS:
+		if next_row <= FAR:
+			_far_row(next_centre, next_row, next_items)
+			next_row += 1
+	if next_row > FAR:
+		far_centre = next_centre
+		Far.fill(far_walls, next_items)
+
+func _far_row(middle: Vector2i, row: int, items: Array) -> void:
+	var z := middle.y + row
+	for x in range(middle.x - FAR, middle.x + FAR + 1):
+		if Vector2(x - middle.x, row).length() > FAR:
 			continue
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash([SEED, "bridge", key.x, key.z, step.x])
-		if rng.randf() > 0.3:
+		var here := tower(x, z)
+		if here.top == 0.0:
 			continue
-		var height := minf(here.top, there.top) - rng.randf_range(6.0, 40.0)
-		if height < floor_y or height >= ceiling:
-			continue
-		var length: float = BLOCK - (here.width + there.width) * 0.5
-		var along := Vector3(step.x, 0, step.y)
-		var at: Vector3 = middle + along * (here.width * 0.5 + length * 0.5) + Vector3(0, height, 0)
-		block(root, at, Vector3(length, 0.6, 3.0) if step.x else Vector3(3.0, 0.6, length), dark, rng.randi_range(0, 3))
+		var at := Vector3((x + 0.5) * BLOCK, 0, (z + 0.5) * BLOCK)
+		var rim: Color = NEON[here.rim] * 0.75
+		# A touch narrower and lower than the real one, which hides it where both are drawn.
+		items.append(Far.item(at + Vector3(0, here.top * 0.5 - 0.6, 0), Vector3(here.width - 0.1, here.top - 1.2, here.width - 0.1), Color(0.2, 0.18, 0.25), 0.0, Color(0, 0, 0, 0), true))
+		items.append(Far.item(at + Vector3(0, here.top - 0.52, 0), Vector3(here.width + 1.9, 0.94, here.width + 1.9), Color(0.1, 0.09, 0.12), 0.0, rim))
+		for step in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var span := bridge(x, z, step)
+			if not span.is_empty():
+				items.append(Far.item(span.at, span.size * 0.97, Color(0.1, 0.09, 0.12), 0.0, NEON[span.rim] * 0.6))
+
+# Stepped towers many times the size of the rest, each with a halo.
+func _build_giants() -> void:
+	var skin := matte(Color(0.11, 0.09, 0.16))
+	for i in GIANTS.size():
+		var giant: Array = GIANTS[i]
+		var middle := Vector3((giant[0] + 0.5) * BLOCK, 0, (giant[1] + 0.5) * BLOCK)
+		var height: float = giant[2]
+		var width: float = giant[3]
+		var from := 0.0
+		for tier in 4:
+			var to: float = height * [0.45, 0.68, 0.86, 1.0][tier]
+			var wide: float = width * [1.0, 0.7, 0.46, 0.22][tier]
+			block(self, middle + Vector3(0, (from + to) * 0.5, 0), Vector3(wide, to - from, wide), skin)
+			decoration(self, middle + Vector3(0, to - 2.0, 0), box_mesh(Vector3(wide + 1.5, 3.0, wide + 1.5)), rims[(i + tier) % 4])
+			from = to
+		# Strips of light up the faces, so they read through the haze.
+		for side in 4:
+			var out := Vector3.FORWARD.rotated(Vector3.UP, side * PI * 0.5)
+			decoration(self, middle + out * (width * 0.5 + 0.4) + Vector3(0, height * 0.225, 0), box_mesh(Vector3(3.0, height * 0.45, 0.6)), rims[(i + 1) % 4], side * PI * 0.5)
+		var halo := TorusMesh.new()
+		halo.inner_radius = width * 0.9
+		halo.outer_radius = width * 0.9 + 7.0
+		halo.rings = 40
+		halo.ring_segments = 4
+		decoration(self, middle + Vector3(0, height * 0.93, 0), halo, rims[(i + 2) % 4]).rotation.z = 0.18
+
+# ---------------------------------------------------------------- the way to the moon
+
+# Up the Needle, then thrown from gantry to gantry.
+func build_route() -> void:
+	var crown := Vector3(110, TOP + 60.5, -110)
+	var foot := Vector3(96, HOME_HEIGHT, -96)
+	var deck_a := disc(self, foot + Vector3(0, -0.6, 0), 9.0, 1.2, dark, 0)
+	number(deck_a, 0.6, NEON[0], Vector3(0, 0, 5))
+	block(self, Vector3(103, HOME_HEIGHT - 0.9, -103), Vector3(3.0, 0.8, 14.0), concrete, 0, -PI * 0.25)
+	disc(self, crown + Vector3(0, -0.7, 0), 16.0, 1.4, dark, 3)
+	var gantries := [Vector3(250, 1060, -250), Vector3(395, 1255, -395)]
+	for i in gantries.size():
+		var at: Vector3 = gantries[i]
+		var deck := block(self, at + Vector3(0, -0.75, 0), Vector3(26, 1.5, 26), dark, 1 + i, PI * 0.25)
+		number(deck, 0.75, NEON[1 + i], Vector3(0, 0, 6))
+		block(self, at + Vector3(-8, 1.5, -4), Vector3(4, 3, 4), concrete, 2)
+		block(self, at + Vector3(4, 1.5, 8), Vector3(4, 3, 4), concrete, 2)
+		# The broken lift cable it hangs from.
+		decoration(self, at + Vector3(11, -40, -11), box_mesh(Vector3(0.8, 80, 0.8)), concrete)
+	route.add("TO THE NEEDLE", home + Vector3(8.5, 0, -8.5), foot + Vector3(-4, 0, 4), NEON[0], 42.0, 45.0)
+	route.add("NEEDLE LIFT", foot + Vector3(3.5, 0, -3.5), crown + Vector3(-9, 0, 9), NEON[0], 55.0)
+	route.add("MASS DRIVER I", crown + Vector3(8, 0, -8), gantries[0] + Vector3(-6, 0, 6), NEON[1], 62.0, 55.0)
+	route.add("MASS DRIVER II", gantries[0] + Vector3(6, 0, -6), gantries[1] + Vector3(-6, 0, 6), NEON[1], 62.0, 55.0)
+	route.add("MASS DRIVER III", gantries[1] + Vector3(6, 0, -6), Moon.on(moon, -62, 62), NEON[1], 62.0, 60.0)
+	route.add("DROP HOME", Moon.on(moon, -48, 74), home + Vector3(-6, 0, -6), NEON[2], 120.0, 90.0)
+
+# A dead broadcast mast that still shouts.
+func build_moon_landmark() -> void:
+	var foot := Moon.on(moon, 12, -14)
+	block(self, foot + Vector3(0, 36, 0), Vector3(5, 78, 5), concrete)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 9.0
+	ring.outer_radius = 10.0
+	for i in 4:
+		var halo := decoration(self, foot + Vector3(0, 30 + i * 13, 0), ring, rims[3 if i % 2 else 1])
+		halo.scale = Vector3.ONE * (1.4 - i * 0.28)
+		halo.rotation.x = 0.12 * (i - 1.5)
+	block(self, foot + Vector3(0, 58, 0), Vector3(34, 11, 1.2), concrete, 0, PI * 0.25)
 
 # The Needle: taller than anything, ringed in light, standing in its own square.
 func build_landmark() -> void:

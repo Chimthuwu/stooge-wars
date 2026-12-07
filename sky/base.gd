@@ -7,6 +7,10 @@ extends Node3D
 
 const Biomes = preload("res://sky/biomes.gd")
 const Creature = preload("res://sky/creature.gd")
+const Air = preload("res://sky/air.gd")
+const Far = preload("res://sky/far.gd")
+const Moon = preload("res://sky/moon.gd")
+const Route = preload("res://sky/route.gd")
 const CHUNK := Vector3(44, 14, 44)
 const AROUND := 3        # chunks built each side
 const UP_DOWN := 3       # chunks built above and below
@@ -15,9 +19,13 @@ const SEED := 7123
 const FLOOR_HEIGHT := 6.0     # metres per platform number
 const HOME_HEIGHT := 600.0    # platform 100
 const LOWEST := 6.0           # the bottom, until the underground is built
-const TOP := 840.0
+const TOP := 840.0            # where building stops; above it only the way to the moon
+const HIGH := 940.0           # fall from above this and you are put back over home
+const SPACE_FROM := 1050.0    # the sky starts turning black here
+const SPACE_FULL := 1500.0
 const LOST_AFTER := 140.0     # metres fallen without touching anything
 const PAD_BOOST := 30.0
+const FASTEST_FALL := 70.0   # endless falling would otherwise speed up without end
 const NEON := [Color(0.22, 1.0, 0.12), Color(0.68, 0.16, 1.0), Color(1.0, 0.36, 0.04), Color(1.0, 0.1, 0.55)]
 
 var game
@@ -33,6 +41,13 @@ var biome := 0                # the one the player is in
 var base_info: Dictionary = {}
 var was_on_floor := true
 var own_air: Array = []       # this world's fog and ambient colours
+var look_index := 0           # which of Air.LOOKS
+var moon := Vector3.ZERO      # the middle of the top of the moon
+var on_moon := false
+var route                     # the ways up to the moon and back
+var far_material: ShaderMaterial
+var sea: Array = []           # the cloud layers below
+var stone: StandardMaterial3D
 
 # ---------------------------------------------------------------- each world's own
 
@@ -45,6 +60,20 @@ func build_landmark() -> void:
 func fill_chunk(_root: Node3D, _corner: Vector3, _key: Vector3i, _rng: RandomNumberGenerator) -> void:
 	pass
 
+# The silhouettes beyond the built chunks, and the giants on the horizon.
+func build_far() -> void:
+	pass
+
+func update_far() -> void:
+	pass
+
+# The way to this world's moon, and what stands on it.
+func build_route() -> void:
+	pass
+
+func build_moon_landmark() -> void:
+	pass
+
 # ---------------------------------------------------------------- setting up
 
 func setup(owner_game) -> Dictionary:
@@ -54,7 +83,12 @@ func setup(owner_game) -> Dictionary:
 		rims.append(glow(color * 0.75))
 	build_home()
 	build_landmark()
+	far_material = Far.material()
+	build_far()
+	_build_sea()
+	_build_moon()
 	_stream(home, 10000)
+	_cut_far()
 	base_info = {
 		"gravity": 30.0, "jump": 11.5, "air_jump": 10.0, "glide_fall": 3.0, "glide_seconds": 8.0,
 		"dodge_speed": 12.0, "dodge_time": 0.2, "dodge_cooldown": 0.8,
@@ -64,9 +98,60 @@ func setup(owner_game) -> Dictionary:
 			{"pos": home + Vector3(-5, 0.7, 0), "kind": "health"},
 			{"pos": home + Vector3(5, 0.7, 0), "kind": "ammo"},
 			{"pos": home + Vector3(0, 0.7, 0), "kind": "flak"},
+			{"pos": Moon.on(moon, -14, 18, 0.7), "kind": "health"},
+			{"pos": Moon.on(moon, 30, -22, 0.7), "kind": "health"},
+			{"pos": Moon.on(moon, 6, 4, 0.7), "kind": "flak"},
+			{"pos": Moon.on(moon, -40, -30, 0.7), "kind": "ammo"},
 		],
 	}
 	return base_info
+
+func _build_sea() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(6000, 6000)
+	for height in [455.0, 335.0]:
+		sea.append(decoration(self, Vector3(home.x, height, home.z), plane, Air.cloud_material(look_index)))
+
+func _build_moon() -> void:
+	route = Route.new()
+	route.game = game
+	add_child(route)
+	stone = matte(Color(0.3, 0.28, 0.32))
+	Moon.build(self, moon)
+	build_moon_landmark()
+	build_route()
+	route.finish()
+	# Boulders to fight round, kept off the ways in and out.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([SEED, "boulders", look_index])
+	for i in 34:
+		var angle := rng.randf() * TAU
+		var out := rng.randf_range(16.0, Moon.RADIUS * 0.85)
+		var size := Vector3([2.0, 3.5, 6.0][rng.randi_range(0, 2)], [1.4, 2.4, 4.0][rng.randi_range(0, 2)], [2.0, 3.0, 5.0][rng.randi_range(0, 2)])
+		var at := Moon.on(moon, sin(angle) * out, cos(angle) * out, size.y * 0.3)
+		var turn := rng.randf() * TAU
+		if route.rides.any(func(r): return r.from.distance_to(at) < 12.0 or r.to.distance_to(at) < 12.0):
+			continue
+		var boulder := block(self, at, size, stone, -1, turn)
+		boulder.rotation.z = rng.randf_range(-0.2, 0.2)
+		boulder.remove_meta("deck")
+
+# Where you face when you arrive.
+func look_point() -> Vector3:
+	return moon
+
+# What the HUD calls the place you are in.
+func region_name() -> String:
+	return "THE MOON" if on_moon else Biomes.DATA[biome].name
+
+func carry(delta: float) -> bool:
+	return route.carry(delta)
+
+# After a respawn.
+func stop_ride() -> void:
+	if route:
+		route.stop()
+	peak = home.y
 
 # The platform number at a height. The home platform is 100.
 static func number_at(height: float) -> int:
@@ -90,21 +175,54 @@ func enter(next: int) -> void:
 	if next == biome:
 		return
 	biome = next
+	_apply_rules()
+	var data: Dictionary = Biomes.DATA[biome]
+	if biome != Biomes.PLAIN:
+		game._feedback("%s — %s" % [data.name, data.rule], 3.0, 3)
+
+func _apply_rules() -> void:
+	if on_moon:
+		game.arena_gravity = Moon.GRAVITY
+		game.arena_jump = Moon.JUMP
+		game.arena_air_jump = Moon.AIR_JUMP
+		return
 	var data: Dictionary = Biomes.DATA[biome]
 	game.arena_gravity = base_info.gravity * data.gravity
 	game.arena_jump = base_info.jump * data.jump
 	game.arena_air_jump = base_info.air_jump * data.jump
-	if biome != Biomes.PLAIN:
-		game._feedback("%s — %s" % [data.name, data.rule], 3.0, 3)
+
+func _near_moon(at: Vector3) -> bool:
+	return at.y > moon.y - 45.0 and at.y < moon.y + 120.0 and Vector2(at.x - moon.x, at.z - moon.z).length() < Moon.RADIUS + 12.0
 
 func _blend_air(delta: float) -> void:
 	var air: Environment = game.world_environment.environment
 	if own_air.is_empty():
 		own_air = [air.fog_light_color, air.ambient_light_color]
-	var data: Dictionary = Biomes.DATA[biome]
+	var data: Dictionary = Biomes.DATA[0 if on_moon else biome]
 	var step := minf(1.0, delta * 1.6)
-	air.fog_light_color = air.fog_light_color.lerp(own_air[0] if data.fog == null else data.fog, step)
+	var eye: Vector3 = game.camera.global_position
+	var space := smoothstep(SPACE_FROM, SPACE_FULL, eye.y)
+	# A region tints the distance without swallowing it.
+	var haze: Color = own_air[0] if data.fog == null else own_air[0].lerp(data.fog, 0.55)
+	air.fog_light_color = air.fog_light_color.lerp(haze.lerp(Color(0.01, 0.006, 0.016), space), step)
 	air.ambient_light_color = air.ambient_light_color.lerp(own_air[1] if data.ambient == null else data.ambient, step)
+	air.fog_density = lerpf(Air.FOG, Air.FOG * 0.2, space)
+	var sky: ShaderMaterial = Air.sky_material(look_index)
+	sky.set_shader_parameter("space", space)
+	sky.set_shader_parameter("moon_dir", (moon - Vector3(0, 60, 0) - eye).normalized())
+	for layer in sea:
+		layer.position.x = eye.x
+		layer.position.z = eye.z
+
+# Cuts the silhouettes away where the real things stand.
+func _cut_far() -> void:
+	var low := Vector3(centre - Vector3i(AROUND, UP_DOWN, AROUND)) * CHUNK
+	var high := Vector3(centre + Vector3i(AROUND + 1, UP_DOWN + 1, AROUND + 1)) * CHUNK
+	# Nothing is built outside these heights, whatever chunk you are in.
+	low.y = maxf(low.y, ceilf(LOWEST / CHUNK.y) * CHUNK.y)
+	high.y = minf(high.y, floorf(TOP / CHUNK.y + 1.0) * CHUNK.y)
+	far_material.set_shader_parameter("near_min", low)
+	far_material.set_shader_parameter("near_max", high)
 
 # Rockets and bullets that land on a monkey.
 func splash(at: Vector3, radius: float) -> void:
@@ -113,15 +231,27 @@ func splash(at: Vector3, radius: float) -> void:
 			creature.die()
 
 func _process(_delta: float) -> void:
-	if not game or not is_instance_valid(game.player):
+	if not route or not is_instance_valid(game.player):  # no route: only warm_up's sample
 		return
 	var player: CharacterBody3D = game.player
 	_stream(player.position, PER_FRAME)
+	# Only once the new chunks are all there, so no gap shows.
+	if waiting.is_empty():
+		_cut_far()
+	update_far()
+	_blend_air(_delta)
 	if game.game_state != "playing":
 		peak = player.position.y
 		return
+	player.velocity.y = maxf(player.velocity.y, -FASTEST_FALL)
+	var near := _near_moon(player.position)
+	if near != on_moon:
+		on_moon = near
+		_apply_rules()
+		if on_moon:
+			game._feedback("THE MOON — almost no gravity", 3.5, 3)
 	# A region takes hold when you land in it.
-	if player.is_on_floor():
+	if player.is_on_floor() and not on_moon:
 		enter(Biomes.at(player.position, home))
 		# In the glitch each landing deals you a new jump, feeble or huge.
 		if biome == Biomes.GLITCH and not was_on_floor:
@@ -129,12 +259,20 @@ func _process(_delta: float) -> void:
 			game.arena_jump = base_info.jump * luck
 			game.arena_air_jump = base_info.air_jump * (2.1 - luck)
 	was_on_floor = player.is_on_floor()
-	_blend_air(_delta)
-	if player.is_on_floor() or game.grapple_attached or game.gliding:
+	if player.is_on_floor() or game.grapple_attached or game.gliding or route.riding():
 		peak = player.position.y
 	peak = maxf(peak, player.position.y)
+	var lost := peak - player.position.y > LOST_AFTER and not on_moon
+	# Off the moon, or off the way to it: you come down over home.
+	if lost and peak > HIGH:
+		player.position = home + Vector3(0, 130, 3)
+		player.velocity = Vector3(0, -20, 0)
+		peak = player.position.y
+		_stream(player.position, 10000)
+		_cut_far()
+		game._feedback("BACK DOWN", 1.8, 2)
 	# Miss everything and you drop back in from higher up, keeping your speed.
-	if peak - player.position.y > LOST_AFTER or player.position.y < LOWEST:
+	elif lost or player.position.y < LOWEST:
 		player.position.y = HOME_HEIGHT + 130.0 if player.position.y < LOWEST + 60.0 else player.position.y + LOST_AFTER * 0.8
 		peak = player.position.y
 		_stream(player.position, 10000)

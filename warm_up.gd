@@ -6,6 +6,10 @@ extends RefCounted
 const SECONDS := 1.6
 const SkyBase = preload("res://sky/base.gd")
 const Lava = preload("res://lava.gd")
+const Air = preload("res://sky/air.gd")
+const Far = preload("res://sky/far.gd")
+const Moon = preload("res://sky/moon.gd")
+const Route = preload("res://sky/route.gd")
 
 static var kept: Dictionary = {}
 
@@ -55,6 +59,17 @@ static func run(game) -> void:
 	while Time.get_ticks_msec() < until or frames < 45:
 		frames += 1
 		_keep(game)
+		# Each sky world's air for a few frames, and everything again with the
+		# flashlight off: both are different shaders to a browser.
+		match frames:
+			8, 32:
+				Air.apply(game, game.SKY)
+			16:
+				Air.apply(game, game.SKY + 1)
+			24:
+				game.flashlight.visible = false
+			40:
+				game._apply_arena_grade(game.arena_choice)
 		await game.get_tree().process_frame
 
 	game.flashlight.visible = false
@@ -79,7 +94,43 @@ static func _sky_samples(game, near: Vector3, across: Vector3) -> Node3D:
 	sample.number(slab, 0.5, SkyBase.NEON[0])
 	sample.decoration(sample, near + Vector3.UP, sample.box_mesh(Vector3.ONE * 0.5), Lava.material())
 	Lava._embers(sample, near - Vector3.UP, Vector3.ONE * 0.2, 8)
+	# The far silhouettes, the cloud sea, the moon's ground and the ways up.
+	var silhouette := Far.batch(sample, Far.box(), Far.material())
+	Far.fill(silhouette, [Far.item(near + Vector3.UP * 0.5, Vector3.ONE * 0.4, Color(0.2, 0.2, 0.2))])
+	var puff := PlaneMesh.new()
+	puff.size = Vector2.ONE
+	for world in 2:
+		sample.decoration(sample, near - Vector3.UP * 0.5, puff, Air.cloud_material(world))
+		Air.sky_material(world)
+	var arrays := BoxMesh.new().get_mesh_arrays()
+	var colors := PackedColorArray()
+	colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
+	colors.fill(Color.GRAY)
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var pebble := ArrayMesh.new()
+	pebble.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	sample.decoration(sample, near + across, pebble, Moon.material())
+	var way = Route.new()
+	way.game = game
+	sample.add_child(way)
+	way.add("UP", near - Vector3.UP, near + Vector3.UP * 9.0, SkyBase.NEON[0], 10.0)
+	way.finish()
+	_arena_samples(game, sample, near)
 	return sample
+
+# Deadhall and the foundry in miniature: their surfaces and lamps froze a browser for
+# seconds the first time they were seen.
+static func _arena_samples(game, parent: Node3D, near: Vector3) -> void:
+	for arena in [1, 4]:
+		var model := Node3D.new()
+		parent.add_child(model)
+		model.position = near + Vector3(-1.0 if arena == 1 else 1.0, -1.0, 0)
+		model.scale = Vector3.ONE * 0.02
+		if arena == 1:
+			game.ArenaBuilder.build_foundry(model)
+		else:
+			game.DeadhallLevel.build(model)
+		Lava.dress(model, arena, game.ArenaBuilder.quake_material("lava"))
 
 static func _keep(node: Node) -> void:
 	var found: Array = []

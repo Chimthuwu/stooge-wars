@@ -1,0 +1,164 @@
+extends RefCounted
+# The air over the sky worlds: a brooding dusk with cloud above and below, which thins
+# into black space and stars only when you climb. Arenas get their own settings back.
+
+const SKY_CODE := """
+shader_type sky;
+
+uniform vec3 zenith;
+uniform vec3 band;
+uniform vec3 haze;
+uniform vec3 cloud;
+uniform vec3 ribbon;
+uniform vec3 moon_dir = vec3(0.0, 1.0, 0.0);
+uniform float space = 0.0;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float speck(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.zyx + 31.32);
+	return fract((p.x + p.y) * p.z);
+}
+float noise(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	return noise(p) * 0.5 + noise(p * 2.03 + 7.0) * 0.27 + noise(p * 4.1 + 19.0) * 0.15 + noise(p * 8.3) * 0.08;
+}
+
+void sky() {
+	vec3 d = EYEDIR;
+	float up = d.y;
+	float around = atan(d.x, d.z);
+	vec3 color = mix(haze, zenith, smoothstep(0.0, 0.5, up));
+	// The last of the light, stronger on one side of the compass than the other.
+	float side = 0.6 + 0.4 * sin(around + 2.2) + 0.15 * sin(around * 3.0);
+	color += band * exp(-abs(up - 0.035) * 10.0) * side;
+	if (up > 0.0) {
+		vec2 p = d.xz / (up + 0.16);
+		float n = fbm(p * vec2(0.9, 1.6) + vec2(TIME * 0.008, 0.0));
+		float cover = smoothstep(0.46, 0.72, n) * smoothstep(0.005, 0.07, up) * (1.0 - smoothstep(0.4, 0.85, up));
+		vec3 lit = cloud + band * 0.9 * exp(-up * 7.0) * side;
+		// Dark bellies with a bright lip.
+		float lip = 1.0 - smoothstep(0.0, 0.09, abs(n - 0.52));
+		color = mix(color, lit, cover * 0.85) + band * lip * cover * 0.5;
+		// Slow ribbons of wrong-coloured light.
+		float wave = sin(p.x * 2.3 + fbm(p * 0.8 + TIME * 0.025) * 8.0);
+		color += ribbon * 0.6 * pow(max(wave, 0.0), 14.0) * smoothstep(0.1, 0.35, up) * (1.0 - smoothstep(0.6, 0.95, up)) * (1.0 - cover);
+	} else {
+		// A sea of cloud far below.
+		vec2 p = d.xz / (0.12 - up);
+		float n = fbm(p * 1.4 + vec2(TIME * 0.006, 3.0));
+		vec3 sea = mix(haze * 0.3, haze * 1.25 + band * 0.12, smoothstep(0.35, 0.75, n));
+		color = mix(color, sea, smoothstep(0.0, 0.12, -up));
+	}
+	if (space > 0.001) {
+		float high = space * smoothstep(-0.12, 0.3, up);
+		vec3 cell = floor(d * 220.0);
+		float star = step(0.9965, speck(cell));
+		vec3 black = vec3(0.004, 0.002, 0.008) + ribbon * 0.1 * smoothstep(0.55, 0.85, fbm(d.xz * 2.5 + d.y));
+		color = mix(color, black + vec3(0.75) * star, high);
+	}
+	float toward = max(dot(d, moon_dir), 0.0);
+	color += vec3(0.3, 0.34, 0.24) * (pow(toward, 60.0) * 0.4 + pow(toward, 700.0) * 0.4);
+	COLOR = color;
+}
+"""
+
+const CLOUD_CODE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled;
+
+uniform vec3 haze;
+uniform vec3 band;
+
+varying vec3 at;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+
+void fragment() {
+	vec2 p = at.xz * 0.006 + vec2(TIME * 0.012, at.y);
+	float n = noise(p) * 0.6 + noise(p * 2.7) * 0.28 + noise(p * 7.1) * 0.12;
+	float away = distance(at.xz, CAMERA_POSITION_WORLD.xz);
+	float fade = smoothstep(900.0, 2600.0, away);
+	ALBEDO = mix(mix(haze * 0.55, haze * 1.7 + band * 0.3, smoothstep(0.5, 0.8, n)), haze, fade);
+	// Thin out close up, so passing through it is a mist and not a floor.
+	ALPHA = smoothstep(0.4, 0.68, n) * 0.82 * (1.0 - smoothstep(2000.0, 2900.0, away))
+		* smoothstep(2.0, 40.0, abs(CAMERA_POSITION_WORLD.y - at.y));
+}
+"""
+
+# One look per sky world: the tower city under a bruised violet dusk, the tree under a
+# sick green one.
+const LOOKS := [
+	{"zenith": Color(0.028, 0.014, 0.05), "band": Color(0.42, 0.09, 0.27), "haze": Color(0.115, 0.062, 0.125),
+		"cloud": Color(0.06, 0.028, 0.08), "ribbon": Color(0.12, 0.55, 0.2), "ambient": Color(0.5, 0.44, 0.6),
+		"sun": Color(0.86, 0.66, 0.82)},
+	{"zenith": Color(0.006, 0.03, 0.028), "band": Color(0.2, 0.36, 0.08), "haze": Color(0.048, 0.1, 0.07),
+		"cloud": Color(0.016, 0.058, 0.044), "ribbon": Color(0.45, 0.1, 0.62), "ambient": Color(0.42, 0.55, 0.46),
+		"sun": Color(0.72, 0.9, 0.66)},
+]
+const FOG := 0.00085
+
+# Held for the life of the game, so each shader is built only once.
+static var skies: Array = [null, null]
+static var clouds: Array = [null, null]
+static var shaders: Dictionary = {}
+
+static func _make(code: String, world: int, keys: Array) -> ShaderMaterial:
+	if not shaders.has(code):
+		var shader := Shader.new()
+		shader.code = code
+		shaders[code] = shader
+	var material := ShaderMaterial.new()
+	material.shader = shaders[code]
+	for key in keys:
+		var color: Color = LOOKS[world][key]
+		material.set_shader_parameter(key, Vector3(color.r, color.g, color.b))
+	return material
+
+static func sky_material(world: int) -> ShaderMaterial:
+	if not skies[world]:
+		skies[world] = _make(SKY_CODE, world, ["zenith", "band", "haze", "cloud", "ribbon"])
+	return skies[world]
+
+static func cloud_material(world: int) -> ShaderMaterial:
+	if not clouds[world]:
+		clouds[world] = _make(CLOUD_CODE, world, ["haze", "band"])
+	return clouds[world]
+
+# Sets up the air for a freshly chosen level, or puts the arenas' back.
+static func apply(game, choice: int) -> void:
+	var environment: Environment = game.world_environment.environment
+	var up_there: bool = choice >= game.SKY
+	var world: int = clampi(choice - game.SKY, 0, 1)
+	environment.sky.sky_material = sky_material(world) if up_there else game.arena_sky_material
+	environment.ambient_light_sky_contribution = 0.0 if up_there else 1.0
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if up_there else Environment.REFLECTION_SOURCE_BG
+	environment.fog_sky_affect = 0.0 if up_there else 0.15
+	environment.adjustment_saturation = 0.9 if up_there else 0.55
+	game.arena_key_light.shadow_enabled = not up_there  # nothing up there casts one
+	if is_instance_valid(game.camera):
+		game.camera.far = 6000.0 if up_there else 4000.0
+	if not up_there:
+		return
+	var look: Dictionary = LOOKS[world]
+	environment.ambient_light_color = look.ambient
+	environment.ambient_light_energy = 1.35
+	environment.tonemap_exposure = 1.05
+	environment.glow_intensity = 0.3
+	environment.glow_hdr_threshold = 1.1
+	environment.fog_light_color = look.haze
+	environment.fog_density = FOG
+	game.arena_key_light.rotation_degrees = Vector3(-28, 55 if world == 0 else -40, 0)
+	game.arena_key_light.light_energy = 0.9
+	game.arena_key_light.light_color = look.sun

@@ -25,6 +25,8 @@ const ACTIONS := [
 var game
 var bindings := {}  # id -> [kind, code]
 var music_volume := 0.5
+var last_arena := 0      # the arena and the open world you picked last
+var last_world := -1
 
 func _init(owner_game) -> void:
 	game = owner_game
@@ -95,6 +97,15 @@ func load_match() -> void:
 	if teams is Array and teams.size() == mp.MAX_BOTS:
 		mp.bot_teams = teams.map(func(t): return clampi(int(t), 0, 1))
 	game.arena_choice = clampi(int(file.get_value("match", "arena", 0)), 0, game.LAST_ARENA)
+	last_arena = int(file.get_value("match", "last_arena", last_arena))
+	last_world = int(file.get_value("match", "last_world", last_world))
+	_note_arena()
+
+func _note_arena() -> void:
+	if game.arena_choice >= game.SKY:
+		last_world = game.arena_choice
+	else:
+		last_arena = game.arena_choice
 
 func save() -> void:
 	var file := ConfigFile.new()
@@ -113,4 +124,7 @@ func save() -> void:
 		file.set_value("match", "skill", mp.skill)
 		file.set_value("match", "bot_teams", mp.bot_teams)
 		file.set_value("match", "arena", game.arena_choice)
+		_note_arena()
+		file.set_value("match", "last_arena", last_arena)
+		file.set_value("match", "last_world", last_world)
 	file.save(PATH)

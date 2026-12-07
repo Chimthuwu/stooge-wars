@@ -6,6 +6,7 @@ const DeadhallLevel := preload("res://deadhall_level.gd")
 const Multiplayer := preload("res://mp.gd")
 const Hud := preload("res://hud.gd")
 const SkyWorld := preload("res://sky/base.gd")
+const SkyAir := preload("res://sky/air.gd")
 const SKY_WORLDS := [preload("res://sky/tower_city.gd"), preload("res://sky/great_tree.gd")]
 const SKY := 5  # the sky worlds come after the five arenas
 const LAST_ARENA := 6
@@ -589,6 +590,9 @@ func _physics_process(delta: float) -> void:
 	if mantle_time > 0.0:
 		_update_mantle(delta)
 		return
+	# A launch or a current has you.
+	if arena_choice >= SKY and is_instance_valid(sky_world) and sky_world.carry(delta):
+		return
 	if grapple_requested:
 		grapple_requested = false
 		_toggle_grapple()
@@ -1035,7 +1039,8 @@ func _build_world() -> void:
 
 func _apply_arena_grade(choice: int) -> void:
 	var environment := world_environment.environment
-	arena_sky_material.panorama = TextureFactory.sky(choice)
+	if choice < SKY:
+		arena_sky_material.panorama = TextureFactory.sky(choice)
 	environment.glow_hdr_threshold = 1.1
 	if choice == 0:
 		arena_sky_material.energy_multiplier = 1.0
@@ -1100,13 +1105,6 @@ func _apply_arena_grade(choice: int) -> void:
 	environment.glow_hdr_threshold = 1.25
 	arena_key_light.light_energy *= 1.1 if choice == 4 else 0.78
 	arena_sky_material.energy_multiplier *= 0.5
-	if choice >= SKY:
-		# Nothing up here to bounce light back, and the haze hides where building stops.
-		var tree := choice == SKY + 1
-		environment.ambient_light_energy *= 2.1
-		environment.ambient_light_color = Color(0.36, 0.52, 0.42) if tree else Color(0.45, 0.4, 0.58)
-		environment.fog_light_color = Color(0.012, 0.06, 0.045) if tree else Color(0.06, 0.018, 0.085)
-		environment.fog_density = 0.007
 	environment.ambient_light_energy *= 0.66
 	environment.tonemap_exposure *= 0.86
 	arena_key_light.light_energy *= 0.7
@@ -1119,6 +1117,8 @@ func _apply_arena_grade(choice: int) -> void:
 	arena_key_light.light_color = arena_key_light.light_color.lerp(Color(0.84, 0.85, 0.83), 0.8)
 	var haze := environment.fog_light_color.get_luminance()
 	environment.fog_light_color = environment.fog_light_color.lerp(Color(haze, haze, haze * 0.95), 0.8)
+	# The sky worlds have their own air, and this puts the arenas' sky back after them.
+	SkyAir.apply(self, choice)
 
 func _setup_audio() -> void:
 	var bus := AudioServer.get_bus_index("Master")
@@ -1663,6 +1663,8 @@ func _pickup_box(parent: Node3D, label: String, pos: Vector3, size: Vector3, col
 func _make_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Player"
+	# Nothing here is a moving floor, and a body teleported underfoot would fling you.
+	player.platform_floor_layers = 0
 	player.position = get_player_spawn()
 	add_child(player)
 	
@@ -2052,7 +2054,13 @@ func _set_arena(choice: int) -> void:
 	arena_choice = (wanted + LAST_ARENA) % (LAST_ARENA + 1)
 	_toggle_arena()
 	if game_state == "playing" or game_state == "paused":
+		var was_paused := game_state == "paused"
 		_restore_player_spawn()
+		# The host moving everyone leaves your pause menu open.
+		if was_paused:
+			game_state = "paused"
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			_show_overlay("PAUSED", "Click resume to carry on")
 
 func _play_again() -> void:
 	mp.reset_scores()
@@ -2665,6 +2673,9 @@ func _restore_player_spawn() -> void:
 	_reset_player_jump()
 	# Godot's forward direction is -Z; point horizontally at the arena center.
 	var toward_center := -player.position
+	if arena_choice >= SKY and is_instance_valid(sky_world):
+		sky_world.stop_ride()
+		toward_center = sky_world.look_point() - player.position
 	player.rotation = Vector3(0, atan2(-toward_center.x, -toward_center.z), 0)
 	camera.rotation = Vector3.ZERO
 	camera.make_current()

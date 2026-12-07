@@ -438,21 +438,11 @@ static func build_foundry(root: Node3D) -> Dictionary:
 	var hazard_stripe := palette_material("hazard")
 	var cyan_accent := palette_material("cyan")
 
-	# 1. Main Ground Floor with Slag Channels (104x104m at y=0)
-	add_box(root, "FoundryFloor", Vector3(0, -0.5, 0), Vector3(104, 1, 104), dark_carbon)
+	# 1. Main Ground Floor (104x104m at y=0). The floor itself, the slag troughs cut
+	# into it and what runs in them are made by lava.gd's dress(), called after this.
 	for x in [-42.0, -21.0, 0.0, 21.0, 42.0]:
 		for z in [-42.0, -21.0, 0.0, 21.0, 42.0]:
 			add_detail(root, "FoundryFloorPlate", Vector3(x, 0.008, z), Vector3(16, 0.016, 16), industrial_slate)
-	
-	# Slag channels running north-south and east-west
-	for x in [-32.0, 32.0]:
-		add_detail(root, "SlagChannelX", Vector3(x, 0.02, 0), Vector3(3.2, 0.04, 96), quake_material("lava"))
-		add_detail(root, "SlagGrateXL", Vector3(x - 1.7, 0.05, 0), Vector3(0.3, 0.08, 96), heavy_steel)
-		add_detail(root, "SlagGrateXR", Vector3(x + 1.7, 0.05, 0), Vector3(0.3, 0.08, 96), heavy_steel)
-	for z in [-32.0, 32.0]:
-		add_detail(root, "SlagChannelZ", Vector3(0, 0.02, z), Vector3(96, 0.04, 3.2), quake_material("lava"))
-		add_detail(root, "SlagGrateZL", Vector3(0, 0.05, z - 1.7), Vector3(96, 0.08, 0.3), heavy_steel)
-		add_detail(root, "SlagGrateZR", Vector3(0, 0.05, z + 1.7), Vector3(96, 0.08, 0.3), heavy_steel)
 
 	# 2. 14m High Enclosure Walls (104x104m footprint)
 	for x_side in [-52.0, 52.0]:

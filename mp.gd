@@ -34,6 +34,7 @@ var connect_wait := 0.0
 var ping_ms := -1
 var ping_wait := 0.0
 var room_password := ""
+var wanted_arena := -1  # what to play if the room we join turns out to be ours to set up
 
 var teams_mode := false
 var my_team := 0
@@ -218,6 +219,11 @@ func spawn_point(id: int) -> Vector3:
 			var wall := PhysicsRayQueryParameters3D.create(base + Vector3.UP, point + Vector3.UP)
 			if not space.intersect_ray(query).is_empty() and space.intersect_ray(wall).is_empty():
 				points.append(point)
+	# Not in the foundry's channels, and not on a jump pad that throws you at once.
+	var safe := points.filter(func(p: Vector3):
+		return not game.Lava.contains(game.arena_choice, Vector3(p.x, -0.3 if game.arena_choice == 1 else p.y, p.z)) 			and not game.jump_pads.any(func(pad): return p.distance_to(pad.pos) < 2.5))
+	if not safe.is_empty():
+		points = safe
 	var best: Vector3 = home
 	var best_value := -INF
 	for point in points:
@@ -274,8 +280,9 @@ func _record(victim: int, by: int) -> void:
 
 # ---------------------------------------------------------------- connection
 
-func join(room_name: String, password: String = "") -> void:
+func join(room_name: String, password: String = "", arena: int = -1) -> void:
 	leave()
+	wanted_arena = arena
 	room_password = password.left(64)
 	room = ""
 	for letter in room_name.strip_edges().to_lower():
@@ -394,6 +401,10 @@ func _poll(delta: float) -> void:
 		if message is Dictionary and message.get("t") is String:
 			_receive(message)
 	if socket and socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+		# A refusal can arrive as only the closing reason.
+		match socket.get_close_reason():
+			"denied": _receive({"t": "denied"})
+			"full": _receive({"t": "full"})
 		_drop(problem if not problem.is_empty() else "The connection closed.")
 
 func _vector(value) -> Vector3:
@@ -408,7 +419,7 @@ func _move_peer(id: int, at: Vector3, yaw: float, playing: bool, stamp: float) -
 	var now := Time.get_ticks_msec() / 1000.0
 	var sent := stamp / 1000.0
 	# Don't glide across the level after a respawn.
-	if playing and (not p.playing or p.position.distance_to(at) > 8.0):
+	if playing and (not p.playing or p.position.distance_to(at) > (25.0 if game.arena_choice >= game.SKY else 8.0)):
 		p.body.position = at
 		p.body.rotation.y = yaw
 		p.trail.clear()
@@ -462,6 +473,8 @@ func _receive(m: Dictionary) -> void:
 			if int(m.get("arena", -1)) >= 0:
 				game._set_arena(int(m.arena))
 			elif host_id == my_id:
+				if wanted_arena >= 0:
+					game._set_arena(wanted_arena)
 				send({"t": "arena", "a": game.arena_choice})
 		"full":
 			problem = "That room is full."
@@ -510,7 +523,10 @@ func _receive(m: Dictionary) -> void:
 				configure(bool(m.get("tm", false)), int(m.get("n", 0)), int(m.get("k", 1)), false)
 		"arena":
 			if from == host_id:
+				var before: int = game.arena_choice
 				game._set_arena(int(m.get("a", 0)))
+				if game.arena_choice != before and _in_match():
+					game._feedback("HOST MOVED TO " + game.screen.map_label(game.arena_choice), 3.0, 3)
 		"s":
 			if peers.has(from):
 				var p: Dictionary = peers[from]

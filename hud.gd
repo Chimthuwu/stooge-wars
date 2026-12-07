@@ -68,7 +68,7 @@ func _draw() -> void:
 		_text(Vector2(size.x * 0.5, size.y * 0.5 + 52), "MAYHEM  %.0f" % ceilf(game.mayhem_time), 22, MAYHEM.lightened(0.2 * sin(clock * 12.0)), 1)
 	_draw_ping()
 	if game.arena_choice >= game.SKY:
-		_text(Vector2(size.x * 0.5, 132), "PLATFORM %d%s" % [game.SkyWorld.number_at(game.player.position.y), "   " + game.sky_world.Biomes.DATA[game.sky_world.biome].name if is_instance_valid(game.sky_world) else ""], 20, Color(0.87, 0.83, 0.74), 1)
+		_text(Vector2(size.x * 0.5, 132), "PLATFORM %d%s" % [game.SkyWorld.number_at(game.player.position.y), "   " + game.sky_world.region_name() if is_instance_valid(game.sky_world) else ""], 20, Color(0.87, 0.83, 0.74), 1)
 
 func _draw_danger() -> void:
 	if game.health > 35:
