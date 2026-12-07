@@ -20,6 +20,11 @@ const STAND_HEIGHT := 1.8
 const CROUCH_HEIGHT := 1.15
 const STAND_EYE := 1.55
 const CROUCH_EYE := 0.95
+const SLIDE_SPEED := 22.0
+const SLIDE_TIME := 0.65
+const SLIDE_COOLDOWN := 0.9
+const KICK_DAMAGE := 40
+const KICK_REACH := 2.0
 const COYOTE_TIME := 0.10
 const JUMP_BUFFER_TIME := 0.12
 # Preview regression checklist for every milestone: coyote 0.10s, jump buffer
@@ -264,6 +269,12 @@ func get_bot_spawn() -> Vector3:
 var player_shape: CollisionShape3D
 var flashlight: SpotLight3D
 var crouching := false
+var crouch_held := false
+var slide_time := 0.0
+var slide_wait := 0.0
+var slide_direction := Vector3.ZERO
+var kick_landed := false
+var kick_leg: Node3D
 var aiming := false
 var aim_blend := 0.0
 
@@ -457,6 +468,39 @@ func _set_crouch(wanted: bool) -> void:
 	capsule.height = CROUCH_HEIGHT if crouching else STAND_HEIGHT
 	player_shape.position.y = capsule.height * 0.5
 
+func _start_slide() -> void:
+	slide_direction = Vector3(player.velocity.x, 0, player.velocity.z).normalized()
+	slide_time = SLIDE_TIME
+	slide_wait = SLIDE_COOLDOWN
+	kick_landed = false
+	kick_leg.visible = true
+	kick_leg.position = Vector3(-0.2, -0.62, -0.35)
+	kick_leg.rotation.x = 0.12
+	camera.rotation.z = deg_to_rad(5.0)
+	_play_cue("dodge")
+
+func _end_slide() -> void:
+	slide_time = 0.0
+	if is_instance_valid(kick_leg):
+		kick_leg.visible = false
+
+func _update_slide_kick(delta: float) -> void:
+	slide_time -= delta
+	kick_leg.position = kick_leg.position.lerp(Vector3(-0.22, -0.4, -0.85), minf(1.0, delta * 16.0))
+	if not kick_landed:
+		var to_bot := bot.global_position - player.global_position
+		var flat := Vector3(to_bot.x, 0, to_bot.z)
+		if flat.length() <= KICK_REACH and absf(to_bot.y) < 1.6 and flat.normalized().dot(slide_direction) > 0.4:
+			kick_landed = true
+			bot.move_and_collide(slide_direction * 1.5)
+			bot.velocity.y = 6.0
+			_trigger_hitmarker()
+			_play_cue_3d("blast", bot.global_position)
+			_feedback("SLIDE KICK", 1.2, 2)
+			_bot_damage(KICK_DAMAGE, bot.global_position, true)
+	if slide_time <= 0.0:
+		_end_slide()
+
 func _stance_speed(input_dir: Vector2) -> float:
 	if crouching:
 		return CROUCH_SPEED
@@ -481,7 +525,12 @@ func _physics_process(delta: float) -> void:
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (player.global_transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 	var grounded := player.is_on_floor()
-	_set_crouch(Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C))
+	var crouch_key := Input.is_physical_key_pressed(KEY_C)
+	slide_wait = maxf(0.0, slide_wait - delta)
+	if crouch_key and not crouch_held and grounded and slide_wait <= 0.0 and not grapple_attached and not aiming 			and Input.is_physical_key_pressed(KEY_SHIFT) and input_dir.y < -0.1 			and Vector2(player.velocity.x, player.velocity.z).length() >= MAX_SPEED - 0.5:
+		_start_slide()
+	crouch_held = crouch_key
+	_set_crouch(crouch_key or slide_time > 0.0)
 	var wish_speed := _stance_speed(input_dir)
 	movement_clock += delta
 	dodge_time_left = maxf(0.0, dodge_time_left - delta)
@@ -510,6 +559,8 @@ func _physics_process(delta: float) -> void:
 			# Walking off a ledge spends the ground jump after coyote time.
 			jumps_used = 1
 	jump_buffer_left = maxf(0.0, jump_buffer_left - delta)
+	if slide_time > 0.0 and (grapple_attached or Input.is_action_just_pressed("jump")):
+		_end_slide()
 	if Input.is_action_just_pressed("jump") and not hook_jump:
 		jump_buffer_left = JUMP_BUFFER_TIME
 		gliding = false
@@ -521,6 +572,15 @@ func _physics_process(delta: float) -> void:
 			_release_grapple()
 		else:
 			player.velocity = toward_anchor.normalized() * 18.0 + direction * 2.0
+	elif slide_time > 0.0:
+		var glide := slide_direction * lerpf(MAX_SPEED, SLIDE_SPEED, clampf(slide_time / SLIDE_TIME, 0.0, 1.0))
+		player.velocity.x = glide.x
+		player.velocity.z = glide.z
+		if not grounded:
+			player.velocity.y -= arena_gravity * delta
+		_update_slide_kick(delta)
+		if game_state != "playing":
+			return
 	elif grounded and dodge_time_left <= 0.0:
 		if input_dir.length_squared() > 0.001:
 			_accelerate_player(direction, wish_speed, GROUND_ACCEL * delta)
@@ -646,7 +706,7 @@ func _dodge_tap(key: int) -> void:
 		last_left_tap = -1.0
 	else:
 		last_right_tap = -1.0
-	if dodge_cooldown_left > 0.0 or grapple_attached:
+	if dodge_cooldown_left > 0.0 or grapple_attached or slide_time > 0.0:
 		return
 	var side := -1.0 if key == KEY_A else 1.0
 	var strafe := player.global_transform.basis.x.normalized()
@@ -799,6 +859,8 @@ func _reset_movement() -> void:
 	aiming = false
 	aim_blend = 0.0
 	crouching = false
+	slide_wait = 0.0
+	_end_slide()
 	if is_instance_valid(player_shape):
 		(player_shape.shape as CapsuleShape3D).height = STAND_HEIGHT
 		player_shape.position.y = STAND_HEIGHT * 0.5
@@ -910,8 +972,8 @@ func _build_world() -> void:
 	environment.glow_hdr_threshold = 1.0
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	environment.adjustment_enabled = true
-	environment.adjustment_contrast = 1.12
-	environment.adjustment_saturation = 1.12
+	environment.adjustment_contrast = 1.18
+	environment.adjustment_saturation = 0.88
 	
 	world_environment.environment = environment
 	add_child(world_environment)
@@ -932,15 +994,15 @@ func _apply_arena_grade(choice: int) -> void:
 	environment.glow_hdr_threshold = 1.1
 	if choice == 0:
 		arena_sky_material.energy_multiplier = 1.0
-		environment.ambient_light_color = Color(0.48, 0.57, 0.60)
-		environment.fog_light_color = Color(0.08, 0.16, 0.18)
+		environment.ambient_light_color = Color(0.568, 0.546, 0.508)
+		environment.fog_light_color = Color(0.144, 0.138, 0.129)
 		environment.fog_density = 0.006
 		environment.ambient_light_energy = 1.2
 		environment.tonemap_exposure = 1.15
 		environment.glow_intensity = 0.50
 		arena_key_light.rotation_degrees = Vector3(-50, -35, 0)
 		arena_key_light.light_energy = 1.7
-		arena_key_light.light_color = Color(0.57, 0.85, 1.0)
+		arena_key_light.light_color = Color(0.814, 0.783, 0.728)
 	elif choice == 1:
 		arena_sky_material.energy_multiplier = 0.8
 		environment.ambient_light_color = Color(0.60, 0.44, 0.35)
@@ -954,15 +1016,15 @@ func _apply_arena_grade(choice: int) -> void:
 		arena_key_light.light_color = Color(1.0, 0.62, 0.38)
 	elif choice == 3:
 		arena_sky_material.energy_multiplier = 0.7
-		environment.ambient_light_color = Color(0.40, 0.39, 0.52)
-		environment.fog_light_color = Color(0.035, 0.025, 0.09)
+		environment.ambient_light_color = Color(0.424, 0.408, 0.379)
+		environment.fog_light_color = Color(0.037, 0.036, 0.033)
 		environment.fog_density = 0.004
 		environment.ambient_light_energy = 1.25
 		environment.tonemap_exposure = 1.2
 		environment.glow_intensity = 0.48
 		arena_key_light.rotation_degrees = Vector3(-65, -25, 0)
 		arena_key_light.light_energy = 1.75
-		arena_key_light.light_color = Color(0.55, 0.86, 0.92)
+		arena_key_light.light_color = Color(0.805, 0.774, 0.72)
 	elif choice == 4:
 		var grade: Dictionary = DeadhallLevel.grade()
 		arena_sky_material.energy_multiplier = grade.sky_energy
@@ -977,15 +1039,26 @@ func _apply_arena_grade(choice: int) -> void:
 		arena_key_light.light_color = grade.light_a
 	else:
 		arena_sky_material.energy_multiplier = 0.7
-		environment.ambient_light_color = Color(0.43, 0.49, 0.60)
-		environment.fog_light_color = Color(0.035, 0.065, 0.13)
+		environment.ambient_light_color = Color(0.504, 0.485, 0.451)
+		environment.fog_light_color = Color(0.066, 0.063, 0.059)
 		environment.fog_density = 0.004
 		environment.ambient_light_energy = 1.25
 		environment.tonemap_exposure = 1.2
 		environment.glow_intensity = 0.48
 		arena_key_light.rotation_degrees = Vector3(-58, -20, 0)
 		arena_key_light.light_energy = 1.8
-		arena_key_light.light_color = Color(0.58, 0.72, 1.0)
+		arena_key_light.light_color = Color(0.738, 0.71, 0.66)
+	# Darker and grittier, but still readable without the flashlight.
+	environment.ambient_light_energy *= 1.0 if choice == 4 else 0.85
+	environment.tonemap_exposure *= 1.15 if choice == 4 else 0.95
+	environment.glow_intensity *= 0.5
+	environment.glow_hdr_threshold = 1.25
+	arena_key_light.light_energy *= 1.1 if choice == 4 else 0.78
+	arena_sky_material.energy_multiplier *= 0.7
+	if choice == 4:
+		# Deadhall is mostly indoors and was the hardest to see in.
+		environment.ambient_light_color = environment.ambient_light_color.lightened(0.25)
+	environment.ambient_light_color = environment.ambient_light_color.lerp(Color(0.52, 0.5, 0.46), 0.5)
 
 func _setup_audio() -> void:
 	var bus := AudioServer.get_bus_index("Master")
@@ -1427,7 +1500,7 @@ func _spawn_tracer_beam(from: Vector3, to: Vector3) -> void:
 	sheath_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sheath_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sheath_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	sheath_mat.albedo_color = Color(0.12, 0.55, 1.0, 0.28)
+	sheath_mat.albedo_color = Color(0.68, 0.2, 0.09, 0.28)
 	sheath.material_override = sheath_mat
 	beam.add_child(sheath)
 	
@@ -1592,6 +1665,14 @@ func _make_player() -> void:
 	flashlight.shadow_enabled = false
 	flashlight.visible = false
 	camera.add_child(flashlight)
+
+	kick_leg = Node3D.new()
+	kick_leg.name = "KickLeg"
+	kick_leg.visible = false
+	camera.add_child(kick_leg)
+	ArenaBuilder.add_detail(kick_leg, "Shin", Vector3(0, 0, 0.28), Vector3(0.17, 0.17, 0.6), ArenaBuilder.palette_material("carbon"))
+	ArenaBuilder.add_detail(kick_leg, "Boot", Vector3(0, 0.05, -0.1), Vector3(0.22, 0.3, 0.2), ArenaBuilder.palette_material("steel"))
+	ArenaBuilder.add_detail(kick_leg, "Sole", Vector3(0, 0.05, -0.215), Vector3(0.23, 0.31, 0.04), ArenaBuilder.palette_material("hazard"))
 	
 	_build_viewmodels()
 
@@ -1614,7 +1695,7 @@ func _build_viewmodels() -> void:
 	var bronze_mat := ArenaBuilder.create_material(Color(0.48, 0.29, 0.14), 0.85, 0.38)
 	
 	# Rifle barrel heat material (incandescent emissive intensity modulated at runtime)
-	rifle_barrel_heat_mat = ArenaBuilder.create_material(Color(0.24, 0.28, 0.32), 0.85, 0.25, Color(1.0, 0.52, 0.15), 0.0)
+	rifle_barrel_heat_mat = ArenaBuilder.create_material(Color(0.283, 0.272, 0.253), 0.85, 0.25, Color(1.0, 0.52, 0.15), 0.0)
 	
 	# Rifle Body & Barrel
 	ArenaBuilder.add_detail(viewmodel_rifle, "Receiver", Vector3(0, 0, 0), Vector3(0.13, 0.13, 0.42), carbon_mat)
@@ -1670,7 +1751,7 @@ func _build_viewmodels() -> void:
 	var hazard_mat := ArenaBuilder.create_material(Color.WHITE, 0.7, 0.5)
 	hazard_mat.albedo_texture = TextureFactory.surface("hazard").albedo
 	hazard_mat.uv1_triplanar = true
-	launcher_bore_heat_mat = ArenaBuilder.create_material(Color(0.18, 0.20, 0.22), 0.85, 0.25, Color(1.0, 0.40, 0.08), 0.0)
+	launcher_bore_heat_mat = ArenaBuilder.create_material(Color(0.204, 0.196, 0.183), 0.85, 0.25, Color(1.0, 0.40, 0.08), 0.0)
 
 	# Launcher heavy barrel & rotary core
 	ArenaBuilder.add_detail_cylinder(viewmodel_launcher, "HeavyBore", Vector3(0, 0, -0.28), 0.065, 0.075, 0.45, launcher_bore_heat_mat, Vector3(PI * 0.5, 0, 0))
@@ -1930,7 +2011,7 @@ func _build_hud() -> void:
 	var amber := ArenaBuilder.AMBER
 	var health_panel := _combat_panel(root, Control.PRESET_BOTTOM_LEFT, Vector2(18, -74), Vector2(150, 56), cyan)
 	_ui_text(health_panel, Vector2(10, 5), Vector2(130, 17), "HEALTH", 12, cyan.lightened(0.25))
-	health_label = _ui_text(health_panel, Vector2(10, 20), Vector2(130, 31), "100", 25, Color(0.92, 0.98, 1.0))
+	health_label = _ui_text(health_panel, Vector2(10, 20), Vector2(130, 31), "100", 25, Color(1, 0.935, 0.791))
 	var weapon_panel := _combat_panel(root, Control.PRESET_BOTTOM_RIGHT, Vector2(-238, -74), Vector2(220, 56), amber)
 	_ui_text(weapon_panel, Vector2(10, 5), Vector2(200, 17), "WEAPON / AMMO", 12, amber.lightened(0.25))
 	ammo_label = _ui_text(weapon_panel, Vector2(10, 22), Vector2(200, 28), "RIFLE   40", 21, Color(1.0, 0.95, 0.87))
@@ -1951,9 +2032,9 @@ func _build_hud() -> void:
 			var tick := Line2D.new()
 			tick.points = PackedVector2Array([dir * 5.0, dir * 13.0])
 			tick.width = 5.0 if layer == 0 else 2.5
-			tick.default_color = Color(0.01, 0.025, 0.04) if layer == 0 else ArenaBuilder.CYAN.lightened(0.45)
+			tick.default_color = Color(0.023, 0.022, 0.021) if layer == 0 else ArenaBuilder.CYAN.lightened(0.45)
 			cross.add_child(tick)
-	_rule(cross, Vector2(-2, -2), Vector2(4, 4), Color(0.01, 0.025, 0.04))
+	_rule(cross, Vector2(-2, -2), Vector2(4, 4), Color(0.023, 0.022, 0.021))
 	_rule(cross, Vector2(-1, -1), Vector2(2, 2), Color.WHITE)
 
 	# Animated center crosshair hitmarker ticks
@@ -1977,7 +2058,7 @@ func _build_hud() -> void:
 	notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	notice_label.add_theme_font_size_override("font_size", 14)
 	notice_label.add_theme_constant_override("outline_size", 2)
-	notice_label.add_theme_color_override("font_outline_color", Color(0.005, 0.01, 0.015))
+	notice_label.add_theme_color_override("font_outline_color", Color(0.01, 0.009, 0.007))
 
 	screen = Control.new()
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1994,13 +2075,13 @@ func _combat_panel(parent: Control, preset: Control.LayoutPreset, pos: Vector2, 
 	panel.offset_right = pos.x + dimensions.x
 	panel.offset_bottom = pos.y + dimensions.y
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.015, 0.025, 0.04, 0.84)
+	style.bg_color = Color(0.025, 0.024, 0.022, 0.84)
 	style.border_color = accent.darkened(0.15)
 	style.border_width_left = 2
 	panel.add_theme_stylebox_override("panel", style)
 	return panel
 
-func _label(parent: Control, pos: Vector2, width: float, height: float, text: String, color: Color = Color(0.85, 0.92, 1.0)) -> Label:
+func _label(parent: Control, pos: Vector2, width: float, height: float, text: String, color: Color = Color(1, 0.881, 0.745)) -> Label:
 	var lbl := Label.new()
 	lbl.position = pos
 	lbl.size = Vector2(width, height)
@@ -2022,7 +2103,7 @@ func _hud_sprite(parent: Control, kind: String, pos: Vector2, dimensions: Vector
 	parent.add_child(sprite)
 	return sprite
 
-func _plate_style(accent: Color, base: Color = Color(0.025, 0.04, 0.055, 0.97)) -> StyleBoxFlat:
+func _plate_style(accent: Color, base: Color = Color(0.039, 0.037, 0.035, 0.97)) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = base
 	style.border_color = accent.darkened(0.25)
@@ -2048,14 +2129,14 @@ func _plate(parent: Control, pos: Vector2, dimensions: Vector2, accent: Color) -
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.add_theme_stylebox_override("panel", _plate_style(accent))
 	parent.add_child(plate)
-	_rule(plate, Vector2(8, 5), Vector2(dimensions.x - 16, 4), Color(0.30, 0.35, 0.37, 0.5))
+	_rule(plate, Vector2(8, 5), Vector2(dimensions.x - 16, 4), Color(0.351, 0.337, 0.314, 0.5))
 	_rule(plate, Vector2(8, 6), Vector2(dimensions.x - 16, 1), Color(0.63, 0.65, 0.60, 0.55))
 	_rule(plate, Vector2(8, dimensions.y - 6), Vector2(dimensions.x - 16, 2), accent)
 	_rule(plate, Vector2(2, 2), Vector2(10, 4), accent)
 	_rule(plate, Vector2(dimensions.x - 12, 2), Vector2(10, 4), accent)
 	_rule(plate, Vector2(2, 2), Vector2(3, 12), accent)
 	_rule(plate, Vector2(dimensions.x - 5, 2), Vector2(3, 12), accent)
-	_rule(plate, Vector2(8, dimensions.y - 10), Vector2(dimensions.x - 16, 1), Color(0.4, 0.5, 0.5, 0.18))
+	_rule(plate, Vector2(8, dimensions.y - 10), Vector2(dimensions.x - 16, 1), Color(0.489, 0.471, 0.438, 0.18))
 	for x in [15.0, dimensions.x - 19.0]:
 		_rule(plate, Vector2(x, dimensions.y - 14), Vector2(4, 4), Color(0.65, 0.51, 0.34))
 	return plate
@@ -2064,21 +2145,21 @@ func _ui_text(parent: Control, pos: Vector2, dimensions: Vector2, text: String, 
 	var lbl := _label(parent, pos, dimensions.x, dimensions.y, text, color)
 	lbl.add_theme_font_size_override("font_size", font_size)
 	lbl.add_theme_constant_override("outline_size", 3)
-	lbl.add_theme_color_override("font_outline_color", Color(0.005, 0.01, 0.015))
+	lbl.add_theme_color_override("font_outline_color", Color(0.01, 0.009, 0.007))
 	return lbl
 
 func _style_overlay_button(button: Button, accent: Color) -> void:
 	button.add_theme_stylebox_override("normal", _plate_style(accent))
-	button.add_theme_stylebox_override("hover", _plate_style(accent, Color(0.10, 0.17, 0.20)))
-	button.add_theme_stylebox_override("pressed", _plate_style(accent, Color(0.16, 0.23, 0.25)))
+	button.add_theme_stylebox_override("hover", _plate_style(accent, Color(0.159, 0.153, 0.142)))
+	button.add_theme_stylebox_override("pressed", _plate_style(accent, Color(0.22, 0.212, 0.197)))
 	button.add_theme_font_size_override("font_size", 19)
-	button.add_theme_color_override("font_color", Color(0.87, 0.95, 0.98))
+	button.add_theme_color_override("font_color", Color(1, 0.902, 0.762))
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
 	button.add_theme_constant_override("outline_size", 2)
-	button.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.03))
+	button.add_theme_color_override("font_outline_color", Color(0.019, 0.018, 0.017))
 
 func _show_title() -> void:
-	_show_overlay("ION CIRCUIT", "FIRST TO 10 FRAGS\nWASD MOVE  •  SHIFT SPRINT  •  CTRL / C CROUCH  •  SPACE JUMP / GLIDE\nLEFT CLICK FIRE  •  RIGHT CLICK AIM  •  WHEEL OR 1 / 2 / 3 WEAPONS\nQ GRAPPLE  •  F FLASHLIGHT  •  DOUBLE-TAP A / D DODGE  •  ESC PAUSE")
+	_show_overlay("ION CIRCUIT", "FIRST TO 10 FRAGS\nWASD MOVE  •  SHIFT SPRINT  •  C CROUCH  •  SPRINT + C SLIDE KICK  •  SPACE JUMP / GLIDE\nLEFT CLICK FIRE  •  RIGHT CLICK AIM  •  WHEEL OR 1 / 2 / 3 WEAPONS\nQ GRAPPLE  •  F FLASHLIGHT  •  DOUBLE-TAP A / D DODGE  •  ESC PAUSE")
 
 func _go_to_menu() -> void:
 	game_state = "title"
@@ -2114,7 +2195,7 @@ func _show_overlay(title: String, body: String) -> void:
 
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.01, 0.025, 0.045, 0.88)
+	shade.color = Color(0.024, 0.023, 0.022, 0.88)
 	screen.add_child(shade)
 
 	var panel := _plate(screen, Vector2(-390, -310), Vector2(780, 620), ArenaBuilder.CYAN)
@@ -2128,9 +2209,9 @@ func _show_overlay(title: String, body: String) -> void:
 	_rule(panel, Vector2(382, 17), Vector2(380, 4), ArenaBuilder.AMBER)
 	_rule(panel, Vector2(30, 125), Vector2(720, 2), ArenaBuilder.CYAN)
 	_rule(panel, Vector2(30, 130), Vector2(720, 1), ArenaBuilder.AMBER)
-	_plate(panel, Vector2(30, 136), Vector2(720, 104), Color(0.30, 0.43, 0.49))
+	_plate(panel, Vector2(30, 136), Vector2(720, 104), Color(0.414, 0.398, 0.37))
 	for i in range(36):
-		_rule(panel, Vector2(30 + i * 20, 113), Vector2(10, 5), ArenaBuilder.AMBER if i % 2 == 0 else Color(0.08, 0.09, 0.10))
+		_rule(panel, Vector2(30 + i * 20, 113), Vector2(10, 5), ArenaBuilder.AMBER if i % 2 == 0 else Color(0.092, 0.088, 0.082))
 
 	var title_label := Label.new()
 	title_label.text = title
@@ -2141,7 +2222,7 @@ func _show_overlay(title: String, body: String) -> void:
 	title_label.add_theme_font_size_override("font_size", 60)
 	title_label.add_theme_color_override("font_color", ArenaBuilder.CYAN.lightened(0.18))
 	title_label.add_theme_constant_override("outline_size", 4)
-	title_label.add_theme_color_override("font_outline_color", Color(0.005, 0.01, 0.015))
+	title_label.add_theme_color_override("font_outline_color", Color(0.01, 0.009, 0.007))
 	screen.add_child(title_label)
 
 	var body_label := Label.new()
@@ -2152,7 +2233,7 @@ func _show_overlay(title: String, body: String) -> void:
 	body_label.size = Vector2(700, 96)
 	body_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body_label.add_theme_font_size_override("font_size", 16)
-	body_label.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
+	body_label.add_theme_color_override("font_color", Color(1, 0.881, 0.745))
 	screen.add_child(body_label)
 
 	var first: Button
@@ -2179,7 +2260,7 @@ func _overlay_focus_style() -> StyleBoxFlat:
 	style.border_color = ArenaBuilder.CYAN
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(0)
-	style.shadow_color = Color(0.05, 0.68, 0.88, 0.38)
+	style.shadow_color = Color(0.598, 0.176, 0.079, 0.38)
 	style.shadow_size = 7
 	return style
 

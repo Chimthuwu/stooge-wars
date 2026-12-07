@@ -4,11 +4,12 @@ const TextureFactory := preload("res://texture_factory.gd")
 
 # Shared industrial palette. Materials are created per use so animated fades
 # and heat never mutate another object.
-const CARBON := Color(0.16, 0.20, 0.23)
+const CARBON := Color(0.199, 0.191, 0.178)
 const STEEL := Color(0.38, 0.31, 0.24)
 const LIGHT_STEEL := Color(0.56, 0.43, 0.29)
-const DECK := Color(0.30, 0.34, 0.36)
-const CYAN := Color(0.04, 0.66, 1.0)
+const DECK := Color(0.344, 0.33, 0.307)
+# The accent colour. It was cyan; the name stays so every use follows it.
+const CYAN := Color(0.62, 0.45, 0.24)
 const AMBER := Color(1.0, 0.36, 0.055)
 const HEALTH := Color(0.22, 0.95, 0.30)
 const FLAK := Color(1.0, 0.14, 0.055)
@@ -31,7 +32,7 @@ static func quake_material(kind: String, tint: Color = Color.WHITE) -> StandardM
 	if kind == "lava":
 		mat.emission_enabled = true
 		mat.emission_texture = mat.albedo_texture
-		mat.emission_energy_multiplier = 1.6
+		mat.emission_energy_multiplier = 0.9
 	quake_materials[key] = mat
 	return mat
 
@@ -113,8 +114,8 @@ static func palette_material(family: String) -> StandardMaterial3D:
 		"light_steel": return _textured(create_material(LIGHT_STEEL, 0.65, 0.5), "bronze")
 		"deck": return _textured(create_material(DECK, 0.55, 0.65), "tread")
 		"hazard": return _textured(create_material(Color(0.85, 0.72, 0.53), 0.35, 0.7), "hazard")
-		"cyan": return create_material(CYAN, 0.2, 0.25, CYAN, 3.4)
-		"amber": return create_material(AMBER, 0.3, 0.3, AMBER, 3.2)
+		"cyan": return create_material(CYAN.darkened(0.25), 0.7, 0.5, CYAN, 0.35)
+		"amber": return create_material(AMBER.darkened(0.3), 0.3, 0.5, AMBER, 0.7)
 		"health": return create_material(HEALTH, 0.2, 0.25, HEALTH, 2.8)
 		"flak": return create_material(FLAK, 0.2, 0.3, FLAK, 2.6)
 	return create_material(CARBON)
@@ -217,8 +218,8 @@ static func add_arena_fill(parent: Node3D, pos: Vector3, color: Color, radius: f
 	var light := OmniLight3D.new()
 	light.name = "ArenaFill"
 	light.position = pos
-	light.light_color = color
-	light.light_energy = 1.65
+	light.light_color = color.lerp(Color(0.9, 0.8, 0.66), 0.75)
+	light.light_energy = 1.1
 	light.omni_range = radius
 	light.shadow_enabled = false
 	parent.add_child(light)
@@ -393,7 +394,7 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 		var beacon := OmniLight3D.new()
 		beacon.position = pos
 		beacon.light_color = CYAN
-		beacon.light_energy = 2.2
+		beacon.light_energy = 1.5
 		beacon.omni_range = 14.0
 		root.add_child(beacon)
 	for pos in [Vector3(-22, 11, -12), Vector3(22, 11, 12), Vector3(0, 14, 0)]:
@@ -415,8 +416,8 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 			{"entry": Vector3(0, 7, 14), "landing": Vector3(0, 9, 20)}
 		],
 		"pickups": [
-			{"pos": Vector3(0, 0.7, -28), "kind": "health", "color": Color(0.15, 0.92, 0.65)},
-			{"pos": Vector3(0, 0.7, 28), "kind": "health", "color": Color(0.15, 0.92, 0.65)},
+			{"pos": Vector3(0, 0.7, -28), "kind": "health", "color": Color(0.626, 0.184, 0.083)},
+			{"pos": Vector3(0, 0.7, 28), "kind": "health", "color": Color(0.626, 0.184, 0.083)},
 			{"pos": Vector3(-22, 4.2, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
 			{"pos": Vector3(22, 4.2, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
 			{"pos": Vector3(0, 7.7, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
@@ -445,11 +446,11 @@ static func build_foundry(root: Node3D) -> Dictionary:
 	
 	# Slag channels running north-south and east-west
 	for x in [-32.0, 32.0]:
-		add_detail(root, "SlagChannelX", Vector3(x, 0.02, 0), Vector3(3.2, 0.04, 96), amber_core)
+		add_detail(root, "SlagChannelX", Vector3(x, 0.02, 0), Vector3(3.2, 0.04, 96), quake_material("lava"))
 		add_detail(root, "SlagGrateXL", Vector3(x - 1.7, 0.05, 0), Vector3(0.3, 0.08, 96), heavy_steel)
 		add_detail(root, "SlagGrateXR", Vector3(x + 1.7, 0.05, 0), Vector3(0.3, 0.08, 96), heavy_steel)
 	for z in [-32.0, 32.0]:
-		add_detail(root, "SlagChannelZ", Vector3(0, 0.02, z), Vector3(96, 0.04, 3.2), amber_core)
+		add_detail(root, "SlagChannelZ", Vector3(0, 0.02, z), Vector3(96, 0.04, 3.2), quake_material("lava"))
 		add_detail(root, "SlagGrateZL", Vector3(0, 0.05, z - 1.7), Vector3(96, 0.08, 0.3), heavy_steel)
 		add_detail(root, "SlagGrateZR", Vector3(0, 0.05, z + 1.7), Vector3(96, 0.08, 0.3), heavy_steel)
 
@@ -583,8 +584,8 @@ static func build_foundry(root: Node3D) -> Dictionary:
 			{"entry": Vector3(18, 0, 34), "landing": Vector3(18, 4, 18)}
 		],
 		"pickups": [
-			{"pos": Vector3(-24, 0.7, 0), "kind": "health", "color": Color(0.15, 0.92, 0.65)},
-			{"pos": Vector3(24, 0.7, 0), "kind": "health", "color": Color(0.15, 0.92, 0.65)},
+			{"pos": Vector3(-24, 0.7, 0), "kind": "health", "color": Color(0.626, 0.184, 0.083)},
+			{"pos": Vector3(24, 0.7, 0), "kind": "health", "color": Color(0.626, 0.184, 0.083)},
 			{"pos": Vector3(0, 4.7, -18), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
 			{"pos": Vector3(0, 4.7, 18), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
 			{"pos": Vector3(0, 8.7, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
@@ -637,16 +638,16 @@ static func build_orbital_scaffold(root: Node3D) -> Dictionary:
 		pads.append({"pos": pos, "target_deck": Vector3(0, 5, sign(z) * 4.5), "impulse": 9.0})
 	for x in [-16.0, 16.0]:
 		add_detail(root, "SuspensionRib", Vector3(x, -0.3, 0), Vector3(0.6, 0.7, 45), steel)
-		add_arena_fill(root, Vector3(x, 8, 0), Color(0.18, 0.38, 1.0), 25.0)
+		add_arena_fill(root, Vector3(x, 8, 0), Color(0.68, 0.2, 0.09), 25.0)
 		add_fixture(root, Vector3(x, 7, 0), "cyan")
-	add_arena_fill(root, Vector3(0, 16, 0), Color(0.18, 0.38, 1.0), 25.0)
+	add_arena_fill(root, Vector3(0, 16, 0), Color(0.68, 0.2, 0.09), 25.0)
 	# Distant planet and structural silhouettes never participate in collision.
 	var planet := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radius = 23.0
 	sphere.height = 46.0
 	planet.mesh = sphere
-	planet.material_override = create_material(Color(0.035, 0.09, 0.16), 0.1, 0.9, Color(0.025, 0.09, 0.16), 1.1)
+	planet.material_override = create_material(Color(0.084, 0.081, 0.076), 0.1, 0.9, Color(0.082, 0.079, 0.073), 1.1)
 	planet.position = Vector3(70, -18, -115)
 	root.add_child(planet)
 	for side in [-1.0, 1.0]:
@@ -657,8 +658,8 @@ static func build_orbital_scaffold(root: Node3D) -> Dictionary:
 		"dodge_speed": 9.0, "dodge_time": 0.24, "dodge_cooldown": 0.9,
 		"jump_pads": pads, "ramps": ramp_specs,
 		"pickups": [
-			{"pos": Vector3(-16, 1.7, 0), "kind": "health", "color": Color(0.15, 0.92, 0.65)},
-			{"pos": Vector3(16, 1.7, 0), "kind": "health", "color": Color(0.15, 0.92, 0.65)},
+			{"pos": Vector3(-16, 1.7, 0), "kind": "health", "color": Color(0.626, 0.184, 0.083)},
+			{"pos": Vector3(16, 1.7, 0), "kind": "health", "color": Color(0.626, 0.184, 0.083)},
 			{"pos": Vector3(-8, 5.7, -9), "kind": "ammo", "color": Color(1, 0.68, 0.18)},
 			{"pos": Vector3(8, 5.7, 9), "kind": "ammo", "color": Color(1, 0.68, 0.18)},
 			{"pos": Vector3(7, 13.7, 0), "kind": "ammo", "color": Color(1, 0.68, 0.18)},
@@ -713,12 +714,12 @@ static func build_sky_rig(root: Node3D) -> Dictionary:
 			add_detail(root, "TowerBeacon", tower + Vector3(0, 6.9, 0), Vector3(2.2, 0.2, 2.2), cyan)
 			# Collidable gantry is a long-range hook target, not a floor.
 			add_box(root, "AnchorGantry", Vector3(side * 20, 14, end * 24), Vector3(8, 0.7, 1.2), steel)
-			add_arena_fill(root, Vector3(tower.x, 9, tower.z), Color(0.12, 0.65, 0.85), 18.0)
+			add_arena_fill(root, Vector3(tower.x, 9, tower.z), Color(0.578, 0.17, 0.076), 18.0)
 		add_detail(root, "SkylineHull", Vector3(side * 52, -10, 0), Vector3(14, 9, 80), carbon)
 		add_detail(root, "SkylineGantry", Vector3(side * 40, -4, -30), Vector3(1, 5, 28), steel)
-		add_arena_fill(root, Vector3(side * 12, 9, 0), Color(0.12, 0.55, 1.0), 23.0)
+		add_arena_fill(root, Vector3(side * 12, 9, 0), Color(0.68, 0.2, 0.09), 23.0)
 		add_fixture(root, Vector3(side * 20, 13.5, 24), "cyan")
-	add_arena_fill(root, Vector3(0, 15, 0), Color(0.18, 0.65, 0.80), 26.0)
+	add_arena_fill(root, Vector3(0, 15, 0), Color(0.544, 0.16, 0.072), 26.0)
 	return {
 		"gravity": 6.0, "jump": 6.2, "air_jump": 5.4,
 		"dodge_speed": 11.0, "dodge_time": 0.30, "dodge_cooldown": 0.7,

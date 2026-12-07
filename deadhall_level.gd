@@ -27,8 +27,8 @@ const BOT_ESCAPE_SPEED := 6.0
 static func grade() -> Dictionary:
 	return {
 		"sky_energy": 0.78, "ambient": Color(0.48, 0.52, 0.40),
-		"fog": Color(0.12, 0.15, 0.09), "fog_density": 0.002,
-		"light_a": Color(0.20, 0.78, 0.42), "light_b": Color(0.94, 0.28, 0.07),
+		"fog": Color(0.13, 0.142, 0.093), "fog_density": 0.002,
+		"light_a": Color(0.53, 0.156, 0.07), "light_b": Color(0.94, 0.28, 0.07),
 		"light_energy": 1.25, "exposure": 1.08
 	}
 
@@ -148,9 +148,9 @@ static func build(root: Node3D) -> Dictionary:
 	# Jump pad elevated ledge and deliberately exposed pit flanks.
 	_box(root, "FoundryLedge", Vector3(24, 4.0, 17), Vector3(37, 4.5, 28), rust)
 	# Give the launch enough runway to climb above the foundry ledge before crossing it.
-	Builder._build_jump_pad_mesh(root, Vector3(30, 0.1, 8), tech, rust, Color(0.2, 0.9, 0.35))
+	Builder._build_jump_pad_mesh(root, Vector3(30, 0.1, 8), tech, rust, Color(0.612, 0.18, 0.081))
 	for pos in [Vector3(-30, 6, -30), Vector3(30, 6, 30), Vector3(0, 6, 0)]:
-		Builder.add_arena_fill(root, pos, Color(0.18, 0.72, 0.40), 13.0)
+		Builder.add_arena_fill(root, pos, Color(0.49, 0.144, 0.065), 13.0)
 	for pos in [Vector3(27, 5, 0), Vector3(-28, 5, 28)]:
 		Builder.add_arena_fill(root, pos, Color(0.95, 0.26, 0.08), 11.0)
 	# Pickup locations are fed through the existing pickup respawn system.

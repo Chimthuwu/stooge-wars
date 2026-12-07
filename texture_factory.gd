@@ -41,11 +41,11 @@ static func sprite(kind: String) -> ImageTexture:
 				var prongs := p.y < 0.15 and p.y > -0.75 and (absf(p.x) < 0.09 or absf(absf(p.x) - (0.15 - p.y * 0.55)) < 0.09)
 				if stem or prongs:
 					alpha = 1.0
-					color = Color(0.12, 0.62, 0.76) if p.x > 0.0 else Color(0.65, 0.96, 1.0)
+					color = Color(0.517, 0.152, 0.068) if p.x > 0.0 else Color(0.906, 0.871, 0.81)
 			elif kind == "cyan_flash" or kind == "amber_flash":
 				var rays := pow(absf(cos(angle * 4.0)), 7.0)
 				alpha = clampf((1.0 - r) * (0.18 + rays * 3.5) + exp(-r * 5.0), 0.0, 1.0)
-				color = Color(0.35, 0.88, 1.0) if kind == "cyan_flash" else Color(1.0, 0.50, 0.12)
+				color = Color(0.68, 0.2, 0.09) if kind == "cyan_flash" else Color(1.0, 0.50, 0.12)
 				color = color.lerp(Color.WHITE, exp(-r * 4.0))
 			elif kind == "glow" or kind == "tracer":
 				alpha = pow(maxf(0.0, 1.0 - (absf(p.y) if kind == "tracer" else r)), 2.5)
@@ -60,7 +60,7 @@ static func sprite(kind: String) -> ImageTexture:
 			else:
 				var edge := r + sin(angle * 9.0) * 0.10 + (noise - 0.5) * 0.12
 				alpha = clampf((1.0 - edge) * 2.5, 0.0, 1.0) * (0.78 if kind == "scorch" else 0.95)
-				color = Color(0.008, 0.008, 0.009).lerp(Color(0.12, 0.075, 0.045), clampf(r + (noise - 0.5) * 0.35, 0.0, 1.0))
+				color = Color(0.009, 0.008, 0.007).lerp(Color(0.12, 0.075, 0.045), clampf(r + (noise - 0.5) * 0.35, 0.0, 1.0))
 			image.set_pixel(x, y, Color(color.r, color.g, color.b, alpha))
 	var texture := ImageTexture.create_from_image(image)
 	sprites[kind] = texture
@@ -69,10 +69,10 @@ static func sprite(kind: String) -> ImageTexture:
 # Flat, deterministic pixel illustrations, with transparent space around the silhouette.
 static func _hud_pixel(kind: String, x: int, y: int) -> Color:
 	var clear := Color(0, 0, 0, 0)
-	var iron := Color(0.12, 0.16, 0.19)
-	var steel := Color(0.30, 0.35, 0.37)
+	var iron := Color(0.158, 0.152, 0.141)
+	var steel := Color(0.351, 0.337, 0.314)
 	var bronze := Color(0.65, 0.39, 0.18)
-	var cyan := Color(0.25, 0.82, 1.0)
+	var cyan := Color(0.68, 0.2, 0.09)
 	var amber := Color(1.0, 0.57, 0.16)
 	if kind == "hud_drum":
 		if x > 42 and x < 214 and y > 78 and y < 207:
@@ -86,7 +86,7 @@ static func _hud_pixel(kind: String, x: int, y: int) -> Color:
 				return Color(1.0, 0.78, 0.36) if y < 58 else bronze
 	elif kind == "hud_health":
 		if (x >= 93 and x < 163 and y >= 35 and y < 221) or (x >= 35 and x < 221 and y >= 93 and y < 163):
-			return Color(0.72, 0.98, 0.89) if x > 43 and y > 43 else cyan
+			return Color(0.928, 0.892, 0.83) if x > 43 and y > 43 else cyan
 	elif kind == "hud_ammo":
 		if x >= 82 and x < 174 and y >= 54 and y < 215:
 			return bronze if y > 176 or x < 96 else (Color(1.0, 0.87, 0.48) if x < 108 else amber)
@@ -178,7 +178,7 @@ static func surface(kind: String) -> Dictionary:
 				elif x % 64 < 6:
 					h = 0.85
 			elif kind == "hazard":
-				tint = Color(0.94, 0.66, 0.24) if ((x + y) % 64) < 32 else Color(0.10, 0.12, 0.12)
+				tint = Color(0.94, 0.66, 0.24) if ((x + y) % 64) < 32 else Color(0.119, 0.114, 0.106)
 				var chip := ((x * 17 + y * 31 + x * y * 3) % 53) < 5
 				if chip:
 					tint = Color(0.18, 0.16, 0.13)
@@ -217,26 +217,26 @@ static func sky(choice: int) -> ImageTexture:
 			var horizon := exp(-absf(v - 0.5) * 17.0)
 			var color: Color
 			if choice == 0:
-				color = Color(0.025, 0.045, 0.075) + Color(0.11, 0.13, 0.16) * clouds * (1.0 - v * 0.5) + Color(0.55, 0.17, 0.045) * horizon
+				color = Color(0.045, 0.043, 0.04) + Color(0.133, 0.128, 0.119) * clouds * (1.0 - v * 0.5) + Color(0.55, 0.17, 0.045) * horizon
 			elif choice == 1:
 				color = Color(0.035, 0.018, 0.022) + Color(0.19, 0.055, 0.025) * clouds + Color(0.38, 0.09, 0.018) * horizon
 			elif choice == 3:
 				var band := pow(maxf(0.0, 0.5 + 0.5 * sin(u * TAU * 3.0 + v * 11.0 + sin(u * TAU * 5.0))), 3.0) * exp(-absf(v - 0.36) * 5.0)
-				color = Color(0.012, 0.006, 0.026) + Color(0.16, 0.055, 0.24) * band * clouds + Color(0.12, 0.07, 0.22) * horizon
+				color = Color(0.011, 0.01, 0.008) + Color(0.111, 0.107, 0.1) * band * clouds + Color(0.106, 0.102, 0.095) * horizon
 				if (x * 1973 + y * 9277 + x * y * 37) % 3067 < 3:
-					color += Color(0.65, 0.70, 1.0)
+					color += Color(0.748, 0.72, 0.669)
 			elif choice == 4:
 				var murk := 0.5 + 0.25 * sin(u * TAU * 3.0 + sin(v * 19.0)) + 0.25 * sin(u * TAU * 6.0 - v * 23.0)
-				color = Color(0.055, 0.075, 0.045) + Color(0.15, 0.17, 0.09) * murk * (1.0 - v * 0.35)
-				color += Color(0.045, 0.055, 0.025) * exp(-absf(v - 0.5) * 17.0)
+				color = Color(0.062, 0.07, 0.046) + Color(0.156, 0.162, 0.101) * murk * (1.0 - v * 0.35)
+				color += Color(0.048, 0.052, 0.03) * exp(-absf(v - 0.5) * 17.0)
 			else:
 				var nebula := pow(maxf(0.0, sin(u * TAU * 2.0 + v * 7.0) * 0.5 + 0.5), 4.0) * exp(-absf(v - 0.38) * 5.0)
-				color = Color(0.006, 0.012, 0.035) + Color(0.07, 0.12, 0.25) * nebula * clouds
+				color = Color(0.013, 0.012, 0.012) + Color(0.124, 0.12, 0.111) * nebula * clouds
 				if (x * 1973 + y * 9277 + x * y * 37) % 2053 < 3:
-					color += Color(0.65, 0.75, 0.9)
+					color += Color(0.767, 0.737, 0.686)
 			color *= (0.48 + 0.52 * v) * (0.82 + clouds * 0.25)
 			if choice != 4:
-				color += (Color(0.06, 0.22, 0.27) if choice >= 2 else Color(0.28, 0.07, 0.015)) * exp(-absf(v - 0.52) * 65.0)
+				color += (Color(0.185, 0.178, 0.165) if choice >= 2 else Color(0.28, 0.07, 0.015)) * exp(-absf(v - 0.52) * 65.0)
 			image.set_pixel(x, y, color)
 	var texture := ImageTexture.create_from_image(image)
 	skies[choice] = texture
@@ -267,7 +267,7 @@ static func quake_surface(kind: String) -> ImageTexture:
 					var bx := x / 32
 					var by := y / 32
 					var block := (bx * 17 + by * 31) % 4
-					var stone_palette := [Color(0.36, 0.34, 0.31), Color(0.32, 0.31, 0.29), Color(0.40, 0.37, 0.33), Color(0.22, 0.30, 0.16)]
+					var stone_palette := [Color(0.36, 0.34, 0.31), Color(0.32, 0.31, 0.29), Color(0.40, 0.37, 0.33), Color(0.247, 0.28, 0.174)]
 					color = mortar if x % 32 == 0 or y % 32 == 0 else stone_palette[block]
 					if x % 32 < 3 and y % 32 < 3: color = color.lightened(0.22)
 				"floor":
@@ -279,10 +279,10 @@ static func quake_surface(kind: String) -> ImageTexture:
 					if y % 32 < 2: color = Color(0.12, 0.11, 0.10)
 					elif h % 23 < 3: color = Color(0.55, 0.27, 0.10)
 				"tech":
-					color = Color(0.20, 0.27, 0.24)
-					if x % 32 < 2 or y % 32 < 2: color = Color(0.10, 0.14, 0.13)
-					elif y % 16 < 2: color = Color(0.20, 0.90, 0.35)
-					elif x % 13 < 2 and y % 16 > 4: color = Color(0.10, 0.13, 0.12)
+					color = Color(0.255, 0.246, 0.228)
+					if x % 32 < 2 or y % 32 < 2: color = Color(0.132, 0.127, 0.118)
+					elif y % 16 < 2: color = Color(0.612, 0.18, 0.081)
+					elif x % 13 < 2 and y % 16 > 4: color = Color(0.124, 0.12, 0.111)
 					if x > 51 and y < 13 and h % 3 == 0: color = Color(0.95, 0.24, 0.08)
 				"wood", "crate":
 					var plank := (x + h % 3) % 16
@@ -298,7 +298,7 @@ static func quake_surface(kind: String) -> ImageTexture:
 					if vein > 1.45: color = Color(1.0, 0.72, 0.12)
 				"slime":
 					var vein := sin(float(x) * 0.24 + sin(float(y) * 0.17)) + sin(float(y) * 0.31)
-					color = Color(0.025, 0.09, 0.035) if vein < 0.3 else Color(0.16, 0.48, 0.075)
+					color = Color(0.067, 0.064, 0.06) if vein < 0.3 else Color(0.258, 0.409, 0.159)
 			image.set_pixel(x, y, color)
 	image.generate_mipmaps()
 	var texture := ImageTexture.create_from_image(image)
