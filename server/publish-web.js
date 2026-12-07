@@ -28,3 +28,15 @@ const page = fs.readFileSync(html, 'utf8');
 if (!page.includes('<script src="index.js"></script>')) throw new Error('The page layout changed: no index.js tag.');
 fs.writeFileSync(html, page.replace('<script src="index.js"></script>', `${unpack}<script src="index.js"></script>`));
 console.log('Ready to upload:', dir);
+
+// The soundtrack sits beside the page and streams from there.
+{
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const out = path.join(process.argv[2], 'music');
+  const from = path.join(__dirname, '..', 'music');
+  fs.mkdirSync(out, { recursive: true });
+  for (const name of fs.readdirSync(from)) {
+    if (name.endsWith('.mp3')) fs.copyFileSync(path.join(from, name), path.join(out, name));
+  }
+}

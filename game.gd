@@ -4,6 +4,19 @@ const ArenaBuilder := preload("res://arena_builder.gd")
 const TextureFactory := preload("res://texture_factory.gd")
 const DeadhallLevel := preload("res://deadhall_level.gd")
 const Multiplayer := preload("res://mp.gd")
+const Hud := preload("res://hud.gd")
+const Menu := preload("res://menu.gd")
+const Settings := preload("res://settings.gd")
+const Music := preload("res://music.gd")
+
+const VIEWMODEL_LAYER := 2
+const GRAPPLE_RANGE := 110.0
+const GRAPPLE_PULL := 85.0
+const GRAPPLE_TOP_SPEED := 46.0
+
+const SPRINT_DRAIN := 24.0
+const ENERGY_REGEN := 20.0
+const SLIDE_COST := 15.0
 
 const TARGET_FRAGS := 10
 const MAX_SPEED := 12.0
@@ -51,7 +64,6 @@ var last_right_tap := -1.0
 var grapple_cooldown_left := 0.0
 var grapple_attached := false
 var grapple_anchor := Vector3.ZERO
-var grapple_time_left := 0.0
 var grapple_line: Node3D
 var grapple_requested := false
 var glide_hold_time := 0.0
@@ -71,55 +83,25 @@ const BOT_SPAWN := Vector3(38, 1, 0)
 
 var player: CharacterBody3D
 var camera: Camera3D
-var bot: CharacterBody3D
-var bot_mesh: MeshInstance3D
-var bot_base_material: StandardMaterial3D
 
 # Overhauled Articulated Cybernetic Rival Rig
-var bot_rig: Node3D
-var bot_torso_pivot: Node3D
-var bot_head_pivot: Node3D
-var bot_left_shoulder_pivot: Node3D
-var bot_right_shoulder_pivot: Node3D
-var bot_carbine_muzzle: Marker3D
-var bot_left_hip_pivot: Node3D
-var bot_left_knee_pivot: Node3D
-var bot_left_foot_pivot: Node3D
-var bot_right_hip_pivot: Node3D
-var bot_right_knee_pivot: Node3D
-var bot_right_foot_pivot: Node3D
 
 # Bot Procedural Animation Blending State
-var bot_walk_phase := 0.0
-var bot_airborne_blend := 0.0
-var bot_flinch_pitch := 0.0
-var bot_flinch_yaw := 0.0
-var bot_flinch_offset := Vector3.ZERO
 
 # Bot Tactical Combat & Reactive Evasion State
-var bot_strafe_timer := 1.6
-var bot_strafe_dir := 1.0
-var bot_evasion_cooldown := 0.0
 var bot_projectiles: Array[Dictionary] = []
 var impact_marks: Array[Node3D] = []
 var rifle_core_mat: StandardMaterial3D
 var launcher_core_mat: StandardMaterial3D
 
 var hud: CanvasLayer
-var health_label: Label
-var ammo_label: Label
-var score_label: Label
 var notice_label: Label
 var notice_plate: Control
 var health_value: Label
 var rifle_value: Label
 var rocket_value: Label
 var flak_value: Label
-var weapon_tag: Label
-var player_score_value: Label
-var bot_score_value: Label
-var screen: Control
-var weapon_art: Control
+var screen
 var muzzle_flash: Control
 var damage_vignette: Control
 var hitmarker: Control
@@ -164,14 +146,18 @@ var flak_heat := 0.0
 const VM_REST_POS := Vector3(0.24, -0.22, -0.42)
 
 var health := 100
-var ammo := 40
-var rocket_ammo := 8
-var flak_ammo := 8
+var energy := 100.0
+var energy_wait := 0.0
+var exhausted := false
+var sprinting := false
+var boost_time := 0.0
+var mayhem_time := 0.0
+var hud_ui
+var crosshair: Control
 var selected_weapon := 0
 var rocket_wait := 0.0
 var fire_wait := 0.0
 var flak_wait := 0.0
-var bot_fire_wait := 0.0
 
 var projectiles: Array[Dictionary] = []
 var flak_pellets: Array[Dictionary] = []
@@ -180,12 +166,12 @@ var flak_shards: Array[Node3D] = []
 var flak_sparks: Array[CPUParticles3D] = []
 var flak_shard_cursor := 0
 var flak_spark_cursor := 0
-var master_volume := 0.8
+var master_volume := 0.35
+var settings
+var music
 var notice_time := 0.0
 var notice_tier := 0
 var damage_notice_left := 0.0
-var player_score := 0
-var bot_score := 0
 var mouse_sensitivity := 0.002
 var game_state := "title"
 var hud_detail_level := 2
@@ -193,7 +179,6 @@ var hud_detail_level := 2
 var arena_choice := 0
 var arena_root: Node3D
 var arena_info: Dictionary = {}
-var arena_selector: Button
 var world_environment: WorldEnvironment
 var arena_sky_material: PanoramaSkyMaterial
 var arena_key_light: DirectionalLight3D
@@ -204,7 +189,6 @@ var jump_pads: Array[Dictionary] = []
 var ramps: Array[Dictionary] = []
 var player_jump_cooldown := 0.0
 var deadhall_lava_timer := 0.0
-var bot_deadhall_lava_timer := 0.0
 var sky_pad_side := 0.0
 
 var audio_players: Array[AudioStreamPlayer] = []
@@ -214,22 +198,6 @@ var audio_cursor_3d := 0
 var glide_audio: AudioStreamPlayer
 
 # Bot Navigation & Fallback state
-var bot_route_mode := "direct"
-var bot_route_active := false
-var bot_bridge_route_active := false
-var bot_route_on_ramp := false
-var bot_bridge_route_on_ramp := false
-var bot_route_entry := Vector3.ZERO
-var bot_route_landing := Vector3.ZERO
-var bot_route_pad_impulse := 16.0
-var bot_route_target := Vector3.ZERO
-var bot_route_side := 1.0
-var bot_route_repath := 0.0
-var bot_jump_cooldown := 0.0
-var bot_watchdog_timer := 1.2
-var bot_last_watchdog_pos := Vector3.ZERO
-var bot_airborne_timer := 0.0
-var orbital_bot_lift := false
 
 func get_player_spawn() -> Vector3:
 	if arena_choice == 0:
@@ -242,7 +210,7 @@ func get_player_spawn() -> Vector3:
 		var points: Array = arena_info.get("spawn_points", [])
 		if points.is_empty():
 			return Vector3(-33, 1.0, -32)
-		var enemy_pos := bot.global_position if is_instance_valid(bot) else Vector3(34, 1.0, 30)
+		var enemy_pos := Vector3(34, 1.0, 30)
 		var best: Vector3 = points[0]
 		var best_distance := -1.0
 		for point in points:
@@ -268,7 +236,6 @@ func get_bot_spawn() -> Vector3:
 		return Vector3(0, 1, 36)
 
 var mp
-var room_input: LineEdit
 var lock_grace := 0.0
 var player_shape: CollisionShape3D
 var flashlight: SpotLight3D
@@ -284,18 +251,25 @@ var aim_blend := 0.0
 
 func _ready() -> void:
 	_prepare_effects()
+	settings = Settings.new(self)
+	settings.load_file()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build_world()
 	_setup_audio()
 	_build_flak_pool()
 	_build_hud()
 	_make_player()
-	_make_bot()
-	_build_arena()
 	mp = Multiplayer.new()
 	mp.game = self
+	settings.load_match()
+	_build_arena()
 	add_child(mp)
 	mp.changed.connect(_on_room_changed)
+	# The bots need the level's floors to exist before choosing where to stand.
+	mp.refresh()
+	music = Music.new()
+	add_child(music)
+	_set_volume(master_volume)
 	_show_title()
 
 func _process(delta: float) -> void:
@@ -316,7 +290,9 @@ func _process(delta: float) -> void:
 		rocket_wait = maxf(0.0, rocket_wait - delta)
 		flak_wait = maxf(0.0, flak_wait - delta)
 		player_jump_cooldown = maxf(0.0, player_jump_cooldown - delta)
-		bot_fire_wait = maxf(0.0, bot_fire_wait - delta)
+		boost_time = maxf(0.0, boost_time - delta)
+		mayhem_time = maxf(0.0, mayhem_time - delta)
+		_hold_to_fire()
 		
 		_update_weapon_switching(delta)
 		_update_barrel_heat(delta)
@@ -324,7 +300,6 @@ func _process(delta: float) -> void:
 		
 		_update_projectiles(delta)
 		_update_flak_pellets(delta)
-		_update_bot_projectiles(delta)
 		_update_pickups(delta)
 		_update_hud()
 		
@@ -356,7 +331,7 @@ func _process(delta: float) -> void:
 		if is_instance_valid(notice_label):
 			notice_label.text = ""
 	if is_instance_valid(notice_plate):
-		notice_plate.visible = not notice_label.text.is_empty() and (hud_detail_level == 3 or notice_label.text == "ELIMINATED — RESPAWNED")
+		notice_plate.visible = not notice_label.text.is_empty() and (notice_tier >= 2 or hud_detail_level == 3)
 
 func _update_viewmodel_motion(delta: float) -> void:
 	if not is_instance_valid(viewmodel_container) or not is_instance_valid(player):
@@ -509,9 +484,9 @@ func _update_slide_kick(delta: float) -> void:
 			var flat := Vector3(to_enemy.x, 0, to_enemy.z)
 			if flat.length() <= KICK_REACH and absf(to_enemy.y) < 1.6 and flat.normalized().dot(slide_direction) > 0.4:
 				kick_landed = true
-				if enemy == bot:
-					bot.move_and_collide(slide_direction * 1.5)
-					bot.velocity.y = 6.0
+				if mp.bots.has(mp.id_of(enemy)):
+					enemy.move_and_collide(slide_direction * 1.5)
+					enemy.velocity.y = 6.0
 				_trigger_hitmarker()
 				_play_cue_3d("blast", enemy.global_position)
 				_feedback("SLIDE KICK", 1.2, 2)
@@ -520,17 +495,45 @@ func _update_slide_kick(delta: float) -> void:
 	if slide_time <= 0.0:
 		_end_slide()
 
+func _update_energy(delta: float, input_dir: Vector2) -> void:
+	sprinting = Input.is_action_pressed("sprint") and input_dir.y < -0.1 and not aiming and not exhausted
+	if boost_time > 0.0:
+		energy = 100.0
+		exhausted = false
+		return
+	if sprinting and not crouching:
+		energy = maxf(0.0, energy - SPRINT_DRAIN * delta)
+		energy_wait = 0.7
+		if energy <= 0.0:
+			# Run dry and you have to catch your breath.
+			exhausted = true
+			sprinting = false
+		return
+	energy_wait = maxf(0.0, energy_wait - delta)
+	if energy_wait <= 0.0:
+		energy = minf(100.0, energy + ENERGY_REGEN * delta)
+	if energy >= 30.0:
+		exhausted = false
+
+func _hold_to_fire() -> void:
+	if switch_state != SwitchState.NONE or not Input.is_action_pressed("fire") or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	[_fire, _fire_rocket, _fire_flak][selected_weapon].call()
+
+func _fire_rate() -> float:
+	return 0.35 if mayhem_time > 0.0 else 1.0
+
 func _stance_speed(input_dir: Vector2) -> float:
 	if crouching:
 		return CROUCH_SPEED
 	if aiming:
 		return AIM_SPEED
-	if Input.is_physical_key_pressed(KEY_SHIFT) and input_dir.y < -0.1:
+	if sprinting:
 		return SPRINT_SPEED
 	return MAX_SPEED
 
 func _update_stance(delta: float) -> void:
-	aiming = game_state == "playing" and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	aiming = game_state == "playing" and Input.is_action_pressed("aim")
 	aim_blend = move_toward(aim_blend, 1.0 if aiming else 0.0, delta * 7.0)
 	var running := Vector2(player.velocity.x, player.velocity.z).length() > MAX_SPEED + 0.5
 	var wide := HIP_FOV + (6.0 if running and player.is_on_floor() else 0.0)
@@ -544,10 +547,13 @@ func _physics_process(delta: float) -> void:
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (player.global_transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 	var grounded := player.is_on_floor()
-	var crouch_key := Input.is_physical_key_pressed(KEY_C)
+	var crouch_key := Input.is_action_pressed("crouch")
 	slide_wait = maxf(0.0, slide_wait - delta)
-	if crouch_key and not crouch_held and grounded and slide_wait <= 0.0 and not grapple_attached and not aiming 			and Input.is_physical_key_pressed(KEY_SHIFT) and input_dir.y < -0.1 			and Vector2(player.velocity.x, player.velocity.z).length() >= MAX_SPEED - 0.5:
+	_update_energy(delta, input_dir)
+	if crouch_key and not crouch_held and grounded and slide_wait <= 0.0 and not grapple_attached and not aiming 			and sprinting and (energy >= SLIDE_COST or boost_time > 0.0) 			and Vector2(player.velocity.x, player.velocity.z).length() >= MAX_SPEED - 0.5:
 		_start_slide()
+		if boost_time <= 0.0:
+			energy = maxf(0.0, energy - SLIDE_COST)
 	crouch_held = crouch_key
 	_set_crouch(crouch_key or slide_time > 0.0)
 	var wish_speed := _stance_speed(input_dir)
@@ -558,16 +564,13 @@ func _physics_process(delta: float) -> void:
 	mantle_cooldown_left = maxf(0.0, mantle_cooldown_left - delta)
 	if mantle_time > 0.0:
 		_update_mantle(delta)
-		_update_bot(delta)
-		_update_bot_procedural_rig(delta)
 		return
 	if grapple_requested:
 		grapple_requested = false
 		_toggle_grapple()
 	var hook_jump := grapple_attached and Input.is_action_just_pressed("jump")
 	if hook_jump:
-		_release_grapple()
-		player.velocity.y += 3.0
+		_release_grapple(true)
 		jump_buffer_left = 0.0
 	if grounded:
 		jumps_used = 0
@@ -584,13 +587,17 @@ func _physics_process(delta: float) -> void:
 		jump_buffer_left = JUMP_BUFFER_TIME
 		gliding = false
 	
+	if grapple_attached and not Input.is_action_pressed("grapple"):
+		_release_grapple(true)
 	if grapple_attached:
-		grapple_time_left -= delta
-		var toward_anchor := grapple_anchor - (player.global_position + Vector3.UP * 0.9)
-		if toward_anchor.length() <= 1.8 or toward_anchor.length() > 30.0 or grapple_time_left <= 0.0:
-			_release_grapple()
+		var toward_anchor := grapple_anchor - (player.global_position + Vector3.UP * 1.2)
+		if toward_anchor.length() < 2.6:
+			_release_grapple(true)
 		else:
-			player.velocity = toward_anchor.normalized() * 18.0 + direction * 2.0
+			# A pull, not a teleport: your own speed carries into the swing.
+			player.velocity += toward_anchor.normalized() * GRAPPLE_PULL * delta + direction * 12.0 * delta
+			player.velocity.y -= arena_gravity * 0.15 * delta
+			player.velocity = player.velocity.limit_length(GRAPPLE_TOP_SPEED)
 	elif slide_time > 0.0:
 		var glide := slide_direction * lerpf(MAX_SPEED, SLIDE_SPEED, clampf(slide_time / SLIDE_TIME, 0.0, 1.0))
 		player.velocity.x = glide.x
@@ -634,8 +641,6 @@ func _physics_process(delta: float) -> void:
 		_try_mantle()
 		if mantle_time > 0.0:
 			_update_mantle(delta)
-			_update_bot(delta)
-			_update_bot_procedural_rig(delta)
 			return
 
 	if jump_buffer_left > 0.0 and not grapple_attached:
@@ -699,15 +704,11 @@ func _physics_process(delta: float) -> void:
 			_feedback("LAVA — GET OUT", 1.0, 2)
 	elif arena_choice == 4:
 		deadhall_lava_timer = float(arena_info.get("lava_first_delay", 0.25))
-	if grapple_attached and not grounded and player.is_on_floor():
-		_release_grapple()
 	if player.global_position.y < -5.0:
 		_player_damage(100)
 		if game_state != "playing":
 			return
 
-	_update_bot(delta)
-	_update_bot_procedural_rig(delta)
 
 func _dodge_tap(key: int) -> void:
 	if mantle_time > 0.0:
@@ -739,7 +740,7 @@ func _dodge_tap(key: int) -> void:
 
 func _movement_ray(from: Vector3, to: Vector3) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(from, to)
-	query.exclude = [player.get_rid(), bot.get_rid()]
+	query.exclude = mp.bodies().map(func(body): return body.get_rid())
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 func _try_mantle() -> void:
@@ -787,24 +788,22 @@ func _update_mantle(delta: float) -> void:
 	player.velocity = Vector3.ZERO
 
 func _toggle_grapple() -> void:
-	if grapple_attached:
-		_release_grapple()
-		return
-	if grapple_cooldown_left > 0.0:
+	if grapple_attached or grapple_cooldown_left > 0.0:
 		return
 	_play_cue("grapple_fire")
 	var origin := camera.global_position
-	var query := PhysicsRayQueryParameters3D.create(origin, origin - camera.global_transform.basis.z * 30.0)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin - camera.global_transform.basis.z * GRAPPLE_RANGE)
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty() or not (hit.collider is StaticBody3D):
-		grapple_cooldown_left = 0.6
+		grapple_cooldown_left = 0.35
+		_feedback("NOTHING TO HOOK", 0.8, 2)
 		return
 	grapple_anchor = hit.position
-	grapple_time_left = 3.0
 	grapple_attached = true
 	dodge_time_left = 0.0
 	gliding = false
+	mantle_time = 0.0
 	_create_grapple_line()
 	_play_cue("grapple_attach")
 
@@ -842,12 +841,16 @@ func _update_grapple_line() -> void:
 	grapple_line.look_at(grapple_anchor, Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT)
 	grapple_line.scale = Vector3(1, 1, distance)
 
-func _release_grapple() -> void:
+func _release_grapple(boost: bool = false) -> void:
 	if not grapple_attached:
 		return
 	grapple_attached = false
-	grapple_time_left = 0.0
-	grapple_cooldown_left = 1.0
+	grapple_cooldown_left = 0.25
+	if boost and not player.is_on_floor():
+		player.velocity.y += 4.0
+	# Letting go leaves you a double jump and a glide.
+	jumps_used = 1
+	coyote_left = 0.0
 	if is_instance_valid(grapple_line):
 		grapple_line.queue_free()
 	grapple_line = null
@@ -860,7 +863,6 @@ func _reset_movement() -> void:
 	grapple_line = null
 	grapple_attached = false
 	grapple_requested = false
-	grapple_time_left = 0.0
 	grapple_cooldown_left = 0.0
 	dodge_time_left = 0.0
 	dodge_cooldown_left = 0.0
@@ -903,7 +905,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if game_state == "playing":
 			game_state = "paused"
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			_show_overlay("PAUSED", "Escape to resume")
+			_show_overlay("PAUSED", "")
 		elif game_state == "paused":
 			game_state = "playing"
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -911,24 +913,30 @@ func _unhandled_input(event: InputEvent) -> void:
 			if is_instance_valid(viewmodel_container):
 				viewmodel_container.visible = true
 	
-	if event is InputEventMouseButton and event.pressed and game_state == "playing":
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_request_weapon_switch(((target_weapon if switch_state != SwitchState.NONE else selected_weapon) + 2) % 3)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_request_weapon_switch(((target_weapon if switch_state != SwitchState.NONE else selected_weapon) + 1) % 3)
-		elif event.button_index == MOUSE_BUTTON_LEFT:
-			# Block firing during weapon switch transitions
-			if switch_state != SwitchState.NONE:
-				return
-			if selected_weapon == 0:
-				_fire()
-			elif selected_weapon == 1:
-				_fire_rocket()
-			else:
-				_fire_flak()
+	if game_state == "playing" and not event.is_echo():
+		var held: int = target_weapon if switch_state != SwitchState.NONE else selected_weapon
+		if event.is_action_pressed("weapon_prev"):
+			_request_weapon_switch((held + 2) % 3)
+		elif event.is_action_pressed("weapon_next"):
+			_request_weapon_switch((held + 1) % 3)
+		elif event.is_action_pressed("weapon_1"):
+			_request_weapon_switch(0)
+		elif event.is_action_pressed("weapon_2"):
+			_request_weapon_switch(1)
+		elif event.is_action_pressed("weapon_3"):
+			_request_weapon_switch(2)
+		elif event.is_action_pressed("fire") and switch_state == SwitchState.NONE:
+			[_fire, _fire_rocket, _fire_flak][selected_weapon].call()
+		elif event.is_action_pressed("grapple"):
+			grapple_requested = true
+		elif event.is_action_pressed("move_left"):
+			_dodge_tap(KEY_A)
+		elif event.is_action_pressed("move_right"):
+			_dodge_tap(KEY_D)
+		elif event.is_action_pressed("flashlight"):
+			flashlight.visible = not flashlight.visible
+			_play_cue("switch")
 
-	if game_state == "playing" and event.is_action_pressed("grapple") and not event.is_echo():
-		grapple_requested = true
 	if event is InputEventKey and event.pressed and not event.echo and game_state == "playing":
 		if event.keycode == KEY_PLUS or event.keycode == KEY_KP_ADD or (event.keycode == KEY_EQUAL and event.shift_pressed):
 			hud_detail_level = mini(3, hud_detail_level + 1)
@@ -936,17 +944,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_MINUS or event.keycode == KEY_KP_SUBTRACT:
 			hud_detail_level = maxi(1, hud_detail_level - 1)
 			_update_hud()
-		elif event.keycode == KEY_A or event.keycode == KEY_D:
-			_dodge_tap(event.keycode)
-		elif event.keycode == KEY_F:
-			flashlight.visible = not flashlight.visible
-			_play_cue("switch")
-		elif event.keycode == KEY_1:
-			_request_weapon_switch(0)
-		elif event.keycode == KEY_E or event.keycode == KEY_2:
-			_request_weapon_switch(1)
-		elif event.keycode == KEY_3:
-			_request_weapon_switch(2)
 
 	if event is InputEventMouseMotion and game_state == "playing" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var turn := mouse_sensitivity * (camera.fov / HIP_FOV if aiming else 1.0)
@@ -992,7 +989,7 @@ func _build_world() -> void:
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	environment.adjustment_enabled = true
 	environment.adjustment_contrast = 1.02
-	environment.adjustment_brightness = 1.18
+	environment.adjustment_brightness = 1.04
 	environment.adjustment_saturation = 0.55
 	
 	world_environment.environment = environment
@@ -1074,7 +1071,11 @@ func _apply_arena_grade(choice: int) -> void:
 	environment.glow_intensity *= 0.5
 	environment.glow_hdr_threshold = 1.25
 	arena_key_light.light_energy *= 1.1 if choice == 4 else 0.78
-	arena_sky_material.energy_multiplier *= 0.7
+	arena_sky_material.energy_multiplier *= 0.5
+	environment.ambient_light_energy *= 0.66
+	environment.tonemap_exposure *= 0.86
+	arena_key_light.light_energy *= 0.7
+	environment.fog_light_color = environment.fog_light_color.darkened(0.3)
 	if choice == 4:
 		# Deadhall is mostly indoors and was the hardest to see in.
 		environment.ambient_light_color = environment.ambient_light_color.lightened(0.25)
@@ -1245,62 +1246,9 @@ func _blast_exposed(impact: Vector3, target: Vector3, target_body: CollisionObje
 	if start.distance_squared_to(finish) <= 0.0001:
 		return true
 	var query := PhysicsRayQueryParameters3D.create(start, finish)
-	query.exclude = [target_body.get_rid(), player.get_rid(), bot.get_rid()]
+	query.exclude = mp.bodies().map(func(body): return body.get_rid())
+	query.exclude = query.exclude + [target_body.get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
-
-func _reset_bot_navigation() -> void:
-	orbital_bot_lift = false
-	bot_route_mode = "direct"
-	bot_route_active = false
-	bot_bridge_route_active = false
-	bot_route_on_ramp = false
-	bot_bridge_route_on_ramp = false
-	bot_route_entry = Vector3.ZERO
-	bot_route_landing = Vector3.ZERO
-	bot_route_pad_impulse = 16.0
-	bot_route_target = Vector3.ZERO
-	bot_route_side = 1.0
-	bot_route_repath = 0.0
-	bot_jump_cooldown = 0.0
-	bot_evasion_cooldown = 0.0
-	bot_strafe_timer = randf_range(1.2, 2.4)
-	bot_strafe_dir = 1.0 if randf() > 0.5 else -1.0
-	bot_watchdog_timer = 1.2
-	bot_last_watchdog_pos = bot.global_position if is_instance_valid(bot) else Vector3.ZERO
-	bot_airborne_timer = 0.0
-	bot_walk_phase = 0.0
-	bot_airborne_blend = 0.0
-	bot_flinch_pitch = 0.0
-	bot_flinch_yaw = 0.0
-	bot_flinch_offset = Vector3.ZERO
-	if is_instance_valid(bot) and is_instance_valid(player):
-		var to_p := player.global_position - bot.global_position
-		to_p.y = 0.0
-		if to_p.length_squared() > 0.01:
-			bot.rotation.y = atan2(-to_p.x, -to_p.z)
-
-func _abort_bot_route(reason: String = "") -> void:
-	bot_route_active = false
-	bot_bridge_route_active = false
-	bot_route_on_ramp = false
-	bot_bridge_route_on_ramp = false
-	bot_route_mode = "direct"
-	if reason == "jump_failed":
-		bot_jump_cooldown = 2.0
-		# Fall back to pathfinding toward nearest ramp
-		if is_instance_valid(player) and is_instance_valid(bot):
-			var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
-			if not nearest_ramp.is_empty():
-				bot_route_mode = "ramp"
-				bot_route_active = true
-				bot_bridge_route_active = true
-				bot_route_on_ramp = false
-				bot_bridge_route_on_ramp = false
-				bot_route_entry = nearest_ramp.entry
-				bot_route_landing = nearest_ramp.landing
-				bot_route_target = nearest_ramp.entry
-	elif reason == "ramp_obstruction":
-		bot_route_repath = 0.0 # Force immediate tangent probe re-evaluation around cover
 
 func _sprite_quad(parent: Node3D, kind: String, size: Vector2, additive: bool = true, billboard: bool = true) -> MeshInstance3D:
 	var quad := MeshInstance3D.new()
@@ -1551,7 +1499,6 @@ func _spawn_rocket_exhaust(pos: Vector3) -> void:
 func _build_arena() -> void:
 	_apply_arena_grade(arena_choice)
 	deadhall_lava_timer = float(DeadhallLevel.LAVA_FIRST_DELAY)
-	bot_deadhall_lava_timer = float(DeadhallLevel.LAVA_FIRST_DELAY)
 	if is_instance_valid(arena_root):
 		arena_root.queue_free()
 	arena_root = Node3D.new()
@@ -1591,7 +1538,7 @@ func _build_arena() -> void:
 func _spawn_pickups(pickup_specs: Array) -> void:
 	for spec in pickup_specs:
 		var item := Node3D.new()
-		item.name = "HealthPickup" if spec.kind == "health" else ("FlakPickup" if spec.kind == "flak" else "AmmoPickup")
+		item.name = "HealthPickup" if spec.kind == "health" else ("MayhemPickup" if spec.kind == "flak" else "EnergyPickup")
 		item.position = spec.pos
 		arena_root.add_child(item)
 
@@ -1639,6 +1586,15 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 			for rib_y in [-0.20, -0.06, 0.08, 0.22]:
 				_pickup_box(item, "AmmoBand", Vector3(0, rib_y, 0), Vector3(0.44, 0.05, 0.44), ArenaBuilder.AMBER)
 
+		if spec.kind != "health":
+			var tag := Label3D.new()
+			tag.text = "MAYHEM" if spec.kind == "flak" else "ENERGY"
+			tag.modulate = Hud.MAYHEM if spec.kind == "flak" else Hud.ENERGY
+			tag.position = Vector3(0, 0.85, 0)
+			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			tag.font_size = 40
+			tag.pixel_size = 0.006
+			item.add_child(tag)
 		pickup_nodes.append(item)
 		pickups.append({"node": item, "kind": spec.kind, "timer": 0.0, "origin": spec.pos})
 
@@ -1688,6 +1644,8 @@ func _make_player() -> void:
 	flashlight.spot_angle = 30.0
 	flashlight.shadow_enabled = false
 	flashlight.visible = false
+	# The torch skips the layer your own gun is drawn on.
+	flashlight.light_cull_mask = 0xFFFFF & ~VIEWMODEL_LAYER
 	camera.add_child(flashlight)
 
 	kick_leg = Node3D.new()
@@ -1841,6 +1799,8 @@ func _build_viewmodels() -> void:
 	viewmodel_flash_light.light_energy = 0.0
 	viewmodel_flash_light.omni_range = 4.0
 	viewmodel_container.add_child(viewmodel_flash_light)
+	for part in viewmodel_container.find_children("*", "GeometryInstance3D", true, false):
+		part.layers = VIEWMODEL_LAYER
 
 func _get_rifle_muzzle_pos() -> Vector3:
 	if is_instance_valid(viewmodel_rifle) and viewmodel_rifle.visible:
@@ -1857,158 +1817,6 @@ func _switch_weapon_model(kind: int) -> void:
 		viewmodel_flak.visible = (kind == 2)
 
 # Overhauled Articulated Cybernetic Rival Model & Hierarchical Rig
-func _make_bot() -> void:
-	bot = CharacterBody3D.new()
-	bot.name = "Rival"
-	bot.position = get_bot_spawn()
-	add_child(bot)
-
-	var shape := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.45
-	capsule.height = 1.8
-	shape.shape = capsule
-	shape.position.y = 0.9
-	bot.add_child(shape)
-
-	bot_rig = Node3D.new()
-	bot_rig.name = "BotRig"
-	bot.add_child(bot_rig)
-
-	var carbon_mat := ArenaBuilder.palette_material("carbon")
-	var armor_steel := ArenaBuilder.palette_material("light_steel")
-	var hazard_mat := ArenaBuilder.palette_material("amber")
-	var visor_glow := ArenaBuilder.palette_material("amber")
-
-	bot_base_material = carbon_mat
-
-	# 1. Independent Torso Pivot (aim pitch & flinch tracking)
-	bot_torso_pivot = Node3D.new()
-	bot_torso_pivot.name = "TorsoPivot"
-	bot_torso_pivot.position = Vector3(0, 0.88, 0)
-	bot_rig.add_child(bot_torso_pivot)
-
-	bot_mesh = ArenaBuilder.add_detail(bot_torso_pivot, "ArmoredTorso", Vector3(0, 0.16, 0), Vector3(0.56, 0.52, 0.32), carbon_mat)
-	ArenaBuilder.add_detail(bot_torso_pivot, "ChestArmor", Vector3(0, 0.20, -0.19), Vector3(0.46, 0.38, 0.10), armor_steel)
-	ArenaBuilder.add_detail(bot_torso_pivot, "PowerCoreBackpack", Vector3(0, 0.20, 0.20), Vector3(0.40, 0.44, 0.14), armor_steel)
-	ArenaBuilder.add_detail(bot_torso_pivot, "PowerCoreExhaust", Vector3(0, 0.20, 0.28), Vector3(0.20, 0.24, 0.04), hazard_mat)
-	ArenaBuilder.add_detail(bot_torso_pivot, "CoreGlowVent", Vector3(0, 0.20, -0.25), Vector3(0.12, 0.24, 0.04), visor_glow)
-
-	# Helmet & Head Pivot
-	bot_head_pivot = Node3D.new()
-	bot_head_pivot.name = "HeadPivot"
-	bot_head_pivot.position = Vector3(0, 0.46, 0)
-	bot_torso_pivot.add_child(bot_head_pivot)
-
-	ArenaBuilder.add_detail(bot_head_pivot, "HelmetBase", Vector3(0, 0.12, 0), Vector3(0.32, 0.24, 0.32), armor_steel)
-	ArenaBuilder.add_detail(bot_head_pivot, "HelmetBrow", Vector3(0, 0.20, -0.11), Vector3(0.28, 0.06, 0.12), carbon_mat)
-	ArenaBuilder.add_detail(bot_head_pivot, "VisorSlit", Vector3(0, 0.14, -0.17), Vector3(0.26, 0.07, 0.04), visor_glow)
-
-	# Left Shoulder & Arm (Pumping counter-arm)
-	bot_left_shoulder_pivot = Node3D.new()
-	bot_left_shoulder_pivot.name = "LeftShoulderPivot"
-	bot_left_shoulder_pivot.position = Vector3(-0.35, 0.34, 0)
-	bot_torso_pivot.add_child(bot_left_shoulder_pivot)
-
-	ArenaBuilder.add_detail(bot_left_shoulder_pivot, "LeftPauldron", Vector3(0, 0, 0), Vector3(0.20, 0.18, 0.22), armor_steel)
-	ArenaBuilder.add_detail(bot_left_shoulder_pivot, "LeftPauldronStripe", Vector3(0, 0.06, 0), Vector3(0.18, 0.04, 0.18), hazard_mat)
-	ArenaBuilder.add_detail(bot_left_shoulder_pivot, "LeftStripeCut", Vector3(0, 0.085, 0), Vector3(0.045, 0.015, 0.18), carbon_mat, Vector3(0, 0.45, 0))
-	ArenaBuilder.add_detail(bot_left_shoulder_pivot, "LeftUpperArm", Vector3(0, -0.14, 0), Vector3(0.13, 0.22, 0.13), carbon_mat)
-
-	var left_elbow := Node3D.new()
-	left_elbow.name = "LeftElbowPivot"
-	left_elbow.position = Vector3(0, -0.24, 0)
-	bot_left_shoulder_pivot.add_child(left_elbow)
-	ArenaBuilder.add_detail(left_elbow, "LeftForearm", Vector3(0, -0.12, 0), Vector3(0.11, 0.20, 0.11), armor_steel)
-	ArenaBuilder.add_detail(left_elbow, "LeftHand", Vector3(0, -0.23, 0), Vector3(0.09, 0.09, 0.09), carbon_mat)
-
-	# Right Shoulder & Weapon Arm (Holding Ion Carbine)
-	bot_right_shoulder_pivot = Node3D.new()
-	bot_right_shoulder_pivot.name = "RightShoulderPivot"
-	bot_right_shoulder_pivot.position = Vector3(0.35, 0.34, 0)
-	bot_torso_pivot.add_child(bot_right_shoulder_pivot)
-
-	ArenaBuilder.add_detail(bot_right_shoulder_pivot, "RightPauldron", Vector3(0, 0, 0), Vector3(0.20, 0.18, 0.22), armor_steel)
-	ArenaBuilder.add_detail(bot_right_shoulder_pivot, "RightPauldronStripe", Vector3(0, 0.06, 0), Vector3(0.18, 0.04, 0.18), hazard_mat)
-	ArenaBuilder.add_detail(bot_right_shoulder_pivot, "RightStripeCut", Vector3(0, 0.085, 0), Vector3(0.045, 0.015, 0.18), carbon_mat, Vector3(0, -0.45, 0))
-	ArenaBuilder.add_detail(bot_right_shoulder_pivot, "RightUpperArm", Vector3(0, -0.14, 0), Vector3(0.13, 0.22, 0.13), carbon_mat)
-
-	var right_elbow := Node3D.new()
-	right_elbow.name = "RightElbowPivot"
-	right_elbow.position = Vector3(0, -0.24, 0)
-	bot_right_shoulder_pivot.add_child(right_elbow)
-	ArenaBuilder.add_detail(right_elbow, "RightForearm", Vector3(0, -0.12, 0), Vector3(0.11, 0.20, 0.11), armor_steel)
-	ArenaBuilder.add_detail(right_elbow, "RightHand", Vector3(0, -0.23, 0), Vector3(0.09, 0.09, 0.09), carbon_mat)
-
-	# Ion Carbine model
-	var carbine := Node3D.new()
-	carbine.name = "BotIonCarbine"
-	carbine.position = Vector3(0, -0.20, -0.20)
-	right_elbow.add_child(carbine)
-
-	ArenaBuilder.add_detail(carbine, "CarbineReceiver", Vector3(0, 0, 0), Vector3(0.07, 0.09, 0.32), carbon_mat)
-	ArenaBuilder.add_detail_cylinder(carbine, "CarbineBarrel", Vector3(0, 0.01, -0.26), 0.022, 0.025, 0.26, armor_steel, Vector3(PI * 0.5, 0, 0))
-	ArenaBuilder.add_detail(carbine, "CarbineGlowRail", Vector3(0, 0.05, -0.10), Vector3(0.025, 0.02, 0.24), visor_glow)
-	ArenaBuilder.add_detail(carbine, "CarbineMag", Vector3(0, -0.07, 0.02), Vector3(0.05, 0.10, 0.07), carbon_mat)
-	for z in [-0.34, -0.28, -0.22]:
-		ArenaBuilder.add_detail_cylinder(carbine, "CoilBand", Vector3(0, 0.01, z), 0.038, 0.038, 0.015, armor_steel, Vector3(PI * 0.5, 0, 0))
-
-	bot_carbine_muzzle = Marker3D.new()
-	bot_carbine_muzzle.name = "CarbineMuzzle"
-	bot_carbine_muzzle.position = Vector3(0, 0.01, -0.40)
-	carbine.add_child(bot_carbine_muzzle)
-
-	# 2. Segmented Hip / Knee / Foot Leg Pivots
-	# Left Leg
-	bot_left_hip_pivot = Node3D.new()
-	bot_left_hip_pivot.name = "LeftHipPivot"
-	bot_left_hip_pivot.position = Vector3(-0.20, 0.72, 0)
-	bot_rig.add_child(bot_left_hip_pivot)
-
-	ArenaBuilder.add_detail(bot_left_hip_pivot, "LeftThigh", Vector3(0, -0.16, 0), Vector3(0.16, 0.30, 0.16), carbon_mat)
-
-	bot_left_knee_pivot = Node3D.new()
-	bot_left_knee_pivot.name = "LeftKneePivot"
-	bot_left_knee_pivot.position = Vector3(0, -0.32, 0)
-	bot_left_hip_pivot.add_child(bot_left_knee_pivot)
-
-	ArenaBuilder.add_detail(bot_left_knee_pivot, "LeftGreave", Vector3(0, -0.16, 0), Vector3(0.15, 0.30, 0.15), armor_steel)
-	ArenaBuilder.add_detail(bot_left_knee_pivot, "LeftKneeCap", Vector3(0, -0.04, -0.08), Vector3(0.14, 0.08, 0.06), hazard_mat)
-	ArenaBuilder.add_detail(bot_left_knee_pivot, "LeftGreaveStripe", Vector3(0, -0.19, -0.081), Vector3(0.13, 0.07, 0.025), hazard_mat)
-	ArenaBuilder.add_detail(bot_left_knee_pivot, "LeftGreaveCut", Vector3(0, -0.19, -0.096), Vector3(0.035, 0.07, 0.008), carbon_mat, Vector3(0, 0, 0.4))
-
-	bot_left_foot_pivot = Node3D.new()
-	bot_left_foot_pivot.name = "LeftFootPivot"
-	bot_left_foot_pivot.position = Vector3(0, -0.32, 0)
-	bot_left_knee_pivot.add_child(bot_left_foot_pivot)
-
-	ArenaBuilder.add_detail(bot_left_foot_pivot, "LeftFoot", Vector3(0, -0.04, -0.06), Vector3(0.16, 0.08, 0.24), carbon_mat)
-
-	# Right Leg
-	bot_right_hip_pivot = Node3D.new()
-	bot_right_hip_pivot.name = "RightHipPivot"
-	bot_right_hip_pivot.position = Vector3(0.20, 0.72, 0)
-	bot_rig.add_child(bot_right_hip_pivot)
-
-	ArenaBuilder.add_detail(bot_right_hip_pivot, "RightThigh", Vector3(0, -0.16, 0), Vector3(0.16, 0.30, 0.16), carbon_mat)
-
-	bot_right_knee_pivot = Node3D.new()
-	bot_right_knee_pivot.name = "RightKneePivot"
-	bot_right_knee_pivot.position = Vector3(0, -0.32, 0)
-	bot_right_hip_pivot.add_child(bot_right_knee_pivot)
-
-	ArenaBuilder.add_detail(bot_right_knee_pivot, "RightGreave", Vector3(0, -0.16, 0), Vector3(0.15, 0.30, 0.15), armor_steel)
-	ArenaBuilder.add_detail(bot_right_knee_pivot, "RightKneeCap", Vector3(0, -0.04, -0.08), Vector3(0.14, 0.08, 0.06), hazard_mat)
-	ArenaBuilder.add_detail(bot_right_knee_pivot, "RightGreaveStripe", Vector3(0, -0.19, -0.081), Vector3(0.13, 0.07, 0.025), hazard_mat)
-	ArenaBuilder.add_detail(bot_right_knee_pivot, "RightGreaveCut", Vector3(0, -0.19, -0.096), Vector3(0.035, 0.07, 0.008), carbon_mat, Vector3(0, 0, -0.4))
-
-	bot_right_foot_pivot = Node3D.new()
-	bot_right_foot_pivot.name = "RightFootPivot"
-	bot_right_foot_pivot.position = Vector3(0, -0.32, 0)
-	bot_right_knee_pivot.add_child(bot_right_foot_pivot)
-
-	ArenaBuilder.add_detail(bot_right_foot_pivot, "RightFoot", Vector3(0, -0.04, -0.06), Vector3(0.16, 0.08, 0.24), carbon_mat)
-
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
 	add_child(hud)
@@ -2033,24 +1841,16 @@ func _build_hud() -> void:
 
 	var cyan := ArenaBuilder.CYAN
 	var amber := ArenaBuilder.AMBER
-	var health_panel := _combat_panel(root, Control.PRESET_BOTTOM_LEFT, Vector2(18, -74), Vector2(150, 56), cyan)
-	_ui_text(health_panel, Vector2(10, 5), Vector2(130, 17), "HEALTH", 12, cyan.lightened(0.25))
-	health_label = _ui_text(health_panel, Vector2(10, 20), Vector2(130, 31), "100", 25, Color(1, 0.935, 0.791))
-	var weapon_panel := _combat_panel(root, Control.PRESET_BOTTOM_RIGHT, Vector2(-238, -74), Vector2(220, 56), amber)
-	_ui_text(weapon_panel, Vector2(10, 5), Vector2(200, 17), "WEAPON / AMMO", 12, amber.lightened(0.25))
-	ammo_label = _ui_text(weapon_panel, Vector2(10, 22), Vector2(200, 28), "RIFLE   40", 21, Color(1.0, 0.95, 0.87))
-	var ammo_panel := _combat_panel(root, Control.PRESET_BOTTOM_RIGHT, Vector2(-238, -107), Vector2(220, 27), amber)
-	weapon_art = ammo_panel
-	weapon_tag = _ui_text(ammo_panel, Vector2(9, 3), Vector2(205, 21), "", 13, Color(0.88, 0.91, 0.93))
-	var score_panel := _combat_panel(root, Control.PRESET_TOP_RIGHT, Vector2(-190, 18), Vector2(172, 37), cyan)
-	score_label = _ui_text(score_panel, Vector2(8, 6), Vector2(156, 25), "", 16, Color(0.94, 0.97, 1.0))
-	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_ui = Hud.new()
+	hud_ui.game = self
+	root.add_child(hud_ui)
 
 	# Dark under-stroke keeps the bracket cross legible over bright surfaces.
 	var cross := Control.new()
 	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	root.add_child(cross)
+	crosshair = cross
 	for dir in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 		for layer in range(2):
 			var tick := Line2D.new()
@@ -2076,7 +1876,7 @@ func _build_hud() -> void:
 		tick.default_color = ArenaBuilder.AMBER.lightened(0.45)
 		hitmarker.add_child(tick)
 
-	notice_plate = _combat_panel(root, Control.PRESET_CENTER_TOP, Vector2(-170, 65), Vector2(340, 28), cyan)
+	notice_plate = _combat_panel(root, Control.PRESET_CENTER_TOP, Vector2(-170, 78), Vector2(340, 28), cyan)
 	notice_plate.visible = false
 	notice_label = _label(notice_plate, Vector2(6, 3), 328, 22, "", Color(0.95, 0.95, 1.0))
 	notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2084,9 +1884,8 @@ func _build_hud() -> void:
 	notice_label.add_theme_constant_override("outline_size", 2)
 	notice_label.add_theme_color_override("font_outline_color", Color(0.01, 0.009, 0.007))
 
-	screen = Control.new()
-	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen = Menu.new()
+	screen.game = self
 	hud.add_child(screen)
 
 func _combat_panel(parent: Control, preset: Control.LayoutPreset, pos: Vector2, dimensions: Vector2, accent: Color) -> Panel:
@@ -2172,20 +1971,13 @@ func _ui_text(parent: Control, pos: Vector2, dimensions: Vector2, text: String, 
 	lbl.add_theme_color_override("font_outline_color", Color(0.01, 0.009, 0.007))
 	return lbl
 
-func _style_overlay_button(button: Button, accent: Color) -> void:
-	button.add_theme_stylebox_override("normal", _plate_style(accent))
-	button.add_theme_stylebox_override("hover", _plate_style(accent, Color(0.159, 0.153, 0.142)))
-	button.add_theme_stylebox_override("pressed", _plate_style(accent, Color(0.22, 0.212, 0.197)))
-	button.add_theme_font_size_override("font_size", 19)
-	button.add_theme_color_override("font_color", Color(1, 0.902, 0.762))
-	button.add_theme_color_override("font_hover_color", Color.WHITE)
-	button.add_theme_constant_override("outline_size", 2)
-	button.add_theme_color_override("font_outline_color", Color(0.019, 0.018, 0.017))
-
 func _show_title() -> void:
-	room_input = null
-	var heading := "FIRST TO 10 FRAGS" if not mp.connected() else "ROOM  %s   •   %d PLAYER%s%s" % [mp.room.to_upper(), mp.player_count(), "" if mp.player_count() == 1 else "S", "   •   YOU HOST" if mp.host_id == mp.my_id else ""]
-	_show_overlay("STOOGE WARS", heading + "\nWASD MOVE  •  SHIFT SPRINT  •  C CROUCH  •  SPRINT + C SLIDE KICK  •  SPACE JUMP / GLIDE\nLEFT CLICK FIRE  •  RIGHT CLICK AIM  •  WHEEL OR 1 / 2 / 3 WEAPONS\nQ GRAPPLE  •  F FLASHLIGHT  •  DOUBLE-TAP A / D DODGE  •  ESC PAUSE")
+	_show_menu("play" if mp.connected() else "main")
+
+func _show_menu(page: String, note: String = "", title: String = "") -> void:
+	if is_instance_valid(viewmodel_container):
+		viewmodel_container.visible = false
+	screen.open(page, note, title)
 
 func _go_to_menu() -> void:
 	game_state = "title"
@@ -2209,25 +2001,28 @@ func _set_arena(choice: int) -> void:
 		_restore_player_spawn()
 
 func _play_again() -> void:
+	mp.reset_scores()
 	if mp.connected():
-		mp.reset_scores()
 		mp.send({"t": "restart"})
 	_start_match()
 
-func _next_arena() -> void:
-	_toggle_arena()
+func _on_room_changed() -> void:
+	if not screen or not screen.visible or game_state != "title":
+		return
+	if screen.page == "multiplayer":
+		if mp.connected():
+			_show_menu("play")
+		elif mp.socket == null:
+			_show_menu("multiplayer")
+	elif screen.page == "play":
+		_show_menu("play")
+
+func _choose_arena(choice: int) -> void:
+	_set_arena(choice)
 	if mp.connected():
 		mp.send({"t": "arena", "a": arena_choice})
-	_show_title()
-
-func _on_room_changed() -> void:
-	if not screen.visible:
-		return
-	if game_state == "title":
-		if is_instance_valid(room_input) and not mp.connected() and mp.socket == null:
-			_show_multiplayer()
-		elif mp.connected() or not is_instance_valid(room_input):
-			_show_title()
+	settings.save()
+	_show_menu("play")
 
 func _room_from_address() -> String:
 	if OS.has_feature("web"):
@@ -2236,129 +2031,11 @@ func _room_from_address() -> String:
 			return found
 	return ""
 
-func _show_multiplayer() -> void:
-	_show_overlay("MULTIPLAYER", mp.problem if not mp.problem.is_empty() else "Everyone who types the same room name plays together.\nUp to six players. First to 10 frags.")
-	room_input = LineEdit.new()
-	room_input.placeholder_text = "ROOM NAME"
-	room_input.text = mp.room if not mp.room.is_empty() else _room_from_address()
-	room_input.max_length = 24
-	room_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	room_input.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	room_input.position = Vector2(-210, 302)
-	room_input.size = Vector2(420, 44)
-	room_input.text_submitted.connect(func(text): _join_room(text))
-	screen.add_child(room_input)
-	_menu_button("JOIN ROOM", 352, ArenaBuilder.CYAN, func(): _join_room(room_input.text))
-	_menu_button("BACK", 402, ArenaBuilder.AMBER, func():
-		mp.leave()
-		_show_title())
-	room_input.grab_focus()
-
-func _join_room(room_name: String) -> void:
-	mp.join(room_name)
-	if is_instance_valid(room_input) and mp.problem.is_empty():
-		room_input.editable = false
-		room_input.text = "CONNECTING…"
-
-func _menu_button(text: String, y: float, accent: Color, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	button.position = Vector2(-210, y)
-	button.size = Vector2(420, 44)
-	button.focus_mode = Control.FOCUS_ALL
-	_style_overlay_button(button, accent)
-	button.add_theme_stylebox_override("focus", _overlay_focus_style())
-	button.pressed.connect(action)
-	screen.add_child(button)
-	return button
-
 func _show_overlay(title: String, body: String) -> void:
-	if is_instance_valid(viewmodel_container):
-		viewmodel_container.visible = false
-	screen.visible = true
-	screen.mouse_filter = Control.MOUSE_FILTER_STOP
-	for child in screen.get_children():
-		child.queue_free()
-
-	var shade := ColorRect.new()
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.024, 0.023, 0.022, 0.88)
-	screen.add_child(shade)
-
-	var panel := _plate(screen, Vector2(-390, -310), Vector2(780, 620), ArenaBuilder.CYAN)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	# Offsets, because "position" would count from the screen's corner once the panel is on it.
-	panel.offset_left = -390
-	panel.offset_top = -310
-	panel.offset_right = 390
-	panel.offset_bottom = 310
-	_rule(panel, Vector2(18, 17), Vector2(360, 4), ArenaBuilder.CYAN)
-	_rule(panel, Vector2(382, 17), Vector2(380, 4), ArenaBuilder.AMBER)
-	_rule(panel, Vector2(30, 125), Vector2(720, 2), ArenaBuilder.CYAN)
-	_rule(panel, Vector2(30, 130), Vector2(720, 1), ArenaBuilder.AMBER)
-	_plate(panel, Vector2(30, 136), Vector2(720, 104), Color(0.414, 0.398, 0.37))
-	for i in range(36):
-		_rule(panel, Vector2(30 + i * 20, 113), Vector2(10, 5), ArenaBuilder.AMBER if i % 2 == 0 else Color(0.092, 0.088, 0.082))
-
-	var title_label := Label.new()
-	title_label.text = title
-	title_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	title_label.position = Vector2(-350, 76)
-	title_label.size = Vector2(700, 76)
-	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_label.add_theme_font_size_override("font_size", 60)
-	title_label.add_theme_color_override("font_color", ArenaBuilder.CYAN.lightened(0.18))
-	title_label.add_theme_constant_override("outline_size", 4)
-	title_label.add_theme_color_override("font_outline_color", Color(0.01, 0.009, 0.007))
-	screen.add_child(title_label)
-
-	var body_label := Label.new()
-	body_label.text = body
-	body_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	body_label.position = Vector2(-350, 190)
-	body_label.add_theme_constant_override("line_spacing", 2)
-	body_label.size = Vector2(700, 96)
-	body_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body_label.add_theme_font_size_override("font_size", 16)
-	body_label.add_theme_color_override("font_color", Color(1, 0.881, 0.745))
-	screen.add_child(body_label)
-
-	var first: Button
 	if title == "PAUSED":
-		first = _menu_button("RESUME MATCH", 302, ArenaBuilder.CYAN, _overlay_primary)
-		if not mp.connected():
-			_menu_button("RESTART MATCH", 352, ArenaBuilder.CYAN, _start_match)
-		_menu_button("MAIN MENU", 402, ArenaBuilder.AMBER, _go_to_menu)
-	elif title == "MULTIPLAYER":
-		_add_settings(screen, 540)
-		return
+		_show_menu("pause", body)
 	else:
-		first = _menu_button("START MATCH" if title == "STOOGE WARS" else "PLAY AGAIN", 302, ArenaBuilder.CYAN, _start_match if title == "STOOGE WARS" else _play_again)
-		if title == "STOOGE WARS":
-			arena_selector = _menu_button("ARENA: " + _arena_name() + "   [CHANGE]", 352, ArenaBuilder.AMBER, _next_arena)
-			arena_selector.disabled = mp.connected() and mp.host_id != mp.my_id
-			if mp.connected():
-				_menu_button("LEAVE ROOM", 402, ArenaBuilder.CYAN, func(): mp.leave())
-			else:
-				_menu_button("MULTIPLAYER", 402, ArenaBuilder.CYAN, _show_multiplayer)
-		else:
-			_menu_button("MAIN MENU", 402, ArenaBuilder.AMBER, _go_to_menu)
-	# A web page can't close itself.
-	if not OS.has_feature("web"):
-		_menu_button("QUIT GAME", 452, ArenaBuilder.AMBER, func(): get_tree().quit())
-	first.grab_focus()
-	_add_settings(screen, 540)
-
-func _overlay_focus_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.draw_center = false
-	style.border_color = ArenaBuilder.CYAN
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(0)
-	style.shadow_color = Color(0.598, 0.176, 0.079, 0.38)
-	style.shadow_size = 7
-	return style
+		_show_menu("finished", body, title)
 
 func _arena_name() -> String:
 	return ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "E1M1 DEADHALL"][arena_choice]
@@ -2380,15 +2057,9 @@ func _toggle_arena() -> void:
 
 	if is_instance_valid(player):
 		player.position = get_player_spawn()
-		bot.position = get_bot_spawn()
 		player.velocity = Vector3.ZERO
-		bot.velocity = Vector3.ZERO
 		_reset_player_jump()
-		_reset_bot_navigation()
-
-	if is_instance_valid(arena_selector):
-		arena_selector.text = "ARENA: " + _arena_name() + "   [CHANGE]"
-		arena_selector.grab_focus()
+		mp.respawn_bots.call_deferred()
 
 func _overlay_primary() -> void:
 	if game_state == "paused":
@@ -2400,60 +2071,18 @@ func _overlay_primary() -> void:
 	else:
 		_start_match()
 
-func _add_settings(parent: Control, y: float) -> void:
-	var sensitivity := HSlider.new()
-	sensitivity.min_value = 0.0005
-	sensitivity.max_value = 0.006
-	sensitivity.step = 0.0001
-	sensitivity.value = mouse_sensitivity
-	sensitivity.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	sensitivity.position = Vector2(-170, y)
-	sensitivity.size = Vector2(340, 28)
-	sensitivity.value_changed.connect(func(val: float): mouse_sensitivity = val)
-	parent.add_child(sensitivity)
-
-	var sens_label := Label.new()
-	sens_label.text = "MOUSE SENSITIVITY"
-	sens_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	sens_label.position = Vector2(-170, y - 26)
-	sens_label.size = Vector2(340, 24)
-	sens_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sens_label.add_theme_font_size_override("font_size", 16)
-	parent.add_child(sens_label)
-
-	var volume := HSlider.new()
-	volume.min_value = 0.0
-	volume.max_value = 1.0
-	volume.step = 0.05
-	volume.value = master_volume
-	volume.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	volume.position = Vector2(-170, y + 48)
-	volume.size = Vector2(340, 28)
-	volume.value_changed.connect(_set_volume)
-	parent.add_child(volume)
-
-	var vol_label := Label.new()
-	vol_label.text = "MASTER VOLUME"
-	vol_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	vol_label.position = Vector2(-170, y + 23)
-	vol_label.size = Vector2(340, 24)
-	vol_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vol_label.add_theme_font_size_override("font_size", 16)
-	parent.add_child(vol_label)
-
 func _set_volume(value: float) -> void:
 	master_volume = value
 	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Master"), value)
+	if music:
+		music.set_volume(master_volume, settings.music_volume)
 
 func _start_match() -> void:
 	_clear_impact_effects()
 	damage_notice_left = 0.0
-	player_score = 0
-	bot_score = 0
-	health = 100
-	ammo = 40
-	rocket_ammo = 8
-	flak_ammo = 8
+	if not mp.connected():
+		mp.reset_scores()
+	hud_ui.kills.clear()
 	selected_weapon = 0
 	target_weapon = 0
 	switch_state = SwitchState.NONE
@@ -2479,15 +2108,10 @@ func _start_match() -> void:
 	bot_projectiles.clear()
 
 	_restore_player_spawn()
-	bot.position = get_bot_spawn()
-	bot.velocity = Vector3.ZERO
-	_reset_bot_navigation()
-	bot.set_meta("health", 100)
 
 	fire_wait = 0.0
 	rocket_wait = 0.0
 	flak_wait = 0.0
-	bot_fire_wait = 0.0
 	player_jump_cooldown = 0.0
 
 	for i in range(pickups.size()):
@@ -2508,13 +2132,12 @@ func _start_match() -> void:
 func _fire() -> void:
 	if switch_state != SwitchState.NONE:
 		return
-	if fire_wait > 0.0 or ammo <= 0:
+	if fire_wait > 0.0:
 		return
-	fire_wait = 0.22
+	fire_wait = 0.22 * _fire_rate()
 	_share_shot(0)
 	_play_cue("rifle")
 	_trigger_weapon_recoil(0)
-	ammo -= 1
 	rifle_heat = minf(1.0, rifle_heat + 0.30)
 
 	var from := camera.global_position
@@ -2532,7 +2155,7 @@ func _fire() -> void:
 			_damage_enemy(hit.collider, 34, hit_pos, true)
 			_trigger_hitmarker()
 			_feedback("HIT", 1.35, 1)
-		else:
+		elif mp.id_of(hit.collider) == 0:
 			_place_impact_mark(hit, false)
 			_play_cue_3d("impact", hit_pos)
 	else:
@@ -2552,6 +2175,9 @@ func _remote_shot(weapon: int, from: Vector3, direction: Vector3) -> void:
 	if game_state != "playing" or direction.length_squared() < 0.01:
 		return
 	var forward := direction.normalized()
+	if weapon == 3:
+		_remote_bolt(from, forward)
+		return
 	var reach := 14.0 if weapon == 2 else 120.0
 	var query := PhysicsRayQueryParameters3D.create(from + forward * 0.8, from + forward * reach)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -2576,16 +2202,15 @@ func _remote_shot(weapon: int, from: Vector3, direction: Vector3) -> void:
 func _fire_rocket() -> void:
 	if switch_state != SwitchState.NONE and not queued_rocket_fire:
 		return
-	if rocket_wait > 0.0 or rocket_ammo <= 0:
+	if rocket_wait > 0.0:
 		return
-	rocket_wait = 0.85
+	rocket_wait = 0.85 * _fire_rate()
 	_share_shot(1)
 	_play_cue("rocket")
 	launcher_heat = minf(1.0, launcher_heat + 0.65)
 	selected_weapon = 1
 	_switch_weapon_model(1)
 	_trigger_weapon_recoil(1)
-	rocket_ammo -= 1
 
 	var origin := camera.global_position
 	var forward := -camera.global_transform.basis.z
@@ -2672,10 +2297,9 @@ func _flak_spark_batch(pos: Vector3, normal: Vector3) -> void:
 	sparks.emitting = true
 
 func _fire_flak() -> void:
-	if switch_state != SwitchState.NONE or flak_wait > 0.0 or flak_ammo <= 0:
+	if switch_state != SwitchState.NONE or flak_wait > 0.0:
 		return
-	flak_wait = 0.8
-	flak_ammo -= 1
+	flak_wait = 0.8 * _fire_rate()
 	flak_heat = minf(1.0, flak_heat + 0.8)
 	_play_cue("flak")
 	_share_shot(2)
@@ -2696,7 +2320,7 @@ func _fire_flak() -> void:
 				flak_pellets.remove_at(index)
 		pellet.global_position = origin
 		pellet.visible = true
-		flak_pellets.append({"node": pellet, "velocity": direction * 34.0, "life": 1.2, "bounces": 0, "origin": origin, "distance": 0.0, "burst": burst})
+		flak_pellets.append({"node": pellet, "velocity": direction * 34.0, "life": 1.8, "bounces": 0, "origin": origin, "distance": 0.0, "burst": burst})
 	_update_hud()
 
 func _update_flak_pellets(delta: float) -> void:
@@ -2715,7 +2339,14 @@ func _update_flak_pellets(delta: float) -> void:
 		var travel := minf(delta, float(data.life))
 		var finish := start + velocity * travel
 		var query := PhysicsRayQueryParameters3D.create(start, finish)
-		query.exclude = [player.get_rid()]
+		# Team mates are passed through. You are safe only until the first bounce.
+		var skip := []
+		for id in mp.fighters():
+			if id != mp.me() and not mp.hostile(mp.me(), id):
+				skip.append(mp.body_of(id).get_rid())
+		if data.bounces == 0:
+			skip.append(player.get_rid())
+		query.exclude = skip
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		data.distance += start.distance_to(finish if hit.is_empty() else hit.position)
 		data.life -= delta
@@ -2727,7 +2358,10 @@ func _update_flak_pellets(delta: float) -> void:
 				_flak_spark_batch(pos, normal)
 				_play_cue_3d("pellet_bounce", pos)
 				impact_batch = true
-			if _is_enemy(hit.collider):
+			if hit.collider == player:
+				_player_damage(5, pos, false, mp.me())
+				remove = true
+			elif _is_enemy(hit.collider):
 				var damage := maxi(2, roundi(9.0 - 0.35 * float(data.distance)))
 				_damage_enemy(hit.collider, damage, pos, false, not bot_feedback)
 				bot_feedback = true
@@ -2736,9 +2370,9 @@ func _update_flak_pellets(delta: float) -> void:
 					burst.hitmarker = true
 					_trigger_hitmarker()
 				remove = true
-			elif data.bounces < 2:
+			elif data.bounces < 3:
 				data.bounces += 1
-				data.velocity = velocity.bounce(normal) * 0.60
+				data.velocity = velocity.bounce(normal) * 0.78
 				pellet.global_position = pos + normal * 0.04
 			else:
 				remove = true
@@ -2873,516 +2507,12 @@ func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D
 	_feedback("BLAST IMPACT", 2.0, 2)
 
 # Complete Bot Tier Traversal, Combat, and Fallback Behaviors
-func _update_bot(delta: float) -> void:
-	if mp.active():
-		return
-	if not is_instance_valid(bot):
-		return
-	if bot.global_position.y < -5.0:
-		_bot_damage(1000)
-		return
-	if arena_choice == 4 and DeadhallLevel.in_lava(bot.global_position):
-		bot_deadhall_lava_timer -= delta
-		if bot_deadhall_lava_timer <= 0.0:
-			_bot_damage(int(arena_info.get("lava_damage", 12)))
-			bot_deadhall_lava_timer = float(arena_info.get("lava_tick", 0.5))
-	else:
-		bot_deadhall_lava_timer = float(arena_info.get("lava_first_delay", 0.25))
-	# The orbital lift steers to the deck rather than losing its impulse to
-	# ground movement. Its timeout handles a missed or obstructed landing.
-	if orbital_bot_lift:
-		bot_airborne_timer += delta
-		if bot.is_on_floor() and bot_airborne_timer > 0.15:
-			orbital_bot_lift = false
-			_clear_bot_route()
-			bot_airborne_timer = 0.0
-		elif bot_airborne_timer > 4.0:
-			orbital_bot_lift = false
-			_abort_bot_route("airborne_timeout")
-		else:
-			var offset := Vector3(bot_route_landing.x - bot.global_position.x, 0, bot_route_landing.z - bot.global_position.z)
-			var steer := offset.limit_length(1.0) * minf(offset.length() * 2.0, 4.0)
-			# Clear the high slab before moving inward from the launch shaft.
-			if arena_choice == 3 and bot.global_position.y < 8.0:
-				steer = Vector3.ZERO
-			bot.velocity.x = steer.x
-			bot.velocity.z = steer.z
-			bot.velocity.y -= arena_gravity * delta
-			bot.move_and_slide()
-			_update_bot_chassis_rotation(delta)
-			return
-
-	# Timers update
-	bot_jump_cooldown = maxf(0.0, bot_jump_cooldown - delta)
-	bot_route_repath = maxf(0.0, bot_route_repath - delta)
-
-	# Watchdog timer for horizontal displacement progress
-	bot_watchdog_timer -= delta
-	if bot_watchdog_timer <= 0.0:
-		if bot_route_active:
-			var horiz_progress := Vector2(bot.global_position.x - bot_last_watchdog_pos.x, bot.global_position.z - bot_last_watchdog_pos.z).length()
-			if horiz_progress < 0.5:
-				_abort_bot_route("ramp_obstruction" if bot_route_on_ramp else "stuck_watchdog")
-		bot_watchdog_timer = 1.2
-		bot_last_watchdog_pos = bot.global_position
-
-	# Knocked off ramp mid-ascent fallback
-	if bot_route_on_ramp and bot.is_on_floor() and bot.global_position.y < 0.6:
-		_abort_bot_route("ramp_obstruction")
-
-	# Airborne / falling watchdog
-	if not bot.is_on_floor():
-		bot_airborne_timer += delta
-		if bot_airborne_timer > 1.5:
-			_abort_bot_route("airborne_timeout")
-	else:
-		if bot_airborne_timer > 0.0:
-			# Landed on floor! If jump pad boost failed to reach upper deck, trigger jump pad fallback
-			if bot_route_mode == "jump_pad" and bot.global_position.y < 2.4:
-				_abort_bot_route("jump_failed")
-		bot_airborne_timer = 0.0
-
-	var py := player.global_position.y
-	var by := bot.global_position.y
-	var to_player := player.global_position - bot.global_position
-	var distance := to_player.length()
-
-	# Drop-Down Re-engagement: When player drops back to ground floor (y < 2.2)
-	if py < 2.2 and by >= 2.2:
-		_abort_bot_route("player_dropped")
-		# Step off ledge directly toward player
-		var drop_dir := Vector3(to_player.x, 0, to_player.z).normalized()
-		bot.velocity.x = drop_dir.x * 6.0
-		bot.velocity.z = drop_dir.z * 6.0
-		if not bot.is_on_floor():
-			bot.velocity.y -= arena_gravity * delta
-		bot.move_and_slide()
-		if bot.is_on_floor() and bot.global_position.y < 1.2:
-			bot.velocity.y = 0.0
-		_update_bot_chassis_rotation(delta)
-		return
-
-	var pursuit_target := player.global_position
-	if arena_choice == 4:
-		var nodes: Dictionary = arena_info.get("nav_nodes", {})
-		var edges: Array = arena_info.get("nav_edges", [])
-		var start_id := DeadhallLevel.nearest_node(nodes, bot.global_position)
-		var goal_id := DeadhallLevel.nearest_node(nodes, player.global_position)
-		var route_ids := DeadhallLevel.route(nodes, edges, start_id, goal_id)
-		if route_ids.size() > 1:
-			var waypoint: Vector3 = nodes[route_ids[1]]
-			if bot.global_position.distance_to(waypoint) < float(arena_info.get("nav_reach", 1.0)) and route_ids.size() > 2:
-				waypoint = nodes[route_ids[2]]
-			pursuit_target = waypoint
-
-	# Tier traversal state machine:
-	if py >= 6.5: # Player is on elevated bridge deck or reactor platform
-		if by < 2.4 and not bot_route_active:
-			if bot_jump_cooldown <= 0.0:
-				# Route to nearest jump pad
-				var nearest_pad := _find_nearest_jump_pad(bot.global_position)
-				if not nearest_pad.is_empty():
-					bot_route_mode = "jump_pad"
-					bot_route_active = true
-					bot_bridge_route_active = true
-					bot_route_target = nearest_pad.pos
-					bot_route_landing = nearest_pad.get("target_deck", Vector3(0, 7.0, 0))
-					bot_route_pad_impulse = float(nearest_pad.get("impulse", 16.0))
-			else:
-				# Jump pad on cooldown: fall back to pathfinding toward nearest ramp!
-				var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
-				if not nearest_ramp.is_empty():
-					bot_route_mode = "ramp"
-					bot_route_active = true
-					bot_bridge_route_active = true
-					bot_route_on_ramp = false
-					bot_bridge_route_on_ramp = false
-					bot_route_entry = nearest_ramp.entry
-					bot_route_landing = nearest_ramp.landing
-					bot_route_target = nearest_ramp.entry
-
-	elif py > 2.2: # Player is on mid-catwalks or cooling ring
-		if by < 2.4 and not bot_route_active:
-			var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
-			if not nearest_ramp.is_empty():
-				bot_route_mode = "ramp"
-				bot_route_active = true
-				bot_bridge_route_active = true
-				bot_route_on_ramp = false
-				bot_bridge_route_on_ramp = false
-				bot_route_entry = nearest_ramp.entry
-				bot_route_landing = nearest_ramp.landing
-				bot_route_target = nearest_ramp.entry
-
-	# Active Route Following
-	if bot_route_active:
-		if bot_route_mode == "ramp":
-			if not bot_route_on_ramp:
-				pursuit_target = bot_route_entry
-				if bot.global_position.distance_to(bot_route_entry) < 2.0:
-					bot_route_on_ramp = true
-					bot_bridge_route_on_ramp = true
-			if bot_route_on_ramp:
-				pursuit_target = bot_route_landing
-				var h_dist := Vector2(bot.global_position.x - bot_route_landing.x, bot.global_position.z - bot_route_landing.z).length()
-				if h_dist < 1.8:
-					_clear_bot_route()
-					pursuit_target = player.global_position
-
-		elif bot_route_mode == "jump_pad":
-			pursuit_target = bot_route_target
-			var h_dist_pad := Vector2(bot.global_position.x - bot_route_target.x, bot.global_position.z - bot_route_target.z).length()
-			if h_dist_pad < (0.8 if arena_choice == 3 else 1.8) and absf(bot.global_position.y - bot_route_target.y) < 1.2:
-				# Trigger vertical boost
-				bot.velocity.y = bot_route_pad_impulse
-				if arena_choice == 2 or arena_choice == 3:
-					if arena_choice == 3:
-						bot.velocity.x = 0.0
-						bot.velocity.z = 0.0
-					orbital_bot_lift = true
-					bot_airborne_timer = 0.0
-					_play_cue_3d("jump_pad", bot.global_position)
-					bot.move_and_slide()
-					return
-				_play_cue_3d("jump_pad", bot.global_position)
-				# Air-steer toward upper landing deck
-				var air_steer := Vector3(bot_route_landing.x - bot.global_position.x, 0, bot_route_landing.z - bot.global_position.z).normalized()
-				bot.velocity.x = air_steer.x * 12.0
-				bot.velocity.z = air_steer.z * 12.0
-			
-			if by >= 6.0:
-				var h_dist_deck := Vector2(bot.global_position.x - bot_route_landing.x, bot.global_position.z - bot_route_landing.z).length()
-				if h_dist_deck < 1.8:
-					_clear_bot_route()
-					pursuit_target = player.global_position
-
-	# Steering towards pursuit target
-	to_player = pursuit_target - bot.global_position
-	var eye := bot.global_position + Vector3.UP * 0.9
-	var sight_probe := PhysicsRayQueryParameters3D.create(eye, player.global_position + Vector3.UP * 0.9)
-	sight_probe.exclude = [bot.get_rid(), player.get_rid()]
-	var sight_blocked := not get_world_3d().direct_space_state.intersect_ray(sight_probe).is_empty()
-
-	if distance > 6.0 or sight_blocked or bot_route_active:
-		var direction := to_player.normalized()
-		var probe := PhysicsRayQueryParameters3D.create(eye, eye + direction * minf(distance, 4.0))
-		probe.exclude = [bot.get_rid(), player.get_rid()]
-		var obstruction := get_world_3d().direct_space_state.intersect_ray(probe)
-
-		if not obstruction.is_empty():
-			var normal: Vector3 = obstruction.normal
-			normal.y = 0.0
-			if normal.length_squared() > 0.01:
-				normal = normal.normalized()
-				var tangent := Vector3(-normal.z, 0, normal.x)
-				var side := tangent * bot_route_side
-				if bot_route_repath <= 0.0:
-					var left_probe := PhysicsRayQueryParameters3D.create(eye, eye + tangent * 3.2)
-					var right_probe := PhysicsRayQueryParameters3D.create(eye, eye - tangent * 3.2)
-					left_probe.exclude = [bot.get_rid(), player.get_rid()]
-					right_probe.exclude = [bot.get_rid(), player.get_rid()]
-					var left_hit := get_world_3d().direct_space_state.intersect_ray(left_probe)
-					var right_hit := get_world_3d().direct_space_state.intersect_ray(right_probe)
-					if left_hit.is_empty() and not right_hit.is_empty():
-						bot_route_side = 1.0
-					elif right_hit.is_empty() and not left_hit.is_empty():
-						bot_route_side = -1.0
-					elif not left_hit.is_empty() and not right_hit.is_empty():
-						bot_route_side *= -1.0
-					side = tangent * bot_route_side
-					bot_route_repath = 0.45
-				direction = (direction * 0.55 + normal * 0.35 + side * 0.9).normalized()
-		else:
-			bot_route_repath = 0.0
-
-		bot.velocity.x = direction.x * 5.6
-		bot.velocity.z = direction.z * 5.6
-	# Reactive Evasion logic: detect incoming rockets within 8m and trigger rapid lateral dodges or evasion jumps
-	bot_evasion_cooldown = maxf(0.0, bot_evasion_cooldown - delta)
-	var evading := false
-	if bot_evasion_cooldown <= 0.0:
-		for p in projectiles:
-			var p_node: Node3D = p.get("node")
-			if not is_instance_valid(p_node):
-				continue
-			var r_pos := p_node.global_position
-			var r_vel: Vector3 = p.get("velocity", Vector3.ZERO)
-			var to_bot := (bot.global_position + Vector3.UP * 0.9) - r_pos
-			var dist_r := to_bot.length()
-			if dist_r < 8.0 and to_bot.dot(r_vel) > 0.0:
-				bot_evasion_cooldown = 0.95
-				evading = true
-				var r_dir := r_vel.normalized()
-				var lateral := Vector3(-r_dir.z, 0, r_dir.x)
-				if randf() > 0.5:
-					lateral = -lateral
-				bot.velocity.x = lateral.x * 12.0
-				bot.velocity.z = lateral.z * 12.0
-				if bot.is_on_floor() and randf() < 0.70:
-					bot.velocity.y = arena_jump * 1.15
-					_play_cue_3d("jump_pad", bot.global_position)
-				break
-
-	if not evading:
-		if distance > 6.0 or sight_blocked or bot_route_active:
-			var direction := to_player.normalized()
-			var probe := PhysicsRayQueryParameters3D.create(eye, eye + direction * minf(distance, 4.0))
-			probe.exclude = [bot.get_rid(), player.get_rid()]
-			var obstruction := get_world_3d().direct_space_state.intersect_ray(probe)
-
-			if not obstruction.is_empty():
-				var normal: Vector3 = obstruction.normal
-				normal.y = 0.0
-				if normal.length_squared() > 0.01:
-					normal = normal.normalized()
-					var tangent := Vector3(-normal.z, 0, normal.x)
-					var side := tangent * bot_route_side
-					if bot_route_repath <= 0.0:
-						var left_probe := PhysicsRayQueryParameters3D.create(eye, eye + tangent * 3.2)
-						var right_probe := PhysicsRayQueryParameters3D.create(eye, eye - tangent * 3.2)
-						left_probe.exclude = [bot.get_rid(), player.get_rid()]
-						right_probe.exclude = [bot.get_rid(), player.get_rid()]
-						var left_hit := get_world_3d().direct_space_state.intersect_ray(left_probe)
-						var right_hit := get_world_3d().direct_space_state.intersect_ray(right_probe)
-						if left_hit.is_empty() and not right_hit.is_empty():
-							bot_route_side = 1.0
-						elif right_hit.is_empty() and not left_hit.is_empty():
-							bot_route_side = -1.0
-						elif not left_hit.is_empty() and not right_hit.is_empty():
-							bot_route_side *= -1.0
-						side = tangent * bot_route_side
-						bot_route_repath = 0.45
-					direction = (direction * 0.55 + normal * 0.35 + side * 0.9).normalized()
-			else:
-				bot_route_repath = 0.0
-
-			bot.velocity.x = direction.x * 5.6
-			bot.velocity.z = direction.z * 5.6
-		else:
-			# Active combat strafing perpendicular to the player line-of-sight with randomized direction switching (1.2–2.4s intervals)
-			bot_strafe_timer -= delta
-			if bot_strafe_timer <= 0.0:
-				bot_strafe_timer = randf_range(1.2, 2.4)
-				bot_strafe_dir = -bot_strafe_dir if randf() < 0.85 else bot_strafe_dir
-
-			var los_dir := Vector3(to_player.x, 0, to_player.z).normalized()
-			var strafe_vec := Vector3(-los_dir.z, 0, los_dir.x) * bot_strafe_dir
-
-			# Tactical spacing
-			if distance > 18.0:
-				strafe_vec = (strafe_vec * 0.65 + los_dir * 0.55).normalized()
-			elif distance < 6.5:
-				strafe_vec = (strafe_vec * 0.65 - los_dir * 0.55).normalized()
-
-			# Check wall obstruction in strafe path
-			var wall_probe := PhysicsRayQueryParameters3D.create(eye, eye + strafe_vec * 2.0)
-			wall_probe.exclude = [bot.get_rid(), player.get_rid()]
-			if not get_world_3d().direct_space_state.intersect_ray(wall_probe).is_empty():
-				bot_strafe_dir = -bot_strafe_dir
-				strafe_vec = Vector3(-los_dir.z, 0, los_dir.x) * bot_strafe_dir
-
-			bot.velocity.x = strafe_vec.x * 6.4
-			bot.velocity.z = strafe_vec.z * 6.4
-
-	if not bot.is_on_floor():
-		bot.velocity.y -= arena_gravity * delta
-	else:
-		bot.velocity.y = 0.0
-		if distance > 4.0 and (randf() < 0.008 or (bot.get_slide_collision_count() > 0 and randf() < 0.025)):
-			bot.velocity.y = arena_jump * 0.85
-
-	bot.move_and_slide()
-	_update_bot_chassis_rotation(delta)
-
-	# Dodgeable Plasma Bolt Firing with line of sight (replaces instantaneous raycast)
-	if distance < 36.0 and bot_fire_wait <= 0.0 and not sight_blocked:
-		bot_fire_wait = randf_range(1.05, 1.35)
-		_bot_fire_plasma_bolt()
-
-func _update_bot_chassis_rotation(delta: float) -> void:
-	if not is_instance_valid(bot) or not is_instance_valid(player):
-		return
-	var horiz_vel := Vector2(bot.velocity.x, bot.velocity.z)
-	var to_p := player.global_position - bot.global_position
-	to_p.y = 0.0
-	if to_p.length_squared() < 0.001:
-		return
-	var player_yaw := atan2(-to_p.x, -to_p.z)
-
-	if horiz_vel.length() > 0.6:
-		var move_yaw := atan2(-bot.velocity.x, -bot.velocity.z)
-		bot.rotation.y = lerp_angle(bot.rotation.y, move_yaw, clampf(delta * 7.5, 0.0, 1.0))
-	else:
-		bot.rotation.y = lerp_angle(bot.rotation.y, player_yaw, clampf(delta * 5.0, 0.0, 1.0))
-
-	var yaw_diff := wrapf(player_yaw - bot.rotation.y, -PI, PI)
-	if absf(yaw_diff) > 1.3:
-		bot.rotation.y = lerp_angle(bot.rotation.y, player_yaw, clampf(delta * 8.5, 0.0, 1.0))
-
 # Procedural Animation Blending Rig Driver
-func _update_bot_procedural_rig(delta: float) -> void:
-	if mp.active():
-		return
-	if not is_instance_valid(bot) or not is_instance_valid(bot_torso_pivot):
-		return
-
-	var horiz_vel := Vector2(bot.velocity.x, bot.velocity.z)
-	var speed := horiz_vel.length()
-	var on_floor := bot.is_on_floor()
-
-	# 1. Ground Locomotion leg swing & arm counter-pump proportional to horizontal velocity
-	if on_floor and speed > 0.4:
-		bot_walk_phase += delta * speed * 2.2
-		var leg_swing := sin(bot_walk_phase) * 0.52 * clampf(speed / 6.0, 0.45, 1.0)
-		var arm_swing := -leg_swing * 0.70
-
-		bot_airborne_blend = move_toward(bot_airborne_blend, 0.0, delta * 5.0)
-
-		if is_instance_valid(bot_left_hip_pivot):
-			bot_left_hip_pivot.rotation.x = leg_swing
-			bot_left_knee_pivot.rotation.x = maxf(0.0, -leg_swing * 0.95)
-			bot_left_foot_pivot.rotation.x = -leg_swing * 0.25
-			bot_left_hip_pivot.rotation.z = 0.0
-
-		if is_instance_valid(bot_right_hip_pivot):
-			bot_right_hip_pivot.rotation.x = -leg_swing
-			bot_right_knee_pivot.rotation.x = maxf(0.0, leg_swing * 0.95)
-			bot_right_foot_pivot.rotation.x = leg_swing * 0.25
-			bot_right_hip_pivot.rotation.z = 0.0
-
-		if is_instance_valid(bot_left_shoulder_pivot):
-			bot_left_shoulder_pivot.rotation.x = arm_swing
-			bot_left_shoulder_pivot.rotation.z = 0.0
-		if is_instance_valid(bot_right_shoulder_pivot):
-			bot_right_shoulder_pivot.rotation.x = -arm_swing * 0.25
-			bot_right_shoulder_pivot.rotation.z = 0.0
-
-	elif on_floor:
-		# Neutral stance resting decay
-		bot_airborne_blend = move_toward(bot_airborne_blend, 0.0, delta * 5.0)
-		if is_instance_valid(bot_left_hip_pivot):
-			bot_left_hip_pivot.rotation.x = move_toward(bot_left_hip_pivot.rotation.x, 0.0, delta * 4.0)
-			bot_left_knee_pivot.rotation.x = move_toward(bot_left_knee_pivot.rotation.x, 0.0, delta * 4.0)
-			bot_left_foot_pivot.rotation.x = move_toward(bot_left_foot_pivot.rotation.x, 0.0, delta * 4.0)
-			bot_left_hip_pivot.rotation.z = 0.0
-		if is_instance_valid(bot_right_hip_pivot):
-			bot_right_hip_pivot.rotation.x = move_toward(bot_right_hip_pivot.rotation.x, 0.0, delta * 4.0)
-			bot_right_knee_pivot.rotation.x = move_toward(bot_right_knee_pivot.rotation.x, 0.0, delta * 4.0)
-			bot_right_foot_pivot.rotation.x = move_toward(bot_right_foot_pivot.rotation.x, 0.0, delta * 4.0)
-			bot_right_hip_pivot.rotation.z = 0.0
-		if is_instance_valid(bot_left_shoulder_pivot):
-			bot_left_shoulder_pivot.rotation.x = move_toward(bot_left_shoulder_pivot.rotation.x, 0.0, delta * 4.0)
-			bot_left_shoulder_pivot.rotation.z = 0.0
-		if is_instance_valid(bot_right_shoulder_pivot):
-			bot_right_shoulder_pivot.rotation.x = move_toward(bot_right_shoulder_pivot.rotation.x, 0.0, delta * 4.0)
-			bot_right_shoulder_pivot.rotation.z = 0.0
-	else:
-		# 2. Airborne leap-tuck pose during jump pad lifts and falls
-		bot_airborne_blend = move_toward(bot_airborne_blend, 1.0, delta * 4.5)
-		if is_instance_valid(bot_left_hip_pivot):
-			bot_left_hip_pivot.rotation.x = lerpf(bot_left_hip_pivot.rotation.x, -0.45, bot_airborne_blend)
-			bot_left_knee_pivot.rotation.x = lerpf(bot_left_knee_pivot.rotation.x, 0.85, bot_airborne_blend)
-			bot_left_foot_pivot.rotation.x = lerpf(bot_left_foot_pivot.rotation.x, 0.35, bot_airborne_blend)
-			bot_left_hip_pivot.rotation.z = lerpf(bot_left_hip_pivot.rotation.z, -0.15, bot_airborne_blend)
-		if is_instance_valid(bot_right_hip_pivot):
-			bot_right_hip_pivot.rotation.x = lerpf(bot_right_hip_pivot.rotation.x, -0.35, bot_airborne_blend)
-			bot_right_knee_pivot.rotation.x = lerpf(bot_right_knee_pivot.rotation.x, 0.75, bot_airborne_blend)
-			bot_right_foot_pivot.rotation.x = lerpf(bot_right_foot_pivot.rotation.x, 0.30, bot_airborne_blend)
-			bot_right_hip_pivot.rotation.z = lerpf(bot_right_hip_pivot.rotation.z, 0.15, bot_airborne_blend)
-		if is_instance_valid(bot_left_shoulder_pivot):
-			bot_left_shoulder_pivot.rotation.x = lerpf(bot_left_shoulder_pivot.rotation.x, -0.30, bot_airborne_blend)
-			bot_left_shoulder_pivot.rotation.z = lerpf(bot_left_shoulder_pivot.rotation.z, -0.35, bot_airborne_blend)
-		if is_instance_valid(bot_right_shoulder_pivot):
-			bot_right_shoulder_pivot.rotation.z = lerpf(bot_right_shoulder_pivot.rotation.z, 0.20, bot_airborne_blend)
-
-	# 3. Torso Aiming Tracking (aim pitch and independent torso aim yaw tracking the player)
-	var to_player := (player.global_position + Vector3(0, 1.4, 0)) - (bot.global_position + Vector3(0, 1.2, 0))
-	var h_dist := Vector2(to_player.x, to_player.z).length()
-	var aim_pitch := -atan2(to_player.y, maxf(0.1, h_dist))
-	aim_pitch = clampf(aim_pitch, -0.85, 0.85)
-
-	# Compute independent torso yaw offset toward the player relative to bot chassis orientation
-	var target_world_yaw := atan2(-to_player.x, -to_player.z)
-	var raw_yaw_offset := wrapf(target_world_yaw - bot.rotation.y, -PI, PI)
-	var aim_yaw := clampf(raw_yaw_offset, -1.35, 1.35)
-
-	# 4. Kinetic Hit-Flinch Recoil Offsets decay smoothly
-	bot_flinch_pitch = move_toward(bot_flinch_pitch, 0.0, delta * 2.8)
-	bot_flinch_yaw = move_toward(bot_flinch_yaw, 0.0, delta * 2.8)
-	bot_flinch_offset = bot_flinch_offset.move_toward(Vector3.ZERO, delta * 2.0)
-
-	bot_torso_pivot.position = Vector3(0, 0.88, 0) + bot_flinch_offset
-	bot_torso_pivot.rotation.x = aim_pitch + bot_flinch_pitch
-	bot_torso_pivot.rotation.y = aim_yaw + bot_flinch_yaw
-
-	if is_instance_valid(bot_head_pivot):
-		bot_head_pivot.rotation.x = 0.0
-		var head_extra_yaw := clampf(raw_yaw_offset - aim_yaw, -0.45, 0.45)
-		bot_head_pivot.rotation.y = head_extra_yaw
-
 # Dodgeable Rival Projectile Spawning (28 m/s, 2.5s life)
-func _bot_fire_plasma_bolt() -> void:
-	var muzzle_pos: Vector3
-	if is_instance_valid(bot_carbine_muzzle):
-		muzzle_pos = bot_carbine_muzzle.global_position
-	else:
-		muzzle_pos = bot.global_position + Vector3(0.35, 1.25, -0.3)
-	if is_instance_valid(bot_carbine_muzzle):
-		var flash := _sprite_quad(bot_carbine_muzzle, "amber_flash", Vector2.ONE * randf_range(0.45, 0.65))
-		flash.rotation.z = randf() * TAU
-		get_tree().create_timer(0.1).timeout.connect(flash.queue_free)
-
-	var target := player.global_position + Vector3(randf_range(-0.15, 0.15), (0.65 if crouching else 1.0) + randf_range(-0.12, 0.12), randf_range(-0.15, 0.15))
-	var dir := (target - muzzle_pos).normalized()
-
-	var bolt := Node3D.new()
-	bolt.name = "BotPlasmaBolt"
-
-	var mesh_inst := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.045
-	cyl.bottom_radius = 0.055
-	cyl.height = 0.42
-	mesh_inst.mesh = cyl
-	mesh_inst.rotation.x = PI * 0.5
-	var bolt_mat := ArenaBuilder.palette_material("amber")
-	mesh_inst.material_override = bolt_mat
-	bolt.add_child(mesh_inst)
-
-	var core_mesh := MeshInstance3D.new()
-	var core_sph := SphereMesh.new()
-	core_sph.radius = 0.08
-	core_sph.height = 0.16
-	core_mesh.mesh = core_sph
-	var core_mat := ArenaBuilder.create_material(Color(1.0, 0.85, 0.35), 0.1, 0.1, Color(1.0, 0.90, 0.45), 5.5)
-	core_mesh.material_override = core_mat
-	bolt.add_child(core_mesh)
-	var halo := _sprite_quad(bolt, "glow", Vector2.ONE * 0.65)
-	var halo_mat: StandardMaterial3D = halo.material_override
-	halo_mat.albedo_color = Color(1.0, 0.36, 0.08, 0.85)
-
-	var bolt_light := OmniLight3D.new()
-	bolt_light.light_color = ArenaBuilder.AMBER
-	bolt_light.light_energy = 1.6
-	bolt_light.omni_range = 3.5
-	bolt.add_child(bolt_light)
-
-	add_child(bolt)
-	bolt.global_position = muzzle_pos
-	bolt.look_at(muzzle_pos + dir, Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT)
-
-	bot_projectiles.append({
-		"node": bolt,
-		"velocity": dir * 28.0,
-		"life": 2.5,
-		"origin": muzzle_pos
-	})
-	_play_cue_3d("bot_plasma", muzzle_pos)
-
 # Frame-by-Frame Raycast Sweep for Rival Projectiles
 func _update_bot_projectiles(delta: float) -> void:
 	for i in range(bot_projectiles.size() - 1, -1, -1):
-		if game_state != "playing":
+		if game_state == "finished":
 			break
 		var data: Dictionary = bot_projectiles[i]
 		var bolt: Node3D = data.get("node")
@@ -3394,7 +2524,12 @@ func _update_bot_projectiles(delta: float) -> void:
 		var finish := start + velocity * delta
 
 		var query := PhysicsRayQueryParameters3D.create(start, finish)
-		query.exclude = [bot.get_rid()]
+		var shooter := int(data.get("owner", 0))
+		var skip := []
+		for id in mp.fighters():
+			if shooter == 0 or id == shooter or not mp.hostile(shooter, id):
+				skip.append(mp.body_of(id).get_rid())
+		query.exclude = skip
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		data.life -= delta
 
@@ -3403,93 +2538,41 @@ func _update_bot_projectiles(delta: float) -> void:
 				var impact: Vector3 = hit.position
 				var normal: Vector3 = hit.get("normal", Vector3.UP)
 				_spawn_impact_sparks(impact, normal, false)
-				if hit.collider == player:
-					var bolt_origin: Vector3 = data.get("origin", impact)
-					_player_damage(14, bolt_origin, true)
+				if mp.id_of(hit.collider) != 0:
+					mp.hurt(shooter, hit.collider, int(data.get("damage", 14)), data.get("origin", impact), true)
 				else:
 					_play_cue_3d("impact", impact)
 			bolt.queue_free()
 			bot_projectiles.remove_at(i)
-			if game_state != "playing":
-				break
 		else:
 			bolt.global_position = finish
 			bot_projectiles[i] = data
 
-func _clear_bot_route() -> void:
-	bot_route_active = false
-	bot_bridge_route_active = false
-	bot_route_on_ramp = false
-	bot_bridge_route_on_ramp = false
-	bot_route_mode = "direct"
 
-func _find_nearest_jump_pad(bot_pos: Vector3) -> Dictionary:
-	var best_pad: Dictionary = {}
-	var best_dist := 9999.0
-	for pad in jump_pads:
-		var d: float = bot_pos.distance_to(pad.pos)
-		if d < best_dist:
-			best_dist = d
-			best_pad = pad
-	return best_pad
-
-func _find_nearest_ramp(bot_pos: Vector3, player_pos: Vector3) -> Dictionary:
-	var best_ramp: Dictionary = {}
-	var best_cost := 9999.0
-	for ramp in ramps:
-		var entry: Vector3 = ramp.entry
-		var landing: Vector3 = ramp.landing
-		var cost: float = bot_pos.distance_to(entry) + entry.distance_to(landing) + landing.distance_to(player_pos)
-		if cost < best_cost:
-			best_cost = cost
-			best_ramp = ramp
-	return best_ramp
+# A bot shot seen from another player's machine: it looks the same but cannot hurt.
+func _remote_bolt(from: Vector3, forward: Vector3) -> void:
+	var bolt := Node3D.new()
+	bolt.name = "BotPlasmaBolt"
+	ArenaBuilder.add_detail(bolt, "Bolt", Vector3.ZERO, Vector3(0.1, 0.1, 0.42), ArenaBuilder.palette_material("amber"))
+	add_child(bolt)
+	bolt.global_position = from
+	bolt.look_at(from + forward, Vector3.UP if absf(forward.y) < 0.95 else Vector3.RIGHT)
+	bot_projectiles.append({"node": bolt, "velocity": forward * 30.0, "life": 2.0, "origin": from, "owner": 0})
+	_play_cue_3d("bot_plasma", from)
 
 # The computer rival when playing alone, otherwise the other players.
+# Everyone you are allowed to hurt.
 func _enemies() -> Array:
-	return mp.enemies() if mp.active() else [bot]
+	return mp.enemies_of(mp.me())
 
 func _is_enemy(body) -> bool:
-	return mp.is_enemy(body) if mp.active() else body == bot
+	var id: int = mp.id_of(body)
+	return id != 0 and mp.hostile(mp.me(), id)
 
 func _damage_enemy(body, amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, visual_feedback: bool = true) -> void:
-	if body == bot:
-		_bot_damage(amount, origin, directional, visual_feedback)
-		return
-	if directional:
-		_play_cue_3d("impact", origin)
-	mp.hit(body, amount, origin)
+	mp.hurt(mp.me(), body, amount, origin, directional, visual_feedback)
 
-func _bot_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, visual_feedback: bool = true) -> void:
-	# Directional metallic hull-impact cue at the hit location.
-	if directional:
-		_play_cue_3d("impact", origin)
-
-	# Kinetic hit-flinch recoil offsets (decaying smoothly in _update_bot_procedural_rig)
-	bot_flinch_pitch = -0.32 * clampf(amount / 30.0, 0.6, 1.5)
-	bot_flinch_yaw = randf_range(-0.16, 0.16)
-	bot_flinch_offset = Vector3(randf_range(-0.06, 0.06), 0.04, 0.08)
-
-	if visual_feedback:
-		bot_mesh.material_override = ArenaBuilder.create_material(Color(1.0, 0.78, 0.35), 0.2, 0.2, Color(1.0, 0.78, 0.35), 3.0)
-		var flash_mat := bot_mesh.material_override
-		get_tree().create_timer(0.12).timeout.connect(func():
-			if is_instance_valid(bot_mesh) and bot_mesh.material_override == flash_mat:
-				bot_mesh.material_override = bot_base_material
-		)
-	bot.set_meta("health", int(bot.get_meta("health", 100)) - amount)
-	if int(bot.get_meta("health")) <= 0:
-		_spawn_elimination_burst(bot.global_position, true)
-		_play_cue("elimination")
-		player_score += 1
-		bot.position = get_bot_spawn()
-		bot.velocity = Vector3.ZERO
-		_reset_bot_navigation()
-		bot.set_meta("health", 100)
-		_feedback("RIVAL ELIMINATED", 2.0, 3)
-		_check_end()
-
-func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false) -> void:
+func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, attacker: int = 0) -> void:
 	health -= amount
 	# Keep the local damage sting, layered with a directional hull-impact cue from the source.
 	_play_cue("damage")
@@ -3508,19 +2591,11 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 
 	if health <= 0:
 		var was_paused := game_state == "paused"
-		var online: bool = mp.connected() and mp.active()
-		if not online:
-			bot_score += 1
 		_spawn_elimination_burst(player.global_position, false)
 		_play_cue("elimination")
-		health = 100
 		_restore_player_spawn()
-		_reset_bot_navigation()
 		_feedback("ELIMINATED — RESPAWNED", 1.2, 3)
-		if online:
-			mp.died()
-		else:
-			_check_end()
+		mp.died(mp.me(), attacker)
 		# Dying with the menu open leaves it open.
 		if was_paused and game_state == "playing":
 			game_state = "paused"
@@ -3528,7 +2603,8 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 	_update_hud()
 
 func _restore_player_spawn() -> void:
-	player.position = mp.spawn_point() if mp.active() else get_player_spawn()
+	player.position = mp.spawn_point(mp.me())
+	_refill()
 	player.velocity = Vector3.ZERO
 	_reset_player_jump()
 	# Godot's forward direction is -Z; point horizontally at the arena center.
@@ -3539,6 +2615,13 @@ func _restore_player_spawn() -> void:
 	game_state = "playing"
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+func _refill() -> void:
+	health = 100
+	energy = 100.0
+	exhausted = false
+	boost_time = 0.0
+	mayhem_time = 0.0
+
 func _reset_player_jump() -> void:
 	jumps_used = 0
 	coyote_left = 0.0
@@ -3547,12 +2630,27 @@ func _reset_player_jump() -> void:
 	_reset_movement()
 
 func _check_end() -> void:
-	if player_score >= TARGET_FRAGS or bot_score >= TARGET_FRAGS:
-		game_state = "finished"
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		var result := "VICTORY" if player_score >= TARGET_FRAGS else "DEFEAT"
-		_play_cue("victory" if result == "VICTORY" else "defeat")
-		_show_overlay(result, "Final score   %d  —  %d\nClick to play again" % [player_score, bot_score])
+	var limit: int = mp.frag_limit()
+	var won := false
+	var summary := ""
+	if mp.teams_mode:
+		if mp.team_scores[0] < limit and mp.team_scores[1] < limit:
+			return
+		won = mp.team_scores[mp.my_team] >= limit
+		summary = "NEON GREEN  %d   —   %d  NEON PURPLE" % [mp.team_scores[0], mp.team_scores[1]]
+	else:
+		var top := 0
+		for id in mp.fighters():
+			if int(mp.scores.get(id, 0)) > int(mp.scores.get(top, 0)):
+				top = id
+		if int(mp.scores.get(top, 0)) < limit:
+			return
+		won = top == mp.me()
+		summary = "%s WON WITH %d   •   YOU GOT %d" % [mp.name_of(top), mp.scores[top], int(mp.scores.get(mp.me(), 0))]
+	game_state = "finished"
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_play_cue("victory" if won else "defeat")
+	_show_overlay("VICTORY" if won else "DEFEAT", summary + "\nClick to play again")
 
 func _update_pickups(delta: float) -> void:
 	for i in range(pickups.size()):
@@ -3579,15 +2677,13 @@ func _update_pickups(delta: float) -> void:
 		if player.global_position.distance_to(pickup_nodes[i].global_position) < 1.6:
 			if data.kind == "health":
 				health = mini(100, health + 40)
-				_feedback("PICKUP — HEALTH +40", 2.0, 2)
+				_feedback("HEALTH +40", 2.0, 2)
 			elif data.kind == "flak":
-				flak_ammo = mini(24, flak_ammo + 8)
-				_feedback("PICKUP — FLAK SHELLS +8", 2.0, 2)
+				mayhem_time = 10.0
+				_feedback("MAYHEM — FIRE EVERYTHING", 2.5, 3)
 			else:
-				ammo = mini(40, ammo + 15)
-				rocket_ammo = mini(16, rocket_ammo + 4)
-				flak_ammo = mini(24, flak_ammo + 2)
-				_feedback("PICKUP — AMMO +15 / +4 / +2", 2.0, 2)
+				boost_time = 12.0
+				_feedback("UNLIMITED ENERGY", 2.5, 3)
 			
 			data.timer = 8.0
 			pickup_nodes[i].visible = false
@@ -3628,9 +2724,5 @@ func _trigger_muzzle_flash(kind: int) -> void:
 	_trigger_weapon_recoil(kind)
 
 func _update_hud() -> void:
-	health_label.text = str(health)
-	ammo_label.text = "%s   %02d" % [["RIFLE", "LAUNCHER", "FLAK"][selected_weapon], [ammo, rocket_ammo, flak_ammo][selected_weapon]]
-	score_label.text = "YOU %d   —   %d %s" % [player_score, bot_score, "BEST" if mp and mp.active() else "RIVAL"]
-	weapon_tag.text = "1 RIFLE %02d   2 LAUNCH %02d   3 FLAK %02d" % [ammo, rocket_ammo, flak_ammo]
-	weapon_art.visible = hud_detail_level >= 2
-	notice_plate.visible = not notice_label.text.is_empty() and (hud_detail_level == 3 or notice_label.text == "ELIMINATED — RESPAWNED")
+	if is_instance_valid(hud_ui):
+		hud_ui.queue_redraw()

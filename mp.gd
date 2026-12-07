@@ -1,11 +1,19 @@
 extends Node
-# Online play. A room relays small messages between up to six players. Each player
-# simulates themselves: whoever shoots says "I hit you", and whoever is hit applies
-# it and says when they died. That is fine among friends; it does not stop cheats.
+# Who is in the match: you, other people and bots, their teams and scores.
+# Online, a room relays small messages between up to six people. Each player
+# simulates themselves and the longest-standing player also runs the bots. A shooter
+# says "I hit you" and the victim applies it. Fine among friends; it does not stop cheats.
 
+const Bot := preload("res://bot.gd")
 const SERVER := "wss://stooge-wars-rooms.chimske.workers.dev/ws"
 const SEND_EVERY := 0.05
 const GONE := Vector3(0, -500, 0)
+const FIRST_BOT := 101
+const MAX_BOTS := 8
+const BOT_NAMES := ["MOE", "LARRY", "CURLY", "SHEMP", "JOE", "DEREK", "TED", "VERNON"]
+const TEAM_NAMES := ["NEON GREEN", "NEON PURPLE"]
+const TEAM_COLORS := [Color(0.22, 1.0, 0.12), Color(0.68, 0.16, 1.0)]
+const FFA_COLORS := [Color(0.75, 0.16, 0.08), Color(0.85, 0.42, 0.08), Color(0.78, 0.68, 0.2), Color(0.6, 0.58, 0.52), Color(0.75, 0.2, 0.45), Color(0.2, 0.62, 0.45)]
 
 signal changed
 
@@ -16,26 +24,246 @@ var problem := ""
 var my_id := 0
 var my_slot := 0
 var host_id := 0
-var peers: Dictionary = {}   # id -> {body, rig, slot, playing, position, yaw, crouch}
-var scores: Dictionary = {}  # id -> frags
-var last_attacker := 0
 var send_wait := 0.0
 var connect_wait := 0.0
-var bot_hidden := false
-var bot_layers := Vector2i(1, 1)
+
+var teams_mode := false
+var my_team := 0
+var bot_count := 1
+var skill := 1
+var bot_teams: Array = [1, 0, 1, 0, 1, 0, 1, 0]
+var peers: Dictionary = {}   # id -> {body, rig, tag, team, playing, position, yaw, crouch, bot}
+var bots: Dictionary = {}    # id -> Bot, only on the machine that runs them
+var scores: Dictionary = {}  # id -> frags
+var team_scores := [0, 0]
+var materials: Dictionary = {}
 
 func connected() -> bool:
 	return my_id > 0
 
-# Somebody else is in the match, so the computer rival stays away.
-func active() -> bool:
-	for id in peers:
-		if peers[id].playing:
-			return true
-	return false
+func me() -> int:
+	return my_id if connected() else 1
+
+# This machine runs the bots.
+func authority() -> bool:
+	return not connected() or host_id == my_id
 
 func player_count() -> int:
-	return peers.size() + 1
+	var count := 1
+	for id in peers:
+		if not peers[id].bot:
+			count += 1
+	return count
+
+func frag_limit() -> int:
+	return 20 if teams_mode else 10
+
+func team_of(id: int) -> int:
+	if id == me():
+		return my_team
+	if bots.has(id):
+		return bots[id].team
+	return int(peers[id].team) if peers.has(id) else -1
+
+func hostile(a: int, b: int) -> bool:
+	return a != b and (not teams_mode or team_of(a) != team_of(b))
+
+func name_of(id: int) -> String:
+	if id == me():
+		return "YOU"
+	if id >= FIRST_BOT and id < FIRST_BOT + MAX_BOTS:
+		return BOT_NAMES[id - FIRST_BOT]
+	return "P%d" % (int(peers[id].slot) + 1) if peers.has(id) else "SOMEONE"
+
+func color_of(id: int) -> Color:
+	if teams_mode:
+		return TEAM_COLORS[clampi(team_of(id), 0, 1)]
+	var index := id - FIRST_BOT if id >= FIRST_BOT else (my_slot if id == me() else (int(peers[id].slot) if peers.has(id) else 0))
+	return FFA_COLORS[posmod(index, FFA_COLORS.size())]
+
+func material(color: Color) -> StandardMaterial3D:
+	if not materials.has(color):
+		materials[color] = game.ArenaBuilder.create_material(color, 0.3, 0.5, color, 1.1 if teams_mode else 0.75)
+	return materials[color]
+
+func body_of(id: int):
+	if id == me():
+		return game.player
+	if bots.has(id):
+		return bots[id].bot
+	return peers[id].body if peers.has(id) else null
+
+# 0 when the thing is scenery.
+func id_of(body) -> int:
+	if body == null:
+		return 0
+	if body == game.player:
+		return me()
+	for id in bots:
+		if bots[id].bot == body:
+			return id
+	for id in peers:
+		if peers[id].body == body:
+			return id
+	return 0
+
+# Everybody who is in the match right now.
+func fighters() -> Array:
+	var list := [me()]
+	list.append_array(bots.keys())
+	for id in peers:
+		if peers[id].playing:
+			list.append(id)
+	return list
+
+func bodies() -> Array:
+	return fighters().map(func(id): return body_of(id))
+
+func enemies_of(id: int) -> Array:
+	var list := []
+	for other in fighters():
+		if hostile(id, other):
+			list.append(body_of(other))
+	return list
+
+# ---------------------------------------------------------------- match setup
+
+func configure(teams: bool, count: int, level: int, share: bool = true) -> void:
+	teams_mode = teams
+	bot_count = clampi(count, 0, MAX_BOTS)
+	skill = clampi(level, 0, Bot.SKILLS.size() - 1)
+	if share and connected() and authority():
+		send({"t": "cfg", "tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams})
+	refresh()
+
+func set_bot_team(index: int, team: int) -> void:
+	bot_teams[index] = clampi(team, 0, 1)
+	configure(teams_mode, bot_count, skill)
+
+func _take_bot_teams(list) -> void:
+	if list is Array and list.size() == MAX_BOTS:
+		bot_teams = list.map(func(t): return clampi(int(t), 0, 1))
+
+func set_team(team: int) -> void:
+	my_team = clampi(team, 0, 1)
+	refresh()
+
+# Brings the bots and everyone's colours in line with the settings.
+func refresh() -> void:
+	materials.clear()
+	if authority():
+		for id in peers.keys():
+			if peers[id].bot:
+				_remove_peer(id)
+		for i in range(MAX_BOTS):
+			var id := FIRST_BOT + i
+			if i >= bot_count:
+				if bots.has(id):
+					bots[id].free_body()
+					bots.erase(id)
+				continue
+			var team: int = bot_teams[i]
+			if bots.has(id):
+				bots[id].team = team
+				bots[id].skill = Bot.SKILLS[skill]
+				bots[id].paint(material(color_of_bot(i, team)))
+			else:
+				var bot = Bot.new()
+				bots[id] = bot
+				bot.setup(game, id, team, skill, BOT_NAMES[i], material(color_of_bot(i, team)))
+				scores[id] = int(scores.get(id, 0))
+	else:
+		for id in bots:
+			bots[id].free_body()
+		bots.clear()
+	for id in peers:
+		_paint_peer(id)
+	changed.emit()
+
+func color_of_bot(index: int, team: int) -> Color:
+	return TEAM_COLORS[team] if teams_mode else FFA_COLORS[posmod(index + 1, FFA_COLORS.size())]
+
+func reset_scores() -> void:
+	scores.clear()
+	team_scores = [0, 0]
+
+# Puts every bot back on a spawn point.
+func respawn_bots() -> void:
+	for id in bots:
+		bots[id].respawn(spawn_point(id))
+
+func after_start() -> void:
+	respawn_bots()
+
+# The spot farthest from enemies, leaning towards your team's end.
+func spawn_point(id: int) -> Vector3:
+	var home: Vector3 = game.get_player_spawn() if team_of(id) == my_team or not teams_mode else game.get_bot_spawn()
+	var points: Array = [game.get_player_spawn(), game.get_bot_spawn()]
+	for point in game.arena_info.get("spawn_points", []):
+		points.append(point + Vector3.UP * 0.3)
+	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+	for base in [game.get_player_spawn(), game.get_bot_spawn()]:
+		for offset in [Vector3(5, 0, 0), Vector3(-5, 0, 0), Vector3(0, 0, 5), Vector3(0, 0, -5)]:
+			var point: Vector3 = base + offset
+			var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP, point + Vector3.DOWN * 3.0)
+			var wall := PhysicsRayQueryParameters3D.create(base + Vector3.UP, point + Vector3.UP)
+			if not space.intersect_ray(query).is_empty() and space.intersect_ray(wall).is_empty():
+				points.append(point)
+	var best: Vector3 = home
+	var best_value := -INF
+	for point in points:
+		var nearest := 60.0
+		for other in fighters():
+			var body = body_of(other)
+			if other != id and body and body.position.y > -100.0:
+				var gap: float = point.distance_to(body.position)
+				if hostile(id, other) or gap < 2.0:
+					nearest = minf(nearest, gap)
+		var value := nearest + randf() * 4.0
+		if teams_mode:
+			value -= point.distance_to(home) * 0.4
+		if value > best_value:
+			best = point
+			best_value = value
+	return best
+
+# ---------------------------------------------------------------- damage and score
+
+# One fighter hurt another. Whoever owns the victim applies it.
+func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool = false, feedback: bool = true) -> void:
+	var victim := id_of(body)
+	if victim == 0:
+		return
+	if victim == me():
+		game._player_damage(amount, origin, directional, attacker)
+	elif bots.has(victim):
+		bots[victim].damage(amount, origin, directional, feedback, attacker)
+	else:
+		if directional:
+			game._play_cue_3d("impact", origin)
+		var owner_id := host_id if peers[victim].bot else victim
+		send({"t": "hit", "to": owner_id, "v": victim, "by": attacker, "d": amount, "o": [origin.x, origin.y, origin.z]})
+
+# Called by the machine that owns the victim.
+func died(victim: int, by: int) -> void:
+	if connected():
+		send({"t": "dead", "v": victim, "by": by})
+	_record(victim, by)
+
+func _record(victim: int, by: int) -> void:
+	var scored := by > 0 and hostile(by, victim) and fighters().has(by)
+	if scored:
+		scores[by] = int(scores.get(by, 0)) + 1
+		if teams_mode:
+			team_scores[clampi(team_of(by), 0, 1)] += 1
+		if by == me():
+			game._feedback("%s ELIMINATED" % name_of(victim), 2.0, 3)
+			game._play_cue("elimination")
+	game.hud_ui.add_kill(name_of(by) if scored else "", color_of(by) if scored else Color.WHITE, name_of(victim), color_of(victim))
+	if game.game_state == "playing" or game.game_state == "paused":
+		game._check_end()
+
+# ---------------------------------------------------------------- connection
 
 func join(room_name: String) -> void:
 	leave()
@@ -61,13 +289,13 @@ func leave() -> void:
 		socket.close()
 	socket = null
 	my_id = 0
+	my_slot = 0
 	host_id = 0
-	for id in peers:
-		peers[id].body.queue_free()
-	peers.clear()
-	scores.clear()
+	for id in peers.keys():
+		_remove_peer(id)
+	reset_scores()
 	problem = ""
-	changed.emit()
+	refresh()
 
 func _drop(reason: String) -> void:
 	var was := connected()
@@ -81,9 +309,19 @@ func send(message: Dictionary) -> void:
 	if socket and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		socket.send_text(JSON.stringify(message))
 
+func _in_match() -> bool:
+	return game.game_state == "playing" or game.game_state == "paused"
+
+# Bots keep going while an online host is paused; alone, pause means pause.
+func _physics_process(delta: float) -> void:
+	if game.game_state != "playing" and not (connected() and game.game_state == "paused"):
+		return
+	for id in bots:
+		bots[id].tick(delta)
+	game._update_bot_projectiles(delta)
+
 func _process(delta: float) -> void:
 	_poll(delta)
-	_update_bot_presence()
 	for id in peers:
 		var p: Dictionary = peers[id]
 		var body: CharacterBody3D = p.body
@@ -98,11 +336,22 @@ func _process(delta: float) -> void:
 	if not connected():
 		return
 	send_wait -= delta
-	if send_wait <= 0.0:
-		send_wait = SEND_EVERY
-		var at: Vector3 = game.player.position
-		send({"t": "s", "p": [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)], "y": snappedf(game.player.rotation.y, 0.001),
-			"c": game.crouching, "i": game.game_state == "playing" or game.game_state == "paused"})
+	if send_wait > 0.0:
+		return
+	send_wait = SEND_EVERY
+	var at: Vector3 = game.player.position
+	send({"t": "s", "p": _packed(at), "y": snappedf(game.player.rotation.y, 0.001),
+		"c": game.crouching, "i": _in_match(), "tm": my_team})
+	if authority():
+		var list := []
+		if _in_match():
+			for id in bots:
+				var body: CharacterBody3D = bots[id].bot
+				list.append([id, _packed(body.position), snappedf(body.rotation.y, 0.001), bots[id].team])
+		send({"t": "bs", "l": list})
+
+func _packed(at: Vector3) -> Array:
+	return [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)]
 
 func _poll(delta: float) -> void:
 	if not socket:
@@ -128,6 +377,15 @@ func _vector(value) -> Vector3:
 			return v.limit_length(1000.0)
 	return Vector3.ZERO
 
+func _move_peer(id: int, at: Vector3, yaw: float, playing: bool) -> void:
+	var p: Dictionary = peers[id]
+	# Don't glide across the level after a respawn.
+	if playing and (not p.playing or p.position.distance_to(at) > 8.0):
+		p.body.position = at
+	p.position = at
+	p.yaw = yaw
+	p.playing = playing
+
 func _receive(m: Dictionary) -> void:
 	var from := int(m.get("from", 0))
 	match m.t:
@@ -135,166 +393,133 @@ func _receive(m: Dictionary) -> void:
 			my_id = int(m.id)
 			my_slot = int(m.slot)
 			host_id = int(m.host)
-			scores = {my_id: 0}
+			my_team = my_slot % 2
+			reset_scores()
 			for other in m.get("peers", []):
-				_add_peer(int(other.id), int(other.slot))
+				_add_peer(int(other.id), int(other.slot), false)
+			refresh()
 			if int(m.get("arena", -1)) >= 0:
 				game._set_arena(int(m.arena))
 			elif host_id == my_id:
 				send({"t": "arena", "a": game.arena_choice})
-			changed.emit()
 		"full":
 			problem = "That room is full."
 		"join":
-			_add_peer(int(m.id), int(m.slot))
+			_add_peer(int(m.id), int(m.slot), false)
 			game._feedback("PLAYER %d JOINED" % (int(m.slot) + 1), 2.5, 3)
-			if host_id == my_id:
+			refresh()
+			if authority():
 				var list := []
 				for id in scores:
 					list.append([id, scores[id]])
-				send({"t": "sync", "to": int(m.id), "scores": list, "a": game.arena_choice})
-			changed.emit()
+				send({"t": "sync", "to": int(m.id), "scores": list, "ts": team_scores, "a": game.arena_choice,
+					"tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams})
 		"leave":
 			var id := int(m.id)
 			if peers.has(id):
-				peers[id].body.queue_free()
-				peers.erase(id)
+				_remove_peer(id)
 				scores.erase(id)
 				game._feedback("A PLAYER LEFT", 2.5, 3)
-				changed.emit()
+				refresh()
 		"host":
 			host_id = int(m.id)
-			changed.emit()
+			refresh()
+			if authority() and _in_match():
+				respawn_bots()
 		"sync":
 			if from != host_id:
 				return
 			for entry in m.get("scores", []):
 				if entry is Array and entry.size() == 2:
 					scores[int(entry[0])] = int(entry[1])
+			var ts = m.get("ts")
+			if ts is Array and ts.size() == 2:
+				team_scores = [int(ts[0]), int(ts[1])]
+			_take_bot_teams(m.get("bt"))
+			configure(bool(m.get("tm", false)), int(m.get("n", 0)), int(m.get("k", 1)), false)
 			game._set_arena(int(m.get("a", 0)))
-			_show_scores()
+		"cfg":
+			if from == host_id:
+				_take_bot_teams(m.get("bt"))
+				configure(bool(m.get("tm", false)), int(m.get("n", 0)), int(m.get("k", 1)), false)
 		"arena":
 			if from == host_id:
 				game._set_arena(int(m.get("a", 0)))
 		"s":
 			if peers.has(from):
 				var p: Dictionary = peers[from]
-				var at := _vector(m.get("p"))
-				var playing := bool(m.get("i", false))
-				# Don't glide across the level after a respawn.
-				if playing and (not p.playing or p.position.distance_to(at) > 8.0):
-					p.body.position = at
-				p.position = at
-				p.yaw = float(m.get("y", 0.0))
+				_move_peer(from, _vector(m.get("p")), float(m.get("y", 0.0)), bool(m.get("i", false)))
 				p.crouch = bool(m.get("c", false))
-				p.playing = playing
+				var team := clampi(int(m.get("tm", 0)), 0, 1)
+				if team != p.team:
+					p.team = team
+					refresh()
+		"bs":
+			if from != host_id or authority():
+				return
+			var seen := {}
+			for entry in m.get("l", []):
+				if not (entry is Array and entry.size() == 4):
+					continue
+				var id := int(entry[0])
+				if id < FIRST_BOT or id >= FIRST_BOT + MAX_BOTS:
+					continue
+				seen[id] = true
+				var team := clampi(int(entry[3]), 0, 1)
+				if not peers.has(id):
+					_add_peer(id, id - FIRST_BOT, true)
+					peers[id].team = team
+					_paint_peer(id)
+				elif team != peers[id].team:
+					peers[id].team = team
+					_paint_peer(id)
+				_move_peer(id, _vector(entry[1]), float(entry[2]), true)
+			for id in peers.keys():
+				if peers[id].bot and not seen.has(id):
+					_remove_peer(id)
 		"fx":
 			game._remote_shot(int(m.get("w", 0)), _vector(m.get("o")), _vector(m.get("d")))
 		"hit":
-			if peers.has(from) and (game.game_state == "playing" or game.game_state == "paused"):
-				last_attacker = from
-				game._player_damage(clampi(int(m.get("d", 0)), 0, 100), _vector(m.get("o")), true)
-				last_attacker = 0
+			if not _in_match():
+				return
+			var victim := int(m.get("v", 0))
+			var by := int(m.get("by", 0))
+			# Only the host may speak for a bot.
+			if by != from and not (from == host_id and by >= FIRST_BOT):
+				return
+			var amount := clampi(int(m.get("d", 0)), 0, 100)
+			if victim == me():
+				game._player_damage(amount, _vector(m.get("o")), true, by)
+			elif bots.has(victim):
+				bots[victim].damage(amount, _vector(m.get("o")), true, true, by)
 		"dead":
-			if peers.has(from):
-				game._spawn_elimination_burst(peers[from].body.position, true)
-				var by := int(m.get("by", 0))
-				if by == my_id:
-					game._feedback("PLAYER %d ELIMINATED" % (peers[from].slot + 1), 2.0, 3)
-					game._play_cue("elimination")
-				_credit(by)
+			var victim := int(m.get("v", 0))
+			if victim == from or (from == host_id and victim >= FIRST_BOT):
+				var body = body_of(victim)
+				if body:
+					game._spawn_elimination_burst(body.position, true)
+				_record(victim, int(m.get("by", 0)))
 		"restart":
 			reset_scores()
 			if game.game_state != "title":
 				game._start_match()
 
-func _credit(id: int) -> void:
-	if id == my_id or peers.has(id):
-		scores[id] = int(scores.get(id, 0)) + 1
-		_show_scores()
-		if game.game_state == "playing" or game.game_state == "paused":
-			game._check_end()
+# ---------------------------------------------------------------- other people
 
-# The game's two score numbers become "you" and "the best of the others".
-func _show_scores() -> void:
-	var best := 0
-	for id in peers:
-		best = maxi(best, int(scores.get(id, 0)))
-	game.player_score = int(scores.get(my_id, 0))
-	game.bot_score = best
-	game._update_hud()
+func _remove_peer(id: int) -> void:
+	peers[id].body.queue_free()
+	peers.erase(id)
 
-func after_start() -> void:
-	if connected():
-		_show_scores()
+func _paint_peer(id: int) -> void:
+	var p: Dictionary = peers[id]
+	var paint := material(color_of(id))
+	for part in p.rig.get_children():
+		if part.has_meta("team_colour"):
+			part.material_override = paint
+	p.tag.text = name_of(id)
+	p.tag.modulate = color_of(id)
 
-func reset_scores() -> void:
-	for id in scores:
-		scores[id] = 0
-	game.player_score = 0
-	game.bot_score = 0
-
-func died() -> void:
-	send({"t": "dead", "by": last_attacker})
-	_credit(last_attacker)
-
-func is_enemy(body) -> bool:
-	for id in peers:
-		if peers[id].body == body:
-			return peers[id].playing
-	return false
-
-func enemies() -> Array:
-	var list := []
-	for id in peers:
-		if peers[id].playing:
-			list.append(peers[id].body)
-	return list
-
-func hit(body, amount: int, origin: Vector3) -> void:
-	for id in peers:
-		if peers[id].body == body:
-			send({"t": "hit", "to": id, "d": amount, "o": [origin.x, origin.y, origin.z]})
-			return
-
-# The spot farthest from everyone else.
-func spawn_point() -> Vector3:
-	var points: Array = [game.get_player_spawn(), game.get_bot_spawn()]
-	for point in game.arena_info.get("spawn_points", []):
-		points.append(point + Vector3.UP * 0.3)
-	var best: Vector3 = points[my_slot % points.size()]
-	var best_distance := -1.0
-	for point in points:
-		var nearest := INF
-		for id in peers:
-			if peers[id].playing:
-				nearest = minf(nearest, point.distance_to(peers[id].position))
-		if nearest != INF and nearest > best_distance:
-			best = point
-			best_distance = nearest
-	return best
-
-func _update_bot_presence() -> void:
-	var hide := active()
-	var bot: CharacterBody3D = game.bot
-	if hide:
-		if not bot_hidden:
-			bot_layers = Vector2i(bot.collision_layer, bot.collision_mask)
-			game._clear_impact_effects()
-		bot.visible = false
-		bot.collision_layer = 0
-		bot.collision_mask = 0
-		bot.position = GONE
-	elif bot_hidden:
-		bot.visible = true
-		bot.collision_layer = bot_layers.x
-		bot.collision_mask = bot_layers.y
-		bot.position = game.get_bot_spawn()
-		bot.velocity = Vector3.ZERO
-		game._reset_bot_navigation()
-	bot_hidden = hide
-
-func _add_peer(id: int, slot: int) -> void:
+func _add_peer(id: int, slot: int, is_bot: bool) -> void:
 	if peers.has(id):
 		return
 	var body := CharacterBody3D.new()
@@ -311,24 +536,24 @@ func _add_peer(id: int, slot: int) -> void:
 	body.add_child(shape)
 	var rig := Node3D.new()
 	body.add_child(rig)
-	var colours := [Color(0.55, 0.12, 0.08), Color(0.36, 0.42, 0.18), Color(0.72, 0.52, 0.16), Color(0.46, 0.44, 0.40), Color(0.45, 0.2, 0.34), Color(0.75, 0.34, 0.08)]
-	var armour: StandardMaterial3D = game.ArenaBuilder.create_material(colours[slot % colours.size()], 0.4, 0.55, colours[slot % colours.size()], 0.25)
 	var dark: StandardMaterial3D = game.ArenaBuilder.palette_material("carbon")
-	var glow: StandardMaterial3D = game.ArenaBuilder.palette_material("amber")
+	var painted := []
 	for side in [-0.16, 0.16]:
 		game.ArenaBuilder.add_detail(rig, "Leg", Vector3(side, 0.42, 0), Vector3(0.2, 0.84, 0.24), dark)
-		game.ArenaBuilder.add_detail(rig, "Arm", Vector3(side * 2.5, 1.12, -0.06), Vector3(0.14, 0.56, 0.18), armour)
-	game.ArenaBuilder.add_detail(rig, "Torso", Vector3(0, 1.14, 0), Vector3(0.58, 0.62, 0.34), armour)
+		painted.append(game.ArenaBuilder.add_detail(rig, "Arm", Vector3(side * 2.5, 1.12, -0.06), Vector3(0.14, 0.56, 0.18), dark))
+	painted.append(game.ArenaBuilder.add_detail(rig, "Torso", Vector3(0, 1.14, 0), Vector3(0.58, 0.62, 0.34), dark))
 	game.ArenaBuilder.add_detail(rig, "Head", Vector3(0, 1.62, 0), Vector3(0.3, 0.3, 0.3), dark)
-	game.ArenaBuilder.add_detail(rig, "Visor", Vector3(0, 1.64, -0.16), Vector3(0.22, 0.07, 0.02), glow)
+	painted.append(game.ArenaBuilder.add_detail(rig, "Visor", Vector3(0, 1.64, -0.16), Vector3(0.22, 0.07, 0.02), dark))
 	game.ArenaBuilder.add_detail(rig, "Gun", Vector3(0.3, 1.02, -0.4), Vector3(0.12, 0.14, 0.7), dark)
+	for part in painted:
+		part.set_meta("team_colour", true)
 	var tag := Label3D.new()
-	tag.text = "P%d" % (slot + 1)
 	tag.position = Vector3(0, 2.15, 0)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.font_size = 48
 	tag.pixel_size = 0.006
 	body.add_child(tag)
 	game.add_child(body)
-	peers[id] = {"body": body, "rig": rig, "slot": slot, "playing": false, "position": GONE, "yaw": 0.0, "crouch": false}
+	peers[id] = {"body": body, "rig": rig, "tag": tag, "slot": slot, "team": slot % 2, "playing": false, "position": GONE, "yaw": 0.0, "crouch": false, "bot": is_bot}
 	scores[id] = int(scores.get(id, 0))
+	_paint_peer(id)
