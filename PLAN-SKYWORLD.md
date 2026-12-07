@@ -1,6 +1,8 @@
 # Sky world: rebuilding SkyJump3D's best ideas in Godot
 
-Status: draft for discussion. Nothing here is built yet.
+Status: steps 1 to 3 have a first cut: movement, endless streaming sky, and two worlds (tower city and
+great tree) with the map tool. Not built yet: underground below platform 1, biomes, creatures, dungeons,
+bots in the sky.
 
 ## What was studied
 

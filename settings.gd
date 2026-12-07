@@ -94,7 +94,7 @@ func load_match() -> void:
 	var teams = file.get_value("match", "bot_teams", null)
 	if teams is Array and teams.size() == mp.MAX_BOTS:
 		mp.bot_teams = teams.map(func(t): return clampi(int(t), 0, 1))
-	game.arena_choice = clampi(int(file.get_value("match", "arena", 0)), 0, 4)
+	game.arena_choice = clampi(int(file.get_value("match", "arena", 0)), 0, game.LAST_ARENA)
 
 func save() -> void:
 	var file := ConfigFile.new()

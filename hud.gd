@@ -66,6 +66,9 @@ func _draw() -> void:
 	_draw_kills()
 	if game.mayhem_time > 0.0:
 		_text(Vector2(size.x * 0.5, size.y * 0.5 + 52), "MAYHEM  %.0f" % ceilf(game.mayhem_time), 22, MAYHEM.lightened(0.2 * sin(clock * 12.0)), 1)
+	_draw_ping()
+	if game.arena_choice >= game.SKY:
+		_text(Vector2(size.x * 0.5, 132), "PLATFORM %d" % game.SkyWorld.number_at(game.player.position.y), 20, Color(0.87, 0.83, 0.74), 1)
 
 func _draw_danger() -> void:
 	if game.health > 35:
@@ -134,6 +137,13 @@ func _draw_score() -> void:
 	if not leader.is_empty():
 		_text(Vector2(middle + 105, 47), str(best), 30, Color(0.85, 0.38, 0.1), 1)
 		_text(Vector2(middle + 105, 24), leader, 11, Color(BONE, 0.6), 1)
+
+func _draw_ping() -> void:
+	var ms: int = game.mp.ping_ms
+	if ms < 0:
+		return
+	var color := Color(0.55, 0.52, 0.46) if ms < 120 else Color(0.95, 0.6, 0.2) if ms < 220 else Color(0.95, 0.25, 0.2)
+	draw_string(ThemeDB.fallback_font, Vector2(18, 28), "PING %d ms" % ms, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color)
 
 func _draw_kills() -> void:
 	var font := get_theme_default_font()

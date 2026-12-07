@@ -45,7 +45,7 @@ var bot_strafe_timer := 1.6
 var bot_strafe_dir := 1.0
 var bot_evasion_cooldown := 0.0
 var bot_fire_wait := 0.0
-var bot_deadhall_lava_timer := 0.0
+var lava_timer := 0.0
 var bot_route_mode := "direct"
 var bot_route_active := false
 var bot_bridge_route_active := false
@@ -359,13 +359,13 @@ func _update_bot(delta: float) -> void:
 	if bot.global_position.y < -5.0:
 		damage(1000)
 		return
-	if game.arena_choice == 4 and DeadhallLevel.in_lava(bot.global_position):
-		bot_deadhall_lava_timer -= delta
-		if bot_deadhall_lava_timer <= 0.0:
-			damage(int(game.arena_info.get("lava_damage", 12)))
-			bot_deadhall_lava_timer = float(game.arena_info.get("lava_tick", 0.5))
+	if game.Lava.contains(game.arena_choice, bot.global_position):
+		lava_timer -= delta
+		if lava_timer <= 0.0:
+			damage(game.Lava.DAMAGE)
+			lava_timer = game.Lava.TICK
 	else:
-		bot_deadhall_lava_timer = float(game.arena_info.get("lava_first_delay", 0.25))
+		lava_timer = game.Lava.FIRST_DELAY
 	# The orbital lift steers to the deck rather than losing its impulse to
 	# ground movement. Its timeout handles a missed or obstructed landing.
 	if orbital_bot_lift:

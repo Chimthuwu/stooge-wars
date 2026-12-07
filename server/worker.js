@@ -1,41 +1,73 @@
 // Stooge Wars rooms: one Durable Object per room, relaying small JSON messages
-// between up to six players. Modelled on SkyJump3D's Cloudflare worker.
+// between up to six players, and one Lobby object that lists the rooms in use.
+// Modelled on SkyJump3D's Cloudflare worker.
 const MAX_ROOM = 6;
 const MAX_PAYLOAD = 4096;
-const FROM_SERVER_ONLY = new Set(['hi', 'join', 'leave', 'host', 'full']);
+const FROM_SERVER_ONLY = new Set(['hi', 'join', 'leave', 'host', 'full', 'denied', 'pong']);
+
+const clean = (name) => (name || '').toLowerCase().replace(/[^\w-]/g, '').slice(0, 24) || 'lobby';
+
+async function digest(text) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 export class Room {
-  constructor(ctx) { this.ctx = ctx; }
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+
+  players(exceptId) {
+    return this.ctx.getWebSockets()
+      .filter((w) => w.readyState === 1)
+      .map((w) => w.deserializeAttachment())
+      .filter((a) => a && a.id !== exceptId);
+  }
 
   async fetch(request) {
+    const url = new URL(request.url);
+    // Asked by the lobby: is anyone still here?
+    if (url.pathname === '/info') {
+      return Response.json({ n: this.players().length, locked: Boolean(await this.ctx.storage.get('lock')) });
+    }
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
-    const live = this.ctx.getWebSockets().filter((w) => w.readyState === 1);
+    const name = clean(url.searchParams.get('room'));
+    const password = (url.searchParams.get('pw') || '').slice(0, 64);
+    const given = password ? await digest(`${name}:${password}`) : '';
+    const peers = this.players();
+    // Whoever walks into an empty room decides whether it has a password.
+    if (!peers.length) {
+      if (given) await this.ctx.storage.put('lock', given);
+      else await this.ctx.storage.delete('lock');
+    }
+    const lock = await this.ctx.storage.get('lock');
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
-    if (live.length >= MAX_ROOM) {
-      server.send(JSON.stringify({ t: 'full' }));
-      server.close(1000, 'full');
+    const refuse = (t) => {
+      server.send(JSON.stringify({ t }));
+      server.close(1000, t);
       return new Response(null, { status: 101, webSocket: client });
-    }
-    const used = new Set(live.map((w) => w.deserializeAttachment()?.slot));
+    };
+    if (lock && given !== lock) return refuse('denied');
+    if (peers.length >= MAX_ROOM) return refuse('full');
+    const used = new Set(peers.map((p) => p.slot));
     let slot = 0;
     while (used.has(slot)) slot++;
     const id = ((await this.ctx.storage.get('next')) ?? 0) + 1;
     await this.ctx.storage.put('next', id);
     server.serializeAttachment({ id, slot });
-    const peers = live.map((w) => w.deserializeAttachment()).filter(Boolean);
     // The longest-standing player picks the arena. An empty room starts afresh.
     const arena = peers.length ? (await this.ctx.storage.get('arena')) ?? -1 : -1;
     const host = Math.min(id, ...peers.map((p) => p.id));
     server.send(JSON.stringify({ t: 'hi', id, slot, host, arena, peers }));
     this.broadcast({ t: 'join', id, slot }, id);
+    await this.env.LOBBY.get(this.env.LOBBY.idFromName('all')).fetch(`https://lobby/seen?room=${name}`);
     return new Response(null, { status: 101, webSocket: client });
   }
 
   broadcast(message, exceptId) {
     const data = JSON.stringify(message);
     for (const w of this.ctx.getWebSockets()) {
-      if (w.deserializeAttachment()?.id !== exceptId) { try { w.send(data); } catch { /* gone */ } }
+      const who = w.deserializeAttachment()?.id;
+      if (who && who !== exceptId) { try { w.send(data); } catch { /* gone */ } }
     }
   }
 
@@ -45,6 +77,7 @@ export class Room {
     let m;
     try { m = JSON.parse(data); } catch { return; }
     if (!m || typeof m.t !== 'string' || FROM_SERVER_ONLY.has(m.t)) return;
+    if (m.t === 'ping') { socket.send(JSON.stringify({ t: 'pong', at: Number(m.at) || 0 })); return; }
     m.from = id; // stamped here, so nobody can speak as somebody else
     if (m.t === 'arena') await this.ctx.storage.put('arena', m.a | 0);
     if (m.to) {
@@ -59,18 +92,44 @@ export class Room {
   left(socket) {
     const id = socket.deserializeAttachment()?.id;
     if (!id) return;
-    const rest = this.ctx.getWebSockets().map((w) => w.deserializeAttachment()?.id).filter((x) => x && x !== id);
+    const rest = this.players(id).map((p) => p.id);
     if (!rest.length) return;
     this.broadcast({ t: 'leave', id }, id);
     if (id < Math.min(...rest)) this.broadcast({ t: 'host', id: Math.min(...rest) }, id);
   }
 }
 
+// Remembers which room names have been used lately, and checks each one when asked,
+// so a room that emptied (or crashed) simply drops off the list.
+export class Lobby {
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === '/seen') {
+      await this.ctx.storage.put(`room:${clean(url.searchParams.get('room'))}`, Date.now());
+      return new Response('ok');
+    }
+    const known = await this.ctx.storage.list({ prefix: 'room:', limit: 100 });
+    const rooms = await Promise.all([...known.keys()].map(async (key) => {
+      const name = key.slice(5);
+      const room = this.env.ROOMS.get(this.env.ROOMS.idFromName(name));
+      const info = await (await room.fetch('https://room/info')).json();
+      if (!info.n) await this.ctx.storage.delete(key);
+      return { name, n: info.n, max: MAX_ROOM, locked: info.locked };
+    }));
+    return Response.json(
+      { rooms: rooms.filter((r) => r.n).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)) },
+      { headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' } },
+    );
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/rooms') return env.LOBBY.get(env.LOBBY.idFromName('all')).fetch('https://lobby/list');
     if (url.pathname !== '/ws') return new Response('Stooge Wars rooms');
-    const name = (url.searchParams.get('room') || 'lobby').toLowerCase().replace(/[^\w-]/g, '').slice(0, 24) || 'lobby';
-    return env.ROOMS.get(env.ROOMS.idFromName(name)).fetch(request);
+    return env.ROOMS.get(env.ROOMS.idFromName(clean(url.searchParams.get('room')))).fetch(request);
   },
 };

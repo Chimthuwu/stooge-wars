@@ -5,6 +5,12 @@ const TextureFactory := preload("res://texture_factory.gd")
 const DeadhallLevel := preload("res://deadhall_level.gd")
 const Multiplayer := preload("res://mp.gd")
 const Hud := preload("res://hud.gd")
+const SkyWorld := preload("res://sky/base.gd")
+const SKY_WORLDS := [preload("res://sky/tower_city.gd"), preload("res://sky/great_tree.gd")]
+const SKY := 5  # the sky worlds come after the five arenas
+const LAST_ARENA := 6
+const WarmUp := preload("res://warm_up.gd")
+const Lava := preload("res://lava.gd")
 const Menu := preload("res://menu.gd")
 const Settings := preload("res://settings.gd")
 const Music := preload("res://music.gd")
@@ -67,6 +73,7 @@ var grapple_anchor := Vector3.ZERO
 var grapple_line: Node3D
 var grapple_requested := false
 var glide_hold_time := 0.0
+var glide_used := 0.0
 var gliding := false
 var mantle_cooldown_left := 0.0
 var mantle_time := 0.0
@@ -188,7 +195,7 @@ var pickups: Array[Dictionary] = []
 var jump_pads: Array[Dictionary] = []
 var ramps: Array[Dictionary] = []
 var player_jump_cooldown := 0.0
-var deadhall_lava_timer := 0.0
+var lava_timer := 0.0
 var sky_pad_side := 0.0
 
 var audio_players: Array[AudioStreamPlayer] = []
@@ -200,6 +207,8 @@ var glide_audio: AudioStreamPlayer
 # Bot Navigation & Fallback state
 
 func get_player_spawn() -> Vector3:
+	if arena_choice >= SKY:
+		return arena_info.player_spawn
 	if arena_choice == 0:
 		return Vector3(-38, 1, 0)
 	elif arena_choice == 2:
@@ -224,6 +233,8 @@ func get_player_spawn() -> Vector3:
 		return Vector3(0, 1, -36)
 
 func get_bot_spawn() -> Vector3:
+	if arena_choice >= SKY:
+		return arena_info.bot_spawn
 	if arena_choice == 0:
 		return Vector3(38, 1, 0)
 	elif arena_choice == 2:
@@ -237,6 +248,7 @@ func get_bot_spawn() -> Vector3:
 
 var mp
 var lock_grace := 0.0
+var warming := false
 var player_shape: CollisionShape3D
 var flashlight: SpotLight3D
 var crouching := false
@@ -271,10 +283,24 @@ func _ready() -> void:
 	add_child(music)
 	_set_volume(master_volume)
 	_show_title()
+	if DisplayServer.get_name() != "headless":
+		_warm_up()
+
+func _warm_up() -> void:
+	warming = true
+	AudioServer.set_bus_mute(0, true)
+	game_state = "playing"
+	screen.visible = false
+	await WarmUp.run(self)
+	warming = false
+	AudioServer.set_bus_mute(0, false)
+	mp.reset_scores()
+	health = 100
+	_go_to_menu()
 
 func _process(delta: float) -> void:
 	_update_stance(delta)
-	if OS.has_feature("web") and game_state == "playing" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if OS.has_feature("web") and not warming and game_state == "playing" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		lock_grace += delta
 		if lock_grace > 0.4:
 			lock_grace = 0.0
@@ -311,9 +337,6 @@ func _process(delta: float) -> void:
 		if is_instance_valid(arena_root):
 			for pad_light in arena_root.find_children("PadGlow", "OmniLight3D", true, false):
 				pad_light.light_energy = 2.4 + sin(Time.get_ticks_msec() * 0.004) * 0.6
-		if arena_choice == 4:
-			var lava_mat := ArenaBuilder.quake_material("lava")
-			lava_mat.emission_energy_multiplier = 1.25 + sin(Time.get_ticks_msec() * 0.004) * 0.35
 	else:
 		if is_instance_valid(viewmodel_container):
 			viewmodel_container.visible = false
@@ -626,7 +649,9 @@ func _physics_process(delta: float) -> void:
 			_accelerate_player(direction, MAX_SPEED, AIR_ACCEL * delta)
 		player.velocity.y -= arena_gravity * delta
 
-	if grounded or not Input.is_action_pressed("jump") or grapple_attached or jumps_used != 2 or player.velocity.y >= 0.0:
+	if grounded or grapple_attached:
+		glide_used = 0.0
+	if grounded or not Input.is_action_pressed("jump") or grapple_attached or jumps_used != 2 or player.velocity.y >= 0.0 or glide_used >= float(arena_info.get("glide_seconds", INF)):
 		glide_hold_time = 0.0
 		gliding = false
 	else:
@@ -634,8 +659,10 @@ func _physics_process(delta: float) -> void:
 		if glide_hold_time >= 0.15:
 			gliding = true
 		if gliding:
-			if player.velocity.y < -3.5:
-				player.velocity.y = move_toward(player.velocity.y, -3.5, 18.0 * delta)
+			glide_used += delta
+			var fall := float(arena_info.get("glide_fall", 3.5))
+			if player.velocity.y < -fall:
+				player.velocity.y = move_toward(player.velocity.y, -fall, maxf(18.0, arena_gravity * 1.6) * delta)
 
 	if not grounded and not grapple_attached and input_dir.y < -0.1:
 		_try_mantle()
@@ -681,7 +708,7 @@ func _physics_process(delta: float) -> void:
 					var launch_dir := Vector2(target.x - pad_pos.x, target.z - pad_pos.z).normalized()
 					player.velocity.x += launch_dir.x * 9.0
 					player.velocity.z += launch_dir.y * 9.0
-				else:
+				elif arena_choice < SKY:
 					player.velocity.z += sign(-pad_pos.z) * 9.0
 				player_jump_cooldown = 0.4
 				_play_cue_3d("jump_pad", pad_pos)
@@ -695,16 +722,16 @@ func _physics_process(delta: float) -> void:
 		elif player.velocity.y <= 0.0:
 			sky_pad_side = 0.0
 	player.move_and_slide()
-	if arena_choice == 4 and DeadhallLevel.in_lava(player.global_position):
-		deadhall_lava_timer -= delta
-		if deadhall_lava_timer <= 0.0:
-			_player_damage(int(arena_info.get("lava_damage", 12)))
-			deadhall_lava_timer = float(arena_info.get("lava_tick", 0.5))
+	if Lava.contains(arena_choice, player.global_position):
+		lava_timer -= delta
+		if lava_timer <= 0.0:
+			_player_damage(Lava.DAMAGE)
+			lava_timer = Lava.TICK
 			_play_cue_3d("impact", player.global_position)
 			_feedback("LAVA — GET OUT", 1.0, 2)
-	elif arena_choice == 4:
-		deadhall_lava_timer = float(arena_info.get("lava_first_delay", 0.25))
-	if player.global_position.y < -5.0:
+	else:
+		lava_timer = Lava.FIRST_DELAY
+	if player.global_position.y < -5.0 and arena_choice < SKY:
 		_player_damage(100)
 		if game_state != "playing":
 			return
@@ -1072,6 +1099,13 @@ func _apply_arena_grade(choice: int) -> void:
 	environment.glow_hdr_threshold = 1.25
 	arena_key_light.light_energy *= 1.1 if choice == 4 else 0.78
 	arena_sky_material.energy_multiplier *= 0.5
+	if choice >= SKY:
+		# Nothing up here to bounce light back, and the haze hides where building stops.
+		var tree := choice == SKY + 1
+		environment.ambient_light_energy *= 2.1
+		environment.ambient_light_color = Color(0.36, 0.52, 0.42) if tree else Color(0.45, 0.4, 0.58)
+		environment.fog_light_color = Color(0.012, 0.06, 0.045) if tree else Color(0.06, 0.018, 0.085)
+		environment.fog_density = 0.007
 	environment.ambient_light_energy *= 0.66
 	environment.tonemap_exposure *= 0.86
 	arena_key_light.light_energy *= 0.7
@@ -1498,7 +1532,7 @@ func _spawn_rocket_exhaust(pos: Vector3) -> void:
 
 func _build_arena() -> void:
 	_apply_arena_grade(arena_choice)
-	deadhall_lava_timer = float(DeadhallLevel.LAVA_FIRST_DELAY)
+	lava_timer = Lava.FIRST_DELAY
 	if is_instance_valid(arena_root):
 		arena_root.queue_free()
 	arena_root = Node3D.new()
@@ -1520,10 +1554,16 @@ func _build_arena() -> void:
 		arena_info = ArenaBuilder.build_sky_rig(arena_root)
 	elif arena_choice == 4:
 		arena_info = DeadhallLevel.build(arena_root)
+	elif arena_choice >= SKY:
+		var world = SKY_WORLDS[arena_choice - SKY].new()
+		arena_root.add_child(world)
+		jump_pads.clear()
+		arena_info = world.setup(self)
 	else:
 		arena_info = ArenaBuilder.build_orbital_scaffold(arena_root)
 	if arena_choice < 4:
 		ArenaBuilder.add_landmarks(arena_root, arena_choice)
+	Lava.dress(arena_root, arena_choice, ArenaBuilder.quake_material("lava"))
 	
 	arena_gravity = float(arena_info.get("gravity", GRAVITY))
 	arena_jump = float(arena_info.get("jump", JUMP))
@@ -2001,10 +2041,10 @@ func _go_to_menu() -> void:
 
 # The room's arena, as chosen by its host.
 func _set_arena(choice: int) -> void:
-	var wanted := clampi(choice, 0, 4)
+	var wanted := clampi(choice, 0, LAST_ARENA)
 	if wanted == arena_choice:
 		return
-	arena_choice = (wanted + 4) % 5
+	arena_choice = (wanted + LAST_ARENA) % (LAST_ARENA + 1)
 	_toggle_arena()
 	if game_state == "playing" or game_state == "paused":
 		_restore_player_spawn()
@@ -2047,10 +2087,10 @@ func _show_overlay(title: String, body: String) -> void:
 		_show_menu("finished", body, title)
 
 func _arena_name() -> String:
-	return ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "E1M1 DEADHALL"][arena_choice]
+	return ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "E1M1 DEADHALL", "SKY: TOWER CITY", "SKY: GREAT TREE"][arena_choice]
 
 func _toggle_arena() -> void:
-	arena_choice = (arena_choice + 1) % 5
+	arena_choice = (arena_choice + 1) % (LAST_ARENA + 1)
 	_clear_impact_effects()
 	for projectile in projectiles:
 		var p_node: Node3D = projectile.node
@@ -2063,6 +2103,8 @@ func _toggle_arena() -> void:
 			bp_node.queue_free()
 	bot_projectiles.clear()
 	_build_arena()
+	# The sky has no bots yet; arenas get theirs back.
+	mp.refresh()
 
 	if is_instance_valid(player):
 		player.position = get_player_spawn()

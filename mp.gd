@@ -7,6 +7,11 @@ extends Node
 const Bot := preload("res://bot.gd")
 const SERVER := "wss://stooge-wars-rooms.chimske.workers.dev/ws"
 const SEND_EVERY := 0.05
+# Other people are drawn this far in the past, so there is usually a newer position to move
+# towards. It stretches on a jittery connection.
+const MIN_DELAY := 0.08
+const MAX_DELAY := 0.3
+const COAST := 0.15  # how long to keep someone moving when an update is late
 const GONE := Vector3(0, -500, 0)
 const FIRST_BOT := 101
 const MAX_BOTS := 8
@@ -26,6 +31,9 @@ var my_slot := 0
 var host_id := 0
 var send_wait := 0.0
 var connect_wait := 0.0
+var ping_ms := -1
+var ping_wait := 0.0
+var room_password := ""
 
 var teams_mode := false
 var my_team := 0
@@ -157,7 +165,8 @@ func refresh() -> void:
 				_remove_peer(id)
 		for i in range(MAX_BOTS):
 			var id := FIRST_BOT + i
-			if i >= bot_count:
+			# Bots cannot find their way round the open sky yet.
+			if i >= bot_count or game.arena_choice >= game.SKY:
 				if bots.has(id):
 					bots[id].free_body()
 					bots.erase(id)
@@ -265,8 +274,9 @@ func _record(victim: int, by: int) -> void:
 
 # ---------------------------------------------------------------- connection
 
-func join(room_name: String) -> void:
+func join(room_name: String, password: String = "") -> void:
 	leave()
+	room_password = password.left(64)
 	room = ""
 	for letter in room_name.strip_edges().to_lower():
 		if letter in "abcdefghijklmnopqrstuvwxyz0123456789-_":
@@ -280,7 +290,7 @@ func join(room_name: String) -> void:
 	socket = WebSocketPeer.new()
 	problem = ""
 	connect_wait = 10.0
-	if socket.connect_to_url("%s?room=%s" % [base, room]) != OK:
+	if socket.connect_to_url("%s?room=%s%s" % [base, room, "" if room_password.is_empty() else "&pw=" + room_password.uri_encode()]) != OK:
 		_drop("Could not start the connection.")
 	changed.emit()
 
@@ -291,6 +301,7 @@ func leave() -> void:
 	my_id = 0
 	my_slot = 0
 	host_id = 0
+	ping_ms = -1
 	for id in peers.keys():
 		_remove_peer(id)
 	reset_scores()
@@ -304,6 +315,13 @@ func _drop(reason: String) -> void:
 	if was:
 		game._feedback("DISCONNECTED FROM ROOM", 3.0, 3)
 	changed.emit()
+
+# The web address that lists the rooms in use.
+func rooms_url() -> String:
+	var base := OS.get_environment("STOOGE_SERVER")
+	if base.is_empty():
+		base = SERVER
+	return base.replace("wss://", "https://").replace("ws://", "http://").trim_suffix("/ws") + "/rooms"
 
 func send(message: Dictionary) -> void:
 	if socket and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -328,27 +346,32 @@ func _process(delta: float) -> void:
 		body.visible = p.playing
 		body.collision_layer = 1 if p.playing else 0
 		if p.playing:
-			body.position = body.position.lerp(p.position, minf(1.0, delta * 18.0))
-			body.rotation.y = lerp_angle(body.rotation.y, p.yaw, minf(1.0, delta * 18.0))
+			_place_peer(p)
 			p.rig.scale.y = move_toward(p.rig.scale.y, 0.64 if p.crouch else 1.0, delta * 4.0)
 		else:
 			body.position = GONE
 	if not connected():
 		return
+	ping_wait -= delta
+	if ping_wait <= 0.0:
+		ping_wait = 2.0
+		send({"t": "ping", "at": Time.get_ticks_msec()})
 	send_wait -= delta
 	if send_wait > 0.0:
 		return
-	send_wait = SEND_EVERY
+	# Carry the remainder, or at 60 frames a second this would only send 15 times.
+	send_wait = maxf(send_wait + SEND_EVERY, 0.0)
+	var stamp := Time.get_ticks_msec()
 	var at: Vector3 = game.player.position
 	send({"t": "s", "p": _packed(at), "y": snappedf(game.player.rotation.y, 0.001),
-		"c": game.crouching, "i": _in_match(), "tm": my_team})
+		"c": game.crouching, "i": _in_match(), "tm": my_team, "ms": stamp})
 	if authority():
 		var list := []
 		if _in_match():
 			for id in bots:
 				var body: CharacterBody3D = bots[id].bot
 				list.append([id, _packed(body.position), snappedf(body.rotation.y, 0.001), bots[id].team])
-		send({"t": "bs", "l": list})
+		send({"t": "bs", "l": list, "ms": stamp})
 
 func _packed(at: Vector3) -> Array:
 	return [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)]
@@ -358,6 +381,9 @@ func _poll(delta: float) -> void:
 		return
 	socket.poll()
 	var state := socket.get_ready_state()
+	# Send each small update at once instead of waiting to bundle them.
+	if state == WebSocketPeer.STATE_OPEN and not connected() and not OS.has_feature("web"):
+		socket.set_no_delay(true)
 	if state == WebSocketPeer.STATE_CONNECTING or (state == WebSocketPeer.STATE_OPEN and not connected()):
 		connect_wait -= delta
 		if connect_wait <= 0.0:
@@ -374,17 +400,52 @@ func _vector(value) -> Vector3:
 	if value is Array and value.size() == 3:
 		var v := Vector3(float(value[0]), float(value[1]), float(value[2]))
 		if v.is_finite():
-			return v.limit_length(1000.0)
+			return v.limit_length(5000.0)
 	return Vector3.ZERO
 
-func _move_peer(id: int, at: Vector3, yaw: float, playing: bool) -> void:
+func _move_peer(id: int, at: Vector3, yaw: float, playing: bool, stamp: float) -> void:
 	var p: Dictionary = peers[id]
+	var now := Time.get_ticks_msec() / 1000.0
+	var sent := stamp / 1000.0
 	# Don't glide across the level after a respawn.
 	if playing and (not p.playing or p.position.distance_to(at) > 8.0):
 		p.body.position = at
+		p.body.rotation.y = yaw
+		p.trail.clear()
+		p.offset = INF
+	# The two clocks differ by a fixed amount plus the trip. The quickest trip seen is
+	# the best guess at that; anything slower is jitter.
+	var gap := now - sent
+	p.offset = gap if is_inf(p.offset) else minf(gap, p.offset + 0.001)
+	p.jitter = maxf(gap - p.offset, p.jitter * 0.96)
+	if p.trail.is_empty() or sent > p.trail[-1][0]:
+		p.trail.append([sent, at, yaw])
+		if p.trail.size() > 12:
+			p.trail.pop_front()
 	p.position = at
 	p.yaw = yaw
 	p.playing = playing
+
+func _place_peer(p: Dictionary) -> void:
+	var trail: Array = p.trail
+	if trail.is_empty():
+		return
+	var wanted: float = Time.get_ticks_msec() / 1000.0 - p.offset - clampf(SEND_EVERY + p.jitter, MIN_DELAY, MAX_DELAY)
+	var body: CharacterBody3D = p.body
+	while trail.size() > 2 and trail[1][0] <= wanted:
+		trail.pop_front()
+	var first: Array = trail[0]
+	if trail.size() == 1:
+		body.position = first[1]
+		body.rotation.y = first[2]
+		return
+	var second: Array = trail[1]
+	var span: float = second[0] - first[0]
+	var along := clampf((wanted - first[0]) / span, 0.0, 1.0 + COAST / span) if span > 0.0 else 1.0
+	var target: Vector3 = first[1].lerp(second[1], along)
+	# Ease out of small corrections after coasting past an update.
+	body.position = target if body.position.distance_to(target) > 3.0 else body.position.lerp(target, 0.6)
+	body.rotation.y = lerp_angle(first[2], second[2], clampf(along, 0.0, 1.0))
 
 func _receive(m: Dictionary) -> void:
 	var from := int(m.get("from", 0))
@@ -404,6 +465,11 @@ func _receive(m: Dictionary) -> void:
 				send({"t": "arena", "a": game.arena_choice})
 		"full":
 			problem = "That room is full."
+		"denied":
+			problem = "Wrong password." if not room_password.is_empty() else "That room needs a password."
+		"pong":
+			var trip := Time.get_ticks_msec() - int(m.get("at", 0))
+			ping_ms = clampi(trip, 0, 9999) if ping_ms < 0 else clampi(roundi(lerpf(ping_ms, trip, 0.4)), 0, 9999)
 		"join":
 			_add_peer(int(m.id), int(m.slot), false)
 			game._feedback("PLAYER %d JOINED" % (int(m.slot) + 1), 2.5, 3)
@@ -448,7 +514,7 @@ func _receive(m: Dictionary) -> void:
 		"s":
 			if peers.has(from):
 				var p: Dictionary = peers[from]
-				_move_peer(from, _vector(m.get("p")), float(m.get("y", 0.0)), bool(m.get("i", false)))
+				_move_peer(from, _vector(m.get("p")), float(m.get("y", 0.0)), bool(m.get("i", false)), float(m.get("ms", Time.get_ticks_msec())))
 				p.crouch = bool(m.get("c", false))
 				var team := clampi(int(m.get("tm", 0)), 0, 1)
 				if team != p.team:
@@ -473,7 +539,7 @@ func _receive(m: Dictionary) -> void:
 				elif team != peers[id].team:
 					peers[id].team = team
 					_paint_peer(id)
-				_move_peer(id, _vector(entry[1]), float(entry[2]), true)
+				_move_peer(id, _vector(entry[1]), float(entry[2]), true, float(m.get("ms", Time.get_ticks_msec())))
 			for id in peers.keys():
 				if peers[id].bot and not seen.has(id):
 					_remove_peer(id)
@@ -554,6 +620,6 @@ func _add_peer(id: int, slot: int, is_bot: bool) -> void:
 	tag.pixel_size = 0.006
 	body.add_child(tag)
 	game.add_child(body)
-	peers[id] = {"body": body, "rig": rig, "tag": tag, "slot": slot, "team": slot % 2, "playing": false, "position": GONE, "yaw": 0.0, "crouch": false, "bot": is_bot}
+	peers[id] = {"body": body, "rig": rig, "tag": tag, "slot": slot, "team": slot % 2, "playing": false, "position": GONE, "yaw": 0.0, "crouch": false, "bot": is_bot, "trail": [], "offset": INF, "jitter": 0.0}
 	scores[id] = int(scores.get(id, 0))
 	_paint_peer(id)

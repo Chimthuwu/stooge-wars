@@ -19,9 +19,22 @@ Hold the grapple key to reel in (110 m range); let go, or jump, to fling yoursel
 
 The soundtrack is the author's own and is not in this repository. Put `track01.mp3` and so on in `music/` before building.
 
+## Sky worlds (early)
+
+Pick **Sky: Tower City** or **Sky: Great Tree** as the arena. Both go on forever: hold jump after a double
+jump to glide, grapple anything, and a long fall loops you back in. No bots there yet.
+
+Shared parts are in `sky/base.gd`; each world's layout is its own script. To check two worlds really
+differ, draw them from the side and above:
+
+    godot --headless --path . --script res://tools/map.gd -- <output folder>
+
+Plan: `PLAN-SKYWORLD.md`.
+
 ## Multiplayer
 
-Choose **Multiplayer** and type a room name, then **Start match**. Up to six people. The longest-standing player picks the
+Choose **Multiplayer** to see the rooms in use and join one, or type a name to make your own, with a
+password if you like. Then **Start match**. The ping to the room shows in the top left. Up to six people. The longest-standing player picks the
 arena and match, and their game runs the bots. Each person picks their own team. Each player's own game
 decides what they hit, so it suits friends, not strangers who cheat. Pickups are not shared.
 

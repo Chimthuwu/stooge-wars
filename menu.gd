@@ -5,7 +5,7 @@ const BONE := Color(0.87, 0.83, 0.74)
 const DIM := Color(0.55, 0.52, 0.46)
 const RUST := Color(0.86, 0.33, 0.08)
 const INK := Color(0.025, 0.022, 0.02)
-const ARENAS := ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "DEADHALL"]
+const ARENAS := ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "DEADHALL", "TOWER CITY", "GREAT TREE"]
 
 var game
 var page := ""
@@ -14,6 +14,11 @@ var heading := ""
 var came_from := "main"
 var capturing := ""
 var room_input: LineEdit
+var password_input: LineEdit
+var room_list: VBoxContainer
+var lister: HTTPRequest
+var list_wait := 0.0
+var typed_room := ""
 var column: VBoxContainer
 var heavy: FontVariation
 
@@ -236,6 +241,8 @@ func _play_page() -> void:
 		apply.call(mp.teams_mode, posmod(mp.bot_count + step, mp.MAX_BOTS + 1), mp.skill), host)
 	_choice("skill", "BOT SKILL", mp.Bot.SKILLS[mp.skill].name, func(step):
 		apply.call(mp.teams_mode, mp.bot_count, posmod(mp.skill + step, mp.Bot.SKILLS.size())), host and mp.bot_count > 0)
+	if game.arena_choice >= game.SKY:
+		_label(column, "Open sky, early build: explore and fight people. No bots yet.", 14, RUST)
 	if mp.teams_mode and mp.bot_count > 0:
 		_gap(4)
 		_label(column, "CLICK A BOT TO SWAP ITS TEAM", 13, DIM, true)
@@ -262,28 +269,98 @@ func _play_page() -> void:
 		open("main"), 38, 17)
 
 func _multiplayer_page() -> void:
-	_title("MULTIPLAYER", 48, "Everyone who types the same room name plays together. Six people at most.")
+	_title("MULTIPLAYER", 44)
 	if not game.mp.problem.is_empty():
 		_label(column, game.mp.problem, 16, RUST, true)
-	room_input = LineEdit.new()
-	room_input.name = "room"
-	room_input.placeholder_text = "ROOM NAME"
-	room_input.text = game.mp.room if not game.mp.room.is_empty() else game._room_from_address()
-	room_input.max_length = 24
-	room_input.custom_minimum_size.y = 52
-	room_input.add_theme_font_size_override("font_size", 22)
-	room_input.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.07), DIM))
-	room_input.add_theme_stylebox_override("focus", _style(Color(RUST, 0.1), RUST, 8))
-	room_input.text_submitted.connect(func(text): _join(text))
-	column.add_child(room_input)
-	_primary("JOIN ROOM", func(): _join(room_input.text))
+	_label(column, "ROOMS OPEN NOW", 14, DIM, true)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.y = 190
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(scroll)
+	room_list = VBoxContainer.new()
+	room_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(room_list)
+	_label(room_list, "Looking…", 16, DIM)
+	_gap(8)
+	_label(column, "MAKE A ROOM, OR TYPE ONE TO JOIN", 14, DIM, true)
+	room_input = _field("room", "ROOM NAME", 24)
+	room_input.text = typed_room if not typed_room.is_empty() else (game.mp.room if not game.mp.room.is_empty() else game._room_from_address())
+	room_input.text_changed.connect(func(text): typed_room = text)
+	password_input = _field("password", "PASSWORD (OPTIONAL)", 64)
+	password_input.secret = true
+	_primary("GO", func(): _join(room_input.text))
 	_button(column, "BACK", func():
 		game.mp.leave()
 		open("main"), 38, 17)
 	room_input.grab_focus()
+	_ask_for_rooms()
+
+func _field(id: String, hint: String, longest: int) -> LineEdit:
+	var field := LineEdit.new()
+	field.name = id
+	field.placeholder_text = hint
+	field.max_length = longest
+	field.custom_minimum_size.y = 42
+	field.add_theme_font_size_override("font_size", 19)
+	field.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.07), DIM))
+	field.add_theme_stylebox_override("focus", _style(Color(RUST, 0.1), RUST, 8))
+	field.text_submitted.connect(func(_text): _join(room_input.text))
+	column.add_child(field)
+	return field
+
+func _ask_for_rooms() -> void:
+	list_wait = 3.0
+	if lister == null:
+		lister = HTTPRequest.new()
+		lister.timeout = 6.0
+		game.add_child(lister)
+		lister.request_completed.connect(_rooms_arrived)
+	if lister.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED:
+		lister.request(game.mp.rooms_url())
+
+func _rooms_arrived(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if page != "multiplayer" or not is_instance_valid(room_list):
+		return
+	var data = JSON.parse_string(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else null
+	show_rooms(data.get("rooms") if data is Dictionary else null)
+
+# null means the list could not be fetched.
+func show_rooms(rooms) -> void:
+	for child in room_list.get_children():
+		room_list.remove_child(child)
+		child.queue_free()
+	if not rooms is Array:
+		_label(room_list, "Couldn't get the list. You can still type a name.", 15, DIM)
+		return
+	if rooms.is_empty():
+		_label(room_list, "Nobody is playing yet. Make a room!", 15, DIM)
+		return
+	for entry in rooms:
+		if not entry is Dictionary:
+			continue
+		var room_name := str(entry.get("name", "")).left(24)
+		var locked := bool(entry.get("locked", false))
+		var full := int(entry.get("n", 0)) >= int(entry.get("max", 6))
+		var text := "%s    %d / %d%s" % [room_name.to_upper(), int(entry.get("n", 0)), int(entry.get("max", 6)), "    PASSWORD" if locked else ""]
+		var button := _button(room_list, text, func():
+			room_input.text = room_name
+			typed_room = room_name
+			if locked and password_input.text.is_empty():
+				password_input.placeholder_text = "TYPE THE PASSWORD FOR " + room_name.to_upper()
+				password_input.grab_focus()
+			else:
+				_join(room_name), 36, 17)
+		button.disabled = full
+
+func _process(delta: float) -> void:
+	if visible and page == "multiplayer" and not game.mp.connected():
+		list_wait -= delta
+		if list_wait <= 0.0:
+			_ask_for_rooms()
 
 func _join(room_name: String) -> void:
-	game.mp.join(room_name)
+	typed_room = room_name
+	game.mp.join(room_name, password_input.text if is_instance_valid(password_input) else "")
 	if is_instance_valid(room_input) and game.mp.problem.is_empty():
 		room_input.editable = false
 		room_input.text = "CONNECTING…"
