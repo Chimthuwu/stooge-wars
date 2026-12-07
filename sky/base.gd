@@ -5,6 +5,8 @@ extends Node3D
 # Chunks are generated from their own coordinates, so everyone in a room sees the same
 # sky without sending it. Rules and later steps: PLAN-SKYWORLD.md.
 
+const Biomes = preload("res://sky/biomes.gd")
+const Creature = preload("res://sky/creature.gd")
 const CHUNK := Vector3(44, 14, 44)
 const AROUND := 3        # chunks built each side
 const UP_DOWN := 3       # chunks built above and below
@@ -27,6 +29,10 @@ var home := Vector3(0, HOME_HEIGHT, 0)  # where you start: the top of this surfa
 var dark: StandardMaterial3D
 var rims: Array = []
 var cache: Dictionary = {}    # shared meshes and shapes, by kind and size
+var biome := 0                # the one the player is in
+var base_info: Dictionary = {}
+var was_on_floor := true
+var own_air: Array = []       # this world's fog and ambient colours
 
 # ---------------------------------------------------------------- each world's own
 
@@ -49,7 +55,7 @@ func setup(owner_game) -> Dictionary:
 	build_home()
 	build_landmark()
 	_stream(home, 10000)
-	return {
+	base_info = {
 		"gravity": 30.0, "jump": 11.5, "air_jump": 10.0, "glide_fall": 3.0, "glide_seconds": 8.0,
 		"dodge_speed": 12.0, "dodge_time": 0.2, "dodge_cooldown": 0.8,
 		"player_spawn": home + Vector3(0, 1.2, 5), "bot_spawn": home + Vector3(0, 1.2, -5),
@@ -60,6 +66,7 @@ func setup(owner_game) -> Dictionary:
 			{"pos": home + Vector3(0, 0.7, 0), "kind": "flak"},
 		],
 	}
+	return base_info
 
 # The platform number at a height. The home platform is 100.
 static func number_at(height: float) -> int:
@@ -79,6 +86,32 @@ static func matte(color: Color) -> StandardMaterial3D:
 
 # ---------------------------------------------------------------- streaming
 
+func enter(next: int) -> void:
+	if next == biome:
+		return
+	biome = next
+	var data: Dictionary = Biomes.DATA[biome]
+	game.arena_gravity = base_info.gravity * data.gravity
+	game.arena_jump = base_info.jump * data.jump
+	game.arena_air_jump = base_info.air_jump * data.jump
+	if biome != Biomes.PLAIN:
+		game._feedback("%s — %s" % [data.name, data.rule], 3.0, 3)
+
+func _blend_air(delta: float) -> void:
+	var air: Environment = game.world_environment.environment
+	if own_air.is_empty():
+		own_air = [air.fog_light_color, air.ambient_light_color]
+	var data: Dictionary = Biomes.DATA[biome]
+	var step := minf(1.0, delta * 1.6)
+	air.fog_light_color = air.fog_light_color.lerp(own_air[0] if data.fog == null else data.fog, step)
+	air.ambient_light_color = air.ambient_light_color.lerp(own_air[1] if data.ambient == null else data.ambient, step)
+
+# Rockets and bullets that land on a monkey.
+func splash(at: Vector3, radius: float) -> void:
+	for creature in get_tree().get_nodes_in_group("sky_creatures"):
+		if creature.global_position.distance_to(at - Vector3.UP * 0.6) < radius:
+			creature.die()
+
 func _process(_delta: float) -> void:
 	if not game or not is_instance_valid(game.player):
 		return
@@ -87,6 +120,16 @@ func _process(_delta: float) -> void:
 	if game.game_state != "playing":
 		peak = player.position.y
 		return
+	# A region takes hold when you land in it.
+	if player.is_on_floor():
+		enter(Biomes.at(player.position, home))
+		# In the glitch each landing deals you a new jump, feeble or huge.
+		if biome == Biomes.GLITCH and not was_on_floor:
+			var luck := randf_range(0.6, 1.5)
+			game.arena_jump = base_info.jump * luck
+			game.arena_air_jump = base_info.air_jump * (2.1 - luck)
+	was_on_floor = player.is_on_floor()
+	_blend_air(_delta)
 	if player.is_on_floor() or game.grapple_attached or game.gliding:
 		peak = player.position.y
 	peak = maxf(peak, player.position.y)
@@ -131,6 +174,24 @@ func build_chunk(key: Vector3i) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([SEED, key.x, key.y, key.z])
 	fill_chunk(root, corner, key, rng)
+	for piece in root.get_children():
+		if piece.has_meta("deck"):
+			_settle(piece, rng)
+
+# Gives a platform the look of its region, and sometimes a resident.
+func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
+	var kind := Biomes.at(deck.position, home)
+	if kind == Biomes.PLAIN:
+		return
+	var top: float = deck.get_meta("deck").x
+	var half := Vector2(deck.get_meta("deck").y, deck.get_meta("deck").z)
+	if deck.has_meta("edge"):
+		deck.get_meta("edge").material_override = Biomes.glow(Biomes.edge_colour(kind, rng) * 0.8)
+	Biomes.dress(self, deck, kind, top, half, rng)
+	if minf(half.x, half.y) >= 2.5 and rng.randf() < 0.22:
+		var creature = Creature.new()
+		deck.add_child(creature)
+		creature.setup(game, self, kind, top, half)
 
 # ---------------------------------------------------------------- pieces
 
@@ -180,7 +241,9 @@ func block(parent: Node3D, at: Vector3, size: Vector3, material: Material, rim: 
 		return made)
 	var body := _body(parent, at, turn, shape, box_mesh(size), material)
 	if rim >= 0:
-		decoration(body, Vector3.ZERO, _shared(["edge", size], func(): return _edge_mesh(size)), rims[rim])
+		body.set_meta("edge", decoration(body, Vector3.ZERO, _shared(["edge", size], func(): return _edge_mesh(size)), rims[rim]))
+	if size.y <= 2.0 and minf(size.x, size.z) >= 2.0:
+		body.set_meta("deck", Vector3(size.y * 0.5, size.x * 0.5, size.z * 0.5))
 	return body
 
 # A flat round platform: a leaf, a pod, a landing.
@@ -207,7 +270,9 @@ func disc(parent: Node3D, at: Vector3, radius: float, height: float, material: M
 			made.rings = 18
 			made.ring_segments = 4
 			return made)
-		decoration(body, Vector3(0, height * 0.5 - 0.05, 0), ring, rims[rim])
+		body.set_meta("edge", decoration(body, Vector3(0, height * 0.5 - 0.05, 0), ring, rims[rim]))
+	if height <= 2.0 and radius >= 3.0:
+		body.set_meta("deck", Vector3(height * 0.5, radius * 0.7, radius * 0.7))
 	return body
 
 # The glowing edge of a block, as one piece so each platform costs two draws, not five.

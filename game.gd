@@ -74,6 +74,7 @@ var grapple_line: Node3D
 var grapple_requested := false
 var glide_hold_time := 0.0
 var glide_used := 0.0
+var sky_world
 var gliding := false
 var mantle_cooldown_left := 0.0
 var mantle_time := 0.0
@@ -1322,6 +1323,8 @@ func _place_impact_mark(hit: Dictionary, large: bool) -> void:
 	tween.tween_callback(mark.queue_free)
 
 func _impact_effect(pos: Vector3, rocket: bool, impact_normal: Vector3 = Vector3.UP) -> void:
+	if sky_world and is_instance_valid(sky_world):
+		sky_world.splash(pos, 5.0 if rocket else 1.0)
 	var effect := Node3D.new()
 	effect.name = "ImpactEffect"
 	add_child(effect)
@@ -1531,6 +1534,7 @@ func _spawn_rocket_exhaust(pos: Vector3) -> void:
 	tween.chain().tween_callback(exhaust.queue_free)
 
 func _build_arena() -> void:
+	sky_world = null
 	_apply_arena_grade(arena_choice)
 	lava_timer = Lava.FIRST_DELAY
 	if is_instance_valid(arena_root):
@@ -1556,6 +1560,7 @@ func _build_arena() -> void:
 		arena_info = DeadhallLevel.build(arena_root)
 	elif arena_choice >= SKY:
 		var world = SKY_WORLDS[arena_choice - SKY].new()
+		sky_world = world
 		arena_root.add_child(world)
 		jump_pads.clear()
 		arena_info = world.setup(self)

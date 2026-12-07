@@ -24,6 +24,10 @@ The soundtrack is the author's own and is not in this repository. Put `track01.m
 Pick **Sky: Tower City** or **Sky: Great Tree** as the arena. Both go on forever: hold jump after a double
 jump to glide, grapple anything, and a long fall loops you back in. No bots there yet.
 
+Regions of both worlds are biomes, which take hold when you land: jungle (weaker jumps), rave (low
+gravity) and glitch (jumps misfire). Each has monkeys that shove you; shoot them. Monkeys are not yet
+shared between players.
+
 Shared parts are in `sky/base.gd`; each world's layout is its own script. To check two worlds really
 differ, draw them from the side and above:
 

@@ -1,0 +1,70 @@
+extends RefCounted
+# Biomes: regions of the sky that change how things look and one rule of movement.
+# Both worlds have all of them. Which region is which comes from its coordinates, so
+# everyone in a room agrees.
+
+const PLAIN := 0
+const JUNGLE := 1
+const RAVE := 2
+const GLITCH := 3
+const REGION := Vector3(180, 70, 180)
+
+# jump and gravity are multipliers on the sky's usual values. fog/ambient null = the world's own.
+const DATA := [
+	{"name": "", "rule": "", "jump": 1.0, "gravity": 1.0, "fog": null, "ambient": null},
+	{"name": "JUNGLE", "rule": "heavy air: weaker jumps", "jump": 0.82, "gravity": 1.0,
+		"fog": Color(0.02, 0.085, 0.012), "ambient": Color(0.38, 0.6, 0.24)},
+	{"name": "RAVE", "rule": "floaty: low gravity", "jump": 0.9, "gravity": 0.6,
+		"fog": Color(0.11, 0.0, 0.12), "ambient": Color(0.62, 0.3, 0.75)},
+	{"name": "GLITCH", "rule": "your jumps misfire", "jump": 1.0, "gravity": 1.0,
+		"fog": Color(0.0, 0.07, 0.075), "ambient": Color(0.55, 0.62, 0.62)},
+]
+
+static var materials: Dictionary = {}
+
+static func at(pos: Vector3, home: Vector3) -> int:
+	if pos.distance_to(home) < 55.0:
+		return PLAIN
+	var region := Vector3i(((pos + Vector3(90, -565, 90)) / REGION).floor())
+	return posmod(hash([7123, region.x, region.y, region.z]), 4)
+
+static func glow(color: Color) -> StandardMaterial3D:
+	if not materials.has(color):
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = color
+		materials[color] = material
+	return materials[color]
+
+static func edge_colour(biome: int, rng: RandomNumberGenerator) -> Color:
+	match biome:
+		JUNGLE: return [Color(0.3, 0.62, 0.05), Color(0.62, 0.55, 0.05)][rng.randi_range(0, 1)]
+		RAVE: return [Color(0.95, 0.05, 0.7), Color(0.05, 0.85, 0.95), Color(0.95, 0.9, 0.05)][rng.randi_range(0, 2)]
+	return [Color(0.85, 0.9, 0.9), Color(0.1, 0.95, 0.7), Color(0.95, 0.05, 0.25)][rng.randi_range(0, 2)]
+
+# Props on one platform. `half` is how far its top reaches from the middle.
+static func dress(world, deck: Node3D, biome: int, top: float, half: Vector2, rng: RandomNumberGenerator) -> void:
+	var spot := func(inset: float) -> Vector3:
+		return Vector3(rng.randf_range(-half.x, half.x) * inset, top, rng.randf_range(-half.y, half.y) * inset)
+	match biome:
+		JUNGLE:
+			var leaf := glow(Color(0.07, 0.24, 0.05))
+			for i in rng.randi_range(2, 4):
+				var tall: float = [0.8, 1.4, 2.2][rng.randi_range(0, 2)]
+				var frond: MeshInstance3D = world.decoration(deck, spot.call(0.9) + Vector3(0, tall * 0.5, 0), world.box_mesh(Vector3(0.12, tall, 0.5)), leaf, rng.randf() * TAU)
+				frond.rotation.z = rng.randf_range(-0.4, 0.4)
+			# Vines trailing off the edge.
+			for i in 2:
+				var long: float = [3.0, 5.0, 8.0][rng.randi_range(0, 2)]
+				world.decoration(deck, Vector3(half.x * [-1.0, 1.0][i], top - long * 0.5, rng.randf_range(-half.y, half.y)), world.box_mesh(Vector3(0.14, long, 0.14)), leaf)
+		RAVE:
+			for i in rng.randi_range(3, 6):
+				var stick: MeshInstance3D = world.decoration(deck, spot.call(0.95) + Vector3(0, 0.45, 0), world.box_mesh(Vector3(0.09, 0.9, 0.09)), glow(edge_colour(RAVE, rng)), rng.randf() * TAU)
+				stick.rotation.z = rng.randf_range(-0.5, 0.5)
+			if rng.randf() < 0.3:
+				var beam: MeshInstance3D = world.decoration(deck, spot.call(0.8) + Vector3(0, 14, 0), world.box_mesh(Vector3(0.07, 28, 0.07)), glow(edge_colour(RAVE, rng)))
+				beam.rotation = Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))
+		GLITCH:
+			for i in rng.randi_range(3, 7):
+				var size: float = [0.2, 0.45, 0.9][rng.randi_range(0, 2)]
+				world.decoration(deck, spot.call(1.4) + Vector3(0, rng.randf_range(0.3, 4.0), 0), world.box_mesh(Vector3(size, size * 0.4, size)), glow(edge_colour(GLITCH, rng)))
