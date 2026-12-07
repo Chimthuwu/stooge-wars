@@ -1,0 +1,5 @@
+.godot/
+_attached/
+*.exe
+*.pck
+build/

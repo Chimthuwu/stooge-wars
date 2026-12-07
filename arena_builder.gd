@@ -1,0 +1,785 @@
+extends RefCounted
+
+const TextureFactory := preload("res://texture_factory.gd")
+
+# Shared industrial palette. Materials are created per use so animated fades
+# and heat never mutate another object.
+const CARBON := Color(0.16, 0.20, 0.23)
+const STEEL := Color(0.38, 0.31, 0.24)
+const LIGHT_STEEL := Color(0.56, 0.43, 0.29)
+const DECK := Color(0.30, 0.34, 0.36)
+const CYAN := Color(0.04, 0.66, 1.0)
+const AMBER := Color(1.0, 0.36, 0.055)
+const HEALTH := Color(0.22, 0.95, 0.30)
+const FLAK := Color(1.0, 0.14, 0.055)
+static var quake_materials: Dictionary = {}
+
+static func quake_material(kind: String, tint: Color = Color.WHITE) -> StandardMaterial3D:
+	var key := "%s:%s" % [kind, tint.to_html()]
+	if quake_materials.has(key):
+		return quake_materials[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = TextureFactory.quake_surface(kind)
+	mat.albedo_color = tint
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	mat.metallic = 0.0
+	mat.roughness = 1.0
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3.ONE * 0.5
+	mat.uv1_triplanar_sharpness = 32.0
+	if kind == "lava":
+		mat.emission_enabled = true
+		mat.emission_texture = mat.albedo_texture
+		mat.emission_energy_multiplier = 1.6
+	quake_materials[key] = mat
+	return mat
+
+static func add_brush(parent: Node3D, label: String, corner_min: Vector3, corner_max: Vector3, mat: StandardMaterial3D, collide: bool = true) -> void:
+	var size := corner_max - corner_min
+	var center := (corner_min + corner_max) * 0.5
+	if collide:
+		add_box(parent, label, center, size, mat)
+	else:
+		add_detail(parent, label, center, size, mat)
+
+static func add_wall(parent: Node3D, label: String, axis: String, fixed_min: float, fixed_max: float, span_min: float, span_max: float, y_min: float, y_max: float, openings: Array, mat: StandardMaterial3D) -> void:
+	var spans: Array = []
+	for opening in openings:
+		var lo: float = opening.lo
+		var hi: float = opening.hi
+		if lo > span_min:
+			spans.append([span_min, minf(lo, span_max), y_min, y_max])
+		var sill: float = opening.get("sill", 0.0)
+		if sill > y_min:
+			spans.append([maxf(lo, span_min), minf(hi, span_max), y_min, sill])
+		if opening.top < y_max:
+			spans.append([maxf(lo, span_min), minf(hi, span_max), opening.top, y_max])
+		span_min = maxf(span_min, hi)
+	if span_min < span_max:
+		spans.append([span_min, span_max, y_min, y_max])
+	for index in range(spans.size()):
+		var part: Array = spans[index]
+		if part[1] <= part[0] or part[3] <= part[2]:
+			continue
+		if axis == "x":
+			add_brush(parent, label + str(index), Vector3(fixed_min, part[2], part[0]), Vector3(fixed_max, part[3], part[1]), mat)
+		else:
+			add_brush(parent, label + str(index), Vector3(part[0], part[2], fixed_min), Vector3(part[1], part[3], fixed_max), mat)
+
+static func add_ramp_x(parent: Node3D, label: String, entry: Vector3, landing: Vector3, width: float, mat: StandardMaterial3D) -> void:
+	var delta := landing - entry
+	var angle := atan(delta.y / delta.x)
+	var normal := Vector3(-sin(angle), cos(angle), 0)
+	var length := Vector2(delta.x, delta.y).length() + 0.2
+	var center := (entry + landing) * 0.5 - normal * 0.2 - Vector3(0.1, 0, 0)
+	add_box(parent, label, center, Vector3(length, 0.4, width), mat, Vector3(0, 0, angle))
+
+static func add_stairs(parent: Node3D, label: String, bottom: Vector3, top: Vector3, width: float, mat: StandardMaterial3D, seal: Array = []) -> void:
+	var rise := top.y - bottom.y
+	var count := maxi(1, roundi(rise / 0.25))
+	var along_x := absf(top.x - bottom.x) > absf(top.z - bottom.z)
+	var run := absf(top.x - bottom.x) if along_x else absf(top.z - bottom.z)
+	for k in range(1, count + 1):
+		var progress := float(k) / count
+		var height := rise * progress
+		var end := bottom.lerp(top, progress)
+		var start := bottom.lerp(top, float(k - 1) / count)
+		var center := (start + end) * 0.5
+		var depth := run / count
+		var size := Vector3(depth, height, width) if along_x else Vector3(width, height, depth)
+		center.y = bottom.y + height * 0.5
+		add_brush(parent, label + "Tread", center - size * 0.5, center + size * 0.5, mat, false)
+	var slope_angle := atan(rise / maxf(run, 0.01))
+	var slope_center := (bottom + top) * 0.5 - Vector3.UP * 0.2
+	var slope_size := Vector3(sqrt(run * run + rise * rise), 0.4, width) if along_x else Vector3(width, 0.4, sqrt(run * run + rise * rise))
+	var slope := add_box(parent, label + "RampCollision", slope_center, slope_size, mat, Vector3(0, 0, slope_angle) if along_x else Vector3(-slope_angle, 0, 0))
+	slope.get_child(0).visible = false
+	for side: String in seal:
+		var sign_side := -1.0 if side.begins_with("-") else 1.0
+		var axis_side := side.ends_with("x")
+		var seal_size := Vector3(0.18, rise, run) if axis_side else Vector3(run, rise, 0.18)
+		var seal_pos := (bottom + top) * 0.5 + Vector3.UP * (rise * 0.5)
+		if axis_side:
+			seal_pos.x += sign_side * width * 0.5
+		else:
+			seal_pos.z += sign_side * width * 0.5
+		add_brush(parent, label + "Seal", seal_pos - seal_size * 0.5, seal_pos + seal_size * 0.5, mat, false)
+
+static func palette_material(family: String) -> StandardMaterial3D:
+	match family:
+		"carbon": return _textured(create_material(CARBON, 0.55, 0.7), "panel")
+		"steel": return _textured(create_material(STEEL, 0.65, 0.55), "bronze")
+		"light_steel": return _textured(create_material(LIGHT_STEEL, 0.65, 0.5), "bronze")
+		"deck": return _textured(create_material(DECK, 0.55, 0.65), "tread")
+		"hazard": return _textured(create_material(Color(0.85, 0.72, 0.53), 0.35, 0.7), "hazard")
+		"cyan": return create_material(CYAN, 0.2, 0.25, CYAN, 3.4)
+		"amber": return create_material(AMBER, 0.3, 0.3, AMBER, 3.2)
+		"health": return create_material(HEALTH, 0.2, 0.25, HEALTH, 2.8)
+		"flak": return create_material(FLAK, 0.2, 0.3, FLAK, 2.6)
+	return create_material(CARBON)
+
+static func _textured(mat: StandardMaterial3D, kind: String) -> StandardMaterial3D:
+	var textures := TextureFactory.surface(kind)
+	mat.albedo_texture = textures.albedo
+	mat.normal_enabled = true
+	mat.normal_texture = textures.normal
+	mat.normal_scale = 0.9
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3(0.5, 0.5, 0.5)
+	return mat
+
+# Shared material creation helper
+static func create_material(color: Color, metallic: float = 0.6, roughness: float = 0.4, emission_color: Color = Color.BLACK, emission_energy: float = 0.0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.metallic = metallic
+	mat.roughness = roughness
+	if emission_energy > 0.0 and emission_color != Color.BLACK:
+		mat.emission_enabled = true
+		mat.emission = emission_color
+		mat.emission_energy_multiplier = emission_energy
+	elif metallic >= 0.35:
+		_textured(mat, "brushed")
+	return mat
+
+# Solid box with BoxShape3D collision
+static func add_box(parent: Node3D, label: String, pos: Vector3, size: Vector3, mat: StandardMaterial3D, rot: Vector3 = Vector3.ZERO) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = label
+	body.position = pos
+	body.rotation = rot
+	
+	var mesh_inst := MeshInstance3D.new()
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = size
+	mesh_inst.mesh = box_mesh
+	mesh_inst.material_override = mat
+	body.add_child(mesh_inst)
+	
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	body.add_child(col)
+	
+	parent.add_child(body)
+	return body
+
+# A slab whose top face passes through both walkable endpoints. Extend it
+# slightly into each adjoining floor so the collision surfaces have no gap.
+static func add_ramp(parent: Node3D, label: String, entry: Vector3, landing: Vector3, width: float, mat: StandardMaterial3D, trim: StandardMaterial3D = null) -> void:
+	var delta := landing - entry
+	var angle := atan(-delta.y / delta.z)
+	var normal := Vector3(0, cos(angle), sin(angle))
+	var length := Vector2(delta.y, delta.z).length() + 0.4
+	var center := (entry + landing) * 0.5 - normal * 0.2
+	var rotation := Vector3(angle, 0, 0)
+	add_box(parent, label, center, Vector3(width, 0.4, length), mat, rotation)
+	if trim != null:
+		for side in [-1.0, 1.0]:
+			add_detail(parent, label + "Hazard", center + normal * 0.25 + Vector3(side * (width * 0.5 - 0.25), 0, 0), Vector3(0.5, 0.1, length), trim, rotation)
+			for step in range(-3, 4):
+				var along := Vector3(0, -sin(angle), cos(angle)) * (float(step) * length / 8.0)
+				var stripe_mat := palette_material("carbon")
+				add_detail(parent, label + "Stripe", center + normal * 0.31 + along + Vector3(side * (width * 0.5 - 0.25), 0, 0), Vector3(0.48, 0.03, 0.28), stripe_mat, rotation)
+
+# Visual-only detail box (no collision)
+static func add_detail(parent: Node3D, label: String, pos: Vector3, size: Vector3, mat: StandardMaterial3D, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mesh_inst := MeshInstance3D.new()
+	mesh_inst.name = label
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = size
+	mesh_inst.mesh = box_mesh
+	mesh_inst.material_override = mat
+	mesh_inst.position = pos
+	mesh_inst.rotation = rot
+	parent.add_child(mesh_inst)
+	return mesh_inst
+
+# Visual-only cylinder detail
+static func add_detail_cylinder(parent: Node3D, label: String, pos: Vector3, top_rad: float, bot_rad: float, height: float, mat: StandardMaterial3D, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mesh_inst := MeshInstance3D.new()
+	mesh_inst.name = label
+	var cyl_mesh := CylinderMesh.new()
+	cyl_mesh.top_radius = top_rad
+	cyl_mesh.bottom_radius = bot_rad
+	cyl_mesh.height = height
+	mesh_inst.mesh = cyl_mesh
+	mesh_inst.material_override = mat
+	mesh_inst.position = pos
+	mesh_inst.rotation = rot
+	parent.add_child(mesh_inst)
+	return mesh_inst
+
+# Broad shadowless pools supplement the existing small accent lights.
+static func add_arena_fill(parent: Node3D, pos: Vector3, color: Color, radius: float) -> void:
+	var light := OmniLight3D.new()
+	light.name = "ArenaFill"
+	light.position = pos
+	light.light_color = color
+	light.light_energy = 1.65
+	light.omni_range = radius
+	light.shadow_enabled = false
+	parent.add_child(light)
+
+# Hanging fixtures are decorative only; they never become hook or movement targets.
+static func add_fixture(parent: Node3D, pos: Vector3, color_family: String) -> void:
+	var housing := palette_material("carbon")
+	var glow := palette_material(color_family)
+	add_detail(parent, "FixtureHousing", pos, Vector3(2.4, 0.32, 0.8), housing)
+	add_detail(parent, "FixtureLens", pos + Vector3(0, -0.19, 0), Vector3(1.9, 0.08, 0.5), glow)
+	add_arena_fill(parent, pos + Vector3(0, -0.5, 0), AMBER if color_family == "amber" else CYAN, 10.0)
+
+# Silhouettes are deliberately visual-only, keeping all traversal and hook targets unchanged.
+static func add_landmarks(root: Node3D, choice: int) -> void:
+	var metal := palette_material("carbon")
+	var trim := palette_material("hazard")
+	var beacon := palette_material("amber" if choice == 1 else "cyan")
+	for side: float in [-1.0, 1.0]:
+		var x := side * (46.0 if choice < 2 else 34.0)
+		var z := -40.0 if choice < 2 else -26.0
+		add_detail(root, "BeaconPylon", Vector3(x, 7, z), Vector3(2.4, 14, 2.4), metal)
+		add_detail(root, "BeaconFoot", Vector3(x, 0.7, z), Vector3(3.2, 1.0, 3.2), trim)
+		add_detail(root, "BeaconLens", Vector3(x, 13.8, z), Vector3(3.1, 0.5, 3.1), beacon)
+		add_detail(root, "BeaconMast", Vector3(x, 16, z), Vector3(0.45, 4, 0.45), metal)
+		add_arena_fill(root, Vector3(x, 12, z), AMBER if choice == 1 else CYAN, 17.0)
+
+# Builds the 108x108m Bridgeworks Complex
+static func build_bridgeworks(root: Node3D) -> Dictionary:
+	var dark_carbon := palette_material("carbon")
+	var brushed_steel := palette_material("steel")
+	var light_steel := palette_material("light_steel")
+	var cyan_conduit := palette_material("cyan")
+	var hazard_orange := palette_material("hazard")
+	var catwalk_metal := palette_material("deck")
+
+	# 1. Main Ground Floor (108x108m at y=0)
+	add_box(root, "Floor", Vector3(0, -0.5, 0), Vector3(108, 1, 108), dark_carbon)
+	
+	# Floor recessed panels and perimeter steel borders
+	for x in [-48.0, -24.0, 0.0, 24.0, 48.0]:
+		add_detail(root, "FloorGridX", Vector3(x, 0.02, 0), Vector3(0.35, 0.04, 106), light_steel)
+	for z in [-48.0, -24.0, 0.0, 24.0, 48.0]:
+		add_detail(root, "FloorGridZ", Vector3(0, 0.02, z), Vector3(106, 0.04, 0.35), light_steel)
+	for x in [-36.0, -12.0, 12.0, 36.0]:
+		for z in [-36.0, -12.0, 12.0, 36.0]:
+			add_detail(root, "FloorPlate", Vector3(x, 0.008, z), Vector3(18, 0.016, 18), catwalk_metal)
+		
+	# Cyan floor energy conduits (emission energy >= 2.0)
+	for x in [-12.0, 12.0]:
+		add_detail(root, "FloorCyanConduit", Vector3(x, 0.03, 0), Vector3(0.5, 0.05, 96), cyan_conduit)
+	for z in [-36.0, 36.0]:
+		add_detail(root, "FloorCyanCrossConduit", Vector3(0, 0.03, z), Vector3(72, 0.05, 0.5), cyan_conduit)
+
+	# 2. 14m High Enclosure Walls (Footprint 108x108m)
+	# Walls at x = +-54 and z = +-54, 14m tall
+	for x_side in [-54.0, 54.0]:
+		add_box(root, "WallX", Vector3(x_side, 7.0, 0), Vector3(2.0, 14.0, 108.0), dark_carbon)
+		# Structural buttresses along outer walls
+		for z in [-42.0, -28.0, -14.0, 0.0, 14.0, 28.0, 42.0]:
+			add_detail(root, "WallButtressX", Vector3(x_side * 0.98, 7.0, z), Vector3(1.2, 14.0, 2.2), light_steel)
+			add_detail(root, "WallConduitStripX", Vector3(x_side * 0.965, 7.0, z), Vector3(0.3, 13.0, 0.35), cyan_conduit)
+	for z_side in [-54.0, 54.0]:
+		add_box(root, "WallZ", Vector3(0, 7.0, z_side), Vector3(108.0, 14.0, 2.0), dark_carbon)
+		for x in [-42.0, -28.0, -14.0, 0.0, 14.0, 28.0, 42.0]:
+			add_detail(root, "WallButtressZ", Vector3(x, 7.0, z_side * 0.98), Vector3(2.2, 14.0, 1.2), light_steel)
+			add_detail(root, "WallConduitStripZ", Vector3(x, 7.0, z_side * 0.965), Vector3(0.35, 13.0, 0.3), cyan_conduit)
+
+	# Wall base hazard trim
+	for x_side in [-52.8, 52.8]:
+		add_detail(root, "WallHazardTrimX", Vector3(x_side, 0.15, 0), Vector3(0.2, 0.3, 104), hazard_orange)
+	for z_side in [-52.8, 52.8]:
+		add_detail(root, "WallHazardTrimZ", Vector3(0, 0.15, z_side), Vector3(104, 0.3, 0.2), hazard_orange)
+	for side in [-1.0, 1.0]:
+		add_detail(root, "WallSkirtX", Vector3(side * 52.85, 0.8, 0), Vector3(0.25, 1.2, 104), brushed_steel)
+		add_detail(root, "WallSkirtZ", Vector3(0, 0.8, side * 52.85), Vector3(104, 1.2, 0.25), brushed_steel)
+		for other in [-1.0, 1.0]:
+			add_detail(root, "CornerBracket", Vector3(side * 51.8, 3, other * 51.8), Vector3(1.4, 6, 1.4), light_steel)
+
+	# 3. Mid-Deck Flanking Catwalks (y = 3.5m)
+	# West Catwalk platform: top at y=3.5m (center at y=3.25, thickness 0.5m)
+	add_box(root, "WestCatwalk", Vector3(-22.0, 3.25, 0), Vector3(14.0, 0.5, 36.0), catwalk_metal)
+	add_detail(root, "WestCatwalkBorderL", Vector3(-28.8, 3.65, 0), Vector3(0.4, 0.4, 36.0), brushed_steel)
+	add_detail(root, "WestCatwalkBorderR", Vector3(-15.2, 3.65, 0), Vector3(0.4, 0.4, 36.0), brushed_steel)
+	add_detail(root, "WestCatwalkCyanStrip", Vector3(-22.0, 3.52, 0), Vector3(0.4, 0.04, 34.0), cyan_conduit)
+	# Support pillars for West Catwalk
+	for z in [-14.0, 0.0, 14.0]:
+		add_box(root, "WestCatwalkPillar", Vector3(-22.0, 1.5, z), Vector3(1.2, 3.0, 1.2), light_steel)
+
+	# East Catwalk platform: top at y=3.5m
+	add_box(root, "EastCatwalk", Vector3(22.0, 3.25, 0), Vector3(14.0, 0.5, 36.0), catwalk_metal)
+	add_detail(root, "EastCatwalkBorderL", Vector3(15.2, 3.65, 0), Vector3(0.4, 0.4, 36.0), brushed_steel)
+	add_detail(root, "EastCatwalkBorderR", Vector3(28.8, 3.65, 0), Vector3(0.4, 0.4, 36.0), brushed_steel)
+	add_detail(root, "EastCatwalkCyanStrip", Vector3(22.0, 3.52, 0), Vector3(0.4, 0.04, 34.0), cyan_conduit)
+	for x in [-22.0, 22.0]:
+		for z in [-12.0, -4.0, 4.0, 12.0]:
+			for side in [-1.0, 1.0]:
+				add_detail(root, "CatwalkPlate", Vector3(x + side * 3.3, 3.51, z), Vector3(5.4, 0.02, 6.8), light_steel)
+		for side in [-1.0, 1.0]:
+			add_detail(root, "CatwalkLip", Vector3(x + side * 6.8, 3.42, 0), Vector3(0.45, 0.3, 36), light_steel)
+	# Support pillars for East Catwalk
+	for z in [-14.0, 0.0, 14.0]:
+		add_box(root, "EastCatwalkPillar", Vector3(22.0, 1.5, z), Vector3(1.2, 3.0, 1.2), light_steel)
+
+	# Approach the catwalk ends from outside their footprint (3.5m over 11m).
+	add_ramp(root, "WestServiceRamp", Vector3(-22, 0, -29), Vector3(-22, 3.5, -18), 5.0, brushed_steel, hazard_orange)
+	add_ramp(root, "EastServiceRamp", Vector3(22, 0, 29), Vector3(22, 3.5, 18), 5.0, brushed_steel, hazard_orange)
+
+	# 4. Elevated Transit Bridge (y = 7.0m) with High Vantage Perches (y = 9.0m)
+	# Central Bridge Deck: top surface at y=7.0m (center y=6.65, thickness 0.7m)
+	add_box(root, "ElevatedTransitBridge", Vector3(0, 6.65, 0), Vector3(14.0, 0.7, 56.0), brushed_steel)
+	add_detail(root, "BridgeCenterCyanConduit", Vector3(0, 7.02, 0), Vector3(0.8, 0.05, 54.0), cyan_conduit)
+	add_detail(root, "BridgeEdgeL", Vector3(-6.8, 7.35, 0), Vector3(0.4, 0.7, 56.0), dark_carbon)
+	add_detail(root, "BridgeEdgeR", Vector3(6.8, 7.35, 0), Vector3(0.4, 0.7, 56.0), dark_carbon)
+	for z in [-18.0, -6.0, 6.0, 18.0]:
+		for side in [-1.0, 1.0]:
+			add_detail(root, "BridgePlate", Vector3(side * 3.4, 7.01, z), Vector3(5.4, 0.02, 10), light_steel)
+	for side in [-1.0, 1.0]:
+		add_detail(root, "BridgeLip", Vector3(side * 6.8, 7.72, 0), Vector3(0.5, 0.12, 56), cyan_conduit)
+		add_detail(root, "BridgeRail", Vector3(side * 6.9, 8.05, 0), Vector3(0.12, 0.12, 48), brushed_steel)
+		for z in [-20.0, -10.0, 0.0, 10.0, 20.0]:
+			add_detail(root, "BridgeRailPost", Vector3(side * 6.9, 7.72, z), Vector3(0.15, 0.7, 0.15), light_steel)
+	
+	# Massive chamfered structural bridge piers supporting the bridge
+	for z in [-20.0, 0.0, 20.0]:
+		for x in [-6.5, 6.5]:
+			add_box(root, "BridgePillar", Vector3(x, 3.15, z), Vector3(1.8, 6.3, 1.8), light_steel)
+			add_detail(root, "PillarCyanGlow", Vector3(x * 1.05, 3.15, z), Vector3(0.3, 5.8, 0.3), cyan_conduit)
+
+	# High Vantage Perches (y = 9.0m) at both ends of the bridge
+	# North Perch: Vector3(0, 8.6, -24), size 10x0.8x8 (top at y=9.0m)
+	add_box(root, "NorthVantagePerch", Vector3(0, 8.6, -24.0), Vector3(10.0, 0.8, 8.0), light_steel)
+	add_ramp(root, "NorthPerchRamp", Vector3(0, 7, -14), Vector3(0, 9, -20), 6.0, brushed_steel)
+	add_detail(root, "NorthPerchCyan", Vector3(0, 9.02, -24.0), Vector3(8.0, 0.05, 0.5), cyan_conduit)
+
+	# South Perch: Vector3(0, 8.6, 24.0), size 10x0.8x8 (top at y=9.0m)
+	add_box(root, "SouthVantagePerch", Vector3(0, 8.6, 24.0), Vector3(10.0, 0.8, 8.0), light_steel)
+	add_ramp(root, "SouthPerchRamp", Vector3(0, 7, 14), Vector3(0, 9, 20), 6.0, brushed_steel)
+	add_detail(root, "SouthPerchCyan", Vector3(0, 9.02, 24.0), Vector3(8.0, 0.05, 0.5), cyan_conduit)
+	for z in [-24.0, 24.0]:
+		for side in [-1.0, 1.0]:
+			add_detail(root, "PerchLip", Vector3(side * 4.8, 9.08, z), Vector3(0.4, 0.16, 8), brushed_steel)
+
+	# 5. Overhead Trusses & Arch Girders
+	for z in [-22.0, -11.0, 0.0, 11.0, 22.0]:
+		add_detail(root, "OverheadTruss", Vector3(0, 12.5, z), Vector3(64.0, 0.8, 0.8), dark_carbon)
+		add_detail(root, "TrussGlow", Vector3(0, 12.1, z), Vector3(48.0, 0.15, 0.25), cyan_conduit)
+
+	# 6. Tactical Ground Cover
+	for pos in [
+		Vector3(-12.0, 1.25, -28.0), Vector3(12.0, 1.25, -28.0),
+		Vector3(-12.0, 1.25, 28.0), Vector3(12.0, 1.25, 28.0),
+		Vector3(-28.0, 1.25, -12.0), Vector3(-28.0, 1.25, 12.0),
+		Vector3(28.0, 1.25, -12.0), Vector3(28.0, 1.25, 12.0),
+		Vector3(-38.0, 1.25, -14.0), Vector3(-38.0, 1.25, 14.0),
+		Vector3(38.0, 1.25, -14.0), Vector3(38.0, 1.25, 14.0)
+	]:
+		add_box(root, "TacticalCover", pos, Vector3(3.2, 2.5, 3.2), brushed_steel)
+		add_detail(root, "CoverTrim", pos + Vector3(0, 1.28, 0), Vector3(3.3, 0.06, 3.3), cyan_conduit)
+		for side in [-1.0, 1.0]:
+			add_detail(root, "CoverFrame", pos + Vector3(side * 1.5, 0, -1.63), Vector3(0.22, 2.5, 0.12), light_steel)
+
+	# 7. Jump Pads: 2 gravity jump pads at Vector3(-32, 0.1, 0) and Vector3(32, 0.1, 0)
+	var pad_data := [
+		{"pos": Vector3(-32.0, 0.1, 0.0), "dir": Vector3(1, 0, 0)},
+		{"pos": Vector3(32.0, 0.1, 0.0), "dir": Vector3(-1, 0, 0)}
+	]
+	for pad in pad_data:
+		_build_jump_pad_mesh(root, pad.pos, cyan_conduit, brushed_steel, CYAN)
+
+	# 8. Localized Point Beacons
+	for pos in [Vector3(-22, 6.0, 0), Vector3(22, 6.0, 0), Vector3(0, 9.5, -24), Vector3(0, 9.5, 24)]:
+		var beacon := OmniLight3D.new()
+		beacon.position = pos
+		beacon.light_color = CYAN
+		beacon.light_energy = 2.2
+		beacon.omni_range = 14.0
+		root.add_child(beacon)
+	for pos in [Vector3(-22, 11, -12), Vector3(22, 11, 12), Vector3(0, 14, 0)]:
+		add_arena_fill(root, pos, CYAN, 24.0)
+	for pos in [Vector3(-18, 12, -11), Vector3(18, 12, 11)]:
+		add_fixture(root, pos, "cyan")
+
+	# Return metadata
+	return {
+		"dodge_speed": 10.0, "dodge_time": 0.20, "dodge_cooldown": 0.8,
+		"jump_pads": [
+			{"pos": Vector3(-32.0, 0.1, 0.0), "target_deck": Vector3(-8.0, 7.0, 0.0), "impulse": 16.0},
+			{"pos": Vector3(32.0, 0.1, 0.0), "target_deck": Vector3(8.0, 7.0, 0.0), "impulse": 16.0}
+		],
+		"ramps": [
+			{"entry": Vector3(-22, 0, -29), "landing": Vector3(-22, 3.5, -18)},
+			{"entry": Vector3(22, 0, 29), "landing": Vector3(22, 3.5, 18)},
+			{"entry": Vector3(0, 7, -14), "landing": Vector3(0, 9, -20)},
+			{"entry": Vector3(0, 7, 14), "landing": Vector3(0, 9, 20)}
+		],
+		"pickups": [
+			{"pos": Vector3(0, 0.7, -28), "kind": "health", "color": Color(0.15, 0.92, 0.65)},
+			{"pos": Vector3(0, 0.7, 28), "kind": "health", "color": Color(0.15, 0.92, 0.65)},
+			{"pos": Vector3(-22, 4.2, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
+			{"pos": Vector3(22, 4.2, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
+			{"pos": Vector3(0, 7.7, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
+			{"pos": Vector3(-22, 4.2, 8), "kind": "flak"},
+			{"pos": Vector3(22, 4.2, -8), "kind": "flak"}
+		],
+		"player_spawn": Vector3(-38, 1, 0),
+		"bot_spawn": Vector3(38, 1, 0),
+		"bridge_deck_center": Vector3(0, 7.0, 0)
+	}
+
+# Builds the 104x104m Reactor Foundry
+static func build_foundry(root: Node3D) -> Dictionary:
+	var dark_carbon := palette_material("carbon")
+	var industrial_slate := palette_material("deck")
+	var heavy_steel := palette_material("light_steel")
+	var amber_core := palette_material("amber")
+	var hazard_stripe := palette_material("hazard")
+	var cyan_accent := palette_material("cyan")
+
+	# 1. Main Ground Floor with Slag Channels (104x104m at y=0)
+	add_box(root, "FoundryFloor", Vector3(0, -0.5, 0), Vector3(104, 1, 104), dark_carbon)
+	for x in [-42.0, -21.0, 0.0, 21.0, 42.0]:
+		for z in [-42.0, -21.0, 0.0, 21.0, 42.0]:
+			add_detail(root, "FoundryFloorPlate", Vector3(x, 0.008, z), Vector3(16, 0.016, 16), industrial_slate)
+	
+	# Slag channels running north-south and east-west
+	for x in [-32.0, 32.0]:
+		add_detail(root, "SlagChannelX", Vector3(x, 0.02, 0), Vector3(3.2, 0.04, 96), amber_core)
+		add_detail(root, "SlagGrateXL", Vector3(x - 1.7, 0.05, 0), Vector3(0.3, 0.08, 96), heavy_steel)
+		add_detail(root, "SlagGrateXR", Vector3(x + 1.7, 0.05, 0), Vector3(0.3, 0.08, 96), heavy_steel)
+	for z in [-32.0, 32.0]:
+		add_detail(root, "SlagChannelZ", Vector3(0, 0.02, z), Vector3(96, 0.04, 3.2), amber_core)
+		add_detail(root, "SlagGrateZL", Vector3(0, 0.05, z - 1.7), Vector3(96, 0.08, 0.3), heavy_steel)
+		add_detail(root, "SlagGrateZR", Vector3(0, 0.05, z + 1.7), Vector3(96, 0.08, 0.3), heavy_steel)
+
+	# 2. 14m High Enclosure Walls (104x104m footprint)
+	for x_side in [-52.0, 52.0]:
+		add_box(root, "FoundryWallX", Vector3(x_side, 7.0, 0), Vector3(2.0, 14.0, 104.0), dark_carbon)
+		for z in [-38.0, -24.0, -10.0, 10.0, 24.0, 38.0]:
+			add_detail(root, "WallPillarX", Vector3(x_side * 0.98, 7.0, z), Vector3(1.4, 14.0, 2.4), industrial_slate)
+			add_detail(root, "WallAmberStripX", Vector3(x_side * 0.965, 7.0, z), Vector3(0.25, 13.0, 0.35), amber_core)
+	for z_side in [-52.0, 52.0]:
+		add_box(root, "FoundryWallZ", Vector3(0, 7.0, z_side), Vector3(104.0, 14.0, 2.0), dark_carbon)
+		for x in [-38.0, -24.0, -10.0, 10.0, 24.0, 38.0]:
+			add_detail(root, "WallPillarZ", Vector3(x, 7.0, z_side * 0.98), Vector3(2.4, 14.0, 1.4), industrial_slate)
+			add_detail(root, "WallAmberStripZ", Vector3(x, 7.0, z_side * 0.965), Vector3(0.35, 13.0, 0.25), amber_core)
+	for side in [-1.0, 1.0]:
+		add_detail(root, "FoundrySkirtX", Vector3(side * 50.85, 0.8, 0), Vector3(0.3, 1.4, 100), industrial_slate)
+		add_detail(root, "FoundrySkirtZ", Vector3(0, 0.8, side * 50.85), Vector3(100, 1.4, 0.3), industrial_slate)
+		for other in [-1.0, 1.0]:
+			add_detail(root, "FoundryCornerBracket", Vector3(side * 50, 3, other * 50), Vector3(1.5, 6, 1.5), heavy_steel)
+
+	# 3. Elevated Perimeter Cooling Ring (y = 4.0m)
+	# Circular/Octagonal Catwalk loop at y=4.0m (center y=3.75, thickness 0.5m)
+	# North Catwalk Section
+	add_box(root, "CoolingRingNorth", Vector3(0, 3.75, -18.0), Vector3(32.0, 0.5, 8.0), industrial_slate)
+	add_detail(root, "RingNorthHazard", Vector3(0, 4.02, -14.2), Vector3(32.0, 0.05, 0.4), hazard_stripe)
+	# South Catwalk Section
+	add_box(root, "CoolingRingSouth", Vector3(0, 3.75, 18.0), Vector3(32.0, 0.5, 8.0), industrial_slate)
+	add_detail(root, "RingSouthHazard", Vector3(0, 4.02, 14.2), Vector3(32.0, 0.05, 0.4), hazard_stripe)
+	# Flanking Catwalk Sections
+	add_box(root, "CoolingRingWest", Vector3(-18.0, 3.75, 0), Vector3(8.0, 0.5, 36.0), industrial_slate)
+	add_detail(root, "RingWestHazard", Vector3(-14.2, 4.02, 0), Vector3(0.4, 0.05, 36.0), hazard_stripe)
+	add_box(root, "CoolingRingEast", Vector3(18.0, 3.75, 0), Vector3(8.0, 0.5, 36.0), industrial_slate)
+	add_detail(root, "RingEastHazard", Vector3(14.2, 4.02, 0), Vector3(0.4, 0.05, 36.0), hazard_stripe)
+	for side in [-1.0, 1.0]:
+		for offset in [-10.0, 0.0, 10.0]:
+			add_detail(root, "RingPlate", Vector3(offset, 4.01, side * 18), Vector3(8, 0.02, 6), heavy_steel)
+			add_detail(root, "RingPlate", Vector3(side * 18, 4.01, offset), Vector3(6, 0.02, 8), heavy_steel)
+		add_detail(root, "RingLipX", Vector3(side * 21.8, 3.92, 0), Vector3(0.4, 0.25, 36), heavy_steel)
+		add_detail(root, "RingLipZ", Vector3(0, 3.92, side * 21.8), Vector3(32, 0.25, 0.4), heavy_steel)
+		add_detail(root, "CoolingRail", Vector3(side * 21.8, 4.8, 0), Vector3(0.12, 0.12, 28), heavy_steel)
+		for z in [-12.0, 0.0, 12.0]:
+			add_detail(root, "CoolingRailPost", Vector3(side * 21.8, 4.4, z), Vector3(0.15, 0.8, 0.15), heavy_steel)
+	
+	# Heavy support columns under the cooling ring
+	for pos in [
+		Vector3(-18, 1.8, -18), Vector3(18, 1.8, -18),
+		Vector3(-18, 1.8, 18), Vector3(18, 1.8, 18)
+	]:
+		add_box(root, "RingSupportPillar", pos, Vector3(2.2, 3.6, 2.2), heavy_steel)
+		add_detail(root, "RingPillarAccent", pos, Vector3(2.4, 0.4, 2.4), hazard_stripe)
+
+	# Approach the ends of the west and east ring sections (4m over 16m).
+	add_ramp(root, "WestStairRamp", Vector3(-18, 0, -34), Vector3(-18, 4, -18), 4.5, heavy_steel, hazard_stripe)
+	add_ramp(root, "EastStairRamp", Vector3(18, 0, 34), Vector3(18, 4, 18), 4.5, heavy_steel, hazard_stripe)
+
+	# 4. Central Containment Reactor Platform (y = 8.0m) with Core Dais
+	# Elevated Core Platform: top at y=8.0m (center at y=7.6, thickness 0.8m)
+	add_box(root, "CentralReactorPlatform", Vector3(0, 7.6, 0), Vector3(16.0, 0.8, 16.0), heavy_steel)
+	add_detail(root, "PlatformHazardBorder", Vector3(0, 8.02, 0), Vector3(15.6, 0.05, 15.6), hazard_stripe)
+	
+	# Massive support pylons for the Reactor Platform
+	for x in [-6.5, 6.5]:
+		for z in [-6.5, 6.5]:
+			add_box(root, "ReactorPlinthPillar", Vector3(x, 3.6, z), Vector3(2.4, 7.2, 2.4), industrial_slate)
+			add_detail(root, "PillarAmberBand", Vector3(x, 4.0, z), Vector3(2.6, 0.5, 2.6), amber_core)
+
+	# Reactor Core Dais & Containment Structure:
+	# Core dais at y=8.3m
+	add_box(root, "ReactorCoreDais", Vector3(0, 8.2, 0), Vector3(6.0, 0.4, 6.0), dark_carbon)
+	# Towering Containment Core (glowing amber)
+	add_detail_cylinder(root, "GlowingCoreCylinder", Vector3(0, 9.8, 0), 1.6, 1.6, 2.8, amber_core)
+	# Magnetic Containment Rings
+	add_detail_cylinder(root, "MagneticRing1", Vector3(0, 9.1, 0), 2.2, 2.4, 0.35, heavy_steel)
+	add_detail_cylinder(root, "MagneticRing2", Vector3(0, 10.5, 0), 2.2, 2.4, 0.35, heavy_steel)
+	# Core Vertical Pylons
+	for angle in [0.0, PI * 0.5, PI, PI * 1.5]:
+		var px := cos(angle) * 2.8
+		var pz := sin(angle) * 2.8
+		add_detail(root, "CorePylon", Vector3(px, 10.2, pz), Vector3(0.5, 4.0, 0.5), industrial_slate)
+
+	# Core OmniLight3D (energy >= 2.5 with 10m radius)
+	var core_light := OmniLight3D.new()
+	core_light.name = "ReactorCoreLight"
+	core_light.position = Vector3(0, 10.2, 0)
+	core_light.light_color = AMBER
+	core_light.light_energy = 3.2
+	core_light.omni_range = 18.0
+	core_light.shadow_enabled = true
+	root.add_child(core_light)
+
+	# 5. Jump Pads: 2 thermal updraft jump pads at Vector3(0, 0.1, -26) and Vector3(0, 0.1, 26)
+	var pad_data := [
+		{"pos": Vector3(0.0, 0.1, -26.0), "dir": Vector3(0, 0, 1)},
+		{"pos": Vector3(0.0, 0.1, 26.0), "dir": Vector3(0, 0, -1)}
+	]
+	for pad in pad_data:
+		_build_jump_pad_mesh(root, pad.pos, cyan_accent, heavy_steel, CYAN)
+
+	# 6. Industrial Machinery & Slag Hoppers for Ground Cover
+	for pos in [
+		Vector3(-28.0, 1.25, -28.0), Vector3(28.0, 1.25, -28.0),
+		Vector3(-28.0, 1.25, 28.0), Vector3(28.0, 1.25, 28.0),
+		Vector3(-36.0, 1.5, 0.0), Vector3(36.0, 1.5, 0.0),
+		Vector3(0.0, 1.25, -42.0), Vector3(0.0, 1.25, 42.0),
+		Vector3(-14.0, 1.25, 0.0), Vector3(14.0, 1.25, 0.0)
+	]:
+		add_box(root, "MachineryCover", pos, Vector3(3.6, 2.5, 3.6), industrial_slate)
+		add_detail(root, "MachineryTrim", pos + Vector3(0, 1.28, 0), Vector3(3.8, 0.06, 3.8), hazard_stripe)
+		for side in [-1.0, 1.0]:
+			add_detail(root, "MachineryFrame", pos + Vector3(side * 1.65, 0, -1.83), Vector3(0.25, 2.5, 0.12), heavy_steel)
+
+	# Overhead high-voltage trusses
+	for z in [-28.0, 0.0, 28.0]:
+		add_detail(root, "FoundryOverheadTruss", Vector3(0, 12.8, z), Vector3(64.0, 0.8, 0.8), dark_carbon)
+		add_detail(root, "FoundryTrussAmber", Vector3(0, 12.35, z), Vector3(50.0, 0.15, 0.25), amber_core)
+
+	for pos in [Vector3(-18, 11, -14), Vector3(18, 11, 14), Vector3(0, 14, 0)]:
+		add_arena_fill(root, pos, AMBER, 24.0)
+	for pos in [Vector3(-18, 12, -28), Vector3(18, 12, 28)]:
+		add_fixture(root, pos, "amber")
+
+	# Return metadata
+	return {
+		"dodge_speed": 9.5, "dodge_time": 0.20, "dodge_cooldown": 0.8,
+		"jump_pads": [
+			{"pos": Vector3(0.0, 0.1, -26.0), "target_deck": Vector3(0.0, 8.0, -8.0), "impulse": 16.0},
+			{"pos": Vector3(0.0, 0.1, 26.0), "target_deck": Vector3(0.0, 8.0, 8.0), "impulse": 16.0}
+		],
+		"ramps": [
+			{"entry": Vector3(-18, 0, -34), "landing": Vector3(-18, 4, -18)},
+			{"entry": Vector3(18, 0, 34), "landing": Vector3(18, 4, 18)}
+		],
+		"pickups": [
+			{"pos": Vector3(-24, 0.7, 0), "kind": "health", "color": Color(0.15, 0.92, 0.65)},
+			{"pos": Vector3(24, 0.7, 0), "kind": "health", "color": Color(0.15, 0.92, 0.65)},
+			{"pos": Vector3(0, 4.7, -18), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
+			{"pos": Vector3(0, 4.7, 18), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
+			{"pos": Vector3(0, 8.7, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
+			{"pos": Vector3(-18, 4.7, -8), "kind": "flak"},
+			{"pos": Vector3(18, 4.7, 8), "kind": "flak"}
+		],
+		"player_spawn": Vector3(0, 1, -36),
+		"bot_spawn": Vector3(0, 1, 36),
+		"reactor_deck_center": Vector3(0, 8.0, 0)
+	}
+
+# Orbital Scaffold: collision is limited to decks and ramps; the backdrop is visual only.
+static func build_orbital_scaffold(root: Node3D) -> Dictionary:
+	var carbon := palette_material("carbon")
+	var steel := palette_material("steel")
+	var cyan := palette_material("cyan")
+	var amber := palette_material("hazard")
+	# Low ring and the two broad spawn decks provide continuous ground pursuit.
+	for z in [-30.0, 30.0]:
+		_orbital_deck(root, Vector3(0, 1, z), Vector2(20, 16), carbon, steel, cyan, amber)
+	for x in [-16.0, 16.0]:
+		_orbital_deck(root, Vector3(x, 1, 0), Vector2(12, 44), carbon, steel, cyan, amber)
+	for z in [-18.0, 18.0]:
+		_orbital_deck(root, Vector3(0, 1, z), Vector2(36, 12), carbon, steel, cyan, amber)
+	# Pad approaches extend toward the central landing deck without a ground plane.
+	for z in [-10.0, 10.0]:
+		_orbital_deck(root, Vector3(0, 1, z), Vector2(10, 10), carbon, steel, cyan, amber)
+	# Ramps rise 2 m over 8 m, with ends overlapping both adjoining decks.
+	var ramp_specs: Array = []
+	for side in [-1.0, 1.0]:
+		var entry := Vector3(side * 12, 1, side * 24)
+		var landing := Vector3(side * 12, 3, side * 16)
+		add_ramp(root, "OrbitalRamp", entry, landing, 5.0, steel, amber)
+		ramp_specs.append({"entry": entry, "landing": landing})
+		_orbital_deck(root, Vector3(side * 12, 3, side * 13), Vector2(8, 8), carbon, steel, cyan, amber)
+		_orbital_deck(root, Vector3(side * 8, 5, side * 9), Vector2(8, 8), carbon, steel, cyan, amber)
+	# Central deck top y=5; upper steps rise by 2 m with overlapping footprints.
+	_orbital_deck(root, Vector3(0, 5, 0), Vector2(16, 16), carbon, steel, cyan, amber)
+	_orbital_deck(root, Vector3(-5, 7, 0), Vector2(6, 6), carbon, steel, cyan, amber)
+	_orbital_deck(root, Vector3(-1, 9, 0), Vector2(6, 6), carbon, steel, cyan, amber)
+	_orbital_deck(root, Vector3(3, 11, 0), Vector2(6, 6), carbon, steel, cyan, amber)
+	_orbital_deck(root, Vector3(7, 13, 0), Vector2(6, 6), carbon, steel, cyan, amber)
+	# 6.2²/(2*7)=2.75 m: each 2 m rise leaves 0.75 m ideal
+	# clearance; overlapping steps need no edge-to-edge horizontal gap.
+	# Pad rise 9²/(2*7)=5.79 m, above the 4 m central-deck rise.
+	var pads: Array = []
+	for z in [-12.0, 12.0]:
+		var pos := Vector3(0, 1.1, z)
+		_build_jump_pad_mesh(root, pos, cyan, steel, CYAN)
+		pads.append({"pos": pos, "target_deck": Vector3(0, 5, sign(z) * 4.5), "impulse": 9.0})
+	for x in [-16.0, 16.0]:
+		add_detail(root, "SuspensionRib", Vector3(x, -0.3, 0), Vector3(0.6, 0.7, 45), steel)
+		add_arena_fill(root, Vector3(x, 8, 0), Color(0.18, 0.38, 1.0), 25.0)
+		add_fixture(root, Vector3(x, 7, 0), "cyan")
+	add_arena_fill(root, Vector3(0, 16, 0), Color(0.18, 0.38, 1.0), 25.0)
+	# Distant planet and structural silhouettes never participate in collision.
+	var planet := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 23.0
+	sphere.height = 46.0
+	planet.mesh = sphere
+	planet.material_override = create_material(Color(0.035, 0.09, 0.16), 0.1, 0.9, Color(0.025, 0.09, 0.16), 1.1)
+	planet.position = Vector3(70, -18, -115)
+	root.add_child(planet)
+	for side in [-1.0, 1.0]:
+		add_detail(root, "DistantHull", Vector3(side * 65, -8, -35), Vector3(22, 3, 48), carbon, Vector3(0.1, side * 0.3, 0.12))
+		add_detail(root, "DistantGantry", Vector3(side * 57, 20, -55), Vector3(1, 22, 1), steel, Vector3(0, 0, side * 0.25))
+	return {
+		"gravity": 7.0, "jump": 6.2, "air_jump": 5.4,
+		"dodge_speed": 9.0, "dodge_time": 0.24, "dodge_cooldown": 0.9,
+		"jump_pads": pads, "ramps": ramp_specs,
+		"pickups": [
+			{"pos": Vector3(-16, 1.7, 0), "kind": "health", "color": Color(0.15, 0.92, 0.65)},
+			{"pos": Vector3(16, 1.7, 0), "kind": "health", "color": Color(0.15, 0.92, 0.65)},
+			{"pos": Vector3(-8, 5.7, -9), "kind": "ammo", "color": Color(1, 0.68, 0.18)},
+			{"pos": Vector3(8, 5.7, 9), "kind": "ammo", "color": Color(1, 0.68, 0.18)},
+			{"pos": Vector3(7, 13.7, 0), "kind": "ammo", "color": Color(1, 0.68, 0.18)},
+			{"pos": Vector3(-16, 1.7, -10), "kind": "flak"},
+			{"pos": Vector3(16, 1.7, 10), "kind": "flak"}
+		],
+		"player_spawn": Vector3(0, 1.2, -30),
+		"bot_spawn": Vector3(0, 1.2, 30)
+	}
+
+static func build_sky_rig(root: Node3D) -> Dictionary:
+	var carbon := palette_material("carbon")
+	var steel := palette_material("steel")
+	var cyan := palette_material("cyan")
+	var hazard := palette_material("hazard")
+	# Spawn and flank lanes connect the bot's ground routes without filling
+	# the void gaps down the middle of the arena.
+	for z in [-38.0, 38.0]:
+		_orbital_deck(root, Vector3(0, 1, z), Vector2(20, 16), carbon, steel, cyan, hazard)
+	for x in [-10.0, 10.0]:
+		_orbital_deck(root, Vector3(x, 1, 0), Vector2(12, 64), carbon, steel, cyan, hazard)
+	for z in [-22.0, 0.0, 22.0]:
+		_orbital_deck(root, Vector3(0, 1, z), Vector2(12, 14), carbon, steel, cyan, hazard)
+	# The crown stops short of both pad centers, leaving clear launch shafts.
+	_orbital_deck(root, Vector3(0, 8, 0), Vector2(18, 14), carbon, steel, cyan, hazard)
+	add_box(root, "CrownMantleStep", Vector3(0, 8.5, 0), Vector3(5, 1, 4), steel)
+	var ramp_specs: Array = []
+	var pads: Array = []
+	for side in [-1.0, 1.0]:
+		for end in [-1.0, 1.0]:
+			# Each landing is beside, rather than above, the pad shaft.
+			_orbital_deck(root, Vector3(side * 10, 4.5, end * 9), Vector2(7, 8), carbon, steel, cyan, hazard)
+			var entry := Vector3(side * 10, 1, end * 20)
+			var landing := Vector3(side * 10, 4.5, end * 12)
+			add_ramp(root, "SkyRigRamp", entry, landing, 4.5, steel, hazard)
+			ramp_specs.append({"entry": entry, "landing": landing})
+			# A 1 m lip offers a mantle target at each ramp landing.
+			add_box(root, "MantleBump", Vector3(side * 12.5, 5.0, end * 9), Vector3(1.5, 1, 3), steel)
+			# The outer upper perch is a 3 m rise from the mid-deck; its
+			# low landing is 6.5 m below, encouraging a glide back out.
+			# Its inner edge is 7 m from the crown, over open air.
+			_orbital_deck(root, Vector3(side * 20, 7.5, end * 9), Vector2(8, 6), carbon, steel, cyan, hazard)
+			_orbital_deck(root, Vector3(side * 19, 1, end * 18), Vector2(8, 10), carbon, steel, cyan, hazard)
+		var pos := Vector3(side * 10, 1.1, 0)
+		_build_jump_pad_mesh(root, pos, cyan, steel, CYAN)
+		# 10²/(2*6)=8.33 m: 1.33 m of ideal clearance over the
+		# 7 m rise, allowing time for the existing inward lift steering.
+		pads.append({"pos": pos, "target_deck": Vector3(side * 7, 8, 0), "impulse": 10.0})
+		for end in [-1.0, 1.0]:
+			var tower := Vector3(side * 24, 7, end * 24)
+			add_box(root, "AnchorTower", tower, Vector3(2, 14, 2), carbon)
+			add_detail(root, "TowerBeacon", tower + Vector3(0, 6.9, 0), Vector3(2.2, 0.2, 2.2), cyan)
+			# Collidable gantry is a long-range hook target, not a floor.
+			add_box(root, "AnchorGantry", Vector3(side * 20, 14, end * 24), Vector3(8, 0.7, 1.2), steel)
+			add_arena_fill(root, Vector3(tower.x, 9, tower.z), Color(0.12, 0.65, 0.85), 18.0)
+		add_detail(root, "SkylineHull", Vector3(side * 52, -10, 0), Vector3(14, 9, 80), carbon)
+		add_detail(root, "SkylineGantry", Vector3(side * 40, -4, -30), Vector3(1, 5, 28), steel)
+		add_arena_fill(root, Vector3(side * 12, 9, 0), Color(0.12, 0.55, 1.0), 23.0)
+		add_fixture(root, Vector3(side * 20, 13.5, 24), "cyan")
+	add_arena_fill(root, Vector3(0, 15, 0), Color(0.18, 0.65, 0.80), 26.0)
+	return {
+		"gravity": 6.0, "jump": 6.2, "air_jump": 5.4,
+		"dodge_speed": 11.0, "dodge_time": 0.30, "dodge_cooldown": 0.7,
+		"jump_pads": pads, "ramps": ramp_specs,
+		"pickups": [
+			{"pos": Vector3(-10, 1.7, 16), "kind": "health"},
+			{"pos": Vector3(10, 1.7, -16), "kind": "health"},
+			{"pos": Vector3(-10, 5.2, -10), "kind": "ammo"},
+			{"pos": Vector3(10, 5.2, 10), "kind": "ammo"},
+			{"pos": Vector3(0, 9.7, 0), "kind": "ammo"},
+			{"pos": Vector3(-10, 5.2, 9), "kind": "flak"},
+			{"pos": Vector3(10, 5.2, -9), "kind": "flak"}
+		],
+		"player_spawn": Vector3(0, 1.2, -38),
+		"bot_spawn": Vector3(0, 1.2, 38)
+	}
+
+static func _orbital_deck(root: Node3D, top: Vector3, size: Vector2, carbon: StandardMaterial3D, steel: StandardMaterial3D, cyan: StandardMaterial3D, amber: StandardMaterial3D) -> void:
+	add_box(root, "OrbitalDeck", top - Vector3(0, 0.4, 0), Vector3(size.x, 0.8, size.y), carbon)
+	add_detail(root, "DeckPanel", top + Vector3(0, 0.01, 0), Vector3(size.x - 1, 0.02, size.y - 1), steel)
+	for side in [-1.0, 1.0]:
+		add_detail(root, "HazardEdge", top + Vector3(side * (size.x * 0.5 - 0.15), 0.04, 0), Vector3(0.3, 0.08, size.y), amber)
+		add_detail(root, "RouteEdge", top + Vector3(0, 0.04, side * (size.y * 0.5 - 0.15)), Vector3(size.x, 0.08, 0.3), cyan)
+		add_detail(root, "DeckBevel", top + Vector3(side * (size.x * 0.5 - 0.12), -0.35, 0), Vector3(0.24, 0.18, size.y), steel)
+
+# Helper to construct a stylized sci-fi jump pad
+static func _build_jump_pad_mesh(parent: Node3D, pos: Vector3, glow_mat: StandardMaterial3D, base_mat: StandardMaterial3D, light_color: Color) -> void:
+	var pad_node := Node3D.new()
+	pad_node.name = "JumpPadBase"
+	pad_node.position = pos
+	parent.add_child(pad_node)
+	
+	# Base cylinder rim
+	add_detail_cylinder(pad_node, "Rim", Vector3(0, 0.05, 0), 1.9, 2.1, 0.12, base_mat)
+	var rim_ring := MeshInstance3D.new()
+	var rim_mesh := TorusMesh.new()
+	rim_mesh.inner_radius = 1.65
+	rim_mesh.outer_radius = 1.88
+	rim_ring.mesh = rim_mesh
+	rim_ring.position.y = 0.12
+	rim_ring.material_override = glow_mat
+	pad_node.add_child(rim_ring)
+	# Center glowing launch dais
+	add_detail_cylinder(pad_node, "LaunchDais", Vector3(0, 0.08, 0), 1.4, 1.5, 0.08, glow_mat)
+	
+	# Directional launch arrows / chevrons
+	for rot_deg in [0.0, 90.0, 180.0, 270.0]:
+		var chevron := MeshInstance3D.new()
+		var prism := PrismMesh.new()
+		prism.size = Vector3(0.7, 0.75, 0.08)
+		chevron.mesh = prism
+		chevron.material_override = base_mat
+		chevron.position = Vector3(0, 0.14, 0)
+		chevron.rotation_degrees = Vector3(90, rot_deg, 0)
+		pad_node.add_child(chevron)
+
+	# Localized uplight
+	var light := OmniLight3D.new()
+	light.name = "PadGlow"
+	light.position = Vector3(0, 0.7, 0)
+	light.light_color = light_color
+	light.light_energy = 2.0
+	light.omni_range = 5.0
+	pad_node.add_child(light)
