@@ -105,11 +105,15 @@ static func skin_mesh() -> PlaneMesh:
 	ground_mesh = mesh
 	return ground_mesh
 
+static var ground_shader: Shader
+
 static func skin_material() -> ShaderMaterial:
-	var shader := Shader.new()
-	shader.code = SKIN_SHADER
+	# Kept: a new shader for each world is built again by the browser.
+	if not ground_shader:
+		ground_shader = Shader.new()
+		ground_shader.code = SKIN_SHADER
 	var material := ShaderMaterial.new()
-	material.shader = shader
+	material.shader = ground_shader
 	return material
 
 static func at(pos: Vector3, home: Vector3) -> int:

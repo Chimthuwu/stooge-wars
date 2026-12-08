@@ -16,6 +16,8 @@ const Paths = preload("res://sky/paths.gd")
 const Depths = preload("res://sky/depths.gd")
 const Space = preload("res://sky/space.gd")
 const Wonder = preload("res://sky/wonder.gd")
+const Biomes = preload("res://sky/biomes.gd")
+const Portals = preload("res://portals.gd")
 
 static var kept: Dictionary = {}
 
@@ -93,7 +95,182 @@ static func run(game) -> void:
 	game.landing_marker.visible = false
 	game.viewmodel_container.visible = false
 	sky.queue_free()
+	await _every_map(game, label)
 	layer.queue_free()
+
+# A browser also builds another version of each shader for every mix of fog, lamp and
+# flashlight it is drawn under. So visit every map, and draw one of each kind of surface
+# it holds, with and without each light, before the player can.
+static func _every_map(game, label: Label) -> void:
+	var tree: SceneTree = game.get_tree()
+	var chosen: int = game.arena_choice
+	var stood: Vector3 = game.player.position
+	var seen: Dictionary = {}
+	var lamp := OmniLight3D.new()
+	lamp.omni_range = 20.0
+	# Or you fall, faster and faster, away from what is being shown to you.
+	game.set_physics_process(false)
+	var total: int = game.SKY + game.SKY_WORLDS.size()
+	for choice in total:
+		label.text = "LOADING… %d / %d" % [choice + 1, total]
+		await tree.process_frame
+		game.arena_choice = choice
+		game._build_arena()
+		game.arena_root.process_mode = Node.PROCESS_MODE_DISABLED
+		var made: Array = _passing_things(game)
+		# Now, not later: a tracer is gone again within a slow frame.
+		_keep(game)
+		game.player.position = Vector3(0, 3000, 0)
+		var eye: Transform3D = game.camera.global_transform
+		var table := Node3D.new()
+		game.add_child(table)
+		var air: Environment = game.camera.get_environment() if game.camera.environment else game.get_world_3d().environment
+		var fog: bool = air != null and air.fog_enabled
+		var found: Array = []
+		# Fog and a sun that casts shadows each mean different shaders again.
+		var sun: DirectionalLight3D = game.arena_key_light
+		_gather(game, [fog, sun.visible, sun.shadow_enabled], seen, found)
+		for i in found.size():
+			var spot := eye.origin - eye.basis.z * 5.0 + eye.basis.x * ((i % 12) - 5.5) * 0.3 + eye.basis.y * ((i / 12 % 9) - 4.0) * 0.3
+			_show(table, found[i], spot)
+		table.add_child(lamp)
+		lamp.global_position = eye.origin - eye.basis.z * 3.0
+		for state in 4:
+			game.flashlight.visible = state % 2 == 1
+			lamp.visible = state >= 2
+			for i in 2:
+				await tree.process_frame
+		_keep(game)
+		table.remove_child(lamp)
+		table.queue_free()
+		for node in made:
+			if is_instance_valid(node):
+				node.queue_free()
+	lamp.free()
+	game.flashlight.visible = false
+	game.arena_choice = chosen
+	game._build_arena()
+	game.player.position = stood
+	game.set_physics_process(true)
+	await tree.process_frame
+
+# Things that are only there once something happens.
+static func _passing_things(game) -> Array:
+	var made: Array = []
+	var before: Array = game.get_children()
+	var eye: Transform3D = game.camera.global_transform
+	var near := eye.origin - eye.basis.z * 4.0
+	var wall := {"position": near, "normal": eye.basis.z, "collider": StaticBody3D.new()}
+	game._spawn_tracer_beam(eye.origin, near)
+	game._impact_effect(near, false, Vector3.UP, false)
+	game._impact_effect(near, true, Vector3.UP, false)
+	game._spawn_elimination_burst(near, true)
+	game._spawn_double_jump_burst(near)
+	game._spawn_rocket_exhaust(near)
+	game._spawn_sniper_trail(eye.origin, near)
+	game._place_impact_mark(wall, false)
+	game._place_impact_mark(wall, true)
+	wall.collider.free()
+	for node in game.get_children():
+		if not before.has(node):
+			made.append(node)
+	for slot in 2:
+		var portal := Portals.art(slot)
+		game.add_child(portal)
+		made.append(portal)
+	var world = game.sky_world
+	if world:
+		var rng := RandomNumberGenerator.new()
+		for biome in 4:
+			var deck := Node3D.new()
+			world.add_child(deck)
+			deck.position = world.home + Vector3(0, 20, 0)
+			Biomes.dress(world, deck, biome, 0.5, Vector2(5, 5), rng)
+		var kinds: Dictionary = {}
+		for name in Critters.KINDS:
+			var kind: Dictionary = Critters.KINDS[name]
+			var key := [kind.rank, Critters.hostile(kind)]
+			if not kinds.has(key):
+				kinds[key] = true
+				var entry: Dictionary = world.critters.spawn(name, near)
+				world.splash(entry.node.position, 2.0)
+	return made
+
+# The first node found for each way of drawing that has not been drawn yet.
+static func _gather(node: Node, air: Array, seen: Dictionary, found: Array) -> void:
+	if node is GeometryInstance3D and node.get_viewport() == node.get_tree().root:
+		var materials: Array = []
+		var mesh: Mesh = null
+		var kind := node.get_class()
+		if node is MultiMeshInstance3D and node.multimesh:
+			mesh = node.multimesh.mesh
+			kind += str(node.multimesh.use_colors, node.multimesh.use_custom_data)
+		elif node is MeshInstance3D or node is CPUParticles3D:
+			mesh = node.mesh
+		if node.material_override:
+			materials.append(node.material_override)
+		elif mesh:
+			for i in mesh.get_surface_count():
+				var own: Material = node.get_surface_override_material(i) if node is MeshInstance3D else null
+				materials.append(own if own else mesh.surface_get_material(i))
+		var fresh := false
+		for material in materials:
+			var key := [kind, air, _way(material)]
+			if not seen.has(key):
+				seen[key] = true
+				fresh = true
+		if fresh or (node is Label3D and not seen.has(["label", air])):
+			if node is Label3D:
+				seen[["label", air]] = true
+			found.append(node)
+	for child in node.get_children():
+		_gather(child, air, seen, found)
+
+static func _way(material: Material) -> Variant:
+	if material is ShaderMaterial:
+		return material.shader
+	if not material is BaseMaterial3D:
+		return null
+	var way: Array = []
+	for property in material.get_property_list():
+		if not property.usage & PROPERTY_USAGE_STORAGE:
+			continue
+		# Switches and modes pick the shader; colours and amounts do not.
+		if property.type == TYPE_BOOL or property.type == TYPE_INT and property.name != "render_priority":
+			way.append(material.get(property.name))
+		elif property.type == TYPE_OBJECT and property.name.ends_with("texture"):
+			way.append(material.get(property.name) != null)
+	return way
+
+static func _show(table: Node3D, source: GeometryInstance3D, spot: Vector3) -> void:
+	var copy: GeometryInstance3D
+	if source is MultiMeshInstance3D:
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.use_colors = source.multimesh.use_colors
+		many.use_custom_data = source.multimesh.use_custom_data
+		many.mesh = source.multimesh.mesh
+		many.instance_count = 1
+		many.set_instance_transform(0, Transform3D())
+		if many.use_colors:
+			many.set_instance_color(0, Color.WHITE)
+		copy = MultiMeshInstance3D.new()
+		copy.multimesh = many
+		copy.material_override = source.material_override
+		copy.cast_shadow = source.cast_shadow
+	else:
+		copy = source.duplicate(0)
+		for child in copy.get_children():
+			child.free()
+	table.add_child(copy)
+	var size := maxf(copy.get_aabb().get_longest_axis_size(), 0.01)
+	copy.global_transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.25 / size), spot)
+	copy.visible = true
+	copy.visibility_range_begin = 0.0
+	copy.visibility_range_end = 0.0
+	copy.custom_aabb = AABB(Vector3.ONE * -0.5 * size, Vector3.ONE * size)
+	if copy is CPUParticles3D:
+		copy.emitting = true
 
 # One of each kind of thing the sky worlds are built from.
 static func _sky_samples(game, near: Vector3, across: Vector3) -> Node3D:
@@ -179,6 +356,12 @@ static func _keep(node: Node) -> void:
 	if node is CPUParticles3D and node.mesh:
 		for i in node.mesh.get_surface_count():
 			found.append(node.mesh.surface_get_material(i))
+	if node is MultiMeshInstance3D and node.multimesh and node.multimesh.mesh:
+		for i in node.multimesh.mesh.get_surface_count():
+			found.append(node.multimesh.mesh.surface_get_material(i))
+	if node is MeshInstance3D and node.mesh:
+		for i in node.mesh.get_surface_count():
+			found.append(node.get_surface_override_material(i))
 	for material in found:
 		if material:
 			kept[material.get_instance_id()] = material
