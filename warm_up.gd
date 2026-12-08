@@ -139,9 +139,11 @@ static func map(game) -> void:
 	game.camera.look_at(target, Vector3.UP)
 	game.flashlight.visible = true
 	await RenderingServer.frame_post_draw
-	game.camera.transform = facing
 	game.flashlight.visible = false
 	var made: Array = _passing_things(game)
+	game._cue_sound("rifle")
+	await RenderingServer.frame_post_draw
+	game.camera.transform = facing
 	# Now, not later: a tracer is gone again within a slow frame.
 	_keep(game)
 	game.player.position = Vector3(0, 3000, 0)
@@ -205,7 +207,7 @@ static func _passing_things(game) -> Array:
 	var world = game.sky_world
 	if world:
 		var rng := RandomNumberGenerator.new()
-		for biome in 4:
+		for biome in Biomes.DATA.size():
 			var deck := Node3D.new()
 			world.add_child(deck)
 			deck.position = world.home + Vector3(0, 20, 0)

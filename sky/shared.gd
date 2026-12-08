@@ -161,7 +161,7 @@ func _snapshot(p: Dictionary) -> void:
 	for e in near:
 		var at: Vector3 = e.node.position * 10.0
 		list.append([e.id, names.find(e.name), roundi(at.x), roundi(at.y), roundi(at.z), roundi(e.node.rotation.y * 100.0),
-			ceili(e.hp * 10.0), ceili(e.full * 10.0), roundi(e.look.scale.x / e.big * 100.0)])
+			ceili(e.hp * 10.0), ceili(e.full * 10.0), roundi(e.look.scale.x / e.big * 100.0), int(e.get("form", 0))])
 	mp.send({"t": "cs", "to": p.id, "a": game.arena_choice, "l": list})
 
 # Something for one player (yours is done at once by the caller).
@@ -259,7 +259,7 @@ func _take(list: Array) -> void:
 		have[entry.id] = entry
 	var kept := []
 	for row in list:
-		if not (row is Array and row.size() == 9):
+		if not (row is Array and row.size() >= 9):
 			continue
 		var id := int(row[0])
 		var kind := int(row[1])
@@ -271,6 +271,8 @@ func _take(list: Array) -> void:
 			entry = critters.spawn(names[kind], at)
 			critters.alive.erase(entry)
 			entry.id = id
+		if row.size() > 9:
+			critters._form(entry, [0, critters.Biomes.GLITCH, critters.Biomes.RAIN][clampi(int(row[9]), 0, 2)])
 		have.erase(id)
 		entry.net_at = at
 		entry.net_yaw = float(row[5]) / 100.0

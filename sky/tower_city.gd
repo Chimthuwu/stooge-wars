@@ -6,10 +6,17 @@ const BLOCK := 44.0          # one tower to a city block, matching the chunk gri
 const LEDGE_EVERY := 14.0
 
 var concrete: StandardMaterial3D
+const TRACK_Y := 492.0
+const TRACK_Z := -330.0
+const TRACK_REACH := 210.0
+var rail_car: AnimatableBody3D
+var concrete_types: Array[StandardMaterial3D] = []
 var window_light: StandardMaterial3D
 
 func build_home() -> void:
 	concrete = matte(Color(0.22, 0.205, 0.19))
+	for shade in [Color(0.26,0.23,0.19), Color(0.19,0.20,0.205), Color(0.25,0.19,0.16)]:
+		concrete_types.append(matte(shade))
 	window_light = glow(Color(0.55, 0.36, 0.14))
 	home = Vector3(22, HOME_HEIGHT, 22)
 	look_index = 0
@@ -55,25 +62,42 @@ func _make_tower(x: int, z: int) -> Dictionary:
 		top += rng.randf_range(60.0, 130.0)
 	# Nothing stands in the way of the climb.
 	top = minf(top, climb.lowest_over(Vector3((x + 0.5) * BLOCK, 0, (z + 0.5) * BLOCK)) - 10.0)
-	return {"top": roundf(top), "width": [10.0, 13.0, 16.0][rng.randi_range(0, 2)], "rim": rng.randi_range(0, 3)}
+	var style := posmod(hash(Vector2i(x >> 2, z >> 2)) + x + z, 3)
+	return {"style": style, "setback": floorf((top - rng.randf_range(48.0, 110.0)) / CHUNK.y) * CHUNK.y, "top": roundf(top), "width": [10.0, 13.0, 16.0][rng.randi_range(0, 2)], "rim": rng.randi_range(0, 3)}
+
+func _width_at(here: Dictionary, height: float) -> float:
+	if height >= float(here.get("setback", INF)):
+		return here.width * [0.6, 0.78, 1.0][here.style]
+	return here.width
 
 func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberGenerator) -> void:
 	var here := tower(key.x, key.z)
 	var middle := Vector3(corner.x + BLOCK * 0.5, 0, corner.z + BLOCK * 0.5)
 	var floor_y := corner.y
 	var ceiling := corner.y + CHUNK.y
-	var width: float = here.width
+	var width := _width_at(here, floor_y)
+	var skin: Material = concrete_types[here.style] if here.has("style") else concrete
 	if here.top > floor_y:
 		var upper := minf(ceiling, here.top - 1.0)
 		if upper > floor_y:
-			block(root, middle + Vector3(0, (floor_y + upper) * 0.5, 0), Vector3(width, upper - floor_y, width), concrete)
+			if middle.z == TRACK_Z and absf(middle.x) < TRACK_REACH + BLOCK and upper > TRACK_Y and floor_y < TRACK_Y + 8:
+				var wall := (width - 6.0) * 0.5
+				if wall > 0:
+					for side in [-1,1]:
+						block(root, middle + Vector3(0,(floor_y+upper)*0.5,side*(3.0+wall*0.5)), Vector3(width,upper-floor_y,wall),skin)
+				if floor_y < TRACK_Y:
+					block(root,middle+Vector3.UP*((floor_y+TRACK_Y)*0.5),Vector3(width,TRACK_Y-floor_y,6),skin)
+				if upper > TRACK_Y+8:
+					block(root,middle+Vector3.UP*((upper+TRACK_Y+8)*0.5),Vector3(width,upper-TRACK_Y-8,6),skin)
+			else:
+				block(root, middle + Vector3(0, (floor_y + upper) * 0.5, 0), Vector3(width, upper - floor_y, width), skin)
 			# Lit floors, a thin band on each face.
 			for i in 1:
-				if rng.randf() < 0.7:
+				if rng.randf() < 0.5 + 0.14 * int(here.get("style", 0)):
 					var side := rng.randi_range(0, 3)
 					var out := Vector3.FORWARD.rotated(Vector3.UP, side * PI * 0.5)
 					decoration(root, middle + out * (width * 0.5 + 0.03) + Vector3(0, rng.randf_range(floor_y + 1.0, upper - 1.0), 0),
-						box_mesh(Vector3(width * 0.7, 0.35, 0.05)), window_light, side * PI * 0.5)
+						box_mesh(Vector3(width * (0.35 + 0.19 * int(here.get("style", 0))), 0.22 + 0.15 * int(here.get("style", 0)), 0.05)), window_light, side * PI * 0.5)
 			# A ledge to land on, round one face.
 			if posmod(key.y, int(LEDGE_EVERY / CHUNK.y)) == 0 and rng.randf() < 0.55:
 				var side := rng.randi_range(0, 3)
@@ -110,12 +134,13 @@ func bridge(x: int, z: int, step: Vector2i) -> Dictionary:
 		return {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([SEED, "bridge", x, z, step.x])
-	if rng.randf() > 0.3:
+	if rng.randf() > 0.45:
 		return {}
 	var height := minf(here.top, there.top) - rng.randf_range(6.0, 40.0)
-	var length: float = BLOCK - (here.width + there.width) * 0.5
+	var near_width := _width_at(here,height)
+	var length: float = BLOCK - (near_width + _width_at(there,height)) * 0.5
 	var along := Vector3(step.x, 0, step.y)
-	var at: Vector3 = Vector3((x + 0.5) * BLOCK, height, (z + 0.5) * BLOCK) + along * (here.width * 0.5 + length * 0.5)
+	var at: Vector3 = Vector3((x + 0.5) * BLOCK, height, (z + 0.5) * BLOCK) + along * (near_width * 0.5 + length * 0.5)
 	return {"at": at, "size": Vector3(length, 0.6, 3.0) if step.x else Vector3(3.0, 0.6, length), "rim": rng.randi_range(0, 3)}
 
 # A skybridge to the next tower east or south, where both are tall enough.
@@ -127,6 +152,8 @@ func _bridge(root: Node3D, key: Vector3i, floor_y: float, ceiling: float) -> voi
 
 # Whether a tower stands where a path platform would go.
 func blocked(at: Vector3, half: float) -> bool:
+	if absf(at.z - TRACK_Z) < half + 5 and absf(at.x) < TRACK_REACH + half + 6 and absf(at.y - TRACK_Y - 4) < 5:
+		return true
 	var x := floori(at.x / BLOCK)
 	var z := floori(at.z / BLOCK)
 	if x == -4 and z == -3:
@@ -138,7 +165,7 @@ func blocked(at: Vector3, half: float) -> bool:
 			if here.has("giant"):
 				reach = 24.0
 			elif here.top > at.y - 3.0:
-				reach = here.width * 0.5 + 1.5
+				reach = _width_at(here,at.y - 3.0) * 0.5 + 1.5
 			else:
 				continue
 			if maxf(absf(at.x - (i + 0.5) * BLOCK), absf(at.z - (k + 0.5) * BLOCK)) < reach + half:
@@ -181,14 +208,21 @@ func _far_row(middle: Vector2i, row: int, items: Array) -> void:
 		if here.top == 0.0:
 			continue
 		var at := Vector3((x + 0.5) * BLOCK, 0, (z + 0.5) * BLOCK)
-		var rim: Color = NEON[here.rim] * 0.75
+
 		# A touch narrower and lower than the real one, which hides it where both are drawn.
-		items.append(Far.item(at + Vector3(0, here.top * 0.5 - 0.6, 0), Vector3(here.width - 0.1, here.top - 1.2, here.width - 0.1), Color(0.22, 0.205, 0.19), 0.0, Color(0, 0, 0, 0), true))
-		items.append(Far.item(at + Vector3(0, here.top - 0.52, 0), Vector3(here.width + 1.9, 0.94, here.width + 1.9), Color(0.11, 0.095, 0.085), 0.0, rim))
+		var split := minf(here.top, here.get("setback", here.top))
+		var roof_width := _width_at(here, here.top)
+		var skin: Color = concrete_types[here.style].albedo_color if here.has("style") else concrete.albedo_color
+		items.append(Far.item(at + Vector3.UP * (split * 0.5),Vector3(here.width,split,here.width),skin,0.0,Color.TRANSPARENT,true))
+		if split < here.top:
+			items.append(Far.item(at + Vector3.UP * ((split+here.top)*0.5),Vector3(roof_width,here.top-split,roof_width),skin,0.0,Color.TRANSPARENT,true))
+		var roof: Vector3 = at + Vector3.UP * (here.top - 0.5)
+		var fate := Biomes.at(roof, home)
+		items.append(Far.deck(roof, Vector3(roof_width + 1.9, 0.94, roof_width + 1.9), Color(0.11, 0.095, 0.085), 0.0, fate))
 		for step in [Vector2i(1, 0), Vector2i(0, 1)]:
 			var span := bridge(x, z, step)
 			if not span.is_empty():
-				items.append(Far.item(span.at, span.size * 0.97, Color(0.11, 0.095, 0.085), 0.0, NEON[span.rim] * 0.6))
+				items.append(Far.deck(span.at, span.size * 0.97, Color(0.11, 0.095, 0.085), 0.0, Biomes.at(span.at, home)))
 
 # Stepped towers many times the size of the rest, each with a halo.
 func _build_giants() -> void:
@@ -283,7 +317,51 @@ func build_moon_landmark() -> void:
 	block(self, foot + Vector3(0, 58, 0), Vector3(34, 11, 1.2), concrete, 0, PI * 0.25)
 
 # The Needle: taller than anything, ringed in light, standing in its own square.
+func _build_railway() -> void:
+	var station := Vector3(0, TRACK_Y, TRACK_Z)
+	block(self,station,Vector3(TRACK_REACH * 2 + 18,1,1.2),concrete)
+	for side in [-1,1]:
+		var end: Vector3 = station + Vector3.RIGHT * TRACK_REACH * side
+		block(self,end+Vector3(0,0,6),Vector3(18,1,8),dark)
+	# Two arched steel ribs with vertical hangers over the central span.
+	for side in [-1,1]:
+		var previous := station + Vector3(-38,2,side*4.2)
+		for i in range(1,13):
+			var next := station + Vector3(-38 + i * 76.0/12,2+sin(i*PI/12)*19,side*4.2)
+			var span := next - previous
+			block(self,(next+previous)*0.5,Vector3(span.length()+0.2,1.0,1.0),concrete).rotation.z = atan2(span.y,span.x)
+			block(self,Vector3(next.x,(next.y+TRACK_Y)*0.5,next.z),Vector3(0.35,next.y-TRACK_Y,0.35),concrete)
+			previous = next
+	# Fan of concrete sail vaults on the eastern station concourse.
+	var plaza := station + Vector3(TRACK_REACH,0,24)
+	block(self,plaza,Vector3(30,1,30),dark)
+	for i in 5:
+		var shell := SphereMesh.new()
+		shell.is_hemisphere = true
+		shell.radius = 6.0
+		shell.height = 11.0
+		var sail := _body(self,plaza+Vector3((i-2)*4,0,absf(i-2)*2),0,shell.create_convex_shape(),shell,concrete_types[0])
+		sail.rotation.z = (i-2)*0.27
+	rail_car = AnimatableBody3D.new()
+	rail_car.collision_layer = 3
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(10,2.4,3.4)
+	collision.shape = box
+	rail_car.add_child(collision)
+	decoration(rail_car,Vector3.ZERO,box_mesh(box.size),concrete_types[1])
+	for side in [-1,1]:
+		for i in 4:
+			decoration(rail_car,Vector3(i*2.1-3.15,0.35,side*1.72),box_mesh(Vector3(1.5,0.65,0.04)),window_light)
+	rail_car.position = station + Vector3.UP * 2
+	add_child(rail_car)
+
+func _physics_process(_delta: float) -> void:
+	if rail_car:
+		rail_car.position.x = TRACK_REACH * sin(fmod(Time.get_unix_time_from_system(), 120.0) * TAU / 120.0)
+
 func build_landmark() -> void:
+	_build_railway()
 	var root := Node3D.new()
 	root.position = Vector3(-154, 0, -110)
 	add_child(root)

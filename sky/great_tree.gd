@@ -135,7 +135,6 @@ func build_far() -> void:
 	var stalks: Array = []
 	var wood := Color(0.36, 0.21, 0.12)
 	var green := Color(0.11, 0.3, 0.14)
-	var none := Color(0, 0, 0, 0)
 	for k in range(ceili(CHUNK.y / BOUGH_EVERY), int(TOP / BOUGH_EVERY) + 2):
 		var b := bough(k)
 		var out: Vector3 = b.out
@@ -147,12 +146,11 @@ func build_far() -> void:
 			var wide: float = snappedf(b.width * (1.0 - i * 0.22), 0.5)
 			if climb.near(at) or bare(at):
 				continue
-			limbs.append(Far.item(at, Vector3(wide - 0.1, 1.7, snappedf(piece + 0.8, 0.5)), wood, b.angle))
+			limbs.append(Far.deck(at, Vector3(wide - 0.1, 1.7, snappedf(piece + 0.8, 0.5)), wood, b.angle, Biomes.at(at, home)))
 		var tip: Vector3 = out * (TRUNK - 1.5 + b.length + b.leaf * 0.7) + Vector3(0, b.height + 0.7, 0)
 		var radius := snappedf(b.leaf, 1.0)
-		var rim: Color = NEON[b.rim] * 0.75 if k % 3 == 0 else none
 		if not climb.near(tip) and not bare(tip):
-			leaves.append(Far.item(tip, Vector3(radius * 1.97, 0.75, radius * 1.97), green, 0.0, rim))
+			leaves.append(Far.deck(tip, Vector3(radius * 1.97, 0.75, radius * 1.97), green, 0.0, Biomes.at(tip, home)))
 	var rng := RandomNumberGenerator.new()
 	for x in range(-FAR_PODS, FAR_PODS):
 		for z in range(-FAR_PODS, FAR_PODS):
@@ -163,13 +161,12 @@ func build_far() -> void:
 				if corner.y >= CROWN and from_trunk < 120.0:
 					rng.seed = hash([SEED, x, y, z])
 					for found in crown_leaves(corner, rng):
-						var rim: Color = NEON[0] * 0.75 if found.rim >= 0 else none
-						leaves.append(Far.item(found.at, Vector3(found.radius * 1.97, 0.95, found.radius * 1.97), green, 0.0, rim))
+						leaves.append(Far.deck(found.at, Vector3(found.radius * 1.97, 0.95, found.radius * 1.97), green, 0.0, Biomes.at(found.at, home)))
 				elif from_trunk > REACH:
 					rng.seed = hash([SEED, x, y, z])
 					var found := pod(corner, rng)
 					if not found.is_empty() and not bare(found.at):
-						pods.append(Far.item(found.at, Vector3(5.8, 1.9, 5.8), wood * 0.7, 0.0, NEON[found.rim] * 0.45))
+						pods.append(Far.deck(found.at, Vector3(5.8, 1.9, 5.8), wood * 0.7, 0.0, Biomes.at(found.at, home)))
 						stalks.append(Far.lamp(found.at + Vector3(0, -2.6, 0), Vector3(0.5, 3.2, 0.5), Color(0.06, 0.4, 0.27)))
 	Far.fill(Far.batch(self, Far.box(), far_material), limbs)
 	Far.fill(Far.batch(self, Far.drum(), far_material), leaves)

@@ -84,9 +84,9 @@ func _far_view(at: Vector3) -> void:
 				var look: Dictionary = THEMES[piece.theme]
 				var long: float = piece.get("long", 0.0)
 				var size := Vector3(piece.half * 2.0, 0.8, (long if long > 0.0 else piece.half) * 2.0)
-				var edge: Color = look.edges[piece.seed % look.edges.size()]
+				var fate := Biomes.at(piece.at - Vector3.UP * 0.4, world.home)
 				far_found[1 if look.round and long == 0.0 else 0].append(
-					Far.item(piece.at + Vector3(0, -0.4, 0), size * 0.96, look.body.lerp(Color(0.24, 0.2, 0.3), 0.65), piece.turn, edge * 0.35))
+					Far.deck(piece.at + Vector3(0, -0.4, 0), size * 0.96, look.body, piece.turn, fate))
 	if far_waiting.is_empty():
 		for i in 2:
 			Far.fill(far_nodes[i], far_found[i])
@@ -320,7 +320,7 @@ func _platform(root: Node3D, batches: Dictionary, piece: Dictionary) -> Array:
 	var turn: float = piece.turn
 	var top: Vector3 = piece.at
 	var size := Vector3(half * 2.0, 0.8, (long if long > 0.0 else half) * 2.0)
-	var edge: Color = look.edges[rng.randi() % look.edges.size()]
+	var edge: Color = world.Journey.SIGNATURE[Biomes.at(top - Vector3.UP * 0.4, world.home)] * 0.6
 
 	var body := StaticBody3D.new()
 	body.position = top + Vector3(0, -0.4, 0)
@@ -348,76 +348,18 @@ func _platform(root: Node3D, batches: Dictionary, piece: Dictionary) -> Array:
 	var shape := DRUM if round_top else BOX
 	shown.append(_put(batches, shape, LIT, body.position, size, look.body, turn))
 	# A band of light round the lip, just under the top.
-	shown.append(_put(batches, shape, TRIP if piece.theme == PSYCHE else GLOW, top + Vector3(0, -0.17, 0),
+	shown.append(_put(batches, shape, GLOW, top + Vector3(0, -0.17, 0),
 		Vector3(size.x + 0.18, 0.12, size.z + 0.18), edge * 0.85, turn))
 
-	var around := func(out: float) -> Vector3:
-		var angle := rng.randf() * TAU
-		return Vector3(cos(angle), 0, sin(angle)) * half * out
-	match piece.theme:
-		VINE:
-			for i in 4:
-				var hang := rng.randf_range(2.0, 7.0)
-				var at: Vector3 = top + around.call(0.85) + Vector3(0, -0.6 - hang * 0.5, 0)
-				shown.append(_put(batches, BOX, GLOW, at, Vector3(0.12, hang, 0.12), look.edges[i % 2] * 0.7))
-				shown.append(_put(batches, DRUM, GLOW, at + Vector3(0, -hang * 0.5, 0), Vector3(0.4, 0.5, 0.4), look.edges[(i + 1) % 2]))
-			if rng.randf() < 0.45:
-				var foot: Vector3 = top + around.call(0.8)
-				var tall := rng.randf_range(1.2, 3.4)
-				shown.append(_put(batches, BOX, LIT, foot + Vector3(0, tall * 0.5, 0), Vector3(0.25, tall, 0.25), look.body * 1.6))
-				shown.append(_put(batches, CONE, GLOW, foot + Vector3(0, tall, 0), Vector3(tall * 0.8, tall * 0.4, tall * 0.8), look.edges[1] * 0.8))
-		RAVE:
-			for i in 6:
-				var bar := rng.randf_range(0.6, 4.0)
-				var local := Vector3((i - 2.5) * half * 0.34, -0.8 - bar * 0.5, 0).rotated(Vector3.UP, turn)
-				shown.append(_put(batches, BOX, GLOW, top + local, Vector3(half * 0.2, bar, 0.2), look.edges[i % 3] * 0.8, turn))
-			if rng.randf() < 0.2:
-				shown.append(_put(batches, BOX, GLOW, top + around.call(1.5) + Vector3(0, 6, 0), Vector3(0.09, 22, 0.09), look.edges[rng.randi() % 3], 0.0, rng.randf_range(-0.4, 0.4)))
-		GLITCH:
-			for i in 3:
-				var slip: Vector3 = around.call(0.9) + Vector3(0, rng.randf_range(-2.5, -0.9), 0)
-				shown.append(_put(batches, BOX, GLOW, top + slip, Vector3(size.x * rng.randf_range(0.3, 0.9), 0.07, size.z * 0.18), look.edges[i % 2] * 0.8, turn))
-			for i in 5:
-				var cube := rng.randf_range(0.12, 0.5)
-				shown.append(_put(batches, BOX, GLOW, top + around.call(1.7) + Vector3(0, rng.randf_range(-3.0, 3.5), 0), Vector3.ONE * cube, look.edges[i % 2]))
-		FROST:
-			for i in 7:
-				var hang := rng.randf_range(0.7, 3.5)
-				shown.append(_put(batches, CONE, GLOW, top + around.call(0.8) + Vector3(0, -0.7 - hang * 0.5, 0), Vector3(0.45, hang, 0.45), look.edges[i % 2] * 0.6, 0.0, PI))
-			for i in rng.randi_range(0, 2):
-				var tall := rng.randf_range(0.8, 2.8)
-				shown.append(_put(batches, CONE, LIT, top + around.call(0.95) + Vector3(0, tall * 0.5, 0), Vector3(0.7, tall, 0.7), look.body, rng.randf() * TAU, rng.randf_range(-0.3, 0.3)))
-		RUINS:
-			for i in 4:
-				var lump := rng.randf_range(0.4, 1.4)
-				shown.append(_put(batches, BOX, LIT, top + around.call(0.8) + Vector3(0, -0.9 - rng.randf() * 1.6, 0), Vector3(lump, lump * 0.6, lump), look.body * 0.8, rng.randf() * TAU, rng.randf_range(-0.8, 0.8)))
-			for i in 2:
-				var tall := rng.randf_range(0.6, 3.2)
-				var at: Vector3 = top + around.call(0.95)
-				shown.append(_put(batches, BOX, LIT, at + Vector3(0, tall * 0.5, 0), Vector3(0.55, tall, 0.55), look.body * 1.3, turn))
-				shown.append(_put(batches, BOX, GLOW, at + Vector3(0, tall + 0.05, 0), Vector3(0.6, 0.1, 0.6), edge))
-			# A crack of light across the slab: this one will not hold.
-			shown.append(_put(batches, BOX, GLOW, top + Vector3(0, 0.02, 0), Vector3(0.1, 0.04, half * 1.7), edge, turn + rng.randf_range(0.4, 1.2)))
-		PSYCHE:
-			for i in 2:
-				var out: Vector3 = around.call(rng.randf_range(1.6, 2.4))
-				var at := top + out + Vector3(0, rng.randf_range(-1.0, 4.0), 0)
-				var wide := rng.randf_range(0.6, 1.6)
-				var face := atan2(-out.x, -out.z)
-				shown.append(_put(batches, BOX, GLOW, at, Vector3(wide, wide * 0.55, 0.15), BONE, face))
-				shown.append(_put(batches, BOX, GLOW, at - out.normalized() * 0.1, Vector3(wide * 0.28, wide * 0.5, 0.12), Color(0.08, 0.0, 0.1), face))
-				shown.append(_put(batches, BOX, TRIP, at + Vector3(0, -2.0, 0), Vector3(0.1, 3.4, 0.1), edge))
-		FLESH:
-			var phase := rng.randf() * TAU
-			for i in 6:
-				var angle := phase + i * TAU / 6.0
-				var out := Vector3(sin(angle), 0, cos(angle))
-				shown.append(_put(batches, CONE, LIT, top + out * (half + 0.25) + Vector3(0, 0.2, 0), Vector3(0.4, rng.randf_range(1.4, 2.6), 0.4), BONE, angle, -0.35))
-			for i in 3:
-				var hang := rng.randf_range(1.0, 5.0)
-				var at: Vector3 = top + around.call(0.6) + Vector3(0, -0.6 - hang * 0.5, 0)
-				shown.append(_put(batches, BOX, LIT, at, Vector3(0.2, hang, 0.2), look.body * 1.5))
-				shown.append(_put(batches, DRUM, GLOW, at + Vector3(0, -hang * 0.5, 0), Vector3(0.5, 0.7, 0.5), edge * 0.8))
+	# The painted stripes belong to the platform, including when a ruin collapses.
+	var fate := Biomes.at(body.position, world.home)
+	body.set_meta("fate", fate)
+	for i in fate:
+		var x := (i - (fate - 1) * 0.5) * half * 0.28
+		var mark := top + Vector3(x, 0.18, 0).rotated(Vector3.UP, turn)
+		shown.append(_put(batches, BOX, GLOW, mark, Vector3(half * 0.12,0.04,half * 1.15),world.Journey.SIGNATURE[fate],turn))
+	if piece.theme == RUINS:
+		shown.append(_put(batches, BOX, GLOW, top + Vector3.UP * 0.025, Vector3(0.1,0.04,half*1.7),edge,turn+0.75))
 	if piece.has("anchor"):
 		_anchor(root, batches, piece.anchor, look.edges[0])
 	if piece.get("prize", false):
@@ -522,14 +464,15 @@ func _physics_process(delta: float) -> void:
 		theme = here
 		lingering = 2.5
 	var flat := Vector3(player.velocity.x, 0, player.velocity.z)
-	if here == FROST:
+	var slick: bool = here == FROST or (world.biome == world.Biomes.RAIN and world.layer_at(player.position) == null and not world.on_moon)
+	if slick:
 		# Most of last step's speed survives the friction.
 		if sliding:
 			flat = slide.lerp(flat, minf(1.0, delta * 1.8))
 			player.velocity.x = flat.x
 			player.velocity.z = flat.z
 		slide = flat
-	sliding = here == FROST
+	sliding = slick
 	if here == PSYCHE:
 		player.move_and_collide(Vector3(cos(clock * 1.1), 0, sin(clock * 1.1)) * 2.8 * delta)
 	if here == FLESH and falling < -5.0:

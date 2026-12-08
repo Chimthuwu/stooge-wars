@@ -8,7 +8,7 @@ const JUNGLE := 1
 const RAVE := 2
 const GLITCH := 3
 const Journey = preload("res://sky/journey.gd")
-const REGION := Vector3(180, 70, 180)
+const RAIN := 4
 
 # jump and gravity are multipliers on the sky's usual values.
 # The rest is the whole world's look while you are in it; a missing key keeps the world's own.
@@ -39,6 +39,10 @@ const DATA := [
 		"trip": [Color(0.28, 0.46, 0.42), Color(0.45, 0.48, 0.45)],
 		"sun": Color(0.82, 0.94, 0.9), "sun_energy": 1.05, "tint": Color(0.9, 1.0, 0.98),
 		"energy": 1.4, "grade": [0.86, 1.1, 1.02]},
+	{"name": "RAIN", "jump": 1.0, "gravity": 1.0, "fog": Color(0.17, 0.21, 0.24),
+		"ambient": Color(0.39, 0.45, 0.51), "sun_energy": 0.6, "grade": [0.72, 1.08, 0.98],
+		"sky": {"zenith": Color(0.06, 0.08, 0.1), "band": Color(0.21, 0.25, 0.28),
+			"cloud": Color(0.12, 0.15, 0.18), "haze": Color(0.21, 0.24, 0.27), "ribbon": Color(0.15, 0.19, 0.22)}},
 ]
 
 static var materials: Dictionary = {}
@@ -120,8 +124,7 @@ static func at(pos: Vector3, home: Vector3) -> int:
 	# The moon and the way up to it keep their own rules.
 	if pos.distance_to(home) < 55.0 or pos.y > 860.0:
 		return PLAIN
-	var region := Vector3i(((pos + Vector3(90, -565, 90)) / REGION).floor())
-	return posmod(hash([7123, region.x, region.y, region.z]), 4)
+	return posmod(hash(Vector3i(pos.round())), DATA.size())
 
 static func glow(color: Color) -> StandardMaterial3D:
 	if not materials.has(color):
@@ -145,7 +148,7 @@ static func dress(world, deck: Node3D, biome: int, top: float, half: Vector2, rn
 			for i in rng.randi_range(1, 2):
 				var tall := rng.randf_range(3.5, 8.0)
 				var foot: Vector3 = spot.call(0.8)
-				world.decoration(deck, foot + Vector3(0, tall * 0.5, 0), world.box_mesh(Vector3(0.5, tall, 0.5)), bark)
+				world.block(deck, foot + Vector3(0, tall * 0.5, 0), Vector3(0.5, tall, 0.5), bark)
 				for k in 4:
 					var crown: MeshInstance3D = world.decoration(deck, foot + Vector3(rng.randf_range(-1.4, 1.4), tall + rng.randf_range(-0.8, 0.9), rng.randf_range(-1.4, 1.4)),
 						world.box_mesh(Vector3(2.4, 0.5, 1.7)), leaf if k % 2 else dead, rng.randf() * TAU)
@@ -163,35 +166,6 @@ static func dress(world, deck: Node3D, biome: int, top: float, half: Vector2, rn
 				var sac: Vector3 = spot.call(1.2) + Vector3(0, rng.randf_range(3.0, 6.0), 0)
 				world.decoration(deck, sac + Vector3(0, 2.0, 0), world.box_mesh(Vector3(0.05, 4.0, 0.05)), bark)
 				world.decoration(deck, sac, world.box_mesh(Vector3(0.6, 1.4, 0.5)), _matte(Journey.BONE * 0.6), 0.6)
-		RAVE:
-			var iron := _matte(Journey.CONCRETE * 0.7)
-			var lamp := glow(Journey.SIGNATURE[RAVE] * 0.75)
-			# An abandoned party: dead speaker stacks, one tube still lit.
-			if rng.randf() < 0.45:
-				var foot: Vector3 = spot.call(0.85)
-				var turn := rng.randf() * TAU
-				for i in 3:
-					var at := foot + Vector3(0, 0.45 + i * 0.9, 0)
-					world.decoration(deck, at, world.box_mesh(Vector3(1.1, 0.85, 0.7)), iron, turn)
-					world.decoration(deck, at + Vector3(0, 0, 0.37).rotated(Vector3.UP, turn), world.box_mesh(Vector3(0.5, 0.5, 0.05)), world.dark, turn)
-			if rng.randf() < 0.35:
-				var stick: MeshInstance3D = world.decoration(deck, spot.call(0.95) + Vector3(0, 0.1, 0), world.box_mesh(Vector3(1.6, 0.08, 0.08)), lamp, rng.randf() * TAU)
-				stick.rotation.z = rng.randf_range(-0.15, 0.15)
-		GLITCH:
-			var slab := _matte(Journey.CONCRETE)
-			var pale := glow(Journey.SIGNATURE[GLITCH] * 0.6)
-			for i in rng.randi_range(1, 3):
-				var size: float = [0.4, 0.8, 1.4][rng.randi_range(0, 2)]
-				var chunk: MeshInstance3D = world.decoration(deck, spot.call(1.3) + Vector3(0, rng.randf_range(0.3, 3.0), 0), world.box_mesh(Vector3(size, size * 0.5, size)), slab, rng.randf() * TAU)
-				chunk.rotation.z = rng.randf_range(-0.6, 0.6)
-			# A doorway to nowhere.
-			if rng.randf() < 0.2:
-				var foot: Vector3 = spot.call(0.7)
-				for side in [-0.9, 0.9]:
-					world.decoration(deck, foot + Vector3(side, 1.5, 0), world.box_mesh(Vector3(0.22, 3.0, 0.3)), slab)
-				world.decoration(deck, foot + Vector3(0, 3.0, 0), world.box_mesh(Vector3(2.02, 0.22, 0.3)), slab)
-				world.decoration(deck, foot + Vector3(0, 2.86, 0), world.box_mesh(Vector3(1.58, 0.04, 0.06)), pale)
-
 static func _matte(color: Color) -> StandardMaterial3D:
 	var key := ["matte", color]
 	if not materials.has(key):
@@ -200,13 +174,3 @@ static func _matte(color: Color) -> StandardMaterial3D:
 		made.roughness = 1.0
 		materials[key] = made
 	return materials[key]
-
-static func _cap(world, radius: float) -> Mesh:
-	return world._shared(["cap", radius], func():
-		var made := CylinderMesh.new()
-		made.top_radius = 0.1
-		made.bottom_radius = radius
-		made.height = radius * 0.7
-		made.radial_segments = 9
-		made.rings = 1
-		return made)

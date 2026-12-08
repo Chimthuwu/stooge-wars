@@ -398,7 +398,8 @@ func _process(delta: float) -> void:
 	var stamp := Time.get_ticks_msec()
 	var at: Vector3 = game.player.position
 	send({"t": "s", "p": _packed(at), "y": snappedf(game.player.rotation.y, 0.001),
-		"c": game.crouching, "i": _in_match(), "tm": my_team, "ms": stamp})
+		"c": game.crouching, "i": _in_match(), "tm": my_team, "ms": stamp, "a": game.arena_choice,
+		"fate": game.sky_world.biome if game.sky_world else 0, "depth": game.sky_world.depths.unlocked if game.sky_world else 0})
 	if authority():
 		var list := []
 		if _in_match():
@@ -571,6 +572,11 @@ func _receive(m: Dictionary) -> void:
 				var p: Dictionary = peers[from]
 				_move_peer(from, _vector(m.get("p")), float(m.get("y", 0.0)), bool(m.get("i", false)), float(m.get("ms", Time.get_ticks_msec())))
 				p.crouch = bool(m.get("c", false))
+				if game.sky_world and p.playing and int(m.get("a", -1)) == game.arena_choice:
+					p.fate = clampi(int(m.get("fate", 0)), 0, 4)
+					var depths = game.sky_world.depths
+					if depths.unlocked < clampi(int(m.get("depth", 0)), 0, depths.batches.size()):
+						depths._unlock()
 				var team := clampi(int(m.get("tm", 0)), 0, 1)
 				if team != p.team:
 					p.team = team

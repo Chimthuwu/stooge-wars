@@ -56,6 +56,10 @@ var cache: Dictionary = {}    # shared meshes and shapes, by kind and size
 var biome := 0                # the one the player is in
 var base_info: Dictionary = {}
 var was_on_floor := true
+var last_fate_floor := 0
+var last_secret_number := -9999
+var even_landings := 0
+var odd_landings := 0
 var own_air: Array = []       # this world's fog and ambient colours
 var look_index := 0           # which of Air.LOOKS
 var moon := Vector3.ZERO      # the middle of the top of the moon
@@ -168,8 +172,9 @@ func setup(owner_game) -> Dictionary:
 	critters = Critters.new()
 	add_child(critters)
 	critters.setup(self)
-	_stream(home, 10000)
-	_cut_far()
+	_stream(home, 27)
+	if waiting.is_empty():
+		_cut_far()
 	_rebuild_platform_skin_batch()
 	base_info = {
 		"gravity": 30.0, "jump": 11.5, "air_jump": 10.0, "glide_fall": 3.0, "glide_seconds": 8.0,
@@ -279,6 +284,11 @@ func region_name() -> String:
 
 # After a respawn.
 func stop_ride() -> void:
+	last_secret_number = -9999
+	even_landings = 0
+	odd_landings = 0
+	last_fate_floor = 0
+	enter(Biomes.PLAIN)
 	peak = home.y
 	dropping = false
 	applied = {}
@@ -395,7 +405,7 @@ func _blend_air(delta: float) -> void:
 		sky.set_shader_parameter(key, Vector3(wanted.r, wanted.g, wanted.b) if now == null else (now as Vector3).lerp(Vector3(wanted.r, wanted.g, wanted.b), step))
 	for i in 2:
 		var key: String = ["trip_a", "trip_b"][i]
-		var wanted: Color = over.get("trip", data.get("trip", Air.TRIPS[look_index][shown]))[i]
+		var wanted: Color = over.get("trip", data.get("trip", Air.TRIPS[look_index][mini(shown, 3)]))[i]
 		var now = sky.get_shader_parameter(key)
 		sky.set_shader_parameter(key, Vector3(wanted.r, wanted.g, wanted.b) if now == null else (now as Vector3).lerp(Vector3(wanted.r, wanted.g, wanted.b), step))
 	sky.set_shader_parameter("moon_dir", (moon - Vector3(0, 60, 0) - eye).normalized())
@@ -497,7 +507,33 @@ func _process(_delta: float) -> void:
 		biome = layer.biome_at(player.position)
 	# A region takes hold when you land in it. The climb keeps the ordinary rules.
 	elif player.is_on_floor() and not on_moon:
-		enter(Biomes.PLAIN if climb.near(player.position) else Biomes.at(player.position, home))
+		for i in player.get_slide_collision_count():
+			var contact := player.get_slide_collision(i)
+			if contact.get_normal().y < 0.65:
+				continue
+			var floor_body := contact.get_collider()
+			if was_on_floor and last_fate_floor == floor_body.get_instance_id():
+				break
+			last_fate_floor = floor_body.get_instance_id()
+			if floor_body.has_meta("fate"):
+				enter(floor_body.get_meta("fate"))
+			elif climb.near(player.position) or player.position.distance_to(home) < 55.0:
+				enter(Biomes.PLAIN)
+			if not was_on_floor:
+				var n := number_at(player.position.y)
+				if n != last_secret_number:
+					even_landings = even_landings + 1 if posmod(n, 2) == 0 else 0
+					odd_landings = odd_landings + 1 if posmod(n, 2) == 1 else 0
+					last_secret_number = n
+					if odd_landings == 4:
+						game.take_sky_loot([{"pos": player.position + Vector3.UP, "kind": "leap"}])
+						wonder._sing(4)
+						odd_landings = 0
+					if even_landings == 4:
+						game.take_sky_loot([{"pos": player.position + Vector3.UP, "kind": "fury"}])
+						wonder._sing(6)
+						even_landings = 0
+			break
 		# In the glitch each landing deals you a new jump, feeble or huge.
 		if biome == Biomes.GLITCH and not was_on_floor:
 			var luck := randf_range(0.6, 1.5)
@@ -548,10 +584,13 @@ func _stream(around: Vector3, budget: int) -> void:
 				or key.y < here.y - _down_lookahead() - 1 or abs(key.z - here.z) > AROUND + 1:
 				chunks[key].queue_free()
 				chunks.erase(key)
+	var deadline := Time.get_ticks_usec() + (3500 if budget <= FALL_FRAME_BUDGET else 1000000000)
 	while budget > 0 and not waiting.is_empty():
 		var key: Vector3i = waiting.pop_back()
 		build_chunk(key)
 		budget -= 1
+		if Time.get_ticks_usec() >= deadline:
+			break
 
 func build_chunk(key: Vector3i) -> void:
 	var root := Node3D.new()
@@ -612,13 +651,21 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 		elif rng.randf() < 0.1:
 			add_loot(deck.position + Vector3(0, top + 0.7, 0),
 				["health", "ammo", "launcher", "health", "shotgun", "fury", "sniper", "flak", "laser", "leap"][rng.randi_range(0, 9)])
-	var kind := Biomes.at(deck.position, home)
+	var kind := Biomes.PLAIN if climb.near(deck.position) else Biomes.at(deck.position, home)
+	deck.set_meta("fate", kind)
+	if kind != Biomes.PLAIN and not deck.has_meta("path"):
+		var mark := Biomes.glow(Journey.SIGNATURE[kind])
+		for i in kind:
+			var x := (i - (kind - 1) * 0.5) * wide * 0.28
+			decoration(deck, Vector3(x, top + 0.17, 0), box_mesh(Vector3(wide * 0.12, 0.04, wide * 1.15)), mark)
+	if kind == Biomes.GLITCH and rng.randf() < 0.18:
+		add_loot(deck.position + Vector3(0, top + 1.0, 0), "laser")
 	if deck.has_meta("edge"):
 		deck.get_meta("edge").material_override = Biomes.glow(Journey.trim(deck.position, home, kind, rng))
 	if kind == Biomes.PLAIN:
 		return
 	Biomes.dress(self, deck, kind, top, half, rng)
-	if wide < 2.5:
+	if wide < 2.5 or kind == Biomes.RAIN:
 		return
 	# A jungle platform holds a troop, not one lonely monkey.
 	var many := 1

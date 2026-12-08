@@ -14,8 +14,8 @@ const MAPS := [
 	{"name": "ORBITAL SCAFFOLD", "about": "Low gravity decks and ramps out in orbit."},
 	{"name": "SKYRIG", "about": "A low gravity rig. Long jumps, long drops."},
 	{"name": "DEADHALL", "about": "Tight brick halls, stairs and a lava pit."},
-	{"name": "TOWER CITY", "about": "A drowned city of black towers. Ride the Needle to the moon."},
-	{"name": "GREAT TREE", "about": "One tree the size of a mountain. Ride its sap to the moon."},
+	{"name": "TOWER CITY", "about": "A drowned city of black towers. Cross the rail viaduct or climb to the moon."},
+	{"name": "GREAT TREE", "about": "One tree the size of a mountain. Follow its branches to the moon."},
 ]
 
 var game
@@ -514,7 +514,7 @@ func _play_page() -> void:
 				game.settings.save()
 				open("play"), true, mp.TEAM_COLORS[mp.my_team])
 	if world:
-		_label(column, "NO BOTS IN OPEN WORLDS YET.%s" % ("" if mp.connected() else "  Bring friends through Multiplayer."), 14, DIM)
+		_label(column, "OPEN-WORLD CREATURES.%s" % ("" if mp.connected() else "  Bring friends through Multiplayer."), 14, DIM)
 	else:
 		_choice("bots", "BOTS", str(mp.bot_count), func(step):
 			apply.call(mp.teams_mode, posmod(mp.bot_count + step, mp.MAX_BOTS + 1), mp.skill), host)

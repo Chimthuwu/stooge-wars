@@ -53,6 +53,7 @@ uniform float bands = 4.0;
 uniform float fade = 0.0015;
 // 0 plain, 1 a threat (black, red eyes and edge), 2 harmless (pale, soft).
 uniform int mood = 0;
+uniform bool torn = false;
 varying vec3 at;
 varying float away;
 
@@ -81,6 +82,7 @@ void fragment() {
 		if (COLOR.a > 0.5) {
 			float blotch = sin(at.x * 11.0 + sin(at.z * 7.0) * 2.0) * sin(at.y * 13.0 + sin(at.x * 5.0) * 2.0);
 			colour = (vec3(0.035, 0.028, 0.026) + max(blotch, 0.0) * vec3(0.07, 0.02, 0.015)) * (0.5 + COLOR.r);
+			if (torn && blotch > 0.44) colour = mix(vec3(0.26,0.04,0.035),vec3(0.74,0.66,0.48),step(0.73,blotch));
 		} else if (max(colour.r, max(colour.g, colour.b)) - min(colour.r, min(colour.g, colour.b)) > 0.4) {
 			colour = vec3(1.0, 0.07, 0.02);
 		} else {
@@ -150,7 +152,8 @@ var haze := Color(0.1, 0.05, 0.12)
 var mote_material: ShaderMaterial
 var shapes: Array = []     # [node, spin axis, speed, breath]
 var whales: Array = []     # [node, radius, height, speed, phase]
-var eye: MeshInstance3D
+var eye: AnimatableBody3D
+var serpent_bodies: Array[AnimatableBody3D] = []
 var serpent: MultiMeshInstance3D
 var giants: Array = []     # hidden when you are deep
 var drops: Array = []
@@ -280,6 +283,16 @@ static func shape(name: String) -> ArrayMesh:
 	var parts: Array = []
 	var pair := [-1.0, 1.0]
 	match name:
+		"jester":
+			parts = [[hoop(0.46, 0.1), Vector3(0,-0.87,0), BLACK, Vector3(0,0,PI/2)],
+				[slab(0.12,0.7,0.14), Vector3(0,-0.45,0), bone],
+				[cone(0.3,0.23,0.85),Vector3.ZERO,SKIN], [ball(0.27),Vector3(0,0.64,0),bone],
+				[cone(0.95,0,0.44),Vector3(-0.54,1.48,0),SKIN],
+				[slab(0.06,1.1,0.06),Vector3(-0.54,0.82,0),bone],
+				[slab(0.17,0.18,0.63),Vector3(0.48,0.25,-0.35),BLACK]]
+			for side in pair:
+				parts.append([slab(0.48,0.14,0.16), Vector3(side*0.29,0.25,0), SHADE])
+				parts.append([cone(0.13,0,0.42),Vector3(side*0.19,0.91,0),red,Vector3(0,0,-side*0.6)])
 		"manta":
 			parts = [[ball(0.6), Vector3.ZERO, SKIN], [cone(0.14, 0.0, 2.4), Vector3(0, 0, 1.6), SHADE, Vector3(PI * 0.5, 0, 0)]]
 			for s in pair:
@@ -440,19 +453,31 @@ func setup(owner_world) -> void:
 
 func _set_motes(biome: int) -> void:
 	for i in 2:
-		var colour: Color = MOTES[biome][i]
+		var colour: Color = MOTES[mini(biome, 3)][i]
 		mote_material.set_shader_parameter(["one", "two"][i], Vector3(colour.r, colour.g, colour.b))
 
-func _giant(name: String, at: Vector3, one: Color, two: Color, scale_by: float = 1.0, bands: float = 0.12) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.mesh = shape(name)
-	node.material_override = skin(one, two, haze, 0.0, 0.05, bands, 0.0004)
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.position = at
-	node.scale = Vector3.ONE * scale_by
-	add_child(node)
-	giants.append(node)
-	return node
+func _giant(name: String, at: Vector3, one: Color, two: Color, scale_by: float = 1.0, bands: float = 0.12) -> AnimatableBody3D:
+	var mesh := shape(name)
+	var body := _giant_body(mesh.create_trimesh_shape())
+	var visual := MeshInstance3D.new()
+	visual.mesh = mesh
+	visual.material_override = skin(one, two, haze, 0.0, 0.05, bands, 0.0004)
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(visual)
+	body.position = at
+	body.scale = Vector3.ONE * scale_by
+	giants.append(body)
+	return body
+
+func _giant_body(shape_resource: Shape3D) -> AnimatableBody3D:
+	var body := AnimatableBody3D.new()
+	body.collision_layer = 3
+	body.collision_mask = 0
+	var collider := CollisionShape3D.new()
+	collider.shape = shape_resource
+	body.add_child(collider)
+	add_child(body)
+	return body
 
 func _build_giants() -> void:
 	var tree: bool = world.look_index == 1
@@ -487,30 +512,38 @@ func _build_giants() -> void:
 	serpent.custom_aabb = AABB(Vector3.ONE * -3000.0, Vector3.ONE * 6000.0)
 	add_child(serpent)
 	giants.append(serpent)
+	var hull := many.mesh.create_trimesh_shape()
+	for i in many.instance_count:
+		serpent_bodies.append(_giant_body(hull))
 
-func _move_giants() -> void:
+func _physics_process(_delta: float) -> void:
+	if not eye or not is_instance_valid(game.camera) or game.camera.global_position.y < world.HIDE_SURFACE:
+		return
 	var home: Vector3 = world.home
+	var motion := fmod(Time.get_unix_time_from_system(), TAU * 200.0)
 	var player_at: Vector3 = game.camera.global_position
-	eye.look_at(player_at)
-	eye.scale = Vector3.ONE * (1.0 + sin(age * 0.5) * 0.07)
+	if eye.position.distance_squared_to(player_at) > 1.0:
+		eye.basis = eye.transform.looking_at(player_at, Vector3.UP).basis
 	for entry in shapes:
-		var node: MeshInstance3D = entry[0]
-		node.basis = Basis(entry[1], age * entry[2]) * Basis.from_scale(Vector3.ONE * entry[3] * (1.0 + sin(age * 0.35 + entry[3] * 4.0) * 0.14))
+		var node: AnimatableBody3D = entry[0]
+		node.basis = Basis(entry[1], motion * entry[2]) * Basis.from_scale(Vector3.ONE * entry[3] * (1.0 + sin(motion * 0.35 + entry[3] * 4.0) * 0.14))
 	for entry in whales:
-		var node: MeshInstance3D = entry[0]
-		var turn: float = age * entry[3] + entry[4]
+		var node: AnimatableBody3D = entry[0]
+		var turn: float = motion * entry[3] + entry[4]
 		if entry[1] == 0.0:
 			node.position.y = entry[2] + sin(turn) * 22.0
 			continue
 		var size := node.scale
-		node.position = Vector3(home.x + cos(turn) * entry[1], entry[2] + sin(turn * 2.0) * 18.0, home.z + sin(turn) * entry[1])
+		var centre := Vector3(home.x + cos(turn) * entry[1], entry[2] + sin(turn * 2.0) * 18.0, home.z + sin(turn) * entry[1])
 		var ahead := Vector3(-sin(turn), 0, cos(turn)) * signf(entry[3])
-		node.basis = Basis.looking_at(ahead) * Basis.from_scale(size)
+		node.transform = Transform3D(Basis.looking_at(ahead) * Basis.from_scale(size), centre)
 	for i in serpent.multimesh.instance_count:
-		var turn := age * 0.04 - i * 0.026
+		var turn := motion * 0.04 - i * 0.026
 		var at := Vector3(home.x + cos(turn) * 470.0, home.y + 40.0 + sin(turn * 5.0) * 75.0, home.z + sin(turn) * 470.0)
 		var size := 9.0 * (1.0 - i / 60.0) * (1.6 if i == 0 else 1.0)
-		serpent.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3(0.3, 1, 0.2).normalized(), age * 0.4 + i * 0.4) * Basis.from_scale(Vector3.ONE * size), at))
+		var pose := Transform3D(Basis(Vector3(0.3, 1, 0.2).normalized(), motion * 0.4 + i * 0.4) * Basis.from_scale(Vector3.ONE * size), at)
+		serpent.multimesh.set_instance_transform(i, pose)
+		serpent_bodies[i].transform = pose
 
 # ---------------------------------------------------------------- the creatures
 
@@ -565,7 +598,7 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 	var level := tier(at)
 	var body := CharacterBody3D.new()
 	body.collision_layer = LAYER
-	body.collision_mask = 0
+	body.collision_mask = 1
 	var collision := CollisionShape3D.new()
 	var sphere := SphereShape3D.new()
 	sphere.radius = kind.size
@@ -585,7 +618,7 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 	var further := maxi(0, level - 1)
 	var hp: float = kind.hp * (1.0 if rank == 0 else 1.0 + 0.22 * further)
 	var entry := {"node": body, "look": visual, "name": name, "kind": kind, "home": at, "hp": hp, "full": hp,
-		"hurt": roundi(kind.get("hurt", 0) * (1.0 + 0.12 * further)), "rank": rank, "big": big,
+		"hurt": roundi(kind.get("hurt", 0) * (1.0 + 0.12 * further)), "base_hurt": roundi(kind.get("hurt", 0) * (1.0 + 0.12 * further)), "rank": rank, "big": big,
 		"skin": material, "id": net.new_id(), "flash": 0.0, "wait": randf_range(1.0, 3.0), "phase": randf() * TAU, "dive": 0.0, "to": at}
 	if rank >= 4:
 		entry.merge({"move": 0, "tell": 0.0, "met": false, "charge": 0.0})
@@ -615,6 +648,17 @@ func _elites(at: Vector3) -> int:
 	return alive.filter(func(e): return e.rank == 3 and (not net.on() or e.node.position.distance_to(at) < GONE)).size()
 
 # others: in a room, the players none may appear on top of.
+func _sky_zone(at: Vector3) -> String:
+	if not net.on():
+		return Kinds.SKY[world.biome]
+	var chosen: int = world.biome
+	var distance: float = game.player.position.distance_squared_to(at)
+	for peer in game.mp.peers.values():
+		if peer.playing and not peer.bot and peer.position.distance_squared_to(at) < distance:
+			distance = peer.position.distance_squared_to(at)
+			chosen = int(peer.get("fate", 0))
+	return Kinds.SKY[chosen]
+
 func _populate(player_at: Vector3, others: Array = []) -> void:
 	var angle := randf() * TAU
 	var out := randf_range(NEAREST, FURTHEST)
@@ -634,7 +678,7 @@ func _populate(player_at: Vector3, others: Array = []) -> void:
 		pool = GENTLE
 	else:
 		var here := zone(at)
-		var table: Dictionary = Kinds.ZONES[Kinds.SKY[Biomes.at(at, world.home)] if here == "sky" else here]
+		var table: Dictionary = Kinds.ZONES[_sky_zone(at) if here == "sky" else here]
 		var level := tier(at)
 		var elite: float = [0.0, 0.0, 0.07, 0.12, 0.18][level]
 		var roll := randf()
@@ -697,7 +741,7 @@ func _pack(piece: Dictionary, chest: Vector3, others: Array) -> void:
 	if (net.count(at) if net.on() else alive.size()) + count > PACKED:
 		return
 	held[piece.at] = age
-	var table: Dictionary = Kinds.ZONES[Kinds.SKY[Biomes.at(at, world.home)]]
+	var table: Dictionary = Kinds.ZONES[_sky_zone(at)]
 	var pool: Array = table.usual.filter(func(n): return hostile(KINDS[n]))
 	# One species to a pack, so it reads as a group. Prizes further out have a leader.
 	var name: String = pool[randi() % pool.size()]
@@ -738,15 +782,15 @@ func _gore(at: Vector3, away: Vector3, amount: int, speed: float) -> void:
 # Landing in a new biome calls its own creatures in, as SkyJump3D does: a pack of the
 # biome's species arrives at once. In a room only the host does it; shared.gd sends them.
 func biome_shift(kind: int) -> void:
-	if shift_wait > 0.0 or game.game_state != "playing":
-		return
-	if net.on() and not net.runs():
+	if game.game_state != "playing":
 		return
 	var chest: Vector3 = game.player.global_position + Vector3.UP * 0.8
-	if chest.distance_to(world.home) < CALM:
+	if kind == Biomes.RAIN and not alive.any(func(e): return e.name == "jester" and e.node.position.distance_to(chest) < 70.0):
+		request("jester", chest + Vector3(6, 12, -8))
+	if shift_wait > 0.0 or (net.on() and not net.runs()) or chest.distance_to(world.home) < CALM:
 		return
 	shift_wait = 7.0
-	var table: Dictionary = Kinds.ZONES[Kinds.SKY[clampi(kind, 0, 3)]]
+	var table: Dictionary = Kinds.ZONES[Kinds.SKY[kind]]
 	for i in randi_range(2, 4):
 		if alive.size() >= MOST:
 			return
@@ -756,44 +800,38 @@ func biome_shift(kind: int) -> void:
 		if at.y < world.depths.floor_y() + 4.0 or world._near_moon(at):
 			continue
 		spawn(name, at)
-	# A couple of the old ones turn into the new place's species too.
-	var turned := 0
-	for i in range(alive.size() - 1, -1, -1):
-		if turned >= 2:
-			break
-		var entry: Dictionary = alive[i]
-		if entry.rank > 2 or entry.node.position.distance_to(chest) > 60.0:
-			continue
-		_morph(entry, table.usual[randi() % table.usual.size()])
-		turned += 1
 
-# Turns one creature into another species without touching its AI entry.
-func _morph(entry: Dictionary, name: String) -> void:
-	var kind: Dictionary = KINDS[name]
-	var level := tier(entry.node.position)
-	var further := maxi(0, level - 1)
-	entry.name = name
-	entry.kind = kind
-	entry.rank = kind.rank
-	entry.hp = kind.hp * (1.0 if entry.rank == 0 else 1.0 + 0.22 * further)
-	entry.full = entry.hp
-	entry.hurt = roundi(kind.get("hurt", 0) * (1.0 + 0.12 * further))
-	entry.big = kind.get("big", 1.0)
-	entry.look.mesh = shape(kind.shape)
-	entry.skin = _hide(kind)
+# Fate changes the resident in place. Identity, wounds and network ownership survive.
+func _form(entry: Dictionary, fate: int) -> void:
+	if entry.rank >= 3 or entry.name == "jester":
+		return
+	var turned: bool = fate == Biomes.GLITCH and entry.name in GENTLE
+	var fish: bool = fate == Biomes.RAIN
+	var form := 2 if fish else (1 if turned else 0)
+	if int(entry.get("form", 0)) == form:
+		return
+	entry.form = form
+	var original: Dictionary = KINDS[entry.name]
+	entry.kind = original
+	if turned:
+		entry.kind = original.duplicate()
+		entry.kind.act = "stalk"
+		entry.kind.hurt = 8
+	entry.hurt = 8 if turned else entry.base_hurt
+	entry.look.mesh = shape("fish" if fish else original.shape)
+	entry.skin = _hide(entry.kind)
+	if turned:
+		entry.skin = entry.skin.duplicate()
+		entry.skin.set_shader_parameter("torn", true)
 	entry.look.material_override = entry.skin
-	entry.look.scale = Vector3.ONE * entry.big
-	entry.wait = randf_range(0.6, 1.6)
-	if entry.node.get_child_count() > 0 and entry.node.get_child(0) is CollisionShape3D:
-		var collision: CollisionShape3D = entry.node.get_child(0)
-		if collision.shape is SphereShape3D:
-			collision.shape.radius = kind.size
+	if turned and (not net.on() or net.runs()):
+		_cue("growl", entry.node.position)
 
 # A trap platform's wave: a small pack of the place's own, returned so it can be watched.
 func surprise_pack(at: Vector3, count: int) -> Array:
 	var made: Array = []
 	var here := zone(at)
-	var table: Dictionary = Kinds.ZONES[Kinds.SKY[Biomes.at(at, world.home)] if here == "sky" else here]
+	var table: Dictionary = Kinds.ZONES[_sky_zone(at) if here == "sky" else here]
 	for i in count:
 		if alive.size() >= MOST + 6:
 			break
@@ -818,7 +856,7 @@ func _call_boss(chest: Vector3) -> void:
 	var at := chest + Vector3(cos(angle) * 44.0, 7.0, sin(angle) * 44.0)
 	if at.y < world.depths.floor_y() + 8.0 or at.distance_to(world.home) < CALM * 2.0:
 		return
-	boss = spawn(Kinds.BOSS[Kinds.SKY[Biomes.at(chest, world.home)] if here == "sky" else here], at)
+	boss = spawn(Kinds.BOSS[_sky_zone(chest) if here == "sky" else here], at)
 
 func step(delta: float, biome: int) -> void:
 	age += delta
@@ -826,8 +864,7 @@ func step(delta: float, biome: int) -> void:
 	var deep: bool = game.camera.global_position.y < world.HIDE_SURFACE
 	for node in giants:
 		node.visible = not deep
-	if not deep:
-		_move_giants()
+
 	_set_motes(biome)
 	_fade_dying(delta)
 	if net.on():
@@ -920,6 +957,13 @@ func _update_bar(chest: Vector3) -> void:
 
 func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 	var node: CharacterBody3D = entry.node
+	var fate: int = world.biome if net.target == 0 else int(game.mp.peers.get(net.target, {}).get("fate", 0))
+	var wait_for_glance := false
+	if fate == Biomes.GLITCH and int(entry.get("form", 0)) == 0 and entry.name in GENTLE:
+		var facing: Vector3 = -game.camera.global_basis.z if net.target == 0 else Vector3.FORWARD.rotated(Vector3.UP, net.target_yaw)
+		wait_for_glance = facing.dot(chest.direction_to(node.position)) > 0.45
+	if not wait_for_glance:
+		_form(entry, fate if zone(node.position) == "sky" else 0)
 	var kind: Dictionary = entry.kind
 	var at := node.position
 	var away := chest - at
@@ -946,6 +990,15 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 		"boss":
 			_boss(entry, delta, chest, safe)
 			return
+		"ride":
+			face = Vector3(toward.x, 0, toward.z)
+			var grounded := node.test_move(node.global_transform, Vector3.DOWN * 0.24)
+			entry.look.rotation.z = 0.12 * sin(t * (4.0 if grounded else 1.2))
+			at += face * (4.2 if grounded else 1.7) * delta
+			at.y -= 3.0 * delta
+			if angry and entry.wait <= 0:
+				_spit(node.position + toward * 1.4, toward, entry.hurt)
+				entry.wait = 3.4
 		"swarm":
 			if angry:
 				var near_you := chest + Vector3(cos(t * 3.1) * 3.0, sin(t * 4.3) * 1.6, sin(t * 2.7) * 3.0)
@@ -1066,7 +1119,9 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 				_hurt(entry.hurt, at, "CORRUPTED")
 				at = chest - toward * 12.0
 			entry.look.scale = (Vector3(randf_range(0.7, 1.4), randf_range(0.8, 1.2), 1.0) if randf() < 0.12 else Vector3.ONE) * big
-	node.position = at
+	var contact := node.move_and_collide(at - node.position)
+	if contact:
+		node.move_and_collide(contact.get_remainder().slide(contact.get_normal()))
 	if face.length_squared() > 0.01 and absf(face.normalized().y) < 0.98:
 		node.basis = Basis.looking_at(face)
 
@@ -1192,7 +1247,7 @@ func _boss(entry: Dictionary, delta: float, chest: Vector3, safe: bool) -> void:
 	if entry.flash <= 0.0:
 		var swell: float = 1.0 + (0.9 - entry.wait) * 0.35 if entry.tell > 0.0 else 1.0
 		entry.look.scale = Vector3.ONE * big * swell
-	node.position = at
+	node.move_and_collide(at - node.position)
 	if absf(toward.y) < 0.98:
 		node.basis = Basis.looking_at(toward)
 
@@ -1326,7 +1381,7 @@ func _wound(entry: Dictionary, amount: float, by: int) -> void:
 			var from: Vector3 = game.camera.global_position
 			if by != game.mp.me() and game.mp.peers.has(by):
 				from = game.mp.peers[by].position
-			entry.node.position += (entry.node.position - from).normalized() * (0.6 if entry.rank <= 1 else 0.35)
+			entry.node.move_and_collide((entry.node.position - from).normalized() * (0.6 if entry.rank <= 1 else 0.35))
 		return
 	_die(entry, net.died(entry, by) if net.on() else true)
 

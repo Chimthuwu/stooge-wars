@@ -47,11 +47,13 @@ const KINDS := {
 	"boss_hell": {"rank": 4, "act": "boss", "shape": "skull", "size": 5.5, "big": 6.0, "hp": 190, "hurt": 13, "brood": "ember", "title": "THE ARCHFIEND", "moves": ["rain", "charge", "ring", "summon", "slam"], "one": Color(0.25, 0.0, 0.0), "two": Color(1.0, 0.55, 0.0)},
 	"boss_moon": {"rank": 4, "act": "boss", "shape": "jelly", "size": 4.5, "big": 4.6, "hp": 130, "hurt": 10, "brood": "spark", "title": "THE PALE LANTERN", "moves": ["rain", "ring", "summon"], "breathe": 0.14, "one": Color(0.25, 0.2, 0.3), "two": Color(0.75, 1.0, 0.2)},
 	"boss_void": {"rank": 4, "act": "boss", "shape": "fish", "size": 5.0, "big": 5.5, "hp": 180, "hurt": 13, "brood": "voidling", "title": "THE VOID LEVIATHAN", "moves": ["charge", "ring", "volley", "rain", "summon"], "one": Color(0.01, 0.0, 0.03), "two": Color(1.0, 0.1, 0.8)},
+	"jester": {"rank": 2, "act": "ride", "shape": "jester", "size": 1.35, "hp": 7, "hurt": 6, "one": Color(0.31,0.16,0.18), "two": Color(0.55,0.46,0.27)},
 }
 
-const SKY := ["plain", "jungle", "rave", "glitch"]   # in the order of Biomes
+const SKY := ["plain", "jungle", "rave", "glitch", "rain"]   # in the order of Biomes
 
 const ZONES := {
+	"rain": {"swarm": ["deadfish"], "usual": ["deadfish", "jester"], "elite": ["overseer"]},
 	"plain": {"swarm": ["mite"], "usual": ["manta", "manta", "pilgrim", "eyebat", "eyebat", "gazer", "butt"], "elite": ["brute", "overseer"]},
 	"jungle": {"swarm": ["gnat"], "usual": ["wasp", "wasp", "maw", "maw", "puff", "moth", "moth", "pilgrim"], "elite": ["devourer", "overseer"]},
 	"rave": {"swarm": ["spark"], "usual": ["jelly", "jelly", "bass", "worm", "dj", "dj", "moth"], "elite": ["woofer", "overseer"]},
@@ -65,5 +67,5 @@ const ZONES := {
 # Added to a layer's own pool, so each zone keeps its own faces.
 const NATIVES := {"caves": ["crawler"], "hell": ["imp", "imp"], "space": ["voidling"]}
 
-const BOSS := {"plain": "boss_skull", "jungle": "boss_maw", "rave": "boss_bass", "glitch": "boss_mask",
+const BOSS := {"rain": "boss_mask", "plain": "boss_skull", "jungle": "boss_maw", "rave": "boss_bass", "glitch": "boss_mask",
 	"caves": "boss_warden", "hell": "boss_hell", "moon": "boss_moon", "space": "boss_void"}

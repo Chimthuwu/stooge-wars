@@ -13,6 +13,7 @@ uniform vec3 near_max = vec3(0.0);
 uniform vec3 tint = vec3(1.0);
 uniform int biome = 0;
 
+varying vec2 deck_uv;
 varying vec3 at;
 varying vec3 size;
 varying float high;
@@ -24,6 +25,7 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 
 void vertex() {
 	body = INSTANCE_CUSTOM;
+	deck_uv = VERTEX.xz;
 	vec3 point = VERTEX;
 	if (biome == 1) {
 		// Distant towers taper like giant trunks, while smaller silhouettes rise into crowns.
@@ -94,8 +96,13 @@ void fragment() {
 			}
 		}
 	}
-	if (body.a > 1.5) {  // a lamp: lit all over
+	if (body.a > 1.5 && body.a < 2.5) {  // a lamp: lit all over
 		light = COLOR.rgb * COLOR.a;
+	}
+	if (body.a >= 3.0 && flat_face > 0.5 && high > 0.0) {
+		float count = floor(body.a - 3.0 + 0.5);
+		float x = deck_uv.x / 0.14 + (count - 1.0) * 0.5;
+		if (count > 0.0 && x >= -0.22 && x <= count - 0.78 && abs(fract(x + 0.5) - 0.5) < 0.22 && abs(deck_uv.y) < 0.29) light = COLOR.rgb;
 	}
 	EMISSION = light * tint;
 }
@@ -133,6 +140,11 @@ static func lamp(at: Vector3, size: Vector3, color: Color) -> Array:
 static func item(at: Vector3, size: Vector3, color: Color, turn: float = 0.0, rim: Color = Color(0, 0, 0, 0), windows: bool = false) -> Array:
 	return [Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(size), at), rim,
 		Color(color.r, color.g, color.b, 1.0 if windows else 0.0)]
+
+static func deck(at: Vector3, size: Vector3, color: Color, turn: float, fate: int) -> Array:
+	var entry := item(at, size, color, turn, preload("res://sky/journey.gd").SIGNATURE[fate])
+	entry[2].a = 3.0 + fate
+	return entry
 
 static func batch(parent: Node3D, mesh: Mesh, shared: Material) -> MultiMeshInstance3D:
 	var node := MultiMeshInstance3D.new()

@@ -54,6 +54,15 @@ recommended way to play.
 0.8-1.6 s (CPU: building the map; spread over frames). The flashlight fix warms variants by
 switching it on while looking at each real map (`warm_up.gd:_every_map()`).
 
+**9 December, items 7, 8, 9, 11, 12 and 4 (Codex, which hit its usage limit; finished off by
+Claude):** a first version of each is in the code: four marked platform fates including rain and the
+jester, gentle creatures turning under glitch, fate hoops, descent tricks and a secret, solid moving
+giants, a city railway and varied towers. Codex reported windowed checks of the fates, descent
+progression, Hell reset and a two-client exchange; Claude only checked that all seven maps compile
+and run. **Not checked by anyone:** browser build, riding the train and giants, combat, balance.
+Item 13: first-person weapons and portals done; floating weapon pickups are still the old art.
+`[~]` below means first version, needs the owner's playtest.
+
 ### 1. [~] Art direction: psychological thriller, colour is earned (first pass in `sky/journey.gd`; awaiting the owner's eye)
 
 Wanted: thriller and sometimes horror, darkness and some gore, a journey. Cartoony only where
@@ -199,7 +208,7 @@ Where (`sky/depths.gd` unless said):
 - Multiplayer: unlock state is local to each player today; decide whether a room shares it
   (`sky/shared.gd`, `mp.gd`).
 
-### 7. [ ] Cute animals that turn (pairs with items 2 and 6)
+### 7. [~] Cute animals that turn (pairs with items 2 and 6)
 
 Owner's idea: some enemies are really cute little animals. Land on a different biome or platform,
 look back, and **the same animals** are zombified, deranged, highly disturbing versions of
@@ -222,7 +231,7 @@ to **another species**; change to "same creature, turned form"); `shape()` and `
 `sky/creature.gd`; world mood in `sky/base.gd:_blend_air()`; sounds in `game.gd:_play_cue()`;
 multiplayer sync of the turned state in `sky/shared.gd`.
 
-### 8. [ ] The platform you land on decides your fate (core mechanic, ties items 1, 6, 7)
+### 8. [~] The platform you land on decides your fate (core mechanic, ties items 1, 6, 7)
 
 Owner: enemies are **always** there; the **colour of the biome platform your feet land on**
 decides what they and the world become. This should make a falling player stop and choose where
@@ -245,7 +254,7 @@ in `sky/base.gd` (search `biome =` and `_blend_air()`); platform building and ti
 `sky/critters.gd:_morph()`; multiplayer: decide whether fate is per player (likely, each sees
 their own world) given creatures are shared by `sky/shared.gd`.
 
-### 9. [ ] Example fate: the rain biome (first one to build for item 8)
+### 9. [~] Example fate: the rain biome (first one to build for item 8)
 
 Owner's idea (offered as "one silly idea", so the tone can be playful as well as horrific):
 - Landing on a rain platform: the sky clouds over, it starts raining, the ground is slightly
@@ -276,7 +285,7 @@ Where: all go through `game.gd:_feedback()`; callers are in `sky/base.gd`, `sky/
 `sky/wonder.gd`, and `sky/shared.gd` (which relays them to other players). Boss name:
 `sky/enemy_bar.gd` (`title`).
 
-### 11. [ ] Hoops that change the world, and secrets to discover
+### 11. [~] Hoops that change the world, and secrets to discover
 
 **Keep the hoops.** The owner likes them: they are not clutter. If the de-clutter pass removed
 or dimmed them too far, restore them.
@@ -295,7 +304,7 @@ and `update()` (fly-through detection; it currently also prints "THROUGH"). Worl
 "what have you landed on" history that secrets can read. Rewards: `game.gd:take_sky_loot()`.
 Multiplayer: secrets are per player.
 
-### 12. [ ] Tower City: buildings all look the same
+### 12. [~] Tower City: buildings all look the same
 
 Liked: the many buildings, the atmosphere, and the **small bridges connecting them**. Problem:
 every tower looks identical, so the city feels generic.
@@ -319,7 +328,7 @@ Surface texture: `sky/batch.gd:grain()`, facade/windows in `sky/far.gd`. Trains 
 `AnimatableBody3D` cars (like the climb's movers in `sky/climb.gd`); keep them clear of the
 moon climb (`sky/climb.gd:near()`).
 
-### 13. [ ] Weapons less cartoony; colour in gradients, not flat blocks
+### 13. [~] Weapons less cartoony; colour in gradients, not flat blocks
 
 - All five weapons should look like worn, real hardware: no flat orange side blocks, toy-bright
   brass coil or neon sight blob. Many tones of metal, scratches, edge wear, grime, small dim

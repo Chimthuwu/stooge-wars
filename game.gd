@@ -607,7 +607,7 @@ func _update_slide_kick(delta: float) -> void:
 					enemy.velocity.y = 6.0
 				_trigger_hitmarker()
 				_play_cue_3d("blast", enemy.global_position)
-				_feedback("SLIDE KICK", 1.2, 2)
+				_arena_notice("SLIDE KICK", 1.2, 2)
 				_damage_enemy(enemy, KICK_DAMAGE, enemy.global_position, true)
 				break
 	if slide_time <= 0.0:
@@ -672,6 +672,8 @@ func _physics_process(delta: float) -> void:
 		return
 	
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if sky_world and sky_world.depths.reverses(player.position):
+		input_dir = -input_dir
 	var direction := (player.global_transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 	var grounded := player.is_on_floor()
 	var open := 1 if arena_choice >= SKY else 0
@@ -1517,6 +1519,10 @@ func _trigger_shield_hit(attack_origin: Vector3, target_position: Vector3) -> vo
 	_play_cue_3d("shield", source)
 
 # The open worlds say nothing: sound and the world itself carry it.
+func _arena_notice(message: String, duration: float, tier: int) -> void:
+	if arena_choice < SKY:
+		_feedback(message, duration, tier)
+
 func _narrate(_message: String, _duration: float = 0.0, _tier: int = 0) -> void:
 	pass
 
@@ -2823,7 +2829,7 @@ func _fire() -> void:
 		if _is_enemy(hit.collider):
 			_damage_enemy(hit.collider, 34, hit_pos, true)
 			_trigger_hitmarker()
-			_feedback("HIT", 1.35, 1)
+			_arena_notice("HIT", 1.35, 1)
 		elif mp.id_of(hit.collider) == 0:
 			_place_impact_mark(hit, false)
 			_play_cue_3d("impact", hit_pos)
@@ -2861,7 +2867,7 @@ func _fire_sniper() -> void:
 		if _is_enemy(hit.collider):
 			_damage_enemy(hit.collider, SNIPER_DAMAGE, end, true)
 			_trigger_hitmarker()
-			_feedback("SNIPED", 1.35, 1)
+			_arena_notice("SNIPED", 1.35, 1)
 		elif mp.id_of(hit.collider) == 0:
 			_place_impact_mark(hit, true)
 			_play_cue_3d("impact", end)
@@ -3189,7 +3195,7 @@ func _fire_rocket() -> void:
 		"life": 2.5,
 		"last_exhaust": spawn_pos
 	})
-	_feedback("LAUNCHER FIRED", 2.0, 2)
+	_arena_notice("LAUNCHER FIRED", 2.0, 2)
 	_update_hud()
 
 func _build_flak_pool() -> void:
@@ -3464,7 +3470,7 @@ func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D
 			_player_damage(30, impact, true)
 		else:
 			_trigger_shield_hit(impact, player_target)
-	_feedback("BLAST IMPACT", 2.0, 2)
+	_arena_notice("BLAST IMPACT", 2.0, 2)
 
 # Complete Bot Tier Traversal, Combat, and Fallback Behaviors
 # Procedural Animation Blending Rig Driver
@@ -3534,13 +3540,15 @@ func _damage_enemy(body, amount: int, origin: Vector3 = Vector3.ZERO, directiona
 
 func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, attacker: int = 0) -> void:
 	health -= amount
+	if sky_world and amount > 0:
+		sky_world.depths.unharmed = false
 	# Keep the local damage sting, layered with a directional hull-impact cue from the source.
 	_play_cue("damage")
 	if directional:
 		_play_cue_3d("impact", origin)
 	if damage_notice_left <= 0.0 and (notice_time <= 0.0 or notice_tier < 2 or not is_instance_valid(notice_label) or notice_label.text.is_empty()):
 		if is_instance_valid(notice_label):
-			_feedback("DAMAGE TAKEN", 1.0, 1)
+			_arena_notice("DAMAGE TAKEN", 1.0, 1)
 			damage_notice_left = 2.0
 
 	# Screen-edge crimson flash vignette fading via tween over 0.35s

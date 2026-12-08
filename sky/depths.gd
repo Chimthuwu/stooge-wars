@@ -58,12 +58,14 @@ var movers: Array = []
 var batches: Array = []      # {node, steps, high, low}; the first `unlocked` exist
 var dressing: Dictionary = {} # batch -> what sky/wonder.gd hung round it
 var unlocked := 0
+var unharmed := false
 var below := false           # stood down here since last up in the sky
 var zero := Vector3.ZERO     # the top of platform 0
 var zero_altar: Node3D
 var gate: Node3D
 var lake: MeshInstance3D
 var embers: Node3D
+var echoes: Array[MeshInstance3D] = []
 var opened := false
 var reached := -1            # deepest station stood on
 var held := 0.0
@@ -226,8 +228,12 @@ func _build_route() -> void:
 		holder.visible = false
 		batches.append({"node": holder, "steps": [], "high": 0.0 if s == 0 else world.height_of(STATIONS[s - 1][0]),
 			"low": world.height_of(STATIONS[s][0])})
+
+func _build_batch(batch_index: int) -> void:
 	for i in route.size():
 		var step: Dictionary = route[i]
+		if step.batch != batch_index:
+			continue
 		var at: Vector3 = step.at
 		var half: float = step.half
 		var node := Node3D.new()
@@ -260,6 +266,13 @@ func _build_route() -> void:
 					var post: Vector3 = at + out * 4.0 + out.cross(Vector3.UP) * side * (half - 1.0)
 					decks.append(Far.item(post + Vector3(0, 4.0, 0), Vector3(1.4, 8.0, 1.4), zone.rock * 1.3, turn, zone.rim))
 					lights.append([post + Vector3(0, 8.8, 0), Vector3.ONE * 1.2, zone.rim])
+		if step.batch in [3,4,5] and step.station < 0 and i % 4 == 1:
+			var echo := MeshInstance3D.new()
+			echo.mesh = world.box_mesh(size)
+			echo.material_override = world.matte(zone.rock)
+			echo.position = at + out * 14.0
+			node.add_child(echo)
+			echoes.append(echo)
 		_shapes(node, Far.box(), decks)
 		_lights(node, lights)
 		_set_collisions_enabled(node, false)
@@ -495,19 +508,16 @@ func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGe
 
 # ---------------------------------------------------------------- while playing
 
-func pickups() -> Array:
-	var found: Array = []
+func _station_loot(step: Dictionary) -> void:
 	var kinds := ["shotgun", "ammo", "launcher", "laser", "health", "flak", "sniper", "flak"]
-	for step in route:
-		if step.station >= 0:
-			found.append({"pos": step.at + Vector3(3.0, 0.7, 0), "kind": "health"})
-			found.append({"pos": step.at + Vector3(-3.0, 0.7, 0), "kind": kinds[step.station]})
-	return found
+	game.take_sky_loot([{"pos": step.at + Vector3(3, 0.7, 0), "kind": "health"},
+		{"pos": step.at + Vector3(-3, 0.7, 0), "kind": kinds[step.station]}])
 
 # Makes the next batch, one step after another, so you watch it come.
 func _unlock() -> void:
 	if unlocked >= batches.size():
 		return
+	_build_batch(unlocked)
 	var batch: Dictionary = batches[unlocked]
 	unlocked += 1
 	batch.node.visible = true
@@ -521,6 +531,10 @@ func _unlock() -> void:
 			node.position.y = -5.0
 			_set_collisions_enabled(node, true))
 		tween.tween_property(node, "position:y", 0.0, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		if i == batch.steps.size() - 1:
+			for station in route:
+				if station.station == unlocked - 1:
+					tween.tween_callback(_station_loot.bind(station))
 	game._play_cue("pickup")
 	if not opened:
 		opened = true
@@ -533,6 +547,15 @@ func _unlock() -> void:
 
 func update(delta: float, player_at: Vector3) -> void:
 	var eye: float = game.camera.global_position.y
+	for echo in echoes:
+		if echo.global_position.distance_squared_to(player_at) < 10000:
+			# As the false ledge passes out of sight it moves to the other side.
+			if not game.camera.is_position_in_frustum(echo.global_position):
+				echo.position.x = echo.get_meta("rest_x", echo.position.x)
+				if not echo.has_meta("rest_x"):
+					echo.set_meta("rest_x",echo.position.x)
+				echo.position.x += 6.0 if int(Time.get_ticks_msec()/2400) % 2 else 0.0
+			echo.visible = echo.global_position.distance_to(player_at) > 4.0
 	for part in sections:
 		part[0].visible = (opened or part[2] >= 0.0) and eye < part[1] + 320.0 and eye > part[2] - 320.0
 	gate.visible = gate.visible and unlocked > 5
@@ -561,7 +584,10 @@ func update(delta: float, player_at: Vector3) -> void:
 		return
 	var down := player.is_on_floor()
 	if down and player_at.y < 1.2:
+		var below_before := below
 		below = true
+		if not below_before and player_at.distance_to(zero) < 6.0:
+			unharmed = true
 		if unlocked == 0 and player_at.distance_to(zero) < 6.0:
 			_unlock()
 		for step in route:
@@ -590,6 +616,9 @@ func update(delta: float, player_at: Vector3) -> void:
 
 func _arrive(step: Dictionary) -> void:
 	reached = step.station
+	if STATIONS[step.station][0] == -666 and unharmed:
+		game.take_sky_loot([{"pos": step.at + Vector3.UP, "kind": "fury"}])
+		game._play_cue("shield")
 	var data: Array = STATIONS[step.station]
 	game._narrate("PLATFORM %d. %s" % [data[0], data[1]], 3.5, 3)
 	# Something was waiting. At the bottom, the biggest of them.
@@ -604,6 +633,10 @@ func reset() -> void:
 	held = 0.0
 	burn_wait = 0.0
 	below = false
+
+func reverses(at: Vector3) -> bool:
+	var level: int = world.number_at(at.y)
+	return opened and level <= -400 and level > -600
 
 func rules(at: Vector3) -> Dictionary:
 	var gravity: float = 1.0 if at.y > -3.0 else _zone(at).gravity
