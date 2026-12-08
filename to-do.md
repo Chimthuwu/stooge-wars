@@ -1,7 +1,7 @@
 # To-do
 
-Audited 8 December 2026 against commits `00f2d46` and `bd52054`, plus Codex's current uncommitted
-biome-surface follow-up. Everything below about biomes, platforms, enemies and pickups is about the
+Audited 8 December 2026 against commits `0aab858` and `e9dd782`, plus the current depth/progression
+and biome-readability follow-up. Everything below about biomes, platforms, enemies and pickups is about the
 **open worlds** (Tower City and Great Tree), not the arena mode. "Found" means read from the
 source; "suspected" means it needs a playtest or a profile to confirm.
 
@@ -25,16 +25,16 @@ source; "suspected" means it needs a playtest or a profile to confirm.
   runs `IonCircuit.exe`.
 - Plans and docs: `PLAN-SKYWORLD.md`, `GAME_DESIGN.md`, `ART_DIRECTION.md`, `README.md`.
 
-## P0 - refresh the source build before playtesting
+## P0 - verify the current open-world pass
 
-- Commits `00f2d46` and `bd52054` contain the first visual/biome pass and nearby creature morph.
-- The build-folder executable and web export were previously observed at 1:17 PM and matched
-  `3d5307e`; they predate those commits. Codex has not built or published the current source.
-- Current `README.md`, `PLAN-SKYWORLD.md`, `sky/base.gd`, `sky/biomes.gd`, `sky/far.gd`,
-  `sky/air.gd`, `sky/wonder.gd` and `to-do.md` changes are uncommitted. Keep these changes and
-  review them before rebuilding.
-- **Next:** finish source review, build locally, then play Tower City and Great Tree in all four
-  surface states. Do not publish until the user asks.
+- Windows and Web release builds were rebuilt from `0aab858`; source and audit notes are pushed
+  through `e9dd782`. The browser build is now deployed.
+- [x] **Working build link:** (done 8 Dec evening: https://stooge-wars.pages.dev; fixed a load error and the misplaced Black Gate from the new -600 station)
+  Original task: export and verify a current working build, publish the Web build with
+  Wrangler Pages, and provide the user a link to the live build (plus a downloadable build link if
+  available). The existing `Arena PewPew builds/web` export predates the current uncommitted edits.
+- **Next:** validate and playtest the platform-0 gate, depth milestones, Hell-lava return, stronger
+  biome shifts, guaranteed portal pickup, denser loot and 140 m grapple in both open worlds.
 
 ## This pass (OpenCode, 8 December): what is now in the tree
 
@@ -55,24 +55,25 @@ the world boots headlessly, **playtest-needed** = not yet played.
   radius, no HUD spam). Source-reviewed.
 - [x] **Trap arenas** - 4% of wide platforms seal with walls when you land, spawn a wave,
   and open with a pickup when it is cleared. Source-reviewed.
-- [x] **Scattered open-world loot** - 3% of platforms (capped at 140 per visit) leave a
+- [x] **Scattered open-world loot** - 8% of eligible platforms (capped at 220 per visit) leave a
   health/ammo/weapon pickup where it can be found.
+- [x] **Portal module pickup** - guaranteed on each open-world starting platform.
 - [x] **More weak enemies early** - rank 0-1 kinds are weighted above fighters at tiers 0-1,
   and swarms are more common there.
 - [x] **Existing creatures morph** - landing in a biome also turns up to two nearby ordinary
   creatures into its species, not just spawning new ones.
 - [x] **First visual check** - a windowed run captured the same Tower City view in plain,
   jungle, rave and glitch: the sky, fog, light and platform tint all shift per biome.
-- [x] **Biome ground geometry and skin** - Codex's current uncommitted pass adds one batched,
+- [x] **Biome ground geometry and skin** - one batched,
   shader-shaped ground overlay across active decks. Collision remains on original platform bodies.
   GDScript validates; rendered shader and playtest still needed.
-- [x] **Biome backdrop shape** - Codex's current uncommitted far shader pass tapers jungle
+- [x] **Biome backdrop shape** - the far shader tapers jungle
   silhouettes and offsets rave/glitch skyline bands. GDScript validates; rendered shader and visual
   review still needed.
 - [ ] **Not yet verified:** whether the new surface silhouettes read clearly, avoid z-fighting,
   and look good in both Tower City and Great Tree. Ordinary playtesting remains required.
-- Checkpoint commits `00f2d46` and `bd52054` hold the first visual/creature pass; this follow-up
-  is not committed yet.
+- The current pass increases palette contrast, accelerates the whole-environment transition and
+  marks biome landings with a world-shift cue. Confirm this is unmistakable during ordinary play.
 
 
 
@@ -103,13 +104,28 @@ From `Z:\GITHUB\_GAMES\SKYJUMP3D\index.html`:
 - Landing blends sky gradient, clouds, haze, ribbons, fog, ambient/key light, platform tint,
   screen grade and weather. Jungle dressing, biome welcome packs, nearby creature morphing and
   enemy roster changes are implemented in source.
-- The current uncommitted follow-up adds a render-only biome ground shape on streamed decks and
-  changes the far silhouettes by biome. It deliberately keeps platform collision fixed.
+- The current follow-up adds a render-only biome ground shape on streamed decks and changes the far
+  silhouettes by biome. It deliberately keeps platform collision fixed.
 - **Still to verify:** all four looks in both worlds, transitions while crossing regions, behavior
   on the moon and after returning from it, no visible gaps/z-fighting, and acceptable chunk cost.
+- [ ] **Opaque environment geometry:** screenshots from the open worlds show platform/environment
+  objects rendering transparent or see-through. These surfaces should be opaque; inspect the
+  affected materials and shaders, then verify the fix in both worlds and across biome looks.
 - Acceptance: land in each biome in both Tower City and Great Tree. The sky, ground skin, distant
   silhouette, weather and creatures should make the change obvious within two seconds; check that
   platform collision remains solid and traversal stays readable.
+
+## P1 - platform 0 and depth progression
+
+- The negative descent is sealed until the player lands on the platform-0 ring. Route sections and
+  streamed underground chunks stay hidden and non-solid before then; falling below zero without
+  opening the seal loops the player back to the upper world.
+- Stations mark -50, -100, -200, -400, -600, -666, -800 and -1000. The Psychosis Hollow starts at
+  -400, the Black Gate is -666, and Hell starts at -800. Touching Hell lava is lethal and returns
+  the player to the world spawn, regardless of reached stations.
+- **Still to verify:** land on platform 0 in both worlds, confirm the route appears and its
+  collisions activate, test the milestones and -666 atmosphere, then fall into lava after reaching
+  a Hell station and confirm the reset goes to the upper world.
 
 ## P1 - platform variety
 
@@ -144,10 +160,18 @@ From `Z:\GITHUB\_GAMES\SKYJUMP3D\index.html`:
 ## P1 - pickups in the open world
 
 - Home, moon/climb stations, depths and planets have placed pickups. `sky/base.gd` now scatters
-  deterministic health/ammo/weapon pickups through streamed sky platforms, capped at 140 unique
+  deterministic health/ammo/weapon pickups through streamed sky platforms, capped at 220 unique
   positions per world visit; `sky/paths.gd` spreads up to 14 pathway rewards across a wider area.
+- The portal module is guaranteed on the starting platform; the platform loot roll increased from
+  3% to 8%.
 - **Still open:** playtest visibility and item distribution at distance, confirm chunk revisits do
   not duplicate pickups, and tune the cap and respawn behavior.
+
+## P1 - weapons
+
+- [ ] **Assault rifle:** add a rapid, sustained weapon that fires a consistent laser beam. Make the
+  beam easy to track visually and tune damage, range, and ammo so it feels distinct from existing
+  weapons.
 
 ## P1 - performance audit
 

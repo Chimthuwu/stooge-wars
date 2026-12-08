@@ -12,9 +12,9 @@ The main menu has three choices:
 - **Open Worlds:** explore Tower City or the Great Tree, climb towards the moon, travel between planets, or descend into the depths. There are no arena bots here; the worlds have their own creatures, elites and bosses.
 - **Multiplayer:** browse or create a room, then choose an arena match.
 
-In the open worlds, you start with the rifle. Find the launcher, shotgun and sniper in weapon pickups; these guns have limited ammo and pickups return after seven seconds. Health, energy and mayhem pickups are also scattered through the worlds. Some platforms bounce you upward, while special platforms can close into an enemy encounter and open again when it is cleared. A rare portal module gives the rifle an alternate right-click fire.
+In the open worlds, you start with the rifle. Find the launcher, shotgun and sniper in weapon pickups; these guns have limited ammo and pickups return after seven seconds. Health, energy, mayhem and weapon pickups are scattered through the worlds. The portal module is on the starting platform; it adds alternate right-click portal fire to the rifle. Some platforms bounce you upward, while special platforms can close into an enemy encounter and open again when it is cleared.
 
-Use WASD to move, Space to jump and double-jump, hold jump after the second jump to glide, and hold Q to grapple (110 m range). Release the grapple or jump to fling yourself. Options include mouse sensitivity, volume and key bindings; settings are saved between sessions.
+Use WASD to move, Space to jump and double-jump, hold jump after the second jump to glide, and hold Q to grapple (140 m range). Release the grapple or jump to fling yourself. Options include mouse sensitivity, volume and key bindings; settings are saved between sessions.
 
 Sprinting and slide kicks use energy. Flak shards bounce and hurt you after they hit a wall.
 
@@ -22,9 +22,9 @@ Sprinting and slide kicks use energy. Flak shards bounce and hurt you after they
 
 Tower City and the Great Tree have distinct layouts. Each streams nearby platforms as you travel. The moon is a visible destination reached by a long route of jumps, grapples and rest points; there is no lift to the moon. Falling through the depths brings you back into the sky away from the moon.
 
-The worlds continue above and below the starting height. Reach Mars, Jupiter, Saturn, The Rot and Osis beyond the moon. Below, explore the Sump, Spore Vaults, Ossuary, Psychosis Hollow and Hell, down to the Furnace Throne at platform -1000.
+The worlds continue above and below the starting height. Reach Mars, Jupiter, Saturn, The Rot and Osis beyond the moon. Platform 0 seals the descent: land on it to open the numbered route below. Milestone stations run through -50, -100, -200, -400, -600, -666, -800 and -1000. The atmosphere grows more hostile toward the Black Gate at -666; Hell begins at -800. Falling into its lava kills you and returns you to the upper world.
 
-Jungle, rave and glitch regions affect movement and change the sky, clouds, fog, lighting, platform colours, weather and nearby creatures when you land. Jungle platforms have larger trees and monkey groups. The current source also adds biome-shaped ground skins and distant skyline changes; these new visuals still need a playthrough in both worlds.
+Jungle, rave and glitch regions affect movement and change the sky, clouds, fog, lighting, platform colours, distant skyline, weather and nearby creatures when you land. A world-shift cue marks each change. Jungle platforms have larger trees and monkey groups. The current source also adds biome-shaped ground skins; these stronger environment changes still need a playthrough in both worlds.
 
 Creatures and bosses are shared between players in a room. Pickups remain local to each player. Multiplayer hit decisions are client-side, so rooms are intended for friends.
 

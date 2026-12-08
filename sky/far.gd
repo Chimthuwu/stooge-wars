@@ -26,27 +26,27 @@ void vertex() {
 		// Distant towers taper like giant trunks, while smaller silhouettes rise into crowns.
 		if (body.a > 0.5 && body.a < 1.5) {
 			float height = clamp(VERTEX.y + 0.5, 0.0, 1.0);
-			point.xz *= mix(0.58, 1.08, height);
-			point.y *= 1.28;
+			point.xz *= mix(0.38, 1.38, height);
+			point.y *= 1.48;
 		} else if (body.a < 0.5) {
 			float height = clamp(VERTEX.y + 0.5, 0.0, 1.0);
-			point.xz *= mix(0.65, 1.15, height);
-			point.y *= 1.18;
+			point.xz *= mix(0.45, 1.32, height);
+			point.y *= 1.35;
 		} else {
 			point.y *= 1.12;
 		}
 	} else if (biome == 2) {
 		// Rave skylines break into offset horizontal bands.
 		float band = floor((VERTEX.y + 0.5) * 5.0);
-		point.x += sin(band * 2.4 + body.r * 9.0) * 0.075;
-		point.z += cos(band * 2.1 + body.b * 8.0) * 0.075;
+		point.x += sin(band * 2.4 + body.r * 9.0) * 0.2;
+		point.z += cos(band * 2.1 + body.b * 8.0) * 0.2;
 	} else if (biome == 3) {
 		// Glitch skylines shear at different heights, like a stack of displaced slices.
 		float band = floor((VERTEX.y + 0.5) * 6.0);
 		float cut = hash(vec2(body.r * 17.0, band));
-		if (cut > 0.38) {
-			point.x += sign(VERTEX.x + 0.001) * 0.12;
-			point.z -= sign(VERTEX.z + 0.001) * 0.08;
+		if (cut > 0.22) {
+			point.x += sign(VERTEX.x + 0.001) * 0.3;
+			point.z -= sign(VERTEX.z + 0.001) * 0.24;
 		}
 	}
 	at = (MODEL_MATRIX * vec4(point, 1.0)).xyz;
@@ -59,7 +59,17 @@ void fragment() {
 	if (all(greaterThan(at, near_min)) && all(lessThan(at, near_max))) {
 		discard;
 	}
-	ALBEDO = body.rgb * tint;
+	vec3 silhouette = body.rgb;
+	if (biome == 1) {
+		silhouette = mix(silhouette, vec3(0.04, 0.28, 0.075), 0.68);
+	} else if (biome == 2) {
+		float stripe = step(0.5, fract(at.y * 0.025 + body.b));
+		silhouette = mix(silhouette, mix(vec3(0.48, 0.025, 0.34), vec3(0.015, 0.32, 0.38), stripe), 0.72);
+	} else if (biome == 3) {
+		float tear = step(0.5, hash(floor(at.xz * 0.04)));
+		silhouette = mix(silhouette, mix(vec3(0.3, 0.72, 0.08), vec3(0.58, 0.025, 0.18), tear), 0.7);
+	}
+	ALBEDO = silhouette * tint;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	vec3 light = vec3(0.0);
@@ -80,6 +90,8 @@ void fragment() {
 	if (body.a > 1.5) {  // a lamp: lit all over
 		light = COLOR.rgb * COLOR.a;
 	}
+	if (biome == 2) light += mix(vec3(1.0, 0.03, 0.6), vec3(0.02, 0.85, 1.0), step(0.5, fract(at.y * 0.025))) * 0.12;
+	if (biome == 3) light += mix(vec3(0.55, 1.0, 0.03), vec3(1.0, 0.015, 0.22), step(0.5, hash(floor(at.xz * 0.04)))) * 0.1;
 	EMISSION = light * tint;
 }
 """

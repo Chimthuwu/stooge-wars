@@ -19,7 +19,7 @@ const Portals := preload("res://portals.gd")
 const PORTAL_RESPAWN := 45.0
 
 const VIEWMODEL_LAYER := 2
-const GRAPPLE_RANGE := 110.0
+const GRAPPLE_RANGE := 140.0
 const GRAPPLE_PULL := 85.0
 const GRAPPLE_TOP_SPEED := 46.0
 

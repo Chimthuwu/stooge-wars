@@ -1,7 +1,7 @@
 extends "res://sky/layer.gd"
 # Under the clouds: platforms 1 and 0, caverns down to -666, hell below. Everything
 # with a height under world.SURFACE_FROM. Platform n is at world.height_of(n).
-# Platform 0 is a ring round the column you started on. Standing on it breaks the seal
+# Platform 0 is the bottom of the sky world. Landing there breaks the seal
 # on the descent: a winding line of numbered steps down to -1000, with a station at the
 # foot of each region. Every station has a way up: stand in its light.
 # Visuals are batched with the far layer's material; only bodies are one per piece.
@@ -18,16 +18,16 @@ const SEGMENTS := 18         # of the ring that is platform 0
 
 # From the top down. below: the region runs down to this number.
 const ZONES := [
-	{"below": -111, "name": "THE SUMP", "biome": 0, "gravity": 1.0, "rock": Color(0.14, 0.12, 0.08), "rim": Color(0.45, 0.62, 0.08),
+	{"below": -50, "name": "THE SUMP", "biome": 0, "gravity": 1.0, "rock": Color(0.14, 0.12, 0.08), "rim": Color(0.45, 0.62, 0.08),
 		"fog": Color(0.045, 0.05, 0.025), "ambient": Color(0.55, 0.58, 0.42), "trip": [Color(0.25, 0.4, 0.03), Color(0.35, 0.05, 0.3)],
 		"pool": ["deadfish", "butt", "maw", "gazer"]},
-	{"below": -261, "name": "THE SPORE VAULTS", "biome": 1, "gravity": 0.72, "rock": Color(0.08, 0.13, 0.07), "rim": Color(0.35, 1.0, 0.1),
+	{"below": -100, "name": "THE SPORE VAULTS", "biome": 1, "gravity": 0.72, "rock": Color(0.08, 0.13, 0.07), "rim": Color(0.35, 1.0, 0.1),
 		"fog": Color(0.025, 0.07, 0.035), "ambient": Color(0.4, 0.66, 0.42), "trip": [Color(0.2, 0.55, 0.02), Color(0.4, 0.02, 0.5)],
 		"pool": ["puff", "moth", "maw", "wasp", "jelly"]},
-	{"below": -421, "name": "THE OSSUARY", "biome": 0, "gravity": 1.0, "rock": Color(0.34, 0.31, 0.25), "rim": Color(0.66, 0.2, 0.9),
+	{"below": -200, "name": "THE OSSUARY", "biome": 0, "gravity": 1.0, "rock": Color(0.34, 0.31, 0.25), "rim": Color(0.66, 0.2, 0.9),
 		"fog": Color(0.06, 0.045, 0.07), "ambient": Color(0.62, 0.55, 0.66), "trip": [Color(0.4, 0.05, 0.5), Color(0.4, 0.42, 0.3)],
 		"pool": ["butt", "gazer", "eyebat", "pilgrim"]},
-	{"below": -561, "name": "THE PSYCHOSIS HOLLOW", "biome": 3, "gravity": 0.85, "rock": Color(0.17, 0.04, 0.2), "rim": Color(1.0, 0.08, 0.7),
+	{"below": -400, "name": "THE PSYCHOSIS HOLLOW", "biome": 3, "gravity": 0.85, "rock": Color(0.17, 0.04, 0.2), "rim": Color(1.0, 0.08, 0.7),
 		"fog": Color(0.08, 0.012, 0.095), "ambient": Color(0.68, 0.38, 0.72), "trip": [Color(0.7, 0.02, 0.55), Color(0.35, 0.75, 0.02)],
 		"pool": ["watcher", "static", "deadfish", "worm", "dj"]},
 	{"below": -666, "name": "THE BLACK GATE", "biome": 3, "gravity": 1.0, "rock": Color(0.06, 0.05, 0.08), "rim": Color(0.8, 0.02, 0.35),
@@ -36,19 +36,21 @@ const ZONES := [
 	{"below": -800, "name": "HELL", "biome": 0, "gravity": 1.0, "rock": Color(0.13, 0.05, 0.035), "rim": Color(1.0, 0.3, 0.02),
 		"fog": Color(0.13, 0.025, 0.008), "ambient": Color(0.75, 0.4, 0.28), "trip": [Color(0.6, 0.08, 0.0), Color(0.5, 0.25, 0.0)],
 		"pool": ["eyebat", "gazer", "butt", "wasp"]},
-	{"below": -1100, "name": "THE FURNACE THRONE", "biome": 0, "gravity": 1.0, "rock": Color(0.09, 0.035, 0.03), "rim": Color(1.0, 0.13, 0.02),
+	{"below": -1000, "name": "THE FURNACE THRONE", "biome": 0, "gravity": 1.0, "rock": Color(0.09, 0.035, 0.03), "rim": Color(1.0, 0.13, 0.02),
 		"fog": Color(0.16, 0.03, 0.006), "ambient": Color(0.82, 0.38, 0.22), "trip": [Color(0.7, 0.05, 0.0), Color(0.65, 0.3, 0.0)],
 		"pool": ["eyebat", "gazer", "butt", "watcher", "bass"]},
 ]
 # The stations on the descent: number, what it is called.
-const STATIONS := [[-111, "THE DRAIN'S END"], [-261, "THE MOTHER CAP"], [-421, "THE COUNTING OF BONES"],
-	[-561, "THE LAST SANE PLACE"], [-666, "THE BLACK GATE"], [-800, "THE CHAINWORKS"], [-1000, "THE FURNACE THRONE"]]
+const STATIONS := [[-50, "THE DRAIN'S END"], [-100, "THE MOTHER CAP"], [-200, "THE COUNTING OF BONES"],
+	[-400, "THE LAST SANE PLACE"], [-600, "THE DEEPENING DARK"], [-666, "THE BLACK GATE"],
+	[-800, "THE CHAINWORKS"], [-1000, "THE FURNACE THRONE"]]
 
 var middle := Vector3.ZERO   # the column everything winds round, at height 0
 var ring := 35.0             # how far out platform 0 and the descent run
 var route: Array = []        # {at (top middle), half, station (index or -1), mover}
 var altars: Array = []       # where the way up stands
 var sections: Array = []     # [node, high, low]: only drawn when you are near
+var locked_chunks: Array[Node3D] = []
 var movers: Array = []
 var lamps_node: Node3D
 var seal: StaticBody3D
@@ -78,6 +80,10 @@ func setup(owner_world) -> void:
 	_build_route()
 	_build_gate()
 	_build_hell()
+	for part in sections:
+		if part[2] < 0.0:
+			part[0].visible = false
+			_set_collisions_enabled(part[0], false)
 	# Each stretch of the way down is batched by itself, so it can still be hidden.
 	var kept: Array = [seal, lake]
 	for part in sections:
@@ -205,6 +211,10 @@ func _shapes(parent: Node3D, mesh: Mesh, items: Array) -> void:
 	if not items.is_empty():
 		Far.fill(Far.batch(parent, mesh, rock_material), items)
 
+func _set_collisions_enabled(root: Node, enabled: bool) -> void:
+	for shape: CollisionShape3D in root.find_children("*", "CollisionShape3D", true, false):
+		shape.set_deferred("disabled", not enabled)
+
 # Collision only: what it looks like is in a batch.
 func _solid(parent: Node3D, at: Vector3, size: Vector3, turn: float = 0.0) -> StaticBody3D:
 	var body := StaticBody3D.new()
@@ -297,7 +307,7 @@ func _physics_process(_delta: float) -> void:
 # ---------------------------------------------------------------- the gate and hell
 
 func _build_gate() -> void:
-	var at: Vector3 = route.filter(func(s): return s.station == 4)[0].at
+	var at: Vector3 = route.filter(func(s): return s.station >= 0 and STATIONS[s.station][0] == -666)[0].at
 	var turn := atan2(at.x - middle.x, at.z - middle.z)
 	var out := Vector3(sin(turn), 0, cos(turn))
 	var side := out.cross(Vector3.UP)
@@ -418,6 +428,7 @@ func _build_throne() -> void:
 # ---------------------------------------------------------------- the caverns
 
 func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumberGenerator) -> void:
+	var locked := corner.y < 0.0 and not opened
 	var size: Vector3 = world.CHUNK
 	var centre := corner + size * 0.5
 	var out := Vector2(centre.x - middle.x, centre.z - middle.z).length()
@@ -456,6 +467,10 @@ func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumber
 	_shapes(root, Far.box(), boxes)
 	_shapes(root, Far.drum(), drums)
 	_lights(root, lights)
+	if locked:
+		root.visible = false
+		_set_collisions_enabled(root, false)
+		locked_chunks.append(root)
 
 # What each region is made of. Nothing here is solid.
 func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGenerator, boxes: Array, drums: Array, lights: Array) -> void:
@@ -519,7 +534,7 @@ func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGe
 
 func pickups() -> Array:
 	var found: Array = [{"pos": _spot(PI * 0.8, ring, 0.7), "kind": "health"}, {"pos": _spot(PI * 1.2, ring, 0.7), "kind": "ammo"}]
-	var kinds := ["shotgun", "ammo", "launcher", "ammo", "flak", "sniper", "flak"]
+	var kinds := ["shotgun", "ammo", "launcher", "ammo", "health", "flak", "sniper", "flak"]
 	for step in route:
 		if step.station >= 0:
 			found.append({"pos": step.at + Vector3(3.0, 0.7, 0), "kind": "health"})
@@ -533,13 +548,21 @@ func _open(loud: bool) -> void:
 	lamps_node.visible = true
 	if is_instance_valid(seal):
 		seal.queue_free()
+	for part in sections:
+		if part[2] < 0.0:
+			_set_collisions_enabled(part[0], true)
+	for root in locked_chunks:
+		if is_instance_valid(root):
+			root.visible = true
+			_set_collisions_enabled(root, true)
+	locked_chunks.clear()
 	if loud:
 		game._feedback("PLATFORM 0. THE SEAL BREAKS. DOWN IS OPEN", 3.5, 3)
 
 func update(delta: float, player_at: Vector3) -> void:
 	var eye: float = game.camera.global_position.y
 	for part in sections:
-		part[0].visible = eye < part[1] + 320.0 and eye > part[2] - 320.0
+		part[0].visible = (opened or part[2] >= 0.0) and eye < part[1] + 320.0 and eye > part[2] - 320.0
 	var hell: bool = eye < world.height_of(world.HELL_FROM)
 	lake.visible = hell
 	embers.visible = hell
@@ -553,16 +576,13 @@ func update(delta: float, player_at: Vector3) -> void:
 	burn_wait = maxf(0.0, burn_wait - delta)
 	if player_at.y < LAKE + 1.5 and burn_wait <= 0.0:
 		burn_wait = 1.0
-		game._feedback("THE FIRE SPITS YOU OUT", 1.6, 3)
-		game._player_damage(35)
+		game._feedback("HELLFIRE — BACK TO THE TOP", 2.5, 3)
+		game._player_damage(100)
 		return
 	var down := player.is_on_floor()
 	var flat := Vector2(player_at.x - middle.x, player_at.z - middle.z).length()
-	# Anyone already below came the hard way: the descent is theirs too.
 	if down and absf(player_at.y) < 1.2 and absf(flat - ring) < 18.0:
 		_open(true)
-	elif player_at.y < -20.0:
-		_open(false)
 	if down:
 		for step in route:
 			if step.station > reached and absf(player_at.y - step.at.y) < 1.5 and player_at.distance_to(step.at) < step.half * 1.5:
@@ -599,13 +619,14 @@ func _arrive(step: Dictionary) -> void:
 
 func reset() -> void:
 	held = 0.0
+	burn_wait = 0.0
 
 func rules(at: Vector3) -> Dictionary:
 	var gravity: float = 1.0 if at.y > -3.0 else _zone(at).gravity
 	return {"gravity": gravity, "jump": 1.0, "air_jump": 1.0}
 
 func biome_at(at: Vector3) -> int:
-	return 0 if at.y > -3.0 else _zone(at).biome
+	return 0 if not opened or at.y > -3.0 else _zone(at).biome
 
 func air(at: Vector3) -> Dictionary:
 	var under := smoothstep(8.0, -30.0, at.y)
@@ -620,21 +641,25 @@ func air(at: Vector3) -> Dictionary:
 	return found
 
 func region_name(at: Vector3) -> String:
-	if at.y > -3.0:
+	if not opened or at.y > -3.0:
 		return "THE GROUND" if at.y < 9.0 else ""
 	return _zone(at).name
 
 func creature_pool(at: Vector3):
-	return null if at.y > -6.0 else _zone(at).pool
+	return null if not opened or at.y > -6.0 else _zone(at).pool
 
 func fall_loops(at: Vector3, _fallen: float) -> int:
+	if not opened and at.y < 0.0:
+		return 1
 	if at.y >= world.height_of(world.HELL_FROM):
 		return -1
-	# In hell you fall all the way into the fire.
-	return 1 if at.y < LAKE else 0
+	# Hitting the fire ends the descent, regardless of any lower station reached.
+	return 1 if at.y < LAKE + 1.5 else 0
 
 # The deepest station you have stood on catches you. None yet: the usual way round.
 func loop_to(_at: Vector3) -> Vector3:
+	if not opened or _at.y < LAKE + 1.5:
+		return Vector3.INF
 	for step in route:
 		if reached >= 0 and step.station == reached:
 			return step.at + Vector3(0, 1.5, 0)

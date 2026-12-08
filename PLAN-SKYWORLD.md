@@ -1,17 +1,20 @@
 # Sky world: rebuilding SkyJump3D's best ideas in Godot
 
-Status (8 December 2026): the project now has movement, endless streaming, two distinct worlds,
+Status (8 December 2026, after commits `0aab858` and `e9dd782`): the project now has movement, endless streaming, two distinct worlds,
 three movement biomes, a climb to each moon, depths to platform -1000, five outer planets,
 pathways, creature ranks/bosses, and shared creatures in multiplayer. Checkpoints `00f2d46` and
 `bd52054` add the first whole-world biome look, jungle troops, weather, bounce/trap platforms,
 scattered loot and creature morphing. A windowed visual comparison confirmed changes to the sky,
 fog, light and platform tint. This work is source-reviewed and still needs ordinary playtesting.
 
-The latest uncommitted follow-up adds a batched, render-only biome ground skin and changes the
-distant silhouette shape by biome; platform collision stays stable. These visuals are source-written
-but still need script validation and playtesting in both worlds. Encounters and traversal also need
-hand tuning, and current performance needs measurement. The executable and web export have not been
-rebuilt from these checkpoints.
+The current uncommitted follow-up makes biome palettes, ground skins and distant silhouettes more
+distinct, speeds the environment transition and adds a landing cue. It also seals the negative-depth
+route until platform 0, moves stations to clearer milestones, sends Hell-lava deaths to the upper
+world, guarantees the portal module at home, increases scattered loot and extends grapple range.
+These changes still need script validation and playtesting. A 600-frame windowed source run found
+Tower City traversal averaging 43.9 fps at 1280x720; profiling and optimization remain open. Windows
+and Web release exports were rebuilt from `0aab858`, before this current follow-up; Web was not
+deployed.
 
 ## What was studied
 
@@ -126,7 +129,8 @@ The six dungeons built for the unused level "The Between" are a ready stock of i
 Layout (metres, +y up): platform n >= 0 is at y = 6n, n < 0 at y = 3n. Code, all in `sky/`:
 
 - `layer.gd`: what the world asks of a layer.
-- `depths.gd`: platforms 1 and 0, caverns, -666, hell to -1000. Fire only below -666.
+- `depths.gd`: platform 0 gates the descent, then milestone stations lead through -666 into Hell
+  at -800 and the Furnace Throne at -1000. Hellfire returns the player to the upper world.
 - `space.gd`: Mars, Jupiter, Saturn, The Rot, Osis, past the moon.
 - `paths.gd`: scattered routes between y 18 and the build top.
 - `enemy_kinds.gd`, `critters.gd`, `enemy_bar.gd`: swarmers, fodder, fighters, elites, bosses.

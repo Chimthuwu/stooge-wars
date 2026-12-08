@@ -27,7 +27,7 @@ const CAMERA_FAR := 10000.0
 const SEED := 7123
 const FLOOR_HEIGHT := 6.0     # metres per platform number, from platform 0 up
 const DEEP_HEIGHT := 3.0      # metres per platform number below 0: -666 is at y = -1998
-const HELL_FROM := -666       # fire and hell only below this number
+const HELL_FROM := -800       # hell begins after the horror descent and the Black Gate
 const HOME_HEIGHT := 600.0    # platform 100
 const SURFACE_FROM := 14.0    # chunks and places below this belong to sky/depths.gd
 const DEEPEST := -3072.0      # platform -1024; under this you always come round again
@@ -167,6 +167,7 @@ func setup(owner_game) -> Dictionary:
 			{"pos": home + Vector3(-5, 0.7, 0), "kind": "health"},
 			{"pos": home + Vector3(5, 0.7, 0), "kind": "ammo"},
 			{"pos": home + Vector3(0, 0.7, 0), "kind": "flak"},
+			{"pos": home + Vector3(7, 0.7, 7), "kind": "portal"},
 			{"pos": Moon.on(moon, -14, 18, 0.7), "kind": "health"},
 			{"pos": Moon.on(moon, 30, -22, 0.7), "kind": "health"},
 			{"pos": Moon.on(moon, 6, 4, 0.7), "kind": "flak"},
@@ -289,10 +290,12 @@ func enter(next: int) -> void:
 	_apply_rules()
 	if critters:
 		critters.biome_shift(biome)
-	# A ring of the new colour, so the change is felt as well as seen.
+	# Name the shift and throw a larger colour pulse so a landing reads clearly.
+	var biome_name: String = Biomes.DATA[biome].get("name", "")
+	game._feedback("WORLD SHIFT: %s" % (biome_name if not biome_name.is_empty() else "OPEN SKY"), 2.4, 3)
 	if wonder and is_instance_valid(game.player) and not on_moon:
 		var shown: Array = Biomes.DATA[biome].get("trip", [NEON[biome % 4], NEON[(biome + 1) % 4]])
-		wonder.burst(game.player.global_position + Vector3.UP, shown[0], 3.0)
+		wonder.burst(game.player.global_position + Vector3.UP, shown[0], 8.0)
 
 func _apply_rules() -> void:
 	if on_moon:
@@ -332,7 +335,7 @@ func _blend_air(delta: float) -> void:
 	var look: Dictionary = Air.LOOKS[look_index]
 	var layer = null if on_moon else layer_at(game.camera.global_position)
 	var over: Dictionary = {} if layer == null else layer.air(game.camera.global_position)
-	var step := minf(1.0, delta * 1.6)
+	var step := minf(1.0, delta * 4.5)
 	var eye: Vector3 = game.camera.global_position
 	var black := smoothstep(SPACE_FROM, SPACE_FULL, eye.y)
 	# A region tints the distance without swallowing it.
@@ -564,10 +567,10 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 		elif wide >= 4.0 and deck.position.distance_to(home) > 100.0 and not climb.near(deck.position) and rng.randf() < 0.04:
 			_trap(deck, top, half, rng)
 		# Something worth finding, scattered through the world.
-		elif loot_made < 140:
+		elif loot_made < 220:
 			var loot_roll := rng.randf()
 			var loot_key := Vector3i(roundi(deck.position.x * 10.0), roundi(deck.position.y * 10.0), roundi(deck.position.z * 10.0))
-			if loot_roll < 0.03 and not loot_positions.has(loot_key):
+			if loot_roll < 0.08 and not loot_positions.has(loot_key):
 				loot_positions[loot_key] = true
 				loot_made += 1
 				loot.append({"pos": deck.position + Vector3(0, top + 0.7, 0),
