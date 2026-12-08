@@ -32,6 +32,8 @@ const HELL_FROM := -800       # hell begins after the horror descent and the Bla
 const HOME_HEIGHT := 600.0    # platform 100
 const SURFACE_FROM := 14.0    # chunks and places below this belong to sky/depths.gd
 const DEEPEST := -3072.0      # platform -1024; under this you always come round again
+const BARE_BELOW := 60.0
+const BARE_FROM := 230.0
 const TOP := 840.0            # where building stops; above it only the way to the moon
 const SPACE_FROM := 1230.0    # the sky starts turning black here
 const SPACE_FULL := 1430.0
@@ -573,11 +575,21 @@ func build_chunk(key: Vector3i) -> void:
 		other.seed = hash([SEED, "paths", key.x, key.y, key.z])
 		paths.fill_chunk(root, corner, key, other)
 	for piece in root.get_children():
-		if piece.has_meta("deck"):
+		if piece.has_meta("deck") and piece.get_meta("deck").x < 2.0 and bare(piece.position):
+			root.remove_child(piece)
+			piece.queue_free()
+		elif piece.has_meta("deck"):
 			_settle(piece, rng)
 	if wonder:
 		wonder.dress_chunk(root, corner, key)
 	Batch.merge(root)
+
+# The sky empties toward the bottom, so that platform 0 is truly alone: no footholds
+# under BARE_BELOW, thinning from BARE_FROM down. The same for everyone.
+static func bare(at: Vector3) -> bool:
+	if at.y >= BARE_FROM:
+		return false
+	return posmod(hash(Vector3i(at.round())), 1000) >= 1000.0 * smoothstep(BARE_BELOW, BARE_FROM, at.y)
 
 # Gives a platform the look of its region, sometimes a resident, now and then a bounce
 # or a trap, and now and then something to loot.

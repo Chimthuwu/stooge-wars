@@ -79,6 +79,8 @@ func _far_view(at: Vector3) -> void:
 		budget -= 1
 		for pieces in _route(far_waiting.pop_back()).values():
 			for piece in pieces:
+				if world.bare(piece.at):
+					continue
 				var look: Dictionary = THEMES[piece.theme]
 				var long: float = piece.get("long", 0.0)
 				var size := Vector3(piece.half * 2.0, 0.8, (long if long > 0.0 else piece.half) * 2.0)
@@ -286,6 +288,8 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, _rng: RandomNumber
 		for y in range(-1, 2):
 			for z in range(-1, 2):
 				for piece in _route(base + Vector3i(x, y, z)).get(key, []):
+					if world.bare(piece.at):
+						continue
 					standing.append(_platform(root, batches, piece))
 					# Every way has something at its start, its middle and its end.
 					var pick := posmod(int(piece.seed), 4)

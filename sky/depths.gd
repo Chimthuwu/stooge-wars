@@ -1,9 +1,10 @@
 extends "res://sky/layer.gd"
 # Under the clouds: platforms 1 and 0, caverns down to -666, hell below. Everything
 # with a height under world.SURFACE_FROM. Platform n is at world.height_of(n).
-# Platform 0 is the bottom of the sky world. Landing there breaks the seal
-# on the descent: a winding line of numbered steps down to -1000, with a station at the
-# foot of each region. Every station has a way up: stand in its light.
+# Platform 0 is one small slab alone under the clouds, marked only by a thread of pale
+# light. Landing on it makes the first batch of steps; landing on the last step of a batch
+# makes the next, eight batches down to -1000. Every batch ends at a station with a way
+# up: stand in its light.
 # Visuals are batched with the far layer's material; only bodies are one per piece.
 # No materials of its own kind, so there is nothing for warm() to draw.
 
@@ -14,7 +15,8 @@ const Lava = preload("res://lava.gd")
 const ROUTE_SEED := 6660
 const LAKE := -3033.0        # the sea of fire under the throne
 const HOLD := 3.0            # seconds in a station's light before it takes you up
-const SEGMENTS := 18         # of the ring that is platform 0
+const BATCH := [10, 10, 14, 20, 20, 10, 16, 20]  # steps made at once, one batch per station
+const START := PI * 0.72     # where round the column platform 0 hides
 
 # From the top down. below: the region runs down to this number.
 # The way down drains: mud, mould, bone, bruised flesh, almost nothing, then fire.
@@ -53,8 +55,13 @@ var altars: Array = []       # where the way up stands
 var sections: Array = []     # [node, high, low]: only drawn when you are near
 var locked_chunks: Array[Node3D] = []
 var movers: Array = []
-var lamps_node: Node3D
-var seal: StaticBody3D
+var batches: Array = []      # {node, steps, high, low}; the first `unlocked` exist
+var dressing: Dictionary = {} # batch -> what sky/wonder.gd hung round it
+var unlocked := 0
+var below := false           # stood down here since last up in the sky
+var zero := Vector3.ZERO     # the top of platform 0
+var zero_altar: Node3D
+var gate: Node3D
 var lake: MeshInstance3D
 var embers: Node3D
 var opened := false
@@ -81,12 +88,10 @@ func setup(owner_world) -> void:
 	_build_route()
 	_build_gate()
 	_build_hell()
-	for part in sections:
-		if part[2] < 0.0:
-			part[0].visible = false
-			_set_collisions_enabled(part[0], false)
 	# Each stretch of the way down is batched by itself, so it can still be hidden.
-	var kept: Array = [seal, lake]
+	var kept: Array = [lake, zero_altar]
+	for batch in batches:
+		kept.append(batch.node)
 	for part in sections:
 		kept.append(part[0])
 		world.Batch.merge(part[0])
@@ -109,24 +114,27 @@ func _spot(angle: float, out: float, height: float) -> Vector3:
 func _plan() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([ROUTE_SEED, world.look_index])
-	var angle := 0.0
+	var angle := START
 	var height := 0.0
 	var count := 0
+	zero = _spot(START, ring, 0.0)
 	for s in STATIONS.size():
 		var target: float = world.height_of(STATIONS[s][0])
-		while height - 6.0 > target + 2.5:
-			height -= 6.0
+		var drop: float = (height - target) / BATCH[s]
+		var from := height
+		for i in range(1, BATCH[s]):
+			height = from - drop * i
 			count += 1
 			var out := ring + sin(count * 0.21) * 7.0 if count > 3 else ring
-			if count > 1:
-				angle += (13.5 if route[-1].station < 0 else 20.0) / out
-			route.append({"at": _spot(angle, out, height), "half": rng.randf_range(2.1, 3.3), "station": -1,
+			angle += (13.5 if route.is_empty() or route[-1].station < 0 else 20.0) / out
+			var half := rng.randf_range(2.1, 3.3) + (0.5 if drop > 18.0 else 0.0)
+			route.append({"at": _spot(angle, out, height), "half": half, "station": -1, "batch": s,
 				"mover": count % 11 == 7})
 		height = target
 		angle += 19.0 / ring
-		route.append({"at": _spot(angle, ring, height), "half": 10.0 if s != STATIONS.size() - 1 else 22.0, "station": s, "mover": false})
+		route.append({"at": _spot(angle, ring, height), "half": 10.0 if s != STATIONS.size() - 1 else 22.0, "station": s, "batch": s, "mover": false})
 
-# ---------------------------------------------------------------- platforms 1 and 0
+# ---------------------------------------------------------------- platform 0
 
 # A painted figure bigger than the usual.
 func _figure(body: Node3D, top: float, color: Color, size: float, offset: Vector3 = Vector3.ZERO) -> Label3D:
@@ -135,46 +143,25 @@ func _figure(body: Node3D, top: float, color: Color, size: float, offset: Vector
 	label.pixel_size = size
 	return label
 
+# Small, dark and by itself. All that gives it away is a thread of pale light.
 func _build_ground() -> void:
-	var stone: StandardMaterial3D = world.matte(Color(0.2, 0.17, 0.22))
-	var pale: StandardMaterial3D = world.glow(Color(0.72, 0.7, 0.58))
-	var violet: Color = world.NEON[1]
-	var wide := TAU * (ring + 17.0) / SEGMENTS
-	var lights: Array = []
-	for i in SEGMENTS:
-		var angle := TAU * i / SEGMENTS
-		var lift := 0.012 if i % 2 else 0.0
-		if i == 0:
-			# The seal: the one way down, shut until you have stood here.
-			seal = world.block(self, _spot(angle, ring, -0.75), Vector3(TAU * ring / SEGMENTS, 1.5, 14.0), world.glow(Color(0.2, 0.01, 0.01)), 3, angle)
-			for side in [-1.0, 1.0]:
-				world.block(self, _spot(angle, ring + side * 12.0, -0.75), Vector3(wide * (0.97 if side > 0 else 0.6), 1.5, 10.0), stone, 1, angle)
-			continue
-		var body: StaticBody3D = world.block(self, _spot(angle, ring, -0.75 + lift), Vector3(wide, 1.5, 34.0), stone, 1 if i % 2 else 3, angle)
-		world.decoration(body, Vector3(0, 0.77, 0), world.box_mesh(Vector3(wide * 0.8, 0.04, 0.5)), pale)
-		if i % 3 == 0:
-			_figure(body, 0.75, Color(0.85, 0.82, 0.66), 0.05, Vector3(0, 0, 6))
-		if i % 2 == 0:
-			# Tally stones round the edge, one more stroke on each.
-			var at := _spot(angle, ring + 15.0, 5.0)
-			world.block(self, at, Vector3(2.2, 10.0, 2.2), stone, -1, angle)
-			lights.append([at + Vector3(0, 6.2, 0), Vector3.ONE * 1.4, violet])
-			for stroke in i / 2:
-				world.decoration(self, _spot(angle, ring + 13.85, 1.4 + stroke * 0.85), world.box_mesh(Vector3(1.5, 0.22, 0.08)), pale, angle)
-	# Platform 1: slabs hung over the ring, one great figure on each.
-	for i in 6:
-		var angle := TAU * (i + 0.5) / 6.0
-		var slab: StaticBody3D = world.block(self, _spot(angle, ring + 7.0, 5.5), Vector3(9.0, 1.0, 9.0), world.matte(Color(0.28, 0.26, 0.2)), 0, angle)
-		_figure(slab, 0.5, Color(0.55, 0.52, 0.4), 0.045)
-		lights.append([slab.position + Vector3(0, -1.4, 0), Vector3.ONE * 0.8, world.NEON[0]])
+	var body: StaticBody3D = world.block(self, zero + Vector3(0, -0.5, 0), Vector3(7.0, 1.0, 7.0), world.matte(Color(0.2, 0.18, 0.16)), -1, START)
+	_figure(body, 0.5, Color(0.6, 0.58, 0.48), 0.02)
+	var faint := Color(0.3, 0.3, 0.23)
+	var lights: Array = [[zero + Vector3(0, 48.0, 0), Vector3(0.1, 80.0, 0.1), faint]]
+	_edges(lights, zero, 3.5, START, faint)
 	_lights(self, lights)
-	_altar(_spot(PI, ring, 0.0))
+	# The way up, at the edge away from the way down; it only shows once you have landed.
+	zero_altar = Node3D.new()
+	add_child(zero_altar)
+	_altar(zero - Vector3(cos(START), 0, -sin(START)) * 2.8, zero_altar)
+	zero_altar.visible = false
 
 # A pool of light to stand in, with a beam to find it by.
-func _altar(at: Vector3) -> void:
+func _altar(at: Vector3, parent: Node3D) -> void:
 	altars.append(at)
-	world.decoration(self, at + Vector3(0, 0.06, 0), world.box_mesh(Vector3(3.4, 0.1, 3.4)), world.glow(Color(0.52, 0.56, 0.36)), PI * 0.25)
-	_lights(self, [[at + Vector3(0, 19.0, 0), Vector3(0.22, 30.0, 0.22), Color(0.62, 0.66, 0.42)]])
+	world.decoration(parent, at + Vector3(0, 0.06, 0), world.box_mesh(Vector3(3.4, 0.1, 3.4)), world.glow(Color(0.52, 0.56, 0.36)), PI * 0.25)
+	_lights(parent, [[at + Vector3(0, 19.0, 0), Vector3(0.22, 30.0, 0.22), Color(0.62, 0.66, 0.42)]])
 	var label := Label3D.new()
 	label.text = "THE WAY UP\nstand in the light"
 	label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
@@ -182,7 +169,7 @@ func _altar(at: Vector3) -> void:
 	label.modulate = Color(0.75, 0.74, 0.56)
 	label.position = at + Vector3(0, 3.6, 0)
 	label.visibility_range_end = 60.0
-	add_child(label)
+	parent.add_child(label)
 
 # A lit lip round a platform's top, so a way reads in the dark.
 func _edges(lights: Array, at: Vector3, half: float, turn: float, rim: Color) -> void:
@@ -233,24 +220,21 @@ func _solid(parent: Node3D, at: Vector3, size: Vector3, turn: float = 0.0) -> St
 # ---------------------------------------------------------------- the descent
 
 func _build_route() -> void:
-	lamps_node = Node3D.new()
-	add_child(lamps_node)
-	lamps_node.visible = false
-	var node: Node3D = null
-	var lamps: Node3D = null
-	var decks: Array = []
-	var lights: Array = []
-	var high := 0.0
+	for s in STATIONS.size():
+		var holder := Node3D.new()
+		add_child(holder)
+		holder.visible = false
+		batches.append({"node": holder, "steps": [], "high": 0.0 if s == 0 else world.height_of(STATIONS[s - 1][0]),
+			"low": world.height_of(STATIONS[s][0])})
 	for i in route.size():
 		var step: Dictionary = route[i]
 		var at: Vector3 = step.at
 		var half: float = step.half
-		if not node:
-			node = Node3D.new()
-			add_child(node)
-			lamps = Node3D.new()
-			lamps_node.add_child(lamps)
-			high = at.y
+		var node := Node3D.new()
+		batches[step.batch].node.add_child(node)
+		batches[step.batch].steps.append(node)
+		var decks: Array = []
+		var lights: Array = []
 		var zone := _zone_of(world.number_at(at.y))
 		var turn := atan2(at.x - middle.x, at.z - middle.z)
 		var out := Vector3(sin(turn), 0, cos(turn))
@@ -270,19 +254,15 @@ func _build_route() -> void:
 			_edges(lights, at, half, turn, zone.rim)
 		if step.station >= 0:
 			# The last altar stands on the throne's own floor.
-			_altar(at + out * (half - 3.0))
+			_altar(at + out * (half - 3.0), node)
 			if step.station < STATIONS.size() - 1:
 				for side in [-1.0, 1.0]:
 					var post: Vector3 = at + out * 4.0 + out.cross(Vector3.UP) * side * (half - 1.0)
 					decks.append(Far.item(post + Vector3(0, 4.0, 0), Vector3(1.4, 8.0, 1.4), zone.rock * 1.3, turn, zone.rim))
 					lights.append([post + Vector3(0, 8.8, 0), Vector3.ONE * 1.2, zone.rim])
-			_shapes(node, Far.box(), decks)
-			_lights(lamps, lights)
-			sections.append([node, high, at.y])
-			sections.append([lamps, high, at.y])
-			node = null
-			decks = []
-			lights = []
+		_shapes(node, Far.box(), decks)
+		_lights(node, lights)
+		_set_collisions_enabled(node, false)
 
 func _mover(parent: Node3D, at: Vector3, size: Vector3, rim: Color, turn: float, i: int) -> void:
 	var body := AnimatableBody3D.new()
@@ -314,6 +294,7 @@ func _build_gate() -> void:
 	var side := out.cross(Vector3.UP)
 	var node := Node3D.new()
 	add_child(node)
+	gate = node
 	var decks: Array = []
 	var lights: Array = []
 	var cold := Color(0.5, 0.02, 0.02)
@@ -444,25 +425,6 @@ func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumber
 	var boxes: Array = []
 	var drums: Array = []
 	var lights: Array = []
-	# A short pathway: a few ledges leading somewhere, with real gaps.
-	if rng.randf() < 0.3:
-		var heading := rng.randf() * TAU
-		var along := Vector3(sin(heading), 0, cos(heading))
-		var height: float = world.height_of(world.number_at(corner.y + rng.randf_range(4.0, 10.0)))
-		var at := Vector3(centre.x, height, centre.z) - along * 15.0
-		var round_pieces: bool = zone.biome == 1
-		for i in rng.randi_range(3, 5):
-			var half := rng.randf_range(1.6, 3.2)
-			var shape := Vector3(half * 2.0, 0.9, half * 2.0)
-			var spot := at + Vector3(0, -0.45, 0)
-			var body := _solid(root, spot, shape * Vector3(0.85, 1.0, 0.85) if round_pieces else shape, heading)
-			(drums if round_pieces else boxes).append(Far.item(spot, shape, zone.rock, heading, zone.rim))
-			lights.append([at + Vector3(0, -1.3, 0), Vector3.ONE * 0.3, zone.rim])
-			_edges(lights, at, half * (0.7 if round_pieces else 1.0), heading, zone.rim)
-			if i == 0:
-				_figure(body, 0.45, zone.rim, 0.012).visibility_range_end = 45.0
-			at += along * (half + rng.randf_range(6.5, 9.0)) + along.cross(Vector3.UP) * rng.randf_range(-3.0, 3.0)
-			at.y += world.DEEP_HEIGHT * rng.randi_range(-1, 1)
 	if rng.randf() < 0.4:
 		_scenery(zone, hell, corner, rng, boxes, drums, lights)
 	_shapes(root, Far.box(), boxes)
@@ -534,7 +496,7 @@ func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGe
 # ---------------------------------------------------------------- while playing
 
 func pickups() -> Array:
-	var found: Array = [{"pos": _spot(PI * 0.8, ring, 0.7), "kind": "health"}, {"pos": _spot(PI * 1.2, ring, 0.7), "kind": "ammo"}]
+	var found: Array = []
 	var kinds := ["shotgun", "ammo", "launcher", "laser", "health", "flak", "sniper", "flak"]
 	for step in route:
 		if step.station >= 0:
@@ -542,34 +504,51 @@ func pickups() -> Array:
 			found.append({"pos": step.at + Vector3(-3.0, 0.7, 0), "kind": kinds[step.station]})
 	return found
 
-func _open(loud: bool) -> void:
-	if opened:
+# Makes the next batch, one step after another, so you watch it come.
+func _unlock() -> void:
+	if unlocked >= batches.size():
 		return
-	opened = true
-	lamps_node.visible = true
-	if is_instance_valid(seal):
-		seal.queue_free()
-	for part in sections:
-		if part[2] < 0.0:
-			_set_collisions_enabled(part[0], true)
-	for root in locked_chunks:
-		if is_instance_valid(root):
-			root.visible = true
-			_set_collisions_enabled(root, true)
-	locked_chunks.clear()
-	if loud:
-		game._narrate("PLATFORM 0. THE SEAL BREAKS. DOWN IS OPEN", 3.5, 3)
+	var batch: Dictionary = batches[unlocked]
+	unlocked += 1
+	batch.node.visible = true
+	for i in batch.steps.size():
+		var node: Node3D = batch.steps[i]
+		node.visible = false
+		var tween := node.create_tween()
+		tween.tween_interval(0.05 + i * 0.16)
+		tween.tween_callback(func():
+			node.visible = true
+			node.position.y = -5.0
+			_set_collisions_enabled(node, true))
+		tween.tween_property(node, "position:y", 0.0, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	game._play_cue("pickup")
+	if not opened:
+		opened = true
+		zero_altar.visible = true
+		for root in locked_chunks:
+			if is_instance_valid(root):
+				root.visible = true
+				_set_collisions_enabled(root, true)
+		locked_chunks.clear()
 
 func update(delta: float, player_at: Vector3) -> void:
 	var eye: float = game.camera.global_position.y
 	for part in sections:
 		part[0].visible = (opened or part[2] >= 0.0) and eye < part[1] + 320.0 and eye > part[2] - 320.0
+	gate.visible = gate.visible and unlocked > 5
+	for k in batches.size():
+		var near: bool = k < unlocked and eye < batches[k].high + 320.0 and eye > batches[k].low - 320.0
+		batches[k].node.visible = near
+		for dressed: Node3D in dressing.get(k, []):
+			dressed.visible = near
 	var hell: bool = eye < world.height_of(world.HELL_FROM)
 	lake.visible = hell
 	embers.visible = hell
 	if hell:
 		lake.position = Vector3(player_at.x, LAKE, player_at.z)
 		embers.position = player_at + Vector3(0, -8, 0)
+	if player_at.y >= world.SURFACE_FROM:
+		below = false
 	if game.game_state != "playing" or player_at.y >= world.SURFACE_FROM:
 		held = 0.0
 		return
@@ -581,16 +560,19 @@ func update(delta: float, player_at: Vector3) -> void:
 		game._player_damage(100)
 		return
 	var down := player.is_on_floor()
-	var flat := Vector2(player_at.x - middle.x, player_at.z - middle.z).length()
-	if down and absf(player_at.y) < 1.2 and absf(flat - ring) < 18.0:
-		_open(true)
-	if down:
+	if down and player_at.y < 1.2:
+		below = true
+		if unlocked == 0 and player_at.distance_to(zero) < 6.0:
+			_unlock()
 		for step in route:
-			if step.station > reached and absf(player_at.y - step.at.y) < 1.5 and player_at.distance_to(step.at) < step.half * 1.5:
-				_arrive(step)
+			if step.station >= 0 and step.batch < unlocked and absf(player_at.y - step.at.y) < 1.5 and player_at.distance_to(step.at) < step.half * 1.5:
+				if step.station > reached:
+					_arrive(step)
+				if step.station == unlocked - 1:
+					_unlock()
 	var standing := false
 	for altar: Vector3 in altars:
-		if down and player_at.distance_to(altar) < 2.4:
+		if down and opened and player_at.distance_to(altar) < 2.4:
 			standing = true
 			if held == 0.0:
 				game._narrate("STAY IN THE LIGHT", HOLD, 2)
@@ -621,6 +603,7 @@ func _arrive(step: Dictionary) -> void:
 func reset() -> void:
 	held = 0.0
 	burn_wait = 0.0
+	below = false
 
 func rules(at: Vector3) -> Dictionary:
 	var gravity: float = 1.0 if at.y > -3.0 else _zone(at).gravity
@@ -643,25 +626,29 @@ func air(at: Vector3) -> Dictionary:
 
 func region_name(at: Vector3) -> String:
 	if not opened or at.y > -3.0:
-		return "THE GROUND" if at.y < 9.0 else ""
+		return ""
 	return _zone(at).name
 
 func creature_pool(at: Vector3):
 	return null if not opened or at.y > -6.0 else _zone(at).pool
 
+# No falling past what has been made: miss the last of it and you come round again.
 func fall_loops(at: Vector3, _fallen: float) -> int:
-	if not opened and at.y < 0.0:
+	if at.y < LAKE + 1.5:
 		return 1
-	if at.y >= world.height_of(world.HELL_FROM):
+	if at.y >= 0.0:
 		return -1
-	# Hitting the fire ends the descent, regardless of any lower station reached.
-	return 1 if at.y < LAKE + 1.5 else 0
+	var bottom: float = 0.0 if unlocked == 0 else batches[unlocked - 1].low
+	if unlocked == batches.size():
+		return 0  # all made: the fire is the end of it
+	return 1 if at.y < bottom - 10.0 else 0
 
-# The deepest station you have stood on catches you. None yet: the usual way round.
+# Fell while working down: the deepest station catches you, or platform 0. Fell from the
+# sky, or into the fire: the usual way round.
 func loop_to(_at: Vector3) -> Vector3:
-	if not opened or _at.y < LAKE + 1.5:
+	if not below or _at.y < LAKE + 1.5:
 		return Vector3.INF
 	for step in route:
 		if reached >= 0 and step.station == reached:
 			return step.at + Vector3(0, 1.5, 0)
-	return Vector3.INF
+	return zero + Vector3(0, 1.5, 0)

@@ -137,7 +137,15 @@ Where:
   zone tables in `sky/enemy_kinds.gd`. Shared in multiplayer by `sky/shared.gd`: the host
   spawns for every player, so watch message size and frame rate.
 
-### 6. [ ] The descent: scarce, earned, and sliding into psychosis (high priority)
+### 6. [~] The descent: scarce, earned, and sliding into psychosis (high priority)
+
+Core done 8 December (not published, not playtested by hand): one 7 m platform 0 with a thin pale
+thread of light above it; eight batches of 10-20 steps (120 in all), each made when you stand on
+the last station; loose cavern ledges gone; no footholds in the open sky under 60 m, thinning from
+230 m. "Deeper is worse" is still only the existing zones and hanging gore. Still open: the
+psychosis ideas (vanishing platforms, reverse and glitch biomes), whether jump gaps and drops
+(15-30 m) feel right, station pickups that show before their batch exists, far silhouettes of
+removed low tree pieces, and sharing unlocks in a room. The notes below describe the old code.
 
 Owner's complaint: platform 0 is huge and obvious ("oh, is that it?"), and below it there are
 hundreds or thousands of platforms, so landing means nothing and you can just free fall.

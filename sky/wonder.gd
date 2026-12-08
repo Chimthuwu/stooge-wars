@@ -546,7 +546,7 @@ func _dress_depths(rng: RandomNumberGenerator) -> void:
 		var step: Dictionary = depths.route[i]
 		if step.mover:
 			continue
-		var part: int = i / 12
+		var part: int = step.batch
 		if not sections.has(part):
 			sections[part] = {"art": [], "box": [], "sack": [], "eye": []}
 		var into: Dictionary = sections[part]
@@ -585,10 +585,15 @@ func _dress_depths(rng: RandomNumberGenerator) -> void:
 			for side in [-0.26, 0.26]:
 				into.eye.append([Transform3D(Basis.from_scale(Vector3(0.14, 0.09, 0.14)), spot + across * side), Color(0.85, 0.62, 0.25) if dread < 0.35 else Color(0.8, 0.06, 0.02)])
 	for part in sections:
+		var had := get_child_count()
 		_batch(self, "flat", "art", sections[part].art, 220.0)
 		_solid_batch("box", sections[part].box, false)
 		_solid_batch("sack", sections[part].sack, false)
 		_solid_batch("sack", sections[part].eye, true)
+		# Hidden until its batch of steps has been made.
+		depths.dressing[part] = get_children().slice(had)
+		for dressed: Node3D in depths.dressing[part]:
+			dressed.visible = false
 
 # Plain coloured shapes, lit like everything else unless they are eyes. list: [transform, colour].
 func _solid_batch(shape: String, list: Array, unlit: bool) -> void:
