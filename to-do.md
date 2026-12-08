@@ -126,6 +126,45 @@ Where:
   zone tables in `sky/enemy_kinds.gd`. Shared in multiplayer by `sky/shared.gd`: the host
   spawns for every player, so watch message size and frame rate.
 
+### 6. [ ] The descent: scarce, earned, and sliding into psychosis (high priority)
+
+Owner's complaint: platform 0 is huge and obvious ("oh, is that it?"), and below it there are
+hundreds or thousands of platforms, so landing means nothing and you can just free fall.
+SkyJump3D did the opposite.
+
+Wanted:
+- The bottom platform is **solitary, small and hard to find**: the last hope before you fall past
+  it and loop back to the top. Finding it should be a relief.
+- Landing on it **creates a few new platforms underneath (about 10-20, never hundreds)**, seen
+  appearing, which makes the player think "I guess I'll keep going".
+- Each time you land on the current **last** platform, the next batch unlocks. Work your way
+  down; no free-falling through the whole descent. A fast-fall treat may come later.
+- A story that grows: "from little things, bigger things grow". Each batch deeper is stranger
+  and more frightening.
+- The game's heart: psychedelia as a dive into **insanity and psychosis**. Neon kaleidoscopes,
+  but also darkness, surreal places, colourless places, hallucinations where the player cannot
+  trust their eyes (platforms that are not there, things that change when not looked at), and
+  biomes with their own broken rules: everything in reverse, a corrupted-computer glitch world.
+- Applies to **both open worlds**; the Great Tree's platform 0 is where it was noticed.
+
+Where (`sky/depths.gd` unless said):
+- Platform 0 is a ring of `SEGMENTS` slabs round the home column, built in `setup()` with the
+  `seal` piece; platform 1 is six slabs above it. Replace with one small platform at a
+  hard-to-spot place (keep a faint hint so it is findable).
+- The whole route to -1000 is built at once in `_build_route()` and only hidden until `_open()`.
+  It needs building (or revealing) **in batches**, each unlocked by landing on the last one
+  (see `_arrive()` and `STATIONS`).
+- The clutter below: `fill_chunk()` and `_scenery()` scatter cavern ledges and shapes in every
+  chunk; `sky/wonder.gd:_dress_depths()` adds more. Cut ledges to nearly none.
+- Surface platforms above 0 also thin out toward the bottom: `sky/base.gd:SURFACE_FROM`, the
+  worlds' `fill_chunk()` and `sky/paths.gd` (`LOWEST`, `_route()`, `_far_view()`), so that the
+  last platform really is alone.
+- Fall and loop rules: `sky/layer.gd:fall_loops()/loop_to()`, `depths.gd:floor_y()`.
+- Biome rules (reverse, glitch, hallucination): `sky/biomes.gd`, `ZONES` in `depths.gd`,
+  `rules()`/`gravity_scale()` in `sky/layer.gd`.
+- Multiplayer: unlock state is local to each player today; decide whether a room shares it
+  (`sky/shared.gd`, `mp.gd`).
+
 ### Still unverified from earlier work
 
 - See-through surfaces: one cause fixed in `sky/far.gd`; not confirmed as the owner's bug.
