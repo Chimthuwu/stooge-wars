@@ -76,6 +76,10 @@ Where:
   `CLOUD_CODE` in `sky/air.gd`.
 - Direction document: `ART_DIRECTION.md` should be rewritten to match this.
 
+**The rule (owner, clarified):** decorations that only add colour or psychedelia are to be
+**removed** (the neon toadstools are the example: "get rid of that"). Things with a purpose,
+like the hoops, **stay**. For each decoration ask: does it do anything?
+
 ### 2. [ ] Enemies must not look like decorations
 
 Hard to tell an enemy from a flashing prop. Give threats one visual language used for nothing
@@ -260,6 +264,30 @@ and `update()` (fly-through detection; it currently also prints "THROUGH"). Worl
 `number_at()`; landings are detected in `sky/base.gd` (`was_on_floor`), a good place for a small
 "what have you landed on" history that secrets can read. Rewards: `game.gd:take_sky_loot()`.
 Multiplayer: secrets are per player.
+
+### 12. [ ] Tower City: buildings all look the same
+
+Liked: the many buildings, the atmosphere, and the **small bridges connecting them**. Problem:
+every tower looks identical, so the city feels generic.
+
+Wanted:
+- Towers that differ clearly: shapes, setbacks, tapers, broken or half-built ones, different
+  facades, window patterns, materials and wear; districts with their own character.
+- **Trains or monorails** running between and through buildings, **subways and tunnels**
+  through them (rideable and solid, see item 4).
+- **Famous landmarks** as call-outs to real places, for players to recognise and find (e.g.
+  Sydney Harbour Bridge and Opera House, Eiffel Tower, Big Ben, a leaning tower). Use shapes
+  only, no brand names or logos. Land on them; they make good secrets (item 11).
+- More of the bridges.
+
+Where (`sky/tower_city.gd`): per-tower shape in `tower()` / `_make_tower()` (extend here:
+a style per tower and per district); built in `fill_chunk()`; bridges in `bridge()`,
+`_bridge()`; distant versions in `build_far()`, `_far_row()`, which **must match** the near
+shapes; `blocked()` must know about new shapes so pathways do not run through them; tall
+specials `GIANTS`/`_build_giants()` and `SPIRES`/`_build_spires()` (landmarks fit here).
+Surface texture: `sky/batch.gd:grain()`, facade/windows in `sky/far.gd`. Trains need moving
+`AnimatableBody3D` cars (like the climb's movers in `sky/climb.gd`); keep them clear of the
+moon climb (`sky/climb.gd:near()`).
 
 ### Still unverified from earlier work
 
