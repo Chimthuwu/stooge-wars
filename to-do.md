@@ -151,12 +151,20 @@ From `Z:\GITHUB\_GAMES\SKYJUMP3D\index.html`:
 
 ## P1 - performance audit
 
-- **Measurement:** a windowed Great Tree run at 1280x720 sampled 240 frames of movement at
-  57.3 fps mean (49 fps min), 22.6 ms mean / 28.4 ms p95 process time, and 1,298 p95 draw calls.
-  A later 240-frame jump/fall window held 60 fps with 17.2 ms mean / 17.3 ms p95 process time;
-  player height fell from about 265 m to -11 m during the run. This is one capped local desktop
-  session, not a browser/export benchmark or a before/after comparison. The slower movement window
-  points to chunk-build spikes worth profiling separately.
+- **Windowed audit (8 Dec 2026):** source project, Windows desktop, 1280x720, 60 fps cap; each
+  sample covered 600 frames. Great Tree idle held 60 fps (18.4 ms mean / 21.1 ms p95 process,
+  171 draw calls). Forward+jump+grapple traversal averaged 55.1 fps (50 min), 24.4 ms mean /
+  28.0 ms p95 process, 1,204 mean / 1,516 p95 draw calls, and up to 11,036 nodes. The following
+  fall window averaged 55.0 fps (48 min), 22.5 ms mean / 29.1 ms p95 process, and 1,407 mean /
+  1,727 p95 draw calls; the pause-menu coordinates went from roughly Y=1,468 m to Y=-74 m.
+- Tower City idle averaged 51.6 fps (49 min), 21.8 ms mean / 24.5 ms p95 process, 1,613 draw
+  calls, and 12,624 nodes. Traversal averaged 43.9 fps (33 min), 28.5 ms mean / 41.3 ms p95
+  process, 1,860 mean / 1,929 p95 draw calls, and up to 15,212 nodes. The fall window averaged
+  57.2 fps (53 min), 26.0 ms mean / 41.5 ms p95 process, with draw calls varying from 67 to
+  1,238 as the streamed view changed. Physics process time stayed below 2.4 ms p95 in both worlds.
+- Runtime diagnostics reported no errors. This is a single local windowed run, not a browser or
+  exported-build benchmark and not a before/after comparison. Tower City traversal is the clearest
+  current bottleneck; profile chunk-build and visible-world changes during fast grappling next.
 - **Draw lead:** open-world camera far is now 10,000 m; while falling quickly, chunk streaming
   keeps ten 14 m chunks below the player and raises its build budget from 8 to 16 chunks per
   frame. Surface markings now draw to 1,200 m and platform numbers to 600 m. The edited GDScripts
@@ -183,17 +191,17 @@ From `Z:\GITHUB\_GAMES\SKYJUMP3D\index.html`:
 
 ## P2 - general audit and cleanup
 
-- **Docs:** `README.md` and `PLAN-SKYWORLD.md` now describe the current open-world and multiplayer
-  state, with local edits still uncommitted. `GAME_DESIGN.md` remains arena-focused; an open-world
+- **Docs:** `README.md` and `PLAN-SKYWORLD.md` describe the current open-world and multiplayer
+  state in commit `0aab858`. `GAME_DESIGN.md` remains arena-focused; an open-world
   design guide could be useful, but is not required for the current biome work.
 - **Code:**
   - `base.gd:dropping` is set but never read.
   - `biomes.gd` `DATA.name`/`DATA.rule` are no longer read.
   - `Biomes.at()` region size (180x70x180) means biome changes are rare and large; consider it
     when tuning how often the world transforms.
-- **Build/publish:** the exe and web were last observed matching `3d5307e` (1:17 PM), before
-  commits `00f2d46` and `bd52054` and the current uncommitted surface follow-up. Rebuild locally
-  after source review; publish only when requested.
+- **Build/publish:** Windows Desktop and Web release exports were rebuilt from `0aab858` on
+  8 Dec 2026. The Windows artifact is `Arena PewPew builds/IonCircuit.exe`; the Web artifact is
+  `Arena PewPew builds/web/`. The source commit is pushed; the Web build was not deployed.
 - **Backups:** `Arena PewPew.backup-20261208` is a manual snapshot with before-look files, not
   a git branch. Prefer commits or tags for these checkpoints.
 - **Multiplayer:** creatures and bosses are shared now, but damage is still decided by each
