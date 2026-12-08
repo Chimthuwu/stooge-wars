@@ -41,6 +41,19 @@ writing and drift; search for the function names.
 Redeploy `server/` with `npx wrangler@4 deploy` only if it changed. Test in a window:
 headless runs hide shader errors.
 
+**Desktop download (do this with every publish too):** friends download from
+https://stooj-wars.pages.dev (Pages project `stooj-wars`, page in `server/download/`). Its button
+points at the **latest GitHub release** asset `StoogeWars-windows.zip`, so each update needs: zip
+`IonCircuit.exe` as `StoogeWars/StoogeWars.exe` into `StoogeWars-windows.zip`, then
+`gh release create <new tag> <zip>` (the page itself needs no redeploy). Desktop is the
+recommended way to play.
+
+**Browser freezes, partly fixed (commit 3d1956a):** the loading screen now visits every map
+(long first load is accepted by the owner). Still stalling in a test: first flashlight use up to
+1.9 s (Tower City, Deadhall), first shot in the foundry 0.85 s and Tower City 0.5 s, map switches
+0.8-1.6 s (CPU: building the map; spread over frames). Next: warm the flashlight variants by
+switching it on while looking at each real map (`warm_up.gd:_every_map()`).
+
 ### 1. [~] Art direction: psychological thriller, colour is earned (first pass in `sky/journey.gd`; awaiting the owner's eye)
 
 Wanted: thriller and sometimes horror, darkness and some gore, a journey. Cartoony only where
