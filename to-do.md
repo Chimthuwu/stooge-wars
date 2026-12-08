@@ -165,6 +165,29 @@ Where (`sky/depths.gd` unless said):
 - Multiplayer: unlock state is local to each player today; decide whether a room shares it
   (`sky/shared.gd`, `mp.gd`).
 
+### 7. [ ] Cute animals that turn (pairs with items 2 and 6)
+
+Owner's idea: some enemies are really cute little animals. Land on a different biome or platform,
+look back, and **the same animals** are zombified, deranged, highly disturbing versions of
+themselves. The mood swings into Doom / Silent Hill / Resident Evil, a full psychological
+thriller.
+
+Notes for building it:
+- Each animal needs two forms that are recognisably the **same creature**: same silhouette,
+  markings and place; then torn skin, exposed bone, wrong joints, red eyes, a twisted version
+  of its sound, jerky movement. Not a swap to another species.
+- The turn should be a shock: the world changes with it (light drains, fog closes, sound drops),
+  and ideally you notice it by looking back rather than watching it happen.
+- Cute form still counts as an enemy but must read as harmless; the turned form uses the threat
+  language of item 2.
+- It can reverse on leaving, or not, as part of the story (open question for the owner).
+
+Where: `sky/critters.gd:_morph()` and its caller (today a biome landing swaps nearby creatures
+to **another species**; change to "same creature, turned form"); `shape()` and `skin()` in
+`sky/critters.gd` (meshes and materials); kinds in `sky/enemy_kinds.gd`; monkeys in
+`sky/creature.gd`; world mood in `sky/base.gd:_blend_air()`; sounds in `game.gd:_play_cue()`;
+multiplayer sync of the turned state in `sky/shared.gd`.
+
 ### Still unverified from earlier work
 
 - See-through surfaces: one cause fixed in `sky/far.gd`; not confirmed as the owner's bug.
