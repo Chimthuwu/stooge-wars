@@ -228,6 +228,20 @@ its mesh in `sky/critters.gd:shape()` and a new `act` (glide down, shoot, then r
 ground collision, see item 4: `spawn()` sets `collision_mask = 0`). Air fish: `deadfish`
 already exists and can be the base.
 
+### 10. [ ] No narration text in the open worlds (small, do first)
+
+"The Warden Below", "spat on" and the like: remove the running commentary and let the player
+interpret what happens. Applies to boss titles (also the name over the health bar; keep the bar),
+"IS DOWN", hit words, creature speech lines, "MONKEY!", "WORLD SHIFT", "THE MOON", "AROUND
+AGAIN", platform/station names, sky event names, "THROUGH x2". Keep only what the player needs
+to act: portal refusals and pickup confirmation (short). Sound and visuals should carry the
+rest (the trap warning already beeps and flashes).
+
+Where: all go through `game.gd:_feedback()`; callers are in `sky/base.gd`, `sky/critters.gd`
+(including `_say()` and `LINES`), `sky/creature.gd`, `sky/depths.gd`, `sky/space.gd`,
+`sky/wonder.gd`, and `sky/shared.gd` (which relays them to other players). Boss name:
+`sky/enemy_bar.gd` (`title`).
+
 ### Still unverified from earlier work
 
 - See-through surfaces: one cause fixed in `sky/far.gd`; not confirmed as the owner's bug.
