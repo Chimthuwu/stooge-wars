@@ -175,7 +175,7 @@ void fragment() {
 	float fade = smoothstep(900.0, 2600.0, away);
 	ALBEDO = mix(mix(haze * 0.55, haze * 1.7 + band * 0.3, smoothstep(0.5, 0.8, n)), haze, fade);
 	// Thin out close up, so passing through it is a mist and not a floor.
-	ALPHA = smoothstep(0.4, 0.68, n) * 0.82 * (1.0 - smoothstep(2000.0, 2900.0, away))
+	ALPHA = smoothstep(0.45, 0.75, n) * 0.38 * (1.0 - smoothstep(2000.0, 2900.0, away))
 		* smoothstep(2.0, 40.0, abs(CAMERA_POSITION_WORLD.y - at.y));
 }
 """
@@ -190,7 +190,7 @@ const LOOKS := [
 		"cloud": Color(0.17, 0.2, 0.19), "ribbon": Color(0.45, 0.1, 0.62), "ambient": Color(0.42, 0.55, 0.46),
 		"sun": Color(0.72, 0.9, 0.66)},
 ]
-const FOG := 0.00085
+const FOG := 0.0004
 # The two colours of the sky's moving shapes: per world, then plain, jungle, rave, glitch.
 const TRIPS := [
 	[[Color(0.45, 0.04, 0.32), Color(0.5, 0.18, 0.02)], [Color(0.2, 0.5, 0.02), Color(0.5, 0.02, 0.3)],

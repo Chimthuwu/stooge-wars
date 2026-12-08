@@ -1,4 +1,5 @@
 extends "res://sky/layer.gd"
+const Far = preload("res://sky/far.gd")
 # Platform pathways through the open sky, between SURFACE_FROM and TOP: trails, spirals,
 # chains, broken bridges, rings, grapple lines and forks. Space is cut into cells; most
 # cells grow one route, seeded from the cell, and every route ends on something with a
@@ -45,6 +46,47 @@ var sliding := false
 var falling := 0.0
 var clock := 0.0
 var broken: Array = []         # {body, time, gone}
+# Stand-ins for the platforms beyond the built chunks, so routes show from far off.
+const FAR_ACROSS := 560.0
+const FAR_UPRIGHT := 300.0
+var far_cell := Vector3i(2147483647, 0, 0)
+var far_waiting: Array = []
+var far_found: Array = [[], []]   # blocks, discs
+var far_nodes: Array = []
+
+func _far_view(at: Vector3) -> void:
+	if far_nodes.is_empty():
+		far_nodes = [Far.batch(self, Far.box(), world.far_material), Far.batch(self, Far.drum(6), world.far_material)]
+	for node in far_nodes:
+		node.visible = at.y > -60.0
+	var here := Vector3i((at / CELL).floor())
+	# Move on only once the last look is finished, or a long fall would never finish one.
+	if here != far_cell and far_waiting.is_empty():
+		far_cell = here
+		far_found = [[], []]
+		var across := int(ceil(FAR_ACROSS / CELL.x))
+		var upright := int(ceil(FAR_UPRIGHT / CELL.y))
+		for x in range(-across, across + 1):
+			for y in range(-upright, upright + 1):
+				for z in range(-across, across + 1):
+					if Vector2(x * CELL.x, z * CELL.z).length() <= FAR_ACROSS:
+						far_waiting.append(here + Vector3i(x, y, z))
+	if far_waiting.is_empty():
+		return
+	var budget := 40
+	while budget > 0 and not far_waiting.is_empty():
+		budget -= 1
+		for pieces in _route(far_waiting.pop_back()).values():
+			for piece in pieces:
+				var look: Dictionary = THEMES[piece.theme]
+				var long: float = piece.get("long", 0.0)
+				var size := Vector3(piece.half * 2.0, 0.8, (long if long > 0.0 else piece.half) * 2.0)
+				var edge: Color = look.edges[piece.seed % look.edges.size()]
+				far_found[1 if look.round and long == 0.0 else 0].append(
+					Far.item(piece.at + Vector3(0, -0.4, 0), size * 0.96, look.body.lerp(Color(0.24, 0.2, 0.3), 0.65), piece.turn, edge * 0.35))
+	if far_waiting.is_empty():
+		for i in 2:
+			Far.fill(far_nodes[i], far_found[i])
 
 # ---------------------------------------------------------------- planning
 
@@ -515,6 +557,7 @@ func _restore(entry: Dictionary) -> void:
 
 # The haze of the path biome you are on closes in a little, without a word said.
 func update(delta: float, _player_at: Vector3) -> void:
+	_far_view(_player_at)
 	if lingering <= 0.0 or world.on_moon:
 		return
 	lingering -= delta

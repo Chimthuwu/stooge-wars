@@ -332,6 +332,7 @@ static func _batch(parent: Node3D, mesh: String, material: String, list: Array, 
 
 # Flat paint lying on a surface at `at`, or standing on a wall facing `face`.
 static func paint(at: Vector3, size: Vector2, colour: Color, kind: int, seed: float, turn: float = 0.0, face := Vector3.UP) -> Array:
+	colour = Color(colour.r * 0.45, colour.g * 0.45, colour.b * 0.45, colour.a * 0.8)  # graffiti, worn
 	var basis: Basis
 	if face == Vector3.UP:
 		basis = Basis(Vector3.UP, turn)

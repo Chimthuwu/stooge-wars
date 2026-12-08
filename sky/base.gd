@@ -126,7 +126,7 @@ func setup(owner_game) -> Dictionary:
 	dark = game.ArenaBuilder.palette_material("deck").duplicate() as StandardMaterial3D
 	_note_tint(dark)
 	for color in NEON:
-		var rim_material := glow(color * 0.75)
+		var rim_material := glow(color * 0.5)
 		rims.append(rim_material)
 		_note_tint(rim_material)
 	build_home()
@@ -390,8 +390,8 @@ func _blend_air(delta: float) -> void:
 	if ground_skin_material:
 		ground_skin_material.set_shader_parameter("tint", Vector3(tint_now.r, tint_now.g, tint_now.b))
 	var grade: Array = [0.9, 1.02, 1.04] if on_moon else data.get("grade", [0.9, 1.02, 1.04])
-	air.adjustment_saturation = lerpf(air.adjustment_saturation, grade[0], step)
-	air.adjustment_contrast = lerpf(air.adjustment_contrast, grade[1], step)
+	air.adjustment_saturation = lerpf(air.adjustment_saturation, minf(grade[0], 1.0) * 0.82, step)
+	air.adjustment_contrast = lerpf(air.adjustment_contrast, minf(grade[1], 1.1), step)
 	air.adjustment_brightness = lerpf(air.adjustment_brightness, grade[2], step)
 	for sheet in sea:
 		sheet.position.x = eye.x

@@ -81,6 +81,49 @@ static func _add(piece: Node3D, here: Transform3D, groups: Dictionary) -> bool:
 		groups[key].append([place, colour])
 	return true
 
+static var weathered: ImageTexture
+
+# Grey weathering that multiplies a surface's own colour: panel seams, blotches,
+# pitting and rain streaks.
+static func grain() -> ImageTexture:
+	if weathered:
+		return weathered
+	const SIZE := 512
+	var noise := FastNoiseLite.new()
+	noise.seed = 71
+	noise.frequency = 0.012
+	noise.fractal_octaves = 5
+	var blotch := noise.get_seamless_image(SIZE, SIZE)
+	noise.seed = 19
+	noise.frequency = 0.11
+	var pit := noise.get_seamless_image(SIZE, SIZE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var streak := PackedFloat32Array()
+	streak.resize(SIZE)
+	for x in SIZE:
+		streak[x] = rng.randf()
+	var panel: Array = []
+	for i in 16:
+		panel.append(rng.randf_range(-0.09, 0.07))
+	var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGB8)
+	for y in SIZE:
+		for x in SIZE:
+			var row := y / 128
+			var along := (x + (64 if row % 2 else 0)) % SIZE
+			var value: float = 0.9 + panel[(row * 4 + along / 128) % 16]
+			value += (blotch.get_pixel(x, y).r - 0.5) * 0.55 + (pit.get_pixel(x, y).r - 0.5) * 0.28
+			value -= maxf(0.0, streak[x] - 0.72) * (1.0 - float(y % 128) / 128.0) * 0.9
+			if y % 128 < 3 or along % 128 < 3:
+				value *= 0.55
+			elif y % 128 < 6:
+				value *= 1.18  # the lip under a seam catches the light
+			value = clampf(value, 0.25, 1.0)
+			image.set_pixel(x, y, Color(value, value * 0.985, value * 0.96))
+	image.generate_mipmaps()
+	weathered = ImageTexture.create_from_image(image)
+	return weathered
+
 # 0 plain unshaded colour, 1 plain matte colour, -1 anything more than that.
 static func _flat_kind(material: StandardMaterial3D) -> int:
 	if material.albedo_texture or material.vertex_color_use_as_albedo or material.emission_enabled \
@@ -98,6 +141,12 @@ static func _flat_kind(material: StandardMaterial3D) -> int:
 			made.roughness = 1.0
 			if i == 0:
 				made.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				made.albedo_color = Color(0.62, 0.62, 0.62)  # lights, not highlighter pen
+			else:
+				made.albedo_texture = grain()
+				made.uv1_triplanar = true
+				made.uv1_world_triplanar = true
+				made.uv1_scale = Vector3.ONE * 0.125  # one tile is eight metres
 			flat.append(made)
 	return 0 if unshaded else 1
 

@@ -73,7 +73,10 @@ void fragment() {
 		float tear = step(0.5, hash(floor(at.xz * 0.04)));
 		silhouette = mix(silhouette, mix(vec3(0.3, 0.72, 0.08), vec3(0.58, 0.025, 0.18), tear), 0.7);
 	}
-	ALBEDO = silhouette * tint;
+	// Weathering: floor seams and blotchy stains, so a wall is never one flat colour.
+	float stain = hash(floor(vec2(at.x + at.z, at.y) / vec2(3.0, 7.0)));
+	float seam = step(0.07, fract(at.y / 3.5));
+	ALBEDO = silhouette * tint * mix(0.72, 1.12, stain) * mix(0.62, 1.0, seam);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	vec3 light = vec3(0.0);
