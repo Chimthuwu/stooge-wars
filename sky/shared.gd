@@ -129,12 +129,14 @@ func _fill(delta: float, p: Dictionary, list: Array) -> void:
 	spawn_waits[id] = float(spawn_waits.get(id, 0.0)) - delta
 	var near := count(chest)
 	if leapt:
-		for i in critters.MOST - near:
-			if count(chest) < critters.MOST:
+		for i in critters.strays(chest) - near:
+			if count(chest) < critters.strays(chest):
 				critters._populate(chest, list)
-	elif spawn_waits[id] <= 0.0 and near < critters.MOST:
+	elif spawn_waits[id] <= 0.0:
 		spawn_waits[id] = 0.5
-		critters._populate(chest, list)
+		if near < critters.strays(chest):
+			critters._populate(chest, list)
+		critters._packs(chest, list)
 	if critters.alive.any(func(e): return e.rank >= 4 and e.node.position.distance_to(chest) < critters.GONE * 1.6):
 		boss_waits[id] = maxf(float(boss_waits.get(id, 0.0)), 30.0)
 		return

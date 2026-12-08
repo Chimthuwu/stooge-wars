@@ -11,6 +11,11 @@ const Kinds = preload("res://sky/enemy_kinds.gd")
 const Shared = preload("res://sky/shared.gd")
 
 const MOST := 22             # creatures alive at once
+const SCATTERED := 14        # strays in the open sky; the rest of the fights are the packs
+const PACKED := 32           # the most alive once packs are counted
+const PACK_NEAR := 32.0      # a pack is placed while you are this far from its platform...
+const PACK_FAR := 115.0      # ...up to this far
+const PACK_AGAIN := 150.0    # seconds before the same platform is held again
 const MOST_ELITE := 3
 const BOSS_FIRST := 15.0     # seconds before the first boss may come
 const BOSS_AGAIN := 100.0    # and between one and the next
@@ -133,6 +138,10 @@ var game
 var alive: Array = []      # of Dictionary
 var orbs: Array = []
 var next_spawn := 0.0
+var pack_wait := 0.0
+var held: Dictionary = {}    # platform -> when its pack was placed
+var gore_at := 0
+var gore_mesh: BoxMesh
 var hurt_wait := 0.0
 var age := 0.0
 var shift_wait := 0.0      # between two biome welcome packs
@@ -652,6 +661,80 @@ func _populate(player_at: Vector3, others: Array = []) -> void:
 	for i in count:
 		spawn(name, at + (Vector3.ZERO if i == 0 else Vector3(randf_range(-3, 3), randf_range(-2, 2), randf_range(-3, 3))))
 
+func strays(at: Vector3) -> int:
+	return SCATTERED if zone(at) == "sky" else MOST
+
+# Packs hold the middles and the far ends of the routes. One route in three is left quiet,
+# and so are their first platforms, so there are stretches where nothing happens.
+func _packs(chest: Vector3, others: Array = []) -> void:
+	if zone(chest) != "sky" or not world.paths:
+		return
+	var cell := Vector3i((chest / world.paths.CELL).floor())
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			for z in range(-1, 2):
+				var here := cell + Vector3i(x, y, z)
+				if posmod(hash([here, "quiet"]), 3) == 0:
+					continue
+				for pieces in world.paths._route(here).values():
+					for piece in pieces:
+						if piece.get("prize", false) or piece.get("mid", false):
+							_pack(piece, chest, others)
+
+func _pack(piece: Dictionary, chest: Vector3, others: Array) -> void:
+	var at: Vector3 = piece.at + Vector3(0, 3.0, 0)
+	var far := at.distance_to(chest)
+	if far < PACK_NEAR or far > PACK_FAR or age - float(held.get(piece.at, -PACK_AGAIN)) < PACK_AGAIN:
+		return
+	if at.distance_to(world.home) < CALM or zone(at) != "sky" or world.climb.near(at):
+		return
+	if others.any(func(p): return at.distance_to(p.chest) < PACK_NEAR):
+		return
+	var asked = world.creature_pool(at)
+	if asked != null and asked.is_empty():
+		return
+	var count := 5 if piece.get("prize", false) else 3
+	if (net.count(at) if net.on() else alive.size()) + count > PACKED:
+		return
+	held[piece.at] = age
+	var table: Dictionary = Kinds.ZONES[Kinds.SKY[Biomes.at(at, world.home)]]
+	var pool: Array = table.usual.filter(func(n): return hostile(KINDS[n]))
+	# One species to a pack, so it reads as a group. Prizes further out have a leader.
+	var name: String = pool[randi() % pool.size()]
+	var lead: bool = piece.get("prize", false) and tier(at) >= 2 and _elites(at) < MOST_ELITE
+	for i in count:
+		var spot := at + Vector3(cos(i * TAU / count) * 3.5, randf_range(-0.5, 2.5), sin(i * TAU / count) * 3.5)
+		spawn(table.elite[randi() % table.elite.size()] if lead and i == 0 else name, spot)
+
+# Dark blood thrown off a hit, and more of it from a death.
+func _gore(at: Vector3, away: Vector3, amount: int, speed: float) -> void:
+	if not gore_mesh:
+		gore_mesh = BoxMesh.new()
+		gore_mesh.size = Vector3(0.11, 0.08, 0.16)
+		var blood := StandardMaterial3D.new()
+		blood.albedo_color = Color(0.2, 0.006, 0.004)
+		blood.roughness = 0.35
+		blood.emission_enabled = true
+		blood.emission = Color(0.09, 0.0, 0.0)
+		gore_mesh.material = blood
+	var bits := CPUParticles3D.new()
+	bits.position = at
+	bits.one_shot = true
+	bits.explosiveness = 0.96
+	bits.amount = amount
+	bits.lifetime = 0.6
+	bits.direction = away
+	bits.spread = 55.0
+	bits.initial_velocity_min = speed * 0.35
+	bits.initial_velocity_max = speed
+	bits.gravity = Vector3(0, -16.0, 0)
+	bits.angle_max = 360.0
+	bits.scale_amount_min = 0.5
+	bits.scale_amount_max = 1.7
+	bits.mesh = gore_mesh
+	add_child(bits)
+	get_tree().create_timer(0.75).timeout.connect(bits.queue_free)
+
 # Landing in a new biome calls its own creatures in, as SkyJump3D does: a pack of the
 # biome's species arrives at once. In a room only the host does it; shared.gd sends them.
 func biome_shift(kind: int) -> void:
@@ -768,12 +851,16 @@ func step(delta: float, biome: int) -> void:
 	next_spawn -= delta
 	if not filled:
 		filled = true
-		for i in MOST:
-			if alive.size() < MOST:
+		for i in strays(chest):
+			if alive.size() < strays(chest):
 				_populate(chest)
-	elif next_spawn <= 0.0 and alive.size() < MOST:
+	elif next_spawn <= 0.0 and alive.size() < strays(chest):
 		next_spawn = 0.5
 		_populate(chest)
+	pack_wait -= delta
+	if pack_wait <= 0.0:
+		pack_wait = 1.0
+		_packs(chest)
 	if boss.is_empty():
 		boss_wait -= delta
 		if boss_wait <= 0.0:
@@ -850,6 +937,9 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 		if entry.flash <= 0.0:
 			entry.look.material_override = entry.skin
 			entry.look.scale = Vector3.ONE * big
+	# Staggered: for the length of the flash it neither moves nor bites.
+	if entry.flash > 0.0 and entry.rank <= 2:
+		return
 	var face := Vector3.ZERO     # which way to look
 	entry.wait = maxf(0.0, entry.wait - delta)
 	match kind.act:
@@ -1188,7 +1278,7 @@ func splash(at: Vector3, radius: float) -> void:
 	for entry in alive.duplicate():
 		var gap: float = entry.node.position.distance_to(at) - entry.kind.size
 		if gap < reach:
-			var damage: float = (6.0 if gap < 1.5 else 3.0) if rocket else [1.0, 1.0, 1.0, 7.0, 0.9][game.selected_weapon]
+			var damage: float = (6.0 if gap < 1.5 else 3.0) if rocket else [1.25, 1.0, 1.0, 7.0, 0.9][game.selected_weapon]
 			_damage(entry, damage)
 
 func _damage(entry: Dictionary, amount: float) -> void:
@@ -1214,6 +1304,13 @@ func _flinch(entry: Dictionary) -> void:
 	entry.flash = 0.09
 	entry.look.material_override = skin(Color(1.0, 0.95, 0.9), Color.WHITE, haze)
 	entry.look.scale = Vector3.ONE * entry.big * (1.06 if entry.rank >= 4 else 1.18)
+	# Many pellets land at once: one splash of blood is enough for them.
+	if Time.get_ticks_msec() - gore_at > 70:
+		gore_at = Time.get_ticks_msec()
+		var to_you: Vector3 = (game.camera.global_position - entry.node.position).normalized()
+		var at: Vector3 = entry.node.position + to_you * entry.kind.size * 0.7
+		_gore(at, (to_you + Vector3.UP).normalized(), 10, 6.0)
+		game._play_cue_3d("gore", at)
 
 func _wound(entry: Dictionary, amount: float, by: int) -> void:
 	if entry.hp <= 0.0:
@@ -1224,6 +1321,12 @@ func _wound(entry: Dictionary, amount: float, by: int) -> void:
 	entry.by[by] = true
 	if entry.hp > 0.0:
 		_flinch(entry)
+		# The small and middling are knocked back by it.
+		if entry.rank <= 2:
+			var from: Vector3 = game.camera.global_position
+			if by != game.mp.me() and game.mp.peers.has(by):
+				from = game.mp.peers[by].position
+			entry.node.position += (entry.node.position - from).normalized() * (0.6 if entry.rank <= 1 else 0.35)
 		return
 	_die(entry, net.died(entry, by) if net.on() else true)
 
@@ -1231,9 +1334,9 @@ func _die(entry: Dictionary, rewarded: bool) -> void:
 	var node: CharacterBody3D = entry.node
 	var at := node.position
 	var rank: int = entry.rank
-	if is_instance_valid(game.sky_world) and game.sky_world.wonder:
-		game.sky_world.wonder.burst(at, game.sky_world.NEON[randi() % 4], entry.kind.size * 1.4 + rank * 0.4)
-	game._spawn_elimination_burst(at, false)
+	_gore(at, Vector3.UP, 18 + rank * 8, 8.0 + rank)
+	if rank >= 3:
+		game._spawn_elimination_burst(at, false)
 	for i in [0, 0, 0, 2, 7][rank]:
 		game._spawn_elimination_burst(at + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * entry.kind.size, false)
 	game._play_cue_3d("blast" if rank >= 3 else "impact", at)

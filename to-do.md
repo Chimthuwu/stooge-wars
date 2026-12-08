@@ -116,7 +116,14 @@ Where (all visual only, made with `sky/base.gd:decoration()` or a bare mesh, no 
 - Keep leaves, mist and particles pass-through.
 - Check portals and grapple rules (`portals.gd:_solid()`) still make sense on moving bodies.
 
-### 5. [ ] The default rifle is not fun and there is too little to fight
+### 5. [~] The default rifle is not fun and there is too little to fight
+
+**First pass 8 December, needs the owner's playtest (feel and sound not judged by ear):** new rifle sound,
+harder kick and view punch; creatures bleed, flinch, stall and are knocked back; damage to creatures
+1 -> 1.25 (under the laser per second). Fire rate and the 34 damage against players and bots unchanged.
+Packs of 3 or 5 hold the middles and ends of two routes in three (`critters.gd:_packs()`), strays in the
+open sky cut from 22 to 14, at most 32 alive. Held 60 fps solo on the RX 6600 apart from one 47 reading;
+web build and a multiplayer room not tested. Caves, moon and space spawn as before.
 
 Make weapon 1 satisfying (it stays infinite ammo; found guns stay stronger) and add enemies,
 in groups along routes and landmarks, with quiet stretches so tension can build.

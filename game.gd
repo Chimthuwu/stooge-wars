@@ -1424,7 +1424,8 @@ func _cue_params(kind: String) -> Dictionary:
 	var drop := 0.0
 	var gain := 0.65
 	match kind:
-		"rifle": freq = 255.0; duration = 0.15; grit = 0.64; drop = 480.0; gain = 0.52
+		"rifle": gain = 0.62
+		"gore": freq = 120.0; duration = 0.13; grit = 0.8; drop = 400.0; gain = 0.5
 		"rocket": freq = 85.0; duration = 0.48; grit = 0.48; drop = 80.0; gain = 0.62
 		"sniper": freq = 150.0; duration = 0.75; grit = 0.5; drop = 150.0; gain = 0.80
 		"laser": freq = 440.0; duration = 0.2; grit = 0.2; drop = -200.0; gain = 0.30
@@ -1467,14 +1468,36 @@ var cue_sounds: Dictionary = {}
 func _cue_sound(kind: String) -> AudioStreamWAV:
 	if not cue_sounds.has(kind):
 		var params := _cue_params(kind)
-		cue_sounds[kind] = _tone_sound(float(params.freq), float(params.duration), float(params.grit), float(params.drop))
+		cue_sounds[kind] = _rifle_sound() if kind == "rifle" else _tone_sound(float(params.freq), float(params.duration), float(params.grit), float(params.drop))
 	return cue_sounds[kind]
+
+# The first gun is heard more than anything else: a hard crack, a low thump and a short tail.
+func _rifle_sound() -> AudioStreamWAV:
+	const RATE := 22050
+	var count := int(RATE * 0.24)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var phase := 0.0
+	var tail := 0.0
+	for i in count:
+		var t := float(i) / RATE
+		phase += TAU * (55.0 + 150.0 * exp(-t * 38.0)) / RATE
+		var noise := randf_range(-1.0, 1.0)
+		tail = lerpf(tail, noise, 0.18)
+		var sample := noise * exp(-t * 90.0) * 0.9 + sin(phase) * exp(-t * 20.0) * 1.1 + tail * exp(-t * 17.0) * 0.8
+		# Driven into a soft limit, which is what makes it punch.
+		data.encode_s16(i * 2, int(tanh(sample * 1.8) * 22000.0 * minf(1.0, (0.24 - t) * 25.0)))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = data
+	return stream
 
 # Effect pictures and sounds take long enough to make that doing it mid-fight freezes the game.
 func _prepare_effects() -> void:
 	for kind in ["hook","scorch","hole","fireball","cyan_flash","smoke","amber_flash","drum","shard","spark","glow"]:
 		TextureFactory.sprite(kind)
-	for kind in ["laser","sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield","portal_fire","portal_open","portal_through","portal_fail","boing1","boing2","boing3","trap_warn","growl"]:
+	for kind in ["laser","sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield","portal_fire","portal_open","portal_through","portal_fail","boing1","boing2","boing3","trap_warn","growl","gore"]:
 		_cue_sound(kind)
 
 func _play_cue(kind: String) -> void:
@@ -1486,6 +1509,7 @@ func _play_cue(kind: String) -> void:
 	p.stop()
 	p.stream = _cue_sound(kind)
 	p.volume_db = linear_to_db(float(params.gain))
+	p.pitch_scale = randf_range(0.93, 1.07) if kind == "rifle" else 1.0
 	p.play()
 
 func _play_cue_3d(kind: String, origin: Vector3) -> void:
@@ -2942,6 +2966,9 @@ func _fire() -> void:
 	_play_cue("rifle")
 	_trigger_weapon_recoil(0)
 	rifle_heat = minf(1.0, rifle_heat + 0.30)
+	# A small punch of the view, which the stance code eases back. Aim does not move.
+	if not warming:
+		camera.fov += 1.4
 
 	var from := camera.global_position
 	var query := PhysicsRayQueryParameters3D.create(from, from + -camera.global_transform.basis.z * 120.0)
@@ -2953,6 +2980,11 @@ func _fire() -> void:
 		var hit_pos: Vector3 = hit.position
 		var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
 		_spawn_tracer_beam(muzzle_pos, hit_pos)
+		# A creature bleeds (sky/critters.gd); sparks and bullet holes are for hard things.
+		if arena_choice >= SKY and hit.collider is CharacterBody3D and hit.collider.collision_layer == 8 and is_instance_valid(sky_world):
+			sky_world.splash(hit_pos, 1.0)
+			_update_hud()
+			return
 		_impact_effect(hit_pos, false, hit_normal)
 		if _is_enemy(hit.collider):
 			_damage_enemy(hit.collider, 34, hit_pos, true)
@@ -3474,8 +3506,8 @@ func _trigger_weapon_recoil(kind: int) -> void:
 	if is_instance_valid(flak_muzzle_flash_geo):
 		flak_muzzle_flash_geo.visible = false
 	if kind == 0:
-		viewmodel_recoil_pos = Vector3(0.01, 0.015, 0.06)
-		viewmodel_recoil_rot = 0.08
+		viewmodel_recoil_pos = Vector3(randf_range(-0.012, 0.016), 0.024, 0.1)
+		viewmodel_recoil_rot = 0.14
 		if is_instance_valid(viewmodel_flash_light):
 			viewmodel_flash_light.light_color = ArenaBuilder.CYAN
 			viewmodel_flash_light.light_energy = 2.8
