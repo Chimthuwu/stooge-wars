@@ -1494,8 +1494,9 @@ func _place_impact_mark(hit: Dictionary, large: bool) -> void:
 	tween.tween_property(mark.material_override, "albedo_color:a", 0.0, 1.5)
 	tween.tween_callback(mark.queue_free)
 
-func _impact_effect(pos: Vector3, rocket: bool, impact_normal: Vector3 = Vector3.UP) -> void:
-	if sky_world and is_instance_valid(sky_world):
+func _impact_effect(pos: Vector3, rocket: bool, impact_normal: Vector3 = Vector3.UP, mine: bool = true) -> void:
+	# Someone else's blast hurts creatures on their machine, not again on yours.
+	if mine and sky_world and is_instance_valid(sky_world):
 		sky_world.splash(pos, 5.0 if rocket else 1.0)
 	var effect := Node3D.new()
 	effect.name = "ImpactEffect"
@@ -2766,7 +2767,7 @@ func _remote_shot(weapon: int, from: Vector3, direction: Vector3) -> void:
 		var flight := create_tween().bind_node(rocket)
 		flight.tween_property(rocket, "position", end, from.distance_to(end) / 24.0)
 		flight.tween_callback(func():
-			_impact_effect(end, true)
+			_impact_effect(end, true, Vector3.UP, false)
 			_play_cue_3d("blast", end)
 			rocket.queue_free())
 		return

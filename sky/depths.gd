@@ -78,6 +78,12 @@ func setup(owner_world) -> void:
 	_build_route()
 	_build_gate()
 	_build_hell()
+	# Each stretch of the way down is batched by itself, so it can still be hidden.
+	var kept: Array = [seal, lake]
+	for part in sections:
+		kept.append(part[0])
+		world.Batch.merge(part[0])
+	world.Batch.merge(self, kept)
 
 # ---------------------------------------------------------------- the plan
 

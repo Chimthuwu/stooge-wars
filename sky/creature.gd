@@ -1,7 +1,8 @@
 extends CharacterBody3D
 # One monkey, three personalities: in the jungle it charges and shoves, at the rave it
 # dances with glow sticks and bumps you, in the glitch it stutters and jumps about.
-# It keeps to its own platform. Each player's game runs its own monkeys.
+# It keeps to its own platform. In a room, the longest-standing player near a monkey moves
+# it for everyone, and hits are shared (mp.gd keeps the count).
 # Far from the start some are alphas: bigger, tougher and they bite.
 
 const Biomes = preload("res://sky/biomes.gd")
@@ -19,6 +20,9 @@ var hp := 3.0
 var alpha := false
 var bulk := 1.0
 var flinch := 0.0
+var key := ""             # the same on every machine
+var net_at := Vector3.INF
+var tell_wait := 0.0
 
 func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
 	game = owner_game
@@ -62,10 +66,20 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
 	if alpha:
 		for side in [-1.0, 1.0]:
 			part.call(Vector3(side * 0.2, 1.4, 0), Vector3(0.09, 0.3, 0.09), eye, -side * 0.5)
+	world.Batch.merge(rig)
 	rig.scale = Vector3.ONE * bulk
+	key = "%s:%s" % [game.get("arena_choice"), Vector3i(spot.round())]
+	# Hurt or killed by someone before this platform was built here.
+	if game.get("mp") and game.mp.connected():
+		hp -= game.mp.monkey_damage(key)
+		if hp <= 0.0:
+			queue_free()
 
 func _process(delta: float) -> void:
-	if not game or game.game_state != "playing":
+	if not game:
+		return
+	var shared: bool = game.mp.connected()
+	if game.game_state != "playing" and not (shared and game.game_state == "paused"):
 		return
 	var player: CharacterBody3D = game.player
 	var away := player.global_position - global_position
@@ -76,29 +90,58 @@ func _process(delta: float) -> void:
 		flinch -= delta
 		rig.scale = Vector3.ONE * bulk * (1.0 + maxf(0.0, flinch) * 2.0)
 	wait = maxf(0.0, wait - delta)
+	var mine := away
+	var prey: Vector3 = player.global_position
+	var leads := true
+	var watched := false
+	if shared:
+		# Whoever is lowest in the room and close enough moves it; it goes for the nearest.
+		var lowest: int = game.mp.my_id
+		for id in game.mp.peers:
+			var p: Dictionary = game.mp.peers[id]
+			var gap: Vector3 = p.position - global_position
+			if not p.playing or absf(gap.x) > 38.0 or absf(gap.z) > 38.0 or absf(gap.y) > 23.0:
+				continue
+			lowest = mini(lowest, id)
+			watched = true
+			if gap.length_squared() < (prey - global_position).length_squared():
+				prey = p.position
+		leads = lowest == game.mp.my_id
+		away = prey - global_position
 	var flat := Vector3(away.x, 0, away.z)
 	var near := flat.length() < SIGHT and away.y > -1.5 and away.y < 3.0
 	if near:
-		look_at(Vector3(player.global_position.x, global_position.y, player.global_position.z))
+		look_at(Vector3(prey.x, global_position.y, prey.z))
 	match biome:
 		Biomes.JUNGLE:
-			if near and wait <= 0.4:
+			if leads and near and wait <= 0.4:
 				_walk(flat, 6.5 * delta)
 			rig.position.y = absf(sin(age * 9.0)) * 0.12 if near else 0.0
 		Biomes.RAVE:
-			if near:
+			if leads and near:
 				_walk(flat, 2.5 * delta)
 			rig.rotation.y += delta * 3.5
 			rig.position.y = absf(sin(age * 7.0)) * 0.35
 		Biomes.GLITCH:
 			blink -= delta
-			if blink <= 0.0:
+			if leads and blink <= 0.0:
 				blink = randf_range(0.5, 1.6)
 				position = Vector3(randf_range(-half.x, half.x), floor_y, randf_range(-half.y, half.y))
 				if near and randf() < 0.35 and wait <= 0.0:
-					global_position = Vector3(player.global_position.x + randf_range(-0.8, 0.8), global_position.y, player.global_position.z + randf_range(-0.8, 0.8))
+					global_position = Vector3(prey.x + randf_range(-0.8, 0.8), global_position.y, prey.z + randf_range(-0.8, 0.8))
 			rig.scale = (Vector3(randf_range(0.8, 1.2), randf_range(0.85, 1.15), 1) if randf() < 0.1 else Vector3.ONE) * bulk
-	if wait <= 0.0 and flat.length() < 1.35 * bulk and absf(away.y) < 1.6:
+	if shared:
+		if not leads:
+			if net_at != Vector3.INF:
+				position = net_at if position.distance_to(net_at) > 3.0 else position.lerp(net_at, 1.0 - exp(-12.0 * delta))
+		elif near and watched:
+			tell_wait -= delta
+			if tell_wait <= 0.0:
+				tell_wait = 0.15
+				game.mp.send({"t": "mm", "k": key, "x": snappedf(position.x, 0.01), "z": snappedf(position.z, 0.01)})
+		away = mine
+		flat = Vector3(away.x, 0, away.z)
+	if game.game_state == "playing" and wait <= 0.0 and flat.length() < 1.35 * bulk and absf(away.y) < 1.6:
 		_shove(flat)
 
 func _walk(toward: Vector3, step: float) -> void:
@@ -121,13 +164,23 @@ func _shove(toward: Vector3) -> void:
 func die() -> void:
 	if hp <= 0.0:
 		return
-	hp -= [1.0, 8.0, 1.0, 7.0][game.selected_weapon]
+	var damage: float = [1.0, 8.0, 1.0, 7.0][game.selected_weapon]
 	game._trigger_hitmarker()
+	if game.mp.connected():
+		game.mp.hit_monkey(key, damage)
+	take(damage, true)
+
+# by_you: the drop goes to whoever finished it; an alpha's to all who are near.
+func take(damage: float, by_you: bool) -> void:
+	if hp <= 0.0:
+		return
+	hp -= damage
 	if hp > 0.0:
 		flinch = 0.12
 		return
 	game._spawn_elimination_burst(global_position, false)
 	game._play_cue_3d("impact", global_position)
-	if is_instance_valid(game.sky_world) and game.sky_world.critters:
+	var shares: bool = by_you or (alpha and game.player.global_position.distance_to(global_position) < 40.0)
+	if shares and is_instance_valid(game.sky_world) and game.sky_world.critters:
 		game.sky_world.critters._reward(global_position + Vector3.UP, 3 if alpha else 1)
 	queue_free()

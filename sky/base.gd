@@ -15,6 +15,7 @@ const Critters = preload("res://sky/critters.gd")
 const Paths = preload("res://sky/paths.gd")
 const Depths = preload("res://sky/depths.gd")
 const Space = preload("res://sky/space.gd")
+const Batch = preload("res://sky/batch.gd")
 const CHUNK := Vector3(44, 14, 44)
 const AROUND := 3        # chunks built each side
 const UP_DOWN := 3       # chunks built above and below
@@ -108,6 +109,7 @@ func setup(owner_game) -> Dictionary:
 	build_far()
 	_build_sea()
 	_build_moon()
+	Batch.merge(self, sea)
 	surface = get_children().filter(func(node): return node is Node3D)
 	paths = Paths.new()
 	depths = Depths.new()
@@ -438,6 +440,7 @@ func build_chunk(key: Vector3i) -> void:
 	var layer = layer_at(corner + CHUNK * 0.5)
 	if layer:
 		layer.fill_chunk(root, corner, key, rng)
+		Batch.merge(root)
 		return
 	if corner.y < SURFACE_FROM or corner.y > TOP:
 		return
@@ -449,6 +452,7 @@ func build_chunk(key: Vector3i) -> void:
 	for piece in root.get_children():
 		if piece.has_meta("deck"):
 			_settle(piece, rng)
+	Batch.merge(root)
 
 # Gives a platform the look of its region, and sometimes a resident.
 func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
@@ -557,7 +561,14 @@ func _edge_mesh(size: Vector3) -> ArrayMesh:
 	for side in [-1.0, 1.0]:
 		tool.append_from(long, 0, Transform3D(Basis(), Vector3(0, size.y * 0.5 - 0.1, side * size.z * 0.5)))
 		tool.append_from(wide, 0, Transform3D(Basis(), Vector3(side * size.x * 0.5, size.y * 0.5 - 0.1, 0)))
-	return tool.commit()
+	var made := tool.commit()
+	# The four bars as stretched boxes, for sky/batch.gd.
+	var boxes: Array = []
+	for side in [-1.0, 1.0]:
+		boxes.append(Transform3D(Basis.from_scale(long.size), Vector3(0, size.y * 0.5 - 0.1, side * size.z * 0.5)))
+		boxes.append(Transform3D(Basis.from_scale(wide.size), Vector3(side * size.x * 0.5, size.y * 0.5 - 0.1, 0)))
+	made.set_meta("boxes", boxes)
+	return made
 
 # The platform number, painted on the surface whose top is `top` above the body.
 func number(body: Node3D, top: float, color: Color, offset: Vector3 = Vector3.ZERO) -> void:
@@ -568,6 +579,8 @@ func number(body: Node3D, top: float, color: Color, offset: Vector3 = Vector3.ZE
 	label.pixel_size = 0.012
 	label.rotation.x = -PI * 0.5
 	label.position = offset + Vector3(0, top + 0.03, 0)
+	# Flat on the floor: past this it is a sliver too thin to read.
+	label.visibility_range_end = 130.0
 	body.add_child(label)
 
 # A bounce plate. It takes itself off the game's list when its chunk is cleared.

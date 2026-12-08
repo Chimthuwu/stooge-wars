@@ -2,12 +2,13 @@ extends Node3D
 # Everything alive or impossible in the sky worlds: the creatures round you, their spit,
 # the giants on the horizon and the motes in the air. Each creature is one merged mesh
 # (one draw), only so many exist at once and they are cleared behind you. Each player's
-# game runs its own. Creatures sit on their own collision layer: shots hit them, you
+# game runs its own, except in a room (shared.gd). Creatures sit on their own collision layer: shots hit them, you
 # never stand on them.
 
 const Biomes = preload("res://sky/biomes.gd")
 const Bar = preload("res://sky/enemy_bar.gd")
 const Kinds = preload("res://sky/enemy_kinds.gd")
+const Shared = preload("res://sky/shared.gd")
 
 const MOST := 22             # creatures alive at once
 const MOST_ELITE := 3
@@ -123,6 +124,7 @@ var marked: Dictionary = {}  # the last elite you hit, for the bar
 var marked_time := 0.0
 var marker_wait := 0.0
 var bar
+var net                    # the creatures of a room, see shared.gd
 
 # ---------------------------------------------------------------- materials and meshes
 
@@ -395,6 +397,8 @@ func setup(owner_world) -> void:
 	_build_giants()
 	bar = Bar.new()
 	add_child(bar)
+	net = Shared.new()
+	net.setup(self)
 
 func _set_motes(biome: int) -> void:
 	for i in 2:
@@ -475,9 +479,11 @@ func _move_giants() -> void:
 
 # After a respawn: nothing is waiting for you.
 func reset() -> void:
-	for entry in alive:
-		entry.node.queue_free()
-	alive.clear()
+	# In a room they are everyone's: dying clears only what was coming at you.
+	if not net.on():
+		for entry in alive:
+			entry.node.queue_free()
+		alive.clear()
 	for orb in orbs:
 		orb.node.queue_free()
 	orbs.clear()
@@ -536,7 +542,7 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 	var hp: float = kind.hp * (1.0 if rank == 0 else 1.0 + 0.22 * further)
 	var entry := {"node": body, "look": visual, "name": name, "kind": kind, "home": at, "hp": hp, "full": hp,
 		"hurt": roundi(kind.get("hurt", 0) * (1.0 + 0.12 * further)), "rank": rank, "big": big,
-		"skin": material, "flash": 0.0, "wait": randf_range(1.0, 3.0), "phase": randf() * TAU, "dive": 0.0, "to": at}
+		"skin": material, "id": net.new_id(), "flash": 0.0, "wait": randf_range(1.0, 3.0), "phase": randf() * TAU, "dive": 0.0, "to": at}
 	if rank >= 4:
 		entry.merge({"move": 0, "tell": 0.0, "met": false, "charge": 0.0})
 		entry.wait = 3.0
@@ -545,21 +551,33 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 
 # One creature a layer asked for (world.request_creature). A few over MOST are allowed.
 func request(name: String, at: Vector3) -> Dictionary:
-	if not KINDS.has(name) or alive.size() >= MOST + 6:
+	if not KINDS.has(name):
+		return {}
+	if not net.on():
+		if alive.size() >= MOST + 6:
+			return {}
+	elif not net.runs():
+		game.mp.send({"t": "cr", "to": game.mp.host_id, "k": name, "p": [at.x, at.y, at.z]})
+		return {}
+	# Two people arriving together get one welcome.
+	elif net.count(at) >= MOST + 6 or (KINDS[name].rank >= 4 and alive.any(func(e): return e.name == name and e.node.position.distance_to(at) < GONE)):
 		return {}
 	var entry := spawn(name, at)
 	if entry.rank >= 4 and boss.is_empty():
 		boss = entry
 	return entry
 
-func _elites() -> int:
-	return alive.filter(func(e): return e.rank == 3).size()
+func _elites(at: Vector3) -> int:
+	return alive.filter(func(e): return e.rank == 3 and (not net.on() or e.node.position.distance_to(at) < GONE)).size()
 
-func _populate(player_at: Vector3) -> void:
+# others: in a room, the players none may appear on top of.
+func _populate(player_at: Vector3, others: Array = []) -> void:
 	var angle := randf() * TAU
 	var out := randf_range(NEAREST, FURTHEST)
 	var at := player_at + Vector3(cos(angle) * out, randf_range(-8.0, 16.0), sin(angle) * out)
 	if at.y < world.depths.floor_y() + 4.0:
+		return
+	if others.any(func(p): return at.distance_to(p.chest) < NEAREST - 4.0):
 		return
 	# A layer's pool: [] is nobody. Otherwise it names the ordinary ones there, and the
 	# zone's own natives, swarms and elites still come among them.
@@ -575,7 +593,7 @@ func _populate(player_at: Vector3) -> void:
 		var table: Dictionary = Kinds.ZONES[Kinds.SKY[Biomes.at(at, world.home)] if here == "sky" else here]
 		var elite: float = [0.0, 0.0, 0.07, 0.12, 0.18][tier(at)]
 		var roll := randf()
-		if roll < elite and _elites() < MOST_ELITE and not world.climb.near(at):
+		if roll < elite and _elites(at) < MOST_ELITE and not world.climb.near(at):
 			pool = table.elite
 		elif roll > 0.88:
 			pool = table.swarm
@@ -617,6 +635,9 @@ func step(delta: float, biome: int) -> void:
 		_move_giants()
 	_set_motes(biome)
 	_fade_dying(delta)
+	if net.on():
+		net.step(delta)
+		return
 	if game.game_state != "playing":
 		bar.hide_bar()
 		return
@@ -718,7 +739,7 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 			face = toward
 			if far < 9.0 and entry.wait <= 0.0:
 				entry.wait = 14.0
-				game._feedback(LINES[randi() % LINES.size()], 2.6, 1)
+				_say(LINES[randi() % LINES.size()], 2.6, 1)
 		"follow":
 			if far < 26.0:
 				var beside := chest + Vector3(cos(t * 1.3) * 4.0, 1.4 + sin(t * 2.0), sin(t * 1.3) * 4.0)
@@ -755,7 +776,7 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 					entry.wait = 4.0
 					entry.dive = 1.5
 					entry.to = chest + toward * 3.0
-					game._play_cue_3d("pellet_bounce", at)
+					_cue("pellet_bounce", at)
 		"spit":
 			var perch: Vector3 = home + Vector3(sin(t * 0.5) * 3.0, sin(t * 0.9) * 2.0, cos(t * 0.4) * 3.0)
 			at = at.move_toward(perch, 3.0 * delta)
@@ -785,11 +806,12 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 						entry.wait = 3.0
 						entry.dive = 1.6
 						entry.to = toward
-						game._play_cue_3d("mantle", at)
+						_cue("mantle", at)
 		"watch":
 			face = toward
 			# It only moves while you are looking elsewhere.
-			var seen: bool = (-game.camera.global_transform.basis.z).dot(-toward) > 0.55
+			var looking: Vector3 = -game.camera.global_transform.basis.z if net.target == 0 else Vector3.FORWARD.rotated(Vector3.UP, net.target_yaw)
+			var seen: bool = looking.dot(-toward) > 0.55
 			if angry and not seen:
 				at += toward * 7.5 * delta
 				if far < kind.size + 0.6 and entry.wait <= 0.0:
@@ -804,7 +826,7 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 					at += toward * minf(7.0, far - 1.0) + Vector3(randf_range(-2, 2), randf_range(-1, 1), randf_range(-2, 2))
 				else:
 					at = home + Vector3(randf_range(-5, 5), randf_range(-2, 3), randf_range(-5, 5))
-			if far < kind.size + 0.8 and angry and hurt_wait <= 0.0:
+			if far < kind.size + 0.8 and angry and (hurt_wait <= 0.0 or net.target != 0):
 				_hurt(entry.hurt, at, "CORRUPTED")
 				at = chest - toward * 12.0
 			entry.look.scale = (Vector3(randf_range(0.7, 1.4), randf_range(0.8, 1.2), 1.0) if randf() < 0.12 else Vector3.ONE) * big
@@ -812,14 +834,43 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 	if face.length_squared() > 0.01 and absf(face.normalized().y) < 0.98:
 		node.basis = Basis.looking_at(face)
 
+# Bites, shoves and words go to whoever is being hunted: you, or someone across the room.
 func _hurt(amount: int, from: Vector3, word: String) -> void:
+	if net.target != 0:
+		net.tell(net.target, ["h", amount, from.x, from.y, from.z, word])
+		return
 	if hurt_wait > 0.0:
 		return
 	hurt_wait = BREATHER
 	game._feedback(word, 1.0, 2)
 	game._player_damage(amount, from, true)
 
+func _say(text: String, seconds: float, rank: int) -> void:
+	if net.target != 0:
+		net.tell(net.target, ["f", text, seconds, rank])
+	else:
+		game._feedback(text, seconds, rank)
+
+func _cue(cue: String, at: Vector3) -> void:
+	game._play_cue_3d(cue, at)
+	if net.on() and net.runs():
+		net.tell_near(at, ["c", cue, at.x, at.y, at.z])
+
+func _burst(at: Vector3) -> void:
+	game._spawn_double_jump_burst(at)
+	if net.on() and net.runs():
+		net.tell_near(at, ["b", at.x, at.y, at.z])
+
+# Everyone an attack round a spot might catch: [who (0: you), their chest].
+func _victims(chest: Vector3) -> Array:
+	if not net.on():
+		return [[0, chest]]
+	return net.players().map(func(p): return [0 if p.id == game.mp.my_id else p.id, p.chest])
+
 func _shove(toward: Vector3, force: float) -> void:
+	if net.target != 0:
+		net.tell(net.target, ["v", toward.x, toward.z, force])
+		return
 	var push := Vector3(toward.x, 0, toward.z).normalized()
 	# Gentler on the climb, where a fall costs most.
 	if world.climb.near(game.player.position):
@@ -828,6 +879,13 @@ func _shove(toward: Vector3, force: float) -> void:
 	game._play_cue_3d("impact", game.player.global_position)
 
 func _spit(from: Vector3, toward: Vector3, hurt: int, speed: float = 15.0, size: float = 1.0, quiet: bool = false) -> void:
+	if net.on():
+		net.tell_near(from, ["o", from.x, from.y, from.z, toward.x, toward.y, toward.z, hurt, speed, size, quiet])
+		if from.distance_to(game.player.global_position) > net.HEARD:
+			return
+	_orb(from, toward, hurt, speed, size, quiet)
+
+func _orb(from: Vector3, toward: Vector3, hurt: int, speed: float, size: float, quiet: bool) -> void:
 	if orbs.size() >= 60:
 		return
 	var node := MeshInstance3D.new()
@@ -858,17 +916,21 @@ func _boss(entry: Dictionary, delta: float, chest: Vector3, safe: bool) -> void:
 	var raging: bool = entry.hp < entry.full * 0.5
 	var big: float = entry.big
 	var t: float = age + entry.phase
-	if angry and not entry.met:
+	if angry and not entry.met and not net.on():
 		entry.met = true
 		game._feedback(kind.title, 3.0, 3)
 		game._play_cue_3d("blast", at)
 	if entry.charge > 0.0:
 		entry.charge -= delta
 		at += (entry.to as Vector3) * 20.0 * delta
-		if far < kind.size + 1.0:
-			entry.charge = 0.0
-			_shove(toward, 18.0)
-			_hurt(entry.hurt + 6, at, "TRAMPLED")
+		var was: int = net.target
+		for victim in _victims(chest):
+			if (victim[1] as Vector3).distance_to(node.position) < kind.size + 1.0:
+				entry.charge = 0.0
+				net.target = victim[0]
+				_shove(((victim[1] as Vector3) - node.position).normalized(), 18.0)
+				_hurt(entry.hurt + 6, at, "TRAMPLED")
+		net.target = was
 	else:
 		var perch: Vector3 = entry.home + Vector3(sin(t * 0.3) * 8.0, sin(t * 0.8) * 2.0, cos(t * 0.3) * 8.0)
 		if angry:
@@ -880,9 +942,12 @@ func _boss(entry: Dictionary, delta: float, chest: Vector3, safe: bool) -> void:
 			if entry.tell <= 0.0:
 				entry.tell = 0.9
 				entry.wait = 0.9
-				game._play_cue_3d("shield", at)
+				_cue("shield", at)
 				if move == "slam":
-					game._feedback("GET BACK", 0.9, 2)
+					for victim in _victims(chest):
+						if (victim[1] as Vector3).distance_to(at) < 60.0:
+							net.target = victim[0]
+							_say("GET BACK", 0.9, 2)
 			else:
 				entry.tell = 0.0
 				entry.move += 1
@@ -916,20 +981,22 @@ func _attack(entry: Dictionary, move: String, at: Vector3, toward: Vector3, far:
 		"charge":
 			entry.to = toward
 			entry.charge = minf(2.0, (far + 8.0) / 20.0)
-			game._play_cue_3d("mantle", at)
+			_cue("mantle", at)
 		"slam":
-			game._spawn_double_jump_burst(at)
-			game._play_cue_3d("blast", at)
+			_burst(at)
+			_cue("blast", at)
 			for i in 12:
-				game._spawn_double_jump_burst(at + Vector3(cos(i * TAU / 12.0), 0, sin(i * TAU / 12.0)) * (kind.size + 7.0))
-			if far < kind.size + 11.0:
-				_shove(toward, 20.0)
-				_hurt(hurt + 4, at, "SLAMMED")
+				_burst(at + Vector3(cos(i * TAU / 12.0), 0, sin(i * TAU / 12.0)) * (kind.size + 7.0))
+			for victim in _victims(chest):
+				if (victim[1] as Vector3).distance_to(at) < kind.size + 11.0:
+					net.target = victim[0]
+					_shove(((victim[1] as Vector3) - at).normalized(), 20.0)
+					_hurt(hurt + 4, at, "SLAMMED")
 		"summon":
 			for i in 5:
-				if alive.size() < MOST + 6:
+				if (net.count(at) if net.on() else alive.size()) < MOST + 6:
 					spawn(kind.brood, at + Vector3(randf_range(-4, 4), randf_range(-3, 3), randf_range(-4, 4)))
-			game._play_cue_3d("portal_open", at)
+			_cue("portal_open", at)
 
 func _update_orbs(delta: float, chest: Vector3) -> void:
 	for i in range(orbs.size() - 1, -1, -1):
@@ -981,22 +1048,38 @@ func splash(at: Vector3, radius: float) -> void:
 func _damage(entry: Dictionary, amount: float) -> void:
 	if entry.hp <= 0.0:
 		return
-	entry.hp -= amount
 	if marker_wait <= 0.0:
 		marker_wait = 0.1
 		game._trigger_hitmarker()
 	if entry.rank == 3:
 		marked = entry
 		marked_time = 4.0
-	if entry.hp > 0.0:
-		# It flashes white and flinches.
-		entry.flash = 0.09
-		entry.look.material_override = skin(Color(1.0, 0.95, 0.9), Color.WHITE, haze)
-		entry.look.scale = Vector3.ONE * entry.big * (1.06 if entry.rank >= 4 else 1.18)
+	if net.on() and not net.runs():
+		# The host keeps the count.
+		_flinch(entry)
+		game.mp.send({"t": "cd", "to": game.mp.host_id, "i": entry.id, "d": amount})
 		return
-	_die(entry)
+	_wound(entry, amount, game.mp.me())
 
-func _die(entry: Dictionary) -> void:
+# It flashes white and flinches.
+func _flinch(entry: Dictionary) -> void:
+	entry.flash = 0.09
+	entry.look.material_override = skin(Color(1.0, 0.95, 0.9), Color.WHITE, haze)
+	entry.look.scale = Vector3.ONE * entry.big * (1.06 if entry.rank >= 4 else 1.18)
+
+func _wound(entry: Dictionary, amount: float, by: int) -> void:
+	if entry.hp <= 0.0:
+		return
+	entry.hp -= amount
+	if not entry.has("by"):
+		entry.by = {}
+	entry.by[by] = true
+	if entry.hp > 0.0:
+		_flinch(entry)
+		return
+	_die(entry, net.died(entry, by) if net.on() else true)
+
+func _die(entry: Dictionary, rewarded: bool) -> void:
 	var node: CharacterBody3D = entry.node
 	var at := node.position
 	var rank: int = entry.rank
@@ -1013,7 +1096,8 @@ func _die(entry: Dictionary) -> void:
 	node.collision_layer = 0
 	node.queue_free()
 	alive.erase(entry)
-	_reward(at, rank)
+	if rewarded:
+		_reward(at, rank)
 	if rank >= 4:
 		game._feedback(entry.kind.title + " IS DOWN", 3.0, 3)
 		boss_wait = BOSS_AGAIN

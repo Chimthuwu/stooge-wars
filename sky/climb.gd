@@ -115,6 +115,9 @@ func lowest_over(at: Vector3) -> float:
 
 # ---------------------------------------------------------------- building
 
+var carried: Array = []   # the movers' looks, batched
+const world_batch = preload("res://sky/batch.gd")
+
 # round_pieces: discs (the tree) or blocks (the city).
 func build(world, round_pieces: bool, body_colour: Color) -> void:
 	var decks: Array = []
@@ -165,6 +168,7 @@ func build(world, round_pieces: bool, body_colour: Color) -> void:
 	ball.rings = 4
 	Far.fill(Far.batch(self, ball, far_material), puffs)
 	_beacons(lights)
+	carried = world.Batch.carry(self, movers.map(func(m): return m.body))
 
 func _solid(at: Vector3, half: float, thick: float, round_piece: bool, turn: float) -> void:
 	var body := StaticBody3D.new()
@@ -247,6 +251,10 @@ func _beacons(lights: Array) -> void:
 	add_child(node)
 
 func _physics_process(_delta: float) -> void:
+	_move()
+	world_batch.follow(carried)
+
+func _move() -> void:
 	# Wall-clock time, so players in a room see roughly the same positions.
 	var time := fmod(Time.get_unix_time_from_system(), 10000.0)
 	for m in movers:

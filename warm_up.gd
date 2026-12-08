@@ -138,6 +138,13 @@ static func _sky_samples(game, near: Vector3, across: Vector3) -> Node3D:
 	batched.material_override = hide
 	sample.add_child(batched)
 	sample.add_child(Critters.motes())
+	# The still pieces of a sky world are drawn in batches (sky/batch.gd).
+	var still := Node3D.new()
+	sample.add_child(still)
+	for material in [sample.glow(Color.GRAY), sample.matte(Color.GRAY), game.ArenaBuilder.palette_material("deck"), Trip.material(SkyBase.NEON[0], SkyBase.NEON[1], 0.2)]:
+		for i in 2:
+			sample.decoration(still, near + across * (0.2 * i), sample.box_mesh(Vector3.ONE * 0.2), material)
+	SkyBase.Batch.merge(still)
 	for layer in [Paths, Depths, Space]:
 		layer.warm(sample, near)
 	_arena_samples(game, sample, near)

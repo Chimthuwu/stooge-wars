@@ -46,6 +46,7 @@ var bots: Dictionary = {}    # id -> Bot, only on the machine that runs them
 var scores: Dictionary = {}  # id -> frags
 var team_scores := [0, 0]
 var materials: Dictionary = {}
+var monkeys: Dictionary = {} # key -> [damage, when]: shared hits on the open worlds' monkeys
 
 func connected() -> bool:
 	return my_id > 0
@@ -281,6 +282,26 @@ func _record(victim: int, by: int) -> void:
 	if game.game_state == "playing" or game.game_state == "paused":
 		game._check_end()
 
+# ---------------------------------------------------------------- open world monkeys
+
+# Killed ones come back after a while.
+func monkey_damage(key: String) -> float:
+	var entry: Array = monkeys.get(key, [0.0, 0])
+	return entry[0] if Time.get_ticks_msec() - int(entry[1]) < 180000 else 0.0
+
+func hit_monkey(key: String, damage: float) -> void:
+	_count_monkey(key, damage)
+	send({"t": "mh", "k": key, "d": damage})
+
+func _count_monkey(key: String, damage: float) -> void:
+	monkeys[key] = [monkey_damage(key) + damage, Time.get_ticks_msec()]
+
+func _monkey(key: String):
+	for monkey in get_tree().get_nodes_in_group("sky_creatures"):
+		if monkey.key == key and not monkey.is_queued_for_deletion():
+			return monkey
+	return null
+
 # ---------------------------------------------------------------- connection
 
 func join(room_name: String, password: String = "", arena: int = -1) -> void:
@@ -317,6 +338,7 @@ func leave() -> void:
 	for id in peers.keys():
 		_remove_peer(id)
 	reset_scores()
+	monkeys.clear()
 	problem = ""
 	refresh()
 
@@ -499,6 +521,13 @@ func _receive(m: Dictionary) -> void:
 					list.append([id, scores[id]])
 				send({"t": "sync", "to": int(m.id), "scores": list, "ts": team_scores, "a": game.arena_choice,
 					"tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams})
+			if authority():
+				# Nor what has happened to the monkeys (the newest, to fit one message).
+				var hurt_ones := []
+				for key in monkeys.keys().slice(-90):
+					if monkey_damage(key) > 0.0:
+						hurt_ones.append([key, monkey_damage(key)])
+				send({"t": "ml", "to": int(m.id), "l": hurt_ones})
 			# The newcomer has not seen your portals.
 			for slot in 2:
 				game.portals.share(slot, int(m.id))
@@ -569,6 +598,28 @@ func _receive(m: Dictionary) -> void:
 			for id in peers.keys():
 				if peers[id].bot and not seen.has(id):
 					_remove_peer(id)
+		"cs", "ce", "cd", "cr":
+			if game.arena_choice >= game.SKY and is_instance_valid(game.sky_world) and game.sky_world.critters:
+				game.sky_world.critters.net.receive(m, from)
+		"mh":
+			var key := str(m.get("k", ""))
+			var damage := clampf(float(m.get("d", 0.0)), 0.0, 8.0)
+			_count_monkey(key, damage)
+			var monkey = _monkey(key)
+			if monkey:
+				monkey.take(damage, false)
+		"mm":
+			var monkey = _monkey(str(m.get("k", "")))
+			if monkey:
+				monkey.net_at = Vector3(clampf(float(m.get("x", 0.0)), -monkey.half.x, monkey.half.x), monkey.floor_y, clampf(float(m.get("z", 0.0)), -monkey.half.y, monkey.half.y))
+		"ml":
+			for entry in m.get("l", []):
+				if from == host_id and entry is Array and entry.size() == 2:
+					var key := str(entry[0])
+					monkeys[key] = [float(entry[1]), Time.get_ticks_msec()]
+					var monkey = _monkey(key)
+					if monkey:
+						monkey.take(float(entry[1]), false)
 		"portal":
 			var slot := clampi(int(m.get("i", 0)), 0, 1)
 			if not peers.has(from) or int(m.get("a", -1)) != game.arena_choice:
