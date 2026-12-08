@@ -80,7 +80,7 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 				var out := Vector3.FORWARD.rotated(Vector3.UP, side * PI * 0.5)
 				var at := middle + out * (width * 0.5 + 2.0) + Vector3(0, floor_y + rng.randf_range(3.0, 9.0), 0)
 				var ledge := block(root, at, Vector3(width * 0.8, 0.6, 4.0), dark, here.rim, side * PI * 0.5)
-				if rng.randf() < 0.18:
+				if rng.randf() < 0.24:
 					pad(ledge, Vector3(0, 0.3, 0), here.rim)
 		# The roof, if it falls in this chunk.
 		if here.top > floor_y and here.top <= ceiling:
@@ -88,7 +88,7 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 			number(roof, 0.5, NEON[here.rim], Vector3(0, 0, width * 0.2))
 			if not (key.x == 0 and key.z == 0):
 				var roll := rng.randf()
-				if roll < 0.2:
+				if roll < 0.25:
 					pad(roof, Vector3(width * 0.25, 0.5, -width * 0.25), here.rim)
 				elif roll < 0.55:
 					# Plant rooms and water tanks to duck behind.

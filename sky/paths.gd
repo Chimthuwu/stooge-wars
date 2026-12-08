@@ -396,21 +396,38 @@ func _anchor(root: Node3D, batches: Dictionary, at: Vector3, colour: Color) -> v
 	_put(batches, BOX, GLOW, at, Vector3.ONE * 1.8, colour * 0.7)
 	_put(batches, BOX, LIT, at + Vector3(0, 5, 0), Vector3(0.2, 8, 0.2), colour * 0.4)
 
-# Rewards at the ends of some of the routes round home.
+# Rewards at the ends of routes spread through the open sky.
 func pickups() -> Array:
 	var home_cell := Vector3i((world.home / CELL).floor())
 	ends.clear()
 	routes.clear()
-	for x in range(-2, 3):
+	# Sample every other cell out to roughly 440 m, rather than stacking every
+	# route reward inside the small starting neighbourhood.
+	for x in range(-5, 6, 2):
 		for y in range(-1, 2):
-			for z in range(-2, 3):
+			for z in range(-5, 6, 2):
 				_route(home_cell + Vector3i(x, y, z))
 	var found: Array = []
 	var kinds := ["health", "ammo", "shotgun", "health", "launcher", "ammo", "sniper", "flak"]
-	for i in range(0, ends.size(), 3):
-		if found.size() >= 14:
-			break
-		found.append({"pos": ends[i] + Vector3(0, 0.7, 0), "kind": kinds[found.size() % kinds.size()]})
+	var candidates: Array[Vector3] = []
+	for at in ends:
+		candidates.append(at)
+	var chosen: Array[Vector3] = []
+	while not candidates.is_empty() and chosen.size() < 14:
+		var best := 0
+		var best_distance := -1.0
+		for i in candidates.size():
+			var candidate_at: Vector3 = candidates[i]
+			var nearest: float = candidate_at.distance_to(world.home) if chosen.is_empty() else INF
+			for other in chosen:
+				nearest = minf(nearest, candidate_at.distance_to(other))
+			if nearest > best_distance:
+				best = i
+				best_distance = nearest
+		var chosen_at: Vector3 = candidates[best]
+		candidates.remove_at(best)
+		chosen.append(chosen_at)
+		found.append({"pos": chosen_at + Vector3(0, 0.7, 0), "kind": kinds[found.size() % kinds.size()]})
 	return found
 
 # ---------------------------------------------------------------- underfoot

@@ -613,7 +613,7 @@ func air(at: Vector3) -> Dictionary:
 		return {}
 	var zone := _zone(at)
 	var hell: bool = at.y < world.height_of(world.HELL_FROM)
-	var found := {"fog": zone.fog, "ambient": zone.ambient, "energy": 1.5, "sky_cover": under, "trip": zone.trip,
+	var found := {"fog": zone.fog, "ambient": zone.ambient, "energy": 2.2, "sky_cover": under, "trip": zone.trip,
 		"density": lerpf(0.0012, 0.0022 if hell else 0.0065, under), "space": 0.0, "open": 0.0}
 	if under >= 1.0:
 		found["far"] = 1200.0 if hell else 700.0

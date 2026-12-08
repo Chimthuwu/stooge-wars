@@ -8,6 +8,7 @@ shader_type spatial;
 
 uniform vec3 near_min = vec3(0.0);
 uniform vec3 near_max = vec3(0.0);
+uniform vec3 tint = vec3(1.0);
 
 varying vec3 at;
 varying vec3 size;
@@ -29,7 +30,7 @@ void fragment() {
 	if (all(greaterThan(at, near_min)) && all(lessThan(at, near_max))) {
 		discard;
 	}
-	ALBEDO = body.rgb;
+	ALBEDO = body.rgb * tint;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	vec3 light = vec3(0.0);
@@ -50,7 +51,7 @@ void fragment() {
 	if (body.a > 1.5) {  // a lamp: lit all over
 		light = COLOR.rgb * COLOR.a;
 	}
-	EMISSION = light;
+	EMISSION = light * tint;
 }
 """
 

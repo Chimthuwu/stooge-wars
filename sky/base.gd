@@ -16,6 +16,7 @@ const Paths = preload("res://sky/paths.gd")
 const Depths = preload("res://sky/depths.gd")
 const Space = preload("res://sky/space.gd")
 const Batch = preload("res://sky/batch.gd")
+const Wonder = preload("res://sky/wonder.gd")
 const CHUNK := Vector3(44, 14, 44)
 const AROUND := 3        # chunks built each side
 const UP_DOWN := 3       # chunks built above and below
@@ -62,8 +63,15 @@ var pulse := 0.0
 var paths                     # the layers: see sky/layer.gd
 var depths
 var space
+var wonder                    # paint, ghost life, playthings and sky events
 var surface: Array = []       # what is hidden when you are deep underground
 var applied: Dictionary = {}  # the layer's movement rules now in force
+var tint_now := Color.WHITE   # the biome's colour over every platform
+var tintables: Array = []     # [material, its colour before any biome tint]
+var loot: Array = []          # pickups found while building chunks, for the game to spawn
+var loot_made := 0            # how many it has spawned this visit
+var traps: Array = []         # platforms that seal and fight when you land on them
+var trap_clean := 0.0
 
 # ---------------------------------------------------------------- each world's own
 
@@ -98,9 +106,13 @@ func build_moon_landmark() -> void:
 
 func setup(owner_game) -> Dictionary:
 	game = owner_game
-	dark = game.ArenaBuilder.palette_material("deck")
+	# Its own copy: the biome tint must not leak into the arenas.
+	dark = game.ArenaBuilder.palette_material("deck").duplicate() as StandardMaterial3D
+	_note_tint(dark)
 	for color in NEON:
-		rims.append(glow(color * 0.75))
+		var rim_material := glow(color * 0.75)
+		rims.append(rim_material)
+		_note_tint(rim_material)
 	build_home()
 	climb = Climb.new()
 	climb.plan(climb_start(), moon, hash([SEED, "climb", look_index]))
@@ -109,6 +121,7 @@ func setup(owner_game) -> Dictionary:
 	build_far()
 	_build_sea()
 	_build_moon()
+	_gather_tints(self)   # every material this world draws with, for the biome tint
 	Batch.merge(self, sea)
 	surface = get_children().filter(func(node): return node is Node3D)
 	paths = Paths.new()
@@ -117,6 +130,9 @@ func setup(owner_game) -> Dictionary:
 	for layer in [paths, depths, space]:
 		add_child(layer)
 		layer.setup(self)
+	wonder = Wonder.new()
+	add_child(wonder)
+	wonder.setup(self)
 	critters = Critters.new()
 	add_child(critters)
 	critters.setup(self)
@@ -215,7 +231,7 @@ func stop_ride() -> void:
 	peak = home.y
 	dropping = false
 	applied = {}
-	for layer in [paths, depths, space]:
+	for layer in [paths, depths, space, wonder]:
 		layer.reset()
 	critters.reset()
 	_apply_rules()
@@ -248,6 +264,12 @@ func enter(next: int) -> void:
 		return
 	biome = next
 	_apply_rules()
+	if critters:
+		critters.biome_shift(biome)
+	# A ring of the new colour, so the change is felt as well as seen.
+	if wonder and is_instance_valid(game.player) and not on_moon:
+		var shown: Array = Biomes.DATA[biome].get("trip", [NEON[biome % 4], NEON[(biome + 1) % 4]])
+		wonder.burst(game.player.global_position + Vector3.UP, shown[0], 3.0)
 
 func _apply_rules() -> void:
 	if on_moon:
@@ -282,23 +304,24 @@ func _blend_air(delta: float) -> void:
 	var air: Environment = game.world_environment.environment
 	if own_air.is_empty():
 		own_air = [air.fog_light_color, air.ambient_light_color]
-	var data: Dictionary = Biomes.DATA[0 if on_moon else biome]
+	var shown := 0 if on_moon else biome
+	var data: Dictionary = Biomes.DATA[shown]
+	var look: Dictionary = Air.LOOKS[look_index]
 	var layer = null if on_moon else layer_at(game.camera.global_position)
 	var over: Dictionary = {} if layer == null else layer.air(game.camera.global_position)
 	var step := minf(1.0, delta * 1.6)
 	var eye: Vector3 = game.camera.global_position
 	var black := smoothstep(SPACE_FROM, SPACE_FULL, eye.y)
 	# A region tints the distance without swallowing it.
-	var haze: Color = own_air[0] if data.fog == null else own_air[0].lerp(data.fog, 0.55)
+	var haze: Color = own_air[0] if data.fog == null else own_air[0].lerp(data.fog, 0.8)
 	black = over.get("space", black)
 	air.fog_light_color = air.fog_light_color.lerp(over.get("fog", haze.lerp(Color(0.01, 0.006, 0.016), black)), step)
 	# The light itself breathes, and drifts round the colour wheel: faster at the rave.
 	pulse += delta
-	var shown := 0 if on_moon else biome
 	var ambient: Color = own_air[1] if data.ambient == null else data.ambient
 	ambient.h = fposmod(ambient.h + sin(pulse * [0.13, 0.2, 0.7, 0.35][shown]) * [0.05, 0.1, 0.14, 0.06][shown], 1.0)
 	air.ambient_light_color = air.ambient_light_color.lerp(over.get("ambient", ambient), step)
-	air.ambient_light_energy = over.get("energy", 1.35 + sin(pulse * [0.9, 1.4, 4.2, 2.0][shown]) * [0.12, 0.18, 0.25, 0.15][shown])
+	air.ambient_light_energy = over.get("energy", float(data.get("energy", 1.35)) + sin(pulse * [0.9, 1.4, 4.2, 2.0][shown]) * [0.12, 0.18, 0.25, 0.15][shown])
 	var open := smoothstep(690.0, 900.0, eye.y)
 	open = over.get("open", open)
 	air.fog_density = lerpf(air.fog_density, over.get("density", lerpf(Air.FOG, Air.FOG * 0.2, maxf(black, open * 0.7))), step)
@@ -308,12 +331,32 @@ func _blend_air(delta: float) -> void:
 	var sky: ShaderMaterial = Air.sky_material(look_index)
 	sky.set_shader_parameter("open_sky", open)
 	sky.set_shader_parameter("space", black)
+	# The biome owns the sky's own colours: gradient, clouds, haze and ribbons.
+	var sky_look: Dictionary = {} if on_moon else data.get("sky", {})
+	for key in ["zenith", "band", "cloud", "haze", "ribbon"]:
+		var wanted: Color = sky_look.get(key, look[key])
+		var now = sky.get_shader_parameter(key)
+		sky.set_shader_parameter(key, Vector3(wanted.r, wanted.g, wanted.b) if now == null else (now as Vector3).lerp(Vector3(wanted.r, wanted.g, wanted.b), step))
 	for i in 2:
 		var key: String = ["trip_a", "trip_b"][i]
-		var wanted: Color = over.get("trip", Air.TRIPS[look_index][shown])[i]
+		var wanted: Color = over.get("trip", data.get("trip", Air.TRIPS[look_index][shown]))[i]
 		var now = sky.get_shader_parameter(key)
 		sky.set_shader_parameter(key, Vector3(wanted.r, wanted.g, wanted.b) if now == null else (now as Vector3).lerp(Vector3(wanted.r, wanted.g, wanted.b), step))
 	sky.set_shader_parameter("moon_dir", (moon - Vector3(0, 60, 0) - eye).normalized())
+	# The key light, the platform colours and the screen grade follow the biome too.
+	var sun: Color = look.sun if on_moon else data.get("sun", look.sun)
+	game.arena_key_light.light_color = game.arena_key_light.light_color.lerp(sun, step)
+	game.arena_key_light.light_energy = lerpf(game.arena_key_light.light_energy, 0.9 if on_moon else float(data.get("sun_energy", 0.9)), step)
+	tint_now = tint_now.lerp(Color.WHITE if on_moon else data.get("tint", Color.WHITE), step)
+	for entry in tintables:
+		var base: Color = entry[1]
+		(entry[0] as StandardMaterial3D).albedo_color = Color(base.r * tint_now.r, base.g * tint_now.g, base.b * tint_now.b, base.a)
+	if far_material:
+		far_material.set_shader_parameter("tint", Vector3(tint_now.r, tint_now.g, tint_now.b))
+	var grade: Array = [0.9, 1.02, 1.04] if on_moon else data.get("grade", [0.9, 1.02, 1.04])
+	air.adjustment_saturation = lerpf(air.adjustment_saturation, grade[0], step)
+	air.adjustment_contrast = lerpf(air.adjustment_contrast, grade[1], step)
+	air.adjustment_brightness = lerpf(air.adjustment_brightness, grade[2], step)
 	for sheet in sea:
 		sheet.position.x = eye.x
 		sheet.position.z = eye.z
@@ -330,6 +373,8 @@ func _cut_far() -> void:
 
 # Rockets and bullets that land on a monkey.
 func splash(at: Vector3, radius: float) -> void:
+	if wonder:
+		wonder.shot(at, radius)
 	if critters:
 		critters.splash(at, radius)
 	for creature in get_tree().get_nodes_in_group("sky_creatures"):
@@ -341,12 +386,16 @@ func _process(_delta: float) -> void:
 		return
 	var player: CharacterBody3D = game.player
 	_stream(player.position, PER_FRAME)
+	_update_traps(player.position, _delta)
+	if not loot.is_empty():
+		game.take_sky_loot(loot)
+		loot.clear()
 	# Only once the new chunks are all there, so no gap shows.
 	if waiting.is_empty():
 		_cut_far()
 	update_far()
 	_blend_air(_delta)
-	for part in [paths, depths, space]:
+	for part in [paths, depths, space, wonder]:
 		part.update(_delta, player.position)
 	var buried: bool = game.camera.global_position.y < HIDE_SURFACE
 	for node in surface:
@@ -440,6 +489,8 @@ func build_chunk(key: Vector3i) -> void:
 	var layer = layer_at(corner + CHUNK * 0.5)
 	if layer:
 		layer.fill_chunk(root, corner, key, rng)
+		if wonder:
+			wonder.dress_chunk(root, corner, key)
 		Batch.merge(root)
 		return
 	if corner.y < SURFACE_FROM or corner.y > TOP:
@@ -452,22 +503,130 @@ func build_chunk(key: Vector3i) -> void:
 	for piece in root.get_children():
 		if piece.has_meta("deck"):
 			_settle(piece, rng)
+	if wonder:
+		wonder.dress_chunk(root, corner, key)
 	Batch.merge(root)
 
-# Gives a platform the look of its region, and sometimes a resident.
+# Gives a platform the look of its region, sometimes a resident, now and then a bounce
+# or a trap, and now and then something to loot.
 func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
+	var top: float = deck.get_meta("deck").x
+	var half := Vector2(deck.get_meta("deck").y, deck.get_meta("deck").z)
+	var wide := minf(half.x, half.y)
+	if wide >= 3.0:
+		# A whole platform that throws you back up the moment you touch it.
+		if rng.randf() < 0.07:
+			var reach := wide * 0.85
+			plate(deck, Vector3(0, top, 0), rng.randi_range(0, 3), deck.position + Vector3(0, top, 0), reach)
+			for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+				decoration(deck, Vector3(corner.x * (half.x - 0.5), top - 0.45, corner.y * (half.y - 0.5)),
+					box_mesh(Vector3(0.22, 0.9, 0.22)), rims[rng.randi_range(0, 3)])
+		# A platform that seals and fights when you land on it.
+		elif wide >= 4.0 and rng.randf() < 0.04:
+			_trap(deck, top, half, rng)
+		# Something worth finding, scattered through the world.
+		elif loot_made < 140 and rng.randf() < 0.03:
+			loot_made += 1
+			loot.append({"pos": deck.position + Vector3(0, top + 0.7, 0),
+				"kind": ["health", "ammo", "launcher", "health", "shotgun", "ammo", "sniper", "flak"][rng.randi_range(0, 7)]})
 	var kind := Biomes.at(deck.position, home)
 	if kind == Biomes.PLAIN:
 		return
-	var top: float = deck.get_meta("deck").x
-	var half := Vector2(deck.get_meta("deck").y, deck.get_meta("deck").z)
 	if deck.has_meta("edge"):
 		deck.get_meta("edge").material_override = Biomes.glow(Biomes.edge_colour(kind, rng) * 0.8)
 	Biomes.dress(self, deck, kind, top, half, rng)
-	if minf(half.x, half.y) >= 2.5 and rng.randf() < 0.34:
+	if wide < 2.5:
+		return
+	# A jungle platform holds a troop, not one lonely monkey.
+	var many := 1
+	var chance := 0.34
+	if kind == Biomes.JUNGLE:
+		chance = 0.55
+		many = rng.randi_range(2, 3)
+	for i in many:
+		if rng.randf() >= chance:
+			continue
 		var creature = Creature.new()
 		deck.add_child(creature)
 		creature.setup(game, self, kind, top, half)
+		if i > 0:
+			creature.position.x = rng.randf_range(-half.x, half.x) * 0.7
+			creature.position.z = rng.randf_range(-half.y, half.y) * 0.7
+
+# A platform that seals itself and calls a pack when you land, then opens with a reward.
+func _trap(deck: Node3D, top: float, half: Vector2, rng: RandomNumberGenerator) -> void:
+	var walls: Array = []
+	var tall := 8.0
+	for side in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		var size := Vector3(0.6, tall, half.y * 2.0 + 2.0) if side.x != 0.0 else Vector3(half.x * 2.0 + 2.0, tall, 0.6)
+		var at := Vector3(side.x * (half.x + 0.3), top + tall * 0.5, side.z * (half.y + 0.3))
+		var shape: BoxShape3D = _shared(["trap_shape", size], func():
+			var made := BoxShape3D.new()
+			made.size = size
+			return made)
+		var wall := _body(deck, at, 0.0, shape, box_mesh(size), rims[rng.randi_range(0, 3)])
+		wall.visible = false
+		wall.collision_layer = 0
+		walls.append(wall)
+	traps.append({"at": deck.position + Vector3(0, top, 0), "half": half, "walls": walls,
+		"armed": false, "done": false, "wave": [], "wait": 0.0})
+
+func _update_traps(at: Vector3, delta: float) -> void:
+	trap_clean -= delta
+	if trap_clean <= 0.0:
+		trap_clean = 2.0
+		traps = traps.filter(func(t): return not t.done and is_instance_valid(t.walls[0]))
+	for trap in traps:
+		if not trap.armed:
+			var flat := Vector2(at.x - trap.at.x, at.z - trap.at.z)
+			if at.y > trap.at.y - 1.5 and at.y < trap.at.y + 2.5 and flat.length() < minf(trap.half.x, trap.half.y) * 0.75:
+				_arm(trap)
+			continue
+		var left := 0
+		for entry in trap.wave:
+			if is_instance_valid(entry.node) and not entry.node.is_queued_for_deletion():
+				left += 1
+		if left == 0:
+			trap.wait -= delta
+			if trap.wait <= 0.0:
+				_open(trap)
+
+func _arm(trap: Dictionary) -> void:
+	trap.armed = true
+	trap.wait = 2.0
+	for wall in trap.walls:
+		wall.visible = true
+		wall.collision_layer = 1
+	game._play_cue_3d("portal_open", trap.at)
+	if critters:
+		trap.wave = critters.surprise_pack(trap.at + Vector3(0, 2.0, 0), 3)
+
+func _open(trap: Dictionary) -> void:
+	trap.done = true
+	for wall in trap.walls:
+		if is_instance_valid(wall):
+			wall.collision_layer = 0
+			wall.visible = false
+	game._play_cue_3d("portal_through", trap.at)
+	var kinds := ["health", "ammo", "launcher", "shotgun", "sniper", "flak"]
+	game._spawn_pickups([{"pos": trap.at + Vector3(0, 0.7, 0), "kind": kinds[randi() % kinds.size()]}])
+
+# ---------------------------------------------------------------- the biome's look
+
+# Every StandardMaterial3D this world draws with, and its colour before any tint.
+func _gather_tints(node: Node) -> void:
+	for child in node.get_children():
+		if child is MeshInstance3D and child.material_override is StandardMaterial3D:
+			_note_tint(child.material_override)
+		_gather_tints(child)
+
+func _note_tint(material: StandardMaterial3D) -> void:
+	if material == Moon.material():
+		return
+	for entry in tintables:
+		if entry[0] == material:
+			return
+	tintables.append([material, material.albedo_color])
 
 # ---------------------------------------------------------------- pieces
 
@@ -588,15 +747,16 @@ func pad(body: Node3D, local: Vector3, rim: int) -> void:
 	plate(body, local, rim, body.position + body.basis * local)
 
 # The same on any parent; `at` is where it is in the world, if the parent is not at zero.
-func plate(parent: Node3D, local: Vector3, rim: int, at = null) -> void:
-	var mesh: CylinderMesh = _shared(["pad"], func():
+# radius: how wide it catches you. quiet: no HUD line in the open world.
+func plate(parent: Node3D, local: Vector3, rim: int, at = null, radius: float = 1.6, quiet: bool = true) -> void:
+	var mesh: CylinderMesh = _shared(["pad", radius], func():
 		var made := CylinderMesh.new()
-		made.top_radius = 1.4
-		made.bottom_radius = 1.6
+		made.top_radius = radius
+		made.bottom_radius = radius * 1.14
 		made.height = 0.18
 		return made)
 	var shown := decoration(parent, local + Vector3(0, 0.09, 0), mesh, rims[rim])
-	var entry := {"pos": (local if at == null else at) + Vector3(0, 0.09, 0), "impulse": 30.0}
+	var entry := {"pos": (local if at == null else at) + Vector3(0, 0.09, 0), "impulse": 30.0, "radius": radius, "quiet": quiet}
 	_aim_pad(entry, 30.0)
 	game.jump_pads.append.call_deferred(entry)
 	shown.tree_exiting.connect(func(): game.jump_pads.erase(entry))

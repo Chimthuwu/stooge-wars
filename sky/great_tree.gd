@@ -4,7 +4,7 @@ extends "res://sky/base.gd"
 # beyond its reach. Travel is round and round, climbing or dropping through the branches.
 
 const TRUNK := 24.0          # radius
-const BOUGH_EVERY := 17.0    # metres of height between boughs
+const BOUGH_EVERY := 26.0    # metres of height between boughs
 const TWIST := 2.39996       # the golden angle, so boughs never stack up
 const REACH := 100.0
 const CROWN := 690.0
@@ -73,7 +73,7 @@ func crown_leaves(corner: Vector3, rng: RandomNumberGenerator) -> Array:
 	var found: Array = []
 	for i in 1:
 		var at := corner + Vector3(rng.randf_range(4, CHUNK.x - 4), rng.randf_range(0, CHUNK.y), rng.randf_range(4, CHUNK.z - 4))
-		if Vector2(at.x, at.z).length() > TRUNK + 9.0 and rng.randf() < 0.4:
+		if Vector2(at.x, at.z).length() > TRUNK + 9.0 and rng.randf() < 0.28:
 			found.append({"at": at, "radius": [6.0, 8.0, 11.0][rng.randi_range(0, 2)], "rim": -1 if rng.randf() < 0.6 else 0})
 	return found
 
@@ -93,7 +93,7 @@ func _bough(root: Node3D, corner: Vector3, b: Dictionary, k: int) -> void:
 		var limb := block(root, at, Vector3(wide, 1.8, snappedf(piece + 0.8, 0.5)), bark, -1, b.angle)
 		if i == 1 and b.roll < 0.35:
 			number(limb, 0.9, NEON[b.rim])
-		if i == 0 and b.roll > 0.94:
+		if i == 0 and b.roll > 0.88:
 			pad(limb, Vector3(0, 0.9, 0), b.rim)
 		if i == 1 and b.roll > 0.35 and b.roll < 0.6:
 			# A hanging vine with a lamp on the end.
@@ -103,7 +103,7 @@ func _bough(root: Node3D, corner: Vector3, b: Dictionary, k: int) -> void:
 	if _inside(tip, corner) and not climb.near(tip):
 		var radius := snappedf(b.leaf, 1.0)
 		var blade := disc(root, tip, radius, 0.8, leaf, b.rim if k % 3 == 0 else -1)
-		if k % 11 == 0:
+		if k % 5 == 0:
 			pad(blade, Vector3(0, 0.4, 0), b.rim)
 
 # The trunk: always there, with veins of light running up it.

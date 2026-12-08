@@ -15,6 +15,7 @@ const Critters = preload("res://sky/critters.gd")
 const Paths = preload("res://sky/paths.gd")
 const Depths = preload("res://sky/depths.gd")
 const Space = preload("res://sky/space.gd")
+const Wonder = preload("res://sky/wonder.gd")
 
 static var kept: Dictionary = {}
 
@@ -145,7 +146,7 @@ static func _sky_samples(game, near: Vector3, across: Vector3) -> Node3D:
 		for i in 2:
 			sample.decoration(still, near + across * (0.2 * i), sample.box_mesh(Vector3.ONE * 0.2), material)
 	SkyBase.Batch.merge(still)
-	for layer in [Paths, Depths, Space]:
+	for layer in [Paths, Depths, Space, Wonder]:
 		layer.warm(sample, near)
 	_arena_samples(game, sample, near)
 	return sample

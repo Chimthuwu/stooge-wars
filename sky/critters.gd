@@ -108,6 +108,7 @@ var orbs: Array = []
 var next_spawn := 0.0
 var hurt_wait := 0.0
 var age := 0.0
+var shift_wait := 0.0      # between two biome welcome packs
 var filled := false
 var haze := Color(0.1, 0.05, 0.12)
 var mote_material: ShaderMaterial
@@ -591,14 +592,19 @@ func _populate(player_at: Vector3, others: Array = []) -> void:
 	else:
 		var here := zone(at)
 		var table: Dictionary = Kinds.ZONES[Kinds.SKY[Biomes.at(at, world.home)] if here == "sky" else here]
-		var elite: float = [0.0, 0.0, 0.07, 0.12, 0.18][tier(at)]
+		var level := tier(at)
+		var elite: float = [0.0, 0.0, 0.07, 0.12, 0.18][level]
 		var roll := randf()
 		if roll < elite and _elites(at) < MOST_ELITE and not world.climb.near(at):
 			pool = table.elite
-		elif roll > 0.88:
+		elif roll > (0.8 if level < 2 else 0.88):
 			pool = table.swarm
 		elif asked == null:
 			pool = table.usual
+			# Early on the small ones are commoner than the fighters.
+			if level < 2:
+				var small: Array = table.usual.filter(func(n): return KINDS[n].rank <= 1)
+				pool = pool + small + small
 		else:
 			pool = asked.filter(func(n): return KINDS.has(n) and KINDS[n].rank < 4)
 			pool.append_array(Kinds.NATIVES.get(here, []))
@@ -611,6 +617,45 @@ func _populate(player_at: Vector3, others: Array = []) -> void:
 		count = randi_range(4, 6)
 	for i in count:
 		spawn(name, at + (Vector3.ZERO if i == 0 else Vector3(randf_range(-3, 3), randf_range(-2, 2), randf_range(-3, 3))))
+
+# Landing in a new biome calls its own creatures in, as SkyJump3D does: a pack of the
+# biome's species arrives at once. In a room only the host does it; shared.gd sends them.
+func biome_shift(kind: int) -> void:
+	if shift_wait > 0.0 or game.game_state != "playing":
+		return
+	if net.on() and not net.runs():
+		return
+	var chest: Vector3 = game.player.global_position + Vector3.UP * 0.8
+	if chest.distance_to(world.home) < CALM:
+		return
+	shift_wait = 7.0
+	var table: Dictionary = Kinds.ZONES[Kinds.SKY[clampi(kind, 0, 3)]]
+	for i in randi_range(2, 4):
+		if alive.size() >= MOST:
+			return
+		var pool: Array = table.swarm if i == 0 else table.usual
+		var name: String = pool[randi() % pool.size()]
+		var at := chest + Vector3(randf_range(-20.0, 20.0), randf_range(-4.0, 9.0), randf_range(-20.0, 20.0))
+		if at.y < world.depths.floor_y() + 4.0 or world._near_moon(at):
+			continue
+		spawn(name, at)
+
+# A trap platform's wave: a small pack of the place's own, returned so it can be watched.
+func surprise_pack(at: Vector3, count: int) -> Array:
+	var made: Array = []
+	var here := zone(at)
+	var table: Dictionary = Kinds.ZONES[Kinds.SKY[Biomes.at(at, world.home)] if here == "sky" else here]
+	for i in count:
+		if alive.size() >= MOST + 6:
+			break
+		var pool: Array = table.usual
+		if i == 0 and tier(at) >= 2:
+			pool = table.elite
+		var name: String = pool[randi() % pool.size()]
+		var entry := request(name, at + Vector3(randf_range(-4, 4), randf_range(0, 3), randf_range(-4, 4)))
+		if not entry.is_empty():
+			made.append(entry)
+	return made
 
 # One big one at a time, well away from the start and never on the climb.
 func _call_boss(chest: Vector3) -> void:
@@ -628,6 +673,7 @@ func _call_boss(chest: Vector3) -> void:
 
 func step(delta: float, biome: int) -> void:
 	age += delta
+	shift_wait = maxf(0.0, shift_wait - delta)
 	var deep: bool = game.camera.global_position.y < world.HIDE_SURFACE
 	for node in giants:
 		node.visible = not deep
@@ -1083,6 +1129,8 @@ func _die(entry: Dictionary, rewarded: bool) -> void:
 	var node: CharacterBody3D = entry.node
 	var at := node.position
 	var rank: int = entry.rank
+	if is_instance_valid(game.sky_world) and game.sky_world.wonder:
+		game.sky_world.wonder.burst(at, game.sky_world.NEON[randi() % 4], entry.kind.size * 1.4 + rank * 0.4)
 	game._spawn_elimination_burst(at, false)
 	for i in [0, 0, 0, 2, 7][rank]:
 		game._spawn_elimination_burst(at + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * entry.kind.size, false)

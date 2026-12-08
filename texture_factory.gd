@@ -299,7 +299,7 @@ static func quake_surface(kind: String) -> ImageTexture:
 					var bx := x / 32
 					var by := y / 32
 					var block := (bx * 17 + by * 31) % 4
-					var stone_palette := [Color(0.36, 0.34, 0.31), Color(0.32, 0.31, 0.29), Color(0.40, 0.37, 0.33), Color(0.247, 0.28, 0.174)]
+					var stone_palette := [Color(0.36, 0.34, 0.31), Color(0.32, 0.31, 0.29), Color(0.40, 0.37, 0.33), Color(0.31, 0.32, 0.26)]
 					color = mortar if x % 32 == 0 or y % 32 == 0 else stone_palette[block]
 					if x % 32 < 3 and y % 32 < 3: color = color.lightened(0.22)
 				"floor":
@@ -331,8 +331,40 @@ static func quake_surface(kind: String) -> ImageTexture:
 				"slime":
 					var vein := sin(float(x) * 0.24 + sin(float(y) * 0.17)) + sin(float(y) * 0.31)
 					color = Color(0.067, 0.064, 0.06) if vein < 0.3 else Color(0.258, 0.409, 0.159)
+			if kind != "lava" and kind != "slime":
+				# Speckle, damp streaks and the odd crack, so no two blocks look stamped.
+				var grain := 0.8 + float((x * 113 + y * 241 + x * y * 7) % 61) / 160.0
+				if (x * 7) % 64 < 9:
+					grain -= 0.22 * maxf(0.0, sin(y * TAU / 64.0 + x))
+				if absi(x - 20 - int(sin(y * 0.55) * 3.0 + y * 0.4)) < 1 and y > 6 and y < 44:
+					grain *= 0.55
+				color = Color(color.r * grain, color.g * grain, color.b * grain)
 			image.set_pixel(x, y, color)
 	image.generate_mipmaps()
 	var texture := ImageTexture.create_from_image(image)
 	quake_surfaces[kind] = texture
 	return texture
+
+static var grime_texture: ImageTexture
+
+# A ragged, blotchy dirt patch that fades out well before its edges.
+static func grime() -> ImageTexture:
+	if grime_texture:
+		return grime_texture
+	var noise := FastNoiseLite.new()
+	noise.seed = 313
+	noise.frequency = 0.045
+	noise.fractal_octaves = 4
+	var image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 128:
+			var p := Vector2(x - 63.5, y - 63.5) / 64.0
+			var blot := noise.get_noise_2d(x, y)
+			var streak := noise.get_noise_2d(x * 5.0, y * 0.6)
+			var alpha := clampf((1.0 - p.length() + blot * 0.9) * 1.4, 0.0, 1.0) * clampf(0.45 + blot * 1.4 + streak * 0.7, 0.0, 1.0)
+			alpha *= clampf((1.0 - maxf(absf(p.x), absf(p.y))) * 4.0, 0.0, 1.0)
+			var color := Color(0.012, 0.01, 0.008).lerp(Color(0.14, 0.07, 0.03), clampf(streak * 1.6, 0.0, 1.0))
+			image.set_pixel(x, y, Color(color.r, color.g, color.b, alpha * 0.55))
+	image.generate_mipmaps()
+	grime_texture = ImageTexture.create_from_image(image)
+	return grime_texture

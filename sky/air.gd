@@ -16,6 +16,9 @@ uniform float open_sky = 0.0;
 uniform float forest = 0.0;
 uniform vec3 trip_a = vec3(0.4, 0.05, 0.3);
 uniform vec3 trip_b = vec3(0.4, 0.18, 0.02);
+uniform float event_kind = 0.0;
+uniform float event_amount = 0.0;
+uniform float event_time = 0.0;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float speck(vec3 p) {
@@ -96,6 +99,51 @@ void sky() {
 	// Rings crawling round the whole sky.
 	float ring = sin(up * 24.0 + sin(around * 3.0 + TIME * 0.2) * 2.5 + sin(around * 7.0 - TIME * 0.33) - TIME * 0.6);
 	color += mix(trip_a, trip_b, 0.5 + 0.5 * sin(around * 2.0 + TIME * 0.17)) * pow(max(ring, 0.0), 12.0) * 0.4 * smoothstep(-0.1, 0.2, up);
+	// Now and then something happens up there (sky/wonder.gd keeps the time).
+	if (event_amount > 0.001) {
+		int what = int(event_kind + 0.5);
+		float t = event_time;
+		if (what == 0) {  // an eye as wide as a quarter of the sky
+			vec3 gaze = normalize(vec3(0.55, 0.42, -0.72));
+			vec3 east = normalize(cross(gaze, vec3(0.0, 1.0, 0.0)));
+			vec3 north = cross(east, gaze);
+			vec2 p = vec2(dot(d, east), dot(d, north)) / 0.42;
+			if (dot(d, gaze) > 0.0 && abs(p.x) < 1.2) {
+				float open = smoothstep(1.0, 5.0, t) * (1.0 - 0.9 * exp(-pow((t - 9.0) * 5.0, 2.0)));
+				float lid = max(0.0, 1.0 - p.x * p.x) * 0.52 * open;
+				float inside = 1.0 - smoothstep(lid - 0.012, lid, abs(p.y));
+				vec2 q = p - vec2(sin(t * 0.9) * 0.2, sin(t * 1.4) * 0.05);
+				float r = length(q);
+				float fibre = 0.6 + 0.4 * sin(atan(q.y, q.x) * 34.0 + noise(q * 11.0) * 6.0);
+				vec3 ball = vec3(0.34, 0.3, 0.2) * (1.0 - 0.6 * abs(p.x));
+				ball = mix(ball, mix(trip_a, vec3(0.5, 0.9, 0.05), r * 2.2) * fibre * 1.5, 1.0 - smoothstep(0.36, 0.38, r));
+				ball = mix(ball, vec3(0.0), 1.0 - smoothstep(0.1, 0.12, length(q * vec2(2.6, 0.8))));
+				color = mix(color, ball, inside * event_amount);
+				color += vec3(0.8, 0.05, 0.4) * exp(-abs(abs(p.y) - lid) * 38.0) * step(abs(p.x), 1.0) * event_amount;
+			}
+		} else if (what == 1) {  // streaks of falling light
+			vec2 p = vec2(around * 26.0 + up * 22.0, up * 9.0 + t * 2.6);
+			vec2 c = floor(p);
+			vec2 f = fract(p);
+			float born = step(0.86, hash(c));
+			float streak = born * exp(-abs(f.x - 0.5) * 14.0) * smoothstep(1.0, 0.1, f.y) * smoothstep(0.0, 0.1, f.y);
+			vec3 hue = mix(vec3(0.4, 1.0, 0.15), vec3(1.0, 0.15, 0.7), hash(c + 7.0));
+			color += hue * streak * 1.5 * event_amount * smoothstep(0.02, 0.2, up);
+		} else if (what == 2) {  // a flower of colour opening overhead
+			float rr = length(d.xz) / (up + 0.55);
+			float petals = abs(sin(around * 6.0 + t * 0.3 + sin(rr * 5.0 - t) * 0.8));
+			float rings = 0.5 + 0.5 * sin(rr * 17.0 - t * 2.4 + petals * 3.0);
+			vec3 hue = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + rr * 5.0 - t * 0.8);
+			float grown = 1.0 - smoothstep(t * 0.28, t * 0.28 + 0.35, rr);
+			color += hue * vec3(1.0, 0.85, 0.7) * pow(rings, 4.0) * (0.35 + 0.65 * petals) * grown * 0.6 * event_amount * smoothstep(0.0, 0.2, up);
+		} else {  // curtains of light rolling round the whole horizon
+			float fold = sin(around * 9.0 + sin(around * 4.0 + t * 0.7) * 2.5 + t * 0.9);
+			float top = 0.42 + 0.3 * noise(vec2(sin(around) * 5.0 + t * 0.3, cos(around) * 5.0));
+			float curtain = pow(0.5 + 0.5 * fold, 3.0) * smoothstep(top, 0.03, up) * smoothstep(-0.05, 0.05, up);
+			float threads = 0.65 + 0.35 * sin(around * 160.0 + t * 3.0);
+			color += mix(vec3(0.4, 1.0, 0.06), vec3(0.95, 0.03, 0.45), step(top * 0.4, up)) * curtain * threads * 0.9 * event_amount;
+		}
+	}
 	float toward = max(dot(d, moon_dir), 0.0);
 	color += vec3(0.3, 0.34, 0.24) * (pow(toward, 60.0) * 0.4 + pow(toward, 700.0) * 0.4);
 	COLOR = color;
@@ -189,6 +237,8 @@ static func apply(game, choice: int) -> void:
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if up_there else Environment.REFLECTION_SOURCE_BG
 	environment.fog_sky_affect = 0.0 if up_there else 0.15
 	environment.adjustment_saturation = 0.9 if up_there else 0.55
+	environment.adjustment_contrast = 1.02
+	environment.adjustment_brightness = 1.04
 	game.arena_key_light.shadow_enabled = not up_there  # nothing up there casts one
 	if is_instance_valid(game.camera):
 		game.camera.far = 6000.0 if up_there else 4000.0

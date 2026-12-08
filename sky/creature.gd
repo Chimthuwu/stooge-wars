@@ -178,6 +178,8 @@ func take(damage: float, by_you: bool) -> void:
 	if hp > 0.0:
 		flinch = 0.12
 		return
+	if is_instance_valid(game.sky_world) and game.sky_world.wonder:
+		game.sky_world.wonder.burst(global_position + Vector3.UP, game.sky_world.NEON[randi() % 4], 2.4 if alpha else 1.3)
 	game._spawn_elimination_burst(global_position, false)
 	game._play_cue_3d("impact", global_position)
 	var shares: bool = by_you or (alpha and game.player.global_position.distance_to(global_position) < 40.0)

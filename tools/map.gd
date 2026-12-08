@@ -13,6 +13,8 @@ class Stub:
 	var camera = null
 	var player = null
 	var game_state := "map"
+	var mp = null
+	func _tone_sound(_a, _b): return null
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()

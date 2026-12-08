@@ -104,6 +104,7 @@ static func _add_fence(root: Node3D, half: Vector2, line_heights: Array, gravity
 # A floating slab (`top` is its walking surface) with a hook mast on the side away
 # from the middle: hook the lit head, let go, and drop onto the deck.
 static func _add_float(root: Node3D, top: Vector3, size: Vector2) -> void:
+	_note_deck(root, top, size)
 	var rock := palette_material("carbon")
 	var acid := neon_material(ACID, 1.6)
 	var violet := neon_material(VIOLET, 2.2)
@@ -522,6 +523,7 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 	_add_float(root, Vector3(18, 21, 0), Vector2(8, 8))
 	_add_float(root, Vector3(0, 28, 0), Vector2(7, 7))
 	_add_fence(root, Vector2(52.4, 52.4), [20.0, 30.0])
+	_dress_bridgeworks(root)
 
 	# Return metadata
 	return {
@@ -694,6 +696,7 @@ static func build_foundry(root: Node3D) -> Dictionary:
 	_add_float(root, Vector3(17, 21, 0), Vector2(8, 8))
 	_add_float(root, Vector3(0, 28, 0), Vector2(7, 7))
 	_add_fence(root, Vector2(50.4, 50.4), [20.0, 30.0])
+	_dress_foundry(root)
 
 	# Return metadata
 	return {
@@ -786,6 +789,7 @@ static func build_orbital_scaffold(root: Node3D) -> Dictionary:
 	_add_float(root, Vector3(-18, 17, 14), Vector2(7, 7))
 	_add_float(root, Vector3(0, 25, 0), Vector2(6, 6))
 	_add_fence(root, Vector2(25.0, 40.0), [1.0, 14.0, 28.0], 7.0, true)
+	_dress_sky(root, 2)
 
 	return {
 		"gravity": 7.0, "jump": 6.2, "air_jump": 5.4,
@@ -864,6 +868,7 @@ static func build_sky_rig(root: Node3D) -> Dictionary:
 	_add_float(root, Vector3(0, 19, 26), Vector2(7, 6))
 	_add_float(root, Vector3(0, 26, 0), Vector2(6, 6))
 	_add_fence(root, Vector2(27.5, 48.0), [1.0, 14.0, 28.0], 6.0, true)
+	_dress_sky(root, 3)
 
 	return {
 		"gravity": 6.0, "jump": 6.2, "air_jump": 5.4,
@@ -885,6 +890,7 @@ static func build_sky_rig(root: Node3D) -> Dictionary:
 	}
 
 static func _orbital_deck(root: Node3D, top: Vector3, size: Vector2, carbon: StandardMaterial3D, steel: StandardMaterial3D, cyan: StandardMaterial3D, amber: StandardMaterial3D) -> void:
+	_note_deck(root, top, size)
 	add_box(root, "OrbitalDeck", top - Vector3(0, 0.4, 0), Vector3(size.x, 0.8, size.y), carbon)
 	add_detail(root, "DeckPanel", top + Vector3(0, 0.01, 0), Vector3(size.x - 1, 0.02, size.y - 1), steel)
 	for side in [-1.0, 1.0]:
@@ -931,3 +937,542 @@ static func _build_jump_pad_mesh(parent: Node3D, pos: Vector3, glow_mat: Standar
 	light.light_energy = 2.0
 	light.omni_range = 5.0
 	pad_node.add_child(light)
+
+# --- Dressing: looks only, no bodies. Everything of one material in one patch of ground
+# is a single mesh, so a few hundred small parts cost a few dozen draws. ---
+
+static var dress_materials: Dictionary = {}
+
+static func _note_deck(root: Node3D, top: Vector3, size: Vector2) -> void:
+	var decks: Array = root.get_meta("decks", [])
+	decks.append([top, size])
+	root.set_meta("decks", decks)
+
+static func dress_material(kind: String) -> StandardMaterial3D:
+	if dress_materials.has(kind):
+		return dress_materials[kind]
+	var mat: StandardMaterial3D
+	match kind:
+		"dark": mat = palette_material("carbon")
+		"metal": mat = palette_material("light_steel")
+		"hazard": mat = palette_material("hazard")
+		"rust": mat = _textured(create_material(Color(0.36, 0.17, 0.09), 0.5, 0.6), "bronze")
+		"olive": mat = _textured(create_material(Color(0.2, 0.25, 0.13), 0.4, 0.65), "panel")
+		"cable": mat = create_material(Color(0.035, 0.032, 0.03), 0.0, 0.85)
+		"amber": mat = create_material(Color(0.3, 0.12, 0.03), 0.0, 0.6, Color(1.0, 0.48, 0.1), 1.7)
+		"acid": mat = create_material(Color(0.12, 0.22, 0.02), 0.0, 0.6, ACID, 1.3)
+		"violet": mat = create_material(Color(0.16, 0.03, 0.22), 0.0, 0.6, VIOLET, 2.2)
+		"blink": mat = create_material(Color(0.25, 0.02, 0.01), 0.0, 0.6, FLAK, 2.6)
+		"flicker": mat = create_material(Color(0.2, 0.18, 0.12), 0.0, 0.6, Color(0.9, 0.86, 0.6), 1.6)
+		"tower", "window", "window_cold":
+			mat = StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.albedo_color = {"tower": Color(0.05, 0.04, 0.052), "window": Color(0.55, 0.24, 0.07), "window_cold": Color(0.34, 0.12, 0.45)}[kind]
+			mat.disable_fog = kind != "tower"
+		"grime":
+			mat = StandardMaterial3D.new()
+			mat.albedo_texture = TextureFactory.grime()
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.roughness = 1.0
+	dress_materials[kind] = mat
+	return mat
+
+# The few things that move: fans turn, one lamp blinks, one tube stutters.
+class Life extends Node3D:
+	var fans: Array = []
+	var clock := 0.0
+
+	func _process(delta: float) -> void:
+		clock += delta
+		for fan in fans:
+			fan.rotate_object_local(Vector3.BACK, delta * 2.6)
+		var blink = get_meta("blink")
+		blink.emission_energy_multiplier = 2.8 if fmod(clock, 1.6) < 0.5 else 0.25
+		var tube = get_meta("flicker")
+		tube.emission_energy_multiplier = 0.3 if sin(clock * 31.0) * sin(clock * 7.3) > 0.55 else 1.5
+
+class Kit extends RefCounted:
+	const PATCH := 64.0
+	var builder
+	var root: Node3D
+	var tools: Dictionary = {}
+	var shapes: Dictionary = {}
+	var life: Node3D
+	var rng := RandomNumberGenerator.new()
+
+	func _tool(at: Vector3, kind: String) -> SurfaceTool:
+		# The far city is unlit, so one mesh of each does for all of it.
+		var far := kind == "tower" or kind.begins_with("window")
+		var key := [0, 0, kind] if far else [floori(at.x / PATCH), floori(at.z / PATCH), kind]
+		if not tools.has(key):
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tools[key] = tool
+		return tools[key]
+
+	func box(at: Vector3, size: Vector3, kind: String, rot := Vector3.ZERO) -> void:
+		if not shapes.has(size):
+			var mesh := BoxMesh.new()
+			mesh.size = size
+			shapes[size] = mesh
+		_tool(at, kind).append_from(shapes[size], 0, Transform3D(Basis.from_euler(rot), at))
+
+	# A round bar from one point to another.
+	func tube(from: Vector3, to: Vector3, radius: float, kind: String) -> void:
+		var along := to - from
+		var length := along.length()
+		if length < 0.01:
+			return
+		var key := Vector2(radius, snappedf(length, 0.01))
+		if not shapes.has(key):
+			var mesh := CylinderMesh.new()
+			mesh.top_radius = radius
+			mesh.bottom_radius = radius
+			mesh.height = length
+			mesh.radial_segments = 7
+			mesh.rings = 0
+			shapes[key] = mesh
+		var up := along / length
+		var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.BACK).normalized()
+		_tool((from + to) * 0.5, kind).append_from(shapes[key], 0, Transform3D(Basis(side, up, side.cross(up)), (from + to) * 0.5))
+
+	func cable(from: Vector3, to: Vector3, sag: float, radius := 0.05) -> void:
+		var last := from
+		for i in range(1, 8):
+			var t := i / 7.0
+			var next := from.lerp(to, t) - Vector3(0, sag * 4.0 * t * (1.0 - t), 0)
+			tube(last, next, radius, "cable")
+			last = next
+
+	# A dirty patch lying on a face whose outward direction is `out`.
+	func grime(at: Vector3, size: Vector2, out: Vector3) -> void:
+		var up := Vector3.BACK if absf(out.y) > 0.9 else Vector3.UP
+		var side := up.cross(out).normalized()
+		var tall := out.cross(side)
+		if absf(out.y) > 0.9:
+			var turn := rng.randf() * TAU
+			side = side.rotated(out, turn)
+			tall = tall.rotated(out, turn)
+		var tool := _tool(at, "grime")
+		var corners := [Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, -1)]
+		for i in [0, 1, 2, 0, 2, 3]:
+			var c: Vector2 = corners[i]
+			tool.set_normal(out)
+			tool.set_uv(Vector2(c.x * 0.5 + 0.5, 0.5 - c.y * 0.5))
+			tool.add_vertex(at + side * c.x * size.x * 0.5 + tall * c.y * size.y * 0.5)
+
+	func sign(at: Vector3, out: Vector3, text: String, color: Color, tall := 0.8) -> void:
+		var yaw := atan2(out.x, out.z)
+		var wide := tall * 0.62 * text.length() + 0.6
+		var turn := Basis(Vector3.UP, yaw)
+		var flat := Vector3(0, yaw, 0)
+		box(at, Vector3(wide, tall * 1.5, 0.1), "cable", flat)
+		for end in [-1.0, 1.0]:
+			box(at + turn * Vector3(end * wide * 0.5, 0, 0.05), Vector3(0.09, tall * 1.6, 0.14), "hazard", flat)
+			box(at + turn * Vector3(0, end * tall * 0.75, 0.05), Vector3(wide, 0.07, 0.14), "metal", flat)
+		var label := Label3D.new()
+		label.text = text
+		label.modulate = color
+		label.font_size = 64
+		label.pixel_size = tall / 66.0
+		label.outline_size = 0
+		label.double_sided = false
+		label.position = at + out * 0.07
+		label.rotation.y = yaw
+		label.visibility_range_end = 70.0
+		root.add_child(label)
+
+	func fan(at: Vector3, out: Vector3, radius: float) -> void:
+		var yaw := atan2(out.x, out.z)
+		var turn := Basis(Vector3.UP, yaw)
+		var flat := Vector3(0, yaw, 0)
+		for side in [-1.0, 1.0]:
+			box(at + turn * Vector3(side * radius * 1.15, 0, 0.12), Vector3(0.14, radius * 2.44, 0.3), "metal", flat)
+			box(at + turn * Vector3(0, side * radius * 1.15, 0.12), Vector3(radius * 2.3, 0.14, 0.3), "metal", flat)
+		box(at, Vector3(radius * 2.2, radius * 2.2, 0.06), "cable", flat)
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var blade := BoxMesh.new()
+		blade.size = Vector3(radius * 0.38, radius * 0.9, 0.05)
+		for i in 5:
+			var spin := Basis(Vector3.BACK, TAU * i / 5.0)
+			tool.append_from(blade, 0, Transform3D(spin * Basis(Vector3.UP, 0.35), spin * Vector3(0, radius * 0.55, 0)))
+		var rotor := MeshInstance3D.new()
+		rotor.mesh = tool.commit()
+		rotor.material_override = builder.dress_material("metal")
+		rotor.position = at + out * 0.14
+		rotor.rotation.y = yaw
+		rotor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rotor.visibility_range_end = 80.0
+		life.add_child(rotor)
+		life.fans.append(rotor)
+
+	func commit() -> void:
+		builder.join_details(root)
+		for key in tools:
+			var node := MeshInstance3D.new()
+			node.name = "Dressing"
+			node.mesh = tools[key].commit()
+			node.material_override = builder.dress_material(key[2])
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(node)
+
+# The levels' own loose trim was one draw a piece, hundreds of them. Join the pieces that
+# look alike, patch by patch, which pays for the dressing several times over.
+static func join_details(root: Node3D) -> void:
+	var groups: Dictionary = {}
+	var pieces: Array = root.get_children()
+	for child in root.get_children():
+		if child.name.begins_with("JumpPadBase") or child.name.begins_with("@Node3D"):
+			pieces.append_array(child.get_children())
+	var lava := quake_material("lava")
+	for piece in pieces:
+		if not piece is MeshInstance3D or piece.get_child_count() > 0 or not piece.visible:
+			continue
+		var mat = piece.material_override
+		if not mat is StandardMaterial3D or mat == lava or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		var at: Transform3D = piece.transform
+		if piece.get_parent() != root:
+			at = piece.get_parent().transform * at
+		var key := [floori(at.origin.x / Kit.PATCH), floori(at.origin.z / Kit.PATCH), mat.albedo_color, mat.albedo_texture, mat.emission_enabled, mat.emission, mat.emission_energy_multiplier, mat.metallic, mat.roughness]
+		if not groups.has(key):
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			groups[key] = [tool, mat]
+		groups[key][0].append_from(piece.mesh, 0, at)
+		piece.get_parent().remove_child(piece)
+		piece.free()
+	for key in groups:
+		var node := MeshInstance3D.new()
+		node.name = "JoinedTrim"
+		node.mesh = groups[key][0].commit()
+		node.material_override = groups[key][1]
+		root.add_child(node)
+
+# The same for a floor laid in many small tiles: their bodies stay, their looks are joined.
+static func join_tiles(root: Node3D, mat: Material, patch: float) -> void:
+	var tools: Dictionary = {}
+	for body in root.get_children():
+		if not body is StaticBody3D or body.get_child_count() < 2:
+			continue
+		var skin = body.get_child(0)
+		if not skin is MeshInstance3D or skin.material_override != mat:
+			continue
+		var key := Vector2i(floori(body.position.x / patch), floori(body.position.z / patch))
+		if not tools.has(key):
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tools[key] = tool
+		tools[key].append_from(skin.mesh, 0, body.transform * skin.transform)
+		body.remove_child(skin)
+		skin.free()
+	for key in tools:
+		var node := MeshInstance3D.new()
+		node.name = "JoinedFloor"
+		node.mesh = tools[key].commit()
+		node.material_override = mat
+		root.add_child(node)
+
+static func _kit(root: Node3D, seed_value: int) -> Kit:
+	var kit := Kit.new()
+	kit.builder = load("res://arena_builder.gd")
+	kit.root = root
+	kit.rng.seed = seed_value
+	var life := Life.new()
+	life.name = "DressingLife"
+	life.set_meta("blink", dress_material("blink"))
+	life.set_meta("flicker", dress_material("flicker"))
+	root.add_child(life)
+	kit.life = life
+	return kit
+
+# One stretch of wall between two buttresses. `mid` is on the wall face at floor level.
+static func _wall_bay(kit: Kit, mid: Vector3, out: Vector3, wide: float, tall: float, bay: int) -> void:
+	var side := Vector3(absf(out.z), 0, absf(out.x))
+	var yaw := atan2(out.x, out.z)
+	var at := func(u: float, y: float, d: float) -> Vector3: return mid + side * u + Vector3(0, y, 0) + out * d
+	var flat := Vector3(0, yaw, 0)
+	var half := wide * 0.5
+	# Raised plates with seams, and rivet rows.
+	for u in [-half * 0.5, half * 0.5]:
+		kit.box(at.call(u, tall * 0.34, 0.05), Vector3(half - 0.35, tall * 0.36, 0.1), "olive" if bay % 3 == 1 else "dark", flat)
+		for i in 5:
+			for y in [tall * 0.17, tall * 0.51]:
+				kit.box(at.call(u + (i - 2) * (half - 0.9) / 4.0, y, 0.12), Vector3(0.11, 0.11, 0.05), "metal", flat)
+	kit.box(at.call(0, tall * 0.56, 0.1), Vector3(wide, 0.18, 0.2), "metal", flat)
+	# Pipe run with collars, and cables looping above it.
+	for pipe in [[tall * 0.66, 0.22, "rust"], [tall * 0.72, 0.12, "metal"]]:
+		kit.tube(at.call(-half, pipe[0], 0.45), at.call(half, pipe[0], 0.45), pipe[1], pipe[2])
+		for u in [-half * 0.6, 0.0, half * 0.6]:
+			kit.tube(at.call(u - 0.08, pipe[0], 0.45), at.call(u + 0.08, pipe[0], 0.45), pipe[1] + 0.06, "dark")
+			kit.box(at.call(u, pipe[0], 0.22), Vector3(0.1, 0.1, 0.45), "dark", flat)
+	kit.cable(at.call(-half, tall * 0.9, 0.3), at.call(half, tall * 0.86, 0.3), tall * 0.07)
+	kit.cable(at.call(-half, tall * 0.84, 0.2), at.call(half, tall * 0.93, 0.2), tall * 0.12, 0.035)
+	kit.box(at.call(0, tall * 0.6, 0.22), Vector3(1.7, 0.16, 0.12), "amber" if bay % 2 == 0 else "acid", flat)
+	kit.box(at.call(0, tall * 0.62, 0.24), Vector3(2.0, 0.1, 0.3), "dark", flat)
+	match bay % 4:
+		0:
+			# Vent grille with a drip stain under it.
+			kit.box(at.call(0, tall * 0.34, 0.13), Vector3(2.6, 1.7, 0.1), "cable", flat)
+			for i in 6:
+				kit.box(at.call(0, tall * 0.34 - 0.7 + i * 0.28, 0.2), Vector3(2.4, 0.09, 0.1), "metal", flat)
+			kit.grime(at.call(0.3, tall * 0.18, 0.2), Vector2(2.2, 3.4), out)
+		1:
+			# Breaker cabinets with status lamps.
+			for u in [-1.1, 0.35]:
+				kit.box(at.call(u, 2.5, 0.28), Vector3(1.2, 1.9, 0.36), "metal", flat)
+				kit.box(at.call(u, 2.2, 0.48), Vector3(0.9, 0.8, 0.06), "dark", flat)
+				kit.box(at.call(u - 0.25, 3.15, 0.48), Vector3(0.16, 0.16, 0.05), "acid", flat)
+				kit.box(at.call(u + 0.15, 3.15, 0.48), Vector3(0.16, 0.16, 0.05), "blink" if u < 0.0 else "amber", flat)
+				kit.tube(at.call(u, 3.45, 0.3), at.call(u, tall * 0.66, 0.3), 0.07, "cable")
+		2:
+			kit.fan(at.call(0, tall * 0.36, 0.12), out, 1.35)
+		3:
+			# A drop pipe with a valve wheel, and a bad tube light.
+			kit.tube(at.call(-1.0, 0.0, 0.4), at.call(-1.0, tall * 0.66, 0.4), 0.17, "rust")
+			for i in 6:
+				var a := TAU * i / 6.0
+				var b := TAU * (i + 1) / 6.0
+				kit.tube(at.call(-1.0 + cos(a) * 0.4, 1.7 + sin(a) * 0.4, 0.75), at.call(-1.0 + cos(b) * 0.4, 1.7 + sin(b) * 0.4, 0.75), 0.05, "hazard")
+			kit.box(at.call(1.2, 2.4, 0.13), Vector3(0.14, 3.2, 0.1), "flicker", flat)
+			for y in [0.75, 4.05]:
+				kit.box(at.call(1.2, y, 0.16), Vector3(0.4, 0.14, 0.18), "dark", flat)
+	for i in 3:
+		kit.grime(at.call(kit.rng.randf_range(-half, half) * 0.8, kit.rng.randf_range(1.0, tall * 0.5), 0.14 + i * 0.004), Vector2(kit.rng.randf_range(1.5, 3.0), kit.rng.randf_range(2.0, 4.5)), out)
+
+# Dirt and drains trodden into a flat floor. All of it flat enough to walk through.
+static func _floor_wear(kit: Kit, half: float, count: int, skip: Callable) -> void:
+	var made := 0
+	while made < count:
+		var at := Vector3(kit.rng.randf_range(-half, half), 0.035 + kit.rng.randf() * 0.012, kit.rng.randf_range(-half, half))
+		if skip.call(at):
+			continue
+		made += 1
+		kit.grime(at, Vector2.ONE * kit.rng.randf_range(2.5, 7.0), Vector3.UP)
+		if made % 5 == 0:
+			var spot := Vector3(at.x, 0.03, at.z)
+			kit.box(spot, Vector3(1.7, 0.03, 1.1), "cable")
+			for i in 6:
+				kit.box(spot + Vector3(-0.7 + i * 0.28, 0.025, 0), Vector3(0.09, 0.03, 1.0), "metal")
+
+static func _crate_face(kit: Kit, pos: Vector3, width: float, lamp: String) -> void:
+	for out in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		var side := Vector3(absf(out.z), 0, absf(out.x))
+		var yaw := atan2(out.x, out.z)
+		var flat := Vector3(0, yaw, 0)
+		var face: Vector3 = pos + out * (width * 0.5 + 0.03)
+		kit.box(face + Vector3(0, 0.05, 0), Vector3(width * 0.72, 1.7, 0.05), "olive", flat)
+		for y in [-1.05, 1.05]:
+			kit.box(face + Vector3(0, y, 0.0), Vector3(width * 0.96, 0.16, 0.09), "metal", flat)
+		for i in 4:
+			kit.box(face - side * (width * 0.22 - i * 0.2) + Vector3(0, -0.35, 0) + out * 0.04, Vector3(0.08, 0.6, 0.04), "cable", flat)
+		kit.box(face + side * width * 0.2 + Vector3(0, 0.6, 0) + out * 0.04, Vector3(0.8, 0.1, 0.04), lamp, flat)
+		kit.box(face - side * width * 0.18 + Vector3(0, 0.5, 0) + out * 0.04, Vector3(0.8, 0.34, 0.03), "hazard", flat)
+		kit.grime(face + out * 0.07 + Vector3(0, -0.4, 0), Vector2(width, 1.8), out)
+
+# Lattice, hanging cable and lamps on the roof trusses.
+static func _truss_work(kit: Kit, z: float, y: float) -> void:
+	kit.tube(Vector3(-32, y + 1.1, z), Vector3(32, y + 1.1, z), 0.09, "metal")
+	for i in 32:
+		var x := -32.0 + i * 2.0
+		kit.tube(Vector3(x, y + (0.3 if i % 2 == 0 else 1.1), z), Vector3(x + 2.0, y + (1.1 if i % 2 == 0 else 0.3), z), 0.06, "metal")
+	for x in [-28.0, -10.0, 8.0, 22.0]:
+		kit.cable(Vector3(x, y - 0.3, z), Vector3(x + 9.0, y - 0.3, z), 1.1 + kit.rng.randf(), 0.045)
+		kit.box(Vector3(x + 2.0, y - 0.55, z), Vector3(0.5, 0.35, 0.5), "dark")
+		kit.box(Vector3(x + 2.0, y - 0.76, z), Vector3(0.3, 0.08, 0.3), "amber")
+
+# Towers beyond the walls, from `floor_y` up, with lit windows.
+static func _skyline(kit: Kit, inner: float, floor_y: float, top: Vector2, count: int, stacks: bool) -> void:
+	for i in count:
+		var angle := TAU * (i + kit.rng.randf() * 0.7) / count
+		var reach := inner + kit.rng.randf_range(4.0, 40.0)
+		var at := Vector3(cos(angle), 0, sin(angle)) * reach
+		var high := kit.rng.randf_range(top.x, top.y)
+		var wide := kit.rng.randf_range(6.0, 13.0)
+		var yaw := -angle
+		var turn := Basis(Vector3.UP, yaw)
+		var flat := Vector3(0, yaw, 0)
+		kit.box(at + Vector3(0, (floor_y + high) * 0.5, 0), Vector3(wide, high - floor_y, wide), "tower", flat)
+		kit.box(at + Vector3(0, high + 1.2, 0), Vector3(wide * 0.55, 2.4, wide * 0.55), "tower", flat)
+		var glass := "window" if i % 3 != 0 else "window_cold"
+		for row in 14:
+			for column in 4:
+				if kit.rng.randf() < 0.2:
+					kit.box(at + turn * Vector3(-wide * 0.5 - 0.1, 0, (column - 1.5) * wide * 0.22) + Vector3(0, high - 1.5 - row * 2.1, 0), Vector3(0.1, 0.6, wide * 0.11), glass, flat)
+		if i % 3 == 0:
+			kit.tube(at + Vector3(0, high + 2.0, 0), at + Vector3(0, high + 9.0, 0), 0.25, "tower")
+			kit.box(at + Vector3(0, high + 9.2, 0), Vector3.ONE * 0.7, "blink")
+		elif stacks and i % 3 == 1:
+			kit.tube(at + Vector3(3, high, 0), at + Vector3(3, high + 7.0, 0), 1.3, "tower")
+			kit.tube(at + Vector3(3, high + 6.8, 0), at + Vector3(3, high + 7.3, 0), 1.45, "window")
+
+static func _dress_bridgeworks(root: Node3D) -> void:
+	var kit := _kit(root, 11)
+	var bay := 0
+	var wall := 1
+	for out in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		var side := Vector3(absf(out.z), 0, absf(out.x))
+		for u in [-35.0, -21.0, -7.0, 7.0, 21.0, 35.0, 47.5]:
+			_wall_bay(kit, -out * 53.0 + side * u, out, 11.6 if u < 40.0 else 8.0, 14.0, bay)
+			bay += 1
+		kit.sign(-out * 52.2 + Vector3(0, 11.6, 0), out, "BRIDGEWORKS", Color(0.8, 1.0, 0.35), 1.5)
+		kit.sign(-out * 52.3 + side * 21.0 + Vector3(0, 6.2, 0), out, "SECTOR %d" % wall, Color(0.95, 0.55, 0.2), 0.8)
+		wall += 1
+	# Wall coping with marker lamps.
+	for side in [-1.0, 1.0]:
+		kit.box(Vector3(side * 53.4, 14.15, 0), Vector3(1.6, 0.3, 108), "metal")
+		kit.box(Vector3(0, 14.15, side * 53.4), Vector3(108, 0.3, 1.6), "metal")
+		for i in 12:
+			var u := -49.5 + i * 9.0
+			kit.box(Vector3(side * 53.0, 14.5, u), Vector3(0.3, 0.35, 0.3), "amber")
+			kit.box(Vector3(u, 14.5, side * 53.0), Vector3(0.3, 0.35, 0.3), "amber")
+	# Under the catwalks and the bridge.
+	for x in [-22.0, 22.0]:
+		for off in [-4.5, -3.8, 4.2]:
+			kit.tube(Vector3(x + off, 2.8, -18), Vector3(x + off, 2.8, 18), 0.16 if off < -4.0 else 0.1, "rust" if off < -4.0 else "metal")
+		for i in 7:
+			var z := -16.5 + i * 5.5
+			kit.box(Vector3(x, 2.88, z), Vector3(13.6, 0.22, 0.3), "dark")
+			for side in [-1.0, 1.0]:
+				kit.box(Vector3(x + side * 7.04, 3.25, z), Vector3(0.1, 0.34, 1.5), "hazard")
+				kit.box(Vector3(x + side * 7.06, 3.2, z + 2.0), Vector3(0.08, 0.1, 0.5), "amber")
+		for z in [-14.0, 0.0, 14.0]:
+			for y in [0.25, 2.75]:
+				kit.box(Vector3(x, y, z), Vector3(1.6, 0.3, 1.6), "hazard" if y < 1.0 else "metal")
+	for i in 11:
+		var z := -25.0 + i * 5.0
+		kit.box(Vector3(0, 6.18, z), Vector3(13.6, 0.24, 0.35), "metal")
+		for side in [-1.0, 1.0]:
+			kit.box(Vector3(side * 7.04, 6.65, z), Vector3(0.1, 0.5, 1.8), "olive")
+			kit.box(Vector3(side * 7.1, 6.65, z), Vector3(0.06, 0.12, 0.5), "violet")
+	for off in [-3.0, -2.4, 3.0]:
+		kit.tube(Vector3(off, 6.0, -27), Vector3(off, 6.0, 27), 0.18, "rust" if off < 0.0 else "olive")
+	for z in [-20.0, 0.0, 20.0]:
+		for x in [-6.5, 6.5]:
+			for y in [0.3, 5.9]:
+				kit.box(Vector3(x, y, z), Vector3(2.3, 0.35, 2.3), "metal")
+			if z < 20.0:
+				kit.cable(Vector3(x, 5.8, z), Vector3(x, 5.8, z + 20.0), 1.4)
+	for z in [-22.0, -11.0, 0.0, 11.0, 22.0]:
+		_truss_work(kit, z, 12.6)
+	for spot in [Vector2(-12, -28), Vector2(12, -28), Vector2(-12, 28), Vector2(12, 28), Vector2(-28, -12), Vector2(-28, 12), Vector2(28, -12), Vector2(28, 12), Vector2(-38, -14), Vector2(-38, 14), Vector2(38, -14), Vector2(38, 14)]:
+		_crate_face(kit, Vector3(spot.x, 1.25, spot.y), 3.2, "acid" if spot.x * spot.y > 0.0 else "amber")
+	_floor_wear(kit, 50.0, 90, func(at: Vector3) -> bool: return absf(at.x) < 8.0 and absf(at.z) < 3.0)
+	_skyline(kit, 66.0, -2.0, Vector2(22.0, 54.0), 34, false)
+	kit.commit()
+
+static func _dress_foundry(root: Node3D) -> void:
+	var kit := _kit(root, 23)
+	var bay := 2
+	for out in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		var side := Vector3(absf(out.z), 0, absf(out.x))
+		for u in [-44.5, -31.0, -17.0, 0.0, 17.0, 31.0, 44.5]:
+			_wall_bay(kit, -out * 51.0 + side * u, out, 11.0 if u != 0.0 else 17.0, 14.0, bay)
+			bay += 1
+		kit.sign(-out * 50.0 + Vector3(0, 11.4, 0), out, "REACTOR FOUNDRY", Color(1.0, 0.5, 0.12), 1.4)
+		kit.sign(-out * 50.3 + side * -31.0 + Vector3(0, 6.2, 0), out, "MOLTEN HAZARD", Color(0.95, 0.9, 0.35), 0.75)
+		# A fat flue along each wall.
+		kit.tube(-out * 49.6 + side * -49.6 + Vector3(0, 13.1, 0), -out * 49.6 + side * 49.6 + Vector3(0, 13.1, 0), 0.55, "rust")
+		for i in 12:
+			var c: Vector3 = -out * 49.6 + side * (-45.0 + i * 8.2) + Vector3(0, 13.1, 0)
+			kit.tube(c - side * 0.15, c + side * 0.15, 0.68, "dark")
+	for side in [-1.0, 1.0]:
+		kit.box(Vector3(side * 51.4, 14.15, 0), Vector3(1.6, 0.3, 104), "metal")
+		kit.box(Vector3(0, 14.15, side * 51.4), Vector3(104, 0.3, 1.6), "metal")
+	for z in [-28.0, 0.0, 28.0]:
+		_truss_work(kit, z, 12.9)
+	# Pipes feeding the core, and ribs under the ring and platform.
+	for x in [-6.5, 6.5]:
+		for z in [-6.5, 6.5]:
+			var lean := Vector3(signf(x), 0, signf(z))
+			kit.tube(Vector3(x, 0.0, z) + lean * 1.5, Vector3(x, 6.8, z) + lean * 1.5, 0.28, "rust")
+			kit.tube(Vector3(x, 6.8, z) + lean * 1.5, Vector3(x, 7.4, z), 0.28, "rust")
+			for y in [0.4, 2.2, 5.6]:
+				kit.box(Vector3(x, y, z), Vector3(2.65, 0.28, 2.65), "metal")
+			kit.cable(Vector3(x, 7.0, z), Vector3(-x, 7.0, z), 1.0, 0.07)
+	for i in 8:
+		var a := TAU * i / 8.0
+		var spot := Vector3(cos(a) * 1.68, 9.8, sin(a) * 1.68)
+		kit.tube(spot - Vector3(0, 1.4, 0), spot + Vector3(0, 1.4, 0), 0.11, "dark")
+	for side in [-1.0, 1.0]:
+		for i in 7:
+			var u := -15.0 + i * 5.0
+			kit.box(Vector3(u, 3.4, side * 18), Vector3(0.3, 0.2, 7.8), "dark")
+			kit.box(Vector3(side * 18, 3.4, u), Vector3(7.8, 0.2, 0.3), "dark")
+		kit.tube(Vector3(-15, 3.15, side * 20.5), Vector3(15, 3.15, side * 20.5), 0.2, "olive")
+		kit.tube(Vector3(side * 20.5, 3.15, -17), Vector3(side * 20.5, 3.15, 17), 0.2, "olive")
+		for i in 6:
+			var u := -13.0 + i * 5.2
+			kit.box(Vector3(u, 3.75, side * 22.05), Vector3(1.4, 0.3, 0.08), "hazard")
+			kit.box(Vector3(side * 22.05, 3.75, u), Vector3(0.08, 0.3, 1.4), "hazard")
+	for spot in [Vector2(-28, -28), Vector2(28, -28), Vector2(-28, 28), Vector2(28, 28), Vector2(0, -42), Vector2(0, 42), Vector2(-14, 0), Vector2(14, 0)]:
+		_crate_face(kit, Vector3(spot.x, 1.25, spot.y), 3.6, "amber")
+	_floor_wear(kit, 48.0, 80, func(at: Vector3) -> bool: return absf(absf(at.x) - 32.0) < 6.0 or absf(absf(at.z) - 32.0) < 6.0)
+	_skyline(kit, 64.0, -2.0, Vector2(20.0, 48.0), 32, true)
+	kit.commit()
+
+# The two arenas over nothing: what holds the decks up, markings on them, and a city far below.
+static func _dress_sky(root: Node3D, choice: int) -> void:
+	var kit := _kit(root, 40 + choice)
+	var number := 1
+	for deck in root.get_meta("decks", []):
+		var top: Vector3 = deck[0]
+		var size: Vector2 = deck[1]
+		var under := top.y - 0.85
+		var low := under - 1.1
+		var half := size * 0.5 - Vector2(0.5, 0.5)
+		for x in [-half.x, half.x]:
+			kit.tube(Vector3(top.x + x, low, top.z - half.y), Vector3(top.x + x, low, top.z + half.y), 0.12, "metal")
+			var steps := maxi(1, int(size.y / 3.0))
+			for i in steps + 1:
+				var z := -half.y + i * half.y * 2.0 / steps
+				kit.tube(Vector3(top.x + x, under, top.z + z), Vector3(top.x + x, low, top.z + z), 0.08, "metal")
+				if i < steps:
+					kit.tube(Vector3(top.x + x, low, top.z + z), Vector3(top.x + x, under, top.z + z + half.y * 2.0 / steps), 0.06, "dark")
+		for z in [-half.y, half.y]:
+			kit.tube(Vector3(top.x - half.x, low, top.z + z), Vector3(top.x + half.x, low, top.z + z), 0.12, "metal")
+		kit.tube(Vector3(top.x - half.x * 0.4, under - 0.35, top.z - half.y), Vector3(top.x - half.x * 0.4, under - 0.35, top.z + half.y), 0.24, "rust")
+		kit.box(Vector3(top.x + half.x * 0.35, under - 0.4, top.z), Vector3(1.6, 0.8, 2.2), "olive")
+		kit.box(Vector3(top.x + half.x * 0.35, under - 0.85, top.z), Vector3(0.9, 0.1, 1.4), "amber" if number % 2 == 0 else "violet")
+		kit.cable(Vector3(top.x - half.x, low, top.z - half.y), Vector3(top.x + half.x, low, top.z + half.y), 1.6)
+		# Skirt plates and tick lights below the walking edge.
+		for out in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+			var side := Vector3(absf(out.z), 0, absf(out.x))
+			var length := size.y if out.x != 0.0 else size.x
+			var face: Vector3 = top + out * ((size.x if out.x != 0.0 else size.y) * 0.5 + 0.03)
+			var yaw := atan2(out.x, out.z)
+			for i in int(length / 2.6):
+				var u := -length * 0.5 + 1.3 + i * 2.6
+				kit.box(face + side * u + Vector3(0, -0.5, 0), Vector3(1.9, 0.42, 0.06), "metal" if i % 2 == 0 else "olive", Vector3(0, yaw, 0))
+				kit.box(face + side * (u + 0.7) + Vector3(0, -0.5, 0) + out * 0.04, Vector3(0.16, 0.12, 0.04), "blink" if i == 0 else "amber", Vector3(0, yaw, 0))
+		# Flat seams, a hatch and stains on top.
+		var seams := int(size.y / 4.0)
+		for i in range(1, seams):
+			kit.box(top + Vector3(0, 0.026, -size.y * 0.5 + i * size.y / seams), Vector3(size.x - 1.4, 0.008, 0.08), "cable")
+		kit.box(top + Vector3(size.x * 0.22, 0.027, -size.y * 0.2), Vector3(1.5, 0.01, 1.1), "cable")
+		for i in 4:
+			kit.box(top + Vector3(size.x * 0.22 - 0.5 + i * 0.33, 0.036, -size.y * 0.2), Vector3(0.1, 0.01, 0.95), "metal")
+		for i in maxi(1, int(size.x * size.y / 45.0)):
+			kit.grime(top + Vector3(kit.rng.randf_range(-half.x, half.x) * 0.7, 0.04 + i * 0.001, kit.rng.randf_range(-half.y, half.y) * 0.7), Vector2.ONE * kit.rng.randf_range(2.0, 4.5), Vector3.UP)
+		number += 1
+	var edge := Vector2(25.0, 40.0) if choice == 2 else Vector2(27.5, 48.0)
+	var title := "ORBITAL SCAFFOLD" if choice == 2 else "SKY RIG"
+	for z in [-1.0, 1.0]:
+		var board := Vector3(0, 9, z * (edge.y + 5.0))
+		kit.sign(board, Vector3(0, 0, -z), title, Color(0.8, 1.0, 0.35) if choice == 2 else Color(0.85, 0.45, 1.0), 1.8)
+		for x in [-11.0, 11.0]:
+			kit.tube(board + Vector3(x, -40, 0), board + Vector3(x, 3, 0), 0.4, "rust")
+	# Great fans and gantries outside the fence.
+	for side in [-1.0, 1.0]:
+		for z in [-24.0, 8.0, 30.0]:
+			var at := Vector3(side * (edge.x + 9.0), -1.0, z)
+			kit.box(at + Vector3(side * 1.0, 0, 0), Vector3(1.8, 8.4, 8.4), "olive")
+			kit.fan(at, Vector3(-side, 0, 0), 3.2)
+			kit.tube(at + Vector3(side, -30, 0), at + Vector3(side, -4, 0), 0.8, "rust")
+			kit.box(at + Vector3(side, 4.7, 0), Vector3(0.5, 0.5, 0.5), "blink")
+		kit.tube(Vector3(side * (edge.x + 10.0), -6, -edge.y - 8.0), Vector3(side * (edge.x + 10.0), -6, edge.y + 8.0), 0.6, "rust")
+		for i in 7:
+			kit.cable(Vector3(side * (edge.x + 10.0), 6, -edge.y + i * edge.y * 0.28), Vector3(side * (edge.x + 10.0), 6, -edge.y + (i + 1) * edge.y * 0.28), 2.5, 0.09)
+	_skyline(kit, edge.y + 16.0, -70.0, Vector2(-12.0, 20.0), 44, choice == 3)
+	kit.commit()

@@ -797,7 +797,8 @@ func _physics_process(delta: float) -> void:
 		for pad in jump_pads:
 			var pad_pos: Vector3 = pad.pos
 			var dist_h := Vector2(player.global_position.x - pad_pos.x, player.global_position.z - pad_pos.z).length()
-			if dist_h < (0.8 if arena_choice == 3 else 2.0) and absf(player.global_position.y - pad_pos.y) < 1.4:
+			var reach: float = float(pad.get("radius", 0.8 if arena_choice == 3 else 2.0))
+			if dist_h < reach and absf(player.global_position.y - pad_pos.y) < 1.4:
 				player.velocity.y = pad.get("impulse", 16.0)
 				air_momentum = true
 				# A pad replaces the ground jump and restores the air jump.
@@ -822,7 +823,8 @@ func _physics_process(delta: float) -> void:
 					player.velocity.z += sign(-pad_pos.z) * 9.0
 				player_jump_cooldown = 0.4
 				_play_cue_3d("jump_pad", pad_pos)
-				_feedback("GRAVITY LIFT BOOST", 2.0, 2)
+				if not pad.get("quiet", false):
+					_feedback("GRAVITY LIFT BOOST", 2.0, 2)
 				break
 
 	if sky_pad_side != 0.0:
@@ -1513,6 +1515,13 @@ func _impact_effect(pos: Vector3, rocket: bool, impact_normal: Vector3 = Vector3
 			var smoke_tween := create_tween().bind_node(effect)
 			smoke_tween.tween_property(smoke_mat, "albedo_color:a", 0.0, 0.42)
 
+	var core := _sprite_quad(effect, "amber_flash", Vector2.ONE * (2.2 if rocket else 0.8))
+	create_tween().bind_node(core).tween_property(core.material_override, "albedo_color:a", 0.0, 0.1)
+	if not rocket:
+		var puff := _sprite_quad(effect, "smoke", Vector2.ONE * 0.55, false)
+		puff.position = impact_normal * 0.2
+		create_tween().bind_node(puff).tween_property(puff.material_override, "albedo_color:a", 0.0, 0.22)
+
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.28 if not rocket else 0.62
@@ -1563,6 +1572,30 @@ func _spawn_impact_sparks(pos: Vector3, normal: Vector3, rocket: bool) -> void:
 	sparks.emitting = true
 	
 	get_tree().create_timer(sparks.lifetime + 0.1).timeout.connect(sparks.queue_free)
+	# Chips of whatever was hit, slower and heavier than the sparks.
+	_spawn_chips(pos + align_normal * 0.05, align_normal, 8 if not rocket else 22, 0.07 if not rocket else 0.14, 4.0 if not rocket else 9.0)
+
+func _spawn_chips(pos: Vector3, normal: Vector3, amount: int, size: float, speed: float) -> void:
+	var chips := CPUParticles3D.new()
+	chips.position = pos
+	chips.one_shot = true
+	chips.explosiveness = 0.97
+	chips.amount = amount
+	chips.lifetime = 0.7
+	chips.direction = normal
+	chips.spread = 65.0
+	chips.initial_velocity_min = speed * 0.4
+	chips.initial_velocity_max = speed
+	chips.gravity = Vector3(0, -17.0, 0)
+	chips.angle_max = 360.0
+	chips.scale_amount_min = 0.4
+	chips.scale_amount_max = 1.4
+	var chunk := BoxMesh.new()
+	chunk.size = Vector3(size, size * 0.6, size * 1.3)
+	chips.mesh = chunk
+	chips.material_override = ArenaBuilder.dress_material("metal")
+	add_child(chips)
+	get_tree().create_timer(chips.lifetime + 0.15).timeout.connect(chips.queue_free)
 
 func _spawn_double_jump_burst(pos: Vector3) -> void:
 	var burst := CPUParticles3D.new()
@@ -1617,6 +1650,7 @@ func _spawn_elimination_burst(pos: Vector3, is_bot: bool) -> void:
 	burst.emitting = true
 	get_tree().create_timer(burst.lifetime + 0.1).timeout.connect(burst.queue_free)
 
+	_spawn_chips(pos + Vector3.UP * 0.9, Vector3.UP, 26, 0.18, 9.0)
 	# The player can respawn at the death position. A camera inside the large
 	# billboard or expanding ring would have its view filled by the effect.
 	# Keep the particle burst and sound, but reserve those large shapes for rivals.
@@ -1651,6 +1685,14 @@ func _spawn_elimination_burst(pos: Vector3, is_bot: bool) -> void:
 	fire_tween.tween_property(fireball, "scale", Vector3.ONE * 1.8, 0.4)
 	fire_tween.parallel().tween_property(fire_mat, "albedo_color:a", 0.0, 0.4)
 	fire_tween.tween_callback(fireball.queue_free)
+	for i in 4:
+		var smoke := _sprite_quad(self, "smoke", Vector2.ONE * 1.5, false)
+		smoke.global_position = pos + Vector3(randf_range(-0.6, 0.6), randf_range(0.4, 1.4), randf_range(-0.6, 0.6))
+		var rise := create_tween().bind_node(smoke).set_parallel(true)
+		rise.tween_property(smoke, "position:y", smoke.position.y + 1.6, 0.9)
+		rise.tween_property(smoke, "scale", Vector3.ONE * 1.7, 0.9)
+		rise.tween_property(smoke.material_override, "albedo_color:a", 0.0, 0.9)
+		rise.chain().tween_callback(smoke.queue_free)
 	
 func _spawn_tracer_beam(from: Vector3, to: Vector3) -> void:
 	var dist := from.distance_to(to)
@@ -1773,6 +1815,11 @@ func refresh_pickups() -> void:
 	if pickup_fighters >= 0 and weapon_pickup_count(fighter_count()) != weapon_pickup_count(pickup_fighters):
 		pickups_wait = maxi(pickups_wait, 1)
 
+# Pickups found while streaming the open worlds.
+func take_sky_loot(list: Array) -> void:
+	if arena_choice >= SKY:
+		_spawn_pickups(list)
+
 func _place_pickups() -> void:
 	for node in pickup_nodes:
 		node.queue_free()
@@ -1871,6 +1918,11 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 		halo.material_override = ArenaBuilder.palette_material("health" if spec.kind == "health" else ("flak" if spec.kind == "flak" else "amber"))
 		item.add_child(halo)
 
+		# A bolted collar round the plate. It is part of the plate, so it stays still.
+		for i in 3:
+			var a := TAU * i / 3.0
+			ArenaBuilder.add_detail(base, "Claw", Vector3(sin(a) * 0.62, 0.05, cos(a) * 0.62), Vector3(0.18, 0.26, 0.24), ArenaBuilder.dress_material("metal"), Vector3(0, a, 0))
+
 		if WEAPON_KINDS.has(spec.kind):
 			halo.material_override = _weapon_glow(WEAPON_KINDS[spec.kind])
 			_weapon_art(item, WEAPON_KINDS[spec.kind])
@@ -1878,6 +1930,8 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 			halo.material_override = Portals._paint(0, true)
 			_portal_art(item)
 		elif spec.kind == "health":
+			for y in [-0.34, 0.38]:
+				_pickup_part(item, Vector3(0, y, 0), Vector3(0.46, 0.07, 0.46), ArenaBuilder.dress_material("olive"))
 			for turn in [0.0, PI * 0.5]:
 				var cross := Node3D.new()
 				cross.rotation.y = turn
@@ -1901,6 +1955,9 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 			
 			for rib_y in [-0.20, -0.06, 0.08, 0.22]:
 				_pickup_box(item, "AmmoBand", Vector3(0, rib_y, 0), Vector3(0.44, 0.05, 0.44), ArenaBuilder.AMBER)
+			for side in [-0.27, 0.27]:
+				_pickup_part(item, Vector3(side, 0, 0), Vector3(0.06, 0.74, 0.1), ArenaBuilder.dress_material("metal"))
+			_pickup_part(item, Vector3(0, 0.42, 0), Vector3(0.6, 0.08, 0.14), ArenaBuilder.dress_material("metal"))
 
 		if spec.kind != "health" and spec.kind != "portal" and not WEAPON_KINDS.has(spec.kind):
 			var tag := Label3D.new()
@@ -1946,6 +2003,18 @@ func _weapon_art(item: Node3D, kind: int) -> void:
 	_pickup_part(art, Vector3(0, -0.02, length * 0.4), Vector3(0.14, 0.2, 0.35), dark)
 	_pickup_part(art, Vector3(0, 0.05 + thick * 0.55, 0.05), Vector3(0.07, 0.07, 0.4 if kind == 3 else 0.2), _weapon_glow(kind))
 	_pickup_part(art, Vector3(0, -0.18, 0.12), Vector3(0.08, 0.2, 0.1), dark)
+	# Muzzle, side plates and what marks each gun out: drum, twin pipes or scope.
+	_pickup_part(art, Vector3(0, 0.05, -0.05 - length * 0.5), Vector3(thick + 0.07, thick + 0.07, 0.09), dark)
+	for x in [-1.0, 1.0]:
+		_pickup_part(art, Vector3(x * (thick * 0.5 + 0.02), 0.03, 0.1), Vector3(0.035, 0.08, length * 0.4), ArenaBuilder.dress_material("olive"))
+	if kind == 1:
+		_pickup_part(art, Vector3(0, -0.12, -0.08), Vector3(0.28, 0.14, 0.18), dark)
+	elif kind == 2:
+		for x in [-0.09, 0.09]:
+			_pickup_part(art, Vector3(x, 0.14, -0.2), Vector3(0.06, 0.06, 0.5), dark)
+	else:
+		_pickup_part(art, Vector3(0, 0.18, 0.12), Vector3(0.1, 0.1, 0.34), dark)
+	_merge_parts(art)
 	var tag := Label3D.new()
 	tag.text = WEAPON_NAMES[kind]
 	tag.modulate = Color(0.85, 0.35, 1.0) if kind == 3 else Color(0.95, 0.72, 0.3)
@@ -2193,6 +2262,15 @@ func _build_viewmodels() -> void:
 	viewmodel_sniper.add_child(sniper_muzzle_flash_geo)
 	_sprite_quad(sniper_muzzle_flash_geo, "amber_flash", Vector2.ONE * 0.7)
 
+	for spec in [[rifle_muzzle_flash_geo, "cyan_flash", 0.34], [launcher_muzzle_flash_geo, "amber_flash", 0.5], [flak_muzzle_flash_geo, "fireball", 0.56]]:
+		for turn in [0.0, PI * 0.5]:
+			var jet := _sprite_quad(spec[0], spec[1], Vector2(spec[2] * 1.5, spec[2] * 0.45), true, false)
+			jet.basis = Basis(Vector3.BACK, turn) * Basis(Vector3.UP, PI * 0.5)
+			jet.position.z = -spec[2] * 0.45
+	_detail_guns(steel_mat, carbon_mat, bronze_mat)
+	for gun in [viewmodel_rifle, viewmodel_launcher, viewmodel_flak, viewmodel_sniper]:
+		_merge_parts(gun)
+
 	# Viewmodel localized muzzle flash light
 	viewmodel_flash_light = OmniLight3D.new()
 	viewmodel_flash_light.position = Vector3(0, 0.02, -0.55)
@@ -2210,6 +2288,104 @@ func _build_viewmodels() -> void:
 		fill.omni_range = 2.2
 		fill.light_cull_mask = VIEWMODEL_LAYER
 		camera.add_child(fill)
+
+# Grips, sights, rails, hoses and glowing slits on the four guns.
+func _detail_guns(steel: Material, dark: Material, bronze: Material) -> void:
+	var olive := ArenaBuilder.dress_material("olive")
+	var cable := ArenaBuilder.dress_material("cable")
+	var acid := ArenaBuilder.dress_material("acid")
+	var amber := ArenaBuilder.dress_material("amber")
+	var violet := ArenaBuilder.dress_material("violet")
+	var along := Vector3(PI * 0.5, 0, 0)
+	var across := Vector3(0, 0, PI * 0.5)
+	var part := func(gun: Node3D, pos: Vector3, size: Vector3, mat: Material, rot := Vector3.ZERO) -> void:
+		ArenaBuilder.add_detail(gun, "Part", pos, size, mat, rot)
+	var rod := func(gun: Node3D, pos: Vector3, radius: float, length: float, mat: Material, rot := Vector3.ZERO) -> void:
+		ArenaBuilder.add_detail_cylinder(gun, "Rod", pos, radius, radius, length, mat, rot)
+
+	var gun := viewmodel_rifle
+	part.call(gun, Vector3(0, -0.11, 0.09), Vector3(0.05, 0.12, 0.07), cable, Vector3(0.3, 0, 0))
+	part.call(gun, Vector3(0, -0.1, -0.015), Vector3(0.045, 0.1, 0.075), olive, Vector3(-0.2, 0, 0))
+	part.call(gun, Vector3(0, -0.09, 0.04), Vector3(0.012, 0.012, 0.09), steel)
+	for i in 9:
+		part.call(gun, Vector3(0, 0.069, -0.17 + i * 0.042), Vector3(0.036, 0.007, 0.012), steel if i % 3 == 0 else dark)
+	part.call(gun, Vector3(0, 0.1, -0.19), Vector3(0.012, 0.055, 0.012), steel)
+	part.call(gun, Vector3(0, 0.126, -0.19), Vector3(0.014, 0.012, 0.014), acid)
+	for x in [-0.019, 0.019]:
+		part.call(gun, Vector3(x, 0.095, 0.0), Vector3(0.006, 0.022, 0.03), steel)
+	part.call(gun, Vector3(0.071, -0.04, -0.02), Vector3(0.012, 0.028, 0.34), olive)
+	for i in 4:
+		part.call(gun, Vector3(0.081, 0.012, -0.015 + i * 0.034), Vector3(0.008, 0.07, 0.008), dark)
+		part.call(gun, Vector3(0.079, -0.04, -0.15 + i * 0.07), Vector3(0.006, 0.01, 0.022), acid)
+	rod.call(gun, Vector3(0.05, 0.055, -0.22), 0.012, 0.3, cable, along)
+	rod.call(gun, Vector3(-0.05, -0.045, -0.2), 0.016, 0.26, bronze, along)
+	part.call(gun, Vector3(0, -0.015, -0.46), Vector3(0.022, 0.05, 0.07), dark)
+
+	gun = viewmodel_launcher
+	part.call(gun, Vector3(0, -0.16, 0.12), Vector3(0.055, 0.12, 0.075), cable, Vector3(0.3, 0, 0))
+	part.call(gun, Vector3(0, -0.13, -0.16), Vector3(0.045, 0.1, 0.055), cable)
+	for z in [-0.42, -0.34, -0.17]:
+		rod.call(gun, Vector3(0, 0, z), 0.083, 0.022, dark, along)
+	for x in [-0.05, 0.05]:
+		rod.call(gun, Vector3(x, 0.062, -0.3), 0.014, 0.34, steel, along)
+		part.call(gun, Vector3(x * 1.66, -0.02, 0.1), Vector3(0.012, 0.07, 0.16), olive)
+	part.call(gun, Vector3(0, 0.115, -0.14), Vector3(0.012, 0.07, 0.012), dark)
+	part.call(gun, Vector3(0, 0.15, -0.14), Vector3(0.05, 0.012, 0.012), acid)
+	for i in 4:
+		part.call(gun, Vector3(-0.083, -0.02, 0.02 + i * 0.045), Vector3(0.008, 0.02, 0.02), acid)
+		part.call(gun, Vector3(0, 0.083, -0.15 + i * 0.045), Vector3(0.088, 0.008, 0.012), dark)
+
+	gun = viewmodel_flak
+	part.call(gun, Vector3(0, -0.15, 0.1), Vector3(0.055, 0.12, 0.075), cable, Vector3(0.3, 0, 0))
+	for x in [-0.07, 0.07]:
+		rod.call(gun, Vector3(x, 0.085, -0.27), 0.022, 0.36, dark, along)
+		rod.call(gun, Vector3(x, 0.085, -0.455), 0.028, 0.025, bronze, along)
+	for z in [-0.42, -0.36, -0.15]:
+		rod.call(gun, Vector3(0, 0.02, z), 0.086, 0.02, dark, along)
+	part.call(gun, Vector3(0, 0.068, 0.02), Vector3(0.11, 0.016, 0.2), olive)
+	for i in 5:
+		part.call(gun, Vector3(0, 0.082, -0.05 + i * 0.036), Vector3(0.08, 0.012, 0.012), dark)
+	for i in 4:
+		part.call(gun, Vector3(-0.108, -0.05, -0.08 + i * 0.07), Vector3(0.012, 0.045, 0.03), bronze if i % 2 == 0 else steel)
+	for i in 5:
+		part.call(gun, Vector3(0, -0.123, -0.32 + i * 0.035), Vector3(0.2, 0.012, 0.014), dark)
+	part.call(gun, Vector3(0, 0.115, -0.46), Vector3(0.012, 0.03, 0.012), amber)
+
+	gun = viewmodel_sniper
+	for x in [-0.03, 0.03]:
+		part.call(gun, Vector3(x, -0.035, -0.4), Vector3(0.012, 0.016, 0.46), olive)
+		part.call(gun, Vector3(x * 1.8, 0.0, 0.03), Vector3(0.008, 0.018, 0.24), violet)
+		rod.call(gun, Vector3(x * 1.6, -0.065, -0.5), 0.008, 0.24, steel, Vector3(PI * 0.42, 0, 0))
+	for z in [-0.11, 0.05]:
+		part.call(gun, Vector3(0, 0.055, z), Vector3(0.03, 0.06, 0.028), steel)
+		rod.call(gun, Vector3(0, 0.095, z), 0.044, 0.018, bronze, along)
+	rod.call(gun, Vector3(0.045, 0.095, -0.03), 0.018, 0.028, steel, across)
+	rod.call(gun, Vector3(0, 0.14, -0.03), 0.018, 0.028, steel)
+	rod.call(gun, Vector3(0.07, 0.02, 0.1), 0.012, 0.08, steel, across)
+	rod.call(gun, Vector3(0.115, 0.02, 0.1), 0.022, 0.025, bronze, across)
+	part.call(gun, Vector3(0, -0.095, -0.03), Vector3(0.05, 0.1, 0.07), olive)
+	part.call(gun, Vector3(0, 0.05, 0.24), Vector3(0.05, 0.035, 0.12), olive)
+
+# Joins a model's loose boxes and rods into one mesh per material, so detail costs no draws.
+# The heat glows still work, as each mesh keeps the very material it had.
+func _merge_parts(model: Node3D) -> void:
+	var tools: Dictionary = {}
+	for child in model.get_children():
+		if not child is MeshInstance3D or child.get_child_count() > 0:
+			continue
+		var mat: Material = child.material_override
+		if not tools.has(mat):
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tools[mat] = tool
+		tools[mat].append_from(child.mesh, 0, child.transform)
+		model.remove_child(child)
+		child.free()
+	for mat in tools:
+		var node := MeshInstance3D.new()
+		node.mesh = tools[mat].commit()
+		node.material_override = mat
+		model.add_child(node)
 
 func _get_rifle_muzzle_pos() -> Vector3:
 	if is_instance_valid(viewmodel_rifle) and viewmodel_rifle.visible:

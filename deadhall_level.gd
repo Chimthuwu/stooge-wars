@@ -150,6 +150,7 @@ static func build(root: Node3D) -> Dictionary:
 		Builder.add_arena_fill(root, pos, Color(0.49, 0.144, 0.065), 13.0)
 	for pos in [Vector3(27, 5, 0), Vector3(-28, 5, 28)]:
 		Builder.add_arena_fill(root, pos, Color(0.95, 0.26, 0.08), 11.0)
+	_dress(root)
 	# Pickup locations are fed through the existing pickup respawn system.
 	var spawns := [
 		Vector3(-33, 1.0, -32), Vector3(-33, 1.0, 32), Vector3(-10, 1.0, -30),
@@ -202,6 +203,80 @@ static func build(root: Node3D) -> Dictionary:
 			["court", "south"]],
 		"bot_speed": BOT_SPEED, "bot_strafe_speed": BOT_STRAFE_SPEED
 	}
+
+# Looks only (see the kit in arena_builder.gd): ribs and ducts up under the roofs, chains,
+# pipes and warnings on the walls, dirt underfoot.
+static func _dress(root: Node3D) -> void:
+	# 256 flagstones were 256 draws; eighteen-metre patches keep each near its own lamps.
+	Builder.join_tiles(root, Builder.quake_material("floor"), 20.0)
+	var kit := Builder._kit(root, 66)
+	# Outer wall: pilasters, a pipe run, grates, stains and a few sick lamps.
+	var bay := 0
+	for out in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		var side := Vector3(absf(out.z), 0, absf(out.x))
+		var yaw := atan2(out.x, out.z)
+		var flat := Vector3(0, yaw, 0)
+		var wall: Vector3 = -out * 39.5
+		for i in 10:
+			var at: Vector3 = wall + side * (-36.0 + i * 8.0)
+			kit.box(at + out * 0.18 + Vector3(0, 4.0, 0), Vector3(0.9, 8.0, 0.36), "dark", flat)
+			kit.box(at + out * 0.3 + Vector3(0, 0.35, 0), Vector3(1.2, 0.7, 0.5), "rust", flat)
+			kit.box(at + out * 0.4 + Vector3(0, 3.5, 0), Vector3(0.24, 0.8, 0.1), ["acid", "violet", "amber", "blink"][bay % 4], flat)
+			var mid: Vector3 = at + side * 4.0 + out * 0.03
+			kit.grime(mid + Vector3(0, 2.2, 0), Vector2(6.0, 5.0), out)
+			if bay % 3 == 0:
+				kit.box(mid + Vector3(0, 1.7, 0), Vector3(2.2, 1.6, 0.1), "cable", flat)
+				for k in 7:
+					kit.box(mid + side * (-0.9 + k * 0.3) + out * 0.08 + Vector3(0, 1.7, 0), Vector3(0.07, 1.6, 0.08), "rust", flat)
+			elif bay % 3 == 1:
+				kit.fan(mid + Vector3(0, 6.4, 0), out, 0.9)
+			if bay % 5 == 2:
+				kit.sign(mid + out * 0.1 + Vector3(0, 3.4, 0), out, ["NO WAY OUT", "KEEP MOVING", "IT SEES YOU", "DEAD HALL"][(bay / 5) % 4], Color(0.95, 0.2, 0.08) if bay % 2 == 0 else Color(0.7, 0.95, 0.3), 0.75)
+			bay += 1
+		for pipe in [[5.1, 0.2, "rust"], [4.6, 0.09, "olive"]]:
+			kit.tube(wall + side * -39.0 + out * 0.55 + Vector3(0, pipe[0], 0), wall + side * 39.0 + out * 0.55 + Vector3(0, pipe[0], 0), pipe[1], pipe[2])
+		for i in 9:
+			kit.cable(wall + side * (-36.0 + i * 8.0) + out * 0.4 + Vector3(0, 7.4, 0), wall + side * (-28.0 + i * 8.0) + out * 0.4 + Vector3(0, 7.4, 0), 1.3)
+	# Under every roof: beams, a duct, drooping cable, lamps and chains above head height.
+	for zone in [[-38.0, -38.0, -21.0, 38.0, 6.0], [-19.0, -38.0, 12.0, -23.0, 6.0], [-19.0, -20.0, 22.0, 12.0, 6.0], [14.0, 14.0, 38.0, 38.0, 8.5], [-2.0, 14.0, 12.0, 38.0, 6.0]]:
+		var h: float = zone[4]
+		var mid_x: float = (zone[0] + zone[2]) * 0.5
+		var z: float = zone[1] + 2.5
+		var n := 0
+		while z < zone[3] - 1.0:
+			kit.box(Vector3(mid_x, h - 0.14, z), Vector3(zone[2] - zone[0], 0.28, 0.4), "rust")
+			var x: float = zone[0] + 4.0 + fmod(n * 5.3, zone[2] - zone[0] - 8.0)
+			if n % 2 == 0:
+				for k in 7:
+					kit.box(Vector3(x, h - 0.4 - k * 0.2, z), Vector3(0.14 if k % 2 == 0 else 0.04, 0.2, 0.04 if k % 2 == 0 else 0.14), "metal")
+				kit.box(Vector3(x, h - 1.85, z), Vector3(0.2, 0.28, 0.2), "rust")
+			var lamp_x := mid_x + (3.0 if n % 2 == 0 else -2.0)
+			kit.box(Vector3(lamp_x, h - 0.36, z), Vector3(1.8, 0.16, 0.3), "dark")
+			kit.box(Vector3(lamp_x, h - 0.46, z), Vector3(1.6, 0.06, 0.18), "flicker" if n % 3 == 1 else ("amber" if n % 3 == 0 else "acid"))
+			kit.cable(Vector3(zone[0] + 0.5, h - 0.3, z), Vector3(mid_x, h - 0.3, z + 3.0), 0.8)
+			z += 5.0
+			n += 1
+		var duct_x: float = zone[0] + 2.2
+		kit.box(Vector3(duct_x, h - 0.6, (zone[1] + zone[3]) * 0.5), Vector3(1.1, 0.65, zone[3] - zone[1] - 1.0), "olive")
+		for i in int((zone[3] - zone[1]) / 3.0):
+			kit.box(Vector3(duct_x, h - 0.6, zone[1] + 1.5 + i * 3.0), Vector3(1.22, 0.75, 0.14), "metal")
+		kit.tube(Vector3(zone[2] - 1.2, h - 0.55, zone[1]), Vector3(zone[2] - 1.2, h - 0.55, zone[3]), 0.22, "rust")
+	# Inner walls: stains, pipes and a junction box beside the main doorways.
+	for spot in [[Vector3(-20.52, 0, -12), Vector3.LEFT], [Vector3(-19.48, 0, -12), Vector3.RIGHT], [Vector3(-20.52, 0, 14), Vector3.LEFT], [Vector3(-19.48, 0, 14), Vector3.RIGHT], [Vector3(-10, 0, -21.48), Vector3.BACK], [Vector3(10, 0, -21.48), Vector3.BACK], [Vector3(-10, 0, -22.52), Vector3.FORWARD], [Vector3(10, 0, -22.52), Vector3.FORWARD]]:
+		var at: Vector3 = spot[0]
+		var out: Vector3 = spot[1]
+		var side := Vector3(absf(out.z), 0, absf(out.x))
+		var flat := Vector3(0, atan2(out.x, out.z), 0)
+		kit.grime(at + out * 0.02 + Vector3(0, 2.0, 0), Vector2(7.0, 4.5), out)
+		kit.box(at + out * 0.1 + Vector3(0, 4.4, 0), Vector3(7.0, 0.22, 0.2), "rust", flat)
+		for u in [-3.0, 3.0]:
+			kit.tube(at + side * u + out * 0.2, at + side * u + out * 0.2 + Vector3(0, 5.6, 0), 0.14, "rust")
+		kit.box(at + side * 1.4 + out * 0.12 + Vector3(0, 2.2, 0), Vector3(0.9, 1.1, 0.2), "metal", flat)
+		kit.box(at + side * 1.4 + out * 0.24 + Vector3(0, 2.5, 0), Vector3(0.14, 0.14, 0.05), "blink", flat)
+		kit.box(at - side * 1.4 + out * 0.05 + Vector3(0, 2.6, 0), Vector3(1.6, 0.35, 0.06), "hazard", flat)
+	Builder._floor_wear(kit, 38.0, 45, func(at: Vector3) -> bool: return (at.x > 6.0 and at.x < 24.0) or LAVA_RECT.grow(4.0).has_point(Vector2(at.x, at.z)))
+	Builder._skyline(kit, 52.0, -2.0, Vector2(14.0, 34.0), 24, true)
+	kit.commit()
 
 static func in_lava(pos: Vector3) -> bool:
 	return LAVA_RECT.has_point(Vector2(pos.x, pos.z)) and pos.y < LAVA_IN_Y
