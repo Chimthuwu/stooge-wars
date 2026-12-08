@@ -57,17 +57,23 @@ const STOP_FRICTION := [30.0, 55.0]
 const LAND_KEEP := [0.55, 0.2]      # share of speed kept on touchdown with no keys held
 const LAND_COAST := [6.0, 3.0]      # and never more than this
 
-# Weapons: 0 rifle, 1 launcher, 2 flak cannon, 3 sniper.
-const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER"]
+# Weapons: 0 rifle, 1 launcher, 2 flak cannon, 3 sniper, 4 laser.
+const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER"]
 const DEV_SECRET_CODE := "#STOOGEDEVuwu"
-const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3}
-const WEAPON_AMMO := [-1, 8, 12, 6]       # open worlds: what one pickup gives
-const WEAPON_AMMO_MAX := [-1, 24, 36, 18]
+const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4}
+const WEAPON_AMMO := [-1, 8, 12, 6, 70]   # open worlds: what one pickup gives
+const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210]
 const WEAPON_RESPAWN := 7.0
 const SNIPER_DAMAGE := 90
 const SNIPER_WAIT := 1.4
 const SNIPER_FOV := 20.0
 const SNIPER_RANGE := 600.0
+# The laser is a held beam. It bites (and spends one round) every LASER_TICK, which is
+# also how often the others are told about it.
+const LASER_TICK := 0.15
+const LASER_DAMAGE := 25
+const LASER_RANGE := 55.0
+const LASER_COLOR := Color(0.1, 0.75, 1.0)
 const COYOTE_TIME := 0.10
 const JUMP_BUFFER_TIME := 0.12
 # Preview regression checklist for every milestone: coyote 0.10s, jump buffer
@@ -187,11 +193,17 @@ var hud_ui
 var crosshair: Control
 var selected_weapon := 0
 # For the HUD: which guns you hold, and rounds left in each (-1 is unlimited).
-var owned: Array[bool] = [true, false, false, false]
-var ammo: Array[int] = [-1, 0, 0, 0]
+var owned: Array[bool] = [true, false, false, false, false]
+var ammo: Array[int] = [-1, 0, 0, 0, 0]
 var dev_code_buffer := ""
 var dev_code_time_left := 0.0
 var sniper_wait := 0.0
+var laser_wait := 0.0
+var viewmodel_laser: Node3D
+var laser_glow_mat: StandardMaterial3D
+var laser_beam: Node3D           # your own beam, shown while fire is held
+var laser_hum: AudioStreamPlayer
+var remote_beams: Dictionary = {}  # sender id -> {node, from, dir, left}
 var scoped := false
 var scope_overlay: Control
 var viewmodel_sniper: Node3D
@@ -404,6 +416,7 @@ func _process(delta: float) -> void:
 		rocket_wait = maxf(0.0, rocket_wait - delta)
 		flak_wait = maxf(0.0, flak_wait - delta)
 		sniper_wait = maxf(0.0, sniper_wait - delta)
+		laser_wait = maxf(0.0, laser_wait - delta)
 		player_jump_cooldown = maxf(0.0, player_jump_cooldown - delta)
 		boost_time = maxf(0.0, boost_time - delta)
 		mayhem_time = maxf(0.0, mayhem_time - delta)
@@ -437,6 +450,7 @@ func _process(delta: float) -> void:
 			glide_audio.stop()
 	
 	_update_scope()
+	_update_laser(delta)
 	_update_landing_marker()
 
 	notice_time = maxf(0.0, notice_time - delta)
@@ -636,7 +650,7 @@ func _hold_to_fire() -> void:
 	_fire_selected()
 
 func _fire_selected() -> void:
-	[_fire, _fire_rocket, _fire_flak, _fire_sniper][selected_weapon].call()
+	[_fire, _fire_rocket, _fire_flak, _fire_sniper, _fire_laser][selected_weapon].call()
 
 func _fire_rate() -> float:
 	return 0.35 if mayhem_time > 0.0 else 1.0
@@ -807,6 +821,8 @@ func _physics_process(delta: float) -> void:
 			var reach: float = float(pad.get("radius", 0.8 if arena_choice == 3 else 2.0))
 			if dist_h < reach and absf(player.global_position.y - pad_pos.y) < 1.4:
 				player.velocity.y = pad.get("impulse", 16.0)
+				if pad.has("bounce"):
+					player.velocity.y *= pad.bounce.call()
 				air_momentum = true
 				# A pad replaces the ground jump and restores the air jump.
 				jumps_used = 1
@@ -829,7 +845,8 @@ func _physics_process(delta: float) -> void:
 				elif arena_choice < SKY:
 					player.velocity.z += sign(-pad_pos.z) * 9.0
 				player_jump_cooldown = 0.4
-				_play_cue_3d("jump_pad", pad_pos)
+				if not pad.has("bounce"):  # a trampoline makes its own noise
+					_play_cue_3d("jump_pad", pad_pos)
 				if not pad.get("quiet", false):
 					_feedback("GRAVITY LIFT BOOST", 2.0, 2)
 				break
@@ -1169,7 +1186,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if game_state == "playing" and not event.is_echo():
 		var held: int = target_weapon if switch_state != SwitchState.NONE else selected_weapon
 		var number := -1
-		for i in 4:
+		for i in WEAPON_NAMES.size():
 			if event.is_action_pressed("weapon_%d" % (i + 1)):
 				number = i
 		if event.is_action_pressed("weapon_prev"):
@@ -1207,7 +1224,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var turn := mouse_sensitivity * (camera.fov / HIP_FOV if aiming else 1.0)
 		player.rotate_y(-event.relative.x * turn)
 		camera.rotate_x(-event.relative.y * turn)
-		camera.rotation.x = clampf(camera.rotation.x, -1.45, 1.45)
+		camera.rotation.x = clampf(camera.rotation.x, -1.56, 1.56)
 		
 		# Mouse look sway: translational and rotational reaction inversely to camera angular velocity
 		vm_sway_pos.x = clampf(vm_sway_pos.x - event.relative.x * 0.00022, -0.035, 0.035)
@@ -1406,6 +1423,7 @@ func _cue_params(kind: String) -> Dictionary:
 		"rifle": freq = 255.0; duration = 0.15; grit = 0.64; drop = 480.0; gain = 0.52
 		"rocket": freq = 85.0; duration = 0.48; grit = 0.48; drop = 80.0; gain = 0.62
 		"sniper": freq = 150.0; duration = 0.75; grit = 0.5; drop = 150.0; gain = 0.80
+		"laser": freq = 440.0; duration = 0.2; grit = 0.2; drop = -200.0; gain = 0.30
 		"sniper_bolt": freq = 900.0; duration = 0.09; grit = 0.7; drop = 2500.0; gain = 0.30
 		"flak": freq = 65.0; duration = 0.52; grit = 0.55; drop = 60.0; gain = 0.70
 		"pellet_bounce": freq = 1550.0; duration = 0.09; grit = 0.48; drop = 900.0; gain = 0.25
@@ -1431,6 +1449,10 @@ func _cue_params(kind: String) -> Dictionary:
 		"portal_fire": freq = 520.0; duration = 0.18; grit = 0.15; drop = -1400.0; gain = 0.42
 		"portal_open": freq = 240.0; duration = 0.45; grit = 0.20; drop = -600.0; gain = 0.45
 		"portal_through": freq = 700.0; duration = 0.40; grit = 0.35; drop = 1300.0; gain = 0.50
+		"boing1": freq = 130.0; duration = 0.34; drop = -520.0; gain = 0.60
+		"boing2": freq = 165.0; duration = 0.34; drop = -650.0; gain = 0.60
+		"boing3": freq = 210.0; duration = 0.36; drop = -800.0; gain = 0.60
+		"trap_warn": freq = 780.0; duration = 0.22; grit = 0.10; drop = 900.0; gain = 0.55
 		"portal_fail": freq = 140.0; duration = 0.14; grit = 0.45; drop = 200.0; gain = 0.35
 	return {"freq": freq, "duration": duration, "grit": grit, "drop": drop, "gain": gain}
 
@@ -1447,7 +1469,7 @@ func _cue_sound(kind: String) -> AudioStreamWAV:
 func _prepare_effects() -> void:
 	for kind in ["hook","scorch","hole","fireball","cyan_flash","smoke","amber_flash","drum","shard","spark","glow"]:
 		TextureFactory.sprite(kind)
-	for kind in ["sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield","portal_fire","portal_open","portal_through","portal_fail"]:
+	for kind in ["laser","sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield","portal_fire","portal_open","portal_through","portal_fail","boing1","boing2","boing3","trap_warn"]:
 		_cue_sound(kind)
 
 func _play_cue(kind: String) -> void:
@@ -1890,7 +1912,7 @@ func _place_pickups() -> void:
 # arena_info.weapon_spots, then places found beside its other pickups.
 func _with_weapons(specs: Array, fighters: int) -> Array:
 	var list := specs.duplicate()
-	var have := {"launcher": 0, "shotgun": 0, "sniper": 0}
+	var have := {"launcher": 0, "shotgun": 0, "sniper": 0, "laser": 0}
 	var total := 0
 	for spec in specs:
 		if have.has(spec.kind):
@@ -1904,7 +1926,7 @@ func _with_weapons(specs: Array, fighters: int) -> Array:
 		if spots.is_empty():
 			break
 		var kind := "launcher"
-		for other in ["shotgun", "sniper"]:
+		for other in ["shotgun", "sniper", "laser"]:
 			if have[other] < have[kind]:
 				kind = other
 		var best := 0
@@ -2047,6 +2069,8 @@ func _portal_art(item: Node3D) -> void:
 func _weapon_glow(kind: int) -> StandardMaterial3D:
 	if kind == 3:
 		return sniper_glow_mat
+	if kind == 4:
+		return laser_glow_mat
 	return ArenaBuilder.palette_material("amber" if kind == 1 else "flak")
 
 # A gun floating over its plate, in a handful of boxes so many cost little.
@@ -2055,8 +2079,8 @@ func _weapon_art(item: Node3D, kind: int) -> void:
 	item.add_child(art)
 	var dark := ArenaBuilder.palette_material("carbon")
 	var steel := ArenaBuilder.palette_material("light_steel")
-	var length: float = [0.0, 0.8, 0.7, 1.35][kind]
-	var thick: float = [0.0, 0.24, 0.2, 0.09][kind]
+	var length: float = [0.0, 0.8, 0.7, 1.35, 0.9][kind]
+	var thick: float = [0.0, 0.24, 0.2, 0.09, 0.15][kind]
 	_pickup_part(art, Vector3(0, 0.05, -0.05), Vector3(thick, thick, length), steel)
 	_pickup_part(art, Vector3(0, -0.02, length * 0.4), Vector3(0.14, 0.2, 0.35), dark)
 	_pickup_part(art, Vector3(0, 0.05 + thick * 0.55, 0.05), Vector3(0.07, 0.07, 0.4 if kind == 3 else 0.2), _weapon_glow(kind))
@@ -2070,12 +2094,16 @@ func _weapon_art(item: Node3D, kind: int) -> void:
 	elif kind == 2:
 		for x in [-0.09, 0.09]:
 			_pickup_part(art, Vector3(x, 0.14, -0.2), Vector3(0.06, 0.06, 0.5), dark)
+	elif kind == 4:
+		# Focusing rings down the barrel.
+		for z in [-0.4, -0.25, -0.1]:
+			_pickup_part(art, Vector3(0, 0.05, z), Vector3(0.25, 0.25, 0.035), laser_glow_mat)
 	else:
 		_pickup_part(art, Vector3(0, 0.18, 0.12), Vector3(0.1, 0.1, 0.34), dark)
 	_merge_parts(art)
 	var tag := Label3D.new()
 	tag.text = WEAPON_NAMES[kind]
-	tag.modulate = Color(0.85, 0.35, 1.0) if kind == 3 else Color(0.95, 0.72, 0.3)
+	tag.modulate = Color(0.85, 0.35, 1.0) if kind == 3 else (LASER_COLOR if kind == 4 else Color(0.95, 0.72, 0.3))
 	tag.position = Vector3(0, 0.85, 0)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.font_size = 40
@@ -2156,6 +2184,7 @@ func _make_player() -> void:
 # Procedural 3D First-Person Weapon Viewmodels
 func _build_viewmodels() -> void:
 	sniper_glow_mat = _mat(Color(0.75, 0.12, 1.0), 2.4)
+	laser_glow_mat = _mat(LASER_COLOR, 1.3)
 	viewmodel_container = Node3D.new()
 	viewmodel_container.name = "ViewModelRig"
 	viewmodel_container.position = VM_REST_POS
@@ -2320,13 +2349,29 @@ func _build_viewmodels() -> void:
 	viewmodel_sniper.add_child(sniper_muzzle_flash_geo)
 	_sprite_quad(sniper_muzzle_flash_geo, "amber_flash", Vector2.ONE * 0.7)
 
+	viewmodel_laser = Node3D.new()
+	viewmodel_laser.name = "ViewmodelLaser"
+	viewmodel_laser.visible = false
+	viewmodel_container.add_child(viewmodel_laser)
+	var forward_axis := Vector3(PI * 0.5, 0, 0)
+	ArenaBuilder.add_detail(viewmodel_laser, "Receiver", Vector3(0, -0.02, 0.03), Vector3(0.14, 0.14, 0.34), heavy_mat)
+	ArenaBuilder.add_detail(viewmodel_laser, "Stock", Vector3(0, -0.035, 0.25), Vector3(0.08, 0.1, 0.16), carbon_mat)
+	ArenaBuilder.add_detail(viewmodel_laser, "Grip", Vector3(0, -0.13, 0.09), Vector3(0.05, 0.12, 0.07), carbon_mat)
+	ArenaBuilder.add_detail(viewmodel_laser, "Cell", Vector3(0, -0.11, -0.06), Vector3(0.07, 0.09, 0.1), laser_glow_mat)
+	ArenaBuilder.add_detail_cylinder(viewmodel_laser, "Emitter", Vector3(0, 0.015, -0.32), 0.028, 0.034, 0.4, steel_mat, forward_axis)
+	for z in [-0.22, -0.32, -0.42]:
+		ArenaBuilder.add_detail_cylinder(viewmodel_laser, "Ring", Vector3(0, 0.015, z), 0.062, 0.062, 0.022, laser_glow_mat, forward_axis)
+	for x in [-0.055, 0.055]:
+		ArenaBuilder.add_detail(viewmodel_laser, "Prong", Vector3(x, 0.015, -0.46), Vector3(0.018, 0.03, 0.14), carbon_mat)
+		ArenaBuilder.add_detail(viewmodel_laser, "Strip", Vector3(x * 1.35, 0.01, 0.03), Vector3(0.008, 0.02, 0.24), laser_glow_mat)
+
 	for spec in [[rifle_muzzle_flash_geo, "cyan_flash", 0.34], [launcher_muzzle_flash_geo, "amber_flash", 0.5], [flak_muzzle_flash_geo, "fireball", 0.56]]:
 		for turn in [0.0, PI * 0.5]:
 			var jet := _sprite_quad(spec[0], spec[1], Vector2(spec[2] * 1.5, spec[2] * 0.45), true, false)
 			jet.basis = Basis(Vector3.BACK, turn) * Basis(Vector3.UP, PI * 0.5)
 			jet.position.z = -spec[2] * 0.45
 	_detail_guns(steel_mat, carbon_mat, bronze_mat)
-	for gun in [viewmodel_rifle, viewmodel_launcher, viewmodel_flak, viewmodel_sniper]:
+	for gun in [viewmodel_rifle, viewmodel_launcher, viewmodel_flak, viewmodel_sniper, viewmodel_laser]:
 		_merge_parts(gun)
 
 	# Viewmodel localized muzzle flash light
@@ -2460,6 +2505,8 @@ func _switch_weapon_model(kind: int) -> void:
 		viewmodel_flak.visible = (kind == 2)
 	if is_instance_valid(viewmodel_sniper):
 		viewmodel_sniper.visible = (kind == 3)
+	if is_instance_valid(viewmodel_laser):
+		viewmodel_laser.visible = (kind == 4)
 
 # Overhauled Articulated Cybernetic Rival Model & Hierarchical Rig
 func _build_hud() -> void:
@@ -2778,6 +2825,7 @@ func _start_match() -> void:
 	rocket_wait = 0.0
 	flak_wait = 0.0
 	sniper_wait = 0.0
+	laser_wait = 0.0
 	player_jump_cooldown = 0.0
 
 	refresh_pickups()
@@ -2864,6 +2912,139 @@ func _fire_sniper() -> void:
 			_place_impact_mark(hit, true)
 			_play_cue_3d("impact", end)
 	_update_hud()
+
+# ---------------------------------------------------------------- the laser
+
+# One bite of the held beam. _update_laser draws it.
+func _fire_laser() -> void:
+	if switch_state != SwitchState.NONE or laser_wait > 0.0 or not (owned[4] or warming):
+		return
+	laser_wait = LASER_TICK * _fire_rate()
+	_share_shot(5)
+	viewmodel_recoil_pos = Vector3(randf_range(-0.003, 0.003), randf_range(-0.003, 0.003), 0.015)
+	var from := camera.global_position
+	var query := PhysicsRayQueryParameters3D.create(from, from - camera.global_transform.basis.z * LASER_RANGE)
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	_spend(4)
+	if not hit.is_empty():
+		var at: Vector3 = hit.position
+		_spawn_impact_sparks(at, hit.normal, false)
+		# What _impact_effect does for the other guns, without a flash per bite.
+		if sky_world and is_instance_valid(sky_world):
+			sky_world.splash(at, 1.0)
+		if _is_enemy(hit.collider):
+			_damage_enemy(hit.collider, LASER_DAMAGE, at, true)
+			_trigger_hitmarker()
+	_update_hud()
+
+# A white-hot core inside a coloured sleeve, one metre long and stretched to fit.
+func _make_beam() -> Node3D:
+	var beam := Node3D.new()
+	beam.name = "LaserBeam"
+	for spec in [[0.028, Color(0.85, 1.0, 1.0, 1.0)], [0.1, Color(LASER_COLOR, 0.45)]]:
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		material.albedo_color = spec[1]
+		var box := BoxMesh.new()
+		box.size = Vector3(spec[0], spec[0], 1.0)
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = box
+		mesh.material_override = material
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		beam.add_child(mesh)
+	var glow := _sprite_quad(beam, "glow", Vector2.ONE * 0.7)
+	glow.name = "End"
+	(glow.material_override as StandardMaterial3D).albedo_color = Color(LASER_COLOR, 0.9)
+	add_child(beam)
+	return beam
+
+func _stretch_beam(beam: Node3D, from: Vector3, to: Vector3) -> void:
+	var length := maxf(0.1, from.distance_to(to))
+	var along := (to - from).normalized()
+	beam.global_position = from
+	beam.look_at(from + along, Vector3.UP if absf(along.y) < 0.98 else Vector3.RIGHT)
+	var throb := 1.0 + 0.18 * sin(Time.get_ticks_msec() * 0.045)
+	for i in 2:
+		var mesh: Node3D = beam.get_child(i)
+		mesh.position = Vector3(0, 0, -length * 0.5)
+		mesh.scale = Vector3(throb, throb, length)
+	var end: Node3D = beam.get_node("End")
+	end.position = Vector3(0, 0, -length + 0.12)
+	end.scale = Vector3.ONE * throb
+
+func _beam_end(from: Vector3, forward: Vector3, skip: Array) -> Vector3:
+	var query := PhysicsRayQueryParameters3D.create(from, from + forward * LASER_RANGE)
+	query.exclude = skip
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return from + forward * LASER_RANGE if hit.is_empty() else hit.position
+
+func _update_laser(delta: float) -> void:
+	var on := game_state == "playing" and selected_weapon == 4 and owned[4] and switch_state == SwitchState.NONE \
+			and Input.is_action_pressed("fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if on and not is_instance_valid(laser_beam):
+		laser_beam = _make_beam()
+	if is_instance_valid(laser_beam):
+		laser_beam.visible = on
+	if on:
+		var eye := camera.global_transform
+		var muzzle := eye.origin + eye.basis * Vector3(0.2 * (1.0 - aim_blend), -0.19, -0.75)
+		_stretch_beam(laser_beam, muzzle, _beam_end(eye.origin, -eye.basis.z, [player.get_rid()]))
+	if not laser_hum:
+		laser_hum = AudioStreamPlayer.new()
+		laser_hum.stream = _hum_sound()
+		laser_hum.volume_db = linear_to_db(0.28)
+		add_child(laser_hum)
+	if on != laser_hum.playing:
+		if on:
+			laser_hum.play()
+		else:
+			laser_hum.stop()
+	for id in remote_beams.keys():
+		var data: Dictionary = remote_beams[id]
+		data.left -= delta
+		if data.left <= 0.0 or game_state == "title":
+			data.node.queue_free()
+			remote_beams.erase(id)
+			continue
+		# Swing smoothly between the updates.
+		data.at = data.at.lerp(data.from, minf(1.0, delta * 18.0))
+		data.way = data.way.lerp(data.dir, minf(1.0, delta * 18.0)).normalized()
+		var start: Vector3 = data.at + data.way * 0.8
+		_stretch_beam(data.node, start, _beam_end(start, data.way, []))
+
+# Half a second that loops without a click: every partial fits it a whole number of times.
+func _hum_sound() -> AudioStreamWAV:
+	const RATE := 22050
+	var count := RATE / 2
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i in count:
+		var t := float(i) / RATE
+		var sample := sin(TAU * 110.0 * t) * 0.45 + sin(TAU * 442.0 * t) * 0.3 + sin(TAU * 1324.0 * t) * 0.18 * (0.6 + 0.4 * sin(TAU * 28.0 * t))
+		data.encode_s16(i * 2, int(sample * 15000.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = data
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = count
+	return stream
+
+# Someone else's beam stays up while their updates keep coming.
+func _remote_beam(sender: int, from: Vector3, forward: Vector3) -> void:
+	if not remote_beams.has(sender):
+		remote_beams[sender] = {"node": _make_beam(), "at": from, "way": forward}
+		_play_cue_3d("laser", from)
+	var data: Dictionary = remote_beams[sender]
+	if randf() < 0.35:
+		_play_cue_3d("laser", from)
+	data.from = from
+	data.dir = forward
+	data.left = LASER_TICK * 2.0
+	_stretch_beam(data.node, from + forward * 0.8, _beam_end(from + forward * 0.8, forward, []))
 
 # A violet line that hangs in the air, so others can see where you are.
 func _spawn_sniper_trail(from: Vector3, to: Vector3) -> void:
@@ -2972,10 +3153,13 @@ func _share_shot(weapon: int) -> void:
 		mp.send({"t": "fx", "w": weapon, "o": [from.x, from.y, from.z], "d": [forward.x, forward.y, forward.z]})
 
 # Only the look and sound: the player who fired decides what was hit.
-func _remote_shot(weapon: int, from: Vector3, direction: Vector3) -> void:
+func _remote_shot(weapon: int, from: Vector3, direction: Vector3, sender: int = 0) -> void:
 	if game_state != "playing" or direction.length_squared() < 0.01:
 		return
 	var forward := direction.normalized()
+	if weapon == 5:
+		_remote_beam(sender, from, forward)
+		return
 	if weapon == 3:
 		_remote_bolt(from, forward)
 		return
@@ -3455,8 +3639,8 @@ func _reset_weapons() -> void:
 		portals.drop_mine()
 	if is_instance_valid(portal_tip):
 		portal_tip.material_override = Portals._paint(0, true)
-	owned = [true, false, false, false]
-	ammo = [-1, 0, 0, 0]
+	owned = [true, false, false, false, false]
+	ammo = [-1, 0, 0, 0, 0]
 	selected_weapon = 0
 	target_weapon = 0
 	switch_state = SwitchState.NONE
@@ -3467,8 +3651,9 @@ func _reset_weapons() -> void:
 	_switch_weapon_model(0)
 
 func _cycle_weapon(from: int, step: int) -> void:
-	for i in range(1, 4):
-		var next := posmod(from + step * i, 4)
+	var count := WEAPON_NAMES.size()
+	for i in range(1, count):
+		var next := posmod(from + step * i, count)
 		if owned[next]:
 			_request_weapon_switch(next)
 			return
@@ -3494,7 +3679,7 @@ func _spend(kind: int) -> void:
 	if ammo[kind] == 0:
 		owned[kind] = false
 		_feedback(WEAPON_NAMES[kind] + " EMPTY", 2.0, 2)
-		for next in [3, 2, 1, 0]:
+		for next in [4, 3, 2, 1, 0]:
 			if owned[next]:
 				_request_weapon_switch(next)
 				return

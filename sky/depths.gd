@@ -534,7 +534,7 @@ func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGe
 
 func pickups() -> Array:
 	var found: Array = [{"pos": _spot(PI * 0.8, ring, 0.7), "kind": "health"}, {"pos": _spot(PI * 1.2, ring, 0.7), "kind": "ammo"}]
-	var kinds := ["shotgun", "ammo", "launcher", "ammo", "health", "flak", "sniper", "flak"]
+	var kinds := ["shotgun", "ammo", "launcher", "laser", "health", "flak", "sniper", "flak"]
 	for step in route:
 		if step.station >= 0:
 			found.append({"pos": step.at + Vector3(3.0, 0.7, 0), "kind": "health"})

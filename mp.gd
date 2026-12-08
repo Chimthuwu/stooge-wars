@@ -631,7 +631,7 @@ func _receive(m: Dictionary) -> void:
 		"portal_clear":
 			game.portals.drop(from)
 		"fx":
-			game._remote_shot(int(m.get("w", 0)), _vector(m.get("o")), _vector(m.get("d")))
+			game._remote_shot(int(m.get("w", 0)), _vector(m.get("o")), _vector(m.get("d")), from)
 		"hit":
 			if not _in_match():
 				return

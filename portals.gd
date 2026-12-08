@@ -4,7 +4,7 @@ extends Node3D
 # mp.gd tells the others.
 
 const COLORS := [Color(0.22, 1.0, 0.12), Color(0.68, 0.16, 1.0)]
-const HALF := Vector2(0.8, 1.3)
+const HALF := Vector2(1.5, 2.1)
 const RANGE := 110.0
 const SPAN := [150.0, 90.0]   # farthest two may be apart: [arena, open world]
 const CEILING := 950.0        # open worlds: none higher, so the climb cannot be skipped
@@ -89,7 +89,7 @@ func shoot() -> void:
 	var right := up.cross(normal)
 	# Near an edge the portal slides along until all of it is on the surface.
 	var at := Vector3.INF
-	for shift in [Vector2.ZERO, Vector2(0, 0.5), Vector2(0, -0.5), Vector2(0.45, 0), Vector2(-0.45, 0), Vector2(0, 1.0), Vector2(0, -1.0), Vector2(0.8, 0), Vector2(-0.8, 0)]:
+	for shift in [Vector2.ZERO, Vector2(0, 0.5), Vector2(0, -0.5), Vector2(0.45, 0), Vector2(-0.45, 0), Vector2(0, 1.0), Vector2(0, -1.0), Vector2(0.8, 0), Vector2(-0.8, 0), Vector2(0, 1.6), Vector2(0, -1.6), Vector2(1.3, 0), Vector2(-1.3, 0)]:
 		var spot: Vector3 = hit.position + right * shift.x + up * shift.y
 		if _flat(spot, normal, right, up):
 			at = spot
@@ -105,7 +105,7 @@ func shoot() -> void:
 	for id in pairs:
 		for i in 2:
 			var other = pairs[id][i]
-			if other != null and not (id == game.mp.me() and i == slot) and other.pos.distance_to(portal.pos) < 1.9:
+			if other != null and not (id == game.mp.me() and i == slot) and other.pos.distance_to(portal.pos) < 3.2:
 				_refuse("TOO CLOSE TO A PORTAL")
 				return
 	var partner = mine()[1 - slot]
@@ -182,7 +182,7 @@ func _solid(body) -> bool:
 
 func _flat(at: Vector3, normal: Vector3, right: Vector3, up: Vector3) -> bool:
 	for corner in [Vector2.ZERO, Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-		var point: Vector3 = at + right * corner.x * HALF.x * 0.85 + up * corner.y * HALF.y * 0.85
+		var point: Vector3 = at + right * corner.x * HALF.x * 0.75 + up * corner.y * HALF.y * 0.75
 		var hit := _ray(point + normal * 0.25, point - normal * 0.2)
 		if hit.is_empty() or not _solid(hit.collider) or absf((hit.position - at).dot(normal)) > 0.08 or hit.normal.dot(normal) < 0.97:
 			return false
@@ -225,7 +225,7 @@ func _near(portal: Dictionary, reach: float) -> bool:
 	var from: Vector3 = game.player.global_position + Vector3.UP * 0.9 - portal.pos
 	var depth := from.dot(normal)
 	var extent := 0.38 + 0.52 * absf(normal.y)
-	return depth > -0.3 and depth - extent < reach and absf(from.dot(up.cross(normal))) < HALF.x and absf(from.dot(up)) < HALF.y
+	return depth > -0.3 and depth - extent < reach and absf(from.dot(up.cross(normal))) < HALF.x + 0.25 and absf(from.dot(up)) < HALF.y + 0.25
 
 # Called every physics frame, before the player moves, so no speed is lost to the wall.
 func travel(delta: float, wish: Vector3) -> void:

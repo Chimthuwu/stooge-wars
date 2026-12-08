@@ -5,6 +5,8 @@ extends RefCounted
 
 const CODE := """
 shader_type spatial;
+// Both sides: a shape cut part away must not show as a see-through shell.
+render_mode cull_disabled;
 
 uniform vec3 near_min = vec3(0.0);
 uniform vec3 near_max = vec3(0.0);
@@ -16,6 +18,7 @@ varying vec3 size;
 varying float high;
 varying float flat_face;
 varying vec4 body;
+varying vec3 real_at;  // before the biome bends it: the cut follows the real thing
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -50,13 +53,14 @@ void vertex() {
 		}
 	}
 	at = (MODEL_MATRIX * vec4(point, 1.0)).xyz;
+	real_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	high = point.y * size.y;
 	flat_face = abs(NORMAL.y);
 }
 
 void fragment() {
-	if (all(greaterThan(at, near_min)) && all(lessThan(at, near_max))) {
+	if (all(greaterThan(real_at, near_min)) && all(lessThan(real_at, near_max))) {
 		discard;
 	}
 	vec3 silhouette = body.rgb;

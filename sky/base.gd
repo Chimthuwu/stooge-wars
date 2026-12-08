@@ -80,6 +80,10 @@ var loot_made := 0            # unique loot positions created this visit
 var loot_positions: Dictionary = {} # position key -> already spawned
 var traps: Array = []         # platforms that seal and fight when you land on them
 var trap_clean := 0.0
+var bounce_chain := 0         # trampolines hit in a row without landing on anything else
+
+const TRAP_WARNING := 1.8     # seconds to jump clear before the walls close
+const TRAP_LASTS := 45.0      # they never hold anyone longer than this
 
 # ---------------------------------------------------------------- each world's own
 
@@ -91,6 +95,10 @@ func build_landmark() -> void:
 
 func fill_chunk(_root: Node3D, _corner: Vector3, _key: Vector3i, _rng: RandomNumberGenerator) -> void:
 	pass
+
+# Whether something of the world already stands there.
+func blocked(_at: Vector3, _half: float) -> bool:
+	return false
 
 # The silhouettes beyond the built chunks, and the giants on the horizon.
 func build_far() -> void:
@@ -181,7 +189,7 @@ func setup(owner_game) -> Dictionary:
 			if rests % 2 == 0:
 				base_info.pickups.append({"pos": step.at + Vector3(2, 0.7, 0), "kind": "health"})
 			if rests % 3 == 2:
-				base_info.pickups.append({"pos": step.at + Vector3(-2, 0.7, 0), "kind": ["sniper", "launcher", "shotgun"][(rests / 3) % 3]})
+				base_info.pickups.append({"pos": step.at + Vector3(-2, 0.7, 0), "kind": ["sniper", "launcher", "laser", "shotgun"][(rests / 3) % 4]})
 			rests += 1
 	for layer in [paths, depths, space]:
 		base_info.pickups.append_array(layer.pickups())
@@ -420,7 +428,10 @@ func _process(_delta: float) -> void:
 	var player: CharacterBody3D = game.player
 	var budget := FALL_FRAME_BUDGET if player.velocity.y < -8.0 else PER_FRAME
 	_stream(player.position, budget)
-	_update_traps(player.position, _delta)
+	if game.game_state == "playing":
+		_update_traps(player.position, _delta)
+	if player.is_on_floor() and player.velocity.y <= 0.0:
+		bounce_chain = 0
 	if not loot.is_empty():
 		game.take_sky_loot(loot)
 		loot.clear()
@@ -560,9 +571,8 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 		if rng.randf() < 0.07:
 			var reach := wide * 0.85
 			plate(deck, Vector3(0, top, 0), rng.randi_range(0, 3), deck.position + Vector3(0, top, 0), reach)
-			for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-				decoration(deck, Vector3(corner.x * (half.x - 0.5), top - 0.45, corner.y * (half.y - 0.5)),
-					box_mesh(Vector3(0.22, 0.9, 0.22)), rims[rng.randi_range(0, 3)])
+			if rng.randf() < 0.5:
+				_bounce_chain(deck, top, rng)
 		# A platform that seals and fights when you land on it.
 		elif wide >= 4.0 and deck.position.distance_to(home) > 100.0 and not climb.near(deck.position) and rng.randf() < 0.04:
 			_trap(deck, top, half, rng)
@@ -574,7 +584,7 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 				loot_positions[loot_key] = true
 				loot_made += 1
 				loot.append({"pos": deck.position + Vector3(0, top + 0.7, 0),
-					"kind": ["health", "ammo", "launcher", "health", "shotgun", "ammo", "sniper", "flak"][rng.randi_range(0, 7)]})
+					"kind": ["health", "ammo", "launcher", "health", "shotgun", "ammo", "sniper", "flak", "laser"][rng.randi_range(0, 8)]})
 	var kind := Biomes.at(deck.position, home)
 	if kind == Biomes.PLAIN:
 		return
@@ -599,10 +609,29 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 			creature.position.x = rng.randf_range(-half.x, half.x) * 0.7
 			creature.position.z = rng.randf_range(-half.y, half.y) * 0.7
 
+# Small trampolines stepping away from a big one, to bounce along.
+func _bounce_chain(deck: Node3D, top: float, rng: RandomNumberGenerator) -> void:
+	var angle := rng.randf() * TAU
+	var step := Vector3(cos(angle), 0, sin(angle)) * 13.0
+	var at: Vector3 = deck.position + Vector3(0, top, 0)
+	for i in 2:
+		at += step + Vector3(0, 3.0, 0)
+		if not _open_sky(at) or blocked(at, 3.0):
+			return
+		var rim := rng.randi_range(0, 3)
+		var landing := disc(deck.get_parent(), at - Vector3(0, 0.25, 0), 3.0, 0.5, dark, rim)
+		plate(landing, Vector3(0, 0.25, 0), rim, at, 2.6)
+
+# Whether a trampoline may stand here: never anywhere it could cut the climb short.
+func _open_sky(at: Vector3) -> bool:
+	return climb != null and at.y > SURFACE_FROM and at.y < TOP and layer_at(at) == null and not climb.near(at, 28.0, 32.0)
+
 # A platform that seals itself and calls a pack when you land, then opens with a reward.
+# Marked posts show which ones; the walls flash first, and jumping clear calls it off.
 func _trap(deck: Node3D, top: float, half: Vector2, rng: RandomNumberGenerator) -> void:
 	var walls: Array = []
 	var tall := 8.0
+	var warn := glow(Color(1.0, 0.06, 0.02))
 	for side in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
 		var size := Vector3(0.6, tall, half.y * 2.0 + 2.0) if side.x != 0.0 else Vector3(half.x * 2.0 + 2.0, tall, 0.6)
 		var at := Vector3(side.x * (half.x + 0.3), top + tall * 0.5, side.z * (half.y + 0.3))
@@ -614,8 +643,23 @@ func _trap(deck: Node3D, top: float, half: Vector2, rng: RandomNumberGenerator) 
 		wall.visible = false
 		wall.collision_layer = 0
 		walls.append(wall)
+		# A red strip along each edge, and a post at one end of it.
+		var strip := Vector3(0.35, 0.08, half.y * 2.0) if side.x != 0.0 else Vector3(half.x * 2.0, 0.08, 0.35)
+		decoration(deck, Vector3(side.x * (half.x - 0.5), top + 0.05, side.z * (half.y - 0.5)), box_mesh(strip), warn)
+		var corner: Vector3 = side + side.rotated(Vector3.UP, PI * 0.5)
+		decoration(deck, Vector3(corner.x * half.x, top + 1.1, corner.z * half.y), box_mesh(Vector3(0.3, 2.2, 0.3)), warn)
 	traps.append({"at": deck.position + Vector3(0, top, 0), "half": half, "walls": walls,
-		"armed": false, "done": false, "wave": [], "wait": 0.0})
+		"warn": -1.0, "armed": false, "done": false, "wave": [], "wait": 0.0, "age": 0.0})
+
+func _on_trap(at: Vector3, trap: Dictionary, slack: float) -> bool:
+	return absf(at.x - trap.at.x) < trap.half.x + slack and absf(at.z - trap.at.z) < trap.half.y + slack \
+		and at.y > trap.at.y - 1.5 and at.y < trap.at.y + 8.0
+
+func _show_walls(trap: Dictionary, shown: bool, solid: bool) -> void:
+	for wall in trap.walls:
+		if is_instance_valid(wall):
+			wall.visible = shown
+			wall.collision_layer = 1 if solid else 0
 
 func _update_traps(at: Vector3, delta: float) -> void:
 	trap_clean -= delta
@@ -623,40 +667,63 @@ func _update_traps(at: Vector3, delta: float) -> void:
 		trap_clean = 2.0
 		traps = traps.filter(func(t): return not t.done and is_instance_valid(t.walls[0]))
 	for trap in traps:
-		if not trap.armed:
-			if not game.player.is_on_floor():
-				continue
-			var flat := Vector2(at.x - trap.at.x, at.z - trap.at.z)
-			if at.y > trap.at.y - 1.5 and at.y < trap.at.y + 2.5 and flat.length() < minf(trap.half.x, trap.half.y) * 0.75:
-				_arm(trap)
+		if trap.done or not is_instance_valid(trap.walls[0]):
 			continue
-		var left := 0
-		for entry in trap.wave:
-			if is_instance_valid(entry.node) and not entry.node.is_queued_for_deletion():
-				left += 1
-		if left == 0:
-			trap.wait -= delta
-			if trap.wait <= 0.0:
-				_open(trap)
+		if trap.armed:
+			var left := 0
+			for entry in trap.wave:
+				if is_instance_valid(entry.node) and not entry.node.is_queued_for_deletion() \
+						and entry.node.global_position.distance_to(trap.at) < 60.0:
+					left += 1
+			trap.age += delta
+			if left == 0:
+				trap.wait -= delta
+			# Gone from inside (killed, portal, grapple) or held too long: open, no prize.
+			if not _on_trap(at, trap, 1.5) or trap.age > TRAP_LASTS:
+				_open(trap, false)
+			elif left == 0 and trap.wait <= 0.0:
+				_open(trap, true)
+		elif trap.warn >= 0.0:
+			if not _on_trap(at, trap, 0.5):
+				trap.warn = -1.0
+				_show_walls(trap, false, false)
+				continue
+			var before := int(trap.warn / 0.45)
+			trap.warn += delta
+			if int(trap.warn / 0.45) != before:
+				game._play_cue("trap_warn")
+			_show_walls(trap, fmod(trap.warn, 0.45) < 0.12, false)
+			if trap.warn >= TRAP_WARNING:
+				_arm(trap)
+		elif game.player.is_on_floor() and _on_trap(at, trap, -1.0) and at.y < trap.at.y + 2.5:
+			trap.warn = 0.0
+			game._play_cue("trap_warn")
+			game._feedback("TRAP! JUMP CLEAR", TRAP_WARNING, 3)
+
+# More for more people and further out.
+func _wave_size(at: Vector3) -> int:
+	var people: int = game.mp.player_count() if game.mp and game.mp.connected() else 1
+	return mini(2 + critters.tier(at) + (people - 1), 8)
 
 func _arm(trap: Dictionary) -> void:
 	trap.armed = true
 	trap.wait = 2.0
-	for wall in trap.walls:
-		wall.visible = true
-		wall.collision_layer = 1
-	game._play_cue_3d("portal_open", trap.at)
 	if critters:
-		trap.wave = critters.surprise_pack(trap.at + Vector3(0, 2.0, 0), 3)
+		trap.wave = critters.surprise_pack(trap.at + Vector3(0, 2.0, 0), _wave_size(trap.at))
+	# Nothing came (a full sky, or a room where someone else runs the creatures): no walls.
+	if trap.wave.is_empty():
+		_open(trap, false)
+		return
+	_show_walls(trap, true, true)
+	game._play_cue_3d("portal_open", trap.at)
 
-func _open(trap: Dictionary) -> void:
+func _open(trap: Dictionary, won: bool) -> void:
 	trap.done = true
-	for wall in trap.walls:
-		if is_instance_valid(wall):
-			wall.collision_layer = 0
-			wall.visible = false
+	_show_walls(trap, false, false)
+	if not won:
+		return
 	game._play_cue_3d("portal_through", trap.at)
-	var kinds := ["health", "ammo", "launcher", "shotgun", "sniper", "flak"]
+	var kinds := ["health", "ammo", "launcher", "shotgun", "sniper", "flak", "laser"]
 	game._spawn_pickups([{"pos": trap.at + Vector3(0, 0.7, 0), "kind": kinds[randi() % kinds.size()]}])
 
 # ---------------------------------------------------------------- the biome's look
@@ -852,15 +919,85 @@ func pad(body: Node3D, local: Vector3, rim: int) -> void:
 
 # The same on any parent; `at` is where it is in the world, if the parent is not at zero.
 # radius: how wide it catches you. quiet: no HUD line in the open world.
+# In the open sky it is a trampoline; on the climb, below ground and in space, a flat plate.
 func plate(parent: Node3D, local: Vector3, rim: int, at = null, radius: float = 1.6, quiet: bool = true) -> void:
-	var mesh: CylinderMesh = _shared(["pad", radius], func():
-		var made := CylinderMesh.new()
-		made.top_radius = radius
-		made.bottom_radius = radius * 1.14
-		made.height = 0.18
-		return made)
-	var shown := decoration(parent, local + Vector3(0, 0.09, 0), mesh, rims[rim])
-	var entry := {"pos": (local if at == null else at) + Vector3(0, 0.09, 0), "impulse": 30.0, "radius": radius, "quiet": quiet}
+	var where: Vector3 = local if at == null else at
+	var entry := {"pos": where + Vector3(0, 0.09, 0), "impulse": 30.0, "radius": radius, "quiet": quiet}
+	var shown: Node3D
+	if parent != climb and _open_sky(where):
+		shown = _trampoline(parent, local, rim, radius)
+		var spring := shown
+		entry.bounce = func() -> float: return _bounce(spring)
+	else:
+		var mesh: CylinderMesh = _shared(["pad", radius], func():
+			var made := CylinderMesh.new()
+			made.top_radius = radius
+			made.bottom_radius = radius * 1.14
+			made.height = 0.18
+			return made)
+		shown = decoration(parent, local + Vector3(0, 0.09, 0), mesh, rims[rim])
 	_aim_pad(entry, 30.0)
 	game.jump_pads.append.call_deferred(entry)
 	shown.tree_exiting.connect(func(): game.jump_pads.erase(entry))
+
+# Squashes the mat and springs, and says how much higher this one throws than the first.
+func _bounce(spring: Node3D) -> float:
+	bounce_chain = mini(bounce_chain + 1, 3)
+	if is_instance_valid(spring) and spring.is_inside_tree():
+		var tween := spring.create_tween()
+		tween.tween_property(spring, "scale", Vector3(1.08, 0.2, 1.08), 0.07)
+		tween.tween_property(spring, "scale", Vector3.ONE, 0.7).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	game._play_cue_3d("boing%d" % bounce_chain, spring.global_position)
+	return sqrt(1.0 + 0.12 * (bounce_chain - 1))
+
+# Coil springs, a padded frame and a mat, standing on whatever is under it. Two meshes and
+# a bullseye each, shared by size.
+func _trampoline(parent: Node3D, local: Vector3, rim: int, radius: float) -> Node3D:
+	var size := snappedf(radius, 0.4)
+	var holder := Node3D.new()
+	holder.position = local
+	holder.set_meta("whole", true)   # it moves: sky/batch.gd leaves it alone
+	parent.add_child(holder)
+	var steel: StandardMaterial3D = _shared(["steel"], func():
+		var made := glow(Color(0.75, 0.78, 0.82))
+		made.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return made)
+	var black: StandardMaterial3D = _shared(["mat"], func(): return glow(Color(0.025, 0.02, 0.035)))
+	decoration(holder, Vector3.ZERO, _shared(["springs", size], func(): return _spring_mesh(size)), steel)
+	var mat: CylinderMesh = _shared(["tramp_mat", size], func():
+		var made := CylinderMesh.new()
+		made.top_radius = size * 0.84
+		made.bottom_radius = size * 0.84
+		made.height = 0.06
+		made.radial_segments = 20
+		made.rings = 1
+		return made)
+	decoration(holder, Vector3(0, 0.52, 0), mat, black)
+	for ring in [[size * 0.93, 0.13], [size * 0.4, 0.05]]:
+		var torus: TorusMesh = _shared(["tramp_ring", ring[0]], func():
+			var made := TorusMesh.new()
+			made.inner_radius = ring[0] - ring[1]
+			made.outer_radius = ring[0] + ring[1]
+			made.rings = 20
+			made.ring_segments = 5
+			return made)
+		decoration(holder, Vector3(0, 0.55, 0), torus, rims[rim])
+	return holder
+
+# Coils round the edge, as ribbons wound from the deck up to the frame.
+func _spring_mesh(radius: float) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var many := clampi(int(radius * 4.0), 6, 14)
+	for k in many:
+		var angle := TAU * k / many
+		var foot := Vector3(cos(angle), 0, sin(angle)) * radius * 0.9
+		var points: Array = []
+		for i in 33:
+			var t := i / 32.0
+			points.append(foot + Vector3(cos(t * TAU * 3.5) * 0.17, t * 0.48, sin(t * TAU * 3.5) * 0.17))
+		for i in 32:
+			var up := Vector3(0, 0.05, 0)
+			for point in [points[i], points[i + 1], points[i] + up, points[i] + up, points[i + 1], points[i + 1] + up]:
+				tool.add_vertex(point)
+	return tool.commit()

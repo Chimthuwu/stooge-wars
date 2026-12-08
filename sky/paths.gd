@@ -408,7 +408,7 @@ func pickups() -> Array:
 			for z in range(-5, 6, 2):
 				_route(home_cell + Vector3i(x, y, z))
 	var found: Array = []
-	var kinds := ["health", "ammo", "shotgun", "health", "launcher", "ammo", "sniper", "flak"]
+	var kinds := ["health", "ammo", "shotgun", "health", "launcher", "ammo", "sniper", "flak", "laser"]
 	var candidates: Array[Vector3] = []
 	for at in ends:
 		candidates.append(at)

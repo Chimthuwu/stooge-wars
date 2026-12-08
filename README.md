@@ -12,7 +12,7 @@ The main menu has three choices:
 - **Open Worlds:** explore Tower City or the Great Tree, climb towards the moon, travel between planets, or descend into the depths. There are no arena bots here; the worlds have their own creatures, elites and bosses.
 - **Multiplayer:** browse or create a room, then choose an arena match.
 
-In the open worlds, you start with the rifle. Find the launcher, shotgun and sniper in weapon pickups; these guns have limited ammo and pickups return after seven seconds. Health, energy, mayhem and weapon pickups are scattered through the worlds. The portal module is on the starting platform; it adds alternate right-click portal fire to the rifle. Some platforms bounce you upward, while special platforms can close into an enemy encounter and open again when it is cleared.
+In the open worlds, you start with the rifle. Find the launcher, shotgun, sniper and laser (key 5: a held beam, 55 m) in weapon pickups; these guns have limited ammo and pickups return after seven seconds. Health, energy, mayhem and weapon pickups are scattered through the worlds. The portal module is on the starting platform; it adds alternate right-click portal fire to the rifle. Some platforms bounce you upward, while special platforms can close into an enemy encounter and open again when it is cleared.
 
 Use WASD to move, Space to jump and double-jump, hold jump after the second jump to glide, and hold Q to grapple (140 m range). Release the grapple or jump to fling yourself. Options include mouse sensitivity, volume and key bindings; settings are saved between sessions.
 

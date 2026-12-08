@@ -45,7 +45,7 @@ var bot_strafe_timer := 1.6
 var bot_strafe_dir := 1.0
 var bot_evasion_cooldown := 0.0
 var bot_fire_wait := 0.0
-var gun := 0  # 0 rifle, 1 launcher, 2 flak cannon, 3 sniper; lost on death
+var gun := 0  # 0 rifle, 1 launcher, 2 flak cannon, 3 sniper, 4 laser; lost on death
 var lava_timer := 0.0
 var bot_route_mode := "direct"
 var bot_route_active := false
@@ -106,7 +106,7 @@ func _hold(kind: int) -> void:
 	gun = kind
 	var carbine = bot.find_child("BotIonCarbine", true, false)
 	if carbine:
-		carbine.scale = [Vector3.ONE, Vector3(2.0, 1.9, 1.1), Vector3(2.2, 1.4, 0.85), Vector3(0.9, 0.9, 1.9)][kind]
+		carbine.scale = [Vector3.ONE, Vector3(2.0, 1.9, 1.1), Vector3(2.2, 1.4, 0.85), Vector3(0.9, 0.9, 1.9), Vector3(1.4, 1.4, 1.3)][kind]
 
 func tick(delta: float) -> void:
 	bot_fire_wait = maxf(0.0, bot_fire_wait - delta)
@@ -698,7 +698,7 @@ func _update_bot(delta: float) -> void:
 	# Dodgeable Plasma Bolt Firing with line of sight (replaces instantaneous raycast)
 	seen_for = 0.0 if sight_blocked else seen_for + delta
 	if distance < (90.0 if gun == 3 else 36.0) and bot_fire_wait <= 0.0 and seen_for >= skill.react:
-		bot_fire_wait = randf_range(1.05, 1.35) * skill.rate * [1.0, 1.5, 1.35, 2.2][gun]
+		bot_fire_wait = randf_range(1.05, 1.35) * skill.rate * [1.0, 1.5, 1.35, 2.2, 0.4][gun]
 		_bot_fire(distance)
 
 func _update_bot_chassis_rotation(delta: float) -> void:
@@ -832,6 +832,9 @@ func _bot_fire(distance: float) -> void:
 			else:
 				for i in 5:
 					_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.45)), fast, skill.spread + distance * 0.07, 0.6)
+		4:
+			# No beam for bots: a fast stream of light bolts.
+			_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.5)), fast * 1.8, skill.spread, 0.7)
 		3:
 			_bot_fire_plasma_bolt(mini(75, hit * 3), 160.0, skill.spread * 0.6, 1.0)
 			game._play_cue_3d("sniper", bot.global_position + Vector3.UP)

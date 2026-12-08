@@ -1,6 +1,6 @@
 extends RefCounted
 # Every creature of the open worlds. rank: 0 swarmer, 1 fodder, 2 fighter, 3 elite, 4 boss.
-# hp is in rifle hits (sniper 7, rocket 6, a flak pellet 0.6) before the distance bonus.
+# hp is in rifle hits (sniper 7, rocket 6, a flak pellet 0.6, a laser bite 0.9) before the distance bonus.
 # act: what it does. size: how big a target. big: how much the mesh is scaled.
 # hurt: damage. shove: push speed. Layers may request any of these names.
 

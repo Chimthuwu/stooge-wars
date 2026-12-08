@@ -108,9 +108,13 @@ From `Z:\GITHUB\_GAMES\SKYJUMP3D\index.html`:
   silhouettes by biome. It deliberately keeps platform collision fixed.
 - **Still to verify:** all four looks in both worlds, transitions while crossing regions, behavior
   on the moon and after returning from it, no visible gaps/z-fighting, and acceptable chunk cost.
-- [ ] **Opaque environment geometry:** screenshots from the open worlds show platform/environment
-  objects rendering transparent or see-through. These surfaces should be opaque; inspect the
-  affected materials and shaders, then verify the fix in both worlds and across biome looks.
+- [ ] **Opaque environment geometry (one cause fixed, needs the user's eye):** the far layer
+  (`sky/far.gd`) cut shapes per pixel after the biome had bent them, and drew one side only, so
+  stretched jungle/rave/glitch towers poked through real platforms and cut ones showed as
+  see-through shells. The cut now follows the unbent shape and both sides draw. The original
+  user screenshots were not available, so this is not confirmed to be what was seen. The cloud
+  sheets are still translucent on purpose, and fog still pales distant trunks. Windowed shots
+  taken in both worlds (no Glitch deck was found near home in Great Tree).
 - Acceptance: land in each biome in both Tower City and Great Tree. The sky, ground skin, distant
   silhouette, weather and creatures should make the change obvious within two seconds; check that
   platform collision remains solid and traversal stays readable.
@@ -136,8 +140,11 @@ From `Z:\GITHUB\_GAMES\SKYJUMP3D\index.html`:
   24% and roofs 25%, plus spire playgrounds and a pathway totem.
 - The previous round deliberately toned pads down so the climb to the moon stays a climb.
   Keep that rule: trampolines belong in the open sky, not as a shortcut up the climb.
-- **Still open:** a real trampoline platform type (spring coils, squash animation, sound), placed
-  often on roofs, tree tips and pathways, with fun bounce chains.
+- [x] **Real trampoline:** every open-sky bounce plate is now a trampoline (coil springs, mat,
+  squash, boing). Hits in a row go higher (up to about 12% more speed), and half of the whole-platform
+  ones lead to two small ones stepping away. The climb, depths and space keep flat plates, as does
+  anything within 28 m across / 32 m up or down of the climb. Measured about 20 m at full chain.
+  **Playtest-needed:** feel, sound by ear, how often they appear.
 
 ### Arena-opening platforms
 
@@ -145,9 +152,11 @@ From `Z:\GITHUB\_GAMES\SKYJUMP3D\index.html`:
   opens and gives a pickup. Generation excludes the home spawn and moon climb; airborne flyovers
   do not arm a trap.
 - **Reference:** SkyJump3D's arenas and guardians (`buildArena`, `spawnGate`, `unlockArena`).
-- **Still open:** scale the wave to the player and region, add a clear visual/audio telegraph,
-  and verify that walls do not trap the player unfairly. Keep encounters optional and off the
-  main climb.
+- [x] **Fair traps:** red edge strips and posts mark them; landing starts a 1.8 s flashing,
+  beeping warning and stepping off calls it off. Wave is 2 + region tier + other players (max 8).
+  Walls open if you are no longer inside, or after 45 s (no prize). In a room, a player who does
+  not run the creatures gets the pack but no walls. **Playtest-needed:** multiplayer, balance,
+  and whether the walls feel right on the very large Great Tree decks.
 
 ## P1 - enemies: more weak ones
 
@@ -169,9 +178,12 @@ From `Z:\GITHUB\_GAMES\SKYJUMP3D\index.html`:
 
 ## P1 - weapons
 
-- [ ] **Assault rifle:** add a rapid, sustained weapon that fires a consistent laser beam. Make the
-  beam easy to track visually and tune damage, range, and ammo so it feels distinct from existing
-  weapons.
+- [x] **Assault rifle:** added as the LASER (weapon 5, key 5 / wheel): a held cyan beam, 25 damage
+  every 0.15 s (about 167 a second), 55 m range; 70 rounds a pickup (max 210, about 10 s each 70)
+  in open worlds, unlimited in arenas. Pickups, drops, creatures, monkeys and the multiplayer beam
+  are in; bots that pick it up fire fast light bolts, not a beam.
+  **Checked:** one scripted windowed run (arena and Tower City). **Playtest-needed:** feel, balance,
+  sound by ear, Great Tree, bosses, and a real two-player room (the remote beam was only simulated).
 
 ## P1 - performance audit
 

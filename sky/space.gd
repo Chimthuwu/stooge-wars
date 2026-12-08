@@ -159,7 +159,7 @@ func _planet(i: int, rng: RandomNumberGenerator) -> void:
 	var pad := _solid(planet, parts, "drum", apex + Vector3(0, -1.0, 0), Vector3(8.0, 4.0, 8.0), planet.crust[1].lightened(0.15), true)
 	_many(small, "drum", [[Transform3D(Basis.from_scale(Vector3(8.0, 4.0, 8.0)), pad.position), planet.crust[1].lightened(0.15)]])
 	world.number(pad, 2.0, planet.glow)
-	var prize: String = ["launcher", "shotgun", "sniper", "flak", "launcher"][i]
+	var prize: String = ["launcher", "shotgun", "sniper", "flak", "laser"][i]
 	loot.append({"pos": apex + Vector3(3, 1.7, 0), "kind": prize})
 	loot.append({"pos": apex + Vector3(-3, 1.7, 0), "kind": "health"})
 	for n in 4:
@@ -375,7 +375,7 @@ func _leg(index: int, from: Vector3, to: Vector3, rng: RandomNumberGenerator) ->
 				var aside := at + across * (k * 22.0) + Vector3(0, k * 3.0, 0)
 				_rock(aside, 3.0 if k < 3 else 11.0, rocks, lights, planet.crust[2], Color(0.68, 0.16, 1.0), rng)
 				if k == 3:
-					loot.append({"pos": aside + Vector3(0, 0.7, 0), "kind": ["sniper", "launcher", "shotgun"][index % 3]})
+					loot.append({"pos": aside + Vector3(0, 0.7, 0), "kind": ["sniper", "launcher", "laser", "shotgun"][index % 4]})
 					loot.append({"pos": aside + Vector3(4, 0.7, 2), "kind": "health"})
 	# The chain, bowed the other way: few islands, a knot hung between each pair.
 	var hops := ceili(length / 62.0)

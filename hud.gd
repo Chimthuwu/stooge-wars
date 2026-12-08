@@ -10,8 +10,8 @@ const BLOOD := Color(1.0, 0.1, 0.16)
 const ACID := Color(0.72, 1.0, 0.25)
 const ENERGY := Color(0.88, 1.0, 0.36)   # game.gd tints pickup labels with these two
 const MAYHEM := Color(1.0, 0.15, 0.55)
-# Rifle, launcher, flak, sniper.
-const GUN_COLORS := [Color(0.72, 1.0, 0.25), Color(1.0, 0.24, 0.42), Color(1.0, 0.86, 0.3), Color(0.76, 0.36, 1.0)]
+# Rifle, launcher, flak, sniper, laser.
+const GUN_COLORS := [Color(0.72, 1.0, 0.25), Color(1.0, 0.24, 0.42), Color(1.0, 0.86, 0.3), Color(0.76, 0.36, 1.0), Color(0.1, 0.75, 1.0)]
 const NAME_FLASH := 1.6
 
 var game
@@ -192,7 +192,7 @@ func _draw_weapon() -> void:
 	if rounds < 0:
 		_infinity(at + Vector2(120, 32), 32.0, color)
 	else:
-		_text(at + Vector2(150, 50), str(rounds), 52, color if rounds > 3 else BLOOD.lightened(0.2 + 0.2 * sin(clock * 9.0)), 2, digits)
+		_text(at + Vector2(150, 50), str(rounds), 52, color if rounds > (20 if gun == 4 else 3) else BLOOD.lightened(0.2 + 0.2 * sin(clock * 9.0)), 2, digits)
 	# One pip per gun you carry, in slot order.
 	var x := at.x + 14
 	for i in range(game.owned.size()):

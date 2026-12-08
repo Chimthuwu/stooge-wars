@@ -32,7 +32,7 @@ static func _make(root: Node3D, key: Array, list: Array) -> MultiMesh:
 
 static func _gather(node: Node3D, to_root: Transform3D, keep: Array, groups: Dictionary) -> void:
 	for child in node.get_children():
-		if not child is Node3D or child in keep or not child.visible:
+		if not child is Node3D or child in keep or not child.visible or child.has_meta("whole"):
 			continue
 		if child is AnimatableBody3D or child is CharacterBody3D or child.has_meta("path") or child.get_script():
 			# The climb has a script of its own, but its still pieces are as still as any.

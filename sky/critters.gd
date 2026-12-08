@@ -1113,14 +1113,14 @@ func _catch_pellets() -> void:
 				pellet.life = 0.0
 				monkey.die()
 
-# A shot landing at `at`. Rifle 1, sniper 7, rocket 6 (half at the edge of its blast).
+# A shot landing at `at`. Rifle 1, laser 0.9 a bite, sniper 7, rocket 6 (half at the edge of its blast).
 func splash(at: Vector3, radius: float) -> void:
 	var rocket := radius > 2.0
 	var reach := radius if rocket else 0.35
 	for entry in alive.duplicate():
 		var gap: float = entry.node.position.distance_to(at) - entry.kind.size
 		if gap < reach:
-			var damage := (6.0 if gap < 1.5 else 3.0) if rocket else (7.0 if game.selected_weapon == 3 else 1.0)
+			var damage: float = (6.0 if gap < 1.5 else 3.0) if rocket else [1.0, 1.0, 1.0, 7.0, 0.9][game.selected_weapon]
 			_damage(entry, damage)
 
 func _damage(entry: Dictionary, amount: float) -> void:
@@ -1218,10 +1218,10 @@ func _reward(at: Vector3, rank: int) -> void:
 		_:
 			_drop(at, "health", 100)
 			_drop(at + Vector3.UP * 2.0, "boost", 0)
-			for i in 3:
-				_drop(at + Vector3(cos(i * 2.1), 0, sin(i * 2.1)) * 3.0, "ammo", i + 1)
+			for i in 4:
+				_drop(at + Vector3(cos(i * TAU / 4.0), 0, sin(i * TAU / 4.0)) * 3.0, "ammo", i + 1)
 
-# amount: health given, or which gun (0: any of the three).
+# amount: health given, or which gun (0: any of the four).
 func _drop(at: Vector3, what: String, amount: int) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = shape("orb")
@@ -1250,7 +1250,7 @@ func _update_drops(delta: float, chest: Vector3) -> void:
 					game.boost_time = 20.0
 					game._feedback("UNLIMITED ENERGY", 2.0, 2)
 				"ammo":
-					game.give_weapon(drop.amount if drop.amount > 0 else randi_range(1, 3))
+					game.give_weapon(drop.amount if drop.amount > 0 else randi_range(1, 4))
 			game._play_cue_3d("pickup", chest)
 			game._update_hud()
 		elif drop.age < 25.0:

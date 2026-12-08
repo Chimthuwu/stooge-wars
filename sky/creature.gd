@@ -164,7 +164,7 @@ func _shove(toward: Vector3) -> void:
 func die() -> void:
 	if hp <= 0.0:
 		return
-	var damage: float = [1.0, 8.0, 1.0, 7.0][game.selected_weapon]
+	var damage: float = [1.0, 8.0, 1.0, 7.0, 0.9][game.selected_weapon]
 	game._trigger_hitmarker()
 	if game.mp.connected():
 		game.mp.hit_monkey(key, damage)
