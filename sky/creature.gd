@@ -2,6 +2,7 @@ extends CharacterBody3D
 # One monkey, three personalities: in the jungle it charges and shoves, at the rave it
 # dances with glow sticks and bumps you, in the glitch it stutters and jumps about.
 # It keeps to its own platform. Each player's game runs its own monkeys.
+# Far from the start some are alphas: bigger, tougher and they bite.
 
 const Biomes = preload("res://sky/biomes.gd")
 const SIGHT := 11.0
@@ -14,6 +15,10 @@ var wait := 0.0
 var blink := 0.0
 var age := 0.0
 var rig: Node3D
+var hp := 3.0
+var alpha := false
+var bulk := 1.0
+var flinch := 0.0
 
 func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
 	game = owner_game
@@ -23,12 +28,17 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
 	position = Vector3(0, top, 0)
 	collision_mask = 0
 	add_to_group("sky_creatures")
+	# Which are alphas comes from where they stand, so everyone agrees.
+	var spot: Vector3 = (get_parent() as Node3D).position
+	alpha = spot.distance_to(world.home) > 240.0 and minf(reach.x, reach.y) >= 3.0 and posmod(hash(Vector3i(spot)), 5) == 0
+	bulk = 1.8 if alpha else 1.0
+	hp = 14.0 if alpha else (4.0 if kind == Biomes.JUNGLE else 3.0)
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.45
-	capsule.height = 1.3
+	capsule.radius = 0.45 * bulk
+	capsule.height = 1.3 * bulk
 	shape.shape = capsule
-	shape.position.y = 0.65
+	shape.position.y = 0.65 * bulk
 	add_child(shape)
 	rig = Node3D.new()
 	add_child(rig)
@@ -49,6 +59,10 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
 		if kind == Biomes.RAVE:
 			part.call(Vector3(side * 0.58, 0.95, -0.1), Vector3(0.07, 0.6, 0.07), Biomes.glow(Color(0.1, 0.95, 0.4) if side < 0.0 else Color(0.95, 0.9, 0.1)), -side * 0.5)
 	part.call(Vector3(0, 0.7, 0.38), Vector3(0.1, 0.1, 0.45), fur)
+	if alpha:
+		for side in [-1.0, 1.0]:
+			part.call(Vector3(side * 0.2, 1.4, 0), Vector3(0.09, 0.3, 0.09), eye, -side * 0.5)
+	rig.scale = Vector3.ONE * bulk
 
 func _process(delta: float) -> void:
 	if not game or game.game_state != "playing":
@@ -58,6 +72,9 @@ func _process(delta: float) -> void:
 	if absf(away.x) > 40.0 or absf(away.z) > 40.0 or absf(away.y) > 25.0:
 		return
 	age += delta
+	if flinch > 0.0:
+		flinch -= delta
+		rig.scale = Vector3.ONE * bulk * (1.0 + maxf(0.0, flinch) * 2.0)
 	wait = maxf(0.0, wait - delta)
 	var flat := Vector3(away.x, 0, away.z)
 	var near := flat.length() < SIGHT and away.y > -1.5 and away.y < 3.0
@@ -80,8 +97,8 @@ func _process(delta: float) -> void:
 				position = Vector3(randf_range(-half.x, half.x), floor_y, randf_range(-half.y, half.y))
 				if near and randf() < 0.35 and wait <= 0.0:
 					global_position = Vector3(player.global_position.x + randf_range(-0.8, 0.8), global_position.y, player.global_position.z + randf_range(-0.8, 0.8))
-			rig.scale = Vector3(randf_range(0.8, 1.2), randf_range(0.85, 1.15), 1) if randf() < 0.1 else Vector3.ONE
-	if wait <= 0.0 and flat.length() < 1.35 and absf(away.y) < 1.6:
+			rig.scale = (Vector3(randf_range(0.8, 1.2), randf_range(0.85, 1.15), 1) if randf() < 0.1 else Vector3.ONE) * bulk
+	if wait <= 0.0 and flat.length() < 1.35 * bulk and absf(away.y) < 1.6:
 		_shove(flat)
 
 func _walk(toward: Vector3, step: float) -> void:
@@ -96,9 +113,21 @@ func _shove(toward: Vector3) -> void:
 	var force := 8.0 if biome == Biomes.RAVE else 15.0
 	game.player.velocity = push * force + Vector3.UP * 8.0
 	game._play_cue_3d("mantle", global_position)
-	game._feedback("MONKEY!", 0.9, 2)
+	game._feedback("ALPHA MONKEY!" if alpha else "MONKEY!", 0.9, 2)
+	if alpha:
+		game._player_damage(12, global_position, true)
 
+# One hit from a shot or blast near it (sky/base.gd splash).
 func die() -> void:
+	if hp <= 0.0:
+		return
+	hp -= [1.0, 8.0, 1.0, 7.0][game.selected_weapon]
+	game._trigger_hitmarker()
+	if hp > 0.0:
+		flinch = 0.12
+		return
 	game._spawn_elimination_burst(global_position, false)
 	game._play_cue_3d("impact", global_position)
+	if is_instance_valid(game.sky_world) and game.sky_world.critters:
+		game.sky_world.critters._reward(global_position + Vector3.UP, 3 if alpha else 1)
 	queue_free()

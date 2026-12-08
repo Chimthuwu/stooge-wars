@@ -69,6 +69,12 @@ static func dress(world, deck: Node3D, biome: int, top: float, half: Vector2, rn
 			for i in 2:
 				var long: float = [3.0, 5.0, 8.0][rng.randi_range(0, 2)]
 				world.decoration(deck, Vector3(half.x * [-1.0, 1.0][i], top - long * 0.5, rng.randf_range(-half.y, half.y)), world.box_mesh(Vector3(0.14, long, 0.14)), spore if i else hot)
+			# Seed sacs hung on threads, breathing.
+			if rng.randf() < 0.35:
+				var sac: Vector3 = spot.call(1.2) + Vector3(0, rng.randf_range(3.0, 6.0), 0)
+				world.decoration(deck, sac + Vector3(0, 2.0, 0), world.box_mesh(Vector3(0.05, 4.0, 0.05)), acid)
+				world.decoration(deck, sac, _cap(world, 0.6), spore)
+				world.decoration(deck, sac + Vector3(0, -0.4, 0), _cap(world, 0.6), spore).rotation.x = PI
 		RAVE:
 			var strobe := Trip.material(Color(1.0, 0.05, 0.75), Color(0.2, 1.0, 0.15), 0.1)
 			for i in rng.randi_range(3, 6):
@@ -77,11 +83,25 @@ static func dress(world, deck: Node3D, biome: int, top: float, half: Vector2, rn
 			if rng.randf() < 0.3:
 				var beam: MeshInstance3D = world.decoration(deck, spot.call(0.8) + Vector3(0, 14, 0), world.box_mesh(Vector3(0.07, 28, 0.07)), Trip.material(Color(0.7, 0.1, 1.0), Color(0.2, 1.0, 0.15)))
 				beam.rotation = Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))
+			# A speaker stack, thumping.
+			if rng.randf() < 0.3:
+				var foot: Vector3 = spot.call(0.85)
+				var turn := rng.randf() * TAU
+				for i in 3:
+					var at := foot + Vector3(0, 0.45 + i * 0.9, 0)
+					world.decoration(deck, at, world.box_mesh(Vector3(1.1, 0.85, 0.7)), world.dark, turn)
+					world.decoration(deck, at + Vector3(0, 0, 0.37).rotated(Vector3.UP, turn), world.box_mesh(Vector3(0.5, 0.5, 0.05)), strobe, turn)
 		GLITCH:
 			var tear := Trip.material(Color(0.9, 0.95, 0.95), Color(0.95, 0.02, 0.3), 0.0, 0.7)
 			for i in rng.randi_range(3, 7):
 				var size: float = [0.2, 0.45, 0.9][rng.randi_range(0, 2)]
 				world.decoration(deck, spot.call(1.4) + Vector3(0, rng.randf_range(0.3, 4.0), 0), world.box_mesh(Vector3(size, size * 0.4, size)), tear)
+			# A doorway to nowhere, stuttering.
+			if rng.randf() < 0.25:
+				var foot: Vector3 = spot.call(0.7)
+				for side in [-0.9, 0.9]:
+					world.decoration(deck, foot + Vector3(side, 1.5, 0), world.box_mesh(Vector3(0.12, 3.0, 0.12)), tear)
+				world.decoration(deck, foot + Vector3(0, 3.0, 0), world.box_mesh(Vector3(1.92, 0.12, 0.12)), tear)
 
 static func _cap(world, radius: float) -> Mesh:
 	return world._shared(["cap", radius], func():

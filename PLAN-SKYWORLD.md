@@ -109,3 +109,23 @@ else.
 ## Still open
 
 - Which extras matter: the home base guide and missions, gore, enemy voices, score?
+
+## Built: depths, planets, pathways, enemies
+
+Layout (metres, +y up): platform n >= 0 is at y = 6n, n < 0 at y = 3n. Code, all in `sky/`:
+
+- `layer.gd`: what the world asks of a layer.
+- `depths.gd`: platforms 1 and 0, caverns, -666, hell to -1000. Fire only below -666.
+- `space.gd`: Mars, Jupiter, Saturn, The Rot, Osis, past the moon.
+- `paths.gd`: scattered routes between y 18 and the build top.
+- `enemy_kinds.gd`, `critters.gd`, `enemy_bar.gd`: swarmers, fodder, fighters, elites, bosses.
+
+Checked by script with the game's movement: every step of the city descent (0 to -1000), the first 79 steps of
+the tree's, and the city's stepping rocks to all five planets.
+
+Still open:
+
+- No hand play: balance, hazards and boss fights are untuned.
+- Not tried: grapple routes, pathway jumps, the tree's planet route, multiplayer, running the web build.
+- Depths seal, ruin collapses, creatures and bosses are local to each player.
+- Bosses pass through rock. The slide kick does not hit creatures.

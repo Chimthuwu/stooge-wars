@@ -6,8 +6,13 @@ extends Node3D
 # never stand on them.
 
 const Biomes = preload("res://sky/biomes.gd")
+const Bar = preload("res://sky/enemy_bar.gd")
+const Kinds = preload("res://sky/enemy_kinds.gd")
 
 const MOST := 22             # creatures alive at once
+const MOST_ELITE := 3
+const BOSS_FIRST := 15.0     # seconds before the first boss may come
+const BOSS_AGAIN := 100.0    # and between one and the next
 const NEAREST := 28.0        # none appears closer than this
 const FURTHEST := 85.0
 const GONE := 135.0
@@ -21,33 +26,8 @@ const BLACK := Color(0.02, 0.0, 0.02, 0.0)
 const SKIN := Color(1, 1, 1, 1)
 const SHADE := Color(0.5, 0.5, 0.5, 1)
 
-# act: what it does. size: how big a target. hurt: damage. shove: push speed.
-const KINDS := {
-	"manta": {"act": "drift", "shape": "manta", "size": 1.6, "hp": 3, "one": Color(0.07, 0.01, 0.1), "two": Color(1.0, 0.1, 0.55), "flap": 0.35},
-	"pilgrim": {"act": "speak", "shape": "pilgrim", "size": 1.0, "hp": 4, "one": Color(0.05, 0.02, 0.04), "two": Color(0.5, 0.16, 0.6)},
-	"eyebat": {"act": "dive", "shape": "bat", "size": 0.8, "hp": 2, "hurt": 8, "one": Color(0.12, 0.0, 0.03), "two": Color(1.0, 0.3, 0.02), "flap": 0.8},
-	"gazer": {"act": "spit", "shape": "eye", "size": 1.1, "hp": 3, "hurt": 7, "one": Color(0.14, 0.02, 0.12), "two": Color(0.75, 0.1, 0.9)},
-	"butt": {"act": "ram", "shape": "skull", "size": 1.0, "hp": 3, "shove": 14.0, "one": Color(0.12, 0.1, 0.07), "two": Color(0.9, 0.75, 0.3)},
-	"wasp": {"act": "dive", "shape": "wasp", "size": 0.8, "hp": 2, "hurt": 7, "one": Color(0.08, 0.05, 0.0), "two": Color(0.8, 1.0, 0.05), "flap": 0.7},
-	"maw": {"act": "stalk", "shape": "maw", "size": 1.2, "hp": 4, "hurt": 10, "one": Color(0.04, 0.12, 0.02), "two": Color(1.0, 0.05, 0.4)},
-	"puff": {"act": "ram", "shape": "spiky", "size": 1.1, "hp": 1, "shove": 11.0, "one": Color(0.2, 0.0, 0.3), "two": Color(0.4, 1.0, 0.2)},
-	"moth": {"act": "follow", "shape": "moth", "size": 0.8, "hp": 1, "one": Color(0.3, 0.05, 0.4), "two": Color(1.0, 0.85, 0.2), "flap": 1.0},
-	"jelly": {"act": "dance", "shape": "jelly", "size": 1.2, "hp": 2, "one": Color(0.5, 0.0, 0.4), "two": Color(0.95, 0.95, 0.1), "breathe": 0.14},
-	"bass": {"act": "ram", "shape": "speaker", "size": 1.2, "hp": 4, "shove": 17.0, "one": Color(0.06, 0.0, 0.08), "two": Color(1.0, 0.05, 0.75), "breathe": 0.1},
-	"worm": {"act": "dance", "shape": "worm", "size": 1.5, "hp": 3, "one": Color(0.1, 0.9, 0.2), "two": Color(1.0, 0.1, 0.6), "flap": 0.25},
-	"dj": {"act": "spit", "shape": "imp", "size": 1.0, "hp": 3, "hurt": 7, "one": Color(0.15, 0.0, 0.2), "two": Color(0.2, 1.0, 0.3)},
-	"watcher": {"act": "watch", "shape": "mask", "size": 1.2, "hp": 5, "hurt": 14, "one": Color(0.5, 0.52, 0.48), "two": Color(0.85, 0.9, 0.85)},
-	"static": {"act": "blink", "shape": "cubes", "size": 1.0, "hp": 2, "hurt": 6, "one": Color(0.9, 0.95, 0.9), "two": Color(0.95, 0.02, 0.25)},
-	"deadfish": {"act": "drift", "shape": "fish", "size": 1.1, "hp": 2, "one": Color(0.03, 0.09, 0.08), "two": Color(0.2, 1.0, 0.65)},
-}
-
-# Which kinds turn up where: plain sky, jungle, rave, glitch.
-const WHERE := [
-	["manta", "manta", "pilgrim", "eyebat", "eyebat", "gazer", "butt"],
-	["wasp", "wasp", "maw", "maw", "puff", "moth", "moth", "pilgrim"],
-	["jelly", "jelly", "bass", "worm", "dj", "dj", "moth"],
-	["watcher", "static", "static", "deadfish", "gazer", "pilgrim"],
-]
+# The ladder, the zones and the bosses are in enemy_kinds.gd.
+const KINDS := Kinds.KINDS
 const GENTLE := ["manta", "manta", "pilgrim", "moth", "jelly", "worm", "deadfish"]
 const LINES := ["THE MOON IS NOT A ROCK", "YOU HAVE FALLEN HERE BEFORE", "COUNT THE PLATFORMS. THEN COUNT AGAIN",
 	"IT BREATHES WHEN YOU DO NOT LOOK", "UP IS ONLY A RUMOUR", "THE TEETH ARE FRIENDLY. MOSTLY",
@@ -134,6 +114,15 @@ var shapes: Array = []     # [node, spin axis, speed, breath]
 var whales: Array = []     # [node, radius, height, speed, phase]
 var eye: MeshInstance3D
 var serpent: MultiMeshInstance3D
+var giants: Array = []     # hidden when you are deep
+var drops: Array = []
+var dying: Array = []      # [visual, time left, whole time, scale]
+var boss: Dictionary = {}
+var boss_wait := BOSS_FIRST
+var marked: Dictionary = {}  # the last elite you hit, for the bar
+var marked_time := 0.0
+var marker_wait := 0.0
+var bar
 
 # ---------------------------------------------------------------- materials and meshes
 
@@ -404,6 +393,8 @@ func setup(owner_world) -> void:
 	add_child(cloud)
 	_set_motes(Biomes.PLAIN)
 	_build_giants()
+	bar = Bar.new()
+	add_child(bar)
 
 func _set_motes(biome: int) -> void:
 	for i in 2:
@@ -418,6 +409,7 @@ func _giant(name: String, at: Vector3, one: Color, two: Color, scale_by: float =
 	node.position = at
 	node.scale = Vector3.ONE * scale_by
 	add_child(node)
+	giants.append(node)
 	return node
 
 func _build_giants() -> void:
@@ -453,6 +445,7 @@ func _build_giants() -> void:
 	serpent.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	serpent.custom_aabb = AABB(Vector3.ONE * -3000.0, Vector3.ONE * 6000.0)
 	add_child(serpent)
+	giants.append(serpent)
 
 func _move_giants() -> void:
 	var home: Vector3 = world.home
@@ -488,11 +481,38 @@ func reset() -> void:
 	for orb in orbs:
 		orb.node.queue_free()
 	orbs.clear()
+	for drop in drops:
+		drop.node.queue_free()
+	drops.clear()
+	boss = {}
+	marked = {}
+	boss_wait = maxf(boss_wait, BOSS_FIRST)
+	if bar:
+		bar.hide_bar()
 	filled = false
 	hurt_wait = 3.0
 
+# Which part of the world a place is: sky, caves, hell, moon or space.
+func zone(at: Vector3) -> String:
+	if world._near_moon(at):
+		return "moon"
+	if at.y < world.SURFACE_FROM:
+		return "hell" if world.number_at(at.y) < world.HELL_FROM else "caves"
+	return "space" if at.y > world.moon.y + 130.0 else "sky"
+
+# 0 round the start, 4 in hell and out among the planets.
+func tier(at: Vector3) -> int:
+	match zone(at):
+		"hell", "space": return 4
+		"caves": return 2 if world.number_at(at.y) > -250 else 3
+		"moon": return 2
+	var out := at.distance_to(world.home)
+	return 0 if out < CALM else (1 if out < 240.0 else (2 if out < 480.0 else 3))
+
 func spawn(name: String, at: Vector3) -> Dictionary:
 	var kind: Dictionary = KINDS[name]
+	var rank: int = kind.rank
+	var level := tier(at)
 	var body := CharacterBody3D.new()
 	body.collision_layer = LAYER
 	body.collision_mask = 0
@@ -503,55 +523,146 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 	body.add_child(collision)
 	var visual := MeshInstance3D.new()
 	visual.mesh = shape(kind.shape)
-	visual.material_override = skin(kind.one, kind.two, haze, kind.get("flap", 0.0), kind.get("breathe", 0.04))
+	var material := skin(kind.one, kind.two, haze, kind.get("flap", 0.0), kind.get("breathe", 0.04))
+	visual.material_override = material
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var big: float = kind.get("big", 1.0)
+	visual.scale = Vector3.ONE * big
 	body.add_child(visual)
 	body.position = at
 	add_child(body)
-	var entry := {"node": body, "look": visual, "name": name, "kind": kind, "home": at, "hp": float(kind.hp),
-		"wait": randf_range(1.0, 3.0), "phase": randf() * TAU, "dive": 0.0, "to": at}
+	# Further out they are tougher and hit harder.
+	var further := maxi(0, level - 1)
+	var hp: float = kind.hp * (1.0 if rank == 0 else 1.0 + 0.22 * further)
+	var entry := {"node": body, "look": visual, "name": name, "kind": kind, "home": at, "hp": hp, "full": hp,
+		"hurt": roundi(kind.get("hurt", 0) * (1.0 + 0.12 * further)), "rank": rank, "big": big,
+		"skin": material, "flash": 0.0, "wait": randf_range(1.0, 3.0), "phase": randf() * TAU, "dive": 0.0, "to": at}
+	if rank >= 4:
+		entry.merge({"move": 0, "tell": 0.0, "met": false, "charge": 0.0})
+		entry.wait = 3.0
 	alive.append(entry)
 	return entry
+
+# One creature a layer asked for (world.request_creature). A few over MOST are allowed.
+func request(name: String, at: Vector3) -> Dictionary:
+	if not KINDS.has(name) or alive.size() >= MOST + 6:
+		return {}
+	var entry := spawn(name, at)
+	if entry.rank >= 4 and boss.is_empty():
+		boss = entry
+	return entry
+
+func _elites() -> int:
+	return alive.filter(func(e): return e.rank == 3).size()
 
 func _populate(player_at: Vector3) -> void:
 	var angle := randf() * TAU
 	var out := randf_range(NEAREST, FURTHEST)
 	var at := player_at + Vector3(cos(angle) * out, randf_range(-8.0, 16.0), sin(angle) * out)
-	if at.y < world.LOWEST + 4.0:
+	if at.y < world.depths.floor_y() + 4.0:
 		return
-	var pool: Array = WHERE[Biomes.at(at, world.home)]
-	var name: String = pool[randi() % pool.size()]
+	# A layer's pool: [] is nobody. Otherwise it names the ordinary ones there, and the
+	# zone's own natives, swarms and elites still come among them.
+	var asked = world.creature_pool(at)
+	if asked != null and asked.is_empty():
+		return
+	var pool: Array = []
+	var count := 1
 	if at.distance_to(world.home) < CALM:
+		pool = GENTLE
+	else:
+		var here := zone(at)
+		var table: Dictionary = Kinds.ZONES[Kinds.SKY[Biomes.at(at, world.home)] if here == "sky" else here]
+		var elite: float = [0.0, 0.0, 0.07, 0.12, 0.18][tier(at)]
+		var roll := randf()
+		if roll < elite and _elites() < MOST_ELITE and not world.climb.near(at):
+			pool = table.elite
+		elif roll > 0.88:
+			pool = table.swarm
+		elif asked == null:
+			pool = table.usual
+		else:
+			pool = asked.filter(func(n): return KINDS.has(n) and KINDS[n].rank < 4)
+			pool.append_array(Kinds.NATIVES.get(here, []))
+	if pool.is_empty():
+		return
+	var name: String = pool[randi() % pool.size()]
+	if at.distance_to(world.home) < CALM and not name in GENTLE:
 		name = GENTLE[randi() % GENTLE.size()]
-	spawn(name, at)
+	if KINDS[name].rank == 0:
+		count = randi_range(4, 6)
+	for i in count:
+		spawn(name, at + (Vector3.ZERO if i == 0 else Vector3(randf_range(-3, 3), randf_range(-2, 2), randf_range(-3, 3))))
+
+# One big one at a time, well away from the start and never on the climb.
+func _call_boss(chest: Vector3) -> void:
+	var here := zone(chest)
+	if (here == "sky" and tier(chest) < 2) or world.climb.near(chest):
+		return
+	var asked = world.creature_pool(chest)
+	if asked != null and asked.is_empty():
+		return
+	var angle := randf() * TAU
+	var at := chest + Vector3(cos(angle) * 44.0, 7.0, sin(angle) * 44.0)
+	if at.y < world.depths.floor_y() + 8.0 or at.distance_to(world.home) < CALM * 2.0:
+		return
+	boss = spawn(Kinds.BOSS[Kinds.SKY[Biomes.at(chest, world.home)] if here == "sky" else here], at)
 
 func step(delta: float, biome: int) -> void:
 	age += delta
-	_move_giants()
+	var deep: bool = game.camera.global_position.y < world.HIDE_SURFACE
+	for node in giants:
+		node.visible = not deep
+	if not deep:
+		_move_giants()
 	_set_motes(biome)
+	_fade_dying(delta)
 	if game.game_state != "playing":
+		bar.hide_bar()
 		return
 	hurt_wait = maxf(0.0, hurt_wait - delta)
+	marker_wait = maxf(0.0, marker_wait - delta)
+	marked_time = maxf(0.0, marked_time - delta)
 	var player: CharacterBody3D = game.player
 	var chest := player.global_position + Vector3.UP * 0.8
 	for i in range(alive.size() - 1, -1, -1):
-		if alive[i].node.position.distance_to(chest) > GONE:
+		if alive[i].node.position.distance_to(chest) > (GONE * 1.6 if alive[i].rank >= 4 else GONE):
 			alive[i].node.queue_free()
 			alive.remove_at(i)
+	if not boss.is_empty() and (not is_instance_valid(boss.node) or boss.node.is_queued_for_deletion()):
+		boss = {}
+		boss_wait = maxf(boss_wait, 30.0)
 	next_spawn -= delta
 	if not filled:
 		filled = true
 		for i in MOST:
-			_populate(chest)
+			if alive.size() < MOST:
+				_populate(chest)
 	elif next_spawn <= 0.0 and alive.size() < MOST:
 		next_spawn = 0.5
 		_populate(chest)
-	for entry in alive:
-		_behave(entry, delta, chest)
+	if boss.is_empty():
+		boss_wait -= delta
+		if boss_wait <= 0.0:
+			boss_wait = 5.0
+			_call_boss(chest)
+	for entry in alive.duplicate():
+		if not entry.node.is_queued_for_deletion():
+			_behave(entry, delta, chest)
 		if game.game_state != "playing":
 			return
 	_update_orbs(delta, chest)
 	_catch_pellets()
+	_update_drops(delta, chest)
+	_update_bar(chest)
+
+func _update_bar(chest: Vector3) -> void:
+	if not boss.is_empty() and boss.node.position.distance_to(chest) < 75.0:
+		bar.show_bar(boss.kind.title, boss.hp / boss.full, true)
+	elif marked_time > 0.0 and not marked.is_empty() and marked.hp > 0.0:
+		bar.show_bar(marked.kind.title, marked.hp / marked.full, false)
+	else:
+		bar.hide_bar()
 
 func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 	var node: CharacterBody3D = entry.node
@@ -564,10 +675,35 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 	var phase: float = entry.phase
 	var t := age + phase
 	var safe: bool = chest.distance_to(world.home) < CALM * 0.6
-	var angry := far < SIGHT and not safe
+	var big: float = entry.big
+	var angry: bool = far < SIGHT * (1.4 if entry.rank == 3 else 1.0) and not safe
+	var speed: float = kind.get("speed", 1.0)
+	if entry.flash > 0.0:
+		entry.flash -= delta
+		if entry.flash <= 0.0:
+			entry.look.material_override = entry.skin
+			entry.look.scale = Vector3.ONE * big
 	var face := Vector3.ZERO     # which way to look
 	entry.wait = maxf(0.0, entry.wait - delta)
 	match kind.act:
+		"boss":
+			_boss(entry, delta, chest, safe)
+			return
+		"swarm":
+			if angry:
+				var near_you := chest + Vector3(cos(t * 3.1) * 3.0, sin(t * 4.3) * 1.6, sin(t * 2.7) * 3.0)
+				if sin(t * 1.3) > 0.75:
+					near_you = chest
+				face = near_you - at
+				at = at.move_toward(near_you, 9.0 * speed * delta)
+				if far < 1.3 and entry.wait <= 0.0:
+					entry.wait = 2.5
+					_hurt(entry.hurt, at, "BITTEN")
+					at -= toward * 3.0
+			else:
+				var loiter: Vector3 = home + Vector3(cos(t * 2.0) * 2.5, sin(t * 3.0), sin(t * 2.3) * 2.5)
+				face = loiter - at
+				at = at.move_toward(loiter, 6.0 * delta)
 		"drift":
 			var next: Vector3 = home + Vector3(cos(t * 0.22) * 14.0, sin(t * 0.7) * 2.0, sin(t * 0.22) * 14.0)
 			face = next - at
@@ -576,7 +712,7 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 			var beat := absf(sin(t * 3.2))
 			at = home + Vector3(cos(t * 0.7) * 4.0, beat * 2.2, sin(t * 0.7) * 4.0)
 			entry.look.rotation.y += delta * 2.5
-			entry.look.scale = Vector3(1.0 + beat * 0.12, 1.0 - beat * 0.1, 1.0 + beat * 0.12)
+			entry.look.scale = Vector3(1.0 + beat * 0.12, 1.0 - beat * 0.1, 1.0 + beat * 0.12) * big
 		"speak":
 			at = home + Vector3(0, sin(t * 0.9) * 0.8, 0)
 			face = toward
@@ -590,11 +726,11 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 				at = at.move_toward(beside, 8.0 * delta)
 		"stalk":
 			if angry:
-				at += toward * 4.2 * delta
+				at += toward * 4.2 * speed * delta
 				face = toward
-				if far < 1.7 and entry.wait <= 0.0:
+				if far < kind.size + 0.6 and entry.wait <= 0.0:
 					entry.wait = 2.5
-					_hurt(kind.hurt, at, "CHOMPED")
+					_hurt(entry.hurt, at, "CHOMPED")
 					at -= toward * 5.0
 			else:
 				at = at.move_toward(home + Vector3(0, sin(t), 0), 3.0 * delta)
@@ -604,10 +740,10 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 				var line: Vector3 = entry.to - at
 				face = line
 				at = at.move_toward(entry.to, 17.0 * delta)
-				if far < 1.4 and entry.wait <= 0.0:
+				if far < kind.size + 0.6 and entry.wait <= 0.0:
 					entry.wait = 3.5
 					entry.dive = 0.0
-					_hurt(kind.hurt, at, "STUNG")
+					_hurt(entry.hurt, at, "STUNG")
 			else:
 				var circle: Vector3 = home + Vector3(cos(t * 0.9) * 7.0, sin(t * 1.7) * 1.5, sin(t * 0.9) * 7.0)
 				if angry:
@@ -626,10 +762,10 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 			if angry:
 				face = toward
 				# It swells before it spits.
-				entry.look.scale = Vector3.ONE * (1.0 + maxf(0.0, 0.7 - entry.wait) * 0.5)
+				entry.look.scale = Vector3.ONE * big * (1.0 + maxf(0.0, 0.7 - entry.wait) * 0.5)
 				if entry.wait <= 0.0:
 					entry.wait = randf_range(2.6, 4.0)
-					_spit(at + toward * 1.4, toward, kind.hurt)
+					_fan(at + toward * (kind.size + 0.3), toward, entry.hurt, kind.get("burst", 1))
 		"ram":
 			if entry.dive > 0.0:
 				entry.dive -= delta
@@ -639,6 +775,8 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 					entry.wait = 3.0
 					entry.dive = 0.0
 					_shove(toward, kind.shove)
+					if entry.hurt > 0:
+						_hurt(entry.hurt, at, "RAMMED")
 			else:
 				at = at.move_toward(home + Vector3(0, sin(t * 1.4) * 1.2, 0), 5.0 * delta)
 				if angry:
@@ -654,9 +792,9 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 			var seen: bool = (-game.camera.global_transform.basis.z).dot(-toward) > 0.55
 			if angry and not seen:
 				at += toward * 7.5 * delta
-				if far < 1.8 and entry.wait <= 0.0:
+				if far < kind.size + 0.6 and entry.wait <= 0.0:
 					entry.wait = 4.0
-					_hurt(kind.hurt, at, "IT TOUCHED YOU")
+					_hurt(entry.hurt, at, "IT TOUCHED YOU")
 					at = chest - toward * 18.0
 		"blink":
 			face = toward
@@ -666,10 +804,10 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 					at += toward * minf(7.0, far - 1.0) + Vector3(randf_range(-2, 2), randf_range(-1, 1), randf_range(-2, 2))
 				else:
 					at = home + Vector3(randf_range(-5, 5), randf_range(-2, 3), randf_range(-5, 5))
-			if far < 1.8 and angry and hurt_wait <= 0.0:
-				_hurt(kind.hurt, at, "CORRUPTED")
+			if far < kind.size + 0.8 and angry and hurt_wait <= 0.0:
+				_hurt(entry.hurt, at, "CORRUPTED")
 				at = chest - toward * 12.0
-			entry.look.scale = Vector3(randf_range(0.7, 1.4), randf_range(0.8, 1.2), 1.0) if randf() < 0.12 else Vector3.ONE
+			entry.look.scale = (Vector3(randf_range(0.7, 1.4), randf_range(0.8, 1.2), 1.0) if randf() < 0.12 else Vector3.ONE) * big
 	node.position = at
 	if face.length_squared() > 0.01 and absf(face.normalized().y) < 0.98:
 		node.basis = Basis.looking_at(face)
@@ -689,15 +827,109 @@ func _shove(toward: Vector3, force: float) -> void:
 	game.player.velocity = push * force + Vector3.UP * 7.0
 	game._play_cue_3d("impact", game.player.global_position)
 
-func _spit(from: Vector3, toward: Vector3, hurt: int) -> void:
+func _spit(from: Vector3, toward: Vector3, hurt: int, speed: float = 15.0, size: float = 1.0, quiet: bool = false) -> void:
+	if orbs.size() >= 60:
+		return
 	var node := MeshInstance3D.new()
 	node.mesh = shape("orb")
 	node.material_override = skin(Color(0.6, 0.0, 0.4), Color(1.0, 0.7, 0.1), haze)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = from
+	node.scale = Vector3.ONE * size
 	add_child(node)
-	orbs.append({"node": node, "velocity": toward * 15.0, "life": 4.0, "hurt": hurt})
-	game._play_cue_3d("bot_plasma", from)
+	orbs.append({"node": node, "velocity": toward * speed, "life": 4.0, "hurt": hurt, "reach": 0.35 + 0.45 * size})
+	if not quiet:
+		game._play_cue_3d("bot_plasma", from)
+
+func _fan(from: Vector3, toward: Vector3, hurt: int, count: int, speed: float = 15.0, size: float = 1.0) -> void:
+	for i in count:
+		_spit(from, toward.rotated(Vector3.UP, (i - (count - 1) * 0.5) * 0.16), hurt, speed, size, i > 0)
+
+# A boss hangs off at a distance, swells before each attack and gets quicker once
+# half dead. Its attacks come round in turn: see enemy_kinds.gd.
+func _boss(entry: Dictionary, delta: float, chest: Vector3, safe: bool) -> void:
+	var node: CharacterBody3D = entry.node
+	var kind: Dictionary = entry.kind
+	var at := node.position
+	var away := chest - at
+	var far := away.length()
+	var toward := away / maxf(far, 0.001)
+	var angry := far < 60.0 and not safe
+	var raging: bool = entry.hp < entry.full * 0.5
+	var big: float = entry.big
+	var t: float = age + entry.phase
+	if angry and not entry.met:
+		entry.met = true
+		game._feedback(kind.title, 3.0, 3)
+		game._play_cue_3d("blast", at)
+	if entry.charge > 0.0:
+		entry.charge -= delta
+		at += (entry.to as Vector3) * 20.0 * delta
+		if far < kind.size + 1.0:
+			entry.charge = 0.0
+			_shove(toward, 18.0)
+			_hurt(entry.hurt + 6, at, "TRAMPLED")
+	else:
+		var perch: Vector3 = entry.home + Vector3(sin(t * 0.3) * 8.0, sin(t * 0.8) * 2.0, cos(t * 0.3) * 8.0)
+		if angry:
+			perch = chest + Vector3(cos(t * 0.35) * 19.0, 5.0 + sin(t * 0.9) * 2.0, sin(t * 0.35) * 19.0)
+		at = at.move_toward(perch, (9.0 if raging else 6.0) * delta)
+		if angry and entry.wait <= 0.0:
+			var moves: Array = kind.moves
+			var move: String = moves[entry.move % moves.size()]
+			if entry.tell <= 0.0:
+				entry.tell = 0.9
+				entry.wait = 0.9
+				game._play_cue_3d("shield", at)
+				if move == "slam":
+					game._feedback("GET BACK", 0.9, 2)
+			else:
+				entry.tell = 0.0
+				entry.move += 1
+				entry.wait = 1.8 if raging else 3.0
+				_attack(entry, move, at, toward, far, chest, raging)
+	if entry.flash <= 0.0:
+		var swell: float = 1.0 + (0.9 - entry.wait) * 0.35 if entry.tell > 0.0 else 1.0
+		entry.look.scale = Vector3.ONE * big * swell
+	node.position = at
+	if absf(toward.y) < 0.98:
+		node.basis = Basis.looking_at(toward)
+
+func _attack(entry: Dictionary, move: String, at: Vector3, toward: Vector3, far: float, chest: Vector3, raging: bool) -> void:
+	var kind: Dictionary = entry.kind
+	var mouth: Vector3 = at + toward * (kind.size + 0.5)
+	var hurt: int = entry.hurt
+	match move:
+		"volley":
+			_fan(mouth, toward, hurt, 7 if raging else 5, 19.0, 1.8)
+		"ring":
+			# All round, with gaps to stand in, and one at you.
+			var many := 18 if raging else 12
+			for i in many:
+				var a := i * TAU / many + age
+				_spit(mouth, Vector3(cos(a), toward.y, sin(a)).normalized(), hurt, 13.0, 1.5, i > 0)
+			_spit(mouth, toward, hurt, 17.0, 1.8, true)
+		"rain":
+			for i in (12 if raging else 8):
+				var spot := chest + Vector3(randf_range(-7, 7), 0, randf_range(-7, 7))
+				_spit(spot + Vector3.UP * randf_range(14.0, 24.0), Vector3.DOWN, hurt, 12.0, 1.6, i > 0)
+		"charge":
+			entry.to = toward
+			entry.charge = minf(2.0, (far + 8.0) / 20.0)
+			game._play_cue_3d("mantle", at)
+		"slam":
+			game._spawn_double_jump_burst(at)
+			game._play_cue_3d("blast", at)
+			for i in 12:
+				game._spawn_double_jump_burst(at + Vector3(cos(i * TAU / 12.0), 0, sin(i * TAU / 12.0)) * (kind.size + 7.0))
+			if far < kind.size + 11.0:
+				_shove(toward, 20.0)
+				_hurt(hurt + 4, at, "SLAMMED")
+		"summon":
+			for i in 5:
+				if alive.size() < MOST + 6:
+					spawn(kind.brood, at + Vector3(randf_range(-4, 4), randf_range(-3, 3), randf_range(-4, 4)))
+			game._play_cue_3d("portal_open", at)
 
 func _update_orbs(delta: float, chest: Vector3) -> void:
 	for i in range(orbs.size() - 1, -1, -1):
@@ -710,7 +942,7 @@ func _update_orbs(delta: float, chest: Vector3) -> void:
 		node.position = finish
 		node.rotate_y(delta * 9.0)
 		orb.life -= delta
-		var near := Geometry3D.get_closest_point_to_segment(chest, start, finish).distance_to(chest) < 0.8
+		var near: bool = Geometry3D.get_closest_point_to_segment(chest, start, finish).distance_to(chest) < orb.reach
 		var query := PhysicsRayQueryParameters3D.create(start, finish, 1, [game.player.get_rid()])
 		var blocked := not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 		if near or blocked or orb.life <= 0.0:
@@ -721,6 +953,7 @@ func _update_orbs(delta: float, chest: Vector3) -> void:
 
 # Flak pellets bounce instead of bursting, so they are caught here.
 func _catch_pellets() -> void:
+	var monkeys: Array = get_tree().get_nodes_in_group("sky_creatures") if not game.flak_pellets.is_empty() else []
 	for pellet in game.flak_pellets:
 		if pellet.life <= 0.0:
 			continue
@@ -730,22 +963,133 @@ func _catch_pellets() -> void:
 				pellet.life = 0.0
 				_damage(entry, 0.6)
 				break
+		for monkey in monkeys:
+			if pellet.life > 0.0 and at.distance_to(monkey.global_position + Vector3.UP * 0.65 * monkey.bulk) < 0.8 * monkey.bulk:
+				pellet.life = 0.0
+				monkey.die()
 
-# A shot landing at `at`. Rockets reach further and hit harder.
+# A shot landing at `at`. Rifle 1, sniper 7, rocket 6 (half at the edge of its blast).
 func splash(at: Vector3, radius: float) -> void:
-	var damage := 3.0 if radius > 2.0 else (5.0 if game.selected_weapon == 3 else 1.0)
-	var reach := radius if radius > 2.0 else 0.35
+	var rocket := radius > 2.0
+	var reach := radius if rocket else 0.35
 	for entry in alive.duplicate():
-		if entry.node.position.distance_to(at) < entry.kind.size + reach:
+		var gap: float = entry.node.position.distance_to(at) - entry.kind.size
+		if gap < reach:
+			var damage := (6.0 if gap < 1.5 else 3.0) if rocket else (7.0 if game.selected_weapon == 3 else 1.0)
 			_damage(entry, damage)
 
 func _damage(entry: Dictionary, amount: float) -> void:
 	if entry.hp <= 0.0:
 		return
 	entry.hp -= amount
+	if marker_wait <= 0.0:
+		marker_wait = 0.1
+		game._trigger_hitmarker()
+	if entry.rank == 3:
+		marked = entry
+		marked_time = 4.0
 	if entry.hp > 0.0:
+		# It flashes white and flinches.
+		entry.flash = 0.09
+		entry.look.material_override = skin(Color(1.0, 0.95, 0.9), Color.WHITE, haze)
+		entry.look.scale = Vector3.ONE * entry.big * (1.06 if entry.rank >= 4 else 1.18)
 		return
-	game._spawn_elimination_burst(entry.node.position, false)
-	game._play_cue_3d("impact", entry.node.position)
-	entry.node.queue_free()
+	_die(entry)
+
+func _die(entry: Dictionary) -> void:
+	var node: CharacterBody3D = entry.node
+	var at := node.position
+	var rank: int = entry.rank
+	game._spawn_elimination_burst(at, false)
+	for i in [0, 0, 0, 2, 7][rank]:
+		game._spawn_elimination_burst(at + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * entry.kind.size, false)
+	game._play_cue_3d("blast" if rank >= 3 else "impact", at)
+	# The body bursts outwards for a moment.
+	var look: MeshInstance3D = entry.look
+	look.reparent(self)
+	look.material_override = skin(Color(1.0, 0.95, 0.9), Color.WHITE, haze)
+	var long := 0.9 if rank >= 4 else 0.22
+	dying.append([look, long, long, look.scale])
+	node.collision_layer = 0
+	node.queue_free()
 	alive.erase(entry)
+	_reward(at, rank)
+	if rank >= 4:
+		game._feedback(entry.kind.title + " IS DOWN", 3.0, 3)
+		boss_wait = BOSS_AGAIN
+		if not boss.is_empty() and boss.node == node:
+			boss = {}
+
+func _fade_dying(delta: float) -> void:
+	for i in range(dying.size() - 1, -1, -1):
+		var item: Array = dying[i]
+		item[1] -= delta
+		var node: MeshInstance3D = item[0]
+		if item[1] <= 0.0:
+			node.queue_free()
+			dying.remove_at(i)
+			continue
+		var gone: float = 1.0 - item[1] / item[2]
+		node.scale = (item[3] as Vector3) * (1.0 + gone * 0.7) * maxf(0.05, 1.0 - gone * gone)
+		node.rotate_y(delta * 14.0)
+
+# What a kill leaves. Drops fly to you, so one over the void is not lost.
+func _reward(at: Vector3, rank: int) -> void:
+	match rank:
+		0:
+			if randf() < 0.1:
+				_drop(at, "health", 6)
+		1:
+			if randf() < 0.22:
+				_drop(at, "health", 10)
+		2:
+			if randf() < 0.45:
+				if randf() < 0.6:
+					_drop(at, "health", 18)
+				else:
+					_drop(at, "ammo", 0)
+		3:
+			_drop(at, "health", 35)
+			_drop(at + Vector3.RIGHT * 1.5, "ammo", 0)
+		_:
+			_drop(at, "health", 100)
+			_drop(at + Vector3.UP * 2.0, "boost", 0)
+			for i in 3:
+				_drop(at + Vector3(cos(i * 2.1), 0, sin(i * 2.1)) * 3.0, "ammo", i + 1)
+
+# amount: health given, or which gun (0: any of the three).
+func _drop(at: Vector3, what: String, amount: int) -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = shape("orb")
+	var colour: Color = {"health": Color(0.15, 1.0, 0.2), "ammo": Color(1.0, 0.65, 0.05), "boost": Color(0.8, 0.2, 1.0)}[what]
+	node.material_override = skin(colour, Color(1.0, 1.0, 0.9), haze)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.position = at
+	add_child(node)
+	drops.append({"node": node, "what": what, "amount": amount, "age": 0.0})
+
+func _update_drops(delta: float, chest: Vector3) -> void:
+	for i in range(drops.size() - 1, -1, -1):
+		var drop: Dictionary = drops[i]
+		var node: MeshInstance3D = drop.node
+		drop.age += delta
+		node.rotate_y(delta * 4.0)
+		var far := node.position.distance_to(chest)
+		if drop.age > 0.7 and far < 90.0:
+			node.position = node.position.move_toward(chest, (6.0 + drop.age * 14.0) * delta)
+		if far < 1.8:
+			match drop.what:
+				"health":
+					game.health = mini(100, game.health + drop.amount)
+					game._feedback("HEALTH +%d" % drop.amount, 1.2, 1)
+				"boost":
+					game.boost_time = 20.0
+					game._feedback("UNLIMITED ENERGY", 2.0, 2)
+				"ammo":
+					game.give_weapon(drop.amount if drop.amount > 0 else randi_range(1, 3))
+			game._play_cue_3d("pickup", chest)
+			game._update_hud()
+		elif drop.age < 25.0:
+			continue
+		node.queue_free()
+		drops.remove_at(i)

@@ -125,6 +125,26 @@ func _bridge(root: Node3D, key: Vector3i, floor_y: float, ceiling: float) -> voi
 		if not span.is_empty() and span.at.y >= floor_y and span.at.y < ceiling:
 			block(root, span.at, span.size, dark, span.rim)
 
+# Whether a tower stands where a path platform would go.
+func blocked(at: Vector3, half: float) -> bool:
+	var x := floori(at.x / BLOCK)
+	var z := floori(at.z / BLOCK)
+	if x == -4 and z == -3:
+		return true
+	for i in range(x - 1, x + 2):
+		for k in range(z - 1, z + 2):
+			var here := tower(i, k)
+			var reach := 0.0
+			if here.has("giant"):
+				reach = 24.0
+			elif here.top > at.y - 3.0:
+				reach = here.width * 0.5 + 1.5
+			else:
+				continue
+			if maxf(absf(at.x - (i + 0.5) * BLOCK), absf(at.z - (k + 0.5) * BLOCK)) < reach + half:
+				return true
+	return false
+
 # ---------------------------------------------------------------- the distance
 
 func build_far() -> void:
@@ -277,7 +297,7 @@ func build_landmark() -> void:
 
 # The needle's block stays clear.
 func build_chunk(key: Vector3i) -> void:
-	if key.x == -4 and key.z == -3:
+	if key.x == -4 and key.z == -3 and key.y > 0:
 		chunks[key] = Node3D.new()
 		add_child(chunks[key])
 		return

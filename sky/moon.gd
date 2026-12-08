@@ -98,6 +98,39 @@ static func build(parent: Node3D, apex: Vector3) -> void:
 		collision.shape = shape
 		body.add_child(collision)
 
+# A round walkable body like the moon, for the planets (sky/space.gd). `height` takes
+# (x, z) from the middle and gives the ground below the apex; `paint` takes (x, z) and
+# gives the top's colour; `under` takes (normal, angle) and gives the belly's.
+static func globe(parent: Node3D, apex: Vector3, radius: float, depth: float, height: Callable, paint: Callable, under: Callable) -> void:
+	var body := StaticBody3D.new()
+	body.position = apex
+	body.set_meta("slick", true)
+	parent.add_child(body)
+	var rim: float = height.call(0.0, radius)
+	var top := _skin(26, 72, func(t: float, angle: float) -> Array:
+		var x := sin(angle) * t * radius
+		var z := cos(angle) * t * radius
+		return [Vector3(x, height.call(x, z), z), paint.call(x, z)])
+	var belly := _skin(16, 72, func(t: float, angle: float) -> Array:
+		var turn := (1.0 - t) * PI * 0.5
+		var normal := Vector3(sin(angle) * cos(turn), -sin(turn), cos(angle) * cos(turn))
+		# The edge meets the top exactly, however lumpy it is.
+		var edge: float = height.call(sin(angle) * radius, cos(angle) * radius)
+		var y := lerpf(rim, edge, t * t * t) + normal.y * depth
+		return [Vector3(normal.x * radius, y, normal.z * radius), under.call(normal, angle)])
+	for mesh in [top, belly]:
+		var visual := MeshInstance3D.new()
+		visual.mesh = mesh
+		visual.material_override = material()
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(visual)
+		var shape := ConcavePolygonShape3D.new()
+		shape.set_faces(mesh.get_faces())
+		shape.backface_collision = true
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		body.add_child(collision)
+
 # A surface of rings from the middle (t = 0) to the edge (t = 1).
 static func _skin(rings: int, around: int, point: Callable) -> ArrayMesh:
 	var places := PackedVector3Array()

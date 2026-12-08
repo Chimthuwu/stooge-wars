@@ -12,7 +12,7 @@ const SEND_EVERY := 0.05
 const MIN_DELAY := 0.08
 const MAX_DELAY := 0.3
 const COAST := 0.15  # how long to keep someone moving when an update is late
-const GONE := Vector3(0, -500, 0)
+const GONE := Vector3(0, -100000, 0)  # far below the deepest open world
 const FIRST_BOT := 101
 const MAX_BOTS := 10
 const BOT_NAMES := ["SKEALZ", "XC", "MIZMIX", "BREAKER", "MATT", "DEREKTILE", "DIKNOB", "DONALD", "NEB", "RAGNAROK"]
@@ -233,7 +233,7 @@ func spawn_point(id: int) -> Vector3:
 		var nearest := 60.0
 		for other in fighters():
 			var body = body_of(other)
-			if other != id and body and body.position.y > -100.0:
+			if other != id and body and body.position.y > GONE.y * 0.5:
 				var gap: float = point.distance_to(body.position)
 				if hostile(id, other) or gap < 2.0:
 					nearest = minf(nearest, gap)
@@ -416,7 +416,7 @@ func _vector(value) -> Vector3:
 	if value is Array and value.size() == 3:
 		var v := Vector3(float(value[0]), float(value[1]), float(value[2]))
 		if v.is_finite():
-			return v.limit_length(5000.0)
+			return v.limit_length(20000.0)  # hell is near -3000, planets are further out
 	return Vector3.ZERO
 
 func _move_peer(id: int, at: Vector3, yaw: float, playing: bool, stamp: float) -> void:

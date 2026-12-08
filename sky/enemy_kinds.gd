@@ -1,0 +1,69 @@
+extends RefCounted
+# Every creature of the open worlds. rank: 0 swarmer, 1 fodder, 2 fighter, 3 elite, 4 boss.
+# hp is in rifle hits (sniper 7, rocket 6, a flak pellet 0.6) before the distance bonus.
+# act: what it does. size: how big a target. big: how much the mesh is scaled.
+# hurt: damage. shove: push speed. Layers may request any of these names.
+
+const KINDS := {
+	# ---- tiny swarmers, in packs
+	"mite": {"rank": 0, "act": "swarm", "shape": "bat", "size": 0.45, "big": 0.45, "hp": 1, "hurt": 3, "one": Color(0.15, 0.0, 0.1), "two": Color(1.0, 0.1, 0.55), "flap": 0.9},
+	"gnat": {"rank": 0, "act": "swarm", "shape": "wasp", "size": 0.45, "big": 0.45, "hp": 1, "hurt": 3, "one": Color(0.05, 0.1, 0.0), "two": Color(0.5, 1.0, 0.05), "flap": 1.0},
+	"spark": {"rank": 0, "act": "swarm", "shape": "cubes", "size": 0.45, "big": 0.45, "hp": 1, "hurt": 3, "speed": 1.2, "one": Color(0.9, 0.9, 1.0), "two": Color(0.8, 0.1, 1.0)},
+	"ember": {"rank": 0, "act": "swarm", "shape": "spiky", "size": 0.5, "big": 0.4, "hp": 2, "hurt": 4, "speed": 1.3, "one": Color(0.4, 0.02, 0.0), "two": Color(1.0, 0.55, 0.02)},
+	# ---- easy
+	"manta": {"rank": 1, "act": "drift", "shape": "manta", "size": 1.6, "hp": 4, "one": Color(0.07, 0.01, 0.1), "two": Color(1.0, 0.1, 0.55), "flap": 0.35},
+	"pilgrim": {"rank": 1, "act": "speak", "shape": "pilgrim", "size": 1.0, "hp": 5, "one": Color(0.05, 0.02, 0.04), "two": Color(0.5, 0.16, 0.6)},
+	"puff": {"rank": 1, "act": "ram", "shape": "spiky", "size": 1.1, "hp": 2, "shove": 11.0, "one": Color(0.2, 0.0, 0.3), "two": Color(0.4, 1.0, 0.2)},
+	"moth": {"rank": 1, "act": "follow", "shape": "moth", "size": 0.8, "hp": 1, "one": Color(0.3, 0.05, 0.4), "two": Color(1.0, 0.85, 0.2), "flap": 1.0},
+	"jelly": {"rank": 1, "act": "dance", "shape": "jelly", "size": 1.2, "hp": 3, "one": Color(0.5, 0.0, 0.4), "two": Color(0.95, 0.95, 0.1), "breathe": 0.14},
+	"worm": {"rank": 1, "act": "dance", "shape": "worm", "size": 1.5, "hp": 4, "one": Color(0.1, 0.9, 0.2), "two": Color(1.0, 0.1, 0.6), "flap": 0.25},
+	"deadfish": {"rank": 1, "act": "drift", "shape": "fish", "size": 1.1, "hp": 3, "one": Color(0.03, 0.09, 0.08), "two": Color(0.2, 1.0, 0.65)},
+	"eyebat": {"rank": 1, "act": "dive", "shape": "bat", "size": 0.8, "hp": 3, "hurt": 8, "one": Color(0.12, 0.0, 0.03), "two": Color(1.0, 0.3, 0.02), "flap": 0.8},
+	"wasp": {"rank": 1, "act": "dive", "shape": "wasp", "size": 0.8, "hp": 3, "hurt": 7, "one": Color(0.08, 0.05, 0.0), "two": Color(0.8, 1.0, 0.05), "flap": 0.7},
+	# ---- fighters
+	"gazer": {"rank": 2, "act": "spit", "shape": "eye", "size": 1.1, "hp": 6, "hurt": 7, "one": Color(0.14, 0.02, 0.12), "two": Color(0.75, 0.1, 0.9)},
+	"butt": {"rank": 2, "act": "ram", "shape": "skull", "size": 1.0, "hp": 7, "shove": 14.0, "one": Color(0.12, 0.1, 0.07), "two": Color(0.9, 0.75, 0.3)},
+	"maw": {"rank": 2, "act": "stalk", "shape": "maw", "size": 1.2, "hp": 8, "hurt": 10, "one": Color(0.04, 0.12, 0.02), "two": Color(1.0, 0.05, 0.4)},
+	"bass": {"rank": 2, "act": "ram", "shape": "speaker", "size": 1.2, "hp": 9, "shove": 17.0, "one": Color(0.06, 0.0, 0.08), "two": Color(1.0, 0.05, 0.75), "breathe": 0.1},
+	"dj": {"rank": 2, "act": "spit", "shape": "imp", "size": 1.0, "hp": 6, "hurt": 7, "one": Color(0.15, 0.0, 0.2), "two": Color(0.2, 1.0, 0.3)},
+	"watcher": {"rank": 2, "act": "watch", "shape": "mask", "size": 1.2, "hp": 10, "hurt": 14, "one": Color(0.5, 0.52, 0.48), "two": Color(0.85, 0.9, 0.85)},
+	"static": {"rank": 2, "act": "blink", "shape": "cubes", "size": 1.0, "hp": 5, "hurt": 6, "one": Color(0.9, 0.95, 0.9), "two": Color(0.95, 0.02, 0.25)},
+	"crawler": {"rank": 2, "act": "stalk", "shape": "spiky", "size": 1.1, "hp": 8, "hurt": 9, "speed": 1.3, "one": Color(0.03, 0.02, 0.06), "two": Color(0.45, 1.0, 0.1)},
+	"imp": {"rank": 2, "act": "spit", "shape": "imp", "size": 1.1, "big": 1.1, "hp": 9, "hurt": 10, "burst": 2, "one": Color(0.25, 0.0, 0.0), "two": Color(1.0, 0.45, 0.02)},
+	"voidling": {"rank": 2, "act": "dive", "shape": "jelly", "size": 1.2, "hp": 9, "hurt": 10, "one": Color(0.01, 0.0, 0.03), "two": Color(0.75, 0.15, 1.0), "breathe": 0.18},
+	# ---- elites: large, with a health bar when you hit them
+	"brute": {"rank": 3, "act": "ram", "shape": "skull", "size": 2.2, "big": 2.2, "hp": 32, "hurt": 14, "shove": 18.0, "title": "BONE BRUTE", "one": Color(0.15, 0.08, 0.05), "two": Color(1.0, 0.2, 0.45)},
+	"overseer": {"rank": 3, "act": "spit", "shape": "eye", "size": 2.0, "big": 2.4, "hp": 28, "hurt": 9, "burst": 3, "title": "OVERSEER", "one": Color(0.1, 0.0, 0.14), "two": Color(0.5, 1.0, 0.1)},
+	"devourer": {"rank": 3, "act": "stalk", "shape": "maw", "size": 2.3, "big": 2.0, "hp": 36, "hurt": 18, "speed": 1.25, "title": "DEVOURER", "one": Color(0.1, 0.0, 0.04), "two": Color(0.55, 1.0, 0.05)},
+	"woofer": {"rank": 3, "act": "ram", "shape": "speaker", "size": 2.1, "big": 1.9, "hp": 34, "hurt": 12, "shove": 22.0, "title": "WALL OF SOUND", "one": Color(0.08, 0.0, 0.1), "two": Color(0.3, 1.0, 0.2), "breathe": 0.12},
+	"reaper": {"rank": 3, "act": "watch", "shape": "mask", "size": 2.0, "big": 2.0, "hp": 30, "hurt": 22, "title": "THE UNSEEN", "one": Color(0.05, 0.03, 0.06), "two": Color(0.9, 0.05, 0.5)},
+	"fiend": {"rank": 3, "act": "spit", "shape": "imp", "size": 2.0, "big": 2.4, "hp": 40, "hurt": 13, "burst": 4, "title": "PIT FIEND", "one": Color(0.3, 0.0, 0.0), "two": Color(1.0, 0.5, 0.0)},
+	# ---- bosses: moves are taken in turn. brood is what "summon" calls.
+	"boss_skull": {"rank": 4, "act": "boss", "shape": "skull", "size": 4.5, "big": 4.8, "hp": 110, "hurt": 10, "brood": "mite", "title": "THE CARRION KING", "moves": ["volley", "charge", "summon"], "one": Color(0.12, 0.02, 0.1), "two": Color(1.0, 0.35, 0.05)},
+	"boss_maw": {"rank": 4, "act": "boss", "shape": "maw", "size": 4.5, "big": 4.2, "hp": 130, "hurt": 11, "brood": "gnat", "title": "THE GULLET", "moves": ["charge", "slam", "summon", "volley"], "one": Color(0.03, 0.12, 0.0), "two": Color(1.0, 0.03, 0.55)},
+	"boss_bass": {"rank": 4, "act": "boss", "shape": "speaker", "size": 4.5, "big": 4.0, "hp": 130, "hurt": 10, "brood": "spark", "title": "SUBWOOFER GOD", "moves": ["ring", "slam", "ring", "summon"], "breathe": 0.12, "one": Color(0.08, 0.0, 0.1), "two": Color(1.0, 0.05, 0.75)},
+	"boss_mask": {"rank": 4, "act": "boss", "shape": "mask", "size": 4.5, "big": 4.2, "hp": 120, "hurt": 12, "brood": "static", "title": "THE NULL SAINT", "moves": ["rain", "volley", "summon", "ring"], "one": Color(0.5, 0.55, 0.5), "two": Color(0.95, 0.02, 0.3)},
+	"boss_warden": {"rank": 4, "act": "boss", "shape": "eye", "size": 4.0, "big": 4.8, "hp": 140, "hurt": 11, "brood": "mite", "title": "THE WARDEN BELOW", "moves": ["volley", "rain", "summon", "ring"], "one": Color(0.04, 0.0, 0.08), "two": Color(0.45, 1.0, 0.05)},
+	"boss_hell": {"rank": 4, "act": "boss", "shape": "skull", "size": 5.5, "big": 6.0, "hp": 190, "hurt": 13, "brood": "ember", "title": "THE ARCHFIEND", "moves": ["rain", "charge", "ring", "summon", "slam"], "one": Color(0.25, 0.0, 0.0), "two": Color(1.0, 0.55, 0.0)},
+	"boss_moon": {"rank": 4, "act": "boss", "shape": "jelly", "size": 4.5, "big": 4.6, "hp": 130, "hurt": 10, "brood": "spark", "title": "THE PALE LANTERN", "moves": ["rain", "ring", "summon"], "breathe": 0.14, "one": Color(0.25, 0.2, 0.3), "two": Color(0.75, 1.0, 0.2)},
+	"boss_void": {"rank": 4, "act": "boss", "shape": "fish", "size": 5.0, "big": 5.5, "hp": 180, "hurt": 13, "brood": "voidling", "title": "THE VOID LEVIATHAN", "moves": ["charge", "ring", "volley", "rain", "summon"], "one": Color(0.01, 0.0, 0.03), "two": Color(1.0, 0.1, 0.8)},
+}
+
+const SKY := ["plain", "jungle", "rave", "glitch"]   # in the order of Biomes
+
+const ZONES := {
+	"plain": {"swarm": ["mite"], "usual": ["manta", "manta", "pilgrim", "eyebat", "eyebat", "gazer", "butt"], "elite": ["brute", "overseer"]},
+	"jungle": {"swarm": ["gnat"], "usual": ["wasp", "wasp", "maw", "maw", "puff", "moth", "moth", "pilgrim"], "elite": ["devourer", "overseer"]},
+	"rave": {"swarm": ["spark"], "usual": ["jelly", "jelly", "bass", "worm", "dj", "dj", "moth"], "elite": ["woofer", "overseer"]},
+	"glitch": {"swarm": ["spark"], "usual": ["watcher", "static", "static", "deadfish", "gazer", "pilgrim"], "elite": ["reaper", "brute"]},
+	"caves": {"swarm": ["mite", "gnat"], "usual": ["crawler", "crawler", "gazer", "maw", "eyebat", "deadfish", "watcher"], "elite": ["devourer", "reaper", "overseer"]},
+	"hell": {"swarm": ["ember"], "usual": ["imp", "imp", "butt", "eyebat", "crawler"], "elite": ["fiend", "brute", "devourer"]},
+	"moon": {"swarm": ["spark"], "usual": ["pilgrim", "jelly", "static", "gazer", "voidling"], "elite": ["overseer", "reaper"]},
+	"space": {"swarm": ["spark", "mite"], "usual": ["voidling", "voidling", "static", "gazer", "deadfish"], "elite": ["overseer", "reaper", "brute"]},
+}
+
+# Added to a layer's own pool, so each zone keeps its own faces.
+const NATIVES := {"caves": ["crawler"], "hell": ["imp", "imp"], "space": ["voidling"]}
+
+const BOSS := {"plain": "boss_skull", "jungle": "boss_maw", "rave": "boss_bass", "glitch": "boss_mask",
+	"caves": "boss_warden", "hell": "boss_hell", "moon": "boss_moon", "space": "boss_void"}

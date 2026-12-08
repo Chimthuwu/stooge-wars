@@ -12,6 +12,9 @@ const Moon = preload("res://sky/moon.gd")
 const Climb = preload("res://sky/climb.gd")
 const Trip = preload("res://sky/trip.gd")
 const Critters = preload("res://sky/critters.gd")
+const Paths = preload("res://sky/paths.gd")
+const Depths = preload("res://sky/depths.gd")
+const Space = preload("res://sky/space.gd")
 
 static var kept: Dictionary = {}
 
@@ -135,6 +138,8 @@ static func _sky_samples(game, near: Vector3, across: Vector3) -> Node3D:
 	batched.material_override = hide
 	sample.add_child(batched)
 	sample.add_child(Critters.motes())
+	for layer in [Paths, Depths, Space]:
+		layer.warm(sample, near)
 	_arena_samples(game, sample, near)
 	return sample
 

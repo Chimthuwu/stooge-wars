@@ -119,6 +119,10 @@ func build_landmark() -> void:
 	var heart := disc(root, Vector3(0, TOP + 1.0, 0), 40.0, 2.0, leaf, 1)
 	number(heart, 1.0, NEON[1])
 
+# Whether the trunk stands where a path platform would go.
+func blocked(at: Vector3, half: float) -> bool:
+	return Vector2(at.x, at.z).length() < TRUNK + half + 4.0
+
 # ---------------------------------------------------------------- the distance
 
 const FAR_PODS := 11         # chunks each way that crown and pods are drawn from afar

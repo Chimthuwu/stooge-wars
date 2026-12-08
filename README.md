@@ -22,16 +22,30 @@ The soundtrack is the author's own and is not in this repository. Put `track01.m
 
 ## Sky worlds (early)
 
-Choose **Open Worlds**, then **Tower City** or **Great Tree**. Both go on forever: hold jump after a double
-jump to glide, grapple anything, and a long fall loops you back in. No bots there yet.
+Choose **Open Worlds**, then **Tower City** or **Great Tree**. Hold jump after a double jump to glide, and
+grapple most things. No bots there yet. You start on platform 100.
 
-Each has a moon you can see and reach. Step on a glowing plate and you are carried along its line (jump
-lets go). In the city start at **To the Needle** on your own roof; on the tree, at the **Sap Current** on your
-own leaf. The moon has very little gravity and a plate home.
+**Up: the moon.** Step on a glowing plate and you are carried along its line (jump lets go). In the city start
+at **To the Needle** on your own roof; on the tree, at the **Sap Current** on your own leaf. The moon has very
+little gravity and a plate home.
 
-Regions of both worlds are biomes, which take hold when you land: jungle (weaker jumps), rave (low
-gravity) and glitch (jumps misfire). Each has monkeys that shove you; shoot them. Monkeys are not yet
-shared between players.
+**Beyond the moon.** A **To Mars** gate on the moon's far rim leads out to Mars, Jupiter, Saturn, The Rot and
+Osis, each with its own gravity, ground and hazard. Cross by the stepping rocks, or by the sparser islands
+using the hanging grapple knots. A long fall out there puts you back on the last world you stood on.
+
+**Down.** Miss everything and you fall into the depths. Stand on platform 0 (the great ring) to break the seal,
+then follow the numbered steps: the Sump, Spore Vaults, Ossuary, Psychosis Hollow, the Black Gate at -666,
+and below it Hell, ending at the Furnace Throne at -1000. Stand in the green light at 0 or at any station to
+go back up to platform 100.
+
+**Pathways.** Trails, spirals, rings, broken bridges and grapple lines are scattered through the sky, each
+ending at a totem. Some are frost (you slide), neon ruins (they give way), psychosis (drags you sideways) or
+flesh and bone (bounces you).
+
+**Biomes and creatures.** Sky regions are jungle (weaker jumps), rave (low gravity) and glitch (jumps
+misfire), taking hold when you land, with monkeys that shove you. Creatures run from swarms through fighters
+and large elites to bosses, tougher further out; near home they are gentle. Kills can drop health, ammo or
+guns. Creatures are not shared between players.
 
 Shared parts are in `sky/base.gd`; each world's layout is its own script. To check two worlds really
 differ, draw them from the side and above:
