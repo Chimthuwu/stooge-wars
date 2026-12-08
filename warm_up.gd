@@ -117,6 +117,17 @@ static func _every_map(game, label: Label) -> void:
 		game.arena_choice = choice
 		game._build_arena()
 		game.arena_root.process_mode = Node.PROCESS_MODE_DISABLED
+		# Illuminate the actual spawn deck before collecting isolated material samples.
+		game.player.position = game.arena_info.player_spawn
+		var facing: Transform3D = game.camera.transform
+		var target := Vector3.ZERO
+		if game.sky_world:
+			target = game.sky_world.home
+		game.camera.look_at(target, Vector3.UP)
+		game.flashlight.visible = true
+		await RenderingServer.frame_post_draw
+		game.camera.transform = facing
+		game.flashlight.visible = false
 		var made: Array = _passing_things(game)
 		# Now, not later: a tracer is gone again within a slow frame.
 		_keep(game)
