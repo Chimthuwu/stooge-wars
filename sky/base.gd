@@ -11,6 +11,7 @@ const Air = preload("res://sky/air.gd")
 const Far = preload("res://sky/far.gd")
 const Moon = preload("res://sky/moon.gd")
 const Climb = preload("res://sky/climb.gd")
+const Critters = preload("res://sky/critters.gd")
 const CHUNK := Vector3(44, 14, 44)
 const AROUND := 3        # chunks built each side
 const UP_DOWN := 3       # chunks built above and below
@@ -48,6 +49,8 @@ var dropping := false         # on the long way down from moon height
 var far_material: ShaderMaterial
 var sea: Array = []           # the cloud layers below
 var stone: StandardMaterial3D
+var critters                  # the creatures, giants and motes
+var pulse := 0.0
 
 # ---------------------------------------------------------------- each world's own
 
@@ -93,6 +96,9 @@ func setup(owner_game) -> Dictionary:
 	build_far()
 	_build_sea()
 	_build_moon()
+	critters = Critters.new()
+	add_child(critters)
+	critters.setup(self)
 	_stream(home, 10000)
 	_cut_far()
 	base_info = {
@@ -162,6 +168,7 @@ func region_name() -> String:
 func stop_ride() -> void:
 	peak = home.y
 	dropping = false
+	critters.reset()
 
 # The platform number at a height. The home platform is 100.
 static func number_at(height: float) -> int:
@@ -218,12 +225,23 @@ func _blend_air(delta: float) -> void:
 	# A region tints the distance without swallowing it.
 	var haze: Color = own_air[0] if data.fog == null else own_air[0].lerp(data.fog, 0.55)
 	air.fog_light_color = air.fog_light_color.lerp(haze.lerp(Color(0.01, 0.006, 0.016), space), step)
-	air.ambient_light_color = air.ambient_light_color.lerp(own_air[1] if data.ambient == null else data.ambient, step)
+	# The light itself breathes, and drifts round the colour wheel: faster at the rave.
+	pulse += delta
+	var shown := 0 if on_moon else biome
+	var ambient: Color = own_air[1] if data.ambient == null else data.ambient
+	ambient.h = fposmod(ambient.h + sin(pulse * [0.13, 0.2, 0.7, 0.35][shown]) * [0.05, 0.1, 0.14, 0.06][shown], 1.0)
+	air.ambient_light_color = air.ambient_light_color.lerp(ambient, step)
+	air.ambient_light_energy = 1.35 + sin(pulse * [0.9, 1.4, 4.2, 2.0][shown]) * [0.12, 0.18, 0.25, 0.15][shown]
 	var open := smoothstep(690.0, 900.0, eye.y)
 	air.fog_density = lerpf(Air.FOG, Air.FOG * 0.2, maxf(space, open * 0.7))
 	var sky: ShaderMaterial = Air.sky_material(look_index)
 	sky.set_shader_parameter("open_sky", open)
 	sky.set_shader_parameter("space", space)
+	for i in 2:
+		var key: String = ["trip_a", "trip_b"][i]
+		var wanted: Color = Air.TRIPS[look_index][shown][i]
+		var now = sky.get_shader_parameter(key)
+		sky.set_shader_parameter(key, Vector3(wanted.r, wanted.g, wanted.b) if now == null else (now as Vector3).lerp(Vector3(wanted.r, wanted.g, wanted.b), step))
 	sky.set_shader_parameter("moon_dir", (moon - Vector3(0, 60, 0) - eye).normalized())
 	for layer in sea:
 		layer.position.x = eye.x
@@ -241,6 +259,8 @@ func _cut_far() -> void:
 
 # Rockets and bullets that land on a monkey.
 func splash(at: Vector3, radius: float) -> void:
+	if critters:
+		critters.splash(at, radius)
 	for creature in get_tree().get_nodes_in_group("sky_creatures"):
 		if creature.global_position.distance_to(at - Vector3.UP * 0.6) < radius:
 			creature.die()
@@ -255,6 +275,7 @@ func _process(_delta: float) -> void:
 		_cut_far()
 	update_far()
 	_blend_air(_delta)
+	critters.step(_delta, Biomes.PLAIN if on_moon else biome)
 	if game.game_state != "playing":
 		peak = player.position.y
 		return
@@ -340,7 +361,7 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 	if deck.has_meta("edge"):
 		deck.get_meta("edge").material_override = Biomes.glow(Biomes.edge_colour(kind, rng) * 0.8)
 	Biomes.dress(self, deck, kind, top, half, rng)
-	if minf(half.x, half.y) >= 2.5 and rng.randf() < 0.22:
+	if minf(half.x, half.y) >= 2.5 and rng.randf() < 0.34:
 		var creature = Creature.new()
 		deck.add_child(creature)
 		creature.setup(game, self, kind, top, half)

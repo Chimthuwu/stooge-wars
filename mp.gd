@@ -305,6 +305,8 @@ func join(room_name: String, password: String = "", arena: int = -1) -> void:
 	changed.emit()
 
 func leave() -> void:
+	if game.portals:
+		game.portals.clear_all()
 	if socket:
 		socket.close()
 	socket = null
@@ -470,6 +472,7 @@ func _receive(m: Dictionary) -> void:
 			host_id = int(m.host)
 			my_team = my_slot % 2
 			reset_scores()
+			game.portals.clear_all()
 			for other in m.get("peers", []):
 				_add_peer(int(other.id), int(other.slot), false)
 			refresh()
@@ -496,8 +499,12 @@ func _receive(m: Dictionary) -> void:
 					list.append([id, scores[id]])
 				send({"t": "sync", "to": int(m.id), "scores": list, "ts": team_scores, "a": game.arena_choice,
 					"tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams})
+			# The newcomer has not seen your portals.
+			for slot in 2:
+				game.portals.share(slot, int(m.id))
 		"leave":
 			var id := int(m.id)
+			game.portals.drop(id)
 			if peers.has(id):
 				_remove_peer(id)
 				scores.erase(id)
@@ -562,6 +569,16 @@ func _receive(m: Dictionary) -> void:
 			for id in peers.keys():
 				if peers[id].bot and not seen.has(id):
 					_remove_peer(id)
+		"portal":
+			var slot := clampi(int(m.get("i", 0)), 0, 1)
+			if not peers.has(from) or int(m.get("a", -1)) != game.arena_choice:
+				return
+			if m.has("p"):
+				game.portals.place(from, slot, _vector(m.get("p")), _vector(m.get("n")), _vector(m.get("u")))
+			else:
+				game.portals.remove(from, slot)
+		"portal_clear":
+			game.portals.drop(from)
 		"fx":
 			game._remote_shot(int(m.get("w", 0)), _vector(m.get("o")), _vector(m.get("d")))
 		"hit":

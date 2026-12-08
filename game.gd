@@ -15,6 +15,8 @@ const Lava := preload("res://lava.gd")
 const Menu := preload("res://menu.gd")
 const Settings := preload("res://settings.gd")
 const Music := preload("res://music.gd")
+const Portals := preload("res://portals.gd")
+const PORTAL_RESPAWN := 45.0
 
 const VIEWMODEL_LAYER := 2
 const GRAPPLE_RANGE := 110.0
@@ -298,6 +300,33 @@ var kick_landed := false
 var kick_leg: Node3D
 var aiming := false
 var aim_blend := 0.0
+var portals
+var has_portal := false
+var portal_module: Node3D
+var portal_tip: MeshInstance3D
+var sky_portal_spot := Vector3.INF
+
+# True when right click shoots a portal instead of aiming.
+func portal_ready() -> bool:
+	return has_portal and selected_weapon == 0 and switch_state == SwitchState.NONE
+
+# A sky world may call this from setup() to say where its module lies.
+func add_portal_pickup(at: Vector3) -> void:
+	sky_portal_spot = at
+
+func _portal_spot() -> Vector3:
+	if arena_choice < SKY:
+		return arena_info.get("portal_spot", Vector3.INF)
+	if sky_portal_spot != Vector3.INF:
+		return sky_portal_spot
+	# Until the world says otherwise: the third resting place up the climb.
+	var rests: Array = sky_world.climb.steps.slice(1).filter(func(step): return step.kind == "rest")
+	return rests[mini(2, rests.size() - 1)].at + Vector3(0, 0.7, 3) if not rests.is_empty() else Vector3.INF
+
+func _set_portal_module(on: bool) -> void:
+	has_portal = on
+	if is_instance_valid(portal_module):
+		portal_module.visible = on
 
 func _ready() -> void:
 	_prepare_effects()
@@ -309,6 +338,9 @@ func _ready() -> void:
 	_build_flak_pool()
 	_build_landing_marker()
 	_build_hud()
+	portals = Portals.new()
+	portals.game = self
+	add_child(portals)
 	_make_player()
 	mp = Multiplayer.new()
 	mp.game = self
@@ -330,7 +362,17 @@ func _warm_up() -> void:
 	AudioServer.set_bus_mute(0, true)
 	game_state = "playing"
 	screen.visible = false
+	# Draw the portals and the module once, so a browser builds their shaders now.
+	var samples := Node3D.new()
+	add_child(samples)
+	for slot in 2:
+		var sample := Portals.art(slot)
+		samples.add_child(sample)
+		sample.global_position = camera.global_position - camera.global_transform.basis.z * 5.0 + camera.global_transform.basis.x * (slot * 2.0 - 1.0)
+	portal_module.visible = true
 	await WarmUp.run(self)
+	samples.queue_free()
+	portal_module.visible = false
 	warming = false
 	AudioServer.set_bus_mute(0, false)
 	mp.reset_scores()
@@ -602,7 +644,7 @@ func _stance_speed(input_dir: Vector2) -> float:
 	return MAX_SPEED
 
 func _update_stance(delta: float) -> void:
-	aiming = game_state == "playing" and Input.is_action_pressed("aim")
+	aiming = game_state == "playing" and Input.is_action_pressed("aim") and not portal_ready()
 	aim_blend = move_toward(aim_blend, 1.0 if aiming else 0.0, delta * 7.0)
 	var running := Vector2(player.velocity.x, player.velocity.z).length() > MAX_SPEED + 0.5
 	var wide := HIP_FOV + (6.0 if running and player.is_on_floor() else 0.0)
@@ -789,6 +831,7 @@ func _physics_process(delta: float) -> void:
 			sky_pad_side = 0.0
 		elif player.velocity.y <= 0.0:
 			sky_pad_side = 0.0
+	portals.travel(delta, direction)
 	player.move_and_slide()
 	left_speed = Vector2(player.velocity.x, player.velocity.z).length()
 	if Lava.contains(arena_choice, player.global_position):
@@ -1076,6 +1119,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif number >= 0:
 			if owned[number]:
 				_request_weapon_switch(number)
+		elif event.is_action_pressed("aim") and portal_ready():
+			portals.shoot()
+			if is_instance_valid(portal_tip):
+				portal_tip.material_override = Portals._paint(portals.next, true)
 		elif event.is_action_pressed("fire") and switch_state == SwitchState.NONE:
 			_fire_selected()
 		elif event.is_action_pressed("grapple"):
@@ -1321,6 +1368,10 @@ func _cue_params(kind: String) -> Dictionary:
 		"bot_plasma": freq = 620.0; duration = 0.14; grit = 0.22; drop = 280.0; gain = 0.48
 		"hitmarker": freq = 1150.0; duration = 0.055; gain = 0.52
 		"shield": freq = 880.0; duration = 0.30; grit = 0.30; drop = -480.0; gain = 0.50
+		"portal_fire": freq = 520.0; duration = 0.18; grit = 0.15; drop = -1400.0; gain = 0.42
+		"portal_open": freq = 240.0; duration = 0.45; grit = 0.20; drop = -600.0; gain = 0.45
+		"portal_through": freq = 700.0; duration = 0.40; grit = 0.35; drop = 1300.0; gain = 0.50
+		"portal_fail": freq = 140.0; duration = 0.14; grit = 0.45; drop = 200.0; gain = 0.35
 	return {"freq": freq, "duration": duration, "grit": grit, "drop": drop, "gain": gain}
 
 var cue_sounds: Dictionary = {}
@@ -1336,7 +1387,7 @@ func _cue_sound(kind: String) -> AudioStreamWAV:
 func _prepare_effects() -> void:
 	for kind in ["hook","scorch","hole","fireball","cyan_flash","smoke","amber_flash","drum","shard","spark","glow"]:
 		TextureFactory.sprite(kind)
-	for kind in ["sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield"]:
+	for kind in ["sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield","portal_fire","portal_open","portal_through","portal_fail"]:
 		_cue_sound(kind)
 
 func _play_cue(kind: String) -> void:
@@ -1656,6 +1707,9 @@ func _spawn_rocket_exhaust(pos: Vector3) -> void:
 
 func _build_arena() -> void:
 	sky_world = null
+	sky_portal_spot = Vector3.INF
+	portals.clear_all()
+	_set_portal_module(false)
 	_apply_arena_grade(arena_choice)
 	lava_timer = Lava.FIRST_DELAY
 	if is_instance_valid(arena_root):
@@ -1756,6 +1810,9 @@ func _with_weapons(specs: Array, fighters: int) -> Array:
 		list.append({"pos": spots[best], "kind": kind})
 		spots.remove_at(best)
 		have[kind] += 1
+	var module := _portal_spot()
+	if module != Vector3.INF:
+		list.append({"pos": module, "kind": "portal"})
 	return list
 
 # Floor next to an existing pickup, clear of walls, pads, lava and other pickups.
@@ -1789,6 +1846,8 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 		item.name = "HealthPickup" if spec.kind == "health" else ("MayhemPickup" if spec.kind == "flak" else "EnergyPickup")
 		if WEAPON_KINDS.has(spec.kind):
 			item.name = "WeaponPickup"
+		elif spec.kind == "portal":
+			item.name = "PortalPickup"
 		item.position = spec.pos
 		arena_root.add_child(item)
 
@@ -1814,6 +1873,9 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 		if WEAPON_KINDS.has(spec.kind):
 			halo.material_override = _weapon_glow(WEAPON_KINDS[spec.kind])
 			_weapon_art(item, WEAPON_KINDS[spec.kind])
+		elif spec.kind == "portal":
+			halo.material_override = Portals._paint(0, true)
+			_portal_art(item)
 		elif spec.kind == "health":
 			for turn in [0.0, PI * 0.5]:
 				var cross := Node3D.new()
@@ -1839,7 +1901,7 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 			for rib_y in [-0.20, -0.06, 0.08, 0.22]:
 				_pickup_box(item, "AmmoBand", Vector3(0, rib_y, 0), Vector3(0.44, 0.05, 0.44), ArenaBuilder.AMBER)
 
-		if spec.kind != "health" and not WEAPON_KINDS.has(spec.kind):
+		if spec.kind != "health" and spec.kind != "portal" and not WEAPON_KINDS.has(spec.kind):
 			var tag := Label3D.new()
 			tag.text = "MAYHEM" if spec.kind == "flak" else "ENERGY"
 			tag.modulate = Hud.MAYHEM if spec.kind == "flak" else Hud.ENERGY
@@ -1850,6 +1912,21 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 			item.add_child(tag)
 		pickup_nodes.append(item)
 		pickups.append({"node": item, "kind": spec.kind, "timer": 0.0, "origin": spec.pos})
+
+func _portal_art(item: Node3D) -> void:
+	var art := Node3D.new()
+	item.add_child(art)
+	_pickup_part(art, Vector3.ZERO, Vector3(0.22, 0.22, 0.5), ArenaBuilder.palette_material("carbon"))
+	for slot in 2:
+		_pickup_part(art, Vector3(0, 0, -0.27 if slot == 0 else 0.27), Vector3(0.3, 0.3, 0.07), Portals._paint(slot, true))
+	var tag := Label3D.new()
+	tag.text = "PORTAL MODULE"
+	tag.modulate = Portals.COLORS[0]
+	tag.position = Vector3(0, 0.85, 0)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.font_size = 40
+	tag.pixel_size = 0.006
+	item.add_child(tag)
 
 func _weapon_glow(kind: int) -> StandardMaterial3D:
 	if kind == 3:
@@ -2011,6 +2088,16 @@ func _build_viewmodels() -> void:
 	rifle_muzzle_flash_geo.visible = false
 	viewmodel_rifle.add_child(rifle_muzzle_flash_geo)
 	_sprite_quad(rifle_muzzle_flash_geo, "cyan_flash", Vector2.ONE * 0.36)
+
+	# The portal module, clamped under the barrel once found.
+	portal_module = Node3D.new()
+	portal_module.name = "PortalModule"
+	portal_module.visible = false
+	viewmodel_rifle.add_child(portal_module)
+	ArenaBuilder.add_detail(portal_module, "Case", Vector3(-0.085, -0.01, -0.17), Vector3(0.06, 0.07, 0.2), carbon_mat)
+	ArenaBuilder.add_detail(portal_module, "GreenCell", Vector3(-0.085, 0.032, -0.22), Vector3(0.045, 0.016, 0.07), Portals._paint(0, true))
+	ArenaBuilder.add_detail(portal_module, "PurpleCell", Vector3(-0.085, 0.032, -0.12), Vector3(0.045, 0.016, 0.07), Portals._paint(1, true))
+	portal_tip = ArenaBuilder.add_detail(portal_module, "Tip", Vector3(-0.085, -0.01, -0.29), Vector3(0.04, 0.045, 0.04), Portals._paint(0, true))
 
 	# 2. 3D Projectile Ion Launcher
 	viewmodel_launcher = Node3D.new()
@@ -2321,6 +2408,8 @@ func _go_to_menu() -> void:
 			projectile.node.queue_free()
 	projectiles.clear()
 	_reset_movement()
+	_set_portal_module(false)
+	portals.drop_mine()
 	_show_title()
 
 # The room's arena, as chosen by its host.
@@ -3126,6 +3215,11 @@ func _refill() -> void:
 
 # You come back with the rifle and nothing else.
 func _reset_weapons() -> void:
+	_set_portal_module(false)
+	if mp:
+		portals.drop_mine()
+	if is_instance_valid(portal_tip):
+		portal_tip.material_override = Portals._paint(0, true)
 	owned = [true, false, false, false]
 	ammo = [-1, 0, 0, 0]
 	selected_weapon = 0
@@ -3226,6 +3320,11 @@ func _update_pickups(delta: float) -> void:
 			if WEAPON_KINDS.has(data.kind):
 				if not give_weapon(WEAPON_KINDS[data.kind]):
 					continue
+			elif data.kind == "portal":
+				if has_portal:
+					continue
+				_set_portal_module(true)
+				_feedback("PORTAL MODULE: RIGHT CLICK WITH THE RIFLE", 4.0, 3)
 			elif data.kind == "health":
 				health = mini(100, health + 40)
 				_feedback("HEALTH +40", 2.0, 2)
@@ -3240,7 +3339,7 @@ func _update_pickups(delta: float) -> void:
 
 func _take_pickup(i: int) -> void:
 	var data: Dictionary = pickups[i]
-	data.timer = WEAPON_RESPAWN if WEAPON_KINDS.has(data.kind) else 8.0
+	data.timer = WEAPON_RESPAWN if WEAPON_KINDS.has(data.kind) else (PORTAL_RESPAWN if data.kind == "portal" else 8.0)
 	pickup_nodes[i].visible = false
 	pickups[i] = data
 	_play_cue_3d("pickup", pickup_nodes[i].global_position)

@@ -545,7 +545,8 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 			{"pos": Vector3(-22, 4.2, 8), "kind": "flak"},
 			{"pos": Vector3(22, 4.2, -8), "kind": "flak"}
 		] + _guns("sniper", [Vector3(0, 28.7, 0), Vector3(-18, 21.7, 0)]) + _guns("launcher", [Vector3(0, 9.7, 24), Vector3(-34, 15.7, 30)]) + _guns("shotgun", [Vector3(0, 0.7, 10), Vector3(34, 15.7, -30)]),
-		"weapon_spots": [Vector3(18, 21.7, 0), Vector3(-34, 15.7, -30), Vector3(34, 15.7, 30), Vector3(0, 9.7, -24), Vector3(0, 0.7, -10), Vector3(-44, 0.7, -40), Vector3(44, 0.7, 40), Vector3(-44, 0.7, 40), Vector3(44, 0.7, -40), Vector3(-22, 4.2, -10), Vector3(22, 4.2, 10)],
+		"portal_spot": Vector3(-34, 15.7, -30),
+		"weapon_spots": [Vector3(18, 21.7, 0), Vector3(34, 15.7, 30), Vector3(0, 9.7, -24), Vector3(0, 0.7, -10), Vector3(-44, 0.7, -40), Vector3(44, 0.7, 40), Vector3(-44, 0.7, 40), Vector3(44, 0.7, -40), Vector3(-22, 4.2, -10), Vector3(22, 4.2, 10)],
 		"player_spawn": Vector3(-38, 1, 0),
 		"bot_spawn": Vector3(38, 1, 0),
 		"bridge_deck_center": Vector3(0, 7.0, 0)
@@ -714,7 +715,8 @@ static func build_foundry(root: Node3D) -> Dictionary:
 			{"pos": Vector3(-18, 4.7, -8), "kind": "flak"},
 			{"pos": Vector3(18, 4.7, 8), "kind": "flak"}
 		] + _guns("sniper", [Vector3(0, 28.7, 0), Vector3(17, 21.7, 0)]) + _guns("launcher", [Vector3(-6, 8.7, 6), Vector3(30, 15.7, 30)]) + _guns("shotgun", [Vector3(-23, 0.7, 10), Vector3(-30, 15.7, -30)]),
-		"weapon_spots": [Vector3(-17, 21.7, 0), Vector3(-30, 15.7, 30), Vector3(30, 15.7, -30), Vector3(6, 8.7, -6), Vector3(23, 0.7, -10), Vector3(-44, 0.7, -44), Vector3(44, 0.7, 44), Vector3(-44, 0.7, 44), Vector3(44, 0.7, -44), Vector3(10, 4.7, -18), Vector3(-10, 4.7, 18)],
+		"portal_spot": Vector3(-30, 15.7, 30),
+		"weapon_spots": [Vector3(-17, 21.7, 0), Vector3(30, 15.7, -30), Vector3(6, 8.7, -6), Vector3(23, 0.7, -10), Vector3(-44, 0.7, -44), Vector3(44, 0.7, 44), Vector3(-44, 0.7, 44), Vector3(44, 0.7, -44), Vector3(10, 4.7, -18), Vector3(-10, 4.7, 18)],
 		"player_spawn": Vector3(0, 1, -36),
 		"bot_spawn": Vector3(0, 1, 36),
 		"reactor_deck_center": Vector3(0, 8.0, 0)
@@ -798,7 +800,8 @@ static func build_orbital_scaffold(root: Node3D) -> Dictionary:
 			{"pos": Vector3(-16, 1.7, -10), "kind": "flak"},
 			{"pos": Vector3(16, 1.7, 10), "kind": "flak"}
 		] + _guns("sniper", [Vector3(0, 25.7, 0), Vector3(18, 17.7, -14)]) + _guns("launcher", [Vector3(0, 5.7, 0), Vector3(-18, 11.7, -27)]) + _guns("shotgun", [Vector3(0, 1.7, 18), Vector3(18, 11.7, 27)]),
-		"weapon_spots": [Vector3(-18, 17.7, 14), Vector3(0, 1.7, -18), Vector3(-7, 1.7, 30), Vector3(7, 1.7, -30), Vector3(-16, 1.7, 14), Vector3(16, 1.7, -14), Vector3(-14, 3.7, -15), Vector3(14, 3.7, 15), Vector3(-5, 7.7, 0), Vector3(5, 5.7, -5), Vector3(-5, 5.7, 5)],
+		"portal_spot": Vector3(-18, 17.7, 14),
+		"weapon_spots": [Vector3(0, 1.7, -18), Vector3(-7, 1.7, 30), Vector3(7, 1.7, -30), Vector3(-16, 1.7, 14), Vector3(16, 1.7, -14), Vector3(-14, 3.7, -15), Vector3(14, 3.7, 15), Vector3(-5, 7.7, 0), Vector3(5, 5.7, -5), Vector3(-5, 5.7, 5)],
 		"player_spawn": Vector3(0, 1.2, -30),
 		"bot_spawn": Vector3(0, 1.2, 30)
 	}
@@ -875,7 +878,8 @@ static func build_sky_rig(root: Node3D) -> Dictionary:
 			{"pos": Vector3(-10, 5.2, 9), "kind": "flak"},
 			{"pos": Vector3(10, 5.2, -9), "kind": "flak"}
 		] + _guns("sniper", [Vector3(0, 26.7, 0), Vector3(0, 19.7, 26)]) + _guns("launcher", [Vector3(-5, 8.7, 4), Vector3(-20, 15.7, 0)]) + _guns("shotgun", [Vector3(0, 1.7, 22), Vector3(20, 15.7, 0)]),
-		"weapon_spots": [Vector3(0, 19.7, -26), Vector3(0, 1.7, -22), Vector3(-20, 8.2, -9), Vector3(20, 8.2, 9), Vector3(-20, 8.2, 9), Vector3(20, 8.2, -9), Vector3(-19, 1.7, 18), Vector3(19, 1.7, -18), Vector3(-7, 1.7, 38), Vector3(7, 1.7, -38), Vector3(5, 8.7, -4)],
+		"portal_spot": Vector3(0, 19.7, -26),
+		"weapon_spots": [Vector3(0, 1.7, -22), Vector3(-20, 8.2, -9), Vector3(20, 8.2, 9), Vector3(-20, 8.2, 9), Vector3(20, 8.2, -9), Vector3(-19, 1.7, 18), Vector3(19, 1.7, -18), Vector3(-7, 1.7, 38), Vector3(7, 1.7, -38), Vector3(5, 8.7, -4)],
 		"player_spawn": Vector3(0, 1.2, -38),
 		"bot_spawn": Vector3(0, 1.2, 38)
 	}

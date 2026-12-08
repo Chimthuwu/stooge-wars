@@ -14,6 +14,8 @@ uniform vec3 moon_dir = vec3(0.0, 1.0, 0.0);
 uniform float space = 0.0;
 uniform float open_sky = 0.0;
 uniform float forest = 0.0;
+uniform vec3 trip_a = vec3(0.4, 0.05, 0.3);
+uniform vec3 trip_b = vec3(0.4, 0.18, 0.02);
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float speck(vec3 p) {
@@ -81,6 +83,19 @@ void sky() {
 		vec3 black = vec3(0.004, 0.002, 0.008) + ribbon * 0.1 * smoothstep(0.55, 0.85, fbm(d.xz * 2.5 + d.y));
 		color = mix(color, black + vec3(0.75) * star, high);
 	}
+	// A wound in the sky: spiral arms turning round a dark pupil that breathes.
+	vec3 wound = normalize(vec3(-0.6, 0.55, -0.55));
+	vec3 across = normalize(cross(wound, vec3(0.0, 1.0, 0.0)));
+	float r = acos(clamp(dot(d, wound), -1.0, 1.0));
+	float turn = atan(dot(d, cross(wound, across)), dot(d, across));
+	float breath = 1.0 + 0.18 * sin(TIME * 0.6);
+	float arms = sin(turn * 5.0 + r * 15.0 / breath - TIME * 0.9 + sin(r * 7.0 + TIME * 0.3) * 1.5);
+	color += mix(trip_a, trip_b, 0.5 + 0.5 * sin(r * 9.0 - TIME * 0.8)) * smoothstep(0.25, 0.95, arms) * exp(-r * 1.7);
+	color *= 0.15 + 0.85 * smoothstep(0.07, 0.12, r / breath);
+	color += trip_b * exp(-abs(r / breath - 0.12) * 60.0);
+	// Rings crawling round the whole sky.
+	float ring = sin(up * 24.0 + sin(around * 3.0 + TIME * 0.2) * 2.5 + sin(around * 7.0 - TIME * 0.33) - TIME * 0.6);
+	color += mix(trip_a, trip_b, 0.5 + 0.5 * sin(around * 2.0 + TIME * 0.17)) * pow(max(ring, 0.0), 12.0) * 0.4 * smoothstep(-0.1, 0.2, up);
 	float toward = max(dot(d, moon_dir), 0.0);
 	color += vec3(0.3, 0.34, 0.24) * (pow(toward, 60.0) * 0.4 + pow(toward, 700.0) * 0.4);
 	COLOR = color;
@@ -128,6 +143,13 @@ const LOOKS := [
 		"sun": Color(0.72, 0.9, 0.66)},
 ]
 const FOG := 0.00085
+# The two colours of the sky's moving shapes: per world, then plain, jungle, rave, glitch.
+const TRIPS := [
+	[[Color(0.45, 0.04, 0.32), Color(0.5, 0.18, 0.02)], [Color(0.2, 0.5, 0.02), Color(0.5, 0.02, 0.3)],
+		[Color(0.65, 0.02, 0.5), Color(0.55, 0.5, 0.02)], [Color(0.55, 0.02, 0.12), Color(0.35, 0.5, 0.45)]],
+	[[Color(0.3, 0.03, 0.45), Color(0.28, 0.45, 0.03)], [Color(0.2, 0.55, 0.02), Color(0.55, 0.02, 0.32)],
+		[Color(0.65, 0.02, 0.5), Color(0.55, 0.5, 0.02)], [Color(0.55, 0.02, 0.12), Color(0.35, 0.5, 0.45)]],
+]
 
 # Held for the life of the game, so each shader is built only once.
 static var skies: Array = [null, null]

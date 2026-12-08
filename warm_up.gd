@@ -11,6 +11,7 @@ const Far = preload("res://sky/far.gd")
 const Moon = preload("res://sky/moon.gd")
 const Climb = preload("res://sky/climb.gd")
 const Trip = preload("res://sky/trip.gd")
+const Critters = preload("res://sky/critters.gd")
 
 static var kept: Dictionary = {}
 
@@ -121,6 +122,19 @@ static func _sky_samples(game, near: Vector3, across: Vector3) -> Node3D:
 	sample.add_child(way)
 	way._beacons([[near - Vector3.UP, 0.3, SkyBase.NEON[0]]])
 	sample.decoration(sample, near + Vector3.UP * 0.8, sample.box_mesh(Vector3.ONE * 0.3), Trip.material(SkyBase.NEON[0], SkyBase.NEON[1], 0.2))
+	# Creature skin, alone and batched, and the motes.
+	var hide := Critters.skin(Color.BLACK, SkyBase.NEON[0], Color.BLACK)
+	sample.decoration(sample, near + across * 0.5, Critters.shape("orb"), hide)
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = Critters.shape("spiky")
+	many.instance_count = 1
+	many.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * 0.3), near - across * 0.5))
+	var batched := MultiMeshInstance3D.new()
+	batched.multimesh = many
+	batched.material_override = hide
+	sample.add_child(batched)
+	sample.add_child(Critters.motes())
 	_arena_samples(game, sample, near)
 	return sample
 

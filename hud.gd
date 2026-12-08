@@ -202,10 +202,25 @@ func _draw_weapon() -> void:
 		_slant(x, at.y + 54, 22 if picked else 10, 5, GUN_COLORS[i] if picked else Color(GUN_COLORS[i], 0.4))
 		x += 28 if picked else 16
 	_text(at + Vector2(14, 28), str(gun + 1), 16, Color(BONE, 0.55), 0, digits)
+	if game.has_portal:
+		_draw_portals(at + Vector2(-34, 22), gun == 0)
 	if flash > 0.0:
 		var alpha := clampf(flash * 2.5, 0.0, 1.0)
 		var slide := maxf(0.0, flash - (NAME_FLASH - 0.15)) * 160.0
 		_text(Vector2(size.x - 26 + slide, at.y - 10), game.WEAPON_NAMES[gun], 22, Color(color, alpha), 2)
+
+# The module's two portals: solid when open, a white mark on the one you shoot next.
+func _draw_portals(at: Vector2, in_hand: bool) -> void:
+	var pair: Array = game.portals.mine()
+	for i in 2:
+		var middle := at + Vector2(0, i * 30.0)
+		var color := Color(game.Portals.COLORS[i], 1.0 if in_hand else 0.35)
+		draw_arc(middle, 11.0, 0.0, TAU, 24, Color(0, 0, 0, 0.8), 7.0)
+		draw_arc(middle, 11.0, 0.0, TAU, 24, color, 3.0)
+		if pair[i] != null:
+			draw_circle(middle, 6.0, color)
+		if in_hand and game.portals.next == i:
+			_slant(middle.x - 28, middle.y - 3, 8, 6, BONE)
 
 func _draw_score() -> void:
 	var mp = game.mp

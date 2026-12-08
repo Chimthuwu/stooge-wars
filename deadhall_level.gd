@@ -177,7 +177,8 @@ static func build(root: Node3D) -> Dictionary:
 			{"pos": Vector3(-30, 0.7, 8), "kind": "shotgun"},
 			{"pos": Vector3(34, 0.7, -20), "kind": "shotgun"}
 		],
-		"weapon_spots": [Vector3(-16, 4.7, 26), Vector3(26, 5.2, 19), Vector3(-34, 0.7, -8),
+		"portal_spot": Vector3(-16, 4.7, 26),
+		"weapon_spots": [Vector3(26, 5.2, 19), Vector3(-34, 0.7, -8),
 			Vector3(-10, 0.7, 5), Vector3(0, 0.7, -5), Vector3(0, 0.7, 20), Vector3(30, 0.7, -34),
 			Vector3(-33, 0.7, 20), Vector3(34, 0.7, 34), Vector3(-30, 0.7, -35)],
 		"lava_rect": LAVA_RECT, "lava_damage": LAVA_DAMAGE, "lava_tick": LAVA_TICK,
