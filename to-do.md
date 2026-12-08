@@ -55,6 +55,12 @@ Intended journey: drained start (concrete, rust, bark, fog) -> one accent at a t
 signature colour per biome -> depths drain to darkness, dread, gore, then fire -> moon and
 planets earn the full psychedelia. No strobing scenery.
 
+Worst offender (owner screenshot, Great Tree jungle): giant striped magenta/purple/lime toadstools
+and poles on a solid lime floor. Code: `sky/biomes.gd:dress()` (the `acid`, `hot`, `spore`,
+`strobe` `Trip.material` calls, the "glowing toadstool" block, `_cap()`, rave beams) and the
+biome ground overlay shader at the top of `sky/biomes.gd` (`paint` colours with `EMISSION`).
+Tone these down hard: dull natural caps, a faint glow at most, floor mostly bark and moss.
+
 Where:
 - Palette sources: `NEON` and `rims` in `sky/base.gd`; `LOOKS` and `FOG` in `sky/air.gd`;
   `sky/biomes.gd` `DATA` (grade, fog, ambient) and its ground shader; `THEMES` in `sky/paths.gd`;
