@@ -25,6 +25,107 @@ source; "suspected" means it needs a playtest or a profile to confirm.
   runs `IonCircuit.exe`.
 - Plans and docs: `PLAN-SKYWORLD.md`, `GAME_DESIGN.md`, `ART_DIRECTION.md`, `README.md`.
 
+## START HERE - owner feedback, 8 December evening
+
+Recorded verbatim in meaning from the owner's playtest. This section overrides older notes below
+and any "trippy neon everywhere" wording. Line numbers are from commit `HEAD` at the time of
+writing and drift; search for the function names.
+
+**In flight when written:** a two-stage pass was working on items 1-3 (colour journey and
+de-cluttering, then enemy readability and loot). Run `git status`: uncommitted edits are
+probably that pass, possibly half done. Verify in a window before committing.
+
+**Publish routine (owner expects it after every change):** commit and push `main`; export
+"Windows Desktop" to `Z:\GITHUB\Arena PewPew builds\IonCircuit.exe` (the desktop shortcut
+`Stooge Wars.lnk` points there; a running copy can be renamed first); export "Web", run
+`node server/publish-web.js "<builds>/web"`, then
+`npx wrangler@4 pages deploy "<builds>/web" --project-name stooge-wars --branch main`.
+Redeploy `server/` with `npx wrangler@4 deploy` only if it changed. Test in a window:
+headless runs hide shader errors.
+
+### 1. [ ] Art direction: psychological thriller, colour is earned
+
+Wanted: thriller and sometimes horror, darkness and some gore, a journey. Cartoony only where
+context calls for it. Today there is too much neon, saturation and clutter. A new colour means
+the player has reached somewhere new; the brightest neon has the most impact, so hold it back.
+Never blast the player at the start. Entice them to interact with the world. Performance, draw
+distance and environment must all be on point.
+
+Intended journey: drained start (concrete, rust, bark, fog) -> one accent at a time -> one
+signature colour per biome -> depths drain to darkness, dread, gore, then fire -> moon and
+planets earn the full psychedelia. No strobing scenery.
+
+Where:
+- Palette sources: `NEON` and `rims` in `sky/base.gd`; `LOOKS` and `FOG` in `sky/air.gd`;
+  `sky/biomes.gd` `DATA` (grade, fog, ambient) and its ground shader; `THEMES` in `sky/paths.gd`;
+  `ZONES` in `sky/depths.gd`; creature colours in `sky/enemy_kinds.gd`.
+- Per-frame blending: `sky/base.gd:_blend_air()` (fog, light, grade, saturation).
+- Clutter: `sky/wonder.gd` (`paint`, `dress_chunk`, `_paint_deck`, `_paint_walls`,
+  `_play_things`, `_build_weather`, `_sky_event`); `sky/critters.gd:_build_giants()` and motes;
+  `sky/trip.gd` (pulsing material).
+- Surfaces: `sky/batch.gd:grain()` (weathering on all matte pieces), `sky/far.gd` shader
+  (distant stand-ins), `texture_factory.gd`.
+- Distance: `sky/paths.gd:_far_view()` (`FAR_ACROSS`, `FAR_UPRIGHT`), `build_far()`/`update_far()`
+  in `sky/tower_city.gd` and `sky/great_tree.gd`, cloud sheets `sky/base.gd:_build_sea()` and
+  `CLOUD_CODE` in `sky/air.gd`.
+- Direction document: `ART_DIRECTION.md` should be rewritten to match this.
+
+### 2. [ ] Enemies must not look like decorations
+
+Hard to tell an enemy from a flashing prop. Give threats one visual language used for nothing
+else (silhouette, warning-red eyes or core, menacing motion, sound), health shown when aimed at,
+friendly creatures clearly different, less cartoony.
+
+Where: `sky/enemy_kinds.gd` (kinds, colours, ranks); `sky/critters.gd` (`skin()`, `shape()`,
+`spawn()`, `_hurt()`, `_boss()`); `sky/enemy_bar.gd`; `sky/creature.gd` (monkeys).
+
+### 3. [ ] Weapons and power-ups are not findable in the open world
+
+Owner found no weapons and almost no power-ups. Find out why before adding more: chunk loot is a
+8% roll on eligible decks, capped at 220, in `sky/base.gd` (search `loot_roll`), handed to
+`game.gd:take_sky_loot()`; layers add their own through `pickups()` in `sky/paths.gd`,
+`sky/depths.gd`, `sky/space.gd`; climb rests in `sky/climb.gd`; pickup visuals and collection in
+`game.gd:_update_pickups()`; kinds in `WEAPON_KINDS`, `WEAPON_AMMO` (`game.gd`).
+Wanted: weapons within sight of the start and along routes, a beacon readable from far off.
+
+### 4. [ ] Things you can fly through that should be solid (do after item 1)
+
+"Tree branches" and "really big animal looking things" can be passed through. Anything that
+looks solid should be solid.
+
+Where (all visual only, made with `sky/base.gd:decoration()` or a bare mesh, no body):
+- Giants: `sky/critters.gd:_build_giants()` / `_giant()` / `_move_giants()` (eye, impossible
+  shapes, jellyfish, whales, serpent). Suggest `AnimatableBody3D` so they can be landed on and
+  ridden; keep their paths clear of the climb (`sky/climb.gd:near()`).
+- Great tree: horizon trees (`sky/great_tree.gd`, the function with the `trees` table),
+  `_build_roots()`, hanging vines and veins (search `decoration(`).
+- Check far stand-ins are never what you are touching: `sky/far.gd` cut box set by
+  `sky/base.gd:_cut_far()`; `sky/paths.gd:_far_view()`.
+- Bosses and large creatures pass through rock: `sky/critters.gd:spawn()` sets
+  `collision_mask = 0`.
+- Keep leaves, mist and particles pass-through.
+- Check portals and grapple rules (`portals.gd:_solid()`) still make sense on moving bodies.
+
+### 5. [ ] The default rifle is not fun and there is too little to fight
+
+Make weapon 1 satisfying (it stays infinite ammo; found guns stay stronger) and add enemies,
+in groups along routes and landmarks, with quiet stretches so tension can build.
+
+Where:
+- Rifle: `game.gd:_fire()` (interval `0.22`), `_trigger_weapon_recoil()`, `_play_cue("rifle")`
+  and the sound table above it, `_spawn_tracer_beam()`, `_impact_effect()`,
+  `_build_viewmodels()`. It does 1 damage per hit to creatures (`sky/critters.gd:splash()`).
+  Hits need stagger, a burst and some gore: `sky/critters.gd:_die()`.
+- Numbers: `MOST` (22 alive), `MOST_ELITE`, `CALM` (90 m) and `_populate()` in `sky/critters.gd`;
+  zone tables in `sky/enemy_kinds.gd`. Shared in multiplayer by `sky/shared.gd`: the host
+  spawns for every player, so watch message size and frame rate.
+
+### Still unverified from earlier work
+
+- See-through surfaces: one cause fixed in `sky/far.gd`; not confirmed as the owner's bug.
+- Laser (key 5), bigger portals, trampolines, trap warnings: not played in multiplayer.
+- Open worlds' frame rate while grappling (see the performance audit below).
+
 ## P0 - verify the current open-world pass
 
 - Windows and Web release builds were rebuilt from `0aab858`; source and audit notes are pushed
