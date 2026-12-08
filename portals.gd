@@ -1,63 +1,263 @@
 extends Node3D
-# The portal module's portals. Everyone has their own pair (green first, purple second)
+# The portal module's portals. Everyone has their own pair (pale first, rust second)
 # and anyone can walk through any complete pair. Only the owner places or clears a pair;
-# mp.gd tells the others.
+# mp.gd tells the others. You can see through your own pair.
 
-const COLORS := [Color(0.22, 1.0, 0.12), Color(0.68, 0.16, 1.0)]
+const COLORS := [Color(0.62, 0.74, 0.66), Color(0.72, 0.34, 0.14)]
+# Bone to sea-green to deep teal; ember to rust to bruised plum.
+const FAMILIES := [
+	[Color(0.88, 0.83, 0.69), Color(0.32, 0.63, 0.50), Color(0.03, 0.24, 0.28)],
+	[Color(0.97, 0.55, 0.16), Color(0.60, 0.22, 0.08), Color(0.27, 0.07, 0.25)],
+]
 const HALF := Vector2(1.5, 2.1)
 const RANGE := 110.0
 const SPAN := [150.0, 90.0]   # farthest two may be apart: [arena, open world]
 const CEILING := 950.0        # open worlds: none higher, so the climb cannot be skipped
 const FASTEST := 60.0
 const CHAIN := 3              # passes allowed before you must touch ground again
+const GunKit := preload("res://gun_kit.gd")
+const MARGIN := 1.25          # the drawn sheet is this much larger than the opening
+const LAYER := 1 << 18        # portal surfaces: the view through one leaves them out
+const SIGHT := [45.0, 24.0]   # farthest you see through one: [desktop, web]
+const VIEW := [Vector2i(400, 560), Vector2i(220, 308)]
 
-static var rings: Array = []
-static var fills: Array = []
+const SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_back, fog_disabled, shadows_disabled;
+
+uniform vec3 pale;     // the family: lightest, middle, deepest
+uniform vec3 mid;
+uniform vec3 deep;
+uniform sampler2D view : filter_linear, repeat_disable;
+uniform float seeing = 0.0;   // 1 while the view through is being drawn
+uniform float linked = 0.0;   // 0 while it has no partner
+uniform float margin = 1.25;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// Deep through middle to pale, with the middle bent a little warm or cool.
+vec3 shade(float k) {
+	k = clamp(k, 0.0, 1.0);
+	vec3 c = mix(deep, mid, smoothstep(0.08, 0.55, k));
+	return mix(c, pale, smoothstep(0.5, 0.95, k));
+}
+
+void fragment() {
+	vec2 q = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y * 2.0) * margin;
+	float t = TIME * (0.15 + 0.2 * linked);
+	float slow = noise(q * 3.5 + vec2(t, -t));
+	float fine = noise(q * 11.0 - vec2(t * 1.7, t));
+	float r = length(q) + (slow - 0.5) * 0.17 + (fine - 0.5) * 0.09;
+	if (r > 1.13 || (r > 1.02 && noise(q * 7.0 + 3.0) < 0.52)) {
+		discard;
+	}
+	// Two slow layers drifting against each other choose the shade.
+	float turn = atan(q.y, q.x);
+	vec2 ring = vec2(cos(turn - t * 0.35), sin(turn - t * 0.35));
+	float wash = noise(ring * 1.6 + r * 1.3 + vec2(t * 0.3, 0.0));
+	float drift = noise(q * 2.2 + vec2(-t * 0.5, t * 0.35) + wash * 1.5);
+	float tone = (wash * 0.55 + drift * 0.75 - 0.15) + (fine - 0.5) * 0.22;
+	tone = (tone - 0.5) * 1.8 + 0.5;
+	vec3 rim = shade(tone);
+	vec3 colour;
+	if (r < 0.91) {
+		float swirl = noise(vec2(cos(turn + r * 4.0 - t * 2.0), sin(turn + r * 4.0 - t * 2.0)) * 2.5 + r * 3.0);
+		vec3 depth = shade(swirl * 0.7 + drift * 0.5 - 0.1);
+		if (seeing > 0.5) {
+			float bend = smoothstep(0.55, 0.91, r);
+			vec2 ripple = q * sin(r * 26.0 - TIME * 2.2) * 0.012 * bend;
+			colour = texture(view, vec2(q.x + 1.0, 1.0 - q.y) * 0.5 + ripple).rgb;
+			colour = mix(colour, depth * 0.55, bend * bend * (0.35 + 0.45 * swirl));
+		} else {
+			colour = vec3(0.012, 0.011, 0.012) + depth * (0.04 + (0.08 + linked * 0.4) * swirl * swirl) * smoothstep(0.05, 0.9, r);
+		}
+	} else {
+		// A worn lip, then bands of the deeper shades out to a charred, torn edge.
+		float lip = 1.0 - smoothstep(0.0, 0.075, abs(r - 0.95));
+		float vein = smoothstep(0.5, 0.82, fine);
+		float out_to = smoothstep(0.96, 1.12, r);
+		colour = mix(shade(tone * 0.8 - out_to * 0.45) * (0.55 + 0.3 * vein), deep * 0.22, out_to);
+		colour = mix(colour, shade(tone + 0.22) * (0.8 + 0.35 * slow), lip * (0.45 + 0.55 * linked));
+	}
+	ALBEDO = colour;
+}
+"""
+
+static var shader: Shader
+static var lamps: Array = []
 
 var game
 var pairs: Dictionary = {}    # owner id -> [portal or null, portal or null]
 var next := 0                 # which of yours the next shot places
 var came_out = null           # the portal you left by: shut to you until you are clear of it
+var out_time := 0.0
 var wait := 0.0
+var told := 0.0               # so a refusal on the way in is not repeated every frame
 var chain := 0
+var screen: SubViewport       # the view through whichever of yours you are looking at
+var eye: Camera3D
+var slow_time := 0.0
+var blind := false            # a slow browser gives up the view through
 
-static func _paint(slot: int, solid: bool) -> StandardMaterial3D:
-	if rings.is_empty():
-		for color in COLORS:
-			rings.append(_flat_colour(Color(color, 1.0)))
-			fills.append(_flat_colour(Color(color, 0.5)))
-	return rings[slot] if solid else fills[slot]
+# The gun's indicator and the pickup: the same family of shades, drifting slowly.
+const LAMP := """
+shader_type spatial;
+render_mode unshaded, shadows_disabled;
+uniform vec3 pale;
+uniform vec3 mid;
+uniform vec3 deep;
+varying vec3 at;
+void vertex() { at = VERTEX; }
+void fragment() {
+	float k = 0.5 + 0.28 * sin(at.x * 70.0 + at.z * 45.0 - TIME * 0.9) + 0.22 * sin(at.y * 23.0 - at.z * 120.0 + TIME * 0.55);
+	vec3 c = mix(deep, mid, smoothstep(0.1, 0.55, k));
+	ALBEDO = mix(c, pale, smoothstep(0.5, 0.95, k)) * 0.82;
+}
+"""
 
-static func _flat_colour(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = color
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	if color.a < 1.0:
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	return material
+static func _shades(material: ShaderMaterial, slot: int) -> void:
+	for i in 3:
+		var colour: Color = FAMILIES[slot][i]
+		material.set_shader_parameter(["pale", "mid", "deep"][i], Vector3(colour.r, colour.g, colour.b))
+
+static func _paint(slot: int, _solid_paint: bool = true) -> ShaderMaterial:
+	if lamps.is_empty():
+		var code := Shader.new()
+		code.code = LAMP
+		for i in 2:
+			var material := ShaderMaterial.new()
+			material.shader = code
+			_shades(material, i)
+			lamps.append(material)
+	return lamps[slot]
 
 static func art(slot: int) -> Node3D:
+	if shader == null:
+		shader = Shader.new()
+		shader.code = SHADER
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	_shades(material, slot)
+	material.set_shader_parameter("margin", MARGIN)
+	var quad := QuadMesh.new()
+	quad.size = HALF * 2.0 * MARGIN
+	var visual := MeshInstance3D.new()
+	visual.mesh = quad
+	visual.material_override = material
+	visual.layers = LAYER
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var root := Node3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.88
-	torus.outer_radius = 1.04
-	torus.rings = 28
-	torus.ring_segments = 5
-	var disc := CylinderMesh.new()
-	disc.top_radius = 0.9
-	disc.bottom_radius = 0.9
-	disc.height = 0.01
-	disc.radial_segments = 28
-	disc.rings = 1
-	for spec in [[torus, _paint(slot, true)], [disc, _paint(slot, false)]]:
-		var visual := MeshInstance3D.new()
-		visual.mesh = spec[0]
-		visual.material_override = spec[1]
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		visual.transform = Transform3D(Basis.from_scale(Vector3(HALF.x, HALF.y, 0.4)) * Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO)
-		root.add_child(visual)
+	root.add_child(visual)
 	return root
+
+# The module clamped beside the barrel: machined housing, emitter and one small lamp,
+# which is returned and shows which portal is next.
+static func module(parent: Node3D) -> MeshInstance3D:
+	var kit := GunKit.new()
+	var metal := GunKit.surface("metal")
+	var steel := GunKit.surface("steel")
+	var rubber := GunKit.surface("grip")
+	kit.plate(metal, [Vector2(-0.08, -0.046), Vector2(-0.08, 0.008), Vector2(-0.098, 0.022), Vector2(-0.25, 0.022), Vector2(-0.27, 0.004), Vector2(-0.262, -0.046)], 0.046, GunKit.PARKER, -0.074)
+	for z in [-0.235, -0.105]:
+		kit.block(steel, Vector3(-0.056, -0.012, z), Vector3(0.088, 0.07, 0.016), GunKit.BLUED)
+		kit.screw(Vector3(-0.101, 0.004, z), 0.006)
+		kit.screw(Vector3(-0.101, -0.03, z), 0.006)
+	for z in [-0.19, -0.17, -0.15]:
+		kit.block(rubber, Vector3(-0.097, -0.012, z), Vector3(0.004, 0.034, 0.007), GunKit.SOOT, 0.0015)
+	kit.lathe(steel, Vector3(-0.076, -0.014, -0.262), [Vector2(0, 0.022), Vector2(0.016, 0.022), Vector2(0.02, 0.016), Vector2(0.04, 0.016), Vector2(0.044, 0.021), Vector2(0.058, 0.021), Vector2(0.062, 0.017), Vector2(0.062, 0.011), Vector2(0.05, 0.01)], GunKit.BARE)
+	kit.rod(rubber, Vector3(-0.07, -0.046, -0.09), Vector3(-0.052, -0.058, -0.02), 0.007, GunKit.SOOT, 8)
+	kit.rod(steel, Vector3(-0.074, 0.019, -0.115), Vector3(-0.074, 0.027, -0.115), 0.012, GunKit.BARE, 14)
+	kit.build(parent)
+	var dome := SphereMesh.new()
+	dome.radius = 0.0085
+	dome.height = 0.012
+	dome.radial_segments = 12
+	dome.rings = 6
+	var light := MeshInstance3D.new()
+	light.name = "Lamp"
+	light.mesh = dome
+	light.position = Vector3(-0.074, 0.029, -0.115)
+	light.material_override = _paint(0)
+	parent.add_child(light)
+	return light
+
+# ---------------------------------------------------------------- seeing through
+
+func _ready() -> void:
+	process_priority = 100   # after the camera has moved
+	screen = SubViewport.new()
+	screen.size = VIEW[1 if OS.has_feature("web") else 0]
+	screen.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(screen)
+	eye = Camera3D.new()
+	eye.cull_mask = 0xFFFFF & ~(LAYER | game.VIEWMODEL_LAYER)
+	eye.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	screen.add_child(eye)
+
+static func _frame(portal: Dictionary) -> Transform3D:
+	return Transform3D(Basis(portal.up.cross(portal.normal), portal.up, portal.normal), portal.pos)
+
+func _process(delta: float) -> void:
+	var web := 1 if OS.has_feature("web") else 0
+	var camera: Camera3D = game.camera
+	var pair: Array = mine()
+	var linked_now := {}
+	for id in pairs:
+		var whole: bool = pairs[id][0] != null and pairs[id][1] != null
+		for portal in pairs[id]:
+			if portal != null:
+				var material: ShaderMaterial = portal.node.get_child(0).material_override
+				material.set_shader_parameter("linked", 1.0 if whole else 0.0)
+				material.set_shader_parameter("seeing", 0.0)
+	var best := -1
+	var closest: float = SIGHT[web]
+	if camera != null and pair[0] != null and pair[1] != null and not blind:
+		var from: Vector3 = camera.global_position
+		for slot in 2:
+			var portal: Dictionary = pair[slot]
+			var away: float = from.distance_to(portal.pos)
+			if away < closest and (from - portal.pos).dot(portal.normal) > 0.02 and _on_screen(camera, portal):
+				best = slot
+				closest = away
+	if best < 0:
+		screen.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		slow_time = 0.0
+		return
+	# A browser that cannot keep up while drawing it goes back to the swirl.
+	if web == 1:
+		slow_time = slow_time + delta if delta > 1.0 / 28.0 else maxf(0.0, slow_time - delta)
+		blind = slow_time > 3.0
+	var entry := _frame(pair[best])
+	var exit := _frame(pair[1 - best])
+	# Where your eye would be behind the way out, looking square through the opening.
+	var local := Basis(Vector3.UP, PI) * (entry.affine_inverse() * camera.global_position)
+	var depth := maxf(0.05, -local.z)
+	var look := Basis(-exit.basis.x, exit.basis.y, -exit.basis.z)
+	eye.global_transform = Transform3D(look, exit * Vector3(local.x, local.y, -depth))
+	eye.set_frustum(HALF.y * 2.0, Vector2(local.x, -local.y), depth, depth + 400.0)
+	eye.current = true
+	screen.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var shown: ShaderMaterial = pair[best].node.get_child(0).material_override
+	shown.set_shader_parameter("view", screen.get_texture())
+	shown.set_shader_parameter("seeing", 1.0)
+
+func _on_screen(camera: Camera3D, portal: Dictionary) -> bool:
+	var frame := _frame(portal)
+	var points: Array = []
+	for x in [-1.0, 0.0, 1.0]:
+		for y in [-1.0, 0.0, 1.0]:
+			points.append(frame * Vector3(x * HALF.x, y * HALF.y, 0))
+	# Off screen only when every point is beyond the same side.
+	for plane in camera.get_frustum():
+		if points.all(func(point): return plane.is_point_over(point)):
+			return false
+	return true
 
 func mine() -> Array:
 	return pairs.get(game.mp.me(), [null, null])
@@ -173,6 +373,17 @@ func clear_all() -> void:
 
 # ---------------------------------------------------------------- surfaces
 
+# A bounce pad under a working portal stays quiet, so you go in and are not thrown off.
+func covers(pad_at: Vector3, reach: float) -> bool:
+	for id in pairs:
+		if pairs[id][0] == null or pairs[id][1] == null:
+			continue
+		for portal in pairs[id]:
+			var away: Vector3 = portal.pos - pad_at
+			if Vector2(away.x, away.z).length() < reach + HALF.x * 0.8 and absf(away.y) < 2.2:
+				return true
+	return false
+
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
 	return game._movement_ray(from, to)
 
@@ -199,11 +410,18 @@ func _exit_spot(portal: Dictionary) -> Vector3:
 	query.exclude = game.mp.bodies().map(func(body): return body.get_rid())
 	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
 	var tries: Array = []
+	var up: Vector3 = portal.up
+	var right := up.cross(normal)
+	var aside: Array = [Vector3.ZERO]
+	if absf(normal.y) > 0.7:
+		aside.append_array([right * 0.7, -right * 0.7, up * 0.8, -up * 0.8])
 	for out in [0.0, 0.3, 0.7]:
 		if normal.y > 0.7:
-			tries.append(portal.pos + normal * (0.15 + out))
+			for side in aside:
+				tries.append(portal.pos + side + normal * (0.15 + out))
 		elif normal.y < -0.7:
-			tries.append(portal.pos + normal * (0.2 + out) + Vector3.DOWN * game.STAND_HEIGHT)
+			for side in aside:
+				tries.append(portal.pos + side + normal * (0.2 + out) + Vector3.DOWN * game.STAND_HEIGHT)
 		else:
 			for drop_by in [-0.9, -0.6, -0.3, 0.0, 0.3]:
 				tries.append(portal.pos + normal * (0.55 + out) + Vector3.UP * drop_by)
@@ -233,29 +451,41 @@ func travel(delta: float, wish: Vector3) -> void:
 	var player: CharacterBody3D = game.player
 	if player.is_on_floor() and came_out == null:
 		chain = 0
+	out_time += delta
+	told = maxf(0.0, told - delta)
 	if came_out != null and not _near(came_out, 0.5):
 		came_out = null
-	if chain >= CHAIN or game.mantle_time > 0.0:
+	if game.mantle_time > 0.0:
 		return
 	for id in pairs:
 		for slot in 2:
 			var entry = pairs[id][slot]
 			var exit = pairs[id][1 - slot]
-			if entry == null or exit == null or (came_out != null and is_same(entry, came_out)):
+			if entry == null or exit == null:
 				continue
 			var normal: Vector3 = entry.normal
+			var pushing := absf(normal.y) < 0.7 and wish.dot(normal) < -0.3
+			# The way you came out stays shut until you are clear, unless you turn and walk back in.
+			if came_out != null and is_same(entry, came_out) and not (pushing and out_time > 0.4):
+				continue
 			var closing := -player.velocity.dot(normal)
 			if not _near(entry, 0.12 + maxf(0.0, closing) * delta * 1.2):
 				continue
 			var standing := normal.y > 0.7 and player.is_on_floor()
-			var pushing := absf(normal.y) < 0.7 and wish.dot(normal) < -0.3
 			if closing > 0.5 or standing or pushing:
-				_go(entry, exit)
+				if chain < CHAIN:
+					_go(entry, exit)
+				elif told <= 0.0:
+					told = 1.0
+					_refuse("LAND FIRST")
 				return
 
 func _go(entry: Dictionary, exit: Dictionary) -> void:
 	var feet := _exit_spot(exit)
 	if feet == Vector3.INF:
+		if told <= 0.0:
+			told = 1.0
+			_refuse("THE WAY OUT IS BLOCKED")
 		return
 	var player: CharacterBody3D = game.player
 	var from := Basis(entry.up.cross(entry.normal), entry.up, entry.normal)
@@ -295,4 +525,5 @@ func _go(entry: Dictionary, exit: Dictionary) -> void:
 		game.sky_world._cut_far()
 	game._play_cue("portal_through")
 	came_out = exit
+	out_time = 0.0
 	chain += 1

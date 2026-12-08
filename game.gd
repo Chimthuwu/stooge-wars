@@ -16,6 +16,7 @@ const Menu := preload("res://menu.gd")
 const Settings := preload("res://settings.gd")
 const Music := preload("res://music.gd")
 const Portals := preload("res://portals.gd")
+const GunKit := preload("res://gun_kit.gd")
 const PORTAL_RESPAWN := 45.0
 
 const VIEWMODEL_LAYER := 2
@@ -128,8 +129,6 @@ var camera: Camera3D
 # Bot Tactical Combat & Reactive Evasion State
 var bot_projectiles: Array[Dictionary] = []
 var impact_marks: Array[Node3D] = []
-var rifle_core_mat: StandardMaterial3D
-var launcher_core_mat: StandardMaterial3D
 
 var hud: CanvasLayer
 var notice_label: Label
@@ -561,25 +560,11 @@ func _update_barrel_heat(delta: float) -> void:
 	rifle_heat = maxf(0.0, rifle_heat - delta / 1.75)
 	launcher_heat = maxf(0.0, launcher_heat - delta / 1.75)
 	flak_heat = maxf(0.0, flak_heat - delta / 1.75)
-	var pulse := 2.2 + sin(Time.get_ticks_msec() * 0.003) * 0.45
-	if is_instance_valid(rifle_core_mat):
-		rifle_core_mat.emission_energy_multiplier = pulse
-	if is_instance_valid(launcher_core_mat):
-		launcher_core_mat.emission_energy_multiplier = pulse
-	
-	if is_instance_valid(rifle_barrel_heat_mat):
-		rifle_barrel_heat_mat.emission_enabled = rifle_heat > 0.001
-		rifle_barrel_heat_mat.emission = ArenaBuilder.AMBER
-		rifle_barrel_heat_mat.emission_energy_multiplier = rifle_heat * 4.2
-		
-	if is_instance_valid(launcher_bore_heat_mat):
-		launcher_bore_heat_mat.emission_enabled = launcher_heat > 0.001
-		launcher_bore_heat_mat.emission = ArenaBuilder.AMBER
-		launcher_bore_heat_mat.emission_energy_multiplier = launcher_heat * 4.8
-	if is_instance_valid(flak_bore_heat_mat):
-		flak_bore_heat_mat.emission_enabled = flak_heat > 0.001
-		flak_bore_heat_mat.emission = ArenaBuilder.AMBER
-		flak_bore_heat_mat.emission_energy_multiplier = flak_heat * 5.0
+	# Emission stays on, so the shader a browser built at warm-up is the one used.
+	for spec in [[rifle_barrel_heat_mat, rifle_heat, 2.6], [launcher_bore_heat_mat, launcher_heat, 2.9], [flak_bore_heat_mat, flak_heat, 3.0]]:
+		if is_instance_valid(spec[0]):
+			spec[0].emission = Color(0.022, 0.021, 0.02).lerp(ArenaBuilder.AMBER, spec[1])
+			spec[0].emission_energy_multiplier = 1.0 + spec[1] * spec[2]
 
 func _set_crouch(wanted: bool) -> void:
 	if wanted == crouching:
@@ -823,7 +808,7 @@ func _physics_process(delta: float) -> void:
 			var pad_pos: Vector3 = pad.pos
 			var dist_h := Vector2(player.global_position.x - pad_pos.x, player.global_position.z - pad_pos.z).length()
 			var reach: float = float(pad.get("radius", 0.8 if arena_choice == 3 else 2.0))
-			if dist_h < reach and absf(player.global_position.y - pad_pos.y) < 1.4:
+			if dist_h < reach and absf(player.global_position.y - pad_pos.y) < 1.4 and not (is_instance_valid(portals) and portals.covers(pad_pos, reach)):
 				player.velocity.y = pad.get("impulse", 16.0)
 				if pad.has("bounce"):
 					player.velocity.y *= pad.bounce.call()
@@ -2307,43 +2292,11 @@ func _build_viewmodels() -> void:
 	viewmodel_rifle.name = "ViewmodelRifle"
 	viewmodel_container.add_child(viewmodel_rifle)
 	
-	var steel_mat := ArenaBuilder.palette_material("light_steel")
-	var carbon_mat := ArenaBuilder.palette_material("carbon")
-	var cyan_glow := ArenaBuilder.palette_material("cyan")
-	rifle_core_mat = cyan_glow
-	var bronze_mat := ArenaBuilder.create_material(Color(0.48, 0.29, 0.14), 0.85, 0.38)
-	
-	# Rifle barrel heat material (incandescent emissive intensity modulated at runtime)
-	rifle_barrel_heat_mat = ArenaBuilder.create_material(Color(0.283, 0.272, 0.253), 0.85, 0.25, Color(1.0, 0.52, 0.15), 0.0)
-	
-	# Rifle Body & Barrel
-	ArenaBuilder.add_detail(viewmodel_rifle, "Receiver", Vector3(0, 0, 0), Vector3(0.13, 0.13, 0.42), carbon_mat)
-	ArenaBuilder.add_detail(viewmodel_rifle, "StockPact", Vector3(0, -0.02, 0.20), Vector3(0.05, 0.08, 0.14), steel_mat)
-	ArenaBuilder.add_detail(viewmodel_rifle, "Foregrip", Vector3(0, -0.055, -0.12), Vector3(0.035, 0.06, 0.10), carbon_mat)
-	ArenaBuilder.add_detail_cylinder(viewmodel_rifle, "Barrel", Vector3(0, 0.02, -0.32), 0.032, 0.035, 0.38, rifle_barrel_heat_mat, Vector3(PI * 0.5, 0, 0))
-	ArenaBuilder.add_detail_cylinder(viewmodel_rifle, "BarrelThermalRing", Vector3(0, 0.02, -0.50), 0.028, 0.028, 0.02, rifle_barrel_heat_mat, Vector3(PI * 0.5, 0, 0))
-	ArenaBuilder.add_detail(viewmodel_rifle, "CyanRailL", Vector3(-0.038, 0.02, -0.15), Vector3(0.012, 0.015, 0.32), cyan_glow)
-	ArenaBuilder.add_detail(viewmodel_rifle, "CyanRailR", Vector3(0.038, 0.02, -0.15), Vector3(0.012, 0.015, 0.32), cyan_glow)
-	ArenaBuilder.add_detail(viewmodel_rifle, "SightOptic", Vector3(0, 0.065, -0.05), Vector3(0.04, 0.04, 0.14), steel_mat)
-	ArenaBuilder.add_detail(viewmodel_rifle, "OpticReticle", Vector3(0, 0.075, -0.05), Vector3(0.02, 0.01, 0.02), cyan_glow)
-	ArenaBuilder.add_detail(viewmodel_rifle, "ReceiverPlate", Vector3(0.036, -0.005, 0.02), Vector3(0.008, 0.055, 0.19), steel_mat)
-	ArenaBuilder.add_detail(viewmodel_rifle, "EnergyCell", Vector3(0.071, 0.012, 0.035), Vector3(0.018, 0.065, 0.16), cyan_glow)
-	var rifle_amber := ArenaBuilder.palette_material("amber")
-	ArenaBuilder.add_detail(viewmodel_rifle, "AmberCell", Vector3(-0.071, 0.012, 0.035), Vector3(0.025, 0.06, 0.14), rifle_amber)
-	for z in [-0.12, 0.08]:
-		ArenaBuilder.add_detail_cylinder(viewmodel_rifle, "ReceiverBolt", Vector3(0.07, 0.035, z), 0.018, 0.018, 0.014, bronze_mat, Vector3(0, 0, PI * 0.5))
-	for z in [-0.46, -0.39, -0.32, -0.25]:
-		var coil := MeshInstance3D.new()
-		var coil_mesh := TorusMesh.new()
-		coil_mesh.inner_radius = 0.033
-		coil_mesh.outer_radius = 0.052
-		coil.mesh = coil_mesh
-		coil.material_override = bronze_mat
-		coil.position = Vector3(0, 0.02, z)
-		coil.rotation.x = PI * 0.5
-		viewmodel_rifle.add_child(coil)
-	for z in [0.10, 0.14, 0.18]:
-		ArenaBuilder.add_detail(viewmodel_rifle, "StockVent", Vector3(0.068, 0.025, z), Vector3(0.012, 0.018, 0.018), bronze_mat)
+	# The guns themselves are modelled in gun_kit.gd; the barrels here can glow hot.
+	var kit := GunKit.new()
+	rifle_barrel_heat_mat = GunKit.heat()
+	kit.rifle(viewmodel_rifle, rifle_barrel_heat_mat)
+	kit.build(viewmodel_rifle)
 
 	var rifle_muzzle_marker := Marker3D.new()
 	rifle_muzzle_marker.name = "RifleMuzzleMarker"
@@ -2363,10 +2316,7 @@ func _build_viewmodels() -> void:
 	portal_module.name = "PortalModule"
 	portal_module.visible = false
 	viewmodel_rifle.add_child(portal_module)
-	ArenaBuilder.add_detail(portal_module, "Case", Vector3(-0.085, -0.01, -0.17), Vector3(0.06, 0.07, 0.2), carbon_mat)
-	ArenaBuilder.add_detail(portal_module, "GreenCell", Vector3(-0.085, 0.032, -0.22), Vector3(0.045, 0.016, 0.07), Portals._paint(0, true))
-	ArenaBuilder.add_detail(portal_module, "PurpleCell", Vector3(-0.085, 0.032, -0.12), Vector3(0.045, 0.016, 0.07), Portals._paint(1, true))
-	portal_tip = ArenaBuilder.add_detail(portal_module, "Tip", Vector3(-0.085, -0.01, -0.29), Vector3(0.04, 0.045, 0.04), Portals._paint(0, true))
+	portal_tip = Portals.module(portal_module)
 
 	# 2. 3D Projectile Ion Launcher
 	viewmodel_launcher = Node3D.new()
@@ -2374,29 +2324,9 @@ func _build_viewmodels() -> void:
 	viewmodel_launcher.visible = false
 	viewmodel_container.add_child(viewmodel_launcher)
 
-	var heavy_mat := ArenaBuilder.palette_material("deck")
-	var amber_glow := ArenaBuilder.palette_material("amber")
-	launcher_core_mat = amber_glow
-	var hazard_mat := ArenaBuilder.create_material(Color.WHITE, 0.7, 0.5)
-	hazard_mat.albedo_texture = TextureFactory.surface("hazard").albedo
-	hazard_mat.uv1_triplanar = true
-	launcher_bore_heat_mat = ArenaBuilder.create_material(Color(0.204, 0.196, 0.183), 0.85, 0.25, Color(1.0, 0.40, 0.08), 0.0)
-
-	# Launcher heavy barrel & rotary core
-	ArenaBuilder.add_detail_cylinder(viewmodel_launcher, "HeavyBore", Vector3(0, 0, -0.28), 0.065, 0.075, 0.45, launcher_bore_heat_mat, Vector3(PI * 0.5, 0, 0))
-	ArenaBuilder.add_detail_cylinder(viewmodel_launcher, "BoreThermalRing", Vector3(0, 0, -0.50), 0.076, 0.076, 0.025, launcher_bore_heat_mat, Vector3(PI * 0.5, 0, 0))
-	ArenaBuilder.add_detail_cylinder(viewmodel_launcher, "AmberCoreDrum", Vector3(0, -0.03, -0.05), 0.075, 0.075, 0.18, amber_glow, Vector3(PI * 0.5, 0, 0))
-	ArenaBuilder.add_detail(viewmodel_launcher, "LauncherChassis", Vector3(0, -0.04, 0.08), Vector3(0.10, 0.12, 0.28), carbon_mat)
-	ArenaBuilder.add_detail(viewmodel_launcher, "HazardStripe", Vector3(0, 0.045, -0.22), Vector3(0.12, 0.015, 0.06), hazard_mat)
-	ArenaBuilder.add_detail(viewmodel_launcher, "TopShield", Vector3(0, 0.065, -0.08), Vector3(0.08, 0.03, 0.22), steel_mat)
-	ArenaBuilder.add_detail(viewmodel_launcher, "CyanRail", Vector3(0.055, 0.005, 0.02), Vector3(0.012, 0.025, 0.22), cyan_glow)
-	ArenaBuilder.add_detail(viewmodel_launcher, "CyanOptic", Vector3(0, 0.085, -0.02), Vector3(0.04, 0.012, 0.06), cyan_glow)
-	ArenaBuilder.add_detail(viewmodel_launcher, "ArmoredChassis", Vector3(0, -0.045, 0.09), Vector3(0.16, 0.15, 0.25), heavy_mat)
-	ArenaBuilder.add_detail_cylinder(viewmodel_launcher, "DrumHousing", Vector3(0.09, -0.045, -0.04), 0.09, 0.09, 0.13, bronze_mat, Vector3(0, 0, PI * 0.5))
-	for i in range(6):
-		var a := TAU * i / 6.0
-		ArenaBuilder.add_detail_cylinder(viewmodel_launcher, "ShellCell", Vector3(0.16, -0.045 + cos(a) * 0.06, -0.04 + sin(a) * 0.06), 0.015, 0.015, 0.025, amber_glow, Vector3(0, 0, PI * 0.5))
-	ArenaBuilder.add_detail_cylinder(viewmodel_launcher, "MuzzleCollar", Vector3(0, 0, -0.49), 0.09, 0.09, 0.045, bronze_mat, Vector3(PI * 0.5, 0, 0))
+	launcher_bore_heat_mat = GunKit.heat()
+	kit.launcher(viewmodel_launcher, launcher_bore_heat_mat)
+	kit.build(viewmodel_launcher)
 
 	var launcher_muzzle_marker := Marker3D.new()
 	launcher_muzzle_marker.name = "LauncherMuzzleMarker"
@@ -2415,19 +2345,9 @@ func _build_viewmodels() -> void:
 	viewmodel_flak.name = "ViewmodelFlak"
 	viewmodel_flak.visible = false
 	viewmodel_container.add_child(viewmodel_flak)
-	flak_bore_heat_mat = ArenaBuilder.create_material(Color(0.22, 0.20, 0.18), 0.85, 0.25, ArenaBuilder.AMBER, 0.0)
-	ArenaBuilder.add_detail(viewmodel_flak, "SteelChassis", Vector3(0, -0.02, 0.02), Vector3(0.20, 0.16, 0.36), heavy_mat)
-	ArenaBuilder.add_detail(viewmodel_flak, "Stock", Vector3(0, -0.03, 0.25), Vector3(0.10, 0.12, 0.20), carbon_mat)
-	ArenaBuilder.add_detail_cylinder(viewmodel_flak, "WideBore", Vector3(0, 0.02, -0.31), 0.075, 0.075, 0.40, flak_bore_heat_mat, Vector3(PI * 0.5, 0, 0))
-	ArenaBuilder.add_detail_cylinder(viewmodel_flak, "BronzeCollar", Vector3(0, 0.02, -0.50), 0.095, 0.095, 0.05, bronze_mat, Vector3(PI * 0.5, 0, 0))
-	ArenaBuilder.add_detail(viewmodel_flak, "Pump", Vector3(0, -0.075, -0.25), Vector3(0.19, 0.09, 0.18), bronze_mat)
-	ArenaBuilder.add_detail(viewmodel_flak, "FlakCell", Vector3(-0.105, 0.015, 0.02), Vector3(0.025, 0.06, 0.18), amber_glow)
-	for z in [-0.10, 0.08]:
-		ArenaBuilder.add_detail_cylinder(viewmodel_flak, "FlakBolt", Vector3(0.105, 0.045, z), 0.022, 0.022, 0.018, bronze_mat, Vector3(0, 0, PI * 0.5))
-	ArenaBuilder.add_detail_cylinder(viewmodel_flak, "ShellDrum", Vector3(0.11, -0.04, 0.02), 0.11, 0.11, 0.12, bronze_mat, Vector3(0, 0, PI * 0.5))
-	for i in range(6):
-		var a := TAU * i / 6.0
-		ArenaBuilder.add_detail_cylinder(viewmodel_flak, "Shell", Vector3(0.18, -0.04 + cos(a) * 0.07, 0.02 + sin(a) * 0.07), 0.018, 0.018, 0.025, amber_glow, Vector3(0, 0, PI * 0.5))
+	flak_bore_heat_mat = GunKit.heat()
+	kit.flak(viewmodel_flak, flak_bore_heat_mat)
+	kit.build(viewmodel_flak)
 	var flak_marker := Marker3D.new()
 	flak_marker.name = "FlakMuzzleMarker"
 	flak_marker.position = Vector3(0, 0.02, -0.54)
@@ -2444,17 +2364,8 @@ func _build_viewmodels() -> void:
 	viewmodel_sniper.name = "ViewmodelSniper"
 	viewmodel_sniper.visible = false
 	viewmodel_container.add_child(viewmodel_sniper)
-	var along := Vector3(PI * 0.5, 0, 0)
-	ArenaBuilder.add_detail(viewmodel_sniper, "Receiver", Vector3(0, -0.01, 0.02), Vector3(0.10, 0.11, 0.38), carbon_mat)
-	ArenaBuilder.add_detail(viewmodel_sniper, "Stock", Vector3(0, -0.035, 0.24), Vector3(0.06, 0.11, 0.18), heavy_mat)
-	ArenaBuilder.add_detail_cylinder(viewmodel_sniper, "LongBarrel", Vector3(0, 0.015, -0.45), 0.022, 0.028, 0.62, steel_mat, along)
-	ArenaBuilder.add_detail_cylinder(viewmodel_sniper, "MuzzleBrake", Vector3(0, 0.015, -0.77), 0.042, 0.042, 0.07, carbon_mat, along)
-	ArenaBuilder.add_detail_cylinder(viewmodel_sniper, "ScopeTube", Vector3(0, 0.095, -0.03), 0.038, 0.038, 0.26, carbon_mat, along)
-	ArenaBuilder.add_detail_cylinder(viewmodel_sniper, "ScopeBell", Vector3(0, 0.095, -0.17), 0.052, 0.045, 0.06, bronze_mat, along)
-	ArenaBuilder.add_detail_cylinder(viewmodel_sniper, "ScopeLens", Vector3(0, 0.095, -0.202), 0.034, 0.034, 0.006, sniper_glow_mat, along)
-	for z in [-0.62, -0.50, -0.38, -0.26]:
-		ArenaBuilder.add_detail_cylinder(viewmodel_sniper, "Coil", Vector3(0, 0.015, z), 0.04, 0.04, 0.022, sniper_glow_mat, along)
-	ArenaBuilder.add_detail(viewmodel_sniper, "Grip", Vector3(0, -0.11, 0.10), Vector3(0.05, 0.12, 0.07), bronze_mat)
+	kit.sniper(viewmodel_sniper)
+	kit.build(viewmodel_sniper)
 	sniper_muzzle_flash_geo = Node3D.new()
 	sniper_muzzle_flash_geo.position = Vector3(0, 0.015, -0.82)
 	sniper_muzzle_flash_geo.visible = false
@@ -2465,26 +2376,14 @@ func _build_viewmodels() -> void:
 	viewmodel_laser.name = "ViewmodelLaser"
 	viewmodel_laser.visible = false
 	viewmodel_container.add_child(viewmodel_laser)
-	var forward_axis := Vector3(PI * 0.5, 0, 0)
-	ArenaBuilder.add_detail(viewmodel_laser, "Receiver", Vector3(0, -0.02, 0.03), Vector3(0.14, 0.14, 0.34), heavy_mat)
-	ArenaBuilder.add_detail(viewmodel_laser, "Stock", Vector3(0, -0.035, 0.25), Vector3(0.08, 0.1, 0.16), carbon_mat)
-	ArenaBuilder.add_detail(viewmodel_laser, "Grip", Vector3(0, -0.13, 0.09), Vector3(0.05, 0.12, 0.07), carbon_mat)
-	ArenaBuilder.add_detail(viewmodel_laser, "Cell", Vector3(0, -0.11, -0.06), Vector3(0.07, 0.09, 0.1), laser_glow_mat)
-	ArenaBuilder.add_detail_cylinder(viewmodel_laser, "Emitter", Vector3(0, 0.015, -0.32), 0.028, 0.034, 0.4, steel_mat, forward_axis)
-	for z in [-0.22, -0.32, -0.42]:
-		ArenaBuilder.add_detail_cylinder(viewmodel_laser, "Ring", Vector3(0, 0.015, z), 0.062, 0.062, 0.022, laser_glow_mat, forward_axis)
-	for x in [-0.055, 0.055]:
-		ArenaBuilder.add_detail(viewmodel_laser, "Prong", Vector3(x, 0.015, -0.46), Vector3(0.018, 0.03, 0.14), carbon_mat)
-		ArenaBuilder.add_detail(viewmodel_laser, "Strip", Vector3(x * 1.35, 0.01, 0.03), Vector3(0.008, 0.02, 0.24), laser_glow_mat)
+	kit.laser(viewmodel_laser)
+	kit.build(viewmodel_laser)
 
 	for spec in [[rifle_muzzle_flash_geo, "cyan_flash", 0.34], [launcher_muzzle_flash_geo, "amber_flash", 0.5], [flak_muzzle_flash_geo, "fireball", 0.56]]:
 		for turn in [0.0, PI * 0.5]:
 			var jet := _sprite_quad(spec[0], spec[1], Vector2(spec[2] * 1.5, spec[2] * 0.45), true, false)
 			jet.basis = Basis(Vector3.BACK, turn) * Basis(Vector3.UP, PI * 0.5)
 			jet.position.z = -spec[2] * 0.45
-	_detail_guns(steel_mat, carbon_mat, bronze_mat)
-	for gun in [viewmodel_rifle, viewmodel_launcher, viewmodel_flak, viewmodel_sniper, viewmodel_laser]:
-		_merge_parts(gun)
 
 	# Viewmodel localized muzzle flash light
 	viewmodel_flash_light = OmniLight3D.new()
@@ -2503,83 +2402,6 @@ func _build_viewmodels() -> void:
 		fill.omni_range = 2.2
 		fill.light_cull_mask = VIEWMODEL_LAYER
 		camera.add_child(fill)
-
-# Grips, sights, rails, hoses and glowing slits on the four guns.
-func _detail_guns(steel: Material, dark: Material, bronze: Material) -> void:
-	var olive := ArenaBuilder.dress_material("olive")
-	var cable := ArenaBuilder.dress_material("cable")
-	var acid := ArenaBuilder.dress_material("acid")
-	var amber := ArenaBuilder.dress_material("amber")
-	var violet := ArenaBuilder.dress_material("violet")
-	var along := Vector3(PI * 0.5, 0, 0)
-	var across := Vector3(0, 0, PI * 0.5)
-	var part := func(gun: Node3D, pos: Vector3, size: Vector3, mat: Material, rot := Vector3.ZERO) -> void:
-		ArenaBuilder.add_detail(gun, "Part", pos, size, mat, rot)
-	var rod := func(gun: Node3D, pos: Vector3, radius: float, length: float, mat: Material, rot := Vector3.ZERO) -> void:
-		ArenaBuilder.add_detail_cylinder(gun, "Rod", pos, radius, radius, length, mat, rot)
-
-	var gun := viewmodel_rifle
-	part.call(gun, Vector3(0, -0.11, 0.09), Vector3(0.05, 0.12, 0.07), cable, Vector3(0.3, 0, 0))
-	part.call(gun, Vector3(0, -0.1, -0.015), Vector3(0.045, 0.1, 0.075), olive, Vector3(-0.2, 0, 0))
-	part.call(gun, Vector3(0, -0.09, 0.04), Vector3(0.012, 0.012, 0.09), steel)
-	for i in 9:
-		part.call(gun, Vector3(0, 0.069, -0.17 + i * 0.042), Vector3(0.036, 0.007, 0.012), steel if i % 3 == 0 else dark)
-	part.call(gun, Vector3(0, 0.1, -0.19), Vector3(0.012, 0.055, 0.012), steel)
-	part.call(gun, Vector3(0, 0.126, -0.19), Vector3(0.014, 0.012, 0.014), acid)
-	for x in [-0.019, 0.019]:
-		part.call(gun, Vector3(x, 0.095, 0.0), Vector3(0.006, 0.022, 0.03), steel)
-	part.call(gun, Vector3(0.071, -0.04, -0.02), Vector3(0.012, 0.028, 0.34), olive)
-	for i in 4:
-		part.call(gun, Vector3(0.081, 0.012, -0.015 + i * 0.034), Vector3(0.008, 0.07, 0.008), dark)
-		part.call(gun, Vector3(0.079, -0.04, -0.15 + i * 0.07), Vector3(0.006, 0.01, 0.022), acid)
-	rod.call(gun, Vector3(0.05, 0.055, -0.22), 0.012, 0.3, cable, along)
-	rod.call(gun, Vector3(-0.05, -0.045, -0.2), 0.016, 0.26, bronze, along)
-	part.call(gun, Vector3(0, -0.015, -0.46), Vector3(0.022, 0.05, 0.07), dark)
-
-	gun = viewmodel_launcher
-	part.call(gun, Vector3(0, -0.16, 0.12), Vector3(0.055, 0.12, 0.075), cable, Vector3(0.3, 0, 0))
-	part.call(gun, Vector3(0, -0.13, -0.16), Vector3(0.045, 0.1, 0.055), cable)
-	for z in [-0.42, -0.34, -0.17]:
-		rod.call(gun, Vector3(0, 0, z), 0.083, 0.022, dark, along)
-	for x in [-0.05, 0.05]:
-		rod.call(gun, Vector3(x, 0.062, -0.3), 0.014, 0.34, steel, along)
-		part.call(gun, Vector3(x * 1.66, -0.02, 0.1), Vector3(0.012, 0.07, 0.16), olive)
-	part.call(gun, Vector3(0, 0.115, -0.14), Vector3(0.012, 0.07, 0.012), dark)
-	part.call(gun, Vector3(0, 0.15, -0.14), Vector3(0.05, 0.012, 0.012), acid)
-	for i in 4:
-		part.call(gun, Vector3(-0.083, -0.02, 0.02 + i * 0.045), Vector3(0.008, 0.02, 0.02), acid)
-		part.call(gun, Vector3(0, 0.083, -0.15 + i * 0.045), Vector3(0.088, 0.008, 0.012), dark)
-
-	gun = viewmodel_flak
-	part.call(gun, Vector3(0, -0.15, 0.1), Vector3(0.055, 0.12, 0.075), cable, Vector3(0.3, 0, 0))
-	for x in [-0.07, 0.07]:
-		rod.call(gun, Vector3(x, 0.085, -0.27), 0.022, 0.36, dark, along)
-		rod.call(gun, Vector3(x, 0.085, -0.455), 0.028, 0.025, bronze, along)
-	for z in [-0.42, -0.36, -0.15]:
-		rod.call(gun, Vector3(0, 0.02, z), 0.086, 0.02, dark, along)
-	part.call(gun, Vector3(0, 0.068, 0.02), Vector3(0.11, 0.016, 0.2), olive)
-	for i in 5:
-		part.call(gun, Vector3(0, 0.082, -0.05 + i * 0.036), Vector3(0.08, 0.012, 0.012), dark)
-	for i in 4:
-		part.call(gun, Vector3(-0.108, -0.05, -0.08 + i * 0.07), Vector3(0.012, 0.045, 0.03), bronze if i % 2 == 0 else steel)
-	for i in 5:
-		part.call(gun, Vector3(0, -0.123, -0.32 + i * 0.035), Vector3(0.2, 0.012, 0.014), dark)
-	part.call(gun, Vector3(0, 0.115, -0.46), Vector3(0.012, 0.03, 0.012), amber)
-
-	gun = viewmodel_sniper
-	for x in [-0.03, 0.03]:
-		part.call(gun, Vector3(x, -0.035, -0.4), Vector3(0.012, 0.016, 0.46), olive)
-		part.call(gun, Vector3(x * 1.8, 0.0, 0.03), Vector3(0.008, 0.018, 0.24), violet)
-		rod.call(gun, Vector3(x * 1.6, -0.065, -0.5), 0.008, 0.24, steel, Vector3(PI * 0.42, 0, 0))
-	for z in [-0.11, 0.05]:
-		part.call(gun, Vector3(0, 0.055, z), Vector3(0.03, 0.06, 0.028), steel)
-		rod.call(gun, Vector3(0, 0.095, z), 0.044, 0.018, bronze, along)
-	rod.call(gun, Vector3(0.045, 0.095, -0.03), 0.018, 0.028, steel, across)
-	rod.call(gun, Vector3(0, 0.14, -0.03), 0.018, 0.028, steel)
-	rod.call(gun, Vector3(0.07, 0.02, 0.1), 0.012, 0.08, steel, across)
-	rod.call(gun, Vector3(0.115, 0.02, 0.1), 0.022, 0.025, bronze, across)
-	part.call(gun, Vector3(0, -0.095, -0.03), Vector3(0.05, 0.1, 0.07), olive)
-	part.call(gun, Vector3(0, 0.05, 0.24), Vector3(0.05, 0.035, 0.12), olive)
 
 # Joins a model's loose boxes and rods into one mesh per material, so detail costs no draws.
 # The heat glows still work, as each mesh keeps the very material it had.

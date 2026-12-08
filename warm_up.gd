@@ -198,7 +198,8 @@ static func _passing_things(game) -> Array:
 
 # The first node found for each way of drawing that has not been drawn yet.
 static func _gather(node: Node, air: Array, seen: Dictionary, found: Array) -> void:
-	if node is GeometryInstance3D and node.get_viewport() == node.get_tree().root:
+	# An empty batch has nothing to draw yet.
+	if node is GeometryInstance3D and node.get_viewport() == node.get_tree().root and not (node is MultiMeshInstance3D and not node.multimesh):
 		var materials: Array = []
 		var mesh: Mesh = null
 		var kind := node.get_class()
