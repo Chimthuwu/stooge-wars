@@ -60,9 +60,13 @@ the world boots headlessly, **playtest-needed** = not yet played.
   health/ammo/weapon pickup where it can be found.
 - [x] **More weak enemies early** - rank 0-1 kinds are weighted above fighters at tiers 0-1,
   and swarms are more common there.
-- [ ] **Not done yet:** existing creatures do not morph into the new biome's species; the
-  platform geometry/ground skin is not rebuilt; the backdrop changes colour but not shape.
-  These are the remaining pieces of the SkyJump3D feel.
+- [x] **Existing creatures morph** - landing in a biome also turns up to two nearby ordinary
+  creatures into its species, not just spawning new ones.
+- [x] **First visual check** - a windowed run captured the same Tower City view in plain,
+  jungle, rave and glitch: the sky, fog, light and platform tint all shift per biome.
+- [ ] **Not done yet:** the platform geometry/ground skin is not rebuilt; the backdrop
+  changes colour but not shape. These are the remaining pieces of the SkyJump3D feel.
+- Checkpoint commit `00f2d46` holds the visual pass and the first biome/platform slice.
 
 
 

@@ -639,6 +639,38 @@ func biome_shift(kind: int) -> void:
 		if at.y < world.depths.floor_y() + 4.0 or world._near_moon(at):
 			continue
 		spawn(name, at)
+	# A couple of the old ones turn into the new place's species too.
+	var turned := 0
+	for i in range(alive.size() - 1, -1, -1):
+		if turned >= 2:
+			break
+		var entry: Dictionary = alive[i]
+		if entry.rank > 2 or entry.node.position.distance_to(chest) > 60.0:
+			continue
+		_morph(entry, table.usual[randi() % table.usual.size()])
+		turned += 1
+
+# Turns one creature into another species without touching its AI entry.
+func _morph(entry: Dictionary, name: String) -> void:
+	var kind: Dictionary = KINDS[name]
+	var level := tier(entry.node.position)
+	var further := maxi(0, level - 1)
+	entry.name = name
+	entry.kind = kind
+	entry.rank = kind.rank
+	entry.hp = kind.hp * (1.0 if entry.rank == 0 else 1.0 + 0.22 * further)
+	entry.full = entry.hp
+	entry.hurt = roundi(kind.get("hurt", 0) * (1.0 + 0.12 * further))
+	entry.big = kind.get("big", 1.0)
+	entry.look.mesh = shape(kind.shape)
+	entry.skin = skin(kind.one, kind.two, haze, kind.get("flap", 0.0), kind.get("breathe", 0.04))
+	entry.look.material_override = entry.skin
+	entry.look.scale = Vector3.ONE * entry.big
+	entry.wait = randf_range(0.6, 1.6)
+	if entry.node.get_child_count() > 0 and entry.node.get_child(0) is CollisionShape3D:
+		var collision: CollisionShape3D = entry.node.get_child(0)
+		if collision.shape is SphereShape3D:
+			collision.shape.radius = kind.size
 
 # A trap platform's wave: a small pack of the place's own, returned so it can be watched.
 func surprise_pack(at: Vector3, count: int) -> Array:
