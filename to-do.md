@@ -188,6 +188,29 @@ to **another species**; change to "same creature, turned form"); `shape()` and `
 `sky/creature.gd`; world mood in `sky/base.gd:_blend_air()`; sounds in `game.gd:_play_cue()`;
 multiplayer sync of the turned state in `sky/shared.gd`.
 
+### 8. [ ] The platform you land on decides your fate (core mechanic, ties items 1, 6, 7)
+
+Owner: enemies are **always** there; the **colour of the biome platform your feet land on**
+decides what they and the world become. This should make a falling player stop and choose where
+to land. It settles the open question in item 7: the form follows the last platform landed on.
+
+Design consequences:
+- A platform's colour is **information**, readable from far above while falling. So strong colour
+  belongs to platforms that change the world; decorations, trim and props must never compete
+  with it (this is another reason for item 1).
+- Same colour always means the same fate in every world, so players learn it.
+- Offer a real choice: where one fate is in reach, usually another is too, with different risk
+  and reward (a dangerous colour has the better loot).
+- Keep colour from being the only cue (colour-blind players): a symbol or shape per fate.
+
+Where: biome of a position is `sky/biomes.gd:at()` (regions of 180x70x180 m, so today the
+choice hardly exists: fate needs to be **per platform**, not per region); landing and switching
+in `sky/base.gd` (search `biome =` and `_blend_air()`); platform building and tint in
+`sky/base.gd:block()/disc()` and `Biomes.dress()`; far stand-ins must carry the fate colour
+(`sky/far.gd`, `sky/paths.gd:_far_view()`, `build_far()` in both worlds); creatures follow via
+`sky/critters.gd:_morph()`; multiplayer: decide whether fate is per player (likely, each sees
+their own world) given creatures are shared by `sky/shared.gd`.
+
 ### Still unverified from earlier work
 
 - See-through surfaces: one cause fixed in `sky/far.gd`; not confirmed as the owner's bug.
