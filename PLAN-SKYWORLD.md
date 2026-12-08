@@ -1,10 +1,17 @@
 # Sky world: rebuilding SkyJump3D's best ideas in Godot
 
-Status: steps 1 to 4 have a first cut: movement, endless streaming sky, two worlds (tower city and
-great tree) with the map tool, three biomes (jungle, rave, glitch) with shoving monkeys, long views of
-each world, and a moon in each with its own way up. Not built
-yet: underground below platform 1, other planets, dungeons, monkeys shared between players, bots in
-the sky.
+Status (8 December 2026): the project now has movement, endless streaming, two distinct worlds,
+three movement biomes, a climb to each moon, depths to platform -1000, five outer planets,
+pathways, creature ranks/bosses, and shared creatures in multiplayer. Checkpoints `00f2d46` and
+`bd52054` add the first whole-world biome look, jungle troops, weather, bounce/trap platforms,
+scattered loot and creature morphing. A windowed visual comparison confirmed changes to the sky,
+fog, light and platform tint. This work is source-reviewed and still needs ordinary playtesting.
+
+The latest uncommitted follow-up adds a batched, render-only biome ground skin and changes the
+distant silhouette shape by biome; platform collision stays stable. These visuals are source-written
+but still need script validation and playtesting in both worlds. Encounters and traversal also need
+hand tuning, and current performance needs measurement. The executable and web export have not been
+rebuilt from these checkpoints.
 
 ## What was studied
 
@@ -81,21 +88,24 @@ The six dungeons built for the unused level "The Between" are a ready stock of i
   the 3,600-line `game.gd` does not grow.
 - **Performance from day one.** Repeated platforms and props drawn in batches; the web build is measured
   at each step.
-- **Multiplayer.** Today each player's game is trusted. Shared creatures need one player to run them.
+- **Multiplayer.** The game is still client-trusted. Creatures and bosses can be shared with a host
+  running them; hit decisions remain client-side.
 
 ## Steps (each one ends in something you can play)
 
-1. **Movement playground.** A few platforms. Tune grapple, glide and jumps until flying around is fun.
-2. **Endless sky.** Streaming platforms, numbers going down, fall-and-loop.
-3. **Two worlds.** Tower city and great tree, plus the map tool. This is the test of the whole approach.
-4. **Biomes.** Jungle, rave, glitch, with creatures that push you.
-5. **The ends.** Platform 0 opening into underground and hell; clouds to moon.
-6. **Co-op.**
-7. **First dungeon.** Halloween house, boss, rare gun.
-8. Vehicles, planets, more worlds and dungeons.
-
-Steps 1 to 3 come first. If movement is not fun or the two worlds feel alike, we fix that before anything
-else.
+1. **Movement playground — implemented.** Movement supports double jump, glide and grapple; tuning
+   still needs hand-play.
+2. **Endless sky — implemented.** Streamed platforms, numbering and fall-and-loop are in place.
+3. **Two worlds — implemented.** Tower City and Great Tree have separate layouts and a map tool.
+4. **Biomes — first pass implemented.** Landings change the sky, fog, light, platform tint, grade,
+   weather and nearby creatures. Shape changes to platforms and the distant backdrop remain next.
+5. **The ends — implemented first cut.** Moon routes, depths and planets exist; hazards and balance
+   still need play.
+6. **Co-op — first pass implemented.** Creatures and bosses share through the host; test full
+   multiplayer traversal and encounter behavior.
+7. **First dungeon — not built.** Halloween house, boss and rare gun remain a future feature.
+8. **Vehicles, planets, more worlds and dungeons — partly built / future.** The five planets exist;
+   vehicles and further worlds/dungeons do not.
 
 ## Decided on 8 December
 
@@ -103,7 +113,8 @@ else.
 - No building or mining.
 - Co-op and two teams (neon green, neon purple), plus bots with several difficulty levels, in both the
   arenas and the open world. The arenas have this now.
-- All weapons with unlimited ammo for now; pickups are health, unlimited energy and extras. May change.
+- Arena weapons have unlimited ammo. In the open worlds, the rifle is the starting weapon and other
+  guns use limited ammo from pickups; pickups also provide health and energy.
 - Sprint uses an energy bar that refills.
 
 ## Still open
@@ -127,5 +138,6 @@ Still open:
 
 - No hand play: balance, hazards and boss fights are untuned.
 - Not tried: grapple routes, pathway jumps, the tree's planet route, multiplayer, running the web build.
-- Depths seal, ruin collapses, creatures and bosses are local to each player.
+- Creature/boss sharing is in place, but multiplayer traversal, traps and pickups still need a
+  coordinated playtest. Pickups remain local to each player.
 - Bosses pass through rock. The slide kick does not hit creatures.

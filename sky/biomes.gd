@@ -42,6 +42,70 @@ const DATA := [
 ]
 
 static var materials: Dictionary = {}
+static var ground_mesh: PlaneMesh
+# One subdivided plane is instanced across all nearby decks. A shader changes its shape,
+# seams and palette by biome, so the transformation adds one batched draw instead of one node
+# per platform. The original static deck collision remains intact below it.
+const SKIN_SHADER := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform int biome = 0;
+uniform vec3 tint = vec3(1.0);
+varying vec2 ground_uv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void vertex() {
+	ground_uv = UV;
+	if (biome == 1) {
+		float leaf = max(0.0, 1.0 - abs(UV.x * 2.0 - 1.0));
+		VERTEX.y = 0.025 + leaf * 0.035;
+	} else if (biome == 2) {
+		float panel = step(0.5, fract(UV.x * 2.0)) + step(0.5, fract(UV.y * 2.0));
+		VERTEX.y = 0.03 + mod(panel, 2.0) * 0.025;
+	} else if (biome == 3) {
+		vec2 tile = floor(UV * 5.0);
+		VERTEX.y = 0.02 + hash(tile) * 0.06;
+	}
+}
+void fragment() {
+	vec3 paint = vec3(0.0);
+	if (biome == 1) {
+		if (distance(ground_uv, vec2(0.5)) > 0.46) discard;
+		paint = vec3(0.18, 0.68, 0.08);
+		float ridge = 1.0 - smoothstep(0.0, 0.06, abs(ground_uv.x - 0.5));
+		paint = mix(paint, vec3(0.62, 0.92, 0.18), ridge * 0.8);
+	} else if (biome == 2) {
+		vec2 panel = fract(ground_uv * 2.0);
+		if (min(min(panel.x, 1.0 - panel.x), min(panel.y, 1.0 - panel.y)) < 0.045) discard;
+		paint = mix(vec3(0.86, 0.06, 0.76), vec3(0.08, 0.78, 0.92), step(0.5, fract(ground_uv.x * 2.0)));
+	} else if (biome == 3) {
+		vec2 cell = fract(ground_uv * 5.0);
+		if (min(cell.x, cell.y) < 0.1) discard;
+		paint = mix(vec3(0.62, 0.96, 0.82), vec3(0.96, 0.08, 0.32), step(0.7, hash(floor(ground_uv * 5.0))));
+	} else {
+		discard;
+	}
+	ALBEDO = paint * tint;
+	EMISSION = paint * tint * 0.22;
+	ROUGHNESS = 0.78;
+}
+"""
+
+static func skin_mesh() -> PlaneMesh:
+	if ground_mesh:
+		return ground_mesh
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(2.0, 2.0)
+	mesh.subdivide_width = 8
+	mesh.subdivide_depth = 8
+	ground_mesh = mesh
+	return ground_mesh
+
+static func skin_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = SKIN_SHADER
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
 
 static func at(pos: Vector3, home: Vector3) -> int:
 	# The moon and the way up to it keep their own rules.

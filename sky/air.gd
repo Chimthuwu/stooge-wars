@@ -241,7 +241,7 @@ static func apply(game, choice: int) -> void:
 	environment.adjustment_brightness = 1.04
 	game.arena_key_light.shadow_enabled = not up_there  # nothing up there casts one
 	if is_instance_valid(game.camera):
-		game.camera.far = 6000.0 if up_there else 4000.0
+		game.camera.far = 10000.0 if up_there else 4000.0
 	if not up_there:
 		return
 	var look: Dictionary = LOOKS[world]

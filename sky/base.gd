@@ -19,8 +19,11 @@ const Batch = preload("res://sky/batch.gd")
 const Wonder = preload("res://sky/wonder.gd")
 const CHUNK := Vector3(44, 14, 44)
 const AROUND := 3        # chunks built each side
-const UP_DOWN := 3       # chunks built above and below
-const PER_FRAME := 8     # how many new chunks a frame may build
+const UP_DOWN := 3       # chunks kept above; the fall direction gets extra lead
+const FALL_AHEAD := 10   # chunks kept below while falling quickly (140 m)
+const PER_FRAME := 8     # normal chunk-build budget
+const FALL_FRAME_BUDGET := 16 # extra build budget when a fast fall needs ground sooner
+const CAMERA_FAR := 10000.0
 const SEED := 7123
 const FLOOR_HEIGHT := 6.0     # metres per platform number, from platform 0 up
 const DEEP_HEIGHT := 3.0      # metres per platform number below 0: -666 is at y = -1998
@@ -68,8 +71,13 @@ var surface: Array = []       # what is hidden when you are deep underground
 var applied: Dictionary = {}  # the layer's movement rules now in force
 var tint_now := Color.WHITE   # the biome's colour over every platform
 var tintables: Array = []     # [material, its colour before any biome tint]
+var ground_skin_material: ShaderMaterial
+var ground_skin_batch: MultiMeshInstance3D
+var platform_decks: Array = [] # bodies contributing instances to the single ground-skin batch
+var ground_skin_dirty := true
 var loot: Array = []          # pickups found while building chunks, for the game to spawn
-var loot_made := 0            # how many it has spawned this visit
+var loot_made := 0            # unique loot positions created this visit
+var loot_positions: Dictionary = {} # position key -> already spawned
 var traps: Array = []         # platforms that seal and fight when you land on them
 var trap_clean := 0.0
 
@@ -124,6 +132,17 @@ func setup(owner_game) -> Dictionary:
 	_gather_tints(self)   # every material this world draws with, for the biome tint
 	Batch.merge(self, sea)
 	surface = get_children().filter(func(node): return node is Node3D)
+	ground_skin_material = Biomes.skin_material()
+	ground_skin_material.set_shader_parameter("biome", Biomes.PLAIN)
+	ground_skin_batch = MultiMeshInstance3D.new()
+	ground_skin_batch.name = "BiomeGroundBatch"
+	ground_skin_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ground_skin_batch.material_override = ground_skin_material
+	ground_skin_batch.multimesh = MultiMesh.new()
+	ground_skin_batch.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	ground_skin_batch.multimesh.use_custom_data = false
+	ground_skin_batch.multimesh.mesh = Biomes.skin_mesh()
+	add_child(ground_skin_batch)
 	paths = Paths.new()
 	depths = Depths.new()
 	space = Space.new()
@@ -138,6 +157,7 @@ func setup(owner_game) -> Dictionary:
 	critters.setup(self)
 	_stream(home, 10000)
 	_cut_far()
+	_rebuild_platform_skin_batch()
 	base_info = {
 		"gravity": 30.0, "jump": 11.5, "air_jump": 10.0, "glide_fall": 3.0, "glide_seconds": 8.0,
 		"dodge_speed": 12.0, "dodge_time": 0.2, "dodge_cooldown": 0.8,
@@ -263,6 +283,9 @@ func enter(next: int) -> void:
 	if next == biome:
 		return
 	biome = next
+	_show_ground_skin(biome)
+	if far_material:
+		far_material.set_shader_parameter("biome", biome)
 	_apply_rules()
 	if critters:
 		critters.biome_shift(biome)
@@ -327,7 +350,7 @@ func _blend_air(delta: float) -> void:
 	air.fog_density = lerpf(air.fog_density, over.get("density", lerpf(Air.FOG, Air.FOG * 0.2, maxf(black, open * 0.7))), step)
 	# 1 buries the sky in the fog colour, for caverns.
 	air.fog_sky_affect = lerpf(air.fog_sky_affect, over.get("sky_cover", 0.0), step)
-	game.camera.far = over.get("far", 6000.0)
+	game.camera.far = over.get("far", CAMERA_FAR)
 	var sky: ShaderMaterial = Air.sky_material(look_index)
 	sky.set_shader_parameter("open_sky", open)
 	sky.set_shader_parameter("space", black)
@@ -353,6 +376,8 @@ func _blend_air(delta: float) -> void:
 		(entry[0] as StandardMaterial3D).albedo_color = Color(base.r * tint_now.r, base.g * tint_now.g, base.b * tint_now.b, base.a)
 	if far_material:
 		far_material.set_shader_parameter("tint", Vector3(tint_now.r, tint_now.g, tint_now.b))
+	if ground_skin_material:
+		ground_skin_material.set_shader_parameter("tint", Vector3(tint_now.r, tint_now.g, tint_now.b))
 	var grade: Array = [0.9, 1.02, 1.04] if on_moon else data.get("grade", [0.9, 1.02, 1.04])
 	air.adjustment_saturation = lerpf(air.adjustment_saturation, grade[0], step)
 	air.adjustment_contrast = lerpf(air.adjustment_contrast, grade[1], step)
@@ -363,13 +388,18 @@ func _blend_air(delta: float) -> void:
 
 # Cuts the silhouettes away where the real things stand.
 func _cut_far() -> void:
-	var low := Vector3(centre - Vector3i(AROUND, UP_DOWN, AROUND)) * CHUNK
+	var low := Vector3(centre - Vector3i(AROUND, _down_lookahead(), AROUND)) * CHUNK
 	var high := Vector3(centre + Vector3i(AROUND + 1, UP_DOWN + 1, AROUND + 1)) * CHUNK
 	# The silhouettes' real things only stand between these heights.
 	low.y = maxf(low.y, SURFACE_FROM)
 	high.y = minf(high.y, floorf(TOP / CHUNK.y + 1.0) * CHUNK.y)
 	far_material.set_shader_parameter("near_min", low)
 	far_material.set_shader_parameter("near_max", high)
+
+func _down_lookahead() -> int:
+	if game and is_instance_valid(game.player) and game.player.velocity.y < -8.0:
+		return FALL_AHEAD
+	return UP_DOWN
 
 # Rockets and bullets that land on a monkey.
 func splash(at: Vector3, radius: float) -> void:
@@ -385,7 +415,8 @@ func _process(_delta: float) -> void:
 	if not climb or not is_instance_valid(game.player):  # no climb: only warm_up's sample
 		return
 	var player: CharacterBody3D = game.player
-	_stream(player.position, PER_FRAME)
+	var budget := FALL_FRAME_BUDGET if player.velocity.y < -8.0 else PER_FRAME
+	_stream(player.position, budget)
 	_update_traps(player.position, _delta)
 	if not loot.is_empty():
 		game.take_sky_loot(loot)
@@ -393,11 +424,15 @@ func _process(_delta: float) -> void:
 	# Only once the new chunks are all there, so no gap shows.
 	if waiting.is_empty():
 		_cut_far()
+		if ground_skin_dirty:
+			_rebuild_platform_skin_batch()
 	update_far()
 	_blend_air(_delta)
 	for part in [paths, depths, space, wonder]:
 		part.update(_delta, player.position)
 	var buried: bool = game.camera.global_position.y < HIDE_SURFACE
+	if ground_skin_batch:
+		ground_skin_batch.visible = not buried and not on_moon and biome != Biomes.PLAIN
 	for node in surface:
 		node.visible = not buried
 	critters.step(_delta, Biomes.PLAIN if on_moon else biome)
@@ -410,6 +445,9 @@ func _process(_delta: float) -> void:
 	var near := _near_moon(player.position)
 	if near != on_moon:
 		on_moon = near
+		var surface_biome := Biomes.PLAIN if on_moon else biome
+		_show_ground_skin(surface_biome)
+		far_material.set_shader_parameter("biome", surface_biome)
 		_apply_rules()
 		if on_moon:
 			game._feedback("THE MOON", 3.5, 3)
@@ -462,7 +500,7 @@ func _stream(around: Vector3, budget: int) -> void:
 		centre = here
 		waiting.clear()
 		for x in range(-AROUND, AROUND + 1):
-			for y in range(-UP_DOWN, UP_DOWN + 1):
+			for y in range(-_down_lookahead(), UP_DOWN + 1):
 				for z in range(-AROUND, AROUND + 1):
 					var key := here + Vector3i(x, y, z)
 					if not chunks.has(key):
@@ -470,8 +508,8 @@ func _stream(around: Vector3, budget: int) -> void:
 		# Nearest first.
 		waiting.sort_custom(func(a, b): return (a - here).length_squared() > (b - here).length_squared())
 		for key in chunks.keys():
-			var away: Vector3i = (key - here).abs()
-			if away.x > AROUND + 1 or away.y > UP_DOWN + 1 or away.z > AROUND + 1:
+			if abs(key.x - here.x) > AROUND + 1 or key.y > here.y + UP_DOWN + 1 \
+				or key.y < here.y - _down_lookahead() - 1 or abs(key.z - here.z) > AROUND + 1:
 				chunks[key].queue_free()
 				chunks.erase(key)
 	while budget > 0 and not waiting.is_empty():
@@ -512,6 +550,7 @@ func build_chunk(key: Vector3i) -> void:
 func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 	var top: float = deck.get_meta("deck").x
 	var half := Vector2(deck.get_meta("deck").y, deck.get_meta("deck").z)
+	_register_platform_skin(deck, top, half)
 	var wide := minf(half.x, half.y)
 	if wide >= 3.0:
 		# A whole platform that throws you back up the moment you touch it.
@@ -522,13 +561,17 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 				decoration(deck, Vector3(corner.x * (half.x - 0.5), top - 0.45, corner.y * (half.y - 0.5)),
 					box_mesh(Vector3(0.22, 0.9, 0.22)), rims[rng.randi_range(0, 3)])
 		# A platform that seals and fights when you land on it.
-		elif wide >= 4.0 and rng.randf() < 0.04:
+		elif wide >= 4.0 and deck.position.distance_to(home) > 100.0 and not climb.near(deck.position) and rng.randf() < 0.04:
 			_trap(deck, top, half, rng)
 		# Something worth finding, scattered through the world.
-		elif loot_made < 140 and rng.randf() < 0.03:
-			loot_made += 1
-			loot.append({"pos": deck.position + Vector3(0, top + 0.7, 0),
-				"kind": ["health", "ammo", "launcher", "health", "shotgun", "ammo", "sniper", "flak"][rng.randi_range(0, 7)]})
+		elif loot_made < 140:
+			var loot_roll := rng.randf()
+			var loot_key := Vector3i(roundi(deck.position.x * 10.0), roundi(deck.position.y * 10.0), roundi(deck.position.z * 10.0))
+			if loot_roll < 0.03 and not loot_positions.has(loot_key):
+				loot_positions[loot_key] = true
+				loot_made += 1
+				loot.append({"pos": deck.position + Vector3(0, top + 0.7, 0),
+					"kind": ["health", "ammo", "launcher", "health", "shotgun", "ammo", "sniper", "flak"][rng.randi_range(0, 7)]})
 	var kind := Biomes.at(deck.position, home)
 	if kind == Biomes.PLAIN:
 		return
@@ -578,6 +621,8 @@ func _update_traps(at: Vector3, delta: float) -> void:
 		traps = traps.filter(func(t): return not t.done and is_instance_valid(t.walls[0]))
 	for trap in traps:
 		if not trap.armed:
+			if not game.player.is_on_floor():
+				continue
 			var flat := Vector2(at.x - trap.at.x, at.z - trap.at.z)
 			if at.y > trap.at.y - 1.5 and at.y < trap.at.y + 2.5 and flat.length() < minf(trap.half.x, trap.half.y) * 0.75:
 				_arm(trap)
@@ -662,6 +707,60 @@ func decoration(parent: Node3D, at: Vector3, mesh: Mesh, material: Material, tur
 	parent.add_child(visual)
 	return visual
 
+func _register_platform_skin(deck: Node3D, top: float = -1.0, half: Vector2 = Vector2.ZERO) -> void:
+	if deck.has_meta("biome_skin_registered"):
+		return
+	if not deck.has_meta("deck"):
+		return
+	if top < 0.0:
+		var size: Vector3 = deck.get_meta("deck")
+		top = size.x
+		half = Vector2(size.y, size.z)
+	if minf(half.x, half.y) < 2.0:
+		return
+	deck.set_meta("biome_skin_registered", true)
+	platform_decks.append(deck)
+	deck.tree_exiting.connect(func():
+		platform_decks.erase(deck)
+		ground_skin_dirty = true)
+	ground_skin_dirty = true
+
+func _show_ground_skin(kind: int) -> void:
+	if ground_skin_material:
+		ground_skin_material.set_shader_parameter("biome", kind)
+	if ground_skin_batch:
+		ground_skin_batch.visible = kind != Biomes.PLAIN and not on_moon
+
+func _rebuild_platform_skin_batch() -> void:
+	if not ground_skin_batch:
+		return
+	var transforms: Array[Transform3D] = []
+	var kept: Array = []
+	var inverse := global_transform.affine_inverse()
+	for deck in platform_decks:
+		if not is_instance_valid(deck) or deck.is_queued_for_deletion():
+			continue
+		kept.append(deck)
+		if not deck.has_meta("deck"):
+			continue
+		var size: Vector3 = deck.get_meta("deck")
+		var local_top := Vector3(0, size.x + 0.065, 0)
+		var at: Vector3 = inverse * deck.global_transform * local_top
+		if at.y <= SURFACE_FROM or at.y >= TOP:
+			continue
+		var shape: Basis = deck.global_transform.basis * Basis.from_scale(Vector3(size.y, 1.0, size.z))
+		transforms.append(Transform3D(inverse.basis * shape, at))
+	platform_decks = kept
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = Biomes.skin_mesh()
+	many.instance_count = transforms.size()
+	for i in transforms.size():
+		many.set_instance_transform(i, transforms[i])
+	ground_skin_batch.multimesh = many
+	ground_skin_dirty = false
+	ground_skin_batch.visible = biome != Biomes.PLAIN and not on_moon
+
 func box_mesh(size: Vector3) -> BoxMesh:
 	return _shared(["box", size], func():
 		var mesh := BoxMesh.new()
@@ -679,6 +778,7 @@ func block(parent: Node3D, at: Vector3, size: Vector3, material: Material, rim: 
 		body.set_meta("edge", decoration(body, Vector3.ZERO, _shared(["edge", size], func(): return _edge_mesh(size)), rims[rim]))
 	if size.y <= 2.0 and minf(size.x, size.z) >= 2.0:
 		body.set_meta("deck", Vector3(size.y * 0.5, size.x * 0.5, size.z * 0.5))
+		_register_platform_skin(body)
 	return body
 
 # A flat round platform: a leaf, a pod, a landing.
@@ -708,6 +808,7 @@ func disc(parent: Node3D, at: Vector3, radius: float, height: float, material: M
 		body.set_meta("edge", decoration(body, Vector3(0, height * 0.5 - 0.05, 0), ring, rims[rim]))
 	if height <= 2.0 and radius >= 3.0:
 		body.set_meta("deck", Vector3(height * 0.5, radius * 0.7, radius * 0.7))
+		_register_platform_skin(body)
 	return body
 
 # The glowing edge of a block, as one piece so each platform costs two draws, not five.
@@ -739,7 +840,7 @@ func number(body: Node3D, top: float, color: Color, offset: Vector3 = Vector3.ZE
 	label.rotation.x = -PI * 0.5
 	label.position = offset + Vector3(0, top + 0.03, 0)
 	# Flat on the floor: past this it is a sliver too thin to read.
-	label.visibility_range_end = 130.0
+	label.visibility_range_end = 600.0
 	body.add_child(label)
 
 # A bounce plate. It takes itself off the game's list when its chunk is cleared.

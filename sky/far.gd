@@ -9,6 +9,7 @@ shader_type spatial;
 uniform vec3 near_min = vec3(0.0);
 uniform vec3 near_max = vec3(0.0);
 uniform vec3 tint = vec3(1.0);
+uniform int biome = 0;
 
 varying vec3 at;
 varying vec3 size;
@@ -19,11 +20,39 @@ varying vec4 body;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void vertex() {
-	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
-	high = VERTEX.y * size.y;
-	flat_face = abs(NORMAL.y);
 	body = INSTANCE_CUSTOM;
+	vec3 point = VERTEX;
+	if (biome == 1) {
+		// Distant towers taper like giant trunks, while smaller silhouettes rise into crowns.
+		if (body.a > 0.5 && body.a < 1.5) {
+			float height = clamp(VERTEX.y + 0.5, 0.0, 1.0);
+			point.xz *= mix(0.58, 1.08, height);
+			point.y *= 1.28;
+		} else if (body.a < 0.5) {
+			float height = clamp(VERTEX.y + 0.5, 0.0, 1.0);
+			point.xz *= mix(0.65, 1.15, height);
+			point.y *= 1.18;
+		} else {
+			point.y *= 1.12;
+		}
+	} else if (biome == 2) {
+		// Rave skylines break into offset horizontal bands.
+		float band = floor((VERTEX.y + 0.5) * 5.0);
+		point.x += sin(band * 2.4 + body.r * 9.0) * 0.075;
+		point.z += cos(band * 2.1 + body.b * 8.0) * 0.075;
+	} else if (biome == 3) {
+		// Glitch skylines shear at different heights, like a stack of displaced slices.
+		float band = floor((VERTEX.y + 0.5) * 6.0);
+		float cut = hash(vec2(body.r * 17.0, band));
+		if (cut > 0.38) {
+			point.x += sign(VERTEX.x + 0.001) * 0.12;
+			point.z -= sign(VERTEX.z + 0.001) * 0.08;
+		}
+	}
+	at = (MODEL_MATRIX * vec4(point, 1.0)).xyz;
+	size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	high = point.y * size.y;
+	flat_face = abs(NORMAL.y);
 }
 
 void fragment() {

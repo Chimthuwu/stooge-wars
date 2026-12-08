@@ -9,7 +9,7 @@ const Biomes = preload("res://sky/biomes.gd")
 const Moon = preload("res://sky/moon.gd")
 const Air = preload("res://sky/air.gd")
 
-const ART_FAR := 150.0       # painted detail is not drawn beyond this
+const ART_FAR := 1200.0      # keep distant surface markings visible across the open sky
 const RING := 4.2            # radius of a ring to fly through
 const PETALS := [Color(0.3, 1.0, 0.12), Color(0.75, 0.15, 1.0), Color(1.0, 0.1, 0.55), Color(0.85, 1.0, 0.1), Color(1.0, 0.3, 0.05)]
 const NOTES := [220.0, 261.6, 293.7, 329.6, 392.0, 440.0, 523.3, 587.3]

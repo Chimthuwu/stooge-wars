@@ -1,7 +1,7 @@
 # To-do
 
-Audited 8 December 2026 against commit `3d5307e`, plus the uncommitted visual pass in the
-working tree. Everything below about biomes, platforms, enemies and pickups is about the
+Audited 8 December 2026 against commits `00f2d46` and `bd52054`, plus Codex's current uncommitted
+biome-surface follow-up. Everything below about biomes, platforms, enemies and pickups is about the
 **open worlds** (Tower City and Great Tree), not the arena mode. "Found" means read from the
 source; "suspected" means it needs a playtest or a profile to confirm.
 
@@ -19,23 +19,22 @@ source; "suspected" means it needs a playtest or a profile to confirm.
   - `paths.gd` - pathways; `depths.gd` - underground and hell; `space.gd` - planets past the moon.
   - `critters.gd`, `enemy_kinds.gd`, `creature.gd`, `enemy_bar.gd`, `shared.gd` - enemies,
     per-platform monkeys, boss bar, multiplayer sharing.
-  - `wonder.gd` (uncommitted) - paint, ghost life, rings, sky events.
+  - `wonder.gd` - paint, ghost life, rings, sky events.
 - Multiplayer server: `server/worker.js`; publish: `server/publish-web.js`.
 - Builds: `Z:\GITHUB\Arena PewPew builds` (`IonCircuit.exe` and `web/`). The desktop shortcut
   runs `IonCircuit.exe`.
 - Plans and docs: `PLAN-SKYWORLD.md`, `GAME_DESIGN.md`, `ART_DIRECTION.md`, `README.md`.
 
-## P0 - protect the unfinished visual pass
+## P0 - refresh the source build before playtesting
 
-- **Found:** 890 uncommitted added lines across 10 files, plus untracked `sky/wonder.gd`
-  (~1,650 lines of work in total). The `IonCircuit.exe`/web build is from 1:17 PM and matches
-  `3d5307e`, so none of it is in what you play.
-- **What it is:** arena wall trim and dressing, DEADHALL dressing, impact chips and smoke,
-  gun-model detail, pickup art, the wonder layer (paint, ghost life, rings, sky events),
-  a grime texture, and warm-up entries.
-- **Risk:** never committed, never built, never played. One bad disk event loses it.
-- **Next:** commit it (or copy it into the backup folder), run every map, then play it
-  before layering anything else on top.
+- Commits `00f2d46` and `bd52054` contain the first visual/biome pass and nearby creature morph.
+- The build-folder executable and web export were previously observed at 1:17 PM and matched
+  `3d5307e`; they predate those commits. Codex has not built or published the current source.
+- Current `README.md`, `PLAN-SKYWORLD.md`, `sky/base.gd`, `sky/biomes.gd`, `sky/far.gd`,
+  `sky/air.gd`, `sky/wonder.gd` and `to-do.md` changes are uncommitted. Keep these changes and
+  review them before rebuilding.
+- **Next:** finish source review, build locally, then play Tower City and Great Tree in all four
+  surface states. Do not publish until the user asks.
 
 ## This pass (OpenCode, 8 December): what is now in the tree
 
@@ -64,9 +63,16 @@ the world boots headlessly, **playtest-needed** = not yet played.
   creatures into its species, not just spawning new ones.
 - [x] **First visual check** - a windowed run captured the same Tower City view in plain,
   jungle, rave and glitch: the sky, fog, light and platform tint all shift per biome.
-- [ ] **Not done yet:** the platform geometry/ground skin is not rebuilt; the backdrop
-  changes colour but not shape. These are the remaining pieces of the SkyJump3D feel.
-- Checkpoint commit `00f2d46` holds the visual pass and the first biome/platform slice.
+- [x] **Biome ground geometry and skin** - Codex's current uncommitted pass adds one batched,
+  shader-shaped ground overlay across active decks. Collision remains on original platform bodies.
+  GDScript validates; rendered shader and playtest still needed.
+- [x] **Biome backdrop shape** - Codex's current uncommitted far shader pass tapers jungle
+  silhouettes and offsets rave/glitch skyline bands. GDScript validates; rendered shader and visual
+  review still needed.
+- [ ] **Not yet verified:** whether the new surface silhouettes read clearly, avoid z-fighting,
+  and look good in both Tower City and Great Tree. Ordinary playtesting remains required.
+- Checkpoint commits `00f2d46` and `bd52054` hold the first visual/creature pass; this follow-up
+  is not committed yet.
 
 
 
@@ -92,105 +98,77 @@ From `Z:\GITHUB\_GAMES\SKYJUMP3D\index.html`:
 - `BIOME_ENEMIES` (~12466) plus `spawnEvolutionPack`/`evolveTick` (~2242) keep the biome's
   species arriving.
 
-### What the Godot version does now
+### Current state and remaining acceptance
 
-- `sky/biomes.gd`: each biome only has `jump`, `gravity`, `fog`, `ambient` (`name` and `rule`
-  are no longer read anywhere - the announcements were removed).
-- `sky/base.gd:enter()`, on landing: applies movement multipliers and `_apply_rules()`.
-- `_blend_air()`: lerps only fog colour, ambient colour/energy, fog density, sky cover, and
-  two "trip" colours. The sky gradient, sun, clouds, weather and backdrop do not change.
-- `_settle()`: dresses a platform once, when its chunk is first built, from that platform's own
-  region. It adds at most **one** monkey (34% of eligible platforms) and small props.
-
-### Findings - why it feels like nothing happens
-
-1. Landing changes a light tint and a jump/gravity multiplier. Nothing structural changes.
-2. Platform skins and props are baked at chunk build; landing somewhere else re-skins nothing.
-3. One monkey per platform. SkyJump3D puts a troop on every jungle site.
-4. Creature species come from where a creature **spawns**; nothing morphs when the active
-   biome changes.
-5. The far backdrop is biome-blind.
-6. Jungle props are small clutter (fronds 0.8-2.4 m, one toadstool, two vines), not trees.
-7. There is no weather, no screen grade and no ground skin.
-8. The jungle palette in `Biomes.DATA` is dark purple fog plus a purple ambient; the green
-   comes mostly from the sky's trip colours. That is why it reads dull rather than vivid.
-
-### Proposed build (small steps, each playable)
-
-1. `sky/biome_look.gd`: a per-biome table (sky top/mid/bottom, fog, sun, cloud, ambient,
-   weather, platform tint, screen grade, enemy roster). Start with plain, jungle, rave, glitch.
-2. Drive the platform tint from one global shader parameter per biome instead of touching
-   thousands of nodes. A landing then costs a parameter change, not a rebuild.
-3. In `enter()`: start a transition that (a) lerps sky and environment, (b) retints the far
-   silhouettes, (c) swaps the critter roster and spawns one capped biome pack, (d) applies the
-   screen grade, (e) starts weather.
-4. Creature morph: existing creatures flee/despawn or swap kind and mesh. Reuse the entries
-   in `critters.gd`; do not duplicate the AI.
-5. Monkey troops: 2-5 per jungle deck, capped per chunk, none near home.
-6. Big dressing: 4-9 m trees, hanging vines, flowers and bushes, plus a per-biome backdrop.
-7. Spawn from the **active** biome: `enemy_kinds.ZONES` already has per-biome rosters.
-8. Acceptance: land on each biome platform and count what changed - sky, fog, lights,
-   platforms, creatures, backdrop, grade, weather. It should be obvious within 2 seconds,
-   with no announcement text.
+- Landing blends sky gradient, clouds, haze, ribbons, fog, ambient/key light, platform tint,
+  screen grade and weather. Jungle dressing, biome welcome packs, nearby creature morphing and
+  enemy roster changes are implemented in source.
+- The current uncommitted follow-up adds a render-only biome ground shape on streamed decks and
+  changes the far silhouettes by biome. It deliberately keeps platform collision fixed.
+- **Still to verify:** all four looks in both worlds, transitions while crossing regions, behavior
+  on the moon and after returning from it, no visible gaps/z-fighting, and acceptable chunk cost.
+- Acceptance: land in each biome in both Tower City and Great Tree. The sky, ground skin, distant
+  silhouette, weather and creatures should make the change obvious within two seconds; check that
+  platform collision remains solid and traversal stays readable.
 
 ## P1 - platform variety
 
 ### Trampolines
 
-- **Found:** `sky/base.gd:pad()`/`plate()` exists and throws you 15 m, aimed for the local
-  gravity. Placements are rare: Great Tree boughs (6%) and every 11th tip; Tower City 18% of
-  ledges, 20% of roofs, the spire playgrounds, and one pathway totem.
+- **Found:** `sky/base.gd:pad()`/`plate()` exists and throws you 15 m, aimed for local gravity.
+  Placement odds were increased: Great Tree boughs 12% and every fifth tip; Tower City ledges
+  24% and roofs 25%, plus spire playgrounds and a pathway totem.
 - The previous round deliberately toned pads down so the climb to the moon stays a climb.
   Keep that rule: trampolines belong in the open sky, not as a shortcut up the climb.
-- **Next:** a real trampoline platform type (spring coils, squash animation, sound), placed
+- **Still open:** a real trampoline platform type (spring coils, squash animation, sound), placed
   often on roofs, tree tips and pathways, with fun bounce chains.
 
 ### Arena-opening platforms
 
-- **Found:** none. Nothing in `sky/` opens into an arena or spawns a surprise wave.
+- **Found:** `sky/base.gd` now seals selected wide platforms, spawns a three-creature wave, then
+  opens and gives a pickup. Generation excludes the home spawn and moon climb; airborne flyovers
+  do not arm a trap.
 - **Reference:** SkyJump3D's arenas and guardians (`buildArena`, `spawnGate`, `unlockArena`).
-- **Next:** a large platform that seals you in (walls rise), spawns a wave scaled to the
-  player, then opens and rewards you. One or two per world region, optional, never on the
+- **Still open:** scale the wave to the player and region, add a clear visual/audio telegraph,
+  and verify that walls do not trap the player unfairly. Keep encounters optional and off the
   main climb.
 
 ## P1 - enemies: more weak ones
 
 - Ranks in `enemy_kinds.gd`: 0 swarmer, 1 fodder, 2 fighter, 3 elite, 4 boss.
-- `critters.gd`: 22 alive at most; within 90 m of home only GENTLE non-hostile creatures;
-  tiers by distance (0-3); elite chance 0-18%; swarms only when the roll is above 0.88;
-  otherwise the usual pool, which mixes ranks 1-2 at equal weight.
-- **Finding:** there is no weak *hostile* ladder near the start, and weak kinds are not
-  weighted above fighters.
-- **Next:** weight by rank in the early tiers (more rank 0/1, fewer rank 2), allow a few small
-  hostile ones inside the calm ring, add weak biome-specific kinds, and scale with distance.
-  Watch the 22-creature budget.
+- Early tiers now weight rank 0-1 enemies more heavily and raise swarm frequency; the alive cap
+  remains 22. Biome landings add a capped welcome pack, and nearby ordinary creatures can morph.
+- **Still open:** playtest the calm ring, rank progression, swarm readability and encounter load
+  in both worlds. Tune after playing the current source.
 
 ## P1 - pickups in the open world
 
-- **Found:** pickups do exist:
-  - `sky/base.gd:setup()`: 4 at home, 4 on the moon, health/weapons on the climb's rest points.
-  - `paths.gd:pickups()`: up to 14 at pathway ends, but only in a 5x3x5 block of cells around
-    home (`CELL` is 88x40x88, so roughly +/-176 m).
-  - `depths.gd`/`space.gd`: on stations and planets.
-  - `game.gd:_with_weapons()`: adds 5 guns for 2 fighters, but `_spare_spots` places them next
-    to existing pickups, so they inherit the clustering.
-- **Finding:** the problem is distribution, not absence. Everything is at home, the moon, the
-  climb and a few stations; nothing is scattered through the open sky, so a weapon is easy to miss.
-- **Next:** deterministic pickups per chunk/region with a budget (health, ammo, weapon),
-  more along pathways, a visible weapon at every path totem, and keep the 7 s respawn.
+- Home, moon/climb stations, depths and planets have placed pickups. `sky/base.gd` now scatters
+  deterministic health/ammo/weapon pickups through streamed sky platforms, capped at 140 unique
+  positions per world visit; `sky/paths.gd` spreads up to 14 pathway rewards across a wider area.
+- **Still open:** playtest visibility and item distribution at distance, confirm chunk revisits do
+  not duplicate pickups, and tune the cap and respawn behavior.
 
 ## P1 - performance audit
 
-- **Measurement:** there is no perf harness in the repo. The only record is the chat log:
-  browser Great Tree 56/67/64 fps after the last pass, desktop 110+. Re-measure before and
-  after anything.
+- **Measurement:** a windowed Great Tree run at 1280x720 sampled 240 frames of movement at
+  57.3 fps mean (49 fps min), 22.6 ms mean / 28.4 ms p95 process time, and 1,298 p95 draw calls.
+  A later 240-frame jump/fall window held 60 fps with 17.2 ms mean / 17.3 ms p95 process time;
+  player height fell from about 265 m to -11 m during the run. This is one capped local desktop
+  session, not a browser/export benchmark or a before/after comparison. The slower movement window
+  points to chunk-build spikes worth profiling separately.
+- **Draw lead:** open-world camera far is now 10,000 m; while falling quickly, chunk streaming
+  keeps ten 14 m chunks below the player and raises its build budget from 8 to 16 chunks per
+  frame. Surface markings now draw to 1,200 m and platform numbers to 600 m. The edited GDScripts
+  validate; this is unprofiled, so confirm visibility and measure the added chunk load before
+  tuning these limits further.
 - Costs found, ranked by expected size:
   1. Chunk building on the main thread (`base.gd`: 8 chunks a frame, 343 kept). Every move of
      the chunk centre queues 343 chunks: hitches while flying fast. Consider a worker thread,
      or building only what the view needs.
-  2. Hundreds of per-platform `Creature` nodes (34% of every deck), each a CharacterBody3D
-     with its own `_process`, capped only by a distance early-out. Consider one logic node
-     plus a MultiMesh, or a hard cap.
+  2. Per-platform `Creature` CharacterBody3D nodes, each with its own `_process`. Ordinary
+     eligible decks have a 34% spawn roll; jungle decks try 2-3 monkeys at 55% each. Profile
+     active chunks before considering a hard cap or a shared logic node.
   3. `critters.gd`: up to 22 live creatures with per-frame behaviour, spawning every 0.5 s.
      Profile before changing.
   4. Thousands of StaticBody3D platforms with individual collision shapes. If physics shows
@@ -201,23 +179,21 @@ From `Z:\GITHUB\_GAMES\SKYJUMP3D\index.html`:
      `_blend_air`, and the layer updates. Dirty-check them.
 - **Good already:** MultiMesh batching (`batch.gd`, `wonder.gd`, `far.gd`), shadows off in the
   sky, shared meshes/shapes/materials, and shader warm-up behind the loading screen.
-- The uncommitted visual pass also joins old loose trim into fewer draws, but it is unmeasured.
+- Checkpoint `00f2d46` joins old loose trim into fewer draws, but the cost has not been measured.
 
 ## P2 - general audit and cleanup
 
-- **Docs out of date:**
-  - `README.md` still says "Step on a glowing plate and you are carried along its line"
-    (the lifts were removed), and "Creatures are not shared between players" (the last
-    commit made them shared).
-  - `PLAN-SKYWORLD.md` says underground, planets and shared monkeys are not built; they are.
-  - `GAME_DESIGN.md` still describes the arena shooter only. The open world has no design doc.
+- **Docs:** `README.md` and `PLAN-SKYWORLD.md` now describe the current open-world and multiplayer
+  state, with local edits still uncommitted. `GAME_DESIGN.md` remains arena-focused; an open-world
+  design guide could be useful, but is not required for the current biome work.
 - **Code:**
   - `base.gd:dropping` is set but never read.
   - `biomes.gd` `DATA.name`/`DATA.rule` are no longer read.
   - `Biomes.at()` region size (180x70x180) means biome changes are rare and large; consider it
     when tuning how often the world transforms.
-- **Build/publish:** exe and web match `3d5307e` (1:17 PM), not the visual pass. Rebuild after
-  committing.
+- **Build/publish:** the exe and web were last observed matching `3d5307e` (1:17 PM), before
+  commits `00f2d46` and `bd52054` and the current uncommitted surface follow-up. Rebuild locally
+  after source review; publish only when requested.
 - **Backups:** `Arena PewPew.backup-20261208` is a manual snapshot with before-look files, not
   a git branch. Prefer commits or tags for these checkpoints.
 - **Multiplayer:** creatures and bosses are shared now, but damage is still decided by each
@@ -229,4 +205,4 @@ From `Z:\GITHUB\_GAMES\SKYJUMP3D\index.html`:
 Lifts removed and a real climb to the moon; weapon pickups and the sniper; the new UI and
 small platform number; the portal module; more creatures; underground and hell to -1000;
 Mars to Osis; the enemy ladder and 8 bosses; a frame-rate pass; shared creatures and bosses
-in multiplayer; and the uncommitted visual detail pass.
+in multiplayer; checkpointed arena/world visuals; and the uncommitted biome ground/backdrop follow-up.

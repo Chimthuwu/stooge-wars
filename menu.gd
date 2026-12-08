@@ -758,6 +758,9 @@ func _pause_page() -> void:
 	var world := is_world(game.arena_choice)
 	_title("PAUSED", 56, note)
 	_label(column, ("ROOM %s  •  " % game.mp.room.to_upper() if game.mp.connected() else "") + map_label(game.arena_choice), 15, kind_color(world).lightened(0.25), true)
+	if is_instance_valid(game.player):
+		var position: Vector3 = game.player.global_position
+		_label(column, "XYZ   X %0.1f   Y %0.1f   Z %0.1f" % [position.x, position.y, position.z], 14, DIM, true)
 	_gap(6)
 	_primary("RESUME", game._overlay_primary).grab_focus()
 	if not game.mp.connected():

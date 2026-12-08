@@ -59,6 +59,7 @@ const LAND_COAST := [6.0, 3.0]      # and never more than this
 
 # Weapons: 0 rifle, 1 launcher, 2 flak cannon, 3 sniper.
 const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER"]
+const DEV_SECRET_CODE := "#STOOGEDEVuwu"
 const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3}
 const WEAPON_AMMO := [-1, 8, 12, 6]       # open worlds: what one pickup gives
 const WEAPON_AMMO_MAX := [-1, 24, 36, 18]
@@ -188,6 +189,8 @@ var selected_weapon := 0
 # For the HUD: which guns you hold, and rounds left in each (-1 is unlimited).
 var owned: Array[bool] = [true, false, false, false]
 var ammo: Array[int] = [-1, 0, 0, 0]
+var dev_code_buffer := ""
+var dev_code_time_left := 0.0
 var sniper_wait := 0.0
 var scoped := false
 var scope_overlay: Control
@@ -380,6 +383,10 @@ func _warm_up() -> void:
 	_go_to_menu()
 
 func _process(delta: float) -> void:
+	if dev_code_time_left > 0.0:
+		dev_code_time_left -= delta
+		if dev_code_time_left <= 0.0:
+			dev_code_buffer = ""
 	_update_stance(delta)
 	if OS.has_feature("web") and not warming and game_state == "playing" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		lock_grace += delta
@@ -1095,7 +1102,58 @@ func _accelerate_player(direction: Vector3, wish_speed: float, amount: float) ->
 	player.velocity.x = horizontal.x
 	player.velocity.z = horizontal.z
 
+func _handle_dev_secret_input(event: InputEvent) -> bool:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
+		return false
+	if game_state != "playing" or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		dev_code_buffer = ""
+		dev_code_time_left = 0.0
+		return false
+
+	var key_event := event as InputEventKey
+	var typed := String.chr(key_event.unicode) if key_event.unicode > 0 else ""
+	if dev_code_buffer.is_empty():
+		if typed != "#":
+			return false
+		dev_code_buffer = "#"
+		dev_code_time_left = 3.0
+		get_viewport().set_input_as_handled()
+		return true
+
+	if key_event.keycode == KEY_BACKSPACE:
+		dev_code_buffer = dev_code_buffer.left(maxi(0, dev_code_buffer.length() - 1))
+		dev_code_time_left = 3.0 if not dev_code_buffer.is_empty() else 0.0
+		get_viewport().set_input_as_handled()
+		return true
+
+	if typed.is_empty():
+		return false
+	var candidate := dev_code_buffer + typed
+	if DEV_SECRET_CODE.begins_with(candidate):
+		dev_code_buffer = candidate
+		dev_code_time_left = 3.0
+		if dev_code_buffer == DEV_SECRET_CODE:
+			dev_code_buffer = ""
+			dev_code_time_left = 0.0
+			_grant_dev_loadout()
+		get_viewport().set_input_as_handled()
+		return true
+
+	dev_code_buffer = "#" if typed == "#" else ""
+	dev_code_time_left = 3.0 if not dev_code_buffer.is_empty() else 0.0
+	get_viewport().set_input_as_handled()
+	return true
+
+func _grant_dev_loadout() -> void:
+	for i in WEAPON_NAMES.size():
+		owned[i] = true
+		ammo[i] = -1
+	_update_hud()
+	_feedback("DEV LOADOUT: ALL WEAPONS", 2.5, 2)
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _handle_dev_secret_input(event):
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if game_state == "playing":
 			game_state = "paused"
