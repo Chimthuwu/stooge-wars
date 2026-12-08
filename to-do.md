@@ -211,6 +211,23 @@ in `sky/base.gd` (search `biome =` and `_blend_air()`); platform building and ti
 `sky/critters.gd:_morph()`; multiplayer: decide whether fate is per player (likely, each sees
 their own world) given creatures are shared by `sky/shared.gd`.
 
+### 9. [ ] Example fate: the rain biome (first one to build for item 8)
+
+Owner's idea (offered as "one silly idea", so the tone can be playful as well as horrific):
+- Landing on a rain platform: the sky clouds over, it starts raining, the ground is slightly
+  slippery.
+- Enemies become fish swimming through the air.
+- A **jester on a unicycle**, one hand holding an umbrella as a parachute, the other holding a
+  gun: drifts down shooting at you, and rides on its wheel when it lands on anything.
+
+Where: new fate beside `sky/biomes.gd` `DATA` and `dress()`; slipping already exists for the
+frost paths (`sky/paths.gd`, `slide`/`sliding`); rain like the weather in
+`sky/wonder.gd:_build_weather()`; sky and light in `sky/base.gd:_blend_air()` and
+`sky/air.gd`; sound in `game.gd:_play_cue()`. Jester: a new kind in `sky/enemy_kinds.gd` with
+its mesh in `sky/critters.gd:shape()` and a new `act` (glide down, shoot, then roll; it needs
+ground collision, see item 4: `spawn()` sets `collision_mask = 0`). Air fish: `deadfish`
+already exists and can be the base.
+
 ### Still unverified from earlier work
 
 - See-through surfaces: one cause fixed in `sky/far.gd`; not confirmed as the owner's bug.
