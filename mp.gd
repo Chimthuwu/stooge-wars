@@ -14,8 +14,8 @@ const MAX_DELAY := 0.3
 const COAST := 0.15  # how long to keep someone moving when an update is late
 const GONE := Vector3(0, -500, 0)
 const FIRST_BOT := 101
-const MAX_BOTS := 8
-const BOT_NAMES := ["MOE", "LARRY", "CURLY", "SHEMP", "JOE", "DEREK", "TED", "VERNON"]
+const MAX_BOTS := 10
+const BOT_NAMES := ["SKEALZ", "XC", "MIZMIX", "BREAKER", "MATT", "DEREKTILE", "DIKNOB", "DONALD", "NEB", "RAGNAROK"]
 const TEAM_NAMES := ["NEON GREEN", "NEON PURPLE"]
 const TEAM_COLORS := [Color(0.22, 1.0, 0.12), Color(0.68, 0.16, 1.0)]
 const FFA_COLORS := [Color(0.75, 0.16, 0.08), Color(0.85, 0.42, 0.08), Color(0.78, 0.68, 0.2), Color(0.6, 0.58, 0.52), Color(0.75, 0.2, 0.45), Color(0.2, 0.62, 0.45)]
@@ -40,7 +40,7 @@ var teams_mode := false
 var my_team := 0
 var bot_count := 1
 var skill := 1
-var bot_teams: Array = [1, 0, 1, 0, 1, 0, 1, 0]
+var bot_teams: Array = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0]
 var peers: Dictionary = {}   # id -> {body, rig, tag, team, playing, position, yaw, crouch, bot}
 var bots: Dictionary = {}    # id -> Bot, only on the machine that runs them
 var scores: Dictionary = {}  # id -> frags
@@ -149,9 +149,11 @@ func set_bot_team(index: int, team: int) -> void:
 	bot_teams[index] = clampi(team, 0, 1)
 	configure(teams_mode, bot_count, skill)
 
+# A shorter list, from before there were ten bots, fills the first places.
 func _take_bot_teams(list) -> void:
-	if list is Array and list.size() == MAX_BOTS:
-		bot_teams = list.map(func(t): return clampi(int(t), 0, 1))
+	if list is Array:
+		for i in mini(list.size(), MAX_BOTS):
+			bot_teams[i] = clampi(int(list[i]), 0, 1)
 
 func set_team(team: int) -> void:
 	my_team = clampi(team, 0, 1)
@@ -188,6 +190,7 @@ func refresh() -> void:
 		bots.clear()
 	for id in peers:
 		_paint_peer(id)
+	game.refresh_pickups()
 	changed.emit()
 
 func color_of_bot(index: int, team: int) -> Color:
@@ -636,6 +639,9 @@ func _add_peer(id: int, slot: int, is_bot: bool) -> void:
 	tag.pixel_size = 0.006
 	body.add_child(tag)
 	game.add_child(body)
+	# Shots still hit them, but you walk through: two people arriving on one spot would
+	# otherwise climb each other into the sky.
+	game.player.add_collision_exception_with(body)
 	peers[id] = {"body": body, "rig": rig, "tag": tag, "slot": slot, "team": slot % 2, "playing": false, "position": GONE, "yaw": 0.0, "crouch": false, "bot": is_bot, "trail": [], "offset": INF, "jitter": 0.0}
 	scores[id] = int(scores.get(id, 0))
 	_paint_peer(id)

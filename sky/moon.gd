@@ -62,6 +62,7 @@ static func on(apex: Vector3, x: float, z: float, lift: float = 0.0) -> Vector3:
 static func build(parent: Node3D, apex: Vector3) -> void:
 	var body := StaticBody3D.new()
 	body.position = apex
+	body.set_meta("slick", true)  # no hooking it from below: land on it
 	parent.add_child(body)
 	var top := _skin(56, 120, func(t: float, angle: float) -> Array:
 		var r := t * RADIUS

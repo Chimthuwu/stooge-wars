@@ -6,3 +6,4 @@ build/
 .wrangler/
 # The songs ship with the builds but are not published on GitHub.
 music/
+.testruns/

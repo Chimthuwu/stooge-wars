@@ -4,7 +4,7 @@ extends "res://sky/base.gd"
 # beyond its reach. Travel is round and round, climbing or dropping through the branches.
 
 const TRUNK := 24.0          # radius
-const BOUGH_EVERY := 7.0     # metres of height between boughs
+const BOUGH_EVERY := 17.0    # metres of height between boughs
 const TWIST := 2.39996       # the golden angle, so boughs never stack up
 const REACH := 100.0
 const CROWN := 690.0
@@ -63,7 +63,7 @@ func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumber
 
 # Seed pods, drifting out past the branches: the one in this chunk, if any.
 func pod(corner: Vector3, rng: RandomNumberGenerator) -> Dictionary:
-	if rng.randf() >= 0.3:
+	if rng.randf() >= 0.025:
 		return {}
 	var at := corner + Vector3(rng.randf_range(8, CHUNK.x - 8), rng.randf_range(2, CHUNK.y - 2), rng.randf_range(8, CHUNK.z - 8))
 	return {"at": at, "rim": rng.randi_range(0, 3)}
@@ -71,9 +71,9 @@ func pod(corner: Vector3, rng: RandomNumberGenerator) -> Dictionary:
 # The crown's leaves in this chunk.
 func crown_leaves(corner: Vector3, rng: RandomNumberGenerator) -> Array:
 	var found: Array = []
-	for i in 3:
+	for i in 1:
 		var at := corner + Vector3(rng.randf_range(4, CHUNK.x - 4), rng.randf_range(0, CHUNK.y), rng.randf_range(4, CHUNK.z - 4))
-		if Vector2(at.x, at.z).length() > TRUNK + 9.0:
+		if Vector2(at.x, at.z).length() > TRUNK + 9.0 and rng.randf() < 0.4:
 			found.append({"at": at, "radius": [6.0, 8.0, 11.0][rng.randi_range(0, 2)], "rim": -1 if rng.randf() < 0.6 else 0})
 	return found
 
@@ -87,23 +87,23 @@ func _bough(root: Node3D, corner: Vector3, b: Dictionary, k: int) -> void:
 	var piece: float = b.length / 3.0
 	for i in 3:
 		var at: Vector3 = out * (TRUNK - 1.5 + piece * (i + 0.5)) + Vector3(0, height - 0.9 + i * 0.7, 0)
-		if not _inside(at, corner):
+		if not _inside(at, corner) or climb.near(at):
 			continue
 		var wide: float = snappedf(b.width * (1.0 - i * 0.22), 0.5)
 		var limb := block(root, at, Vector3(wide, 1.8, snappedf(piece + 0.8, 0.5)), bark, -1, b.angle)
 		if i == 1 and b.roll < 0.35:
 			number(limb, 0.9, NEON[b.rim])
-		if i == 0 and b.roll > 0.9:
+		if i == 0 and b.roll > 0.94:
 			pad(limb, Vector3(0, 0.9, 0), b.rim)
 		if i == 1 and b.roll > 0.35 and b.roll < 0.6:
 			# A hanging vine with a lamp on the end.
 			decoration(limb, Vector3(wide * 0.5, -5.0, 0), box_mesh(Vector3(0.15, 9.0, 0.15)), leaf)
 			block(root, at + Vector3(0, -10.0, 0) + out.rotated(Vector3.UP, PI * 0.5) * wide * 0.5, Vector3(1.4, 1.4, 1.4), sap, -1, b.angle)
 	var tip: Vector3 = out * (TRUNK - 1.5 + b.length + b.leaf * 0.7) + Vector3(0, height + 0.7, 0)
-	if _inside(tip, corner):
+	if _inside(tip, corner) and not climb.near(tip):
 		var radius := snappedf(b.leaf, 1.0)
 		var blade := disc(root, tip, radius, 0.8, leaf, b.rim if k % 3 == 0 else -1)
-		if k % 5 == 0:
+		if k % 11 == 0:
 			pad(blade, Vector3(0, 0.4, 0), b.rim)
 
 # The trunk: always there, with veins of light running up it.
@@ -141,11 +141,14 @@ func build_far() -> void:
 		for i in 3:
 			var at: Vector3 = out * (TRUNK - 1.5 + piece * (i + 0.5)) + Vector3(0, b.height - 0.9 + i * 0.7, 0)
 			var wide: float = snappedf(b.width * (1.0 - i * 0.22), 0.5)
+			if climb.near(at):
+				continue
 			limbs.append(Far.item(at, Vector3(wide - 0.1, 1.7, snappedf(piece + 0.8, 0.5)), wood, b.angle))
 		var tip: Vector3 = out * (TRUNK - 1.5 + b.length + b.leaf * 0.7) + Vector3(0, b.height + 0.7, 0)
 		var radius := snappedf(b.leaf, 1.0)
 		var rim: Color = NEON[b.rim] * 0.75 if k % 3 == 0 else none
-		leaves.append(Far.item(tip, Vector3(radius * 1.97, 0.75, radius * 1.97), green, 0.0, rim))
+		if not climb.near(tip):
+			leaves.append(Far.item(tip, Vector3(radius * 1.97, 0.75, radius * 1.97), green, 0.0, rim))
 	var rng := RandomNumberGenerator.new()
 	for x in range(-FAR_PODS, FAR_PODS):
 		for z in range(-FAR_PODS, FAR_PODS):
@@ -237,28 +240,12 @@ func _build_roots() -> void:
 
 # ---------------------------------------------------------------- the way to the moon
 
-# Up the sap to the crown, then on the winds the tree breathes out.
-func build_route() -> void:
-	var heart := Vector3(0, TOP + 2.0, 0)
-	var seeds := [Vector3(-120, 1050, 150), Vector3(-260, 1270, 430)]
-	for i in seeds.size():
-		var at: Vector3 = seeds[i]
-		var seed_deck := disc(self, at + Vector3(0, -1.0, 0), 15.0, 2.0, bark, 1 + i * 2)
-		number(seed_deck, 1.0, NEON[1], Vector3(0, 0, 8))
-		# Wings of the seed.
-		for side in [-1.0, 1.0]:
-			var wing := block(self, at + Vector3(side * 24, 1.5, side * 6), Vector3(22, 0.6, 8), leaf, 0, side * 0.3)
-			wing.rotation.z = side * 0.12
-		decoration(self, at + Vector3(0, -16, 0), box_mesh(Vector3(1.2, 28, 1.2)), sap)
-		decoration(self, at + Vector3(0, -31, 0), _ball(3.5, 7.0), rims[1])
-		block(self, at + Vector3(6, 1.5, 9), Vector3(5, 3, 2), bark)
-	var jade := Color(0.1, 0.95, 0.6)
-	var violet := Color(0.7, 0.2, 1.0)
-	route.add("SAP CURRENT", home + Vector3(-8, 0, 3), Vector3(-10, TOP + 2.0, 33), jade, 45.0, 0.0, 2.0)
-	route.add("SPORE WIND I", heart + Vector3(-20, 0, 18), seeds[0] + Vector3(8, 0, -4), violet, 52.0, 25.0, 7.0)
-	route.add("SPORE WIND II", seeds[0] + Vector3(-8, 0, 4), seeds[1] + Vector3(8, 0, -4), violet, 52.0, 25.0, 7.0)
-	route.add("SPORE WIND III", seeds[1] + Vector3(-8, 0, 4), Moon.on(moon, 55, -70), violet, 52.0, 45.0, 7.0)
-	route.add("ROOT CURRENT HOME", Moon.on(moon, 40, -84), home + Vector3(6, 0, 4), jade, 120.0, 90.0, 4.0)
+# Off the far edge of the home leaf, out and up on the tree's loose leaves.
+func climb_start() -> Vector3:
+	return home + Vector3(-8, 1.5, 15)
+
+func climb_style() -> Array:
+	return [true, Color(0.14, 0.2, 0.12)]
 
 # The tree's own seedling, already taller than a church.
 func build_moon_landmark() -> void:

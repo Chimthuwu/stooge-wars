@@ -9,7 +9,8 @@ const Lava = preload("res://lava.gd")
 const Air = preload("res://sky/air.gd")
 const Far = preload("res://sky/far.gd")
 const Moon = preload("res://sky/moon.gd")
-const Route = preload("res://sky/route.gd")
+const Climb = preload("res://sky/climb.gd")
+const Trip = preload("res://sky/trip.gd")
 
 static var kept: Dictionary = {}
 
@@ -32,7 +33,7 @@ static func run(game) -> void:
 	var eye: Transform3D = game.camera.global_transform
 	var forward := -eye.basis.z
 	var near := eye.origin + forward * 4.0
-	for gun in [game.viewmodel_rifle, game.viewmodel_launcher, game.viewmodel_flak]:
+	for gun in [game.viewmodel_rifle, game.viewmodel_launcher, game.viewmodel_flak, game.viewmodel_sniper]:
 		gun.visible = true
 	game.viewmodel_container.visible = true
 	game.flashlight.visible = true
@@ -50,6 +51,9 @@ static func run(game) -> void:
 	game.fire_wait = 0.0
 	game._fire_rocket()
 	game._fire_flak()
+	game._spawn_sniper_trail(near - eye.basis.x * 0.5, near)
+	game.landing_marker.global_position = near - Vector3.UP * 0.6
+	game.landing_marker.visible = true
 	wall.collider.free()
 	var sky := _sky_samples(game, near, eye.basis.x)
 
@@ -76,6 +80,8 @@ static func run(game) -> void:
 	game.viewmodel_rifle.visible = true
 	game.viewmodel_launcher.visible = false
 	game.viewmodel_flak.visible = false
+	game.viewmodel_sniper.visible = false
+	game.landing_marker.visible = false
 	game.viewmodel_container.visible = false
 	sky.queue_free()
 	layer.queue_free()
@@ -94,7 +100,7 @@ static func _sky_samples(game, near: Vector3, across: Vector3) -> Node3D:
 	sample.number(slab, 0.5, SkyBase.NEON[0])
 	sample.decoration(sample, near + Vector3.UP, sample.box_mesh(Vector3.ONE * 0.5), Lava.material())
 	Lava._embers(sample, near - Vector3.UP, Vector3.ONE * 0.2, 8)
-	# The far silhouettes, the cloud sea, the moon's ground and the ways up.
+	# The far silhouettes, the cloud sea, the moon's ground and the climb's lights.
 	var silhouette := Far.batch(sample, Far.box(), Far.material())
 	Far.fill(silhouette, [Far.item(near + Vector3.UP * 0.5, Vector3.ONE * 0.4, Color(0.2, 0.2, 0.2))])
 	var puff := PlaneMesh.new()
@@ -110,11 +116,11 @@ static func _sky_samples(game, near: Vector3, across: Vector3) -> Node3D:
 	var pebble := ArrayMesh.new()
 	pebble.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	sample.decoration(sample, near + across, pebble, Moon.material())
-	var way = Route.new()
-	way.game = game
+	var way = Climb.new()
+	way.set_physics_process(false)
 	sample.add_child(way)
-	way.add("UP", near - Vector3.UP, near + Vector3.UP * 9.0, SkyBase.NEON[0], 10.0)
-	way.finish()
+	way._beacons([[near - Vector3.UP, 0.3, SkyBase.NEON[0]]])
+	sample.decoration(sample, near + Vector3.UP * 0.8, sample.box_mesh(Vector3.ONE * 0.3), Trip.material(SkyBase.NEON[0], SkyBase.NEON[1], 0.2))
 	_arena_samples(game, sample, near)
 	return sample
 

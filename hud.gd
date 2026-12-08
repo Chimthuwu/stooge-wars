@@ -1,35 +1,61 @@
 extends Control
-# The in-match display: health, energy, weapons, score and who killed whom.
+# The in-match display, kept lean: health and sprint, the gun in your hands,
+# the score and who killed whom. Angular slabs with neon edges; plain 2D drawing.
 
-const WEAPONS := ["RIFLE", "LAUNCHER", "FLAK"]
-const INK := Color(0.02, 0.018, 0.016, 0.78)
-const BONE := Color(0.86, 0.82, 0.72)
-const BLOOD := Color(0.78, 0.07, 0.05)
-const ENERGY := Color(0.95, 0.78, 0.12)
+const BONE := Color(0.9, 0.93, 0.88)
+const INK := Color(0.016, 0.012, 0.022, 0.72)
+const HEALTH := Color(0.22, 1.0, 0.4)
+const HURT := Color(1.0, 0.76, 0.1)
+const BLOOD := Color(1.0, 0.1, 0.16)
+const ACID := Color(0.72, 1.0, 0.25)
+const ENERGY := Color(0.88, 1.0, 0.36)   # game.gd tints pickup labels with these two
 const MAYHEM := Color(1.0, 0.15, 0.55)
+# Rifle, launcher, flak, sniper.
+const GUN_COLORS := [Color(0.72, 1.0, 0.25), Color(1.0, 0.24, 0.42), Color(1.0, 0.86, 0.3), Color(0.76, 0.36, 1.0)]
+const NAME_FLASH := 1.6
 
 var game
 var kills: Array[Dictionary] = []
 var shown_health := 100.0
 var lagging_health := 100.0
 var clock := 0.0
+var held := -1
+var flash := 0.0
+var digits: FontVariation   # slanted and heavy, for the big numbers
+var words: FontVariation
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	digits = FontVariation.new()
+	digits.base_font = ThemeDB.fallback_font
+	digits.variation_embolden = 1.2
+	digits.variation_transform = Transform2D(Vector2(1.0, 0.22), Vector2(0.0, 1.0), Vector2.ZERO)
+	words = FontVariation.new()
+	words.base_font = ThemeDB.fallback_font
+	words.variation_embolden = 0.8
+	words.spacing_glyph = 2
+	words.variation_transform = digits.variation_transform
 
 func add_kill(killer: String, killer_color: Color, victim: String, victim_color: Color) -> void:
 	kills.push_front({"killer": killer, "kc": killer_color, "victim": victim, "vc": victim_color, "left": 5.0})
-	if kills.size() > 5:
-		kills.resize(5)
+	if kills.size() > 4:
+		kills.resize(4)
 
 func _process(delta: float) -> void:
 	clock += delta
+	var was_visible := visible
 	visible = game.game_state == "playing" or game.game_state == "paused"
 	if game.crosshair:
-		game.crosshair.visible = game.game_state == "playing"
+		game.crosshair.visible = game.game_state == "playing" and not game.scoped
 	if not visible:
+		held = -1
 		return
+	var gun: int = game.target_weapon if game.switch_state != 0 else game.selected_weapon
+	if gun != held or not was_visible:
+		held = gun
+		flash = NAME_FLASH
+	flash = maxf(0.0, flash - delta)
 	shown_health = move_toward(shown_health, float(game.health), delta * 220.0)
 	# The pale trail shows what you just lost.
 	lagging_health = maxf(shown_health, move_toward(lagging_health, shown_health, delta * 45.0))
@@ -39,36 +65,63 @@ func _process(delta: float) -> void:
 		kills.pop_back()
 	queue_redraw()
 
-func _text(at: Vector2, text: String, font_size: int, color: Color, align: int = 0) -> void:
-	var font := get_theme_default_font()
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var from := at - Vector2(width * 0.5 * align, 0)
-	draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color(0, 0, 0, color.a * 0.9))
+# ---------------------------------------------------------------- pieces
+
+func _width(text: String, font: Font, font_size: int) -> float:
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+
+# align: 0 starts at the point, 1 is centred on it, 2 ends at it.
+func _text(at: Vector2, text: String, font_size: int, color: Color, align: int = 0, font: Font = null) -> void:
+	if font == null:
+		font = words
+	var from := at - Vector2(_width(text, font, font_size) * 0.5 * align, 0)
+	draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color(0, 0, 0, color.a * 0.85))
 	draw_string(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
-func _bar(area: Rect2, fraction: float, color: Color, segments: int) -> void:
-	draw_rect(area.grow(2), Color(0, 0, 0, 0.85))
-	var gap := 2.0
-	var width := (area.size.x - gap * (segments - 1)) / segments
-	for i in range(segments):
-		var cell := Rect2(area.position + Vector2(i * (width + gap), 0), Vector2(width, area.size.y))
-		draw_rect(cell, Color(color, 0.12))
-		var fill := clampf(fraction * segments - i, 0.0, 1.0)
-		if fill > 0.0:
-			draw_rect(Rect2(cell.position, Vector2(cell.size.x * fill, cell.size.y)), color)
-			draw_rect(Rect2(cell.position, Vector2(cell.size.x * fill, 3)), color.lightened(0.45))
+# A parallelogram leaning with the letters.
+func _slant(x: float, y: float, width: float, height: float, color: Color) -> void:
+	var lean := height * 0.35
+	draw_colored_polygon(PackedVector2Array([Vector2(x + lean, y), Vector2(x + width + lean, y), Vector2(x + width, y + height), Vector2(x, y + height)]), color)
+
+# A dark plate with two corners cut off and a neon edge along the bottom.
+func _slab(area: Rect2, edge: Color, cut: float = 12.0) -> void:
+	var a := area.position
+	var b := area.end
+	draw_colored_polygon(PackedVector2Array([a + Vector2(cut, 0), Vector2(b.x, a.y), Vector2(b.x, b.y - cut), b - Vector2(cut, 0), Vector2(a.x, b.y), Vector2(a.x, a.y + cut)]), INK)
+	var line := PackedVector2Array([Vector2(a.x, a.y + cut + 10), Vector2(a.x, b.y), Vector2(b.x - cut, b.y), Vector2(b.x, b.y - cut)])
+	draw_polyline(line, Color(edge, edge.a * 0.22), 6.0)
+	draw_polyline(line, edge, 2.0)
+	draw_polyline(PackedVector2Array([Vector2(a.x, a.y + cut), a + Vector2(cut, 0), a + Vector2(cut + 22, 0)]), edge, 2.0)
+
+func _infinity(middle: Vector2, radius: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in range(41):
+		var t := TAU * i / 40.0
+		var k := 1.0 + sin(t) * sin(t)
+		points.append(middle + Vector2(cos(t), sin(t) * cos(t) * 1.25) * (radius / k))
+	draw_polyline(points, Color(0, 0, 0, 0.85), 10.0, true)
+	draw_polyline(points, color, 5.0, true)
+
+# ---------------------------------------------------------------- drawing
 
 func _draw() -> void:
 	_draw_danger()
+	if game.scoped:
+		_draw_sight()
 	_draw_vitals()
-	_draw_weapons()
+	_draw_weapon()
+	_draw_ping()
+	# Down the sight, only what keeps you alive stays up.
+	if game.scoped:
+		return
 	_draw_score()
-	_draw_kills()
+	var feed_top := 30.0
+	if game.arena_choice >= game.SKY:
+		_draw_platform()
+		feed_top = 62.0
+	_draw_kills(feed_top)
 	if game.mayhem_time > 0.0:
 		_text(Vector2(size.x * 0.5, size.y * 0.5 + 52), "MAYHEM  %.0f" % ceilf(game.mayhem_time), 22, MAYHEM.lightened(0.2 * sin(clock * 12.0)), 1)
-	_draw_ping()
-	if game.arena_choice >= game.SKY:
-		_text(Vector2(size.x * 0.5, 132), "PLATFORM %d%s" % [game.SkyWorld.number_at(game.player.position.y), "   " + game.sky_world.region_name() if is_instance_valid(game.sky_world) else ""], 20, Color(0.87, 0.83, 0.74), 1)
 
 func _draw_danger() -> void:
 	if game.health > 35:
@@ -77,84 +130,149 @@ func _draw_danger() -> void:
 	for i in range(10):
 		draw_rect(Rect2(Vector2.ONE * i * 7.0, size - Vector2.ONE * i * 14.0), Color(BLOOD, strength * 0.34 * (1.0 - i / 10.0)), false, 7.0)
 
-func _draw_vitals() -> void:
-	var at := Vector2(24, size.y - 104)
-	draw_rect(Rect2(at, Vector2(390, 84)), INK)
-	var low: bool = game.health <= 35
-	var number := BLOOD.lightened(0.35 + 0.25 * sin(clock * 8.0)) if low else BONE
-	draw_rect(Rect2(at, Vector2(4, 84)), BLOOD)
-	_text(at + Vector2(56, 52), str(maxi(0, game.health)), 46, number, 1)
-	_text(at + Vector2(56, 72), "HEALTH", 11, Color(BONE, 0.65), 1)
-	var health_area := Rect2(at + Vector2(108, 14), Vector2(266, 28))
-	_bar(health_area, shown_health / 100.0, BLOOD, 10)
-	if lagging_health > shown_health + 0.5:
-		draw_rect(Rect2(health_area.position + Vector2(health_area.size.x * shown_health / 100.0, 0), Vector2(health_area.size.x * (lagging_health - shown_health) / 100.0, health_area.size.y)), Color(1, 0.85, 0.7, 0.55))
-	var color := ENERGY
-	var label := "SPRINT"
-	if game.boost_time > 0.0:
-		color = ENERGY.lightened(0.3 + 0.3 * sin(clock * 10.0))
-		label = "UNLIMITED  %.0f" % ceilf(game.boost_time)
-	elif game.exhausted:
-		color = Color(0.45, 0.4, 0.3)
-		label = "WINDED"
-	_bar(Rect2(at + Vector2(108, 52), Vector2(266, 10)), game.energy / 100.0, color, 20)
-	_text(at + Vector2(108, 77), label, 11, Color(color, 0.95))
+# Extra marks over game.gd's scope: range ticks, a centre dot and four brackets.
+func _draw_sight() -> void:
+	var middle := size * 0.5
+	var radius := size.y * 0.42
+	var neon: Color = GUN_COLORS[3]
+	for i in range(1, 6):
+		var out := 22.0 + i * (radius - 22.0) / 7.0
+		var half := 7.0 if i % 2 == 0 else 4.0
+		for side in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN]:
+			var across := Vector2(side.y, side.x) * half
+			draw_line(middle + side * out - across, middle + side * out + across, Color(neon, 0.85), 2.0)
+	for quarter in range(4):
+		var from := PI * 0.25 + quarter * PI * 0.5 - 0.2
+		draw_arc(middle, radius + 12.0, from, from + 0.4, 12, Color(neon, 0.7), 3.0)
+	draw_circle(middle, 2.5, Color(1.0, 0.2, 0.35))
 
-func _draw_weapons() -> void:
-	var at := Vector2(size.x - 24 - 3 * 112, size.y - 74)
-	for i in range(3):
-		var picked: bool = (game.target_weapon if game.switch_state != 0 else game.selected_weapon) == i
-		var cell := Rect2(at + Vector2(i * 112, -8 if picked else 0), Vector2(104, 54 if picked else 46))
-		draw_rect(cell, INK)
-		draw_rect(Rect2(cell.position, Vector2(cell.size.x, 3)), Color(0.85, 0.38, 0.1) if picked else Color(BONE, 0.2))
-		_text(cell.position + Vector2(8, 18), str(i + 1), 12, Color(BONE, 0.6))
-		_text(cell.position + Vector2(cell.size.x * 0.5, 36), WEAPONS[i], 15, BONE if picked else Color(BONE, 0.45), 1)
+func _draw_vitals() -> void:
+	var at := Vector2(22, size.y - 92)
+	var hp: int = maxi(0, game.health)
+	var color := HEALTH
+	if hp <= 25:
+		color = BLOOD.lightened(0.15 + 0.2 * sin(clock * 8.0))
+	elif hp <= 50:
+		color = HURT
+	_slab(Rect2(at, Vector2(250, 70)), color)
+	# A cross, so the number needs no word under it.
+	draw_rect(Rect2(at + Vector2(14, 26), Vector2(18, 6)), color)
+	draw_rect(Rect2(at + Vector2(20, 20), Vector2(6, 18)), color)
+	_text(at + Vector2(126, 49), str(hp), 52, color, 2, digits)
+	# Health in ten cells.
+	for i in range(10):
+		var x := at.x + 134 + i * 10.5
+		_slant(x, at.y + 16, 7, 24, Color(color, 0.14))
+		var fill := clampf(shown_health / 10.0 - i, 0.0, 1.0)
+		if fill > 0.05:
+			_slant(x, at.y + 16, 7 * fill, 24, color)
+		elif lagging_health / 10.0 - i > 0.0:
+			_slant(x, at.y + 16, 7, 24, Color(1, 0.9, 0.85, 0.5))
+	# Sprint energy: one thin line.
+	var energy := ENERGY
+	var label := ""
+	if game.boost_time > 0.0:
+		energy = ENERGY.lerp(Color.WHITE, 0.4 + 0.4 * sin(clock * 10.0))
+		label = "UNLIMITED %.0f" % ceilf(game.boost_time)
+	elif game.exhausted:
+		energy = Color(0.55, 0.45, 0.62)
+		label = "WINDED"
+	draw_rect(Rect2(at + Vector2(14, 58), Vector2(222, 4)), Color(energy, 0.16))
+	draw_rect(Rect2(at + Vector2(14, 58), Vector2(222 * clampf(game.energy / 100.0, 0.0, 1.0), 4)), energy)
+	if not label.is_empty():
+		_text(at + Vector2(24, -7), label, 13, energy)
+
+# Only the gun in your hands; the others are specks.
+func _draw_weapon() -> void:
+	var gun := clampi(held, 0, GUN_COLORS.size() - 1)
+	var color: Color = GUN_COLORS[gun]
+	var at := Vector2(size.x - 22 - 168, size.y - 92)
+	_slab(Rect2(at, Vector2(168, 70)), color)
+	var rounds: int = game.ammo[gun]
+	if rounds < 0:
+		_infinity(at + Vector2(120, 32), 32.0, color)
+	else:
+		_text(at + Vector2(150, 50), str(rounds), 52, color if rounds > 3 else BLOOD.lightened(0.2 + 0.2 * sin(clock * 9.0)), 2, digits)
+	# One pip per gun you carry, in slot order.
+	var x := at.x + 14
+	for i in range(game.owned.size()):
+		if not game.owned[i]:
+			continue
+		var picked := i == gun
+		_slant(x, at.y + 54, 22 if picked else 10, 5, GUN_COLORS[i] if picked else Color(GUN_COLORS[i], 0.4))
+		x += 28 if picked else 16
+	_text(at + Vector2(14, 28), str(gun + 1), 16, Color(BONE, 0.55), 0, digits)
+	if flash > 0.0:
+		var alpha := clampf(flash * 2.5, 0.0, 1.0)
+		var slide := maxf(0.0, flash - (NAME_FLASH - 0.15)) * 160.0
+		_text(Vector2(size.x - 26 + slide, at.y - 10), game.WEAPON_NAMES[gun], 22, Color(color, alpha), 2)
 
 func _draw_score() -> void:
 	var mp = game.mp
-	var middle := size.x * 0.5
-	if mp.teams_mode:
-		draw_rect(Rect2(middle - 150, 12, 300, 46), INK)
-		for team in range(2):
-			var x := middle - 105 if team == 0 else middle + 105
-			var color: Color = mp.TEAM_COLORS[team]
-			draw_rect(Rect2(x - 45, 12 if mp.my_team != team else 55, 90, 3), color)
-			_text(Vector2(x, 47), str(mp.team_scores[team]), 30, color, 1)
-		_text(Vector2(middle, 33), "TEAMS", 12, Color(BONE, 0.7), 1)
-		_text(Vector2(middle, 49), "TO %d" % mp.frag_limit(), 12, Color(BONE, 0.7), 1)
+	# Alone in an open world there is no match to keep score of.
+	if mp.fighters().size() < 2:
 		return
-	var mine := int(mp.scores.get(mp.me(), 0))
-	var best := 0
-	var leader := ""
-	for id in mp.fighters():
-		if id != mp.me() and int(mp.scores.get(id, 0)) >= best:
-			best = int(mp.scores.get(id, 0))
-			leader = mp.name_of(id)
-	draw_rect(Rect2(middle - 150, 12, 300, 46), INK)
-	_text(Vector2(middle - 105, 47), str(mine), 30, BONE, 1)
-	_text(Vector2(middle - 105, 24), "YOU", 11, Color(BONE, 0.6), 1)
-	_text(Vector2(middle, 42), "TO %d" % mp.frag_limit(), 12, Color(BONE, 0.7), 1)
-	if not leader.is_empty():
-		_text(Vector2(middle + 105, 47), str(best), 30, Color(0.85, 0.38, 0.1), 1)
-		_text(Vector2(middle + 105, 24), leader, 11, Color(BONE, 0.6), 1)
+	var middle := size.x * 0.5
+	var left := 0
+	var right := 0
+	var left_color := HEALTH
+	var right_color := MAYHEM
+	var left_name := "YOU"
+	var right_name := ""
+	if mp.teams_mode:
+		left = mp.team_scores[0]
+		right = mp.team_scores[1]
+		left_color = mp.TEAM_COLORS[0]
+		right_color = mp.TEAM_COLORS[1]
+		left_name = "YOU" if mp.my_team == 0 else ""
+		right_name = "YOU" if mp.my_team == 1 else ""
+	else:
+		left = int(mp.scores.get(mp.me(), 0))
+		left_color = BONE
+		for id in mp.fighters():
+			if id != mp.me() and int(mp.scores.get(id, 0)) >= right:
+				right = int(mp.scores.get(id, 0))
+				right_name = mp.name_of(id)
+	_slab(Rect2(middle - 70, 10, 140, 38), Color(ACID, 0.7), 10.0)
+	_text(Vector2(middle - 40, 40), str(left), 30, left_color, 1, digits)
+	_text(Vector2(middle + 40, 40), str(right), 30, right_color, 1, digits)
+	_text(Vector2(middle, 34), str(mp.frag_limit()), 14, Color(BONE, 0.55), 1)
+	if not left_name.is_empty():
+		_text(Vector2(middle - 80, 34), left_name, 13, left_color, 2)
+	if not right_name.is_empty():
+		_text(Vector2(middle + 80, 34), right_name, 13, right_color)
+
+func _draw_platform() -> void:
+	var number := str(game.SkyWorld.number_at(game.player.position.y))
+	var right := size.x - 24
+	_text(Vector2(right, 34), number, 24, BONE, 2, digits)
+	var x := right - _width(number, digits, 24) - 28
+	# A little stack of decks says what the number counts.
+	for i in range(3):
+		_slant(x + i * 2.0, 30 - i * 6.0, 14, 3, Color(ACID, 0.9 - i * 0.2))
 
 func _draw_ping() -> void:
 	var ms: int = game.mp.ping_ms
 	if ms < 0:
 		return
-	var color := Color(0.55, 0.52, 0.46) if ms < 120 else Color(0.95, 0.6, 0.2) if ms < 220 else Color(0.95, 0.25, 0.2)
-	draw_string(ThemeDB.fallback_font, Vector2(18, 28), "PING %d ms" % ms, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color)
+	var color := Color(BONE, 0.45) if ms < 120 else HURT if ms < 220 else BLOOD
+	_text(Vector2(14, 22), "%d MS" % ms, 12, color)
 
-func _draw_kills() -> void:
-	var font := get_theme_default_font()
-	var y := 32.0
+func _draw_kills(top: float) -> void:
+	var y := top
 	for entry in kills:
 		var alpha := clampf(entry.left, 0.0, 1.0)
-		var parts := [[entry.victim, entry.vc], ["  ✕  ", BONE]]
-		parts.append([entry.killer if not entry.killer.is_empty() else "OOPS", entry.kc if not entry.killer.is_empty() else Color(BONE, 0.5)])
-		var x := size.x - 22.0
-		# Drawn right to left so the line ends at the screen edge.
-		for part in parts:
-			x -= font.get_string_size(part[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-			_text(Vector2(x, y), part[0], 15, Color(part[1], alpha))
-		y += 22.0
+		var killer: String = entry.killer
+		var victim_wide := _width(entry.victim, words, 14)
+		var killer_wide := _width(killer, words, 14) if not killer.is_empty() else 0.0
+		var right := size.x - 24.0
+		var from := right - victim_wide - killer_wide - 30.0
+		_slant(from - 10, y - 14, right - from + 12, 19, Color(INK, 0.55 * alpha))
+		# Killer, a slash, victim; a fall has no killer.
+		if not killer.is_empty():
+			_text(Vector2(from, y), killer, 14, Color(entry.kc, alpha))
+		var x := right - victim_wide - 22.0
+		_slant(x + 3, y - 10, 3, 11, Color(BLOOD, alpha))
+		_slant(x + 10, y - 10, 3, 11, Color(BLOOD, alpha))
+		_text(Vector2(right, y), entry.victim, 14, Color(entry.vc, alpha), 2)
+		y += 23.0

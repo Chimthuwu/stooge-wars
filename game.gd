@@ -28,7 +28,6 @@ const SLIDE_COST := 15.0
 const TARGET_FRAGS := 10
 const MAX_SPEED := 12.0
 const GROUND_ACCEL := 54.0
-const AIR_ACCEL := 6.5
 const GROUND_FRICTION := 18.0
 const JUMP := 7.6
 const GRAVITY := 15.0
@@ -46,6 +45,26 @@ const SLIDE_TIME := 0.65
 const SLIDE_COOLDOWN := 0.9
 const KICK_DAMAGE := 40
 const KICK_REACH := 2.0
+
+# Landing control. [arena, open world]
+const AIR_STEER := [14.0, 42.0]     # speeding up the way you push
+const AIR_BRAKE := [18.0, 48.0]     # pushing against your own speed
+const AIR_GRIP := [7.0, 28.0]       # shedding sideways drift while steering
+const AIR_DRAG := [0.0, 16.0]       # letting go of the keys, unless something threw you
+const STOP_FRICTION := [30.0, 55.0]
+const LAND_KEEP := [0.55, 0.2]      # share of speed kept on touchdown with no keys held
+const LAND_COAST := [6.0, 3.0]      # and never more than this
+
+# Weapons: 0 rifle, 1 launcher, 2 flak cannon, 3 sniper.
+const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER"]
+const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3}
+const WEAPON_AMMO := [-1, 8, 12, 6]       # open worlds: what one pickup gives
+const WEAPON_AMMO_MAX := [-1, 24, 36, 18]
+const WEAPON_RESPAWN := 7.0
+const SNIPER_DAMAGE := 90
+const SNIPER_WAIT := 1.4
+const SNIPER_FOV := 20.0
+const SNIPER_RANGE := 600.0
 const COYOTE_TIME := 0.10
 const JUMP_BUFFER_TIME := 0.12
 # Preview regression checklist for every milestone: coyote 0.10s, jump buffer
@@ -164,6 +183,23 @@ var mayhem_time := 0.0
 var hud_ui
 var crosshair: Control
 var selected_weapon := 0
+# For the HUD: which guns you hold, and rounds left in each (-1 is unlimited).
+var owned: Array[bool] = [true, false, false, false]
+var ammo: Array[int] = [-1, 0, 0, 0]
+var sniper_wait := 0.0
+var scoped := false
+var scope_overlay: Control
+var viewmodel_sniper: Node3D
+var sniper_muzzle_flash_geo: Node3D
+var sniper_glow_mat: StandardMaterial3D
+var sniper_beam_mat: StandardMaterial3D
+var landing_marker: MeshInstance3D
+var air_momentum := false   # something threw you, so letting go of the keys keeps the speed
+var air_time := 0.0
+var left_speed := 0.0
+var knot_used: Object = null  # the climb knot hooked since you last stood on something
+var pickups_wait := 0
+var pickup_fighters := -1
 var rocket_wait := 0.0
 var fire_wait := 0.0
 var flak_wait := 0.0
@@ -271,6 +307,7 @@ func _ready() -> void:
 	_build_world()
 	_setup_audio()
 	_build_flak_pool()
+	_build_landing_marker()
 	_build_hud()
 	_make_player()
 	mp = Multiplayer.new()
@@ -317,6 +354,7 @@ func _process(delta: float) -> void:
 		fire_wait = maxf(0.0, fire_wait - delta)
 		rocket_wait = maxf(0.0, rocket_wait - delta)
 		flak_wait = maxf(0.0, flak_wait - delta)
+		sniper_wait = maxf(0.0, sniper_wait - delta)
 		player_jump_cooldown = maxf(0.0, player_jump_cooldown - delta)
 		boost_time = maxf(0.0, boost_time - delta)
 		mayhem_time = maxf(0.0, mayhem_time - delta)
@@ -349,6 +387,9 @@ func _process(delta: float) -> void:
 		elif glide_audio.playing:
 			glide_audio.stop()
 	
+	_update_scope()
+	_update_landing_marker()
+
 	notice_time = maxf(0.0, notice_time - delta)
 	damage_notice_left = maxf(0.0, damage_notice_left - delta)
 	if notice_time <= 0.0:
@@ -543,7 +584,10 @@ func _update_energy(delta: float, input_dir: Vector2) -> void:
 func _hold_to_fire() -> void:
 	if switch_state != SwitchState.NONE or not Input.is_action_pressed("fire") or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
-	[_fire, _fire_rocket, _fire_flak][selected_weapon].call()
+	_fire_selected()
+
+func _fire_selected() -> void:
+	[_fire, _fire_rocket, _fire_flak, _fire_sniper][selected_weapon].call()
 
 func _fire_rate() -> float:
 	return 0.35 if mayhem_time > 0.0 else 1.0
@@ -562,16 +606,27 @@ func _update_stance(delta: float) -> void:
 	aim_blend = move_toward(aim_blend, 1.0 if aiming else 0.0, delta * 7.0)
 	var running := Vector2(player.velocity.x, player.velocity.z).length() > MAX_SPEED + 0.5
 	var wide := HIP_FOV + (6.0 if running and player.is_on_floor() else 0.0)
-	camera.fov = lerpf(camera.fov, lerpf(wide, AIM_FOV, aim_blend), minf(1.0, delta * 14.0))
+	var zoom := SNIPER_FOV if selected_weapon == 3 and switch_state == SwitchState.NONE else AIM_FOV
+	camera.fov = lerpf(camera.fov, lerpf(wide, zoom, aim_blend), minf(1.0, delta * 14.0))
 	camera.position.y = move_toward(camera.position.y, CROUCH_EYE if crouching else STAND_EYE, delta * 4.5)
 
 func _physics_process(delta: float) -> void:
+	# Counted here so the level's floors are solid before spots are chosen.
+	if pickups_wait > 0:
+		pickups_wait -= 1
+		if pickups_wait == 0:
+			_place_pickups()
 	if game_state != "playing":
 		return
 	
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (player.global_transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 	var grounded := player.is_on_floor()
+	var open := 1 if arena_choice >= SKY else 0
+	var gravity := arena_gravity * gravity_scale(player.global_position)
+	# Sideways speed that appeared since last frame came from a pad, a shove or a current.
+	if Vector2(player.velocity.x, player.velocity.z).length() > left_speed + 2.0:
+		air_momentum = true
 	var crouch_key := Input.is_action_pressed("crouch")
 	slide_wait = maxf(0.0, slide_wait - delta)
 	_update_energy(delta, input_dir)
@@ -590,9 +645,14 @@ func _physics_process(delta: float) -> void:
 	if mantle_time > 0.0:
 		_update_mantle(delta)
 		return
-	# A launch or a current has you.
-	if arena_choice >= SKY and is_instance_valid(sky_world) and sky_world.carry(delta):
-		return
+	if grounded:
+		if air_time > 0.12:
+			_touch_down(open, direction, wish_speed, crouch_key)
+		air_time = 0.0
+		air_momentum = false
+		knot_used = null
+	else:
+		air_time += delta
 	if grapple_requested:
 		grapple_requested = false
 		_toggle_grapple()
@@ -624,14 +684,15 @@ func _physics_process(delta: float) -> void:
 		else:
 			# A pull, not a teleport: your own speed carries into the swing.
 			player.velocity += toward_anchor.normalized() * GRAPPLE_PULL * delta + direction * 12.0 * delta
-			player.velocity.y -= arena_gravity * 0.15 * delta
+			player.velocity.y -= gravity * 0.15 * delta
 			player.velocity = player.velocity.limit_length(GRAPPLE_TOP_SPEED)
 	elif slide_time > 0.0:
 		var glide := slide_direction * lerpf(MAX_SPEED, SLIDE_SPEED, clampf(slide_time / SLIDE_TIME, 0.0, 1.0))
 		player.velocity.x = glide.x
 		player.velocity.z = glide.z
 		if not grounded:
-			player.velocity.y -= arena_gravity * delta
+			player.velocity.y -= gravity * delta
+		air_momentum = true
 		_update_slide_kick(delta)
 		if game_state != "playing":
 			return
@@ -644,15 +705,16 @@ func _physics_process(delta: float) -> void:
 				run = run.normalized() * move_toward(run.length(), wish_speed, GROUND_FRICTION * delta)
 				player.velocity.x = run.x
 				player.velocity.z = run.z
+			_grip(direction, STOP_FRICTION[open] * delta)
 		else:
 			var horizontal := Vector3(player.velocity.x, 0, player.velocity.z)
-			horizontal = horizontal.move_toward(Vector3.ZERO, GROUND_FRICTION * delta)
+			horizontal = horizontal.move_toward(Vector3.ZERO, STOP_FRICTION[open] * delta)
 			player.velocity.x = horizontal.x
 			player.velocity.z = horizontal.z
 	elif not grounded:
-		if dodge_time_left <= 0.0 and input_dir.length_squared() > 0.001:
-			_accelerate_player(direction, MAX_SPEED, AIR_ACCEL * delta)
-		player.velocity.y -= arena_gravity * delta
+		if dodge_time_left <= 0.0:
+			_air_control(open, direction, input_dir.length_squared() > 0.001, delta)
+		player.velocity.y -= gravity * delta
 
 	if grounded or grapple_attached:
 		glide_used = 0.0
@@ -667,7 +729,7 @@ func _physics_process(delta: float) -> void:
 			glide_used += delta
 			var fall := float(arena_info.get("glide_fall", 3.5))
 			if player.velocity.y < -fall:
-				player.velocity.y = move_toward(player.velocity.y, -fall, maxf(18.0, arena_gravity * 1.6) * delta)
+				player.velocity.y = move_toward(player.velocity.y, -fall, maxf(18.0, gravity * 1.6) * delta)
 
 	if not grounded and not grapple_attached and input_dir.y < -0.1:
 		_try_mantle()
@@ -695,6 +757,7 @@ func _physics_process(delta: float) -> void:
 			var dist_h := Vector2(player.global_position.x - pad_pos.x, player.global_position.z - pad_pos.z).length()
 			if dist_h < (0.8 if arena_choice == 3 else 2.0) and absf(player.global_position.y - pad_pos.y) < 1.4:
 				player.velocity.y = pad.get("impulse", 16.0)
+				air_momentum = true
 				# A pad replaces the ground jump and restores the air jump.
 				jumps_used = 1
 				coyote_left = 0.0
@@ -727,6 +790,7 @@ func _physics_process(delta: float) -> void:
 		elif player.velocity.y <= 0.0:
 			sky_pad_side = 0.0
 	player.move_and_slide()
+	left_speed = Vector2(player.velocity.x, player.velocity.z).length()
 	if Lava.contains(arena_choice, player.global_position):
 		lava_timer -= delta
 		if lava_timer <= 0.0:
@@ -827,10 +891,17 @@ func _toggle_grapple() -> void:
 	var query := PhysicsRayQueryParameters3D.create(origin, origin - camera.global_transform.basis.z * GRAPPLE_RANGE)
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty() or not (hit.collider is StaticBody3D):
+	if hit.is_empty() or not (hit.collider is StaticBody3D) or hit.collider.has_meta("slick"):
 		grapple_cooldown_left = 0.35
 		_feedback("NOTHING TO HOOK", 0.8, 2)
 		return
+	# One knot per landing, or they could be swung from one to the next past the whole climb.
+	if hit.collider.has_meta("knot"):
+		if knot_used != null and knot_used != hit.collider:
+			grapple_cooldown_left = 0.35
+			_feedback("LAND FIRST", 0.8, 2)
+			return
+		knot_used = hit.collider
 	grapple_anchor = hit.position
 	grapple_attached = true
 	dodge_time_left = 0.0
@@ -877,6 +948,7 @@ func _release_grapple(boost: bool = false) -> void:
 	if not grapple_attached:
 		return
 	grapple_attached = false
+	air_momentum = true
 	grapple_cooldown_left = 0.25
 	if boost and not player.is_on_floor():
 		player.velocity.y += 4.0
@@ -890,6 +962,10 @@ func _release_grapple(boost: bool = false) -> void:
 
 func _reset_movement() -> void:
 	sky_pad_side = 0.0
+	air_momentum = false
+	air_time = 0.0
+	left_speed = 0.0
+	knot_used = null
 	if is_instance_valid(grapple_line):
 		grapple_line.queue_free()
 	grapple_line = null
@@ -917,6 +993,48 @@ func _reset_movement() -> void:
 	if is_instance_valid(player_shape):
 		(player_shape.shape as CapsuleShape3D).height = STAND_HEIGHT
 		player_shape.position.y = STAND_HEIGHT * 0.5
+
+# A level may thin or thicken gravity by place: arena_info.gravity_at is a Callable
+# taking a position and returning a multiplier.
+func gravity_scale(at: Vector3) -> float:
+	var rule = arena_info.get("gravity_at")
+	return float(rule.call(at)) if rule is Callable and rule.is_valid() else 1.0
+
+# Takes away speed that is not going the way you are pushing.
+func _grip(direction: Vector3, amount: float) -> void:
+	var flat := Vector3(player.velocity.x, 0, player.velocity.z)
+	var forward := direction * flat.dot(direction)
+	var drift := (flat - forward).move_toward(Vector3.ZERO, amount)
+	player.velocity.x = forward.x + drift.x
+	player.velocity.z = forward.z + drift.z
+
+func _air_control(open: int, direction: Vector3, pushing: bool, delta: float) -> void:
+	var flat := Vector3(player.velocity.x, 0, player.velocity.z)
+	if pushing:
+		if flat.dot(direction) < 0.0:
+			# Fighting your own speed: brake hard, and it is yours again.
+			air_momentum = false
+			var against: float = minf(-flat.dot(direction), AIR_BRAKE[open] * delta)
+			player.velocity.x += direction.x * against
+			player.velocity.z += direction.z * against
+		_grip(direction, AIR_GRIP[open] * delta)
+		_accelerate_player(direction, MAX_SPEED, AIR_STEER[open] * delta)
+	elif not air_momentum and flat.length() <= SPRINT_SPEED + 0.5:
+		flat = flat.move_toward(Vector3.ZERO, AIR_DRAG[open] * delta)
+		player.velocity.x = flat.x
+		player.velocity.z = flat.z
+
+# Most leftover speed goes into your knees, unless you meant to slide or hop on.
+func _touch_down(open: int, direction: Vector3, wish_speed: float, crouch_key: bool) -> void:
+	if crouch_key or slide_time > 0.0 or jump_buffer_left > 0.0 or Input.is_action_just_pressed("jump") or dodge_time_left > 0.0:
+		return
+	var flat := Vector3(player.velocity.x, 0, player.velocity.z)
+	if direction.length_squared() > 0.001:
+		flat = direction * clampf(flat.dot(direction), 0.0, wish_speed if open == 1 else maxf(wish_speed, flat.length() * 0.8))
+	else:
+		flat = (flat * LAND_KEEP[open]).limit_length(LAND_COAST[open])
+	player.velocity.x = flat.x
+	player.velocity.z = flat.z
 
 func _accelerate_player(direction: Vector3, wish_speed: float, amount: float) -> void:
 	var horizontal := Vector3(player.velocity.x, 0, player.velocity.z)
@@ -947,18 +1065,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	
 	if game_state == "playing" and not event.is_echo():
 		var held: int = target_weapon if switch_state != SwitchState.NONE else selected_weapon
+		var number := -1
+		for i in 4:
+			if event.is_action_pressed("weapon_%d" % (i + 1)):
+				number = i
 		if event.is_action_pressed("weapon_prev"):
-			_request_weapon_switch((held + 2) % 3)
+			_cycle_weapon(held, -1)
 		elif event.is_action_pressed("weapon_next"):
-			_request_weapon_switch((held + 1) % 3)
-		elif event.is_action_pressed("weapon_1"):
-			_request_weapon_switch(0)
-		elif event.is_action_pressed("weapon_2"):
-			_request_weapon_switch(1)
-		elif event.is_action_pressed("weapon_3"):
-			_request_weapon_switch(2)
+			_cycle_weapon(held, 1)
+		elif number >= 0:
+			if owned[number]:
+				_request_weapon_switch(number)
 		elif event.is_action_pressed("fire") and switch_state == SwitchState.NONE:
-			[_fire, _fire_rocket, _fire_flak][selected_weapon].call()
+			_fire_selected()
 		elif event.is_action_pressed("grapple"):
 			grapple_requested = true
 		elif event.is_action_pressed("move_left"):
@@ -1179,6 +1298,8 @@ func _cue_params(kind: String) -> Dictionary:
 	match kind:
 		"rifle": freq = 255.0; duration = 0.15; grit = 0.64; drop = 480.0; gain = 0.52
 		"rocket": freq = 85.0; duration = 0.48; grit = 0.48; drop = 80.0; gain = 0.62
+		"sniper": freq = 150.0; duration = 0.75; grit = 0.5; drop = 150.0; gain = 0.80
+		"sniper_bolt": freq = 900.0; duration = 0.09; grit = 0.7; drop = 2500.0; gain = 0.30
 		"flak": freq = 65.0; duration = 0.52; grit = 0.55; drop = 60.0; gain = 0.70
 		"pellet_bounce": freq = 1550.0; duration = 0.09; grit = 0.48; drop = 900.0; gain = 0.25
 		"impact": freq = 230.0; duration = 0.17; grit = 0.58; drop = 150.0; gain = 0.40
@@ -1215,7 +1336,7 @@ func _cue_sound(kind: String) -> AudioStreamWAV:
 func _prepare_effects() -> void:
 	for kind in ["hook","scorch","hole","fireball","cyan_flash","smoke","amber_flash","drum","shard","spark","glow"]:
 		TextureFactory.sprite(kind)
-	for kind in ["rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield"]:
+	for kind in ["sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield"]:
 		_cue_sound(kind)
 
 func _play_cue(kind: String) -> void:
@@ -1578,12 +1699,96 @@ func _build_arena() -> void:
 	arena_dodge_cooldown = float(arena_info.get("dodge_cooldown", 0.8))
 	jump_pads.assign(arena_info.get("jump_pads", []))
 	ramps.assign(arena_info.get("ramps", []))
+	# The level's own pickups at once; the guns follow when its floors are solid.
+	pickup_fighters = -1
 	_spawn_pickups(arena_info.get("pickups", []))
+	pickups_wait = 3
+
+func fighter_count() -> int:
+	if not mp:
+		return 2
+	return mp.player_count() + (mp.bot_count if arena_choice < SKY else 0)
+
+# More people, more guns.
+func weapon_pickup_count(fighters: int) -> int:
+	return clampi(3 + fighters, 5, 15)
+
+# Called when people or bots come and go.
+func refresh_pickups() -> void:
+	if pickup_fighters >= 0 and weapon_pickup_count(fighter_count()) != weapon_pickup_count(pickup_fighters):
+		pickups_wait = maxi(pickups_wait, 1)
+
+func _place_pickups() -> void:
+	for node in pickup_nodes:
+		node.queue_free()
+	pickup_nodes.clear()
+	pickups.clear()
+	pickup_fighters = fighter_count()
+	_spawn_pickups(_with_weapons(arena_info.get("pickups", []), pickup_fighters))
+
+# The level's pickups plus enough guns: its own weapon specs first, then its
+# arena_info.weapon_spots, then places found beside its other pickups.
+func _with_weapons(specs: Array, fighters: int) -> Array:
+	var list := specs.duplicate()
+	var have := {"launcher": 0, "shotgun": 0, "sniper": 0}
+	var total := 0
+	for spec in specs:
+		if have.has(spec.kind):
+			have[spec.kind] += 1
+			total += 1
+	var spots: Array = arena_info.get("weapon_spots", []).duplicate()
+	var need := maxi(weapon_pickup_count(fighters) - total, have.values().count(0))
+	if spots.size() < need:
+		spots.append_array(_spare_spots(specs, spots, need - spots.size()))
+	for i in need:
+		if spots.is_empty():
+			break
+		var kind := "launcher"
+		for other in ["shotgun", "sniper"]:
+			if have[other] < have[kind]:
+				kind = other
+		var best := 0
+		# Snipers like it high up.
+		if kind == "sniper":
+			for j in spots.size():
+				if spots[j].y > spots[best].y:
+					best = j
+		list.append({"pos": spots[best], "kind": kind})
+		spots.remove_at(best)
+		have[kind] += 1
+	return list
+
+# Floor next to an existing pickup, clear of walls, pads, lava and other pickups.
+func _spare_spots(specs: Array, taken: Array, count: int) -> Array:
+	var found: Array = []
+	var used: Array = specs.map(func(spec): return spec.pos)
+	used.append_array(taken)
+	var space := get_world_3d().direct_space_state
+	for reach in [3.5, 6.0, 2.4, 9.0]:
+		for side in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+			for spec in specs:
+				if found.size() >= count:
+					return found
+				var from: Vector3 = spec.pos
+				var at: Vector3 = from + side * reach
+				var floor_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.3, at + Vector3.DOWN * 1.6))
+				if floor_hit.is_empty() or not (floor_hit.collider is StaticBody3D) or floor_hit.normal.y < 0.9:
+					continue
+				at.y = floor_hit.position.y + 0.7
+				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, at)).is_empty():
+					continue
+				if used.any(func(p): return p.distance_to(at) < 2.3) or jump_pads.any(func(pad): return pad.pos.distance_to(at) < 2.8) 						or Lava.contains(arena_choice, floor_hit.position):
+					continue
+				used.append(at)
+				found.append(at)
+	return found
 
 func _spawn_pickups(pickup_specs: Array) -> void:
 	for spec in pickup_specs:
 		var item := Node3D.new()
 		item.name = "HealthPickup" if spec.kind == "health" else ("MayhemPickup" if spec.kind == "flak" else "EnergyPickup")
+		if WEAPON_KINDS.has(spec.kind):
+			item.name = "WeaponPickup"
 		item.position = spec.pos
 		arena_root.add_child(item)
 
@@ -1606,7 +1811,10 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 		halo.material_override = ArenaBuilder.palette_material("health" if spec.kind == "health" else ("flak" if spec.kind == "flak" else "amber"))
 		item.add_child(halo)
 
-		if spec.kind == "health":
+		if WEAPON_KINDS.has(spec.kind):
+			halo.material_override = _weapon_glow(WEAPON_KINDS[spec.kind])
+			_weapon_art(item, WEAPON_KINDS[spec.kind])
+		elif spec.kind == "health":
 			for turn in [0.0, PI * 0.5]:
 				var cross := Node3D.new()
 				cross.rotation.y = turn
@@ -1631,7 +1839,7 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 			for rib_y in [-0.20, -0.06, 0.08, 0.22]:
 				_pickup_box(item, "AmmoBand", Vector3(0, rib_y, 0), Vector3(0.44, 0.05, 0.44), ArenaBuilder.AMBER)
 
-		if spec.kind != "health":
+		if spec.kind != "health" and not WEAPON_KINDS.has(spec.kind):
 			var tag := Label3D.new()
 			tag.text = "MAYHEM" if spec.kind == "flak" else "ENERGY"
 			tag.modulate = Hud.MAYHEM if spec.kind == "flak" else Hud.ENERGY
@@ -1642,6 +1850,41 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 			item.add_child(tag)
 		pickup_nodes.append(item)
 		pickups.append({"node": item, "kind": spec.kind, "timer": 0.0, "origin": spec.pos})
+
+func _weapon_glow(kind: int) -> StandardMaterial3D:
+	if kind == 3:
+		return sniper_glow_mat
+	return ArenaBuilder.palette_material("amber" if kind == 1 else "flak")
+
+# A gun floating over its plate, in a handful of boxes so many cost little.
+func _weapon_art(item: Node3D, kind: int) -> void:
+	var art := Node3D.new()
+	item.add_child(art)
+	var dark := ArenaBuilder.palette_material("carbon")
+	var steel := ArenaBuilder.palette_material("light_steel")
+	var length: float = [0.0, 0.8, 0.7, 1.35][kind]
+	var thick: float = [0.0, 0.24, 0.2, 0.09][kind]
+	_pickup_part(art, Vector3(0, 0.05, -0.05), Vector3(thick, thick, length), steel)
+	_pickup_part(art, Vector3(0, -0.02, length * 0.4), Vector3(0.14, 0.2, 0.35), dark)
+	_pickup_part(art, Vector3(0, 0.05 + thick * 0.55, 0.05), Vector3(0.07, 0.07, 0.4 if kind == 3 else 0.2), _weapon_glow(kind))
+	_pickup_part(art, Vector3(0, -0.18, 0.12), Vector3(0.08, 0.2, 0.1), dark)
+	var tag := Label3D.new()
+	tag.text = WEAPON_NAMES[kind]
+	tag.modulate = Color(0.85, 0.35, 1.0) if kind == 3 else Color(0.95, 0.72, 0.3)
+	tag.position = Vector3(0, 0.85, 0)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.font_size = 40
+	tag.pixel_size = 0.006
+	item.add_child(tag)
+
+func _pickup_part(parent: Node3D, pos: Vector3, size: Vector3, material: Material) -> void:
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mesh.mesh = box
+	mesh.position = pos
+	mesh.material_override = material
+	parent.add_child(mesh)
 
 func _pickup_box(parent: Node3D, label: String, pos: Vector3, size: Vector3, color: Color) -> void:
 	var mesh := MeshInstance3D.new()
@@ -1707,6 +1950,7 @@ func _make_player() -> void:
 
 # Procedural 3D First-Person Weapon Viewmodels
 func _build_viewmodels() -> void:
+	sniper_glow_mat = _mat(Color(0.75, 0.12, 1.0), 2.4)
 	viewmodel_container = Node3D.new()
 	viewmodel_container.name = "ViewModelRig"
 	viewmodel_container.position = VM_REST_POS
@@ -1840,6 +2084,27 @@ func _build_viewmodels() -> void:
 	_sprite_quad(flak_muzzle_flash_geo, "fireball", Vector2.ONE * 0.58)
 	_sprite_quad(flak_muzzle_flash_geo, "amber_flash", Vector2.ONE * 0.82)
 
+	viewmodel_sniper = Node3D.new()
+	viewmodel_sniper.name = "ViewmodelSniper"
+	viewmodel_sniper.visible = false
+	viewmodel_container.add_child(viewmodel_sniper)
+	var along := Vector3(PI * 0.5, 0, 0)
+	ArenaBuilder.add_detail(viewmodel_sniper, "Receiver", Vector3(0, -0.01, 0.02), Vector3(0.10, 0.11, 0.38), carbon_mat)
+	ArenaBuilder.add_detail(viewmodel_sniper, "Stock", Vector3(0, -0.035, 0.24), Vector3(0.06, 0.11, 0.18), heavy_mat)
+	ArenaBuilder.add_detail_cylinder(viewmodel_sniper, "LongBarrel", Vector3(0, 0.015, -0.45), 0.022, 0.028, 0.62, steel_mat, along)
+	ArenaBuilder.add_detail_cylinder(viewmodel_sniper, "MuzzleBrake", Vector3(0, 0.015, -0.77), 0.042, 0.042, 0.07, carbon_mat, along)
+	ArenaBuilder.add_detail_cylinder(viewmodel_sniper, "ScopeTube", Vector3(0, 0.095, -0.03), 0.038, 0.038, 0.26, carbon_mat, along)
+	ArenaBuilder.add_detail_cylinder(viewmodel_sniper, "ScopeBell", Vector3(0, 0.095, -0.17), 0.052, 0.045, 0.06, bronze_mat, along)
+	ArenaBuilder.add_detail_cylinder(viewmodel_sniper, "ScopeLens", Vector3(0, 0.095, -0.202), 0.034, 0.034, 0.006, sniper_glow_mat, along)
+	for z in [-0.62, -0.50, -0.38, -0.26]:
+		ArenaBuilder.add_detail_cylinder(viewmodel_sniper, "Coil", Vector3(0, 0.015, z), 0.04, 0.04, 0.022, sniper_glow_mat, along)
+	ArenaBuilder.add_detail(viewmodel_sniper, "Grip", Vector3(0, -0.11, 0.10), Vector3(0.05, 0.12, 0.07), bronze_mat)
+	sniper_muzzle_flash_geo = Node3D.new()
+	sniper_muzzle_flash_geo.position = Vector3(0, 0.015, -0.82)
+	sniper_muzzle_flash_geo.visible = false
+	viewmodel_sniper.add_child(sniper_muzzle_flash_geo)
+	_sprite_quad(sniper_muzzle_flash_geo, "amber_flash", Vector2.ONE * 0.7)
+
 	# Viewmodel localized muzzle flash light
 	viewmodel_flash_light = OmniLight3D.new()
 	viewmodel_flash_light.position = Vector3(0, 0.02, -0.55)
@@ -1871,6 +2136,8 @@ func _switch_weapon_model(kind: int) -> void:
 		viewmodel_launcher.visible = (kind == 1)
 	if is_instance_valid(viewmodel_flak):
 		viewmodel_flak.visible = (kind == 2)
+	if is_instance_valid(viewmodel_sniper):
+		viewmodel_sniper.visible = (kind == 3)
 
 # Overhauled Articulated Cybernetic Rival Model & Hierarchical Rig
 func _build_hud() -> void:
@@ -1912,10 +2179,20 @@ func _build_hud() -> void:
 			var tick := Line2D.new()
 			tick.points = PackedVector2Array([dir * 5.0, dir * 13.0])
 			tick.width = 5.0 if layer == 0 else 2.5
-			tick.default_color = Color(0.023, 0.022, 0.021) if layer == 0 else ArenaBuilder.CYAN.lightened(0.45)
+			tick.default_color = Color(0.023, 0.022, 0.021) if layer == 0 else Color(0.85, 1.0, 0.6)
 			cross.add_child(tick)
 	_rule(cross, Vector2(-2, -2), Vector2(4, 4), Color(0.023, 0.022, 0.021))
 	_rule(cross, Vector2(-1, -1), Vector2(2, 2), Color.WHITE)
+
+	# Looking down the sniper's sight.
+	scope_overlay = Control.new()
+	scope_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scope_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scope_overlay.visible = false
+	scope_overlay.draw.connect(_draw_scope)
+	scope_overlay.resized.connect(scope_overlay.queue_redraw)
+	root.add_child(scope_overlay)
+	root.move_child(scope_overlay, 0)
 
 	# Animated center crosshair hitmarker ticks
 	hitmarker = Control.new()
@@ -1932,7 +2209,7 @@ func _build_hud() -> void:
 		tick.default_color = ArenaBuilder.AMBER.lightened(0.45)
 		hitmarker.add_child(tick)
 
-	notice_plate = _combat_panel(root, Control.PRESET_CENTER_TOP, Vector2(-170, 78), Vector2(340, 28), cyan)
+	notice_plate = _combat_panel(root, Control.PRESET_CENTER_TOP, Vector2(-170, 78), Vector2(340, 28), Color(0.72, 1.0, 0.25))
 	notice_plate.visible = false
 	notice_label = _label(notice_plate, Vector2(6, 3), 328, 22, "", Color(0.95, 0.95, 1.0))
 	notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2176,8 +2453,10 @@ func _start_match() -> void:
 	fire_wait = 0.0
 	rocket_wait = 0.0
 	flak_wait = 0.0
+	sniper_wait = 0.0
 	player_jump_cooldown = 0.0
 
+	refresh_pickups()
 	for i in range(pickups.size()):
 		var data: Dictionary = pickups[i]
 		data.timer = 0.0
@@ -2228,6 +2507,140 @@ func _fire() -> void:
 		
 	_update_hud()
 
+func _fire_sniper() -> void:
+	if switch_state != SwitchState.NONE or sniper_wait > 0.0 or not (owned[3] or warming):
+		return
+	sniper_wait = SNIPER_WAIT * _fire_rate()
+	_share_shot(4)  # 3 on the wire is a bot's bolt
+	_play_cue("sniper")
+	get_tree().create_timer(sniper_wait * 0.55).timeout.connect(func():
+		if game_state == "playing" and selected_weapon == 3:
+			_play_cue("sniper_bolt"))
+	_trigger_weapon_recoil(3)
+	var from := camera.global_position
+	var basis := camera.global_transform.basis
+	var forward := -basis.z
+	# From the hip it wanders.
+	if aim_blend < 0.9:
+		forward = (forward + basis.x * randf_range(-0.035, 0.035) + basis.y * randf_range(-0.035, 0.035)).normalized()
+	var muzzle := from + basis * Vector3(0.2 * (1.0 - aim_blend), -0.18, -0.9)
+	_spend(3)
+	var query := PhysicsRayQueryParameters3D.create(from, from + forward * SNIPER_RANGE)
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var end: Vector3 = from + forward * SNIPER_RANGE if hit.is_empty() else hit.position
+	_spawn_sniper_trail(muzzle, end)
+	if not hit.is_empty():
+		_impact_effect(end, false, hit.normal)
+		if _is_enemy(hit.collider):
+			_damage_enemy(hit.collider, SNIPER_DAMAGE, end, true)
+			_trigger_hitmarker()
+			_feedback("SNIPED", 1.35, 1)
+		elif mp.id_of(hit.collider) == 0:
+			_place_impact_mark(hit, true)
+			_play_cue_3d("impact", end)
+	_update_hud()
+
+# A violet line that hangs in the air, so others can see where you are.
+func _spawn_sniper_trail(from: Vector3, to: Vector3) -> void:
+	var length := from.distance_to(to)
+	if length < 0.15:
+		return
+	if not sniper_beam_mat:
+		sniper_beam_mat = StandardMaterial3D.new()
+		sniper_beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sniper_beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sniper_beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		sniper_beam_mat.albedo_color = Color(0.8, 0.25, 1.0, 0.9)
+	var beam := MeshInstance3D.new()
+	beam.name = "IonTracerBeam"
+	var box := BoxMesh.new()
+	box.size = Vector3(0.07, 0.07, length)
+	beam.mesh = box
+	var material: StandardMaterial3D = sniper_beam_mat.duplicate()
+	beam.material_override = material
+	add_child(beam)
+	beam.global_position = (from + to) * 0.5
+	beam.look_at(to, Vector3.UP if absf((to - from).normalized().y) < 0.98 else Vector3.RIGHT)
+	var tween := create_tween().bind_node(beam)
+	tween.tween_property(material, "albedo_color:a", 0.0, 0.45)
+	tween.tween_callback(beam.queue_free)
+
+func _update_scope() -> void:
+	scoped = game_state == "playing" and selected_weapon == 3 and switch_state == SwitchState.NONE and aim_blend > 0.7
+	if is_instance_valid(scope_overlay):
+		scope_overlay.visible = scoped
+	if scoped and is_instance_valid(viewmodel_container):
+		viewmodel_container.visible = false
+
+func _draw_scope() -> void:
+	var middle := scope_overlay.size * 0.5
+	var radius := scope_overlay.size.y * 0.42
+	var outer := scope_overlay.size.length() * 0.5 + 2.0
+	scope_overlay.draw_arc(middle, (radius + outer) * 0.5, 0.0, TAU, 96, Color(0, 0, 0, 0.96), outer - radius)
+	scope_overlay.draw_arc(middle, radius, 0.0, TAU, 96, Color(0.75, 0.2, 1.0, 0.8), 3.0)
+	for side in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2.UP]:
+		scope_overlay.draw_line(middle + side * 22.0, middle + side * radius, Color(0, 0, 0, 0.9), 2.0)
+
+# ---------------------------------------------------------------- where you will land
+
+func _build_landing_marker() -> void:
+	var width := 128
+	var image := Image.create(width, width, false, Image.FORMAT_RGBA8)
+	for x in width:
+		for y in width:
+			var r := Vector2(x + 0.5 - width * 0.5, y + 0.5 - width * 0.5).length() / (width * 0.5)
+			var color := Color(0, 0, 0, 0)
+			if r < 0.1:
+				color = Color(0.72, 1.0, 0.25, 0.95)
+			elif r < 0.66:
+				color = Color(0.0, 0.0, 0.0, 0.62)
+			elif r < 0.84:
+				color = Color(0.72, 1.0, 0.25, 1.0)   # acid ring
+			elif r < 0.98:
+				color = Color(0.0, 0.0, 0.0, 0.85)    # dark edge, for pale floors
+			image.set_pixel(x, y, color)
+	image.generate_mipmaps()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_texture = ImageTexture.create_from_image(image)
+	material.disable_fog = true
+	material.render_priority = 2
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE
+	plane.material = material
+	landing_marker = MeshInstance3D.new()
+	landing_marker.name = "LandingMarker"
+	landing_marker.mesh = plane
+	landing_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	landing_marker.visible = false
+	add_child(landing_marker)
+
+func _update_landing_marker() -> void:
+	# Left alone while warming up, which shows it once to build its shader.
+	if warming or not is_instance_valid(landing_marker):
+		return
+	landing_marker.visible = false
+	if game_state != "playing" or player.is_on_floor():
+		return
+	var feet := player.global_position
+	var query := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.2, feet + Vector3.DOWN * 400.0)
+	query.exclude = mp.bodies().map(func(body): return body.get_rid())
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var height: float = feet.y - hit.position.y
+	var strength := clampf((height - 0.3) / 1.2, 0.0, 1.0)
+	if strength <= 0.0:
+		return
+	var up: Vector3 = hit.normal
+	var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+	var wide := clampf(1.1 + height * 0.035, 1.1, 4.0)
+	landing_marker.global_transform = Transform3D(Basis(side * wide, up, side.cross(up) * wide), hit.position + up * 0.04)
+	(landing_marker.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.a = strength
+	landing_marker.visible = true
+
 func _share_shot(weapon: int) -> void:
 	if mp.connected():
 		var from := camera.global_position - Vector3.UP * 0.25
@@ -2241,6 +2654,15 @@ func _remote_shot(weapon: int, from: Vector3, direction: Vector3) -> void:
 	var forward := direction.normalized()
 	if weapon == 3:
 		_remote_bolt(from, forward)
+		return
+	if weapon == 4:
+		var shot := PhysicsRayQueryParameters3D.create(from + forward * 0.8, from + forward * SNIPER_RANGE)
+		var struck := get_world_3d().direct_space_state.intersect_ray(shot)
+		var far: Vector3 = from + forward * SNIPER_RANGE if struck.is_empty() else struck.position
+		_play_cue_3d("sniper", from)
+		_spawn_sniper_trail(from + forward * 0.8, far)
+		if not struck.is_empty():
+			_spawn_impact_sparks(far, struck.normal, false)
 		return
 	var reach := 14.0 if weapon == 2 else 120.0
 	var query := PhysicsRayQueryParameters3D.create(from + forward * 0.8, from + forward * reach)
@@ -2266,7 +2688,7 @@ func _remote_shot(weapon: int, from: Vector3, direction: Vector3) -> void:
 func _fire_rocket() -> void:
 	if switch_state != SwitchState.NONE and not queued_rocket_fire:
 		return
-	if rocket_wait > 0.0:
+	if rocket_wait > 0.0 or not (owned[1] or warming):
 		return
 	rocket_wait = 0.85 * _fire_rate()
 	_share_shot(1)
@@ -2275,6 +2697,7 @@ func _fire_rocket() -> void:
 	selected_weapon = 1
 	_switch_weapon_model(1)
 	_trigger_weapon_recoil(1)
+	_spend(1)
 
 	var origin := camera.global_position
 	var forward := -camera.global_transform.basis.z
@@ -2361,13 +2784,14 @@ func _flak_spark_batch(pos: Vector3, normal: Vector3) -> void:
 	sparks.emitting = true
 
 func _fire_flak() -> void:
-	if switch_state != SwitchState.NONE or flak_wait > 0.0:
+	if switch_state != SwitchState.NONE or flak_wait > 0.0 or not (owned[2] or warming):
 		return
 	flak_wait = 0.8 * _fire_rate()
 	flak_heat = minf(1.0, flak_heat + 0.8)
 	_play_cue("flak")
 	_share_shot(2)
 	_trigger_weapon_recoil(2)
+	_spend(2)
 	var origin := camera.global_position
 	var basis := camera.global_transform.basis
 	# All pellets in a shot share the hitmarker latch.
@@ -2477,6 +2901,14 @@ func _trigger_weapon_recoil(kind: int) -> void:
 			launcher_muzzle_flash_geo.scale = Vector3.ONE * randf_range(0.9, 1.25)
 		if is_instance_valid(rifle_muzzle_flash_geo):
 			rifle_muzzle_flash_geo.visible = false
+	elif kind == 3:
+		viewmodel_recoil_pos = Vector3(0.015, 0.05, 0.2)
+		viewmodel_recoil_rot = 0.26
+		viewmodel_flash_light.light_color = Color(0.8, 0.3, 1.0)
+		viewmodel_flash_light.light_energy = 3.6
+		rifle_muzzle_flash_geo.visible = false
+		launcher_muzzle_flash_geo.visible = false
+		sniper_muzzle_flash_geo.visible = true
 	else:
 		viewmodel_recoil_pos = Vector3(0.025, 0.04, 0.16)
 		viewmodel_recoil_rot = 0.22
@@ -2500,6 +2932,8 @@ func _trigger_weapon_recoil(kind: int) -> void:
 			launcher_muzzle_flash_geo.visible = false
 		if is_instance_valid(flak_muzzle_flash_geo):
 			flak_muzzle_flash_geo.visible = false
+		if is_instance_valid(sniper_muzzle_flash_geo):
+			sniper_muzzle_flash_geo.visible = false
 	)
 
 func _update_projectiles(delta: float) -> void:
@@ -2688,6 +3122,53 @@ func _refill() -> void:
 	exhausted = false
 	boost_time = 0.0
 	mayhem_time = 0.0
+	_reset_weapons()
+
+# You come back with the rifle and nothing else.
+func _reset_weapons() -> void:
+	owned = [true, false, false, false]
+	ammo = [-1, 0, 0, 0]
+	selected_weapon = 0
+	target_weapon = 0
+	switch_state = SwitchState.NONE
+	switch_timer = 0.0
+	queued_rocket_fire = false
+	vm_switch_offset_y = 0.0
+	vm_switch_rot_x = 0.0
+	_switch_weapon_model(0)
+
+func _cycle_weapon(from: int, step: int) -> void:
+	for i in range(1, 4):
+		var next := posmod(from + step * i, 4)
+		if owned[next]:
+			_request_weapon_switch(next)
+			return
+
+# False when there was nothing to take.
+func give_weapon(kind: int) -> bool:
+	var limited := arena_choice >= SKY
+	var fresh := not owned[kind]
+	if not fresh and (not limited or ammo[kind] >= WEAPON_AMMO_MAX[kind]):
+		return false
+	ammo[kind] = mini(WEAPON_AMMO_MAX[kind], maxi(ammo[kind], 0) + WEAPON_AMMO[kind]) if limited else -1
+	owned[kind] = true
+	_feedback(WEAPON_NAMES[kind] if fresh else WEAPON_NAMES[kind] + " AMMO", 2.0, 2)
+	if fresh and selected_weapon == 0 and switch_state == SwitchState.NONE:
+		_request_weapon_switch(kind)
+	return true
+
+# Takes one round. An empty gun is thrown away.
+func _spend(kind: int) -> void:
+	if warming or ammo[kind] < 0:
+		return
+	ammo[kind] = maxi(0, ammo[kind] - 1)
+	if ammo[kind] == 0:
+		owned[kind] = false
+		_feedback(WEAPON_NAMES[kind] + " EMPTY", 2.0, 2)
+		for next in [3, 2, 1, 0]:
+			if owned[next]:
+				_request_weapon_switch(next)
+				return
 
 func _reset_player_jump() -> void:
 	jumps_used = 0
@@ -2742,7 +3223,10 @@ func _update_pickups(delta: float) -> void:
 				child.position.y = art_origin.y + sin(phase * 2.0 + float(i)) * 0.09
 
 		if player.global_position.distance_to(pickup_nodes[i].global_position) < 1.6:
-			if data.kind == "health":
+			if WEAPON_KINDS.has(data.kind):
+				if not give_weapon(WEAPON_KINDS[data.kind]):
+					continue
+			elif data.kind == "health":
 				health = mini(100, health + 40)
 				_feedback("HEALTH +40", 2.0, 2)
 			elif data.kind == "flak":
@@ -2752,10 +3236,39 @@ func _update_pickups(delta: float) -> void:
 				boost_time = 12.0
 				_feedback("UNLIMITED ENERGY", 2.5, 3)
 			
-			data.timer = 8.0
-			pickup_nodes[i].visible = false
-			pickups[i] = data
-			_play_cue_3d("pickup", pickup_nodes[i].global_position)
+			_take_pickup(i)
+
+func _take_pickup(i: int) -> void:
+	var data: Dictionary = pickups[i]
+	data.timer = WEAPON_RESPAWN if WEAPON_KINDS.has(data.kind) else 8.0
+	pickup_nodes[i].visible = false
+	pickups[i] = data
+	_play_cue_3d("pickup", pickup_nodes[i].global_position)
+
+# A bot standing on a gun takes it. 0 when there is none.
+func bot_take_weapon(at: Vector3) -> int:
+	for i in range(pickups.size()):
+		if pickups[i].timer <= 0.0 and WEAPON_KINDS.has(pickups[i].kind) and at.distance_to(pickups[i].origin - Vector3.UP * 0.7) < 1.7:
+			var kind: int = WEAPON_KINDS[pickups[i].kind]
+			_take_pickup(i)
+			return kind
+	return 0
+
+# The nearest gun a bot can walk straight to, or Vector3.INF.
+func weapon_in_sight(from: Vector3) -> Vector3:
+	var best := Vector3.INF
+	var nearest := 45.0
+	var space := get_world_3d().direct_space_state
+	for data in pickups:
+		var at: Vector3 = data.origin
+		if data.timer > 0.0 or not WEAPON_KINDS.has(data.kind) or absf(at.y - 0.7 - from.y) > 1.2 or from.distance_to(at) > nearest:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.8, at)
+		query.exclude = mp.bodies().map(func(body): return body.get_rid())
+		if space.intersect_ray(query).is_empty():
+			best = at
+			nearest = from.distance_to(at)
+	return best
 
 func _clear_impact_effects() -> void:
 	flak_pellets.clear()

@@ -1,11 +1,12 @@
 extends Control
 # Every menu: a column down the left with the arena showing behind it.
 
-const BONE := Color(0.87, 0.83, 0.74)
-const DIM := Color(0.55, 0.52, 0.46)
-const RUST := Color(0.86, 0.33, 0.08)
-const INK := Color(0.025, 0.022, 0.02)
-const WORLD := Color(0.76, 0.22, 0.68)  # open worlds; arenas keep the rust
+const BONE := Color(0.9, 0.93, 0.88)
+const DIM := Color(0.56, 0.56, 0.6)
+const ACID := Color(0.72, 1.0, 0.25)    # whatever you are about to press
+const ARENA := Color(1.0, 0.16, 0.38)   # arenas and their pages
+const INK := Color(0.018, 0.012, 0.024)
+const WORLD := Color(0.72, 0.28, 1.0)   # open worlds
 # In game.gd's order: the arenas first, then the open worlds from game.SKY on.
 const MAPS := [
 	{"name": "BRIDGEWORKS", "about": "Bridges and decks between two ends, with jump pads."},
@@ -35,6 +36,7 @@ var last_rooms = null
 var column: VBoxContainer
 var scroller: ScrollContainer
 var heavy: FontVariation
+var slanted: FontVariation
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -42,6 +44,8 @@ func _ready() -> void:
 	heavy.base_font = ThemeDB.fallback_font
 	heavy.variation_embolden = 1.1
 	heavy.spacing_glyph = 2
+	slanted = heavy.duplicate()
+	slanted.variation_transform = Transform2D(Vector2(1.0, 0.22), Vector2(0.0, 1.0), Vector2.ZERO)
 	theme = Theme.new()
 
 func open(next_page: String, message: String = "", title: String = "") -> void:
@@ -100,6 +104,10 @@ func _backdrop() -> void:
 	side.offset_right = width + 160.0
 	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(side)
+	var trim := Trim.new()
+	trim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	trim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(trim)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	margin.offset_right = width
@@ -135,26 +143,44 @@ func _gap(height: float) -> void:
 	space.custom_minimum_size.y = height
 	column.add_child(space)
 
-func _title(text: String, font_size: int, under: String = "", accent: Color = RUST) -> void:
-	var title := _label(column, text, font_size, BONE, true)
-	title.add_theme_constant_override("outline_size", 8)
+func _title(text: String, font_size: int, under: String = "", accent: Color = ACID) -> void:
+	var title := _label(column, text, font_size, BONE)
+	title.add_theme_font_override("font", slanted)
+	title.add_theme_constant_override("line_spacing", -int(font_size * 0.22))
+	title.add_theme_color_override("font_shadow_color", Color(accent, 0.75))
+	title.add_theme_constant_override("shadow_offset_x", maxi(3, font_size / 16))
+	title.add_theme_constant_override("shadow_offset_y", maxi(2, font_size / 22))
+	title.add_theme_constant_override("outline_size", 6)
 	title.add_theme_color_override("font_outline_color", Color.BLACK)
 	var line := ColorRect.new()
 	line.color = accent
-	line.custom_minimum_size = Vector2(110, 5)
+	line.custom_minimum_size = Vector2(150, 2)
 	line.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	column.add_child(line)
 	if not under.is_empty():
 		_label(column, under, 15, DIM)
-	_gap(8)
+	_gap(6)
 
-func _style(fill: Color, edge: Color, edge_width: int = 4) -> StyleBoxFlat:
+# Two corners cut off and a neon bar down the left.
+func _style(fill: Color, edge: Color, edge_width: int = 3) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill
 	box.border_color = edge
 	box.border_width_left = edge_width
+	box.corner_radius_top_right = 12
+	box.corner_radius_bottom_left = 12
+	box.corner_detail = 1
 	box.content_margin_left = 18
 	box.content_margin_right = 14
+	return box
+
+# The lit look: a thin neon line all the way round, and a thick one on the left.
+func _lit(fill: Color, edge: Color) -> StyleBoxFlat:
+	var box := _style(fill, edge)
+	box.set_border_width_all(1)
+	box.border_width_left = 8
+	box.shadow_color = Color(edge, 0.18)
+	box.shadow_size = 5
 	return box
 
 func _button(parent: Control, text: String, action: Callable, height: float = 44.0, font_size: int = 20) -> Button:
@@ -170,22 +196,24 @@ func _button(parent: Control, text: String, action: Callable, height: float = 44
 	for state in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
 		button.add_theme_color_override(state, Color.WHITE)
 	button.add_theme_color_override("font_disabled_color", Color(DIM, 0.5))
-	button.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.035), Color(DIM, 0.35)))
+	button.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.04), Color(DIM, 0.4)))
 	button.add_theme_stylebox_override("disabled", _style(Color(1, 1, 1, 0.015), Color(DIM, 0.15)))
-	button.add_theme_stylebox_override("hover", _style(Color(RUST, 0.22), RUST, 8))
-	button.add_theme_stylebox_override("pressed", _style(Color(RUST, 0.4), RUST, 8))
-	button.add_theme_stylebox_override("focus", _style(Color(RUST, 0.14), RUST, 8))
+	button.add_theme_stylebox_override("hover", _lit(Color(ACID, 0.14), ACID))
+	button.add_theme_stylebox_override("pressed", _lit(Color(ACID, 0.3), ACID))
+	button.add_theme_stylebox_override("focus", _lit(Color(ACID, 0.1), ACID))
 	button.pressed.connect(func():
 		game._play_cue("switch")
 		action.call())
 	parent.add_child(button)
 	return button
 
-func _primary(text: String, action: Callable) -> Button:
-	var button := _button(column, text, action, 54, 24)
-	button.add_theme_stylebox_override("normal", _style(Color(RUST, 0.62), Color(1, 0.62, 0.25), 8))
-	button.add_theme_stylebox_override("hover", _style(Color(RUST, 0.9), Color.WHITE, 8))
-	button.add_theme_stylebox_override("focus", _style(Color(RUST, 0.8), Color.WHITE, 8))
+func _primary(text: String, action: Callable, accent: Color = ACID) -> Button:
+	var button := _button(column, text, action, 50, 24)
+	button.add_theme_font_override("font", slanted)
+	button.add_theme_stylebox_override("normal", _style(Color(accent, 0.28), accent, 8))
+	button.add_theme_stylebox_override("hover", _lit(Color(accent, 0.55), Color.WHITE))
+	button.add_theme_stylebox_override("focus", _lit(Color(accent, 0.42), Color.WHITE))
+	button.add_theme_stylebox_override("pressed", _lit(Color(accent, 0.65), Color.WHITE))
 	return button
 
 # A setting with arrows either side of its value.
@@ -195,14 +223,14 @@ func _choice(id: String, label: String, value: String, change: Callable, enabled
 	column.add_child(row)
 	var name_label := _label(row, label, 15, DIM, true)
 	name_label.custom_minimum_size.x = 150
-	var back := _button(row, "‹", func(): change.call(-1), 38, 22)
+	var back := _button(row, "‹", func(): change.call(-1), 34, 22)
 	back.name = id + "_back"
 	back.custom_minimum_size.x = 44
 	var shown := _label(row, value, 19, color if enabled else DIM, true)
 	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	shown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	shown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var forward := _button(row, "›", func(): change.call(1), 38, 22)
+	var forward := _button(row, "›", func(): change.call(1), 34, 22)
 	forward.name = id + "_forward"
 	forward.custom_minimum_size.x = 44
 	back.disabled = not enabled
@@ -220,6 +248,17 @@ func _slider(label: String, low: float, high: float, step: float, value: float, 
 	slider.value = value
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(1, 1, 1, 0.1)
+	track.content_margin_top = 3
+	track.content_margin_bottom = 3
+	var filled: StyleBoxFlat = track.duplicate()
+	filled.bg_color = ACID
+	slider.add_theme_stylebox_override("slider", track)
+	slider.add_theme_stylebox_override("grabber_area", filled)
+	slider.add_theme_stylebox_override("grabber_area_highlight", filled)
+	slider.focus_entered.connect(func(): name_label.add_theme_color_override("font_color", ACID))
+	slider.focus_exited.connect(func(): name_label.add_theme_color_override("font_color", DIM))
 	var percent := _label(row, "", 15, BONE)
 	percent.custom_minimum_size.x = 56
 	percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -238,7 +277,7 @@ func is_world(index: int) -> bool:
 	return index >= game.SKY
 
 func kind_color(world: bool) -> Color:
-	return WORLD if world else RUST
+	return WORLD if world else ARENA
 
 func kind_name(world: bool) -> String:
 	return "OPEN WORLD" if world else "ARENA"
@@ -280,10 +319,7 @@ func _card(parent: Control, id: String, index: int, kicker: String, title: Strin
 	button.add_theme_stylebox_override("normal", _style(Color(accent, 0.09), accent, 6))
 	button.add_theme_stylebox_override("disabled", _style(Color(accent, 0.07), accent, 6))
 	for state in ["hover", "focus", "pressed"]:
-		var box := _style(Color(accent, 0.26), accent, 10)
-		box.set_border_width_all(2)
-		box.border_width_left = 10
-		button.add_theme_stylebox_override(state, box)
+		button.add_theme_stylebox_override(state, _lit(Color(accent, 0.26), accent))
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -330,6 +366,16 @@ func _kind_tabs(world: bool, choose: Callable, enabled: bool = true) -> void:
 				button.add_theme_stylebox_override(state, _style(Color(accent, 0.55), accent.lightened(0.35), 8))
 			for state in ["font_color", "font_disabled_color"]:
 				button.add_theme_color_override(state, Color.WHITE)
+
+# The neon scrap round the edges of every menu.
+class Trim extends Control:
+	func _draw() -> void:
+		draw_line(Vector2(28, 28), Vector2(28, size.y - 52), Color(0.72, 1.0, 0.25, 0.35), 1.0)
+		draw_line(Vector2(28, size.y - 52), Vector2(44, size.y - 36), Color(0.72, 1.0, 0.25, 0.35), 1.0)
+		draw_rect(Rect2(26, 28, 5, 46), Color(0.72, 1.0, 0.25))
+		for i in 5:
+			var x := 28.0 + i * 11.0
+			draw_colored_polygon(PackedVector2Array([Vector2(x + 5, size.y - 18), Vector2(x + 11, size.y - 18), Vector2(x + 6, size.y - 10), Vector2(x, size.y - 10)]), Color(1.0, 0.16, 0.38, 0.8 - i * 0.14))
 
 # A little drawing of a map: arenas are walled floors seen from above, open worlds are
 # seen from the side and run out of the frame. Plain 2D lines, so no new shaders.
@@ -417,7 +463,7 @@ class Preview extends Control:
 # ---------------------------------------------------------------- pages
 
 func _main_page() -> void:
-	_title("STOOGE\nWARS", 76)
+	_title("STOOGE\nWARS", 80, "", ARENA)
 	if not note.is_empty():
 		_label(column, note, 15, DIM)
 	var arenas := _card(column, "ARENAS", _remembered(false), "SMALL MAPS  •  QUICK MATCHES", "ARENA MATCH",
@@ -454,7 +500,7 @@ func _play_page() -> void:
 		game.settings.save()
 		open("play")
 	_card(column, "map_card", index, kind_name(world), map_info(index).name, map_info(index).about, func():
-		game._choose_arena(_step_map(index, 1)), 76).disabled = not host
+		game._choose_arena(_step_map(index, 1)), 92).disabled = not host
 	_choice("arena", "WORLD" if world else "ARENA", "%d OF %d" % [maps_of(world).find(index) + 1, maps_of(world).size()], func(step):
 		game._choose_arena(_step_map(index, step)), host)
 	# Alone in an open world there is nobody to take sides with.
@@ -477,37 +523,49 @@ func _play_page() -> void:
 	if not world and mp.teams_mode and mp.bot_count > 0:
 		_label(column, "CLICK A BOT TO SWAP ITS TEAM", 13, DIM, true)
 		var grid := GridContainer.new()
-		grid.columns = 2
+		grid.columns = 5
+		grid.add_theme_constant_override("h_separation", 4)
+		grid.add_theme_constant_override("v_separation", 4)
 		column.add_child(grid)
 		for i in range(mp.bot_count):
 			var team: int = mp.bot_teams[i]
-			var button := _button(grid, "%s  —  %s" % [mp.BOT_NAMES[i], "GREEN" if team == 0 else "PURPLE"], func():
+			var color: Color = mp.TEAM_COLORS[team]
+			var button := _button(grid, mp.BOT_NAMES[i], func():
 				mp.set_bot_team(i, 1 - mp.bot_teams[i])
 				game.settings.save()
-				open("play"), 26, 14)
+				open("play"), 28, 12)
 			button.name = "bot%d" % i
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			button.clip_text = true
 			button.disabled = not host
 			for state in ["font_color", "font_disabled_color"]:
-				button.add_theme_color_override(state, mp.TEAM_COLORS[team])
-			button.add_theme_stylebox_override("normal", _style(Color(mp.TEAM_COLORS[team], 0.1), mp.TEAM_COLORS[team]))
+				button.add_theme_color_override(state, color)
+			# Green is barred underneath and purple on top, so colour is not the only clue.
+			for state in ["normal", "disabled", "hover", "focus", "pressed"]:
+				var box := _style(Color(color, 0.1 if state in ["normal", "disabled"] else 0.28), Color.WHITE if state == "focus" else color, 0)
+				box.content_margin_left = 2
+				box.content_margin_right = 2
+				if team == 0:
+					box.border_width_bottom = 3
+				else:
+					box.border_width_top = 3
+				if state == "focus":
+					box.set_border_width_all(2)
+				button.add_theme_stylebox_override(state, box)
 	_gap(2)
-	var go := _primary(("ENTER WORLD" if world else "START MATCH"), game._start_match)
+	var go := _primary(("ENTER WORLD" if world else "START MATCH"), game._start_match, accent)
 	go.name = "start"
-	if world:
-		go.add_theme_stylebox_override("normal", _style(Color(WORLD, 0.55), WORLD.lightened(0.4), 8))
-		go.add_theme_stylebox_override("hover", _style(Color(WORLD, 0.85), Color.WHITE, 8))
-		go.add_theme_stylebox_override("focus", _style(Color(WORLD, 0.72), Color.WHITE, 8))
 	go.grab_focus()
 	_button(column, "LEAVE ROOM" if mp.connected() else "BACK", func():
 		if mp.connected():
 			mp.leave()
-		open("main"), 36, 17)
+		open("main"), 34, 17)
 
 func _multiplayer_page() -> void:
 	_title("MULTIPLAYER", 40)
 	if not game.mp.problem.is_empty():
-		_label(column, game.mp.problem, 16, RUST, true)
+		_label(column, game.mp.problem, 16, ARENA, true)
 	_label(column, "ROOMS OPEN NOW", 14, DIM, true)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size.y = 150
@@ -562,7 +620,7 @@ func _field(parent: Control, id: String, hint: String, longest: int) -> LineEdit
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	field.add_theme_font_size_override("font_size", 17)
 	field.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.07), DIM))
-	field.add_theme_stylebox_override("focus", _style(Color(RUST, 0.1), RUST, 8))
+	field.add_theme_stylebox_override("focus", _lit(Color(ACID, 0.08), ACID))
 	field.text_submitted.connect(func(_text): _join(room_input.text))
 	parent.add_child(field)
 	return field
@@ -626,8 +684,8 @@ func _room_row(entry: Dictionary) -> void:
 	button.name = "row_" + room_name
 	button.disabled = here >= most
 	button.add_theme_stylebox_override("normal", _style(Color(accent, 0.09), accent, 6))
-	button.add_theme_stylebox_override("hover", _style(Color(accent, 0.26), accent, 10))
-	button.add_theme_stylebox_override("focus", _style(Color(accent, 0.22), Color.WHITE, 10))
+	button.add_theme_stylebox_override("hover", _lit(Color(accent, 0.26), accent))
+	button.add_theme_stylebox_override("focus", _lit(Color(accent, 0.22), Color.WHITE))
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

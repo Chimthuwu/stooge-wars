@@ -15,6 +15,117 @@ const HEALTH := Color(0.22, 0.95, 0.30)
 const FLAK := Color(1.0, 0.14, 0.055)
 static var quake_materials: Dictionary = {}
 
+# Neon of the high platforms and the arena fence.
+const ACID := Color(0.42, 0.85, 0.10)
+const VIOLET := Color(0.50, 0.10, 0.72)
+static var neon_materials: Dictionary = {}
+
+static func neon_material(color: Color, energy: float) -> StandardMaterial3D:
+	var key := "%s:%s" % [color.to_html(), energy]
+	if not neon_materials.has(key):
+		neon_materials[key] = create_material(color.darkened(0.5), 0.2, 0.6, color, energy)
+	return neon_materials[key]
+
+# Holds fighters inside the arena without any physics body, so rays, rockets and
+# the grapple never meet an unseen wall. Over a void, a net throws you back up.
+class Fence extends Node3D:
+	const NET_DAMAGE := 15
+	var half := Vector2(50, 50)
+	var top := 44.0
+	var net_y := -INF
+	var net_lift := 13.0
+	var net_wait := 0.0
+
+	func _ready() -> void:
+		# After the game has moved everyone.
+		process_physics_priority = 100
+
+	func hold(body: Node3D) -> void:
+		var at := body.global_position
+		var inside := Vector3(clampf(at.x, -half.x, half.x), minf(at.y, top), clampf(at.z, -half.y, half.y))
+		if inside.is_equal_approx(at):
+			return
+		body.global_position = inside
+		if body is CharacterBody3D:
+			if inside.x != at.x:
+				body.velocity.x = 0.0
+			if inside.z != at.z:
+				body.velocity.z = 0.0
+			if inside.y != at.y:
+				body.velocity.y = minf(body.velocity.y, 0.0)
+
+	func _physics_process(delta: float) -> void:
+		var game := get_parent().get_parent()
+		var player = game.get("player") if game else null
+		if not is_instance_valid(player):
+			return
+		hold(player)
+		var mp = game.get("mp")
+		if mp:
+			for body in mp.bodies():
+				if body != player and is_instance_valid(body) and body.is_inside_tree():
+					hold(body)
+		net_wait = maxf(0.0, net_wait - delta)
+		if net_wait <= 0.0 and player.global_position.y < net_y and game.get("game_state") == "playing":
+			net_wait = 0.6
+			game._release_grapple()
+			player.velocity.y = net_lift
+			game.jumps_used = 1
+			game.air_momentum = true
+			game._play_cue("jump_pad")
+			game._player_damage(NET_DAMAGE)
+
+static func _add_fence(root: Node3D, half: Vector2, line_heights: Array, gravity: float = 15.0, net: bool = false) -> void:
+	var fence := Fence.new()
+	fence.name = "Fence"
+	fence.half = half
+	if net:
+		fence.net_y = -3.0
+		fence.net_lift = sqrt(2.0 * gravity * 13.0)
+	root.add_child(fence)
+	# Thin lines show where the edge is. They are only looks.
+	var line := neon_material(VIOLET, 1.4)
+	var edge := half + Vector2(0.45, 0.45)
+	for side: float in [-1.0, 1.0]:
+		for y: float in line_heights:
+			add_detail(root, "FenceLineX", Vector3(side * edge.x, y, 0), Vector3(0.08, 0.08, edge.y * 2.0), line)
+			add_detail(root, "FenceLineZ", Vector3(0, y, side * edge.y), Vector3(edge.x * 2.0, 0.08, 0.08), line)
+		for other: float in [-1.0, 1.0]:
+			var high: float = line_heights.back()
+			var low: float = -3.0 if net else 14.0
+			add_detail(root, "FencePost", Vector3(side * edge.x, (low + high) * 0.5, other * edge.y), Vector3(0.18, high - low, 0.18), line)
+	if net:
+		var mesh_line := neon_material(ACID, 0.7)
+		for i in range(-4, 5):
+			add_detail(root, "NetX", Vector3(half.x * i / 4.0, -3.4, 0), Vector3(0.07, 0.05, half.y * 2.0), mesh_line)
+		for i in range(-6, 7):
+			add_detail(root, "NetZ", Vector3(0, -3.4, half.y * i / 6.0), Vector3(half.x * 2.0, 0.05, 0.07), mesh_line)
+
+# A floating slab (`top` is its walking surface) with a hook mast on the side away
+# from the middle: hook the lit head, let go, and drop onto the deck.
+static func _add_float(root: Node3D, top: Vector3, size: Vector2) -> void:
+	var rock := palette_material("carbon")
+	var acid := neon_material(ACID, 1.6)
+	var violet := neon_material(VIOLET, 2.2)
+	add_box(root, "FloatDeck", top - Vector3(0, 0.3, 0), Vector3(size.x, 0.6, size.y), rock)
+	add_detail(root, "FloatPanel", top + Vector3(0, 0.01, 0), Vector3(size.x - 1.2, 0.02, size.y - 1.2), palette_material("deck"))
+	for side: float in [-1.0, 1.0]:
+		add_detail(root, "FloatEdgeX", top + Vector3(side * size.x * 0.5, -0.05, 0), Vector3(0.14, 0.16, size.y + 0.14), acid)
+		add_detail(root, "FloatEdgeZ", top + Vector3(0, -0.05, side * size.y * 0.5), Vector3(size.x + 0.14, 0.16, 0.14), acid)
+	add_detail_cylinder(root, "FloatKeel", top - Vector3(0, 1.5, 0), minf(size.x, size.y) * 0.3, 0.15, 1.8, rock)
+	add_detail_cylinder(root, "FloatCore", top - Vector3(0, 2.55, 0), 0.3, 0.05, 0.5, violet)
+	var out := Vector3(0, 0, 1)
+	if absf(top.x) > absf(top.z):
+		out = Vector3(signf(top.x), 0, 0)
+	elif top.z < 0.0:
+		out = Vector3(0, 0, -1)
+	var foot := top + out * ((size.x if out.x != 0.0 else size.y) * 0.5 - 0.3)
+	add_box(root, "HookMast", foot + Vector3(0, 2.25, 0), Vector3(0.3, 4.5, 0.3), palette_material("steel"))
+	add_box(root, "HookHead", foot + Vector3(0, 5.0, 0), Vector3(1.1, 1.1, 1.1), violet)
+
+static func _guns(kind: String, spots: Array) -> Array:
+	return spots.map(func(at: Vector3) -> Dictionary: return {"pos": at, "kind": kind})
+
 static func quake_material(kind: String, tint: Color = Color.WHITE) -> StandardMaterial3D:
 	var key := "%s:%s" % [kind, tint.to_html()]
 	if quake_materials.has(key):
@@ -402,6 +513,16 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 	for pos in [Vector3(-18, 12, -11), Vector3(18, 12, 11)]:
 		add_fixture(root, pos, "cyan")
 
+	# High ground: floating decks to hook up to.
+	_add_float(root, Vector3(-34, 15, -30), Vector2(9, 9))
+	_add_float(root, Vector3(34, 15, 30), Vector2(9, 9))
+	_add_float(root, Vector3(-34, 15, 30), Vector2(9, 9))
+	_add_float(root, Vector3(34, 15, -30), Vector2(9, 9))
+	_add_float(root, Vector3(-18, 21, 0), Vector2(8, 8))
+	_add_float(root, Vector3(18, 21, 0), Vector2(8, 8))
+	_add_float(root, Vector3(0, 28, 0), Vector2(7, 7))
+	_add_fence(root, Vector2(52.4, 52.4), [20.0, 30.0])
+
 	# Return metadata
 	return {
 		"dodge_speed": 10.0, "dodge_time": 0.20, "dodge_cooldown": 0.8,
@@ -423,7 +544,8 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 			{"pos": Vector3(0, 7.7, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
 			{"pos": Vector3(-22, 4.2, 8), "kind": "flak"},
 			{"pos": Vector3(22, 4.2, -8), "kind": "flak"}
-		],
+		] + _guns("sniper", [Vector3(0, 28.7, 0), Vector3(-18, 21.7, 0)]) + _guns("launcher", [Vector3(0, 9.7, 24), Vector3(-34, 15.7, 30)]) + _guns("shotgun", [Vector3(0, 0.7, 10), Vector3(34, 15.7, -30)]),
+		"weapon_spots": [Vector3(18, 21.7, 0), Vector3(-34, 15.7, -30), Vector3(34, 15.7, 30), Vector3(0, 9.7, -24), Vector3(0, 0.7, -10), Vector3(-44, 0.7, -40), Vector3(44, 0.7, 40), Vector3(-44, 0.7, 40), Vector3(44, 0.7, -40), Vector3(-22, 4.2, -10), Vector3(22, 4.2, 10)],
 		"player_spawn": Vector3(-38, 1, 0),
 		"bot_spawn": Vector3(38, 1, 0),
 		"bridge_deck_center": Vector3(0, 7.0, 0)
@@ -562,6 +684,16 @@ static func build_foundry(root: Node3D) -> Dictionary:
 	for pos in [Vector3(-18, 12, -28), Vector3(18, 12, 28)]:
 		add_fixture(root, pos, "amber")
 
+	# High ground: floating decks to hook up to.
+	_add_float(root, Vector3(-30, 15, -30), Vector2(9, 9))
+	_add_float(root, Vector3(30, 15, 30), Vector2(9, 9))
+	_add_float(root, Vector3(-30, 15, 30), Vector2(9, 9))
+	_add_float(root, Vector3(30, 15, -30), Vector2(9, 9))
+	_add_float(root, Vector3(-17, 21, 0), Vector2(8, 8))
+	_add_float(root, Vector3(17, 21, 0), Vector2(8, 8))
+	_add_float(root, Vector3(0, 28, 0), Vector2(7, 7))
+	_add_fence(root, Vector2(50.4, 50.4), [20.0, 30.0])
+
 	# Return metadata
 	return {
 		"dodge_speed": 9.5, "dodge_time": 0.20, "dodge_cooldown": 0.8,
@@ -581,7 +713,8 @@ static func build_foundry(root: Node3D) -> Dictionary:
 			{"pos": Vector3(0, 8.7, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
 			{"pos": Vector3(-18, 4.7, -8), "kind": "flak"},
 			{"pos": Vector3(18, 4.7, 8), "kind": "flak"}
-		],
+		] + _guns("sniper", [Vector3(0, 28.7, 0), Vector3(17, 21.7, 0)]) + _guns("launcher", [Vector3(-6, 8.7, 6), Vector3(30, 15.7, 30)]) + _guns("shotgun", [Vector3(-23, 0.7, 10), Vector3(-30, 15.7, -30)]),
+		"weapon_spots": [Vector3(-17, 21.7, 0), Vector3(-30, 15.7, 30), Vector3(30, 15.7, -30), Vector3(6, 8.7, -6), Vector3(23, 0.7, -10), Vector3(-44, 0.7, -44), Vector3(44, 0.7, 44), Vector3(-44, 0.7, 44), Vector3(44, 0.7, -44), Vector3(10, 4.7, -18), Vector3(-10, 4.7, 18)],
 		"player_spawn": Vector3(0, 1, -36),
 		"bot_spawn": Vector3(0, 1, 36),
 		"reactor_deck_center": Vector3(0, 8.0, 0)
@@ -643,6 +776,15 @@ static func build_orbital_scaffold(root: Node3D) -> Dictionary:
 	for side in [-1.0, 1.0]:
 		add_detail(root, "DistantHull", Vector3(side * 65, -8, -35), Vector3(22, 3, 48), carbon, Vector3(0.1, side * 0.3, 0.12))
 		add_detail(root, "DistantGantry", Vector3(side * 57, 20, -55), Vector3(1, 22, 1), steel, Vector3(0, 0, side * 0.25))
+
+	# High ground: floating decks to hook up to.
+	_add_float(root, Vector3(-18, 11, -27), Vector2(7, 7))
+	_add_float(root, Vector3(18, 11, 27), Vector2(7, 7))
+	_add_float(root, Vector3(18, 17, -14), Vector2(7, 7))
+	_add_float(root, Vector3(-18, 17, 14), Vector2(7, 7))
+	_add_float(root, Vector3(0, 25, 0), Vector2(6, 6))
+	_add_fence(root, Vector2(25.0, 40.0), [1.0, 14.0, 28.0], 7.0, true)
+
 	return {
 		"gravity": 7.0, "jump": 6.2, "air_jump": 5.4,
 		"dodge_speed": 9.0, "dodge_time": 0.24, "dodge_cooldown": 0.9,
@@ -655,7 +797,8 @@ static func build_orbital_scaffold(root: Node3D) -> Dictionary:
 			{"pos": Vector3(7, 13.7, 0), "kind": "ammo", "color": Color(1, 0.68, 0.18)},
 			{"pos": Vector3(-16, 1.7, -10), "kind": "flak"},
 			{"pos": Vector3(16, 1.7, 10), "kind": "flak"}
-		],
+		] + _guns("sniper", [Vector3(0, 25.7, 0), Vector3(18, 17.7, -14)]) + _guns("launcher", [Vector3(0, 5.7, 0), Vector3(-18, 11.7, -27)]) + _guns("shotgun", [Vector3(0, 1.7, 18), Vector3(18, 11.7, 27)]),
+		"weapon_spots": [Vector3(-18, 17.7, 14), Vector3(0, 1.7, -18), Vector3(-7, 1.7, 30), Vector3(7, 1.7, -30), Vector3(-16, 1.7, 14), Vector3(16, 1.7, -14), Vector3(-14, 3.7, -15), Vector3(14, 3.7, 15), Vector3(-5, 7.7, 0), Vector3(5, 5.7, -5), Vector3(-5, 5.7, 5)],
 		"player_spawn": Vector3(0, 1.2, -30),
 		"bot_spawn": Vector3(0, 1.2, 30)
 	}
@@ -710,6 +853,15 @@ static func build_sky_rig(root: Node3D) -> Dictionary:
 		add_arena_fill(root, Vector3(side * 12, 9, 0), Color(0.68, 0.2, 0.09), 23.0)
 		add_fixture(root, Vector3(side * 20, 13.5, 24), "cyan")
 	add_arena_fill(root, Vector3(0, 15, 0), Color(0.544, 0.16, 0.072), 26.0)
+
+	# High ground: floating decks to hook up to.
+	_add_float(root, Vector3(-20, 15, 0), Vector2(6, 7))
+	_add_float(root, Vector3(20, 15, 0), Vector2(6, 7))
+	_add_float(root, Vector3(0, 19, -26), Vector2(7, 6))
+	_add_float(root, Vector3(0, 19, 26), Vector2(7, 6))
+	_add_float(root, Vector3(0, 26, 0), Vector2(6, 6))
+	_add_fence(root, Vector2(27.5, 48.0), [1.0, 14.0, 28.0], 6.0, true)
+
 	return {
 		"gravity": 6.0, "jump": 6.2, "air_jump": 5.4,
 		"dodge_speed": 11.0, "dodge_time": 0.30, "dodge_cooldown": 0.7,
@@ -722,7 +874,8 @@ static func build_sky_rig(root: Node3D) -> Dictionary:
 			{"pos": Vector3(0, 9.7, 0), "kind": "ammo"},
 			{"pos": Vector3(-10, 5.2, 9), "kind": "flak"},
 			{"pos": Vector3(10, 5.2, -9), "kind": "flak"}
-		],
+		] + _guns("sniper", [Vector3(0, 26.7, 0), Vector3(0, 19.7, 26)]) + _guns("launcher", [Vector3(-5, 8.7, 4), Vector3(-20, 15.7, 0)]) + _guns("shotgun", [Vector3(0, 1.7, 22), Vector3(20, 15.7, 0)]),
+		"weapon_spots": [Vector3(0, 19.7, -26), Vector3(0, 1.7, -22), Vector3(-20, 8.2, -9), Vector3(20, 8.2, 9), Vector3(-20, 8.2, 9), Vector3(20, 8.2, -9), Vector3(-19, 1.7, 18), Vector3(19, 1.7, -18), Vector3(-7, 1.7, 38), Vector3(7, 1.7, -38), Vector3(5, 8.7, -4)],
 		"player_spawn": Vector3(0, 1.2, -38),
 		"bot_spawn": Vector3(0, 1.2, 38)
 	}

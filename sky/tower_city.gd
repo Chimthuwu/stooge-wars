@@ -41,6 +41,9 @@ func _make_tower(x: int, z: int) -> Dictionary:
 			return {"top": 0.0, "width": 0.0, "rim": 0, "giant": true}
 	if x == 0 and z == 0:
 		return {"top": HOME_HEIGHT, "width": 20.0, "rim": 0}
+	for spire in SPIRES:
+		if x == spire[0] and z == spire[1]:
+			return {"top": 0.0, "width": 0.0, "rim": 0, "giant": true}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([SEED, "tower", x, z])
 	if rng.randf() < 0.28:
@@ -50,6 +53,8 @@ func _make_tower(x: int, z: int) -> Dictionary:
 	var top := HOME_HEIGHT + district + rng.randf_range(-48.0, 36.0)
 	if rng.randf() < 0.07:
 		top += rng.randf_range(60.0, 130.0)
+	# Nothing stands in the way of the climb.
+	top = minf(top, climb.lowest_over(Vector3((x + 0.5) * BLOCK, 0, (z + 0.5) * BLOCK)) - 10.0)
 	return {"top": roundf(top), "width": [10.0, 13.0, 16.0][rng.randi_range(0, 2)], "rim": rng.randi_range(0, 3)}
 
 func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberGenerator) -> void:
@@ -177,7 +182,7 @@ func _build_giants() -> void:
 		for tier in 4:
 			var to: float = height * [0.45, 0.68, 0.86, 1.0][tier]
 			var wide: float = width * [1.0, 0.7, 0.46, 0.22][tier]
-			block(self, middle + Vector3(0, (from + to) * 0.5, 0), Vector3(wide, to - from, wide), skin)
+			block(self, middle + Vector3(0, (from + to) * 0.5, 0), Vector3(wide, to - from, wide), skin).set_meta("slick", true)
 			decoration(self, middle + Vector3(0, to - 2.0, 0), box_mesh(Vector3(wide + 1.5, 3.0, wide + 1.5)), rims[(i + tier) % 4])
 			from = to
 		# Strips of light up the faces, so they read through the haze.
@@ -193,29 +198,56 @@ func _build_giants() -> void:
 
 # ---------------------------------------------------------------- the way to the moon
 
-# Up the Needle, then thrown from gantry to gantry.
-func build_route() -> void:
-	var crown := Vector3(110, TOP + 60.5, -110)
-	var foot := Vector3(96, HOME_HEIGHT, -96)
-	var deck_a := disc(self, foot + Vector3(0, -0.6, 0), 9.0, 1.2, dark, 0)
-	number(deck_a, 0.6, NEON[0], Vector3(0, 0, 5))
-	block(self, Vector3(103, HOME_HEIGHT - 0.9, -103), Vector3(3.0, 0.8, 14.0), concrete, 0, -PI * 0.25)
-	disc(self, crown + Vector3(0, -0.7, 0), 16.0, 1.4, dark, 3)
-	var gantries := [Vector3(250, 1060, -250), Vector3(395, 1255, -395)]
-	for i in gantries.size():
-		var at: Vector3 = gantries[i]
-		var deck := block(self, at + Vector3(0, -0.75, 0), Vector3(26, 1.5, 26), dark, 1 + i, PI * 0.25)
-		number(deck, 0.75, NEON[1 + i], Vector3(0, 0, 6))
-		block(self, at + Vector3(-8, 1.5, -4), Vector3(4, 3, 4), concrete, 2)
-		block(self, at + Vector3(4, 1.5, 8), Vector3(4, 3, 4), concrete, 2)
-		# The broken lift cable it hangs from.
-		decoration(self, at + Vector3(11, -40, -11), box_mesh(Vector3(0.8, 80, 0.8)), concrete)
-	route.add("TO THE NEEDLE", home + Vector3(8.5, 0, -8.5), foot + Vector3(-4, 0, 4), NEON[0], 42.0, 45.0)
-	route.add("NEEDLE LIFT", foot + Vector3(3.5, 0, -3.5), crown + Vector3(-9, 0, 9), NEON[0], 55.0)
-	route.add("MASS DRIVER I", crown + Vector3(8, 0, -8), gantries[0] + Vector3(-6, 0, 6), NEON[1], 62.0, 55.0)
-	route.add("MASS DRIVER II", gantries[0] + Vector3(6, 0, -6), gantries[1] + Vector3(-6, 0, 6), NEON[1], 62.0, 55.0)
-	route.add("MASS DRIVER III", gantries[1] + Vector3(6, 0, -6), Moon.on(moon, -62, 62), NEON[1], 62.0, 60.0)
-	route.add("DROP HOME", Moon.on(moon, -48, 74), home + Vector3(-6, 0, -6), NEON[2], 120.0, 90.0)
+# From the edge of your own roof.
+func climb_start() -> Vector3:
+	return home + Vector3(15, 1.5, -15)
+
+# The towers that keep going: x block, z block, height, width, shape.
+const SPIRES := [[-3, 2, 720.0, 14.0, 0], [-5, -1, 810.0, 18.0, 1], [-2, 5, 760.0, 9.0, 2], [2, 4, 690.0, 22.0, 3],
+	[-7, 4, 880.0, 20.0, 1], [5, 2, 740.0, 12.0, 2], [-5, -6, 850.0, 16.0, 0], [-8, -2, 700.0, 26.0, 3],
+	[1, 8, 830.0, 15.0, 0], [7, 6, 780.0, 10.0, 1]]
+
+func _build_spires() -> void:
+	for i in SPIRES.size():
+		var spire: Array = SPIRES[i]
+		var middle := Vector3((spire[0] + 0.5) * BLOCK, 0, (spire[1] + 0.5) * BLOCK)
+		var top: float = spire[2]
+		var wide: float = spire[3]
+		match int(spire[4]):
+			0:  # stepped
+				for tier in 3:
+					var from: float = top * [0.0, 0.82, 0.92][tier]
+					var to: float = top * [0.82, 0.92, 1.0][tier]
+					var size: float = wide * [1.0, 0.72, 0.5][tier]
+					block(self, middle + Vector3(0, (from + to) * 0.5, 0), Vector3(size, to - from, size), concrete, i % 4)
+			1:  # twisted upper floors
+				block(self, middle + Vector3(0, (top - 120.0) * 0.5, 0), Vector3(wide, top - 120.0, wide), concrete)
+				for tier in 10:
+					block(self, middle + Vector3(0, top - 114.0 + tier * 12.0, 0), Vector3(wide * 0.8, 12.0, wide * 0.8), concrete, (i + tier) % 4, tier * 0.16)
+			2:  # round, ringed
+				disc(self, middle + Vector3(0, top * 0.5, 0), wide * 0.5, top, concrete)
+				for ring in 5:
+					disc(self, middle + Vector3(0, top - 20.0 - ring * 34.0, 0), wide * 0.5 + 2.5, 0.8, dark, i % 4)
+			3:  # twin slabs and a bridge
+				for side in [-1.0, 1.0]:
+					block(self, middle + Vector3(side * wide * 0.38, (top + side * 12.0) * 0.5, 0), Vector3(wide * 0.3, top + side * 12.0, wide * 0.7), concrete, i % 4)
+				block(self, middle + Vector3(0, top - 40.0, 0), Vector3(wide * 0.5, 0.8, 4.0), dark, (i + 1) % 4)
+		_playground(middle, top + (12.0 if spire[4] == 3 else 0.0), i)
+
+# Above a spire: a plate up to a loose spiral of ledges, and a second plate to a crow's nest.
+func _playground(middle: Vector3, top: float, i: int) -> void:
+	var roof := block(self, middle + Vector3(0, top + 0.5, 0), Vector3(8, 1.0, 8), dark, i % 4)
+	pad(roof, Vector3(2.0, 0.5, 2.0), i % 4)
+	for j in 6:
+		var angle := j * 1.15 + i
+		var at := middle + Vector3(cos(angle), 0, sin(angle)) * 11.0 + Vector3(0, top + 13.0 + j * 2.4, 0)
+		if j % 2:
+			disc(self, at, 2.0, 0.6, dark, (i + j) % 4)
+		else:
+			block(self, at, Vector3(3.5, 0.6, 3.5), dark, (i + j) % 4, -angle)
+		if j == 5:
+			pad(disc(self, at + Vector3(0, 0.05, 0), 3.2, 0.5, dark, 3), Vector3(0, 0.25, 0), 3)
+			disc(self, at + Vector3(9, 12, 4), 5.0, 1.0, dark, 1)
 
 # A dead broadcast mast that still shouts.
 func build_moon_landmark() -> void:
@@ -233,8 +265,9 @@ func build_moon_landmark() -> void:
 # The Needle: taller than anything, ringed in light, standing in its own square.
 func build_landmark() -> void:
 	var root := Node3D.new()
-	root.position = Vector3(110, 0, -110)
+	root.position = Vector3(-154, 0, -110)
 	add_child(root)
+	_build_spires()
 	block(root, Vector3(0, (TOP + 60.0) * 0.5, 0), Vector3(6, TOP + 60.0, 6), concrete)
 	var ring := TorusMesh.new()
 	ring.inner_radius = 9.0
@@ -244,7 +277,7 @@ func build_landmark() -> void:
 
 # The needle's block stays clear.
 func build_chunk(key: Vector3i) -> void:
-	if key.x == 2 and key.z == -3:
+	if key.x == -4 and key.z == -3:
 		chunks[key] = Node3D.new()
 		add_child(chunks[key])
 		return

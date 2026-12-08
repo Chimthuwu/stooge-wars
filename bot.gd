@@ -45,6 +45,7 @@ var bot_strafe_timer := 1.6
 var bot_strafe_dir := 1.0
 var bot_evasion_cooldown := 0.0
 var bot_fire_wait := 0.0
+var gun := 0  # 0 rifle, 1 launcher, 2 flak cannon, 3 sniper; lost on death
 var lava_timer := 0.0
 var bot_route_mode := "direct"
 var bot_route_active := false
@@ -98,7 +99,14 @@ func respawn(at: Vector3) -> void:
 	bot.set_meta("health", 100)
 	bot_fire_wait = randf_range(0.6, 1.4)
 	seen_for = 0.0
+	_hold(0)
 	_reset_bot_navigation()
+
+func _hold(kind: int) -> void:
+	gun = kind
+	var carbine = bot.find_child("BotIonCarbine", true, false)
+	if carbine:
+		carbine.scale = [Vector3.ONE, Vector3(2.0, 1.9, 1.1), Vector3(2.2, 1.4, 0.85), Vector3(0.9, 0.9, 1.9)][kind]
 
 func tick(delta: float) -> void:
 	bot_fire_wait = maxf(0.0, bot_fire_wait - delta)
@@ -535,6 +543,18 @@ func _update_bot(delta: float) -> void:
 					_clear_bot_route()
 					pursuit_target = player.global_position
 
+	# With only a rifle, a gun lying in view is worth a detour.
+	var seeking := false
+	if gun == 0:
+		var found: int = game.bot_take_weapon(bot.global_position)
+		if found > 0:
+			_hold(found)
+		elif not bot_route_active and distance > 4.0:
+			var prize: Vector3 = game.weapon_in_sight(bot.global_position)
+			if prize != Vector3.INF:
+				pursuit_target = prize
+				seeking = true
+
 	# Steering towards pursuit target
 	to_player = pursuit_target - bot.global_position
 	var eye := bot.global_position + Vector3.UP * 0.9
@@ -542,7 +562,7 @@ func _update_bot(delta: float) -> void:
 	sight_probe.exclude = [bot.get_rid(), player.get_rid()]
 	var sight_blocked = not game.get_world_3d().direct_space_state.intersect_ray(sight_probe).is_empty()
 
-	if distance > 6.0 or sight_blocked or bot_route_active:
+	if distance > 6.0 or sight_blocked or bot_route_active or seeking:
 		var direction := to_player.normalized()
 		var probe := PhysicsRayQueryParameters3D.create(eye, eye + direction * minf(distance, 4.0))
 		probe.exclude = [bot.get_rid(), player.get_rid()]
@@ -605,7 +625,7 @@ func _update_bot(delta: float) -> void:
 				break
 
 	if not evading:
-		if distance > 6.0 or sight_blocked or bot_route_active:
+		if distance > 6.0 or sight_blocked or bot_route_active or seeking:
 			var direction := to_player.normalized()
 			var probe := PhysicsRayQueryParameters3D.create(eye, eye + direction * minf(distance, 4.0))
 			probe.exclude = [bot.get_rid(), player.get_rid()]
@@ -677,9 +697,9 @@ func _update_bot(delta: float) -> void:
 
 	# Dodgeable Plasma Bolt Firing with line of sight (replaces instantaneous raycast)
 	seen_for = 0.0 if sight_blocked else seen_for + delta
-	if distance < 36.0 and bot_fire_wait <= 0.0 and seen_for >= skill.react:
-		bot_fire_wait = randf_range(1.05, 1.35) * skill.rate
-		_bot_fire_plasma_bolt()
+	if distance < (90.0 if gun == 3 else 36.0) and bot_fire_wait <= 0.0 and seen_for >= skill.react:
+		bot_fire_wait = randf_range(1.05, 1.35) * skill.rate * [1.0, 1.5, 1.35, 2.2][gun]
+		_bot_fire(distance)
 
 func _update_bot_chassis_rotation(delta: float) -> void:
 	if not is_instance_valid(bot) or not is_instance_valid(player):
@@ -799,7 +819,26 @@ func _update_bot_procedural_rig(delta: float) -> void:
 		var head_extra_yaw := clampf(raw_yaw_offset - aim_yaw, -0.45, 0.45)
 		bot_head_pivot.rotation.y = head_extra_yaw
 
-func _bot_fire_plasma_bolt() -> void:
+# What each gun does in a bot's hands, scaled by its skill.
+func _bot_fire(distance: float) -> void:
+	var hit: int = skill.damage
+	var fast: float = skill.bolt
+	match gun:
+		1:
+			_bot_fire_plasma_bolt(mini(45, hit * 2), fast * 0.85, skill.spread, 2.4)
+		2:
+			if distance > 20.0:
+				_bot_fire_plasma_bolt(hit, fast, skill.spread, 1.0)
+			else:
+				for i in 5:
+					_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.45)), fast, skill.spread + distance * 0.07, 0.6)
+		3:
+			_bot_fire_plasma_bolt(mini(75, hit * 3), 160.0, skill.spread * 0.6, 1.0)
+			game._play_cue_3d("sniper", bot.global_position + Vector3.UP)
+		_:
+			_bot_fire_plasma_bolt(hit, fast, skill.spread, 1.0)
+
+func _bot_fire_plasma_bolt(amount: int, speed: float, wild: float, bulk: float) -> void:
 	var muzzle_pos: Vector3
 	if is_instance_valid(bot_carbine_muzzle):
 		muzzle_pos = bot_carbine_muzzle.global_position
@@ -810,7 +849,6 @@ func _bot_fire_plasma_bolt() -> void:
 		flash.rotation.z = randf() * TAU
 		game.get_tree().create_timer(0.1).timeout.connect(flash.queue_free)
 
-	var wild: float = skill.spread
 	var low: bool = player == game.player and game.crouching
 	var target := player.global_position + Vector3(randf_range(-wild, wild), (0.65 if low else 1.0) + randf_range(-wild, wild) * 0.8, randf_range(-wild, wild))
 	var dir := (target - muzzle_pos).normalized()
@@ -845,23 +883,30 @@ func _bot_fire_plasma_bolt() -> void:
 	bolt_light.light_color = ArenaBuilder.AMBER
 	bolt_light.light_energy = 1.6
 	bolt_light.omni_range = 3.5
-	bolt.add_child(bolt_light)
+	# A burst of shards lights the room once, not five times.
+	if bulk >= 1.0:
+		bolt.add_child(bolt_light)
+	else:
+		bolt_light.free()
 
 	game.add_child(bolt)
 	bolt.global_position = muzzle_pos
 	bolt.look_at(muzzle_pos + dir, Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT)
+	bolt.scale = Vector3.ONE * bulk
+	if gun == 3:
+		game._spawn_sniper_trail(muzzle_pos, muzzle_pos + dir * muzzle_pos.distance_to(target))
 
 	game.bot_projectiles.append({
 		"node": bolt,
-		"velocity": dir * float(skill.bolt),
+		"velocity": dir * speed,
 		"owner": id,
-		"damage": int(skill.damage),
+		"damage": amount,
 		"life": 2.5,
 		"origin": muzzle_pos
 	})
 	game._play_cue_3d("bot_plasma", muzzle_pos)
 	if game.mp.connected():
-		game.mp.send({"t": "fx", "w": 3, "o": [muzzle_pos.x, muzzle_pos.y, muzzle_pos.z], "d": [dir.x, dir.y, dir.z]})
+		game.mp.send({"t": "fx", "w": 4 if gun == 3 else 3, "o": [muzzle_pos.x, muzzle_pos.y, muzzle_pos.z], "d": [dir.x, dir.y, dir.z]})
 
 func _clear_bot_route() -> void:
 	bot_route_active = false

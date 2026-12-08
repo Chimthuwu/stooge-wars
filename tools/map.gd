@@ -12,6 +12,7 @@ class Stub:
 	var jump_pads: Array = []
 	var camera = null
 	var player = null
+	var game_state := "map"
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -40,6 +41,8 @@ func _init() -> void:
 				size = solid.shape.size
 				var turned := absf(sin(place.basis.get_euler().y))
 				size = Vector3(lerpf(size.x, size.z, turned), size.y, lerpf(size.z, size.x, turned))
+			elif solid.shape is SphereShape3D:
+				size = Vector3.ONE * solid.shape.radius * 2.0
 			else:
 				size = Vector3(solid.shape.radius * 2.0, solid.shape.height, solid.shape.radius * 2.0)
 			var shade := clampf((place.origin.y - 450.0) / 300.0, 0.15, 1.0)

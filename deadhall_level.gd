@@ -169,8 +169,17 @@ static func build(root: Node3D) -> Dictionary:
 			{"pos": Vector3(0, 0.8, -30), "kind": "ammo"},
 			{"pos": Vector3(-2, 0.8, 25), "kind": "flak"},
 			{"pos": Vector3(-26, 0.8, 37), "kind": "ammo"},
-			{"pos": Vector3(12, 0.8, -36), "kind": "health"}
+			{"pos": Vector3(12, 0.8, -36), "kind": "health"},
+			{"pos": Vector3(-11, 4.7, 36), "kind": "sniper"},
+			{"pos": Vector3(35, 5.2, 26), "kind": "sniper"},
+			{"pos": Vector3(-10, 0.7, -30), "kind": "launcher"},
+			{"pos": Vector3(21, 4.7, 18), "kind": "launcher"},
+			{"pos": Vector3(-30, 0.7, 8), "kind": "shotgun"},
+			{"pos": Vector3(34, 0.7, -20), "kind": "shotgun"}
 		],
+		"weapon_spots": [Vector3(-16, 4.7, 26), Vector3(26, 5.2, 19), Vector3(-34, 0.7, -8),
+			Vector3(-10, 0.7, 5), Vector3(0, 0.7, -5), Vector3(0, 0.7, 20), Vector3(30, 0.7, -34),
+			Vector3(-33, 0.7, 20), Vector3(34, 0.7, 34), Vector3(-30, 0.7, -35)],
 		"lava_rect": LAVA_RECT, "lava_damage": LAVA_DAMAGE, "lava_tick": LAVA_TICK,
 		"lava_first_delay": LAVA_FIRST_DELAY, "lava_surface_y": LAVA_SURFACE_Y,
 		"lava_in_y": LAVA_IN_Y, "nav_reach": NAV_REACH, "nav_replan": NAV_REPLAN,

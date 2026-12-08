@@ -12,6 +12,8 @@ uniform vec3 cloud;
 uniform vec3 ribbon;
 uniform vec3 moon_dir = vec3(0.0, 1.0, 0.0);
 uniform float space = 0.0;
+uniform float open_sky = 0.0;
+uniform float forest = 0.0;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float speck(vec3 p) {
@@ -46,13 +48,31 @@ void sky() {
 		color = mix(color, lit, cover * 0.85) + band * lip * cover * 0.5;
 		// Slow ribbons of wrong-coloured light.
 		float wave = sin(p.x * 2.3 + fbm(p * 0.8 + TIME * 0.025) * 8.0);
-		color += ribbon * 0.6 * pow(max(wave, 0.0), 14.0) * smoothstep(0.1, 0.35, up) * (1.0 - smoothstep(0.6, 0.95, up)) * (1.0 - cover);
+		color += ribbon * 0.6 * (1.0 - forest) * pow(max(wave, 0.0), 14.0) * smoothstep(0.1, 0.35, up) * (1.0 - smoothstep(0.6, 0.95, up)) * (1.0 - cover);
 	} else {
 		// A sea of cloud far below.
 		vec2 p = d.xz / (0.12 - up);
 		float n = fbm(p * 1.4 + vec2(TIME * 0.006, 3.0));
 		vec3 sea = mix(haze * 0.3, haze * 1.25 + band * 0.12, smoothstep(0.35, 0.75, n));
 		color = mix(color, sea, smoothstep(0.0, 0.12, -up));
+	}
+	// The forest's own sky, low down: thick mist, and ranks of treetops all round.
+	float low = forest * (1.0 - open_sky);
+	if (low > 0.001) {
+		vec2 ring = vec2(sin(around), cos(around));
+		color = mix(color, haze * 1.5, low * exp(-abs(up) * 5.0) * 0.7);
+		for (int i = 0; i < 3; i++) {
+			float depth = float(i);
+			float ridge = 0.2 - depth * 0.07 + (noise(ring * (9.0 + depth * 5.0) + depth * 17.0) - 0.5) * 0.14
+				+ (noise(ring * (38.0 + depth * 11.0)) - 0.5) * 0.045;
+			float inside = (1.0 - smoothstep(ridge - 0.004, ridge + 0.004, up)) * smoothstep(-0.25, -0.02, up);
+			color = mix(color, haze * (1.05 - depth * 0.34), inside * low);
+		}
+	}
+	// Climbing out into open air: clear, and lighter along the horizon.
+	if (open_sky > 0.001) {
+		vec3 clear = mix(vec3(0.3, 0.17, 0.27), vec3(0.075, 0.065, 0.14), smoothstep(-0.05, 0.6, up));
+		color = mix(color, clear + band * 0.2 * exp(-abs(up) * 8.0), open_sky * 0.75 * smoothstep(-0.2, 0.05, up));
 	}
 	if (space > 0.001) {
 		float high = space * smoothstep(-0.12, 0.3, up);
@@ -103,8 +123,8 @@ const LOOKS := [
 	{"zenith": Color(0.028, 0.014, 0.05), "band": Color(0.42, 0.09, 0.27), "haze": Color(0.115, 0.062, 0.125),
 		"cloud": Color(0.06, 0.028, 0.08), "ribbon": Color(0.12, 0.55, 0.2), "ambient": Color(0.5, 0.44, 0.6),
 		"sun": Color(0.86, 0.66, 0.82)},
-	{"zenith": Color(0.006, 0.03, 0.028), "band": Color(0.2, 0.36, 0.08), "haze": Color(0.048, 0.1, 0.07),
-		"cloud": Color(0.016, 0.058, 0.044), "ribbon": Color(0.45, 0.1, 0.62), "ambient": Color(0.42, 0.55, 0.46),
+	{"zenith": Color(0.075, 0.13, 0.13), "band": Color(0.25, 0.3, 0.12), "haze": Color(0.12, 0.2, 0.15),
+		"cloud": Color(0.17, 0.2, 0.19), "ribbon": Color(0.45, 0.1, 0.62), "ambient": Color(0.42, 0.55, 0.46),
 		"sun": Color(0.72, 0.9, 0.66)},
 ]
 const FOG := 0.00085
@@ -124,6 +144,7 @@ static func _make(code: String, world: int, keys: Array) -> ShaderMaterial:
 	for key in keys:
 		var color: Color = LOOKS[world][key]
 		material.set_shader_parameter(key, Vector3(color.r, color.g, color.b))
+	material.set_shader_parameter("forest", float(world))
 	return material
 
 static func sky_material(world: int) -> ShaderMaterial:

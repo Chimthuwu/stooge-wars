@@ -18,6 +18,7 @@ const ACTIONS := [
 	["weapon_1", "RIFLE", "k", KEY_1],
 	["weapon_2", "LAUNCHER", "k", KEY_2],
 	["weapon_3", "FLAK", "k", KEY_3],
+	["weapon_4", "SNIPER", "k", KEY_4],
 	["weapon_next", "NEXT WEAPON", "m", MOUSE_BUTTON_WHEEL_DOWN],
 	["weapon_prev", "LAST WEAPON", "m", MOUSE_BUTTON_WHEEL_UP],
 ]
@@ -76,7 +77,7 @@ func load_file() -> void:
 	var file := ConfigFile.new()
 	if file.load(PATH) == OK:
 		for id in bindings:
-			var saved = file.get_value("keys", id, null)
+			var saved = file.get_value("keys", id, 0)  # a null default would log an error
 			if saved is Array and saved.size() == 2:
 				bindings[id] = [str(saved[0]), int(saved[1])]
 		game.master_volume = clampf(float(file.get_value("audio", "master", game.master_volume)), 0.0, 1.0)
@@ -93,9 +94,7 @@ func load_match() -> void:
 	mp.my_team = clampi(int(file.get_value("match", "my_team", mp.my_team)), 0, 1)
 	mp.bot_count = clampi(int(file.get_value("match", "bots", mp.bot_count)), 0, mp.MAX_BOTS)
 	mp.skill = clampi(int(file.get_value("match", "skill", mp.skill)), 0, mp.Bot.SKILLS.size() - 1)
-	var teams = file.get_value("match", "bot_teams", null)
-	if teams is Array and teams.size() == mp.MAX_BOTS:
-		mp.bot_teams = teams.map(func(t): return clampi(int(t), 0, 1))
+	mp._take_bot_teams(file.get_value("match", "bot_teams", []))
 	game.arena_choice = clampi(int(file.get_value("match", "arena", 0)), 0, game.LAST_ARENA)
 	last_arena = int(file.get_value("match", "last_arena", last_arena))
 	last_world = int(file.get_value("match", "last_world", last_world))
