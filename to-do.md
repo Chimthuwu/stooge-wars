@@ -242,6 +242,25 @@ Where: all go through `game.gd:_feedback()`; callers are in `sky/base.gd`, `sky/
 `sky/wonder.gd`, and `sky/shared.gd` (which relays them to other players). Boss name:
 `sky/enemy_bar.gd` (`title`).
 
+### 11. [ ] Hoops that change the world, and secrets to discover
+
+**Keep the hoops.** The owner likes them: they are not clutter. If the de-clutter pass removed
+or dimmed them too far, restore them.
+
+- Flying through a hoop (or a chain of them) should change the environment: weather, light,
+  gravity, which creatures appear, platforms that appear. Each hoop colour a consistent effect.
+- Secrets for players who notice: e.g. landing **only on even-numbered platforms** for a stretch
+  earns a reward or an Easter egg. More of this kind (odd only, never touching a colour,
+  counting up/down in order, reaching -666 without damage, ...). Never announced or explained
+  in text (item 10): discovery is the point, with a sound or a change in the world as the clue.
+
+Where: hoops are `sky/wonder.gd:_ring_at()`, `_close_rings()`, `_play_things()`, `_build_home()`
+and `update()` (fly-through detection; it currently also prints "THROUGH"). World changes via
+`sky/base.gd:_blend_air()` and the layer rules. Platform numbers: `sky/base.gd:number()` and
+`number_at()`; landings are detected in `sky/base.gd` (`was_on_floor`), a good place for a small
+"what have you landed on" history that secrets can read. Rewards: `game.gd:take_sky_loot()`.
+Multiplayer: secrets are per player.
+
 ### Still unverified from earlier work
 
 - See-through surfaces: one cause fixed in `sky/far.gd`; not confirmed as the owner's bug.
