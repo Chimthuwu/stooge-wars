@@ -76,7 +76,7 @@ func step(delta: float) -> void:
 			boss = entry
 		if playing and entry.rank >= 4 and far < 60.0 and not met.has(entry.id):
 			met[entry.id] = true
-			game._feedback(entry.kind.title, 3.0, 3)
+			game._narrate(entry.kind.title, 3.0, 3)
 			game._play_cue_3d("blast", node.position)
 	critters.boss = boss
 	if not playing:
@@ -292,7 +292,7 @@ func _happen(e: Array) -> void:
 		"b":
 			game._spawn_double_jump_burst(Vector3(e[1], e[2], e[3]))
 		"f":
-			game._feedback(str(e[1]), float(e[2]), int(e[3]))
+			game._narrate(str(e[1]), float(e[2]), int(e[3]))
 		"h":
 			critters._hurt(int(e[1]), Vector3(e[2], e[3], e[4]), str(e[5]))
 		"v":
@@ -311,4 +311,4 @@ func _happen(e: Array) -> void:
 			elif bool(e[7]):
 				# Killed from out of sight of it: the reward still comes.
 				critters._reward(game.player.global_position + Vector3.UP * 3.0, int(e[5]))
-				game._feedback(str(critters.KINDS[names[int(e[6])]].get("title", "IT")) + " IS DOWN", 3.0, 3)
+				game._narrate(str(critters.KINDS[names[int(e[6])]].get("title", "IT")) + " IS DOWN", 3.0, 3)

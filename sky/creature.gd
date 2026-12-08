@@ -17,6 +17,7 @@ var blink := 0.0
 var age := 0.0
 var rig: Node3D
 var hp := 3.0
+var full := 3.0
 var alpha := false
 var bulk := 1.0
 var flinch := 0.0
@@ -37,6 +38,7 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
 	alpha = spot.distance_to(world.home) > 240.0 and minf(reach.x, reach.y) >= 3.0 and posmod(hash(Vector3i(spot)), 5) == 0
 	bulk = 1.8 if alpha else 1.0
 	hp = 14.0 if alpha else (4.0 if kind == Biomes.JUNGLE else 3.0)
+	full = hp
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.45 * bulk
@@ -46,9 +48,10 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
 	add_child(shape)
 	rig = Node3D.new()
 	add_child(rig)
-	var fur: Material = Biomes.glow([Color.BLACK, Color(0.23, 0.12, 0.05), Color(0.2, 0.05, 0.24), Color(0.16, 0.2, 0.2)][kind])
-	var face: Material = Biomes.glow([Color.BLACK, Color(0.55, 0.36, 0.2), Color(0.95, 0.5, 0.85), Color(0.9, 0.95, 0.95)][kind])
-	var eye: Material = Biomes.glow(Color(0.95, 0.1, 0.05))
+	# Hostile, so the same language as every threat: a black body and red eyes.
+	var fur: Material = Biomes.glow(Color(0.035, 0.028, 0.026))
+	var face: Material = Biomes.glow([Color.BLACK, Color(0.2, 0.15, 0.12), Color(0.17, 0.1, 0.16), Color(0.36, 0.37, 0.35)][kind])
+	var eye: Material = Biomes.glow(Color(1.0, 0.07, 0.02))
 	var part := func(at: Vector3, size: Vector3, material: Material, tilt: float = 0.0):
 		var piece: MeshInstance3D = world.decoration(rig, at, world.box_mesh(size), material)
 		piece.rotation.z = tilt
@@ -56,12 +59,10 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
 	part.call(Vector3(0, 1.1, -0.04), Vector3(0.46, 0.4, 0.4), fur)
 	part.call(Vector3(0, 1.06, -0.25), Vector3(0.3, 0.22, 0.04), face)
 	for side in [-1.0, 1.0]:
-		part.call(Vector3(side * 0.09, 1.15, -0.26), Vector3(0.07, 0.07, 0.03), eye)
+		part.call(Vector3(side * 0.09, 1.15, -0.26), Vector3(0.1, 0.08, 0.03), eye)
 		part.call(Vector3(side * 0.3, 1.16, 0), Vector3(0.14, 0.18, 0.08), face)
 		part.call(Vector3(side * 0.18, 0.17, 0), Vector3(0.18, 0.34, 0.22), fur)
 		part.call(Vector3(side * 0.42, 0.62, -0.06), Vector3(0.14, 0.62, 0.16), fur, side * 0.35)
-		if kind == Biomes.RAVE:
-			part.call(Vector3(side * 0.58, 0.95, -0.1), Vector3(0.07, 0.6, 0.07), Biomes.glow(Color(0.1, 0.95, 0.4) if side < 0.0 else Color(0.95, 0.9, 0.1)), -side * 0.5)
 	part.call(Vector3(0, 0.7, 0.38), Vector3(0.1, 0.1, 0.45), fur)
 	if alpha:
 		for side in [-1.0, 1.0]:
@@ -110,7 +111,7 @@ func _process(delta: float) -> void:
 		away = prey - global_position
 	var flat := Vector3(away.x, 0, away.z)
 	var near := flat.length() < SIGHT and away.y > -1.5 and away.y < 3.0
-	if near:
+	if near and flat.length_squared() > 0.01:
 		look_at(Vector3(prey.x, global_position.y, prey.z))
 	match biome:
 		Biomes.JUNGLE:
@@ -156,7 +157,7 @@ func _shove(toward: Vector3) -> void:
 	var force := 8.0 if biome == Biomes.RAVE else 15.0
 	game.player.velocity = push * force + Vector3.UP * 8.0
 	game._play_cue_3d("mantle", global_position)
-	game._feedback("ALPHA MONKEY!" if alpha else "MONKEY!", 0.9, 2)
+	game._narrate("ALPHA MONKEY!" if alpha else "MONKEY!", 0.9, 2)
 	if alpha:
 		game._player_damage(12, global_position, true)
 
@@ -165,6 +166,8 @@ func die() -> void:
 	if hp <= 0.0:
 		return
 	var damage: float = [1.0, 8.0, 1.0, 7.0, 0.9][game.selected_weapon]
+	if game.fury_time > 0.0:
+		damage *= 2.0
 	game._trigger_hitmarker()
 	if game.mp.connected():
 		game.mp.hit_monkey(key, damage)

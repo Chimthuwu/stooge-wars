@@ -189,6 +189,8 @@ var exhausted := false
 var sprinting := false
 var boost_time := 0.0
 var mayhem_time := 0.0
+var fury_time := 0.0        # open worlds: double damage to creatures
+var leap_time := 0.0        # open worlds: higher jumps
 var hud_ui
 var crosshair: Control
 var selected_weapon := 0
@@ -420,6 +422,8 @@ func _process(delta: float) -> void:
 		player_jump_cooldown = maxf(0.0, player_jump_cooldown - delta)
 		boost_time = maxf(0.0, boost_time - delta)
 		mayhem_time = maxf(0.0, mayhem_time - delta)
+		fury_time = maxf(0.0, fury_time - delta)
+		leap_time = maxf(0.0, leap_time - delta)
 		_hold_to_fire()
 		
 		_update_weapon_switching(delta)
@@ -802,12 +806,12 @@ func _physics_process(delta: float) -> void:
 
 	if jump_buffer_left > 0.0 and not grapple_attached:
 		if jumps_used == 0 and (grounded or coyote_left > 0.0):
-			player.velocity.y = arena_jump
+			player.velocity.y = arena_jump * (1.35 if leap_time > 0.0 else 1.0)
 			jumps_used = 1
 			coyote_left = 0.0
 			jump_buffer_left = 0.0
 		elif not grounded and jumps_used == 1:
-			player.velocity.y = arena_air_jump
+			player.velocity.y = arena_air_jump * (1.35 if leap_time > 0.0 else 1.0)
 			jumps_used = 2
 			jump_buffer_left = 0.0
 			_spawn_double_jump_burst(player.global_position)
@@ -1431,6 +1435,7 @@ func _cue_params(kind: String) -> Dictionary:
 		"blast": freq = 78.0; duration = 0.55; grit = 0.62; drop = 55.0; gain = 0.70
 		"damage": freq = 190.0; duration = 0.26; grit = 0.35; drop = 100.0; gain = 0.52
 		"pickup": freq = 780.0; duration = 0.22; gain = 0.38
+		"growl": freq = 58.0; duration = 0.7; grit = 0.45; drop = 22.0; gain = 0.75
 		"elimination": freq = 460.0; duration = 0.55; grit = 0.45; drop = 320.0; gain = 0.70
 		"victory": freq = 540.0; duration = 0.75; gain = 0.58
 		"defeat": freq = 210.0; duration = 0.75; drop = 90.0; gain = 0.55
@@ -1469,7 +1474,7 @@ func _cue_sound(kind: String) -> AudioStreamWAV:
 func _prepare_effects() -> void:
 	for kind in ["hook","scorch","hole","fireball","cyan_flash","smoke","amber_flash","drum","shard","spark","glow"]:
 		TextureFactory.sprite(kind)
-	for kind in ["laser","sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield","portal_fire","portal_open","portal_through","portal_fail","boing1","boing2","boing3","trap_warn"]:
+	for kind in ["laser","sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield","portal_fire","portal_open","portal_through","portal_fail","boing1","boing2","boing3","trap_warn","growl"]:
 		_cue_sound(kind)
 
 func _play_cue(kind: String) -> void:
@@ -1501,6 +1506,10 @@ func _trigger_shield_hit(attack_origin: Vector3, target_position: Vector3) -> vo
 	if source.distance_squared_to(target_position) < 0.0001:
 		source = target_position + Vector3.UP * 0.4
 	_play_cue_3d("shield", source)
+
+# The open worlds say nothing: sound and the world itself carry it.
+func _narrate(_message: String, _duration: float = 0.0, _tier: int = 0) -> void:
+	pass
 
 func _feedback(message: String, duration: float = 1.35, tier: int = 1) -> void:
 	if not is_instance_valid(notice_label):
@@ -1568,7 +1577,7 @@ func _place_impact_mark(hit: Dictionary, large: bool) -> void:
 	mark.look_at(mark.global_position + normal, Vector3.UP if absf(normal.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT)
 	impact_marks.append(mark)
 	if impact_marks.size() > 40:
-		var oldest: Node3D = impact_marks.pop_front()
+		var oldest = impact_marks.pop_front()
 		if is_instance_valid(oldest):
 			oldest.queue_free()
 	var tween := create_tween().bind_node(mark)
@@ -1879,7 +1888,9 @@ func _build_arena() -> void:
 	# The level's own pickups at once; the guns follow when its floors are solid.
 	pickup_fighters = -1
 	_spawn_pickups(arena_info.get("pickups", []))
-	pickups_wait = 3
+	# The open worlds list all their own. Placing them again would throw away
+	# everything found while streaming.
+	pickups_wait = 3 if arena_choice < SKY else 0
 
 func fighter_count() -> int:
 	if not mp:
@@ -2022,6 +2033,26 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 				_pickup_box(cross, "CrossInsetH", Vector3(0, 0.02, -0.11), Vector3(0.45, 0.12, 0.02), ArenaBuilder.HEALTH)
 		elif spec.kind == "flak":
 			_sprite_quad(item, "drum", Vector2(1.25, 1.25), false)
+		elif spec.kind == "fury" or spec.kind == "leap":
+			var art := Node3D.new()
+			item.add_child(art)
+			var paint := ArenaBuilder.palette_material("amber" if spec.kind == "fury" else "light_steel")
+			if spec.kind == "fury":
+				# A cross of blades.
+				for turn in [0.0, PI * 0.25, PI * 0.5, PI * 0.75]:
+					var blade := Node3D.new()
+					blade.rotation.z = turn
+					art.add_child(blade)
+					_pickup_part(blade, Vector3.ZERO, Vector3(0.09, 0.8, 0.09), paint)
+			else:
+				# Arrows going up.
+				for y in [-0.22, 0.05, 0.32]:
+					for side in [-1.0, 1.0]:
+						var wing := Node3D.new()
+						wing.position = Vector3(side * 0.14, y, 0)
+						wing.rotation.z = -side * 0.7
+						art.add_child(wing)
+						_pickup_part(wing, Vector3.ZERO, Vector3(0.38, 0.08, 0.12), paint)
 		else:
 			var cartridge := MeshInstance3D.new()
 			var case_mesh := CylinderMesh.new()
@@ -2041,15 +2072,72 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 
 		if spec.kind != "health" and spec.kind != "portal" and not WEAPON_KINDS.has(spec.kind):
 			var tag := Label3D.new()
-			tag.text = "MAYHEM" if spec.kind == "flak" else "ENERGY"
+			tag.text = {"flak": "MAYHEM", "fury": "FURY", "leap": "LEAP"}.get(spec.kind, "ENERGY")
 			tag.modulate = Hud.MAYHEM if spec.kind == "flak" else Hud.ENERGY
 			tag.position = Vector3(0, 0.85, 0)
 			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			tag.font_size = 40
 			tag.pixel_size = 0.006
 			item.add_child(tag)
+		if arena_choice >= SKY:
+			_beacon(item, base, spec.kind)
 		pickup_nodes.append(item)
 		pickups.append({"node": item, "kind": spec.kind, "timer": 0.0, "origin": spec.pos})
+
+const BEACON_CODE := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled;
+
+uniform vec3 tint : source_color;
+uniform float tall = 12.0;
+varying float near;
+
+void vertex() {
+	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	vec3 to = CAMERA_POSITION_WORLD - origin;
+	near = length(to);
+	vec3 side = normalize(vec3(to.z, 0.0, -to.x) + vec3(0.0001, 0.0, 0.0));
+	// Never thinner than a few pixels, however far.
+	float wide = max(0.3, near * 0.006);
+	vec3 spot = origin + side * VERTEX.x * wide + vec3(0.0, (VERTEX.y + 0.5) * tall, 0.0);
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(spot, 1.0);
+}
+
+void fragment() {
+	float edge = 1.0 - abs(UV.x - 0.5) * 2.0;
+	ALBEDO = tint;
+	// Fades upwards, and close to, so it never hides what you are aiming at.
+	ALPHA = edge * UV.y * smoothstep(2.0, 12.0, near) * 0.85;
+}
+"""
+var beacon_materials: Dictionary = {}
+var beacon_mesh: QuadMesh
+
+# A steady column of light over anything worth walking to, in the open worlds.
+func _beacon(item: Node3D, base: Node3D, kind: String) -> void:
+	# The small parts are not drawn from far off: only the light is.
+	for part in item.find_children("*", "GeometryInstance3D", true, false):
+		part.visibility_range_end = 70.0
+	var gun := WEAPON_KINDS.has(kind) or kind == "portal"
+	var look := "gun" if gun else ("health" if kind == "health" else "power")
+	if not beacon_materials.has(look):
+		if not beacon_materials.has("shader"):
+			beacon_materials.shader = Shader.new()
+			beacon_materials.shader.code = BEACON_CODE
+		var made := ShaderMaterial.new()
+		made.shader = beacon_materials.shader
+		made.set_shader_parameter("tint", {"gun": Color(1.0, 0.76, 0.36), "health": Color(0.45, 0.9, 0.5), "power": Color(0.72, 0.78, 0.7)}[look])
+		made.set_shader_parameter("tall", 16.0 if gun else 6.0)
+		beacon_materials[look] = made
+	if not beacon_mesh:
+		beacon_mesh = QuadMesh.new()
+	var light := MeshInstance3D.new()
+	light.mesh = beacon_mesh
+	light.material_override = beacon_materials[look]
+	light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	light.custom_aabb = AABB(Vector3(-2, 0, -2), Vector3(4, 18, 4))
+	light.visibility_range_end = 380.0 if gun else 110.0
+	base.add_child(light)
 
 func _portal_art(item: Node3D) -> void:
 	var art := Node3D.new()
@@ -3630,6 +3718,8 @@ func _refill() -> void:
 	exhausted = false
 	boost_time = 0.0
 	mayhem_time = 0.0
+	fury_time = 0.0
+	leap_time = 0.0
 	_reset_weapons()
 
 # You come back with the rifle and nothing else.
@@ -3726,6 +3816,9 @@ func _update_pickups(delta: float) -> void:
 
 		if not pickup_nodes[i].visible:
 			continue
+		# Far ones are only a light: nothing to move or to take.
+		if arena_choice >= SKY and player.global_position.distance_squared_to(data.origin) > 12100.0:
+			continue
 		# Animate only the artwork; the pickup's collection origin stays fixed.
 		var phase := Time.get_ticks_msec() * 0.001
 		for child in pickup_nodes[i].get_children():
@@ -3751,6 +3844,12 @@ func _update_pickups(delta: float) -> void:
 			elif data.kind == "flak":
 				mayhem_time = 10.0
 				_feedback("MAYHEM — FIRE EVERYTHING", 2.5, 3)
+			elif data.kind == "fury":
+				fury_time = 15.0
+				_feedback("FURY: DOUBLE DAMAGE", 2.5, 3)
+			elif data.kind == "leap":
+				leap_time = 20.0
+				_feedback("LEAP: HIGHER JUMPS", 2.5, 3)
 			else:
 				boost_time = 12.0
 				_feedback("UNLIMITED ENERGY", 2.5, 3)

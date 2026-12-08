@@ -1,6 +1,6 @@
 extends RefCounted
-# One shader for everything that glows and moves in a biome: bands of two colours crawl
-# over it and it sways from its foot. Materials are kept for the life of the game.
+# One shader for things that grow and sway: two colours mottled over it, a slow sway
+# from its foot, no flicker (ART_DIRECTION.md). Materials are kept for the life of the game.
 
 const CODE := """
 shader_type spatial;
@@ -17,13 +17,13 @@ void vertex() {
 	float phase = root.x * 0.7 + root.z * 0.9;
 	VERTEX.x += sin(TIME * 1.7 + phase + VERTEX.y) * sway * (VERTEX.y + 1.0);
 	VERTEX.z += cos(TIME * 1.3 + phase) * sway * (VERTEX.y + 1.0) * 0.6;
-	VERTEX.x += step(0.82, fract(sin(floor(TIME * 9.0) + phase) * 43.7)) * jitter;
+	VERTEX.x += sin(TIME * 0.5 + phase) * jitter * 0.3;
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	float wave = sin(at.y * 3.0 + at.x * 1.3 + at.z * 1.7 - TIME * 3.0);
-	ALBEDO = mix(one, two, smoothstep(-0.6, 0.6, wave)) * (0.75 + 0.35 * sin(TIME * 2.0 + at.x + at.z));
+	float wave = sin(at.y * 3.0 + at.x * 1.3 + at.z * 1.7 - TIME * 0.4);
+	ALBEDO = mix(one, two, smoothstep(-0.6, 0.6, wave)) * 0.55;
 }
 """
 

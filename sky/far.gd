@@ -65,13 +65,13 @@ void fragment() {
 	}
 	vec3 silhouette = body.rgb;
 	if (biome == 1) {
-		silhouette = mix(silhouette, vec3(0.04, 0.28, 0.075), 0.68);
+		silhouette = mix(silhouette, vec3(0.07, 0.11, 0.06), 0.6);
 	} else if (biome == 2) {
 		float stripe = step(0.5, fract(at.y * 0.025 + body.b));
-		silhouette = mix(silhouette, mix(vec3(0.48, 0.025, 0.34), vec3(0.015, 0.32, 0.38), stripe), 0.72);
+		silhouette = mix(silhouette, mix(vec3(0.14, 0.07, 0.13), vec3(0.07, 0.06, 0.08), stripe), 0.6);
 	} else if (biome == 3) {
 		float tear = step(0.5, hash(floor(at.xz * 0.04)));
-		silhouette = mix(silhouette, mix(vec3(0.3, 0.72, 0.08), vec3(0.58, 0.025, 0.18), tear), 0.7);
+		silhouette = mix(silhouette, mix(vec3(0.24, 0.28, 0.27), vec3(0.1, 0.11, 0.11), tear), 0.6);
 	}
 	// Weathering: floor seams and blotchy stains, so a wall is never one flat colour.
 	float stain = hash(floor(vec2(at.x + at.z, at.y) / vec2(3.0, 7.0)));
@@ -84,21 +84,19 @@ void fragment() {
 		// A neon line round the top, where the real roof has its rim.
 		// Thin close to, as the real one is, and thicker far off so it still shows.
 		if (size.y * 0.5 - high < clamp(length(VERTEX) * 0.0011, 0.14, 0.9)) {
-			light = COLOR.rgb * COLOR.a;
+			light = COLOR.rgb * COLOR.a * 0.6;
 		}
 		// Scattered lit windows, which are what give the distance its size.
 		if (body.a > 0.5 && body.a < 1.5) {
 			vec2 cell = vec2(floor((at.x + at.z) / 2.5), floor(at.y / 3.5));
-			if (hash(cell) > 0.975 && fract(at.y / 3.5) < 0.4) {
-				light += vec3(0.5, 0.32, 0.12);
+			if (hash(cell) > 0.985 && fract(at.y / 3.5) < 0.4) {
+				light += vec3(0.42, 0.28, 0.12);
 			}
 		}
 	}
 	if (body.a > 1.5) {  // a lamp: lit all over
 		light = COLOR.rgb * COLOR.a;
 	}
-	if (biome == 2) light += mix(vec3(1.0, 0.03, 0.6), vec3(0.02, 0.85, 1.0), step(0.5, fract(at.y * 0.025))) * 0.12;
-	if (biome == 3) light += mix(vec3(0.55, 1.0, 0.03), vec3(1.0, 0.015, 0.22), step(0.5, hash(floor(at.xz * 0.04)))) * 0.1;
 	EMISSION = light * tint;
 }
 """

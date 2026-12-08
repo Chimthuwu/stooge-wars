@@ -31,9 +31,7 @@ Recorded verbatim in meaning from the owner's playtest. This section overrides o
 and any "trippy neon everywhere" wording. Line numbers are from commit `HEAD` at the time of
 writing and drift; search for the function names.
 
-**In flight when written:** a two-stage pass was working on items 1-3 (colour journey and
-de-cluttering, then enemy readability and loot). Run `git status`: uncommitted edits are
-probably that pass, possibly half done. Verify in a window before committing.
+**Done and published 8 December:** first pass of items 1, 2, 3 and 10. Not yet playtested.
 
 **Publish routine (owner expects it after every change):** commit and push `main`; export
 "Windows Desktop" to `Z:\GITHUB\Arena PewPew builds\IonCircuit.exe` (the desktop shortcut
@@ -43,7 +41,7 @@ probably that pass, possibly half done. Verify in a window before committing.
 Redeploy `server/` with `npx wrangler@4 deploy` only if it changed. Test in a window:
 headless runs hide shader errors.
 
-### 1. [ ] Art direction: psychological thriller, colour is earned
+### 1. [~] Art direction: psychological thriller, colour is earned (first pass in `sky/journey.gd`; awaiting the owner's eye)
 
 Wanted: thriller and sometimes horror, darkness and some gore, a journey. Cartoony only where
 context calls for it. Today there is too much neon, saturation and clutter. A new colour means
@@ -80,7 +78,7 @@ Where:
 **removed** (the neon toadstools are the example: "get rid of that"). Things with a purpose,
 like the hoops, **stay**. For each decoration ask: does it do anything?
 
-### 2. [ ] Enemies must not look like decorations
+### 2. [x] Enemies must not look like decorations (done, uncommitted; needs a fight playtest)
 
 Hard to tell an enemy from a flashing prop. Give threats one visual language used for nothing
 else (silhouette, warning-red eyes or core, menacing motion, sound), health shown when aimed at,
@@ -89,7 +87,9 @@ friendly creatures clearly different, less cartoony.
 Where: `sky/enemy_kinds.gd` (kinds, colours, ranks); `sky/critters.gd` (`skin()`, `shape()`,
 `spawn()`, `_hurt()`, `_boss()`); `sky/enemy_bar.gd`; `sky/creature.gd` (monkeys).
 
-### 3. [ ] Weapons and power-ups are not findable in the open world
+### 3. [x] Weapons and power-ups are not findable in the open world (fixed, uncommitted)
+
+Cause: `_place_pickups()` rebuilt the list three frames in and threw away all streamed loot.
 
 Owner found no weapons and almost no power-ups. Find out why before adding more: chunk loot is a
 8% roll on eligible decks, capped at 220, in `sky/base.gd` (search `loot_roll`), handed to
@@ -232,7 +232,7 @@ its mesh in `sky/critters.gd:shape()` and a new `act` (glide down, shoot, then r
 ground collision, see item 4: `spawn()` sets `collision_mask = 0`). Air fish: `deadfish`
 already exists and can be the base.
 
-### 10. [ ] No narration text in the open worlds (small, do first)
+### 10. [x] No narration text in the open worlds (done: `game.gd:_narrate()` is silent; boss bar has no name)
 
 "The Warden Below", "spat on" and the like: remove the running commentary and let the player
 interpret what happens. Applies to boss titles (also the name over the health bar; keep the bar),

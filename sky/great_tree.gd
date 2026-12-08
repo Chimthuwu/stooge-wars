@@ -16,7 +16,7 @@ var sap: StandardMaterial3D
 func build_home() -> void:
 	bark = matte(Color(0.36, 0.21, 0.12))
 	leaf = matte(Color(0.11, 0.3, 0.14))
-	sap = glow(Color(0.12, 0.85, 0.55) * 0.8)
+	sap = glow(Color(0.5, 0.34, 0.1) * 0.8)
 	home = Vector3(0, HOME_HEIGHT, TRUNK + 26.0)
 	look_index = 1
 	moon = Vector3(-440, 1500, 760)

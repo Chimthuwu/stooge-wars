@@ -21,6 +21,7 @@ const CALM := 90.0           # round the start, nothing that hurts
 const SIGHT := 34.0
 const BREATHER := 1.2        # seconds between two hurts, whatever is biting
 const LAYER := 8
+var growl_at := 0.0
 const BLACK := Color(0.02, 0.0, 0.02, 0.0)
 
 # Colours with no alpha are painted as they are; the rest are shades of the creature's skin.
@@ -45,12 +46,18 @@ uniform float flap = 0.0;
 uniform float breathe = 0.04;
 uniform float bands = 4.0;
 uniform float fade = 0.0015;
+// 0 plain, 1 a threat (black, red eyes and edge), 2 harmless (pale, soft).
+uniform int mood = 0;
 varying vec3 at;
 varying float away;
 
 void vertex() {
 	VERTEX *= 1.0 + sin(TIME * 2.1 + VERTEX.y * bands) * breathe;
 	VERTEX.y += sin(TIME * 7.0 - abs(VERTEX.x) * 1.6 - VERTEX.z) * flap * abs(VERTEX.x);
+	if (mood == 1) {
+		// Now and then a shudder runs through it.
+		VERTEX.x += step(0.92, sin(TIME * 1.9 + NODE_POSITION_WORLD.x)) * sin(TIME * 34.0 + VERTEX.y * 9.0) * 0.07;
+	}
 	at = VERTEX;
 	away = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 }
@@ -63,7 +70,26 @@ void fragment() {
 		// A lit edge, so the shape reads against a dark sky.
 		colour += two * 0.45 * pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 3.0);
 	}
-	ALBEDO = mix(colour, haze, clamp(away * fade, 0.0, 0.72));
+	float far_mix = clamp(away * fade, 0.0, 0.72);
+	if (mood == 1) {
+		float edge = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.2);
+		if (COLOR.a > 0.5) {
+			float blotch = sin(at.x * 11.0 + sin(at.z * 7.0) * 2.0) * sin(at.y * 13.0 + sin(at.x * 5.0) * 2.0);
+			colour = (vec3(0.035, 0.028, 0.026) + max(blotch, 0.0) * vec3(0.07, 0.02, 0.015)) * (0.5 + COLOR.r);
+		} else if (max(colour.r, max(colour.g, colour.b)) - min(colour.r, min(colour.g, colour.b)) > 0.4) {
+			colour = vec3(1.0, 0.07, 0.02);
+		} else {
+			colour *= 0.4;
+		}
+		// The red edge grows with distance, so a far one still reads.
+		colour += vec3(0.95, 0.04, 0.02) * edge * clamp(0.6 + away * 0.012, 0.6, 1.3);
+		far_mix = min(far_mix, 0.2);
+	} else if (mood == 2) {
+		float light = dot(colour, vec3(0.3, 0.55, 0.15));
+		colour = mix(vec3(light), colour, 0.2) * 0.45 + vec3(0.3, 0.33, 0.31);
+		colour *= 0.7 + 0.3 * abs(dot(normalize(NORMAL), normalize(VIEW)));
+	}
+	ALBEDO = mix(colour, haze, far_mix);
 }
 """
 
@@ -81,7 +107,7 @@ void vertex() {
 	vec3 seed = MODEL_MATRIX[3].xyz;
 	vec3 drift = vec3(sin(TIME * 0.3 + seed.z), TIME * 0.6 + sin(TIME * 0.5 + seed.x), cos(TIME * 0.27 + seed.y));
 	vec3 place = mod(seed + drift - CAMERA_POSITION_WORLD + 30.0, 60.0) - 30.0 + CAMERA_POSITION_WORLD;
-	float size = (0.5 + 0.5 * sin(TIME * 1.8 + seed.x * 3.0)) * smoothstep(2.0, 7.0, distance(place, CAMERA_POSITION_WORLD));
+	float size = (0.7 + 0.3 * sin(TIME * 0.4 + seed.x * 3.0)) * smoothstep(2.0, 7.0, distance(place, CAMERA_POSITION_WORLD));
 	vec3 corner = (INV_VIEW_MATRIX[0].xyz * VERTEX.x + INV_VIEW_MATRIX[1].xyz * VERTEX.y) * size;
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(place + corner, 1.0);
 	mixing = fract(seed.x * 0.37 + seed.z * 0.21);
@@ -94,8 +120,9 @@ void fragment() {
 }
 """
 
-const MOTES := [[Color(0.6, 0.15, 0.5), Color(0.7, 0.35, 0.05)], [Color(0.3, 0.9, 0.05), Color(0.9, 0.05, 0.5)],
-	[Color(0.95, 0.05, 0.7), Color(0.9, 0.85, 0.05)], [Color(0.8, 0.85, 0.85), Color(0.9, 0.02, 0.2)]]
+# Dust in the air: ash, spores, paper, static. Dim, so nothing here reads as a threat.
+const MOTES := [[Color(0.2, 0.18, 0.15), Color(0.2, 0.13, 0.07)], [Color(0.18, 0.26, 0.07), Color(0.16, 0.13, 0.08)],
+	[Color(0.3, 0.07, 0.22), Color(0.16, 0.12, 0.15)], [Color(0.28, 0.34, 0.33), Color(0.18, 0.18, 0.17)]]
 
 static var shaders: Dictionary = {}
 static var materials: Dictionary = {}
@@ -136,8 +163,8 @@ static func _shader(code: String) -> Shader:
 		shaders[code] = made
 	return shaders[code]
 
-static func skin(one: Color, two: Color, haze_colour: Color, flap: float = 0.0, breathe: float = 0.04, bands: float = 4.0, fade: float = 0.0015) -> ShaderMaterial:
-	var key := [one, two, haze_colour, flap, breathe, bands, fade]
+static func skin(one: Color, two: Color, haze_colour: Color, flap: float = 0.0, breathe: float = 0.04, bands: float = 4.0, fade: float = 0.0015, mood: int = 0) -> ShaderMaterial:
+	var key := [one, two, haze_colour, flap, breathe, bands, fade, mood]
 	if not materials.has(key):
 		var made := ShaderMaterial.new()
 		made.shader = _shader(SKIN_CODE)
@@ -148,6 +175,7 @@ static func skin(one: Color, two: Color, haze_colour: Color, flap: float = 0.0, 
 		made.set_shader_parameter("breathe", breathe)
 		made.set_shader_parameter("bands", bands)
 		made.set_shader_parameter("fade", fade)
+		made.set_shader_parameter("mood", mood)
 		materials[key] = made
 	return materials[key]
 
@@ -342,7 +370,7 @@ static func shape(name: String) -> ArrayMesh:
 			for s in pair:
 				parts.append([ball(0.18, 7), Vector3(s * 0.35, 0.15, -0.42), acid])
 		"orb":
-			parts = [[ball(0.28, 8), Vector3.ZERO, Color(1.0, 0.35, 0.9, 0.0)], [hoop(0.45, 0.05), Vector3.ZERO, acid, Vector3(1.0, 0.3, 0)]]
+			parts = [[ball(0.28, 8), Vector3.ZERO, SKIN], [hoop(0.45, 0.05), Vector3.ZERO, SKIN, Vector3(1.0, 0.3, 0)]]
 		# ---- the giants
 		"colossus_eye":
 			parts = _eyeball(Vector3.ZERO, 45.0, Color(0.9, 0.25, 0.02, 0.0))
@@ -419,16 +447,15 @@ func _giant(name: String, at: Vector3, one: Color, two: Color, scale_by: float =
 
 func _build_giants() -> void:
 	var tree: bool = world.look_index == 1
-	var dim := Color(0.05, 0.015, 0.07)
-	var hot := Color(0.55, 0.9, 0.1) if tree else Color(0.95, 0.08, 0.5)
-	var other := Color(0.7, 0.1, 0.85) if tree else Color(1.0, 0.4, 0.03)
+	# Far-off things are dark shapes with a faint edge: never mistaken for something to shoot.
+	var dim := Color(0.035, 0.03, 0.032)
+	var hot := Color(0.13, 0.17, 0.08) if tree else Color(0.2, 0.09, 0.07)
+	var other := Color(0.16, 0.08, 0.15) if tree else Color(0.22, 0.14, 0.07)
 	var home: Vector3 = world.home
 	eye = _giant("colossus_eye", home + (Vector3(620, 190, 420) if tree else Vector3(-560, 210, -480)), dim, other)
 	# Shapes that should not be there: where, which, size, colour.
 	for entry in [[Vector3(780, 330, -560), "impossible", 1.5, hot], [Vector3(-900, 120, 380), "gyre", 1.8, other],
-			[Vector3(120, 620, 820), "bloom", 1.3, hot], [Vector3(-420, 480, -980), "impossible", 2.2, other],
-			[Vector3(1050, -60, 300), "bloom", 1.6, other], [Vector3(-180, 900, -300), "gyre", 2.6, hot],
-			[Vector3(330, -230, -420), "gyre", 1.0, hot]]:
+			[Vector3(-420, 480, -980), "impossible", 2.2, other]]:
 		var node := _giant(entry[1], home + entry[0], dim, entry[3], entry[2])
 		var axis: Vector3 = (entry[0] as Vector3).normalized().cross(Vector3.UP).normalized()
 		shapes.append([node, (axis + Vector3.UP * 0.6).normalized(), 0.12 / entry[2], entry[2]])
@@ -437,7 +464,7 @@ func _build_giants() -> void:
 		var medusa := _giant("medusa", at, dim, [hot, other, hot][i], [1.0, 1.5, 1.2][i])
 		whales.append([medusa, 0.0, at.y, 0.25, i * 2.1])
 	for i in 2:
-		var node := _giant("whale", Vector3.ZERO, Color(0.03, 0.02, 0.05), [other, hot][i], [1.4, 0.8][i])
+		var node := _giant("whale", Vector3.ZERO, dim, [other, hot][i], [1.4, 0.8][i])
 		whales.append([node, [330.0, 190.0][i], home.y + [70.0, -45.0][i], [0.025, -0.045][i], i * 3.0])
 	# One serpent, round everything.
 	var many := MultiMesh.new()
@@ -516,6 +543,13 @@ func tier(at: Vector3) -> int:
 	var out := at.distance_to(world.home)
 	return 0 if out < CALM else (1 if out < 240.0 else (2 if out < 480.0 else 3))
 
+static func hostile(kind: Dictionary) -> bool:
+	return kind.has("hurt") or kind.has("shove") or kind.rank >= 3
+
+# Only what can harm you is black with red; the rest are pale.
+func _hide(kind: Dictionary) -> ShaderMaterial:
+	return skin(kind.one, kind.two, haze, kind.get("flap", 0.0), kind.get("breathe", 0.04), 4.0, 0.0015, 1 if hostile(kind) else 2)
+
 func spawn(name: String, at: Vector3) -> Dictionary:
 	var kind: Dictionary = KINDS[name]
 	var rank: int = kind.rank
@@ -530,7 +564,7 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 	body.add_child(collision)
 	var visual := MeshInstance3D.new()
 	visual.mesh = shape(kind.shape)
-	var material := skin(kind.one, kind.two, haze, kind.get("flap", 0.0), kind.get("breathe", 0.04))
+	var material := _hide(kind)
 	visual.material_override = material
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var big: float = kind.get("big", 1.0)
@@ -663,7 +697,7 @@ func _morph(entry: Dictionary, name: String) -> void:
 	entry.hurt = roundi(kind.get("hurt", 0) * (1.0 + 0.12 * further))
 	entry.big = kind.get("big", 1.0)
 	entry.look.mesh = shape(kind.shape)
-	entry.skin = skin(kind.one, kind.two, haze, kind.get("flap", 0.0), kind.get("breathe", 0.04))
+	entry.skin = _hide(kind)
 	entry.look.material_override = entry.skin
 	entry.look.scale = Vector3.ONE * entry.big
 	entry.wait = randf_range(0.6, 1.6)
@@ -755,9 +789,43 @@ func step(delta: float, biome: int) -> void:
 	_update_drops(delta, chest)
 	_update_bar(chest)
 
+# Whatever is under the crosshair: its entry, a monkey, or null.
+func _aimed():
+	var eye: Camera3D = game.camera
+	var from := eye.global_position
+	var query := PhysicsRayQueryParameters3D.create(from, from - eye.global_transform.basis.z * 70.0, LAYER | 1)
+	query.exclude = [game.player.get_rid()]
+	var hit := eye.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return null
+	if hit.collider.is_in_group("sky_creatures"):
+		return hit.collider
+	for entry in alive:
+		if entry.node == hit.collider:
+			return entry
+	return null
+
+# A threat that has just come close says so, once.
+func _growl(chest: Vector3) -> void:
+	if age < growl_at:
+		return
+	for entry in alive:
+		if not entry.has("heard") and hostile(entry.kind) and entry.node.position.distance_to(chest) < SIGHT:
+			entry.heard = true
+			growl_at = age + 2.5
+			game._play_cue_3d("growl", entry.node.position)
+			return
+
 func _update_bar(chest: Vector3) -> void:
+	_growl(chest)
+	var seen = _aimed()
 	if not boss.is_empty() and boss.node.position.distance_to(chest) < 75.0:
 		bar.show_bar(boss.kind.title, boss.hp / boss.full, true)
+	elif seen is Dictionary:
+		var threat := hostile(seen.kind)
+		bar.show_bar(seen.kind.get("title", ("HOSTILE " if threat else "HARMLESS ") + str(seen.name).to_upper()), seen.hp / seen.full, false, threat)
+	elif seen:
+		bar.show_bar("HOSTILE ALPHA APE" if seen.alpha else "HOSTILE APE", seen.hp / seen.full, false)
 	elif marked_time > 0.0 and not marked.is_empty() and marked.hp > 0.0:
 		bar.show_bar(marked.kind.title, marked.hp / marked.full, false)
 	else:
@@ -920,14 +988,14 @@ func _hurt(amount: int, from: Vector3, word: String) -> void:
 	if hurt_wait > 0.0:
 		return
 	hurt_wait = BREATHER
-	game._feedback(word, 1.0, 2)
+	game._narrate(word, 1.0, 2)
 	game._player_damage(amount, from, true)
 
 func _say(text: String, seconds: float, rank: int) -> void:
 	if net.target != 0:
 		net.tell(net.target, ["f", text, seconds, rank])
 	else:
-		game._feedback(text, seconds, rank)
+		game._narrate(text, seconds, rank)
 
 func _cue(cue: String, at: Vector3) -> void:
 	game._play_cue_3d(cue, at)
@@ -968,7 +1036,7 @@ func _orb(from: Vector3, toward: Vector3, hurt: int, speed: float, size: float, 
 		return
 	var node := MeshInstance3D.new()
 	node.mesh = shape("orb")
-	node.material_override = skin(Color(0.6, 0.0, 0.4), Color(1.0, 0.7, 0.1), haze)
+	node.material_override = skin(Color(1.0, 0.08, 0.02), Color(1.0, 0.45, 0.25), haze)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = from
 	node.scale = Vector3.ONE * size
@@ -996,7 +1064,7 @@ func _boss(entry: Dictionary, delta: float, chest: Vector3, safe: bool) -> void:
 	var t: float = age + entry.phase
 	if angry and not entry.met and not net.on():
 		entry.met = true
-		game._feedback(kind.title, 3.0, 3)
+		game._narrate(kind.title, 3.0, 3)
 		game._play_cue_3d("blast", at)
 	if entry.charge > 0.0:
 		entry.charge -= delta
@@ -1126,6 +1194,8 @@ func splash(at: Vector3, radius: float) -> void:
 func _damage(entry: Dictionary, amount: float) -> void:
 	if entry.hp <= 0.0:
 		return
+	if game.fury_time > 0.0:
+		amount *= 2.0
 	if marker_wait <= 0.0:
 		marker_wait = 0.1
 		game._trigger_hitmarker()
@@ -1179,7 +1249,7 @@ func _die(entry: Dictionary, rewarded: bool) -> void:
 	if rewarded:
 		_reward(at, rank)
 	if rank >= 4:
-		game._feedback(entry.kind.title + " IS DOWN", 3.0, 3)
+		game._narrate(entry.kind.title + " IS DOWN", 3.0, 3)
 		boss_wait = BOSS_AGAIN
 		if not boss.is_empty() and boss.node == node:
 			boss = {}

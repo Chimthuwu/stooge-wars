@@ -17,27 +17,28 @@ const HOLD := 3.0            # seconds in a station's light before it takes you 
 const SEGMENTS := 18         # of the ring that is platform 0
 
 # From the top down. below: the region runs down to this number.
+# The way down drains: mud, mould, bone, bruised flesh, almost nothing, then fire.
 const ZONES := [
-	{"below": -50, "name": "THE SUMP", "biome": 0, "gravity": 1.0, "rock": Color(0.14, 0.12, 0.08), "rim": Color(0.45, 0.62, 0.08),
-		"fog": Color(0.045, 0.05, 0.025), "ambient": Color(0.55, 0.58, 0.42), "trip": [Color(0.25, 0.4, 0.03), Color(0.35, 0.05, 0.3)],
+	{"below": -50, "name": "THE SUMP", "biome": 0, "gravity": 1.0, "rock": Color(0.13, 0.11, 0.08), "rim": Color(0.34, 0.33, 0.16),
+		"fog": Color(0.035, 0.034, 0.024), "ambient": Color(0.48, 0.47, 0.38), "trip": [Color(0.12, 0.14, 0.04), Color(0.1, 0.06, 0.04)],
 		"pool": ["deadfish", "butt", "maw", "gazer"]},
-	{"below": -100, "name": "THE SPORE VAULTS", "biome": 1, "gravity": 0.72, "rock": Color(0.08, 0.13, 0.07), "rim": Color(0.35, 1.0, 0.1),
-		"fog": Color(0.025, 0.07, 0.035), "ambient": Color(0.4, 0.66, 0.42), "trip": [Color(0.2, 0.55, 0.02), Color(0.4, 0.02, 0.5)],
+	{"below": -100, "name": "THE SPORE VAULTS", "biome": 1, "gravity": 0.72, "rock": Color(0.095, 0.11, 0.075), "rim": Color(0.3, 0.46, 0.14),
+		"fog": Color(0.022, 0.034, 0.02), "ambient": Color(0.4, 0.5, 0.36), "trip": [Color(0.1, 0.2, 0.03), Color(0.1, 0.08, 0.05)],
 		"pool": ["puff", "moth", "maw", "wasp", "jelly"]},
-	{"below": -200, "name": "THE OSSUARY", "biome": 0, "gravity": 1.0, "rock": Color(0.34, 0.31, 0.25), "rim": Color(0.66, 0.2, 0.9),
-		"fog": Color(0.06, 0.045, 0.07), "ambient": Color(0.62, 0.55, 0.66), "trip": [Color(0.4, 0.05, 0.5), Color(0.4, 0.42, 0.3)],
+	{"below": -200, "name": "THE OSSUARY", "biome": 0, "gravity": 1.0, "rock": Color(0.3, 0.27, 0.22), "rim": Color(0.52, 0.48, 0.38),
+		"fog": Color(0.032, 0.029, 0.026), "ambient": Color(0.52, 0.49, 0.45), "trip": [Color(0.12, 0.1, 0.08), Color(0.2, 0.18, 0.13)],
 		"pool": ["butt", "gazer", "eyebat", "pilgrim"]},
-	{"below": -400, "name": "THE PSYCHOSIS HOLLOW", "biome": 3, "gravity": 0.85, "rock": Color(0.17, 0.04, 0.2), "rim": Color(1.0, 0.08, 0.7),
-		"fog": Color(0.08, 0.012, 0.095), "ambient": Color(0.68, 0.38, 0.72), "trip": [Color(0.7, 0.02, 0.55), Color(0.35, 0.75, 0.02)],
+	{"below": -400, "name": "THE PSYCHOSIS HOLLOW", "biome": 3, "gravity": 0.85, "rock": Color(0.17, 0.075, 0.075), "rim": Color(0.46, 0.1, 0.12),
+		"fog": Color(0.034, 0.008, 0.012), "ambient": Color(0.74, 0.54, 0.52), "trip": [Color(0.22, 0.01, 0.03), Color(0.12, 0.05, 0.08)],
 		"pool": ["watcher", "static", "deadfish", "worm", "dj"]},
-	{"below": -666, "name": "THE BLACK GATE", "biome": 3, "gravity": 1.0, "rock": Color(0.06, 0.05, 0.08), "rim": Color(0.8, 0.02, 0.35),
-		"fog": Color(0.022, 0.008, 0.03), "ambient": Color(0.45, 0.35, 0.52), "trip": [Color(0.4, 0.0, 0.2), Color(0.12, 0.4, 0.1)],
+	{"below": -666, "name": "THE BLACK GATE", "biome": 3, "gravity": 1.0, "rock": Color(0.065, 0.055, 0.055), "rim": Color(0.34, 0.025, 0.02),
+		"fog": Color(0.006, 0.003, 0.004), "ambient": Color(0.56, 0.48, 0.49), "trip": [Color(0.16, 0.0, 0.01), Color(0.05, 0.03, 0.03)],
 		"pool": ["watcher", "gazer", "eyebat", "static"]},
-	{"below": -800, "name": "HELL", "biome": 0, "gravity": 1.0, "rock": Color(0.13, 0.05, 0.035), "rim": Color(1.0, 0.3, 0.02),
-		"fog": Color(0.13, 0.025, 0.008), "ambient": Color(0.75, 0.4, 0.28), "trip": [Color(0.6, 0.08, 0.0), Color(0.5, 0.25, 0.0)],
+	{"below": -800, "name": "HELL", "biome": 0, "gravity": 1.0, "rock": Color(0.13, 0.05, 0.035), "rim": Color(0.92, 0.28, 0.03),
+		"fog": Color(0.1, 0.02, 0.008), "ambient": Color(0.7, 0.4, 0.3), "trip": [Color(0.5, 0.07, 0.0), Color(0.4, 0.2, 0.0)],
 		"pool": ["eyebat", "gazer", "butt", "wasp"]},
 	{"below": -1000, "name": "THE FURNACE THRONE", "biome": 0, "gravity": 1.0, "rock": Color(0.09, 0.035, 0.03), "rim": Color(1.0, 0.13, 0.02),
-		"fog": Color(0.16, 0.03, 0.006), "ambient": Color(0.82, 0.38, 0.22), "trip": [Color(0.7, 0.05, 0.0), Color(0.65, 0.3, 0.0)],
+		"fog": Color(0.14, 0.026, 0.006), "ambient": Color(0.82, 0.38, 0.22), "trip": [Color(0.7, 0.05, 0.0), Color(0.65, 0.3, 0.0)],
 		"pool": ["eyebat", "gazer", "butt", "watcher", "bass"]},
 ]
 # The stations on the descent: number, what it is called.
@@ -145,7 +146,7 @@ func _build_ground() -> void:
 		var lift := 0.012 if i % 2 else 0.0
 		if i == 0:
 			# The seal: the one way down, shut until you have stood here.
-			seal = world.block(self, _spot(angle, ring, -0.75), Vector3(TAU * ring / SEGMENTS, 1.5, 14.0), world.glow(Color(0.3, 0.02, 0.35)), 3, angle)
+			seal = world.block(self, _spot(angle, ring, -0.75), Vector3(TAU * ring / SEGMENTS, 1.5, 14.0), world.glow(Color(0.2, 0.01, 0.01)), 3, angle)
 			for side in [-1.0, 1.0]:
 				world.block(self, _spot(angle, ring + side * 12.0, -0.75), Vector3(wide * (0.97 if side > 0 else 0.6), 1.5, 10.0), stone, 1, angle)
 			continue
@@ -164,7 +165,7 @@ func _build_ground() -> void:
 	for i in 6:
 		var angle := TAU * (i + 0.5) / 6.0
 		var slab: StaticBody3D = world.block(self, _spot(angle, ring + 7.0, 5.5), Vector3(9.0, 1.0, 9.0), world.matte(Color(0.28, 0.26, 0.2)), 0, angle)
-		_figure(slab, 0.5, Color(0.5, 1.0, 0.2), 0.045)
+		_figure(slab, 0.5, Color(0.55, 0.52, 0.4), 0.045)
 		lights.append([slab.position + Vector3(0, -1.4, 0), Vector3.ONE * 0.8, world.NEON[0]])
 	_lights(self, lights)
 	_altar(_spot(PI, ring, 0.0))
@@ -172,13 +173,13 @@ func _build_ground() -> void:
 # A pool of light to stand in, with a beam to find it by.
 func _altar(at: Vector3) -> void:
 	altars.append(at)
-	world.decoration(self, at + Vector3(0, 0.06, 0), world.box_mesh(Vector3(3.4, 0.1, 3.4)), world.glow(Color(0.45, 0.9, 0.25)), PI * 0.25)
-	_lights(self, [[at + Vector3(0, 19.0, 0), Vector3(0.22, 30.0, 0.22), Color(0.55, 1.0, 0.3)]])
+	world.decoration(self, at + Vector3(0, 0.06, 0), world.box_mesh(Vector3(3.4, 0.1, 3.4)), world.glow(Color(0.52, 0.56, 0.36)), PI * 0.25)
+	_lights(self, [[at + Vector3(0, 19.0, 0), Vector3(0.22, 30.0, 0.22), Color(0.62, 0.66, 0.42)]])
 	var label := Label3D.new()
 	label.text = "THE WAY UP\nstand in the light"
 	label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	label.font_size = 64
-	label.modulate = Color(0.7, 1.0, 0.4)
+	label.modulate = Color(0.75, 0.74, 0.56)
 	label.position = at + Vector3(0, 3.6, 0)
 	label.visibility_range_end = 60.0
 	add_child(label)
@@ -315,7 +316,7 @@ func _build_gate() -> void:
 	add_child(node)
 	var decks: Array = []
 	var lights: Array = []
-	var cold := Color(0.85, 0.03, 0.4)
+	var cold := Color(0.5, 0.02, 0.02)
 	for s in [-1.0, 1.0]:
 		var foot: Vector3 = at + out * 15.0 + side * s * 15.0
 		decks.append(Far.item(foot + Vector3(0, 14.0, 0), Vector3(6.0, 60.0, 6.0), Color(0.04, 0.03, 0.05), turn, cold))
@@ -328,7 +329,7 @@ func _build_gate() -> void:
 	label.text = "-666"
 	label.font_size = 256
 	label.pixel_size = 0.045
-	label.modulate = Color(1.0, 0.05, 0.4)
+	label.modulate = Color(0.75, 0.04, 0.02)
 	label.position = at + out * 11.0 + Vector3(0, 36.0, 0)
 	label.rotation.y = turn + PI
 	node.add_child(label)
@@ -498,7 +499,7 @@ func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGe
 			var tall := rng.randf_range(8.0, 20.0)
 			var cap := rng.randf_range(7.0, 15.0)
 			drums.append(Far.item(at, Vector3(1.8, tall, 1.8), Color(0.28, 0.24, 0.2)))
-			drums.append(Far.item(at + Vector3(0, tall * 0.5, 0), Vector3(cap, 2.4, cap), Color(0.2, 0.04, 0.26), turn, rim))
+			drums.append(Far.item(at + Vector3(0, tall * 0.5, 0), Vector3(cap, 2.4, cap), Color(0.17, 0.12, 0.09), turn, rim))
 			for k in 4:
 				lights.append([at + Vector3(sin(k * 1.6), 0, cos(k * 1.6)) * cap * 0.28 + Vector3(0, tall * 0.5 - 2.0, 0), Vector3.ONE * 0.45, rim])
 		"THE OSSUARY":  # ribs and a skull
@@ -513,12 +514,12 @@ func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGe
 				lights.append([at - along * 6.4 + across * side * 1.1 + Vector3(0, 4.4, 0), Vector3.ONE * 0.8, rim])
 		"THE PSYCHOSIS HOLLOW":  # eyes, and frames hung one inside another
 			if rng.randf() < 0.5:
-				lights.append([at, Vector3(2.8, 0.9, 0.4), Color(0.45, 1.0, 0.08)])
+				lights.append([at, Vector3(2.8, 0.9, 0.4), Color(0.5, 0.42, 0.3)])
 				lights.append([at, Vector3(0.6, 1.0, 0.5), Color(0.05, 0.0, 0.06)])
 			else:
 				for k in 4:
 					var wide := 14.0 - k * 3.0
-					var colour: Color = [rim, Color(0.45, 1.0, 0.08), Color(0.62, 0.12, 1.0), rim][k]
+					var colour: Color = rim * (0.8 - k * 0.12)
 					var middle_at := at + Vector3(0, 0, k * 0.2)
 					for side in [-1.0, 1.0]:
 						lights.append([middle_at + Vector3(0, side * wide * 0.5, 0), Vector3(wide, 0.2, 0.2), colour])
@@ -557,7 +558,7 @@ func _open(loud: bool) -> void:
 			_set_collisions_enabled(root, true)
 	locked_chunks.clear()
 	if loud:
-		game._feedback("PLATFORM 0. THE SEAL BREAKS. DOWN IS OPEN", 3.5, 3)
+		game._narrate("PLATFORM 0. THE SEAL BREAKS. DOWN IS OPEN", 3.5, 3)
 
 func update(delta: float, player_at: Vector3) -> void:
 	var eye: float = game.camera.global_position.y
@@ -576,7 +577,7 @@ func update(delta: float, player_at: Vector3) -> void:
 	burn_wait = maxf(0.0, burn_wait - delta)
 	if player_at.y < LAKE + 1.5 and burn_wait <= 0.0:
 		burn_wait = 1.0
-		game._feedback("HELLFIRE — BACK TO THE TOP", 2.5, 3)
+		game._narrate("HELLFIRE — BACK TO THE TOP", 2.5, 3)
 		game._player_damage(100)
 		return
 	var down := player.is_on_floor()
@@ -592,7 +593,7 @@ func update(delta: float, player_at: Vector3) -> void:
 		if down and player_at.distance_to(altar) < 2.4:
 			standing = true
 			if held == 0.0:
-				game._feedback("STAY IN THE LIGHT", HOLD, 2)
+				game._narrate("STAY IN THE LIGHT", HOLD, 2)
 			held += delta
 			if held >= HOLD:
 				held = 0.0
@@ -600,7 +601,7 @@ func update(delta: float, player_at: Vector3) -> void:
 				player.velocity = Vector3.ZERO
 				world.peak = player.position.y
 				world._stream(player.position, 10000)
-				game._feedback("UP. PLATFORM 100", 2.5, 3)
+				game._narrate("UP. PLATFORM 100", 2.5, 3)
 			break
 	if not standing:
 		held = 0.0
@@ -608,7 +609,7 @@ func update(delta: float, player_at: Vector3) -> void:
 func _arrive(step: Dictionary) -> void:
 	reached = step.station
 	var data: Array = STATIONS[step.station]
-	game._feedback("PLATFORM %d. %s" % [data[0], data[1]], 3.5, 3)
+	game._narrate("PLATFORM %d. %s" % [data[0], data[1]], 3.5, 3)
 	# Something was waiting. At the bottom, the biggest of them.
 	if step.station == STATIONS.size() - 1:
 		world.request_creature("boss_hell", step.at + Vector3(0, 14.0, 26.0))
@@ -634,7 +635,7 @@ func air(at: Vector3) -> Dictionary:
 		return {}
 	var zone := _zone(at)
 	var hell: bool = at.y < world.height_of(world.HELL_FROM)
-	var found := {"fog": zone.fog, "ambient": zone.ambient, "energy": 2.2, "sky_cover": under, "trip": zone.trip,
+	var found := {"fog": zone.fog, "ambient": zone.ambient, "energy": 2.7, "sky_cover": under, "trip": zone.trip,
 		"density": lerpf(0.0012, 0.0022 if hell else 0.0065, under), "space": 0.0, "open": 0.0}
 	if under >= 1.0:
 		found["far"] = 1200.0 if hell else 700.0

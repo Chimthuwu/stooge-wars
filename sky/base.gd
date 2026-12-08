@@ -17,6 +17,7 @@ const Depths = preload("res://sky/depths.gd")
 const Space = preload("res://sky/space.gd")
 const Batch = preload("res://sky/batch.gd")
 const Wonder = preload("res://sky/wonder.gd")
+const Journey = preload("res://sky/journey.gd")
 const CHUNK := Vector3(44, 14, 44)
 const AROUND := 3        # chunks built each side
 const UP_DOWN := 3       # chunks kept above; the fall direction gets extra lead
@@ -38,7 +39,8 @@ const LOST_DEEP := 700.0      # metres fallen below ground without touching anyt
 const HIDE_SURFACE := -60.0   # deeper than this the city, tree, climb and moon are not drawn
 const DROP_AWAY := 420.0      # how far from home, on the far side from the moon, you come back in
 const FASTEST_FALL := 70.0   # endless falling would otherwise speed up without end
-const NEON := [Color(0.22, 1.0, 0.12), Color(0.68, 0.16, 1.0), Color(1.0, 0.36, 0.04), Color(1.0, 0.1, 0.55)]
+# Four worn trim colours; what a platform actually gets comes from sky/journey.gd.
+const NEON := [Color(0.72, 0.46, 0.16), Color(0.6, 0.57, 0.48), Color(0.58, 0.3, 0.13), Color(0.62, 0.14, 0.08)]
 
 var game
 var chunks: Dictionary = {}   # Vector3i -> Node3D
@@ -122,6 +124,7 @@ func build_moon_landmark() -> void:
 
 func setup(owner_game) -> Dictionary:
 	game = owner_game
+	Journey.reset()
 	# Its own copy: the biome tint must not leak into the arenas.
 	dark = game.ArenaBuilder.palette_material("deck").duplicate() as StandardMaterial3D
 	_note_tint(dark)
@@ -176,6 +179,9 @@ func setup(owner_game) -> Dictionary:
 			{"pos": home + Vector3(5, 0.7, 0), "kind": "ammo"},
 			{"pos": home + Vector3(0, 0.7, 0), "kind": "flak"},
 			{"pos": home + Vector3(7, 0.7, 7), "kind": "portal"},
+			# Two guns in plain sight of where you start.
+			{"pos": home + Vector3(-3.5, 0.7, -10), "kind": "shotgun"},
+			{"pos": home + Vector3(3.5, 0.7, -10), "kind": "launcher"},
 			{"pos": Moon.on(moon, -14, 18, 0.7), "kind": "health"},
 			{"pos": Moon.on(moon, 30, -22, 0.7), "kind": "health"},
 			{"pos": Moon.on(moon, 6, 4, 0.7), "kind": "flak"},
@@ -193,7 +199,21 @@ func setup(owner_game) -> Dictionary:
 			rests += 1
 	for layer in [paths, depths, space]:
 		base_info.pickups.append_array(layer.pickups())
+	# What streaming found in the same places is not wanted twice.
+	for spec in base_info.pickups:
+		loot_positions[Vector3i((spec.pos as Vector3).round())] = true
+	var listed: Array = base_info.pickups.map(func(spec): return Vector3i((spec.pos as Vector3).round()))
+	loot = loot.filter(func(spec): return not listed.has(Vector3i((spec.pos as Vector3).round())))
 	return base_info
+
+# Something to find, once per place. The game collects `loot` each frame.
+func add_loot(at: Vector3, kind: String) -> void:
+	var key := Vector3i(at.round())
+	if loot_made >= 420 or loot_positions.has(key):
+		return
+	loot_positions[key] = true
+	loot_made += 1
+	loot.append({"pos": at, "kind": kind})
 
 # The layer that rules a place: depths, space, or null for the open sky.
 func layer_at(at: Vector3):
@@ -300,10 +320,9 @@ func enter(next: int) -> void:
 		critters.biome_shift(biome)
 	# Name the shift and throw a larger colour pulse so a landing reads clearly.
 	var biome_name: String = Biomes.DATA[biome].get("name", "")
-	game._feedback("WORLD SHIFT: %s" % (biome_name if not biome_name.is_empty() else "OPEN SKY"), 2.4, 3)
+	game._narrate("WORLD SHIFT: %s" % (biome_name if not biome_name.is_empty() else "OPEN SKY"), 2.4, 3)
 	if wonder and is_instance_valid(game.player) and not on_moon:
-		var shown: Array = Biomes.DATA[biome].get("trip", [NEON[biome % 4], NEON[(biome + 1) % 4]])
-		wonder.burst(game.player.global_position + Vector3.UP, shown[0], 8.0)
+		wonder.burst(game.player.global_position + Vector3.UP, Journey.SIGNATURE[biome], 3.0)
 
 func _apply_rules() -> void:
 	if on_moon:
@@ -350,23 +369,24 @@ func _blend_air(delta: float) -> void:
 	var haze: Color = own_air[0] if data.fog == null else own_air[0].lerp(data.fog, 0.8)
 	black = over.get("space", black)
 	air.fog_light_color = air.fog_light_color.lerp(over.get("fog", haze.lerp(Color(0.01, 0.006, 0.016), black)), step)
-	# The light itself breathes, and drifts round the colour wheel: faster at the rave.
+	# The light breathes very slowly. Nothing in it beats or flashes.
 	pulse += delta
 	var ambient: Color = own_air[1] if data.ambient == null else data.ambient
-	ambient.h = fposmod(ambient.h + sin(pulse * [0.13, 0.2, 0.7, 0.35][shown]) * [0.05, 0.1, 0.14, 0.06][shown], 1.0)
 	air.ambient_light_color = air.ambient_light_color.lerp(over.get("ambient", ambient), step)
-	air.ambient_light_energy = over.get("energy", float(data.get("energy", 1.35)) + sin(pulse * [0.9, 1.4, 4.2, 2.0][shown]) * [0.12, 0.18, 0.25, 0.15][shown])
+	air.ambient_light_energy = over.get("energy", float(data.get("energy", 1.35)) + sin(pulse * 0.4) * 0.08)
 	var open := smoothstep(690.0, 900.0, eye.y)
 	open = over.get("open", open)
 	air.fog_density = lerpf(air.fog_density, over.get("density", lerpf(Air.FOG, Air.FOG * 0.2, maxf(black, open * 0.7))), step)
 	# 1 buries the sky in the fog colour, for caverns.
 	air.fog_sky_affect = lerpf(air.fog_sky_affect, over.get("sky_cover", 0.0), step)
 	game.camera.far = over.get("far", CAMERA_FAR)
+	var vivid := Journey.vivid(eye, home, on_moon or (layer != null and layer == space))
 	var sky: ShaderMaterial = Air.sky_material(look_index)
+	sky.set_shader_parameter("wild", vivid)
 	sky.set_shader_parameter("open_sky", open)
 	sky.set_shader_parameter("space", black)
 	# The biome owns the sky's own colours: gradient, clouds, haze and ribbons.
-	var sky_look: Dictionary = {} if on_moon else data.get("sky", {})
+	var sky_look: Dictionary = Air.EARNED if on_moon else data.get("sky", {})
 	for key in ["zenith", "band", "cloud", "haze", "ribbon"]:
 		var wanted: Color = sky_look.get(key, look[key])
 		var now = sky.get_shader_parameter(key)
@@ -389,8 +409,8 @@ func _blend_air(delta: float) -> void:
 		far_material.set_shader_parameter("tint", Vector3(tint_now.r, tint_now.g, tint_now.b))
 	if ground_skin_material:
 		ground_skin_material.set_shader_parameter("tint", Vector3(tint_now.r, tint_now.g, tint_now.b))
-	var grade: Array = [0.9, 1.02, 1.04] if on_moon else data.get("grade", [0.9, 1.02, 1.04])
-	air.adjustment_saturation = lerpf(air.adjustment_saturation, minf(grade[0], 1.0) * 0.82, step)
+	var grade: Array = [1.0, 1.06, 1.04] if on_moon else data.get("grade", [1.0, 1.02, 1.04])
+	air.adjustment_saturation = lerpf(air.adjustment_saturation, Journey.saturation(vivid) * grade[0], step)
 	air.adjustment_contrast = lerpf(air.adjustment_contrast, minf(grade[1], 1.1), step)
 	air.adjustment_brightness = lerpf(air.adjustment_brightness, grade[2], step)
 	for sheet in sea:
@@ -464,7 +484,7 @@ func _process(_delta: float) -> void:
 		far_material.set_shader_parameter("biome", surface_biome)
 		_apply_rules()
 		if on_moon:
-			game._feedback("THE MOON", 3.5, 3)
+			game._narrate("THE MOON", 3.5, 3)
 	var layer = null if on_moon else layer_at(player.position)
 	# A layer's rules hold wherever you are in it; leaving puts the biome's back.
 	var rules: Dictionary = {} if layer == null else layer.rules(player.position)
@@ -505,7 +525,7 @@ func _process(_delta: float) -> void:
 		dropping = true
 		_stream(player.position, 10000)
 		_cut_far()
-		game._feedback("AROUND AGAIN", 1.6, 2)
+		game._narrate("AROUND AGAIN", 1.6, 2)
 
 # Builds what is near and drops what is far.
 func _stream(around: Vector3, budget: int) -> void:
@@ -577,19 +597,14 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 		elif wide >= 4.0 and deck.position.distance_to(home) > 100.0 and not climb.near(deck.position) and rng.randf() < 0.04:
 			_trap(deck, top, half, rng)
 		# Something worth finding, scattered through the world.
-		elif loot_made < 220:
-			var loot_roll := rng.randf()
-			var loot_key := Vector3i(roundi(deck.position.x * 10.0), roundi(deck.position.y * 10.0), roundi(deck.position.z * 10.0))
-			if loot_roll < 0.08 and not loot_positions.has(loot_key):
-				loot_positions[loot_key] = true
-				loot_made += 1
-				loot.append({"pos": deck.position + Vector3(0, top + 0.7, 0),
-					"kind": ["health", "ammo", "launcher", "health", "shotgun", "ammo", "sniper", "flak", "laser"][rng.randi_range(0, 8)]})
+		elif rng.randf() < 0.1:
+			add_loot(deck.position + Vector3(0, top + 0.7, 0),
+				["health", "ammo", "launcher", "health", "shotgun", "fury", "sniper", "flak", "laser", "leap"][rng.randi_range(0, 9)])
 	var kind := Biomes.at(deck.position, home)
+	if deck.has_meta("edge"):
+		deck.get_meta("edge").material_override = Biomes.glow(Journey.trim(deck.position, home, kind, rng))
 	if kind == Biomes.PLAIN:
 		return
-	if deck.has_meta("edge"):
-		deck.get_meta("edge").material_override = Biomes.glow(Biomes.edge_colour(kind, rng) * 0.8)
 	Biomes.dress(self, deck, kind, top, half, rng)
 	if wide < 2.5:
 		return
@@ -692,13 +707,13 @@ func _update_traps(at: Vector3, delta: float) -> void:
 			trap.warn += delta
 			if int(trap.warn / 0.45) != before:
 				game._play_cue("trap_warn")
-			_show_walls(trap, fmod(trap.warn, 0.45) < 0.12, false)
+			_show_walls(trap, true, false)   # steady: the beeps do the warning
 			if trap.warn >= TRAP_WARNING:
 				_arm(trap)
 		elif game.player.is_on_floor() and _on_trap(at, trap, -1.0) and at.y < trap.at.y + 2.5:
 			trap.warn = 0.0
 			game._play_cue("trap_warn")
-			game._feedback("TRAP! JUMP CLEAR", TRAP_WARNING, 3)
+			game._narrate("TRAP! JUMP CLEAR", TRAP_WARNING, 3)
 
 # More for more people and further out.
 func _wave_size(at: Vector3) -> int:

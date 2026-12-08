@@ -23,14 +23,15 @@ enum { LIT, GLOW, TRIP }
 enum { BOX, DRUM, CONE }
 
 # round top, body colour, edge colours, haze.
+# Muted: each path keeps one signature, dimly (sky/journey.gd, ART_DIRECTION.md).
 const THEMES := [
-	{"round": true, "body": Color(0.13, 0.2, 0.08), "edges": [Color(0.4, 1.0, 0.05), Color(1.0, 0.05, 0.6)], "fog": Color(0.07, 0.08, 0.02)},
-	{"round": false, "body": Color(0.12, 0.07, 0.18), "edges": [Color(1.0, 0.05, 0.75), Color(0.05, 0.95, 0.8), Color(0.95, 0.9, 0.05)], "fog": Color(0.13, 0.0, 0.12)},
-	{"round": false, "body": Color(0.14, 0.17, 0.17), "edges": [Color(0.9, 0.95, 0.95), Color(0.95, 0.05, 0.3)], "fog": Color(0.02, 0.08, 0.07)},
-	{"round": true, "body": Color(0.66, 0.74, 0.72), "edges": [Color(0.7, 1.0, 0.88), Color(0.8, 0.65, 1.0)], "fog": Color(0.2, 0.23, 0.24)},
-	{"round": false, "body": Color(0.17, 0.15, 0.14), "edges": [Color(1.0, 0.1, 0.55), Color(0.75, 1.0, 0.05)], "fog": Color(0.07, 0.045, 0.05)},
-	{"round": true, "body": Color(0.2, 0.03, 0.3), "edges": [Color(0.55, 1.0, 0.0), Color(1.0, 0.0, 0.8)], "fog": Color(0.12, 0.0, 0.16)},
-	{"round": true, "body": Color(0.26, 0.03, 0.08), "edges": [Color(0.75, 0.02, 0.18), Color(0.55, 0.9, 0.1)], "fog": Color(0.09, 0.0, 0.025)},
+	{"round": true, "body": Color(0.13, 0.14, 0.08), "edges": [Color(0.36, 0.48, 0.12), Color(0.34, 0.24, 0.12)], "fog": Color(0.065, 0.08, 0.04)},
+	{"round": false, "body": Color(0.11, 0.09, 0.12), "edges": [Color(0.55, 0.12, 0.4), Color(0.28, 0.12, 0.28), Color(0.3, 0.26, 0.24)], "fog": Color(0.08, 0.035, 0.08)},
+	{"round": false, "body": Color(0.15, 0.16, 0.16), "edges": [Color(0.55, 0.68, 0.64), Color(0.3, 0.34, 0.33)], "fog": Color(0.06, 0.075, 0.072)},
+	{"round": true, "body": Color(0.5, 0.53, 0.52), "edges": [Color(0.6, 0.68, 0.66), Color(0.4, 0.4, 0.44)], "fog": Color(0.17, 0.18, 0.18)},
+	{"round": false, "body": Color(0.17, 0.15, 0.14), "edges": [Color(0.52, 0.3, 0.12), Color(0.38, 0.35, 0.3)], "fog": Color(0.075, 0.062, 0.052)},
+	{"round": true, "body": Color(0.14, 0.07, 0.15), "edges": [Color(0.46, 0.55, 0.14), Color(0.55, 0.1, 0.42)], "fog": Color(0.07, 0.025, 0.08)},
+	{"round": true, "body": Color(0.22, 0.05, 0.06), "edges": [Color(0.45, 0.05, 0.07), Color(0.42, 0.3, 0.24)], "fog": Color(0.07, 0.008, 0.012)},
 ]
 const BONE := Color(0.78, 0.74, 0.62)
 
@@ -119,6 +120,7 @@ func _route(cell: Vector3i) -> Dictionary:
 	prize.pad = rng.randf() < 0.35 and world.climb.lowest_over(prize.at) > prize.at.y + 45.0
 	ends.append(prize.at)
 	pieces[0].first = true
+	pieces[pieces.size() / 2].mid = true
 	for piece in pieces:
 		piece.theme = kind
 		piece.seed = rng.randi()
@@ -247,7 +249,7 @@ static func _prepare() -> void:
 		if unlit:
 			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		materials.append(material)
-	materials.append(Trip.material(Color(0.55, 1.0, 0.0), Color(0.75, 0.0, 0.9), 0.05))
+	materials.append(Trip.material(Color(0.5, 0.65, 0.16), Color(0.42, 0.1, 0.45), 0.05))
 
 static func _batch(parent: Node3D, shape: int, finish: int, list: Array) -> MultiMesh:
 	var many := MultiMesh.new()
@@ -285,6 +287,14 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, _rng: RandomNumber
 			for z in range(-1, 2):
 				for piece in _route(base + Vector3i(x, y, z)).get(key, []):
 					standing.append(_platform(root, batches, piece))
+					# Every way has something at its start, its middle and its end.
+					var pick := posmod(int(piece.seed), 4)
+					if piece.get("prize", false):
+						world.add_loot(piece.at + Vector3(0, 0.7, 0), ["shotgun", "launcher", "sniper", "laser"][pick])
+					elif piece.get("first", false):
+						world.add_loot(piece.at + Vector3(0, 0.7, 0), ["health", "fury", "ammo", "leap"][pick])
+					elif piece.get("mid", false):
+						world.add_loot(piece.at + Vector3(0, 0.7, 0), ["health", "health", "flak", "shotgun"][pick])
 	var made: Dictionary = {}
 	for k in batches:
 		made[k] = _batch(root, k / 3, k % 3, batches[k])
@@ -313,7 +323,7 @@ func _platform(root: Node3D, batches: Dictionary, piece: Dictionary) -> Array:
 	body.rotation.y = turn
 	body.set_meta("path", piece.theme)
 	# Where a route starts and ends always holds.
-	if piece.get("prize", false) or piece.get("first", false):
+	if piece.get("prize", false) or piece.get("first", false) or piece.get("mid", false):
 		body.set_meta("firm", true)
 	var collision := CollisionShape3D.new()
 	if round_top:

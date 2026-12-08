@@ -7,7 +7,7 @@ const PLAIN := 0
 const JUNGLE := 1
 const RAVE := 2
 const GLITCH := 3
-const Trip = preload("res://sky/trip.gd")
+const Journey = preload("res://sky/journey.gd")
 const REGION := Vector3(180, 70, 180)
 
 # jump and gravity are multipliers on the sky's usual values.
@@ -17,28 +17,28 @@ const REGION := Vector3(180, 70, 180)
 # grade: [saturation, contrast, brightness]. energy: how strong the ambient breathes.
 const DATA := [
 	{"name": "", "rule": "", "jump": 1.0, "gravity": 1.0, "fog": null, "ambient": null,
-		"grade": [0.9, 1.02, 1.04]},
+		"grade": [1.0, 1.02, 1.04]},
 	{"name": "JUNGLE", "rule": "heavy air: weaker jumps", "jump": 0.82, "gravity": 1.0,
-		"fog": Color(0.015, 0.28, 0.075), "ambient": Color(0.46, 0.78, 0.32),
-		"sky": {"zenith": Color(0.008, 0.1, 0.025), "band": Color(0.04, 0.62, 0.11), "cloud": Color(0.04, 0.38, 0.1),
-			"haze": Color(0.015, 0.22, 0.055), "ribbon": Color(0.78, 0.06, 0.7)},
-		"trip": [Color(0.2, 0.85, 0.03), Color(0.9, 0.03, 0.6)],
-		"sun": Color(0.88, 1.0, 0.42), "sun_energy": 1.4, "tint": Color(0.58, 1.3, 0.62),
-		"energy": 1.85, "grade": [1.55, 1.16, 1.12]},
+		"fog": Color(0.07, 0.11, 0.055), "ambient": Color(0.46, 0.55, 0.36),
+		"sky": {"zenith": Color(0.02, 0.045, 0.025), "band": Color(0.14, 0.2, 0.07), "cloud": Color(0.07, 0.11, 0.06),
+			"haze": Color(0.07, 0.11, 0.055), "ribbon": Color(0.2, 0.34, 0.06)},
+		"trip": [Color(0.18, 0.34, 0.04), Color(0.22, 0.2, 0.05)],
+		"sun": Color(0.82, 0.88, 0.58), "sun_energy": 1.1, "tint": Color(0.82, 1.04, 0.74),
+		"energy": 1.4, "grade": [1.0, 1.08, 1.02]},
 	{"name": "RAVE", "rule": "floaty: low gravity", "jump": 0.9, "gravity": 0.6,
-		"fog": Color(0.2, 0.005, 0.32), "ambient": Color(0.82, 0.3, 0.92),
-		"sky": {"zenith": Color(0.055, 0.0, 0.16), "band": Color(0.62, 0.025, 0.82), "cloud": Color(0.32, 0.015, 0.5),
-			"haze": Color(0.2, 0.005, 0.3), "ribbon": Color(0.05, 1.0, 0.38)},
-		"trip": [Color(0.95, 0.03, 0.65), Color(0.1, 0.9, 0.8)],
-		"sun": Color(1.0, 0.1, 0.92), "sun_energy": 1.45, "tint": Color(1.4, 0.58, 1.45),
-		"energy": 1.95, "grade": [1.75, 1.2, 1.14]},
+		"fog": Color(0.1, 0.045, 0.1), "ambient": Color(0.55, 0.38, 0.54),
+		"sky": {"zenith": Color(0.032, 0.012, 0.045), "band": Color(0.3, 0.05, 0.22), "cloud": Color(0.11, 0.035, 0.11),
+			"haze": Color(0.1, 0.045, 0.1), "ribbon": Color(0.5, 0.08, 0.38)},
+		"trip": [Color(0.46, 0.04, 0.32), Color(0.2, 0.04, 0.24)],
+		"sun": Color(0.92, 0.55, 0.84), "sun_energy": 1.05, "tint": Color(1.02, 0.82, 1.04),
+		"energy": 1.4, "grade": [1.04, 1.08, 1.02]},
 	{"name": "GLITCH", "rule": "your jumps misfire", "jump": 1.0, "gravity": 1.0,
-		"fog": Color(0.0, 0.22, 0.12), "ambient": Color(0.38, 0.8, 0.72),
-		"sky": {"zenith": Color(0.0, 0.045, 0.025), "band": Color(0.0, 0.42, 0.16), "cloud": Color(0.01, 0.26, 0.12),
-			"haze": Color(0.0, 0.18, 0.09), "ribbon": Color(1.0, 0.015, 0.32)},
-		"trip": [Color(0.9, 0.95, 0.9), Color(0.95, 0.02, 0.25)],
-		"sun": Color(0.72, 1.0, 0.82), "sun_energy": 1.3, "tint": Color(0.62, 1.28, 0.82),
-		"energy": 1.8, "grade": [1.55, 1.2, 1.08]},
+		"fog": Color(0.13, 0.16, 0.155), "ambient": Color(0.5, 0.58, 0.56),
+		"sky": {"zenith": Color(0.03, 0.045, 0.045), "band": Color(0.26, 0.34, 0.32), "cloud": Color(0.13, 0.16, 0.155),
+			"haze": Color(0.12, 0.15, 0.145), "ribbon": Color(0.4, 0.66, 0.6)},
+		"trip": [Color(0.28, 0.46, 0.42), Color(0.45, 0.48, 0.45)],
+		"sun": Color(0.82, 0.94, 0.9), "sun_energy": 1.05, "tint": Color(0.9, 1.0, 0.98),
+		"energy": 1.4, "grade": [0.86, 1.1, 1.02]},
 ]
 
 static var materials: Dictionary = {}
@@ -67,25 +67,30 @@ void vertex() {
 	}
 }
 void fragment() {
+	// Grounded surfaces: soil and moss, wet slate, split concrete. Grit does the work.
+	vec2 g = ground_uv * 24.0;
+	float grit = mix(hash(floor(g)), hash(floor(g * 4.0)), 0.5);
+	float blot = hash(floor(ground_uv * 5.0));
 	vec3 paint = vec3(0.0);
+	vec3 lit = vec3(0.0);
 	if (biome == 1) {
-		if (distance(ground_uv, vec2(0.5)) > 0.46) discard;
-		paint = vec3(0.18, 0.68, 0.08);
-		float ridge = 1.0 - smoothstep(0.0, 0.06, abs(ground_uv.x - 0.5));
-		paint = mix(paint, vec3(0.62, 0.92, 0.18), ridge * 0.8);
+		if (distance(ground_uv, vec2(0.5)) > 0.46 + 0.04 * grit) discard;
+		paint = mix(vec3(0.11, 0.075, 0.045), vec3(0.12, 0.18, 0.055), step(0.45, blot + grit * 0.4));
 	} else if (biome == 2) {
 		vec2 panel = fract(ground_uv * 2.0);
-		if (min(min(panel.x, 1.0 - panel.x), min(panel.y, 1.0 - panel.y)) < 0.045) discard;
-		paint = mix(vec3(0.86, 0.06, 0.76), vec3(0.08, 0.78, 0.92), step(0.5, fract(ground_uv.x * 2.0)));
+		float seam = min(min(panel.x, 1.0 - panel.x), min(panel.y, 1.0 - panel.y));
+		if (seam < 0.02) discard;
+		paint = vec3(0.09, 0.075, 0.095);
+		if (seam < 0.035) lit = vec3(0.2, 0.025, 0.14);
 	} else if (biome == 3) {
 		vec2 cell = fract(ground_uv * 5.0);
-		if (min(cell.x, cell.y) < 0.1) discard;
-		paint = mix(vec3(0.62, 0.96, 0.82), vec3(0.96, 0.08, 0.32), step(0.7, hash(floor(ground_uv * 5.0))));
+		if (min(cell.x, cell.y) < 0.04) discard;
+		paint = mix(vec3(0.2, 0.2, 0.19), vec3(0.32, 0.33, 0.31), step(0.7, blot));
 	} else {
 		discard;
 	}
-	ALBEDO = paint * tint;
-	EMISSION = paint * tint * 0.22;
+	ALBEDO = paint * tint * (0.6 + 0.8 * grit);
+	EMISSION = lit * tint;
 	ROUGHNESS = 0.78;
 }
 """
@@ -122,78 +127,75 @@ static func glow(color: Color) -> StandardMaterial3D:
 		materials[color] = material
 	return materials[color]
 
-static func edge_colour(biome: int, rng: RandomNumberGenerator) -> Color:
-	match biome:
-		JUNGLE: return [Color(0.4, 1.0, 0.05), Color(1.0, 0.05, 0.6), Color(0.6, 0.1, 1.0)][rng.randi_range(0, 2)]
-		RAVE: return [Color(0.95, 0.05, 0.7), Color(0.05, 0.85, 0.95), Color(0.95, 0.9, 0.05)][rng.randi_range(0, 2)]
-	return [Color(0.85, 0.9, 0.9), Color(0.1, 0.95, 0.7), Color(0.95, 0.05, 0.25)][rng.randi_range(0, 2)]
-
-# Props on one platform. `half` is how far its top reaches from the middle.
+# Props on one platform. `half` is how far its top reaches from the middle. Few, solid
+# looking things; colour only where it is the biome's one signature.
 static func dress(world, deck: Node3D, biome: int, top: float, half: Vector2, rng: RandomNumberGenerator) -> void:
 	var spot := func(inset: float) -> Vector3:
 		return Vector3(rng.randf_range(-half.x, half.x) * inset, top, rng.randf_range(-half.y, half.y) * inset)
 	match biome:
 		JUNGLE:
-			var acid := Trip.material(Color(0.35, 1.0, 0.05), Color(0.55, 0.0, 0.8), 0.18)
-			var hot := Trip.material(Color(1.0, 0.03, 0.55), Color(0.25, 0.0, 0.45), 0.12)
-			var spore := Trip.material(Color(0.05, 1.0, 0.75), Color(1.0, 0.9, 0.1), 0.6)
+			var bark := _matte(Journey.BARK)
+			var leaf := _matte(Journey.MOSS)
+			var dead := _matte(Journey.MOSS.lerp(Journey.RUST, 0.45) * 0.8)
 			# Trees, tall enough to read from another platform.
 			for i in rng.randi_range(1, 2):
 				var tall := rng.randf_range(3.5, 8.0)
 				var foot: Vector3 = spot.call(0.8)
-				world.decoration(deck, foot + Vector3(0, tall * 0.5, 0), world.box_mesh(Vector3(0.55, tall, 0.55)), hot)
-				for k in 3:
-					world.decoration(deck, foot + Vector3(rng.randf_range(-1.4, 1.4), tall + rng.randf_range(-0.5, 1.2), rng.randf_range(-1.4, 1.4)),
-						world.box_mesh(Vector3.ONE * rng.randf_range(1.6, 3.0)), acid, rng.randf() * TAU)
-			for i in rng.randi_range(3, 5):
-				var tall: float = [1.2, 2.2, 3.6][rng.randi_range(0, 2)]
-				var frond: MeshInstance3D = world.decoration(deck, spot.call(0.95) + Vector3(0, tall * 0.5, 0), world.box_mesh(Vector3(0.14, tall, 0.6)), acid if i % 2 else hot, rng.randf() * TAU)
+				world.decoration(deck, foot + Vector3(0, tall * 0.5, 0), world.box_mesh(Vector3(0.5, tall, 0.5)), bark)
+				for k in 4:
+					var crown: MeshInstance3D = world.decoration(deck, foot + Vector3(rng.randf_range(-1.4, 1.4), tall + rng.randf_range(-0.8, 0.9), rng.randf_range(-1.4, 1.4)),
+						world.box_mesh(Vector3(2.4, 0.5, 1.7)), leaf if k % 2 else dead, rng.randf() * TAU)
+					crown.rotation.z = rng.randf_range(-0.35, 0.35)
+			for i in rng.randi_range(2, 4):
+				var tall: float = [0.8, 1.4, 2.2][rng.randi_range(0, 2)]
+				var frond: MeshInstance3D = world.decoration(deck, spot.call(0.95) + Vector3(0, tall * 0.5, 0), world.box_mesh(Vector3(0.08, tall, 0.35)), leaf, rng.randf() * TAU)
 				frond.rotation.z = rng.randf_range(-0.5, 0.5)
-			# A glowing toadstool, taller than you.
-			if rng.randf() < 0.6:
-				var stem: float = [1.8, 3.2, 5.0][rng.randi_range(0, 2)]
-				var foot: Vector3 = spot.call(0.8)
-				world.decoration(deck, foot + Vector3(0, stem * 0.5, 0), world.box_mesh(Vector3(0.3, stem, 0.3)), acid)
-				world.decoration(deck, foot + Vector3(0, stem, 0), _cap(world, stem * 0.45), hot)
-			for i in 3:
-				world.decoration(deck, spot.call(1.3) + Vector3(0, rng.randf_range(1.0, 6.0), 0), world.box_mesh(Vector3.ONE * 0.16), spore)
 			# Vines trailing off the edge.
 			for i in 2:
 				var long: float = [3.0, 5.0, 8.0][rng.randi_range(0, 2)]
-				world.decoration(deck, Vector3(half.x * [-1.0, 1.0][i], top - long * 0.5, rng.randf_range(-half.y, half.y)), world.box_mesh(Vector3(0.14, long, 0.14)), spore if i else hot)
-			# Seed sacs hung on threads, breathing.
-			if rng.randf() < 0.35:
+				world.decoration(deck, Vector3(half.x * [-1.0, 1.0][i], top - long * 0.5, rng.randf_range(-half.y, half.y)), world.box_mesh(Vector3(0.1, long, 0.1)), dead)
+			# Something wrapped up and hung out on a thread.
+			if rng.randf() < 0.2:
 				var sac: Vector3 = spot.call(1.2) + Vector3(0, rng.randf_range(3.0, 6.0), 0)
-				world.decoration(deck, sac + Vector3(0, 2.0, 0), world.box_mesh(Vector3(0.05, 4.0, 0.05)), acid)
-				world.decoration(deck, sac, _cap(world, 0.6), spore)
-				world.decoration(deck, sac + Vector3(0, -0.4, 0), _cap(world, 0.6), spore).rotation.x = PI
+				world.decoration(deck, sac + Vector3(0, 2.0, 0), world.box_mesh(Vector3(0.05, 4.0, 0.05)), bark)
+				world.decoration(deck, sac, world.box_mesh(Vector3(0.6, 1.4, 0.5)), _matte(Journey.BONE * 0.6), 0.6)
 		RAVE:
-			var strobe := Trip.material(Color(1.0, 0.05, 0.75), Color(0.2, 1.0, 0.15), 0.1)
-			for i in rng.randi_range(3, 6):
-				var stick: MeshInstance3D = world.decoration(deck, spot.call(0.95) + Vector3(0, 0.45, 0), world.box_mesh(Vector3(0.09, 0.9, 0.09)), strobe, rng.randf() * TAU)
-				stick.rotation.z = rng.randf_range(-0.5, 0.5)
-			if rng.randf() < 0.3:
-				var beam: MeshInstance3D = world.decoration(deck, spot.call(0.8) + Vector3(0, 14, 0), world.box_mesh(Vector3(0.07, 28, 0.07)), Trip.material(Color(0.7, 0.1, 1.0), Color(0.2, 1.0, 0.15)))
-				beam.rotation = Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))
-			# A speaker stack, thumping.
-			if rng.randf() < 0.3:
+			var iron := _matte(Journey.CONCRETE * 0.7)
+			var lamp := glow(Journey.SIGNATURE[RAVE] * 0.75)
+			# An abandoned party: dead speaker stacks, one tube still lit.
+			if rng.randf() < 0.45:
 				var foot: Vector3 = spot.call(0.85)
 				var turn := rng.randf() * TAU
 				for i in 3:
 					var at := foot + Vector3(0, 0.45 + i * 0.9, 0)
-					world.decoration(deck, at, world.box_mesh(Vector3(1.1, 0.85, 0.7)), world.dark, turn)
-					world.decoration(deck, at + Vector3(0, 0, 0.37).rotated(Vector3.UP, turn), world.box_mesh(Vector3(0.5, 0.5, 0.05)), strobe, turn)
+					world.decoration(deck, at, world.box_mesh(Vector3(1.1, 0.85, 0.7)), iron, turn)
+					world.decoration(deck, at + Vector3(0, 0, 0.37).rotated(Vector3.UP, turn), world.box_mesh(Vector3(0.5, 0.5, 0.05)), world.dark, turn)
+			if rng.randf() < 0.35:
+				var stick: MeshInstance3D = world.decoration(deck, spot.call(0.95) + Vector3(0, 0.1, 0), world.box_mesh(Vector3(1.6, 0.08, 0.08)), lamp, rng.randf() * TAU)
+				stick.rotation.z = rng.randf_range(-0.15, 0.15)
 		GLITCH:
-			var tear := Trip.material(Color(0.9, 0.95, 0.95), Color(0.95, 0.02, 0.3), 0.0, 0.7)
-			for i in rng.randi_range(3, 7):
-				var size: float = [0.2, 0.45, 0.9][rng.randi_range(0, 2)]
-				world.decoration(deck, spot.call(1.4) + Vector3(0, rng.randf_range(0.3, 4.0), 0), world.box_mesh(Vector3(size, size * 0.4, size)), tear)
-			# A doorway to nowhere, stuttering.
-			if rng.randf() < 0.25:
+			var slab := _matte(Journey.CONCRETE)
+			var pale := glow(Journey.SIGNATURE[GLITCH] * 0.6)
+			for i in rng.randi_range(1, 3):
+				var size: float = [0.4, 0.8, 1.4][rng.randi_range(0, 2)]
+				var chunk: MeshInstance3D = world.decoration(deck, spot.call(1.3) + Vector3(0, rng.randf_range(0.3, 3.0), 0), world.box_mesh(Vector3(size, size * 0.5, size)), slab, rng.randf() * TAU)
+				chunk.rotation.z = rng.randf_range(-0.6, 0.6)
+			# A doorway to nowhere.
+			if rng.randf() < 0.2:
 				var foot: Vector3 = spot.call(0.7)
 				for side in [-0.9, 0.9]:
-					world.decoration(deck, foot + Vector3(side, 1.5, 0), world.box_mesh(Vector3(0.12, 3.0, 0.12)), tear)
-				world.decoration(deck, foot + Vector3(0, 3.0, 0), world.box_mesh(Vector3(1.92, 0.12, 0.12)), tear)
+					world.decoration(deck, foot + Vector3(side, 1.5, 0), world.box_mesh(Vector3(0.22, 3.0, 0.3)), slab)
+				world.decoration(deck, foot + Vector3(0, 3.0, 0), world.box_mesh(Vector3(2.02, 0.22, 0.3)), slab)
+				world.decoration(deck, foot + Vector3(0, 2.86, 0), world.box_mesh(Vector3(1.58, 0.04, 0.06)), pale)
+
+static func _matte(color: Color) -> StandardMaterial3D:
+	var key := ["matte", color]
+	if not materials.has(key):
+		var made := StandardMaterial3D.new()
+		made.albedo_color = color
+		made.roughness = 1.0
+		materials[key] = made
+	return materials[key]
 
 static func _cap(world, radius: float) -> Mesh:
 	return world._shared(["cap", radius], func():

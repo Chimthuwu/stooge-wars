@@ -25,7 +25,7 @@ func _ready() -> void:
 	add_child(title)
 	visible = false
 
-func show_bar(name_shown: String, share: float, boss: bool) -> void:
+func show_bar(name_shown: String, share: float, boss: bool, threat: bool = true) -> void:
 	if not back:
 		return
 	var wide := WIDE if boss else WIDE * 0.5
@@ -34,8 +34,9 @@ func show_bar(name_shown: String, share: float, boss: bool) -> void:
 	back.position = Vector2(left, 142)
 	back.size = Vector2(wide, 16 if boss else 10)
 	fill.size = Vector2((wide - 4.0) * clampf(share, 0.0, 1.0), back.size.y - 4.0)
-	fill.color = Color(1.0, 0.1, 0.55) if boss else Color(0.55, 1.0, 0.1)
-	title.text = name_shown
+	fill.color = Color(0.85, 0.06, 0.03) if threat else Color(0.62, 0.66, 0.6)
+	title.text = ""  # no words: the bar alone, red for danger
+	title.visible = not name_shown.is_empty() and false
 	title.position = Vector2(left, 116)
 	title.size = Vector2(wide, 24)
 	title.add_theme_font_size_override("font_size", 20 if boss else 15)

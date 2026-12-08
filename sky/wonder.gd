@@ -1,13 +1,13 @@
 extends "res://sky/layer.gd"
 # The strange and the playful, over everything else in a sky world. Looks only, never a
-# body: sigils painted on platforms, towers and ground; drifting ghost life that changes
-# with the region; breathing blooms; rings to fly through and stones that sing; colour
-# bursting where you land and kill; and now and then something happens to the sky.
+# body. Thin on purpose (ART_DIRECTION.md): worn stains and the odd ring or singing stone
+# in the sky, remains and eyes in the depths, and full colour only on the moon and planets.
 # Everything is batched: one draw per chunk per kind, plus one each for life and bursts.
 
 const Biomes = preload("res://sky/biomes.gd")
 const Moon = preload("res://sky/moon.gd")
 const Air = preload("res://sky/air.gd")
+const Journey = preload("res://sky/journey.gd")
 
 const ART_FAR := 1200.0      # keep distant surface markings visible across the open sky
 const RING := 4.2            # radius of a ring to fly through
@@ -20,7 +20,8 @@ const EVENT_EVERY := 55.0
 const EVENT_LASTS := 16.0
 const EVENT_NAMES := ["THE SKY OPENS ITS EYE", "STARFALL", "THE BLOOM", "THE SKY IS BREATHING"]
 
-# Paint on a surface. kind: custom.x; custom.y seeds it. Only the lines are drawn.
+# Paint on a surface. kind: custom.x; custom.y seeds it; custom.z 1 lets it move and
+# change colour (moon and planets only). Only the lines are drawn.
 const ART_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -32,7 +33,7 @@ void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
 	float a = atan(p.y, p.x);
-	float t = TIME + data.y * 40.0;
+	float t = TIME * data.z + data.y * 40.0;
 	float lit = 0.0;
 	float other = 0.0;
 	int kind = int(data.x + 0.5);
@@ -68,6 +69,11 @@ void fragment() {
 		lit += inside * step(abs(length(look) - 0.24), 0.04);
 		other = inside * step(abs(look.x), 0.035) * step(abs(look.y), 0.2);
 		lit += step(0.9, cos(a * 11.0)) * step(0.72, r) * step(r, 0.95) * step(lid + 0.08, abs(p.y));
+	} else if (kind == 6) {  // an old stain: a pool, a drag and spatter
+		vec2 c = floor(p * 18.0);
+		float edge = 0.45 + 0.16 * sin(a * 3.0 + data.y * 20.0) + 0.1 * sin(a * 7.0 + data.y * 50.0) + (h(c) - 0.5) * 0.18;
+		lit = step(r, edge) + step(0.955, h(c + data.y * 9.0)) * step(r, 0.97);
+		lit += step(abs(p.y - sin(p.x * 3.0 + data.y * 6.0) * 0.12), 0.07 * (1.0 - p.x)) * step(0.0, p.x) * step(r, 0.95);
 	} else {  // a column of unreadable writing
 		vec2 g = vec2(p.x * 3.0, p.y * 9.0 + t * 0.35);
 		vec2 c = floor(g);
@@ -78,11 +84,12 @@ void fragment() {
 		other = lit * step(0.86, h(c + floor(t * 1.3)));
 	}
 	if (lit + other < 0.5) discard;
-	vec3 turned = tint.g > 0.7 ? vec3(0.95, 0.08, 0.5) : vec3(0.6, 0.95, 0.08);
+	vec3 turned = tint.g > tint.r ? vec3(0.95, 0.08, 0.5) : vec3(0.6, 0.95, 0.08);
 	float shift = 0.5 + 0.5 * sin(t * 0.35 + r * 2.0);
-	vec3 col = mix(tint, turned, shift * 0.7);
-	col = mix(col, vec3(1.0, 0.85, 0.8), min(other, 1.0) * 0.35);
-	ALBEDO = col * (0.46 + 0.18 * sin(t * 1.3 - r * 4.0) + min(other, 1.0) * 0.3);
+	vec3 col = mix(tint, turned, shift * 0.7 * data.z);
+	col = mix(col, vec3(1.0, 0.85, 0.8), min(other, 1.0) * 0.35 * data.z);
+	float grit = 0.75 + 0.5 * h(floor(UV * 40.0));
+	ALBEDO = col * mix(0.8 * grit, 0.46 + 0.18 * sin(t * 1.3 - r * 4.0) + min(other, 1.0) * 0.3, data.z);
 }
 """
 
@@ -109,9 +116,8 @@ void vertex() {
 	tint = COLOR.rgb;
 }
 void fragment() {
-	float wave = smoothstep(-0.5, 0.5, sin(band - TIME * 3.0));
-	vec3 col = mix(tint, tint.g > 0.7 ? vec3(0.95, 0.08, 0.5) : vec3(0.6, 0.95, 0.08), wave * 0.65);
-	ALBEDO = mix(col * (0.62 + 0.28 * wave), vec3(1.0), hit * 0.7);
+	float wave = smoothstep(-0.5, 0.5, sin(band - TIME * 0.8));
+	ALBEDO = mix(tint * (0.7 + 0.35 * wave), vec3(0.9, 0.88, 0.8), hit * 0.5);
 }
 """
 
@@ -158,11 +164,11 @@ void fragment() {
 		float a = atan(p.y, p.x) + t * 0.6;
 		float n = 3.0 + floor(seed * 4.0);
 		float d = r * cos(mod(a, 6.28318 / n) - 3.14159 / n);
-		lit = smoothstep(0.06, 0.0, abs(d - 0.62)) + smoothstep(0.05, 0.0, abs(d - 0.32 - 0.12 * sin(t * 4.0)));
+		lit = smoothstep(0.06, 0.0, abs(d - 0.62)) + smoothstep(0.05, 0.0, abs(d - 0.32 - 0.12 * sin(t * 0.9)));
 	} else if (k == 3) {  // glitch: torn blocks
 		float row = floor(p.y * 6.0);
-		float slip = fract(sin(row * 12.9 + floor(t * 6.0) * 3.7) * 4375.8) - 0.5;
-		lit = step(abs(p.x + slip * 0.7), 0.45) * step(abs(p.y), 0.55) * step(0.35, fract(sin(row * 7.0 + seed * 9.0) * 91.0 + floor(t * 3.0) * 0.37));
+		float slip = fract(sin(row * 12.9) * 4375.8 + t * 0.08) - 0.5;
+		lit = step(abs(p.x + slip * 0.7), 0.45) * step(abs(p.y), 0.55) * step(0.35, fract(sin(row * 7.0 + seed * 9.0) * 91.0 ));
 	} else {  // an eye, watching
 		float open = clamp(sin(t * 0.5) * 3.0 + 2.2, 0.03, 1.0);
 		float lid = (1.0 - p.x * p.x) * 0.55 * open;
@@ -211,10 +217,10 @@ void fragment() {
 	} else if (k == 2) { // confetti
 		lit = step(abs(p.x), 0.4) * step(abs(p.y), 0.65);
 	} else {            // a torn glitch shard
-		lit = step(abs(p.x), 0.5) * step(abs(p.y), 0.18 + 0.3 * step(0.5, fract(p.x * 4.0 + TIME)));
+		lit = step(abs(p.x), 0.5) * step(abs(p.y), 0.18 + 0.3 * step(0.5, fract(p.x * 4.0 + seed * 7.0)));
 	}
 	if (lit * density < 0.02) discard;
-	ALBEDO = mix(one, two, 0.5 + 0.5 * sin(seed * 30.0 + TIME * 2.0)) * lit * density;
+	ALBEDO = mix(one, two, 0.5 + 0.5 * sin(seed * 30.0)) * lit * density;
 }
 """
 
@@ -248,7 +254,7 @@ void fragment() {
 	float r = length(p);
 	float lit = ripple > 0.5 ? smoothstep(0.1, 0.0, abs(r - 0.85)) + smoothstep(0.06, 0.0, abs(r - 0.55)) * 0.5 : smoothstep(1.0, 0.1, r) * 1.4;
 	if (lit < 0.02) discard;
-	ALBEDO = mix(tint, tint.g > 0.7 ? vec3(0.95, 0.08, 0.5) : vec3(0.6, 0.95, 0.08), 1.0 - left) * lit * left;
+	ALBEDO = tint * lit * left * 0.8;
 }
 """
 
@@ -331,7 +337,7 @@ static func _batch(parent: Node3D, mesh: String, material: String, list: Array, 
 	return many
 
 # Flat paint lying on a surface at `at`, or standing on a wall facing `face`.
-static func paint(at: Vector3, size: Vector2, colour: Color, kind: int, seed: float, turn: float = 0.0, face := Vector3.UP) -> Array:
+static func paint(at: Vector3, size: Vector2, colour: Color, kind: int, seed: float, turn: float = 0.0, face := Vector3.UP, wild: float = 0.0) -> Array:
 	colour = Color(colour.r * 0.45, colour.g * 0.45, colour.b * 0.45, colour.a * 0.8)  # graffiti, worn
 	var basis: Basis
 	if face == Vector3.UP:
@@ -340,7 +346,7 @@ static func paint(at: Vector3, size: Vector2, colour: Color, kind: int, seed: fl
 		var up := Vector3.UP - face * face.y
 		up = up.normalized() if up.length() > 0.01 else Vector3.FORWARD
 		basis = Basis(up.cross(face).normalized(), face, -up)
-	return [Transform3D(basis * Basis.from_scale(Vector3(size.x, 1.0, size.y)), at), colour, Color(kind, seed, 0, 0)]
+	return [Transform3D(basis * Basis.from_scale(Vector3(size.x, 1.0, size.y)), at), colour, Color(kind, seed, wild, 0)]
 
 static func warm(sample: Node3D, near: Vector3) -> void:
 	var small := Transform3D(Basis.from_scale(Vector3.ONE * 0.2), near)
@@ -419,37 +425,27 @@ func burst(at: Vector3, colour: Color, size: float = 1.0) -> void:
 		burst_pool.set_instance_color(n, colour)
 		burst_pool.set_instance_transform(n, Transform3D(Basis(), at))
 
-# Something to greet you: paint on your own ground, a chain of rings off the edge, a
-# bloom overhead and three stones that sing.
+# Something to greet you, quietly: a stain on your own ground, three rings off the edge
+# and three stones that sing. The first and only colour here is the sodium accent.
 func _build_home(rng: RandomNumberGenerator) -> void:
 	var home: Vector3 = world.home
-	var art: Array = []
-	var wide := 9.0 if world.look_index == 0 else 12.0
-	art.append(paint(home + Vector3(0, 0.025, -1.0), Vector2.ONE * wide * 1.5, PETALS[1] * 0.75, 0, 0.3))
-	art.append(paint(home + Vector3(0, 0.035, -1.0), Vector2.ONE * wide * 0.55, PETALS[2] * 0.7, 3, 0.7))
-	for i in 6:
-		var angle := i * TAU / 6.0 + 0.5
-		art.append(paint(home + Vector3(sin(angle) * wide * 0.8, 0.045, cos(angle) * wide * 0.8 - 1.0), Vector2.ONE * 3.2, PETALS[i % 4], 4 if i % 3 == 0 else 2, rng.randf(), angle))
-	_batch(self, "flat", "art", art)
+	var first: Color = Journey.ACCENTS[0][1]
+	_batch(self, "flat", "art", [paint(home + Vector3(2.5, 0.025, -4.0), Vector2.ONE * 5.0, Journey.BLOOD * 2.0, 6, rng.randf(), rng.randf() * TAU)])
 	var hoops: Array = []
 	var start := home + Vector3(-16, 1.0, -14)
-	for i in 5:
+	for i in 3:
 		var at := start + Vector3(-i * 11.0, -i * 3.5, -i * 5.0 + sin(i * 1.7) * 5.0)
-		_ring_at(hoops, at, Vector3(-11.0, -3.5, -5.0).normalized(), i)
+		_ring_at(hoops, at, Vector3(-11.0, -3.5, -5.0).normalized(), i, first * 0.8)
 	_close_rings(self, hoops)
 	var stones: Array = []
 	for i in 3:
-		_singer_at(stones, home + Vector3((i - 1) * 5.5, 2.6, -9.0), i * 2)
+		_singer_at(stones, home + Vector3((i - 1) * 5.5, 2.6, -9.0), i * 2, first)
 	_close_singers(self, stones)
-	var petals: Array = []
-	_bloom_at(petals, home + Vector3(-30, 24, -58), 11.0, rng)
-	_bloom_at(petals, home + Vector3(46, 8, -30), 7.0, rng)
-	_batch(self, "petal", "spin", petals)
 
-func _ring_at(list: Array, at: Vector3, normal: Vector3, i: int) -> void:
+func _ring_at(list: Array, at: Vector3, normal: Vector3, i: int, colour: Color) -> void:
 	# The torus lies flat; stand it up facing along the way you fly.
 	var basis := Basis(Quaternion(Vector3.UP, normal)) * Basis.from_scale(Vector3.ONE * RING)
-	list.append([[Transform3D(basis, at), PETALS[i % PETALS.size()], Color(1.1 if i % 2 else -1.1, i * 1.3, 0.05, 0)], at, normal, i])
+	list.append([[Transform3D(basis, at), colour, Color(0.4 if i % 2 else -0.4, i * 1.3, 0.02, 0)], at, normal, i])
 
 func _close_rings(owner_node: Node3D, hoops: Array) -> void:
 	if hoops.is_empty():
@@ -458,8 +454,8 @@ func _close_rings(owner_node: Node3D, hoops: Array) -> void:
 	for i in hoops.size():
 		rings.append({"at": hoops[i][1], "normal": hoops[i][2], "note": hoops[i][3], "many": many, "i": i, "done": -100.0, "owner": owner_node, "side": 0.0})
 
-func _singer_at(list: Array, at: Vector3, note: int) -> void:
-	list.append([[Transform3D(Basis.from_scale(Vector3(0.75, 0.75, 0.75)), at), PETALS[note % PETALS.size()], Color(1.4, note * 0.9, 0.07, 0)], at, note])
+func _singer_at(list: Array, at: Vector3, note: int, colour: Color) -> void:
+	list.append([[Transform3D(Basis.from_scale(Vector3(0.55, 0.75, 0.55)), at), colour, Color(0.5, note * 0.9, 0.03, 0)], at, note])
 
 func _close_singers(owner_node: Node3D, stones: Array) -> void:
 	if stones.is_empty():
@@ -503,7 +499,6 @@ func dress_chunk(root: Node3D, corner: Vector3, key: Vector3i) -> void:
 			continue
 		_paint_deck(art, body, top, half, rng)
 	if world.layer_at(corner + world.CHUNK * 0.5) == null and corner.y >= world.SURFACE_FROM and corner.y <= world.TOP:
-		_paint_walls(art, root, corner, key, rng)
 		_play_things(root, corner, rng)
 	_batch(root, "flat", "art", art, ART_FAR)
 
@@ -511,124 +506,127 @@ func _paint_deck(art: Array, body: Node3D, top: float, half: Vector2, rng: Rando
 	var short := minf(half.x, half.y)
 	if short < 1.0:
 		return
-	var region := Biomes.at(body.position, world.home)
-	var kind: int = [[0, 1, 3, 4], [2, 2, 0, 4], [0, 3, 1, 3], [1, 5, 1, 4]][region][rng.randi() % 4]
-	var colour: Color = PETALS[rng.randi() % 4] if region == Biomes.PLAIN else Biomes.edge_colour(region, rng)
-	var basis := body.basis
-	var long := maxf(half.x, half.y)
-	var count := clampi(int(long / short), 1, 4)
-	var along := Vector3.RIGHT if half.x > half.y else Vector3.BACK
-	for i in count:
-		var slide := along * ((i + 0.5) / count * 2.0 - 1.0) * long
-		var size := Vector2.ONE * minf(short, long / count) * 1.7
-		art.append(paint(body.position + basis * slide + Vector3(0, top + 0.02, 0), size, colour, kind, rng.randf(), body.rotation.y))
-
-# Writing down the towers, or glowing growth round the great trunk.
-func _paint_walls(art: Array, root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberGenerator) -> void:
-	if world.look_index == 0:
-		var here: Dictionary = world.tower(key.x, key.z)
-		if here.top <= corner.y + 4.0:
-			return
-		var middle := Vector3(corner.x + 22.0, 0, corner.z + 22.0)
-		var upper := minf(corner.y + world.CHUNK.y, here.top - 2.0)
-		for side in 4:
-			if rng.randf() > 0.55:
-				continue
-			var out := Vector3.FORWARD.rotated(Vector3.UP, side * PI * 0.5)
-			var across := out.cross(Vector3.UP)
-			var roll := rng.randf()
-			var size := Vector2(2.2, minf(11.0, upper - corner.y))
-			var kind := 5
-			if roll > 0.93:
-				kind = 4
-				size = Vector2.ONE * minf(here.width * 0.8, upper - corner.y)
-			elif roll > 0.7:
-				kind = 1 if roll < 0.82 else 2
-				size = Vector2(here.width * 0.8, size.y)
-			var slide := rng.randf_range(-0.5, 0.5) * maxf(0.0, here.width - size.x - 0.5)
-			art.append(paint(middle + out * (here.width * 0.5 + 0.06) + across * slide + Vector3(0, upper - size.y * 0.5, 0),
-				size, PETALS[(here.rim + side) % PETALS.size()], kind, rng.randf(), 0.0, out))
+	# Here and there, something happened on this one.
+	if rng.randf() > 0.09:
 		return
-	# The trunk is nine flat faces that widen towards the top.
-	for face in 9:
-		var angle := (face + 0.5) * TAU / 9.0
-		var out := Vector3(sin(angle), 0, cos(angle))
-		var level := corner.y + 7.0
-		if level > 688.0:
-			return
-		var reach: float = world.TRUNK * (0.75 + 0.25 * level / world.CROWN) * cos(PI / 9.0)
-		var at := out * (reach + 0.12) + Vector3(0, level, 0)
-		if at.x < corner.x or at.x >= corner.x + world.CHUNK.x or at.z < corner.z or at.z >= corner.z + world.CHUNK.z:
-			continue
-		var roll := rng.randf()
-		var kind := 2 if roll < 0.5 else (5 if roll < 0.75 else (4 if roll < 0.83 else 3))
-		var size := Vector2(12.0, 13.5) if kind == 2 else (Vector2(2.6, 12.0) if kind == 5 else Vector2.ONE * 9.0)
-		art.append(paint(at, size, [PETALS[0], PETALS[1], PETALS[3], PETALS[2]][rng.randi() % 4], kind, rng.randf(), 0.0, out))
+	var old_blood := rng.randf() < 0.45
+	var colour: Color = Journey.BLOOD * 2.0 if old_blood else Journey.RUST * 0.8
+	var at := body.position + body.basis * Vector3(rng.randf_range(-0.4, 0.4) * half.x, 0, rng.randf_range(-0.4, 0.4) * half.y)
+	art.append(paint(at + Vector3(0, top + 0.02, 0), Vector2.ONE * short * 1.1, colour, 6 if old_blood else 2, rng.randf(), rng.randf() * TAU))
 
-# Rings, singing stones and blooms, the same for everyone.
+# Rings and singing stones, few enough to be worth going to, the same for everyone.
 func _play_things(root: Node3D, corner: Vector3, rng: RandomNumberGenerator) -> void:
 	var size: Vector3 = world.CHUNK
 	var at := corner + Vector3(rng.randf_range(10, size.x - 10), rng.randf_range(2, size.y - 2), rng.randf_range(10, size.z - 10))
 	var roll := rng.randf()
 	var clear: bool = not world.climb.near(at) and not world.blocked(at, RING + 2.0)
-	if roll < 0.022 and clear:
+	var colour: Color = Journey.accent(Journey.along(at, world.home))
+	if roll < 0.012 and clear:
 		var heading := rng.randf() * TAU
 		var step := Vector3(sin(heading) * 12.0, -3.0, cos(heading) * 12.0)
 		var hoops: Array = []
 		for i in 3:
-			_ring_at(hoops, at + step * i, step.normalized(), i + rng.randi() % 4)
+			_ring_at(hoops, at + step * i, step.normalized(), i + rng.randi() % 4, colour)
 		_close_rings(root, hoops)
-	elif roll < 0.032 and clear:
-		var petals: Array = []
-		_bloom_at(petals, at, rng.randf_range(3.5, 8.0), rng)
-		_batch(root, "petal", "spin", petals)
 	var stones: Array = []
 	for body in root.get_children():
-		if body is StaticBody3D and body.has_meta("deck") and rng.randf() < 0.07:
+		if body is StaticBody3D and body.has_meta("deck") and rng.randf() < 0.025:
 			var deck: Vector3 = body.get_meta("deck")
-			_singer_at(stones, body.position + body.basis * Vector3(deck.y * 0.7, 0, -deck.z * 0.7) + Vector3(0, deck.x + 2.4, 0), rng.randi() % NOTES.size())
+			_singer_at(stones, body.position + body.basis * Vector3(deck.y * 0.7, 0, -deck.z * 0.7) + Vector3(0, deck.x + 2.4, 0), rng.randi() % NOTES.size(), colour)
 	_close_singers(root, stones)
 
 # ---------------------------------------------------------------- below, and beyond
 
+# What is left of the others: stains underfoot, bones, shapes hung on chains, growths of
+# flesh, and eyes in the dark. More of it, and worse, the further down.
 func _dress_depths(rng: RandomNumberGenerator) -> void:
 	var depths = world.depths
 	var sections: Dictionary = {}   # one batch per stretch, so distance culls it
 	for i in depths.route.size():
 		var step: Dictionary = depths.route[i]
-		var part: int = i / 12
-		if not sections.has(part):
-			sections[part] = [[], []]
-		var at: Vector3 = step.at
-		var zone: Dictionary = depths._zone(at + Vector3(0, -1, 0))
-		var hell: bool = at.y < world.height_of(world.HELL_FROM)
-		var colour: Color = zone.rim
 		if step.mover:
 			continue
-		var big: bool = step.station >= 0
-		sections[part][0].append(paint(at + Vector3(0, 0.03, 0), Vector2.ONE * step.half * (1.7 if big else 1.5), colour,
-			[2, 0, 4, 3][i % 4] if not big else 0, rng.randf(), rng.randf() * TAU))
-		# Crystals hanging in the dark off to the side, breathing.
-		for k in 3:
+		var part: int = i / 12
+		if not sections.has(part):
+			sections[part] = {"art": [], "box": [], "sack": [], "eye": []}
+		var into: Dictionary = sections[part]
+		var at: Vector3 = step.at
+		var dread := clampf(-at.y / 1400.0, 0.0, 1.0)
+		var half: float = step.half
+		if rng.randf() < 0.25 + dread * 0.5:
+			into.art.append(paint(at + Vector3(rng.randf_range(-0.4, 0.4) * half, 0.03, rng.randf_range(-0.4, 0.4) * half), Vector2.ONE * half * rng.randf_range(0.9, 1.5), Journey.BLOOD * 2.0, 6, rng.randf(), rng.randf() * TAU))
+		# Bones at the edge.
+		if rng.randf() < 0.2 + dread * 0.4:
+			var heap := at + Vector3(half * 0.7, 0.08, 0).rotated(Vector3.UP, rng.randf() * TAU)
+			for k in 7:
+				into.box.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(rng.randf_range(0.5, 1.1), 0.09, 0.09)),
+					heap + Vector3(rng.randf_range(-0.5, 0.5), k * 0.03, rng.randf_range(-0.5, 0.5))), Journey.BONE])
+			into.sack.append([Transform3D(Basis.from_scale(Vector3(0.34, 0.3, 0.38)), heap + Vector3(0, 0.3, 0)), Journey.BONE])
+		# Shapes hanging on chains out in the gloom.
+		for k in 2:
+			if rng.randf() > 0.2 + dread * 0.6:
+				continue
 			var angle := rng.randf() * TAU
-			var spot := at + Vector3(sin(angle), 0, cos(angle)) * rng.randf_range(9.0, 24.0) + Vector3(0, rng.randf_range(-7.0, 9.0), 0)
-			var tall := rng.randf_range(1.2, 4.5)
-			sections[part][1].append([Transform3D(Basis(Vector3.FORWARD, rng.randf_range(-0.5, 0.5)) * Basis.from_scale(Vector3(tall * 0.35, tall, tall * 0.35)), spot),
-				colour if k == 0 else (Color(1.0, 0.12, 0.03) if hell else PETALS[(i / 3) % 3]), Color(0.3, rng.randf() * TAU, 0.1, 0)])
-		if i % 3 == 1:
+			var spot := at + Vector3(sin(angle), 0, cos(angle)) * rng.randf_range(7.0, 15.0) + Vector3(0, rng.randf_range(-1.0, 6.0), 0)
+			var chain_long := rng.randf_range(8.0, 22.0)
+			var lean := Basis(Vector3.FORWARD, rng.randf_range(-0.12, 0.12))
+			into.box.append([Transform3D(Basis.from_scale(Vector3(0.08, chain_long, 0.08)), spot + Vector3(0, chain_long * 0.5 + 1.2, 0)), Journey.RUST * 0.6])
+			var skin: Color = Journey.FLESH if rng.randf() < dread else Journey.BONE * 0.6
+			into.sack.append([Transform3D(lean * Basis.from_scale(Vector3(0.75, 2.1, 0.6)), spot), skin])
+			into.sack.append([Transform3D(Basis.from_scale(Vector3(0.45, 0.5, 0.45)), spot + Vector3(0.12, 1.25, 0)), skin * 0.85])
+			if rng.randf() < dread:
+				into.art.append(paint(spot + Vector3(0, -6.0, 0), Vector2.ONE * 3.0, Journey.BLOOD * 2.0, 6, rng.randf()))
+		# Eyes, in pairs, well out of reach.
+		if rng.randf() < 0.15 + dread * 0.45:
 			var angle := rng.randf() * TAU
 			var away := Vector3(sin(angle), 0, cos(angle))
-			var wide := rng.randf_range(9.0, 17.0)
-			sections[part][0].append(paint(at + away * rng.randf_range(24.0, 36.0) + Vector3(0, rng.randf_range(-8.0, 10.0), 0),
-				Vector2.ONE * wide, colour if hell or i % 2 else PETALS[(i / 3) % 3], [4, 0, 3, 2, 5][(i / 3) % 5], rng.randf(), 0.0, -away))
-		if i % 9 == 4:
-			var petals: Array = []
-			var angle := rng.randf() * TAU
-			_bloom_at(petals, at + Vector3(sin(angle) * 22.0, rng.randf_range(6, 14), cos(angle) * 22.0), rng.randf_range(3.0, 6.0), rng)
-			_batch(self, "petal", "spin", petals, 160.0)
+			var spot := at + away * rng.randf_range(18.0, 34.0) + Vector3(0, rng.randf_range(-6.0, 8.0), 0)
+			var across := away.cross(Vector3.UP)
+			for side in [-0.26, 0.26]:
+				into.eye.append([Transform3D(Basis.from_scale(Vector3(0.14, 0.09, 0.14)), spot + across * side), Color(0.85, 0.62, 0.25) if dread < 0.35 else Color(0.8, 0.06, 0.02)])
 	for part in sections:
-		_batch(self, "flat", "art", sections[part][0], 220.0)
-		_batch(self, "gem", "spin", sections[part][1], 220.0)
+		_batch(self, "flat", "art", sections[part].art, 220.0)
+		_solid_batch("box", sections[part].box, false)
+		_solid_batch("sack", sections[part].sack, false)
+		_solid_batch("sack", sections[part].eye, true)
+
+# Plain coloured shapes, lit like everything else unless they are eyes. list: [transform, colour].
+func _solid_batch(shape: String, list: Array, unlit: bool) -> void:
+	if list.is_empty():
+		return
+	var key := "solid%s" % unlit
+	if not materials.has(key):
+		var made := StandardMaterial3D.new()
+		made.vertex_color_use_as_albedo = true
+		made.vertex_color_is_srgb = true
+		made.roughness = 1.0
+		if unlit:
+			made.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		materials[key] = made
+	if not meshes.has("solid" + shape):
+		if shape == "box":
+			meshes["solidbox"] = BoxMesh.new()
+		else:
+			var ball := SphereMesh.new()
+			ball.radius = 0.5
+			ball.height = 1.0
+			ball.radial_segments = 7
+			ball.rings = 4
+			meshes["solidsack"] = ball
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_colors = true
+	many.mesh = meshes["solid" + shape]
+	many.instance_count = list.size()
+	for i in list.size():
+		many.set_instance_transform(i, list[i][0])
+		many.set_instance_color(i, list[i][1])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = many
+	node.material_override = materials[key]
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = 220.0
+	add_child(node)
 
 func _dress_moon(rng: RandomNumberGenerator) -> void:
 	var art: Array = []
@@ -640,7 +638,7 @@ func _dress_moon(rng: RandomNumberGenerator) -> void:
 		var z := cos(angle) * out
 		var size := rng.randf_range(5.0, 11.0)
 		var normal := Vector3(Moon.ground(x - 1.5, z).x - Moon.ground(x + 1.5, z).x, 3.0, Moon.ground(x, z - 1.5).x - Moon.ground(x, z + 1.5).x).normalized()
-		art.append(paint(Moon.on(world.moon, x, z) + normal * 0.3, Vector2.ONE * size, [Color(0.55, 0.0, 0.8), Color(0.85, 0.0, 0.35), Color(0.15, 0.55, 0.0)][i % 3], [4, 0, 2, 3][i % 4], rng.randf(), 0.0, normal))
+		art.append(paint(Moon.on(world.moon, x, z) + normal * 0.3, Vector2.ONE * size, [Color(0.55, 0.0, 0.8), Color(0.85, 0.0, 0.35), Color(0.15, 0.55, 0.0)][i % 3], [4, 0, 2, 3][i % 4], rng.randf(), 0.0, normal, 1.0))
 	for i in 90:
 		var angle := rng.randf() * TAU
 		var out := rng.randf_range(10.0, Moon.RADIUS * 0.92)
@@ -663,7 +661,7 @@ func _dress_planet(planet: Dictionary, rng: RandomNumberGenerator) -> void:
 		var at: Vector2 = space._spot(planet, rng, 0.08, 0.86)
 		var normal := Vector3(space._height(planet, at.x - 2, at.y) - space._height(planet, at.x + 2, at.y), 4.0,
 			space._height(planet, at.x, at.y - 2) - space._height(planet, at.x, at.y + 2)).normalized()
-		art.append(paint(space._on(planet, at.x, at.y) + normal * 0.35, Vector2.ONE * rng.randf_range(3.5, 8.0), colours[n % 2], kinds[n % 2], rng.randf(), 0.0, normal))
+		art.append(paint(space._on(planet, at.x, at.y) + normal * 0.35, Vector2.ONE * rng.randf_range(3.5, 8.0), colours[n % 2], kinds[n % 2], rng.randf(), 0.0, normal, 1.0))
 	for n in int(radius * 0.6):
 		var at: Vector2 = space._spot(planet, rng, 0.1, 0.9)
 		var tall := rng.randf_range(0.5, 2.6)
@@ -725,9 +723,9 @@ func update(delta: float, player_at: Vector3) -> void:
 			_light(ring)
 			chain += 1
 			chain_left = 7.0
-			burst(ring.at, PETALS[ring.note % PETALS.size()], 2.2)
+			burst(ring.at, Journey.accent(Journey.along(ring.at, world.home)), 2.2)
 			_sing(chain - 1)
-			game._feedback("THROUGH" if chain == 1 else "THROUGH x%d" % chain, 1.2, 2)
+			game._narrate("THROUGH" if chain == 1 else "THROUGH x%d" % chain, 1.2, 2)
 			if chain % 3 == 0:
 				game.health = mini(100, game.health + 10)
 		if absf(side) > 0.05:
@@ -740,7 +738,7 @@ func update(delta: float, player_at: Vector3) -> void:
 	if player.is_on_floor():
 		if fall > 9.0:
 			var strength := clampf(fall / 22.0, 0.5, 2.0)
-			burst(player_at + Vector3(0, 0.15, 0), PETALS[randi() % 4], strength)
+			burst(player_at + Vector3(0, 0.15, 0), Journey.BONE * 0.55, strength)
 			_sing(randi() % 3, 0.5)
 		fall = 0.0
 	else:
@@ -749,7 +747,7 @@ func update(delta: float, player_at: Vector3) -> void:
 func _ring_stone(stone: Dictionary) -> void:
 	_light(stone)
 	_sing(stone.note)
-	burst(stone.at, PETALS[stone.note % PETALS.size()], 0.9)
+	burst(stone.at, Journey.accent(Journey.along(stone.at, world.home)), 0.9)
 
 # A shot that lands near a stone makes it sing.
 func shot(at: Vector3, radius: float) -> void:
@@ -757,49 +755,51 @@ func shot(at: Vector3, radius: float) -> void:
 		if stone.at.distance_to(at) < maxf(1.4, radius) and clock - stone.done > 0.25:
 			_ring_stone(stone)
 
-# What drifts about, by where you are.
-func _dress_air(eye: Vector3, delta: float) -> void:
+# What drifts about, by where you are: nothing at the start, a few pale things far out,
+# eyes below, and a crowd of colour only on the moon and the planets.
+func _dress_air(eye: Vector3, _delta: float) -> void:
 	var kind := 0
-	var one := Color(0.55, 0.12, 0.85)
-	var two := Color(0.25, 0.8, 0.15)
-	var strength := 0.8
+	var one := Journey.BONE * 0.5
+	var two := Journey.accent(Journey.along(eye, world.home))
+	var strength := maxf(0.0, Journey.along(eye, world.home) - 0.15) * 0.8
 	var layer = world.layer_at(eye)
 	if layer == world.depths:
 		var zone: Dictionary = world.depths._zone(eye)
 		var hell: bool = eye.y < world.height_of(world.HELL_FROM)
 		one = zone.rim
-		two = Color(1.0, 0.08, 0.02) if hell else zone.trip[1] * 1.8
-		kind = 4 if hell or zone.name == "THE OSSUARY" or zone.name == "THE PSYCHOSIS HOLLOW" else 1
-		strength = 1.8
+		two = Color(1.0, 0.08, 0.02) if hell else Journey.BLOOD * 2.0
+		kind = 4
+		strength = 0.7
 	elif layer == world.space:
 		var planet: Dictionary = world.space._near(eye)
 		if not planet.is_empty():
 			one = planet.glow
 			two = planet.crust[2]
 			kind = {"MARS": 3, "JUPITER": 2, "SATURN": 2, "THE ROT": 1, "OSIS": 4}[planet.name]
-	elif not world.on_moon:
-		kind = [0, 1, 2, 3][world.biome]
-		one = [one, Color(0.3, 1.0, 0.1), Color(1.0, 0.05, 0.7), Color(0.9, 0.95, 0.9)][world.biome]
-		two = [two, Color(1.0, 0.1, 0.55), Color(0.9, 0.9, 0.05), Color(0.95, 0.02, 0.25)][world.biome]
-	else:
+			strength = 1.5
+	elif world.on_moon:
 		kind = 4
+		one = Color(0.55, 0.12, 0.85)
+		two = Color(0.25, 0.8, 0.15)
+		strength = 0.9
+	elif world.biome != Biomes.PLAIN:
+		kind = world.biome
+		one = Journey.SIGNATURE[world.biome]
+		two = one * 0.5
+		strength = 0.35
 	var material := _material("life")
 	material.set_shader_parameter("kind", float(kind))
 	material.set_shader_parameter("one", Vector3(one.r, one.g, one.b))
 	material.set_shader_parameter("two", Vector3(two.r, two.g, two.b))
 	material.set_shader_parameter("strength", strength)
-	# Weather: leaves in the jungle, confetti at the rave, torn shards in the glitch.
+	if life:
+		life.visible = strength > 0.0
+	# Weather: dead leaves in the jungle, paper at the rave, ash in the glitch.
 	var weather_kind := 0
 	if layer == null and not world.on_moon:
 		weather_kind = world.biome
-	var weather_one := Color(0.35, 1.0, 0.12)
-	var weather_two := Color(1.0, 0.1, 0.55)
-	if weather_kind == 2:
-		weather_one = Color(1.0, 0.1, 0.7)
-		weather_two = Color(0.1, 0.9, 0.9)
-	elif weather_kind == 3:
-		weather_one = Color(0.9, 0.95, 0.9)
-		weather_two = Color(0.95, 0.02, 0.25)
+	var weather_one: Color = [Color.BLACK, Journey.MOSS, Journey.SIGNATURE[2] * 0.4, Journey.BONE * 0.4][weather_kind]
+	var weather_two: Color = [Color.BLACK, Journey.RUST * 0.5, Journey.BONE * 0.25, Journey.CONCRETE][weather_kind]
 	var weather_material := _material("weather")
 	weather_material.set_shader_parameter("kind", float(weather_kind))
 	weather_material.set_shader_parameter("one", Vector3(weather_one.r, weather_one.g, weather_one.b))
@@ -817,13 +817,17 @@ func _sky_event(eye: Vector3) -> void:
 	if into < EVENT_LASTS:
 		amount = smoothstep(0.0, 3.0, into) * (1.0 - smoothstep(EVENT_LASTS - 4.0, EVENT_LASTS, into))
 	var kind := posmod(turn, EVENT_NAMES.size())
+	# The eye may open anywhere; the colourful ones are only seen once colour is earned.
+	var earned := Journey.vivid(eye, world.home, world.on_moon or world.layer_at(eye) == world.space)
+	if kind != 0:
+		amount *= smoothstep(0.2, 1.0, earned)
 	var sky: ShaderMaterial = Air.sky_material(world.look_index)
 	sky.set_shader_parameter("event_kind", float(kind))
 	sky.set_shader_parameter("event_amount", amount)
 	sky.set_shader_parameter("event_time", into)
 	if amount > 0.2 and event_shown != turn and eye.y > 0.0 and game.game_state == "playing":
 		event_shown = turn
-		game._feedback(EVENT_NAMES[kind], 2.5, 2)
+		game._narrate(EVENT_NAMES[kind], 2.5, 2)
 		_sing(0, 0.45)
 		_sing(2, 0.45)
 

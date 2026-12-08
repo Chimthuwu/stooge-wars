@@ -1,37 +1,50 @@
-# Art direction (lite)
+# Art direction
 
-The first playable milestone must already look like this. Art is original or from the project's own asset folders; no emoji or placeholder shapes as final art unless that is the chosen style.
+A psychological thriller that sometimes turns to horror. A journey: the player starts in a
+drained, ominous place and earns colour by going further. This replaces the earlier "neon
+everywhere" direction. Open worlds first; the arenas keep their older look.
 
-## Visual identity
-Dark, gritty id/Epic 1996-99 era. Muted browns, greys and olive greens with saturated accents: lava orange, cyan, red, toxic green.
+## Colour is a reward
+All colour and its strength come from `sky/journey.gd`. Do not hard-code a new bright colour
+in scenery.
 
-## Palette
-- #2b2420 dark brown
-- #5a5047 stone grey
-- #4a5a3a olive
-- #8a4a22 rust
-- #ff5a10 lava
-- #18c8ff cyan light
-- #ffd23a muzzle
+| Where | What the player sees |
+| --- | --- |
+| Start | Concrete, rust, bark, bone, fog, a few dim sodium lamps. Nearly drained. |
+| Further out or higher | One new accent at a time: sodium, sick green, bruise, cold verdigris. |
+| Biomes | One signature each: jungle moss green, rave bruised magenta, glitch pale ash-teal. |
+| Depths | Colour drains: mud, mould, bone, bruised flesh, near black. Dried blood only. |
+| Hell | Fire, the one strong colour below. |
+| Moon and planets | Full neon and psychedelia, finally earned. |
 
-## Materials
-Low-res 64x64 generated textures with nearest filtering, each with a lighter trim or border. Existing textures for old arenas stay.
+Brighter and more saturated means more important. If everything glows, nothing does.
 
-## Camera and composition
-First-person, FOV and clip planes checked against the source; set explicitly only if the trace shows a problem.
+## Readability
+- Enemies, pickups and things you can use must be the clearest things in view. Scenery stays
+  darker and duller than any of them.
+- Distant giants are dark silhouettes, never lit like something to shoot.
+- No strobing, flicker or fast flashing in scenery. Motion in scenery is slow.
+- Readable without the flashlight, in the depths too. Long draw distance; fog sets mood and
+  must not hide the way.
+- Avoid a blue or an orange cast over the whole picture.
 
-## Interface and HUD
-Keep the existing retro HUD panels and fonts. Add armour and kills readouts in the same style later.
+## Threats, friends and finds
+- Threats only: black body, red eyes and red edge, a shudder, a low growl. Nothing else uses
+  that combination. Harmless creatures are pale and soft. Aiming shows a name and health.
+- Pickups stand under a steady column of light: amber for guns, green for health, pale for
+  power-ups.
 
-## References to learn from, not copy
-- Quake 1 E1M1
-- Unreal Tournament CTF-Face
-- Quake 3 DM17
+## Few things, with meaning
+- Prefer grounded surface detail (grain, seams, stains, grit) over added colour or glow.
+- A ring or singing stone is an invitation: rare enough to be worth going to.
+- Cartoony is allowed in small doses where the context wants it (monkeys, the odd creature),
+  and more freely on the planets.
 
-## Avoid
-- Photoreal or PBR shine
-- Smooth filtering
-- Washed-out ambient light
-- Fog or sky that hides geometry
+## Horror
+Tasteful: stains and drag marks, bone heaps, wrapped shapes hung on chains, flesh, pairs of
+eyes far off. It thickens with depth. Suggest more than show.
+
+## Interface
+Keep the existing retro HUD panels and fonts.
 
 <!-- volley-os:design thread=410007cbbf75 sha=bd8ac50130269859 -->

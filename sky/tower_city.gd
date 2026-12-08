@@ -9,7 +9,7 @@ var concrete: StandardMaterial3D
 var window_light: StandardMaterial3D
 
 func build_home() -> void:
-	concrete = matte(Color(0.2, 0.18, 0.25))
+	concrete = matte(Color(0.22, 0.205, 0.19))
 	window_light = glow(Color(0.55, 0.36, 0.14))
 	home = Vector3(22, HOME_HEIGHT, 22)
 	look_index = 0
@@ -183,16 +183,16 @@ func _far_row(middle: Vector2i, row: int, items: Array) -> void:
 		var at := Vector3((x + 0.5) * BLOCK, 0, (z + 0.5) * BLOCK)
 		var rim: Color = NEON[here.rim] * 0.75
 		# A touch narrower and lower than the real one, which hides it where both are drawn.
-		items.append(Far.item(at + Vector3(0, here.top * 0.5 - 0.6, 0), Vector3(here.width - 0.1, here.top - 1.2, here.width - 0.1), Color(0.2, 0.18, 0.25), 0.0, Color(0, 0, 0, 0), true))
-		items.append(Far.item(at + Vector3(0, here.top - 0.52, 0), Vector3(here.width + 1.9, 0.94, here.width + 1.9), Color(0.1, 0.09, 0.12), 0.0, rim))
+		items.append(Far.item(at + Vector3(0, here.top * 0.5 - 0.6, 0), Vector3(here.width - 0.1, here.top - 1.2, here.width - 0.1), Color(0.22, 0.205, 0.19), 0.0, Color(0, 0, 0, 0), true))
+		items.append(Far.item(at + Vector3(0, here.top - 0.52, 0), Vector3(here.width + 1.9, 0.94, here.width + 1.9), Color(0.11, 0.095, 0.085), 0.0, rim))
 		for step in [Vector2i(1, 0), Vector2i(0, 1)]:
 			var span := bridge(x, z, step)
 			if not span.is_empty():
-				items.append(Far.item(span.at, span.size * 0.97, Color(0.1, 0.09, 0.12), 0.0, NEON[span.rim] * 0.6))
+				items.append(Far.item(span.at, span.size * 0.97, Color(0.11, 0.095, 0.085), 0.0, NEON[span.rim] * 0.6))
 
 # Stepped towers many times the size of the rest, each with a halo.
 func _build_giants() -> void:
-	var skin := matte(Color(0.11, 0.09, 0.16))
+	var skin := matte(Color(0.11, 0.1, 0.095))
 	for i in GIANTS.size():
 		var giant: Array = GIANTS[i]
 		var middle := Vector3((giant[0] + 0.5) * BLOCK, 0, (giant[1] + 0.5) * BLOCK)

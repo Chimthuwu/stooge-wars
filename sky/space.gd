@@ -639,7 +639,7 @@ func _hurt(amount: int, from: Vector3, word: String) -> void:
 		return
 	tick = 1.0
 	game._player_damage(amount, from, true)
-	game._feedback(word, 1.2, 2)
+	game._narrate(word, 1.2, 2)
 
 func _hazard(hazard: Dictionary, time: float, delta: float, at: Vector3, on_floor: bool, here: bool) -> void:
 	var planet: Dictionary = hazard.planet

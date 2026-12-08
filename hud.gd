@@ -120,6 +120,10 @@ func _draw() -> void:
 		_draw_platform()
 		feed_top = 62.0
 	_draw_kills(feed_top)
+	if game.fury_time > 0.0:
+		_text(Vector2(size.x * 0.5, size.y * 0.5 + 78), "FURY  %.0f" % ceilf(game.fury_time), 20, MAYHEM, 1)
+	if game.leap_time > 0.0:
+		_text(Vector2(size.x * 0.5, size.y * 0.5 + 102), "LEAP  %.0f" % ceilf(game.leap_time), 20, ENERGY, 1)
 	if game.mayhem_time > 0.0:
 		_text(Vector2(size.x * 0.5, size.y * 0.5 + 52), "MAYHEM  %.0f" % ceilf(game.mayhem_time), 22, MAYHEM.lightened(0.2 * sin(clock * 12.0)), 1)
 
