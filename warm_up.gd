@@ -20,6 +20,8 @@ const Biomes = preload("res://sky/biomes.gd")
 const Portals = preload("res://portals.gd")
 
 static var kept: Dictionary = {}
+static var seen: Dictionary = {}      # ways of drawing already shown to the browser
+static var visited: Dictionary = {}   # maps already got ready
 
 static func run(game) -> void:
 	var layer := CanvasLayer.new()
@@ -95,75 +97,86 @@ static func run(game) -> void:
 	game.landing_marker.visible = false
 	game.viewmodel_container.visible = false
 	sky.queue_free()
-	await _every_map(game, label)
 	layer.queue_free()
 
+# Only a browser stalls badly enough to be worth it.
+static func needed(game) -> bool:
+	return OS.has_feature("web") and not visited.has(game.arena_choice)
+
 # A browser also builds another version of each shader for every mix of fog, lamp and
-# flashlight it is drawn under. So visit every map, and draw one of each kind of surface
-# it holds, with and without each light, before the player can.
-static func _every_map(game, label: Label) -> void:
+# flashlight it is drawn under. So the first time a map is played, draw one of each kind
+# of surface it holds, with and without each light, behind a cover. Doing all seven at
+# start-up made the game take minutes to open.
+static func map(game) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	var cover := ColorRect.new()
+	cover.color = Color(0.025, 0.022, 0.02)
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(cover)
+	var label := Label.new()
+	label.text = "PREPARING MAP…"
+	label.add_theme_font_size_override("font_size", 32)
+	label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	cover.add_child(label)
+	game.add_child(layer)
 	var tree: SceneTree = game.get_tree()
-	var chosen: int = game.arena_choice
+	var choice: int = game.arena_choice
 	var stood: Vector3 = game.player.position
-	var seen: Dictionary = {}
+	visited[choice] = true
 	var lamp := OmniLight3D.new()
 	lamp.omni_range = 20.0
 	# Or you fall, faster and faster, away from what is being shown to you.
 	game.set_physics_process(false)
-	var total: int = game.SKY + game.SKY_WORLDS.size()
-	for choice in total:
-		label.text = "LOADING… %d / %d" % [choice + 1, total]
-		await tree.process_frame
-		game.arena_choice = choice
-		game._build_arena()
-		game.arena_root.process_mode = Node.PROCESS_MODE_DISABLED
-		# Illuminate the actual spawn deck before collecting isolated material samples.
-		game.player.position = game.arena_info.player_spawn
-		var facing: Transform3D = game.camera.transform
-		var target := Vector3.ZERO
-		if game.sky_world:
-			target = game.sky_world.home
-		game.camera.look_at(target, Vector3.UP)
-		game.flashlight.visible = true
-		await RenderingServer.frame_post_draw
-		game.camera.transform = facing
-		game.flashlight.visible = false
-		var made: Array = _passing_things(game)
-		# Now, not later: a tracer is gone again within a slow frame.
-		_keep(game)
-		game.player.position = Vector3(0, 3000, 0)
-		var eye: Transform3D = game.camera.global_transform
-		var table := Node3D.new()
-		game.add_child(table)
-		var air: Environment = game.camera.get_environment() if game.camera.environment else game.get_world_3d().environment
-		var fog: bool = air != null and air.fog_enabled
-		var found: Array = []
-		# Fog and a sun that casts shadows each mean different shaders again.
-		var sun: DirectionalLight3D = game.arena_key_light
-		_gather(game, [fog, sun.visible, sun.shadow_enabled], seen, found)
-		for i in found.size():
-			var spot := eye.origin - eye.basis.z * 5.0 + eye.basis.x * ((i % 12) - 5.5) * 0.3 + eye.basis.y * ((i / 12 % 9) - 4.0) * 0.3
-			_show(table, found[i], spot)
-		table.add_child(lamp)
-		lamp.global_position = eye.origin - eye.basis.z * 3.0
-		for state in 4:
-			game.flashlight.visible = state % 2 == 1
-			lamp.visible = state >= 2
-			for i in 2:
-				await tree.process_frame
-		_keep(game)
-		table.remove_child(lamp)
-		table.queue_free()
-		for node in made:
-			if is_instance_valid(node):
-				node.queue_free()
+	await tree.process_frame
+	game.arena_root.process_mode = Node.PROCESS_MODE_DISABLED
+	# Illuminate the actual spawn deck before collecting isolated material samples.
+	game.player.position = game.arena_info.player_spawn
+	var facing: Transform3D = game.camera.transform
+	var target := Vector3.ZERO
+	if game.sky_world:
+		target = game.sky_world.home
+	game.camera.look_at(target, Vector3.UP)
+	game.flashlight.visible = true
+	await RenderingServer.frame_post_draw
+	game.camera.transform = facing
+	game.flashlight.visible = false
+	var made: Array = _passing_things(game)
+	# Now, not later: a tracer is gone again within a slow frame.
+	_keep(game)
+	game.player.position = Vector3(0, 3000, 0)
+	var eye: Transform3D = game.camera.global_transform
+	var table := Node3D.new()
+	game.add_child(table)
+	var air: Environment = game.camera.get_environment() if game.camera.environment else game.get_world_3d().environment
+	var fog: bool = air != null and air.fog_enabled
+	var found: Array = []
+	# Fog and a sun that casts shadows each mean different shaders again.
+	var sun: DirectionalLight3D = game.arena_key_light
+	_gather(game, [fog, sun.visible, sun.shadow_enabled], seen, found)
+	for i in found.size():
+		var spot := eye.origin - eye.basis.z * 5.0 + eye.basis.x * ((i % 12) - 5.5) * 0.3 + eye.basis.y * ((i / 12 % 9) - 4.0) * 0.3
+		_show(table, found[i], spot)
+	table.add_child(lamp)
+	lamp.global_position = eye.origin - eye.basis.z * 3.0
+	for state in 4:
+		game.flashlight.visible = state % 2 == 1
+		lamp.visible = state >= 2
+		for i in 2:
+			await tree.process_frame
+	_keep(game)
+	table.remove_child(lamp)
+	table.queue_free()
+	for node in made:
+		if is_instance_valid(node):
+			node.queue_free()
 	lamp.free()
 	game.flashlight.visible = false
-	game.arena_choice = chosen
 	game._build_arena()
 	game.player.position = stood
 	game.set_physics_process(true)
 	await tree.process_frame
+	layer.queue_free()
 
 # Things that are only there once something happens.
 static func _passing_things(game) -> Array:

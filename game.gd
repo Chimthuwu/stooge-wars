@@ -2724,6 +2724,18 @@ func _set_volume(value: float) -> void:
 		music.set_volume(master_volume, settings.music_volume)
 
 func _start_match() -> void:
+	if warming:
+		return
+	if WarmUp.needed(self):
+		warming = true
+		AudioServer.set_bus_mute(0, true)
+		game_state = "playing"
+		screen.visible = false
+		await WarmUp.map(self)
+		warming = false
+		AudioServer.set_bus_mute(0, false)
+		mp.refresh()
+		mp.respawn_bots.call_deferred()
 	_clear_impact_effects()
 	damage_notice_left = 0.0
 	if not mp.connected():
