@@ -59,7 +59,7 @@ func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumber
 		if not found.is_empty():
 			var seed_pod := disc(root, found.at, 3.0, 2.0, bark, found.rim)
 			number(seed_pod, 1.0, NEON[1])
-			decoration(seed_pod, Vector3(0, -2.6, 0), box_mesh(Vector3(0.5, 3.2, 0.5)), sap)
+			block(seed_pod, Vector3(0, -2.6, 0), Vector3(0.5, 3.2, 0.5), sap)
 
 # Seed pods, drifting out past the branches: the one in this chunk, if any.
 func pod(corner: Vector3, rng: RandomNumberGenerator) -> Dictionary:
@@ -87,7 +87,7 @@ func _bough(root: Node3D, corner: Vector3, b: Dictionary, k: int) -> void:
 	var piece: float = b.length / 3.0
 	for i in 3:
 		var at: Vector3 = out * (TRUNK - 1.5 + piece * (i + 0.5)) + Vector3(0, height - 0.9 + i * 0.7, 0)
-		if not _inside(at, corner) or climb.near(at):
+		if not _inside(at, corner) or climb.near(at) or bare(at):
 			continue
 		var wide: float = snappedf(b.width * (1.0 - i * 0.22), 0.5)
 		var limb := block(root, at, Vector3(wide, 1.8, snappedf(piece + 0.8, 0.5)), bark, -1, b.angle)
@@ -97,10 +97,10 @@ func _bough(root: Node3D, corner: Vector3, b: Dictionary, k: int) -> void:
 			pad(limb, Vector3(0, 0.9, 0), b.rim)
 		if i == 1 and b.roll > 0.35 and b.roll < 0.6:
 			# A hanging vine with a lamp on the end.
-			decoration(limb, Vector3(wide * 0.5, -5.0, 0), box_mesh(Vector3(0.15, 9.0, 0.15)), leaf)
+			block(limb, Vector3(wide * 0.5, -5.0, 0), Vector3(0.15, 9.0, 0.15), leaf)
 			block(root, at + Vector3(0, -10.0, 0) + out.rotated(Vector3.UP, PI * 0.5) * wide * 0.5, Vector3(1.4, 1.4, 1.4), sap, -1, b.angle)
 	var tip: Vector3 = out * (TRUNK - 1.5 + b.length + b.leaf * 0.7) + Vector3(0, height + 0.7, 0)
-	if _inside(tip, corner) and not climb.near(tip):
+	if _inside(tip, corner) and not climb.near(tip) and not bare(tip):
 		var radius := snappedf(b.leaf, 1.0)
 		var blade := disc(root, tip, radius, 0.8, leaf, b.rim if k % 3 == 0 else -1)
 		if k % 5 == 0:
@@ -111,10 +111,10 @@ func build_landmark() -> void:
 	var root := Node3D.new()
 	add_child(root)
 	disc(root, Vector3(0, TOP * 0.5, 0), TRUNK, TOP, bark)
-	var vein := box_mesh(Vector3(0.7, TOP, 0.7))
+	var vein := Vector3(0.7, TOP, 0.7)
 	for i in 7:
 		var angle := i * TAU / 7.0
-		decoration(root, Vector3(sin(angle), 0, cos(angle)) * (TRUNK - 0.1) + Vector3(0, TOP * 0.5, 0), vein, sap)
+		block(root, Vector3(sin(angle), 0, cos(angle)) * (TRUNK - 0.1) + Vector3(0, TOP * 0.5, 0), vein, sap)
 	# The crown's heart, a landing right on top.
 	var heart := disc(root, Vector3(0, TOP + 1.0, 0), 40.0, 2.0, leaf, 1)
 	number(heart, 1.0, NEON[1])
@@ -145,13 +145,13 @@ func build_far() -> void:
 		for i in 3:
 			var at: Vector3 = out * (TRUNK - 1.5 + piece * (i + 0.5)) + Vector3(0, b.height - 0.9 + i * 0.7, 0)
 			var wide: float = snappedf(b.width * (1.0 - i * 0.22), 0.5)
-			if climb.near(at):
+			if climb.near(at) or bare(at):
 				continue
 			limbs.append(Far.item(at, Vector3(wide - 0.1, 1.7, snappedf(piece + 0.8, 0.5)), wood, b.angle))
 		var tip: Vector3 = out * (TRUNK - 1.5 + b.length + b.leaf * 0.7) + Vector3(0, b.height + 0.7, 0)
 		var radius := snappedf(b.leaf, 1.0)
 		var rim: Color = NEON[b.rim] * 0.75 if k % 3 == 0 else none
-		if not climb.near(tip):
+		if not climb.near(tip) and not bare(tip):
 			leaves.append(Far.item(tip, Vector3(radius * 1.97, 0.75, radius * 1.97), green, 0.0, rim))
 	var rng := RandomNumberGenerator.new()
 	for x in range(-FAR_PODS, FAR_PODS):
@@ -168,7 +168,7 @@ func build_far() -> void:
 				elif from_trunk > REACH:
 					rng.seed = hash([SEED, x, y, z])
 					var found := pod(corner, rng)
-					if not found.is_empty():
+					if not found.is_empty() and not bare(found.at):
 						pods.append(Far.item(found.at, Vector3(5.8, 1.9, 5.8), wood * 0.7, 0.0, NEON[found.rim] * 0.45))
 						stalks.append(Far.lamp(found.at + Vector3(0, -2.6, 0), Vector3(0.5, 3.2, 0.5), Color(0.06, 0.4, 0.27)))
 	Far.fill(Far.batch(self, Far.box(), far_material), limbs)
@@ -196,6 +196,9 @@ func _taper(top: float, bottom: float, height: float) -> CylinderMesh:
 	mesh.rings = 1
 	return mesh
 
+func _solid_taper(at: Vector3, mesh: CylinderMesh, material: Material) -> StaticBody3D:
+	return _body(self, at, 0.0, mesh.create_convex_shape(), mesh, material)
+
 # Other trees as big as this one, standing out of the cloud on the horizon.
 func _build_forest() -> void:
 	var skin := matte(Color(0.14, 0.12, 0.11))
@@ -208,7 +211,7 @@ func _build_forest() -> void:
 		var foot: Vector3 = Vector3(sin(angle), 0, cos(angle)) * trees[i][1]
 		var height: float = trees[i][2]
 		var thick: float = trees[i][3]
-		decoration(self, foot + Vector3(0, height * 0.5, 0), _taper(thick * 0.55, thick, height), skin)
+		_solid_taper(foot + Vector3(0, height * 0.5, 0), _taper(thick * 0.55, thick, height), skin)
 		for tier in 3:
 			var wide: float = thick * [6.5, 5.0, 3.0][tier]
 			var at := foot + Vector3(sin(tier * 2.4 + i) * thick, height * [0.8, 0.9, 1.0][tier], cos(tier * 2.4 + i) * thick)
@@ -218,10 +221,10 @@ func _build_forest() -> void:
 				var turn := j * TAU / 7.0 + tier + i
 				var long: float = 25.0 + (j * 37 + i * 13) % 50
 				var hang := at + Vector3(sin(turn), 0, cos(turn)) * wide * 0.75
-				decoration(self, hang + Vector3(0, -wide * 0.1 - long * 0.5, 0), box_mesh(Vector3(1.0, long, 1.0)), skin)
-				decoration(self, hang + Vector3(0, -wide * 0.1 - long, 0), box_mesh(Vector3(5, 8, 5)), rims[1] if j % 2 else sap)
+				block(self, hang + Vector3(0, -wide * 0.1 - long * 0.5, 0), Vector3(1.0, long, 1.0), skin)
+				block(self, hang + Vector3(0, -wide * 0.1 - long, 0), Vector3(5, 8, 5), rims[1] if j % 2 else sap)
 		for j in 3:
-			decoration(self, foot + Vector3(sin(j * 2.1), 0, cos(j * 2.1)) * thick * 0.8 + Vector3(0, height * 0.35, 0), box_mesh(Vector3(2.0, height * 0.7, 2.0)), sap)
+			block(self, foot + Vector3(sin(j * 2.1), 0, cos(j * 2.1)) * thick * 0.8 + Vector3(0, height * 0.35, 0), Vector3(2.0, height * 0.7, 2.0), sap)
 
 # This tree's own roots, arching out into the cloud far below.
 func _build_roots() -> void:
@@ -236,10 +239,10 @@ func _build_roots() -> void:
 			var at := from + out * reach * s + Vector3(0, sin(s * PI) * (45.0 + (i * 29) % 60) - 300.0 * s * s, 0)
 			var span := at - last
 			var length := span.length()
-			var root := decoration(self, (at + last) * 0.5, _taper(11.0 * (1.0 - s * 0.7), 11.0 * (1.1 - s * 0.7), length + 4.0), bark)
+			var root := _solid_taper((at + last) * 0.5, _taper(11.0 * (1.0 - s * 0.7), 11.0 * (1.1 - s * 0.7), length + 4.0), bark)
 			root.basis = Basis(Quaternion(Vector3.UP, span / length))
 			if step % 2 == 0:
-				decoration(self, at + Vector3(0, 12.0 * (1.0 - s * 0.7), 0), box_mesh(Vector3.ONE * 4.0), sap)
+				block(self, at + Vector3(0, 12.0 * (1.0 - s * 0.7), 0), Vector3.ONE * 4.0, sap)
 			last = at
 
 # ---------------------------------------------------------------- the way to the moon

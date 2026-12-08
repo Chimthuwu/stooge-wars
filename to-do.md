@@ -48,10 +48,10 @@ points at the **latest GitHub release** asset `StoogeWars-windows.zip`, so each 
 `gh release create <new tag> <zip>` (the page itself needs no redeploy). Desktop is the
 recommended way to play.
 
-**Browser freezes, partly fixed (commit 3d1956a):** the loading screen now visits every map
+**Browser freezes (flashlight confirmed fixed by owner, 9 December, commit 7b57bfa):** the loading screen now visits every map
 (long first load is accepted by the owner). Still stalling in a test: first flashlight use up to
 1.9 s (Tower City, Deadhall), first shot in the foundry 0.85 s and Tower City 0.5 s, map switches
-0.8-1.6 s (CPU: building the map; spread over frames). Next: warm the flashlight variants by
+0.8-1.6 s (CPU: building the map; spread over frames). The flashlight fix warms variants by
 switching it on while looking at each real map (`warm_up.gd:_every_map()`).
 
 ### 1. [~] Art direction: psychological thriller, colour is earned (first pass in `sky/journey.gd`; awaiting the owner's eye)
@@ -111,7 +111,9 @@ Owner found no weapons and almost no power-ups. Find out why before adding more:
 `game.gd:_update_pickups()`; kinds in `WEAPON_KINDS`, `WEAPON_AMMO` (`game.gd`).
 Wanted: weapons within sight of the start and along routes, a beacon readable from far off.
 
-### 4. [ ] Things you can fly through that should be solid (do after item 1)
+### 4. [~] Things you can fly through that should be solid
+
+9 December: Great Tree roots, forest trunks, hanging vines, lamps and sap pieces have collision. Distant boughs, tips and seed pods follow the low-altitude thinning rule. A windowed physics check hit all 49 root segments and six forest trunks. Moving giants and creature collisions remain open.
 
 "Tree branches" and "really big animal looking things" can be passed through. Anything that
 looks solid should be solid.
