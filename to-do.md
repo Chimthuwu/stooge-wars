@@ -304,6 +304,18 @@ Surface texture: `sky/batch.gd:grain()`, facade/windows in `sky/far.gd`. Trains 
 `AnimatableBody3D` cars (like the climb's movers in `sky/climb.gd`); keep them clear of the
 moon climb (`sky/climb.gd:near()`).
 
+### 13. [ ] Weapons less cartoony; colour in gradients, not flat blocks
+
+- All five weapons should look like worn, real hardware: no flat orange side blocks, toy-bright
+  brass coil or neon sight blob. Many tones of metal, scratches, edge wear, grime, small dim
+  indicators. Same for the portal module on the rifle.
+- Portals, and colour in general: **gradients with many shades** drifting into each other
+  ("50 shades of"), not one flat colour per thing.
+
+Where: weapon models `game.gd:_build_viewmodels()` and its helpers; textures `texture_factory.gd`;
+muzzle/effects `game.gd:_impact_effect()`, `_spawn_tracer_beam()`; portal look `portals.gd`
+(`COLORS`, `art()`); gradient use elsewhere `sky/journey.gd`.
+
 ### Still unverified from earlier work
 
 - See-through surfaces: one cause fixed in `sky/far.gd`; not confirmed as the owner's bug.
