@@ -67,6 +67,13 @@ void vertex() {
 	size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	high = point.y * size.y;
 	flat_face = abs(NORMAL.y);
+	// Where a real wall stands over the same surface (the ring of chunks kept just past the cut,
+	// and chunks still being built) the real one must win the depth test, or the two fight and
+	// the wall flickers between their looks. Slide every point back along its own line of sight:
+	// it lands on the same pixel, only deeper, so nothing moves on screen.
+	vec3 ray = real_at - CAMERA_POSITION_WORLD;
+	float away = max(length(ray), 0.001);
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * (ray / away) * (0.7 + away * 0.012);
 }
 
 void fragment() {

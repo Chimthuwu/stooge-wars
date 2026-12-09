@@ -64,26 +64,11 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2, member: int
 	rig = Node3D.new()
 	add_child(rig)
 	# Not a threat: they shove you and sap a little, so they are furred, not black with red eyes.
-	var look: Array = LOOKS[clampi(kind, 0, LOOKS.size() - 1)]
-	var fur: Material = Biomes.glow(look[0] * (1.2 if alpha else 1.0))
-	var face: Material = Biomes.glow(look[1])
-	var eye: Material = Biomes.glow(look[2] if not alpha else Color(1.0, 0.7, 0.1))
-	var part := func(at: Vector3, size: Vector3, material: Material, tilt: float = 0.0):
-		var piece: MeshInstance3D = world.decoration(rig, at, world.box_mesh(size), material)
-		piece.rotation.z = tilt
-	part.call(Vector3(0, 0.6, 0), Vector3(0.55, 0.6, 0.4), fur)
-	part.call(Vector3(0, 1.1, -0.04), Vector3(0.46, 0.4, 0.4), fur)
-	part.call(Vector3(0, 1.06, -0.25), Vector3(0.3, 0.22, 0.04), face)
-	for side in [-1.0, 1.0]:
-		part.call(Vector3(side * 0.09, 1.15, -0.26), Vector3(0.1, 0.08, 0.03), eye)
-		part.call(Vector3(side * 0.3, 1.16, 0), Vector3(0.14, 0.18, 0.08), face)
-		part.call(Vector3(side * 0.18, 0.17, 0), Vector3(0.18, 0.34, 0.22), fur)
-		part.call(Vector3(side * 0.42, 0.62, -0.06), Vector3(0.14, 0.62, 0.16), fur, side * 0.35)
-	part.call(Vector3(0, 0.7, 0.38), Vector3(0.1, 0.1, 0.45), fur)
-	if alpha:
-		for side in [-1.0, 1.0]:
-			part.call(Vector3(side * 0.2, 1.4, 0), Vector3(0.09, 0.3, 0.09), eye, -side * 0.5)
-	world.Batch.merge(rig)
+	var model := MeshInstance3D.new()
+	model.mesh = _model(LOOKS[clampi(kind, 0, LOOKS.size() - 1)], alpha)
+	model.material_override = _fur_material()
+	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(model)
 	rig.scale = Vector3.ONE * bulk
 	key = "%s:%s" % [game.get("arena_choice"), Vector3i(spot.round())] + (":%d" % member if member > 0 else "")
 	# Hurt or killed by someone before this platform was built here.
@@ -243,3 +228,139 @@ func take(damage: float, by_you: bool) -> void:
 	if shares and is_instance_valid(game.sky_world) and game.sky_world.critters:
 		game.sky_world.critters._reward(global_position + Vector3.UP, 3 if alpha else 1)
 	queue_free()
+
+# ---------------------------------------------------------------- the model
+
+static var models := {}
+static var fur_shader_material: StandardMaterial3D
+
+static func _fur_material() -> StandardMaterial3D:
+	if not fur_shader_material:
+		var made := StandardMaterial3D.new()
+		made.vertex_color_use_as_albedo = true
+		made.vertex_color_is_srgb = true
+		made.roughness = 1.0
+		made.rim_enabled = true
+		made.rim = 0.35
+		made.rim_tint = 0.4
+		fur_shader_material = made
+	return fur_shader_material
+
+# One monkey as a single mesh, so a troop of them costs a draw call each: a hunched ape with
+# long arms, a face with muzzle, brow and ears, bent legs and a curling tail. It faces -z.
+static func _model(look: Array, strong: bool) -> ArrayMesh:
+	var key := "%s%s" % [look, strong]
+	if models.has(key):
+		return models[key]
+	var fur: Color = look[0].lightened(0.12) if strong else look[0]
+	if fur.get_luminance() > 0.7:
+		fur = fur.darkened(0.22)   # pale fur would blow out to a white shape
+	var face: Color = look[1]
+	var eye: Color = Color(1.0, 0.72, 0.1) if strong else look[2]
+	var dark := fur.darkened(0.5)
+	var belly := fur.lerp(face, 0.5)
+	var white := Color(0.95, 0.92, 0.82)
+	var ball := SphereMesh.new()
+	ball.radius = 0.5
+	ball.height = 1.0
+	ball.radial_segments = 12
+	ball.rings = 6
+	var rod := CylinderMesh.new()
+	rod.top_radius = 0.5
+	rod.bottom_radius = 0.42
+	rod.height = 1.0
+	rod.radial_segments = 8
+	rod.rings = 1
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 0.5
+	cone.height = 1.0
+	cone.radial_segments = 6
+	cone.rings = 1
+	var parts: Array = []
+	var blob := func(at: Vector3, size: Vector3, colour: Color, turn: Vector3 = Vector3.ZERO):
+		parts.append([ball, Transform3D(Basis.from_euler(turn) * Basis.from_scale(size), at), colour])
+	var limb := func(a: Vector3, b: Vector3, width: float, colour: Color):
+		var along := b - a
+		var up := along.normalized()
+		var tmp := Vector3.RIGHT if absf(up.dot(Vector3.RIGHT)) < 0.95 else Vector3.FORWARD
+		var side := tmp.cross(up).normalized()
+		var depth := side.cross(up).normalized()
+		parts.append([rod, Transform3D(Basis(side * width, along, depth * width), (a + b) * 0.5), colour])
+	var pelvis := Vector3(0, 0.46, 0.05)
+	blob.call(pelvis, Vector3(0.38, 0.32, 0.36), fur)
+	blob.call(Vector3(0, 0.78, -0.02), Vector3(0.54, 0.58, 0.44), fur, Vector3(-0.3, 0, 0))
+	blob.call(Vector3(0, 0.74, -0.17), Vector3(0.34, 0.38, 0.2), belly, Vector3(-0.3, 0, 0))
+	var shoulders := Vector3(0.7, 0.36, 0.44) * (1.25 if strong else 1.0)
+	blob.call(Vector3(0, 0.99, 0.0), shoulders, fur.darkened(0.12) if strong else fur, Vector3(-0.2, 0, 0))
+	# The head, with a face set into the front of it.
+	blob.call(Vector3(0, 1.13, -0.14), Vector3(0.4, 0.38, 0.38), fur)
+	blob.call(Vector3(0, 1.1, -0.3), Vector3(0.3, 0.26, 0.17), face)
+	blob.call(Vector3(0, 1.04, -0.39), Vector3(0.2, 0.15, 0.15), face.lightened(0.12))
+	blob.call(Vector3(0, 1.21, -0.28), Vector3(0.36, 0.07, 0.13), dark)
+	for s in [-1.0, 1.0]:
+		blob.call(Vector3(s * 0.04, 1.06, -0.47), Vector3(0.04, 0.03, 0.03), dark)
+		blob.call(Vector3(s * 0.088, 1.155, -0.32), Vector3(0.1, 0.1, 0.07), white)
+		blob.call(Vector3(s * 0.088, 1.155, -0.355), Vector3(0.055, 0.06, 0.04), eye)
+		blob.call(Vector3(s * 0.25, 1.15, -0.1), Vector3(0.17, 0.2, 0.09), fur)
+		blob.call(Vector3(s * 0.255, 1.15, -0.065), Vector3(0.1, 0.13, 0.06), face)
+		# Long arms hanging forward to the knuckles, dark hands.
+		var shoulder := Vector3(s * 0.38, 0.96, -0.02)
+		var elbow := Vector3(s * 0.55, 0.6, -0.1)
+		var hand := Vector3(s * 0.52, 0.27, -0.3)
+		blob.call(shoulder, Vector3(0.26, 0.26, 0.26), fur)
+		limb.call(shoulder, elbow, 0.17, fur)
+		blob.call(elbow, Vector3(0.15, 0.15, 0.15), fur)
+		limb.call(elbow, hand, 0.14, fur)
+		blob.call(hand + Vector3(0, -0.03, -0.03), Vector3(0.2, 0.17, 0.22), dark)
+		# Bent legs and big feet.
+		var hip := Vector3(s * 0.17, 0.47, 0.05)
+		var knee := Vector3(s * 0.26, 0.25, -0.1)
+		var foot := Vector3(s * 0.23, 0.06, -0.2)
+		limb.call(hip, knee, 0.2, fur)
+		blob.call(knee, Vector3(0.18, 0.18, 0.18), fur)
+		limb.call(knee, foot, 0.15, fur)
+		blob.call(foot + Vector3(0, 0, -0.07), Vector3(0.18, 0.1, 0.3), dark)
+	# A tail that rises behind it and curls over.
+	var before := Vector3(0, 0.42, 0.18)
+	for i in range(1, 10):
+		var t := i / 9.0
+		var here := Vector3(0, 0.42 + 0.68 * t * t, 0.18 + 0.52 * sin(t * 2.3))
+		var width := 0.13 - 0.06 * t
+		limb.call(before, here, width, fur if i < 9 else face)
+		blob.call(here, Vector3.ONE * width * (1.05 if i < 9 else 1.5), fur if i < 9 else face)
+		before = here
+	if strong:
+		blob.call(Vector3(0, 1.33, -0.12), Vector3(0.14, 0.2, 0.36), dark)
+		for s in [-1.0, 1.0]:
+			parts.append([cone, Transform3D(Basis.from_euler(Vector3(PI, 0, 0)) * Basis.from_scale(Vector3(0.05, 0.13, 0.05)), Vector3(s * 0.07, 0.95, -0.45)), white])
+			blob.call(Vector3(s * 0.46, 1.12, 0.08), Vector3(0.3, 0.3, 0.3), fur.darkened(0.12))
+	models[key] = _bake(parts)
+	return models[key]
+
+static func _bake(parts: Array) -> ArrayMesh:
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colours := PackedColorArray()
+	var order := PackedInt32Array()
+	for part in parts:
+		var arrays: Array = part[0].get_mesh_arrays()
+		var place: Transform3D = part[1]
+		var normal_basis := place.basis.inverse().transposed()
+		var base := points.size()
+		for point in arrays[Mesh.ARRAY_VERTEX]:
+			points.append(place * point)
+			colours.append(part[2])
+		for normal in arrays[Mesh.ARRAY_NORMAL]:
+			normals.append((normal_basis * normal).normalized())
+		for index in arrays[Mesh.ARRAY_INDEX]:
+			order.append(base + index)
+	var data := []
+	data.resize(Mesh.ARRAY_MAX)
+	data[Mesh.ARRAY_VERTEX] = points
+	data[Mesh.ARRAY_NORMAL] = normals
+	data[Mesh.ARRAY_COLOR] = colours
+	data[Mesh.ARRAY_INDEX] = order
+	var made := ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+	return made

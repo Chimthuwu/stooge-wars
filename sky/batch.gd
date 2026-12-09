@@ -221,6 +221,9 @@ void fragment() {
 	// Along a wall, whichever way it faces.
 	float along = wpos.x * abs(wnorm.z) + wpos.z * abs(wnorm.x);
 	float side = 1.0 - abs(wnorm.y);
+	// Thin lines and small cells shimmer once a pixel is wider than they are, so every fine
+	// pattern fades toward its own average between 30 and 120 m.
+	float dtl = 1.0 - smoothstep(30.0, 120.0, length(VERTEX));
 	vec3 p = wpos * 0.125;
 	if (glitch > 0.001) {
 		// Slices of wall slide sideways against their neighbours.
@@ -237,8 +240,8 @@ void fragment() {
 	if (jungle > 0.001) {
 		// Bark: long fissures up the wall, moss gathering on ledges and in the wet.
 		float cut = along * 1.6;
-		float ridge = smoothstep(0.0, 0.45, abs(fract(cut) - 0.5));
-		vec3 bark = mix(vec3(0.07, 0.045, 0.028), vec3(0.2, 0.13, 0.07), hash(vec2(floor(cut), 1.0))) * (0.5 + 0.5 * ridge);
+		float ridge = mix(0.55, smoothstep(0.0, 0.45, abs(fract(cut) - 0.5)), dtl);
+		vec3 bark = mix(vec3(0.07, 0.045, 0.028), vec3(0.2, 0.13, 0.07), mix(0.5, hash(vec2(floor(cut), 1.0)), dtl)) * (0.5 + 0.5 * ridge);
 		float blotch = vnoise(vec2(along * 0.3 + wpos.y * 0.02, wpos.y * 0.13) + wpos.xz * 0.04) + 0.3 * max(wnorm.y, 0.0);
 		vec3 moss = vec3(0.08, 0.22, 0.045) * (0.5 + weather.r);
 		vec3 wood = mix(bark * (0.6 + weather.r), moss, smoothstep(0.55, 0.72, blotch));
@@ -248,9 +251,9 @@ void fragment() {
 		// Dark glassy panels whose seams glow, floor by floor, slowly breathing.
 		col *= mix(1.0, 0.5, rave);
 		float row = floor(wpos.y / 3.5);
-		float seam = 1.0 - smoothstep(0.0, 0.07, fract(wpos.y / 3.5));
+		float seam = mix(0.04, 1.0 - smoothstep(0.0, 0.07, fract(wpos.y / 3.5)), dtl);
 		float pane = along / 3.5;
-		float post = 1.0 - smoothstep(0.0, 0.05, min(fract(pane), 1.0 - fract(pane)));
+		float post = mix(0.05, 1.0 - smoothstep(0.0, 0.05, min(fract(pane), 1.0 - fract(pane))), dtl);
 		vec3 neon = mix(vec3(0.95, 0.06, 0.55), vec3(0.06, 0.5, 0.95), step(0.5, hash(vec2(row, 2.0))));
 		float breathe = 0.75 + 0.25 * sin(TIME * 0.7 + row * 0.9);
 		glow = neon * (seam + 0.5 * post * step(0.5, hash(vec2(row, 6.0)))) * side * breathe * rave;
@@ -261,7 +264,7 @@ void fragment() {
 		float h = hash(vec2(cell.x + cell.z * 7.0, cell.y));
 		vec3 torn = col * vec3(0.7, 1.2, 1.1) + vec3(0.02, 0.05, 0.045) * step(0.8, h);
 		col = mix(col, torn, glitch * step(0.65, h));
-		col *= 1.0 - glitch * 0.25 * step(0.92, fract(wpos.y * 0.7));
+		col *= 1.0 - glitch * 0.25 * mix(0.08, step(0.92, fract(wpos.y * 0.7)), dtl);
 	}
 	if (rain > 0.001) {
 		// Wet stone: darker, glossy, with water running down the faces.
@@ -269,7 +272,7 @@ void fragment() {
 		float lane = floor(along * 3.0);
 		float flow = hash(vec2(lane, 4.0));
 		float run = fract(wpos.y * 0.08 + TIME * 0.05 * (0.5 + flow) + flow * 9.0);
-		col *= 1.0 - 0.3 * rain * side * smoothstep(0.7, 1.0, run) * step(0.6, flow);
+		col *= 1.0 - 0.3 * dtl * rain * side * smoothstep(0.7, 1.0, run) * step(0.6, flow);
 		rough = mix(1.0, 0.32, rain);
 		spec = mix(0.5, 0.7, rain);
 	}
@@ -278,7 +281,7 @@ void fragment() {
 		float rime = smoothstep(0.3, 0.75, vnoise(vec2(along * 0.25, wpos.y * 0.09)) + 0.55 * max(wnorm.y, 0.0));
 		col = mix(col, vec3(0.78, 0.84, 0.92) * tint, mixes2.x * (0.3 + 0.55 * rime));
 		float icicle = step(0.7, hash(vec2(floor(along * 2.0), 11.0))) * smoothstep(0.55, 1.0, fract(wpos.y * 0.07 + hash(vec2(floor(along * 2.0), 3.0))));
-		col = mix(col, vec3(0.55, 0.72, 0.88), mixes2.x * icicle * side * 0.7);
+		col = mix(col, vec3(0.55, 0.72, 0.88), mixes2.x * icicle * side * 0.7 * dtl);
 		rough = mix(rough, 0.55, mixes2.x);
 	}
 	if (mixes2.y > 0.001) {
@@ -297,14 +300,14 @@ void fragment() {
 		vec2 f = fract(vec2(along, wpos.y) * 0.45);
 		float line = 1.0 - smoothstep(0.0, 0.05, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
 		col = mix(col, px, mixes2.z * 0.9);
-		glow += (vec3(0.05, 0.6, 0.65) * line + px * 1.6 * step(0.92, pick)) * mixes2.z * side;
-		col *= 1.0 - 0.1 * mixes2.z * step(0.5, fract(wpos.y * 1.5));
+		glow += (vec3(0.05, 0.6, 0.65) * line * dtl + px * 1.6 * step(0.92, pick)) * mixes2.z * side;
+		col *= 1.0 - 0.1 * mixes2.z * mix(0.5, step(0.5, fract(wpos.y * 1.5)), dtl);
 	}
 	if (mixes2.w > 0.001) {
 		// Horror: dark flesh and wet stone, veins pulsing slowly in the seams.
 		col = mix(col, col * vec3(0.55, 0.32, 0.32), mixes2.w);
 		float vein = 1.0 - smoothstep(0.0, 0.05, abs(vnoise(vec2(along * 0.3, wpos.y * 0.14)) - 0.5));
-		glow += vec3(0.4, 0.015, 0.03) * vein * (0.55 + 0.45 * sin(TIME * 1.1 + wpos.y * 0.07)) * mixes2.w * side;
+		glow += vec3(0.4, 0.015, 0.03) * vein * dtl * (0.55 + 0.45 * sin(TIME * 1.1 + wpos.y * 0.07)) * mixes2.w * side;
 		rough = mix(rough, 0.4, mixes2.w);
 	}
 	ALBEDO = col;
