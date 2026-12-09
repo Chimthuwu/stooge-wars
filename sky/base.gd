@@ -7,6 +7,7 @@ extends Node3D
 
 const Biomes = preload("res://sky/biomes.gd")
 const Creature = preload("res://sky/creature.gd")
+const Dino = preload("res://sky/dino.gd")
 const Air = preload("res://sky/air.gd")
 const Far = preload("res://sky/far.gd")
 const Moon = preload("res://sky/moon.gd")
@@ -40,6 +41,8 @@ const SPACE_FULL := 1430.0
 const LOST_DEEP := 700.0      # metres fallen below ground without touching anything
 const HIDE_SURFACE := -60.0   # deeper than this the city, tree, climb and moon are not drawn
 const DROP_AWAY := 420.0      # how far from home, on the far side from the moon, you come back in
+const DROP_HEIGHT := 960.0    # with the moon overhead: come back in just over the tallest tower...
+const DROP_RADIUS := 75.0     # ...somewhere above the middle, and fall into the world
 const FASTEST_FALL := 70.0   # endless falling would otherwise speed up without end
 # Four worn trim colours; what a platform actually gets comes from sky/journey.gd.
 const NEON := [Color(0.72, 0.46, 0.16), Color(0.6, 0.57, 0.48), Color(0.58, 0.3, 0.13), Color(0.62, 0.14, 0.08)]
@@ -77,6 +80,7 @@ var space
 var wonder                    # paint, ghost life, playthings and sky events
 var surface: Array = []       # what is hidden when you are deep underground
 var applied: Dictionary = {}  # the layer's movement rules now in force
+var look_mix := Vector4.ZERO  # jungle, rave, glitch, rain: how far each has taken the city
 var tint_now := Color.WHITE   # the biome's colour over every platform
 var tintables: Array = []     # [material, its colour before any biome tint]
 var ground_skin_material: ShaderMaterial
@@ -131,6 +135,8 @@ func build_moon_landmark() -> void:
 func setup(owner_game) -> Dictionary:
 	game = owner_game
 	Journey.reset()
+	# The shared wall and tree materials belong to no world: leaving puts them back to plain.
+	tree_exiting.connect(func(): Batch.set_look(Vector4.ZERO, Vector3.ONE, null))
 	# Its own copy: the biome tint must not leak into the arenas.
 	dark = game.ArenaBuilder.palette_material("deck").duplicate() as StandardMaterial3D
 	_note_tint(dark)
@@ -216,7 +222,7 @@ func setup(owner_game) -> Dictionary:
 # Something to find, once per place. The game collects `loot` each frame.
 func add_loot(at: Vector3, kind: String) -> void:
 	var key := Vector3i(at.round())
-	if loot_made >= 420 or loot_positions.has(key):
+	if loot_made >= 700 or loot_positions.has(key):
 		return
 	loot_positions[key] = true
 	loot_made += 1
@@ -325,8 +331,6 @@ func enter(next: int) -> void:
 		return
 	biome = next
 	_show_ground_skin(biome)
-	if far_material:
-		far_material.set_shader_parameter("biome", biome)
 	_apply_rules()
 	if critters:
 		critters.biome_shift(biome)
@@ -417,8 +421,19 @@ func _blend_air(delta: float) -> void:
 	for entry in tintables:
 		var base: Color = entry[1]
 		(entry[0] as StandardMaterial3D).albedo_color = Color(base.r * tint_now.r, base.g * tint_now.g, base.b * tint_now.b, base.a)
+	# The city turns with the biome: how much of each look is worn eases toward the target,
+	# and the same four numbers drive the walls, the trees and the far silhouettes.
+	var target := Vector4.ZERO
+	if shown >= Biomes.JUNGLE and shown <= Biomes.RAIN:
+		target[shown - 1] = 1.0
+	look_mix = look_mix.lerp(target, minf(1.0, delta * 1.6))
+	if look_mix.length_squared() < 0.00001:
+		look_mix = Vector4.ZERO
+	var tint_vec := Vector3(tint_now.r, tint_now.g, tint_now.b)
+	Batch.set_look(look_mix, tint_vec, get_tree())
 	if far_material:
-		far_material.set_shader_parameter("tint", Vector3(tint_now.r, tint_now.g, tint_now.b))
+		far_material.set_shader_parameter("tint", tint_vec)
+		far_material.set_shader_parameter("mixes", look_mix)
 	if ground_skin_material:
 		ground_skin_material.set_shader_parameter("tint", Vector3(tint_now.r, tint_now.g, tint_now.b))
 	var grade: Array = [1.0, 1.06, 1.04] if on_moon else data.get("grade", [1.0, 1.02, 1.04])
@@ -493,7 +508,6 @@ func _process(_delta: float) -> void:
 		on_moon = near
 		var surface_biome := Biomes.PLAIN if on_moon else biome
 		_show_ground_skin(surface_biome)
-		far_material.set_shader_parameter("biome", surface_biome)
 		_apply_rules()
 		if on_moon:
 			game._narrate("THE MOON", 3.5, 3)
@@ -557,7 +571,13 @@ func _process(_delta: float) -> void:
 	if lost:
 		var away := Vector3(home.x - moon.x, 0, home.z - moon.z).normalized()
 		var back: Vector3 = Vector3.INF if layer == null else layer.loop_to(at)
-		player.position = back if back != Vector3.INF else Vector3(home.x, moon.y, home.z) + away * DROP_AWAY
+		var spawn := Vector3(home.x, moon.y, home.z) + away * DROP_AWAY
+		if Vector2(moon.x - home.x, moon.z - home.z).length() < 100.0:
+			# The moon hangs over the start, so coming back in at its height would be inside
+			# it. Drop in from the sky above the world instead, somewhere over the middle.
+			var turn := randf() * TAU
+			spawn = Vector3(moon.x + cos(turn) * DROP_RADIUS, DROP_HEIGHT, moon.z + sin(turn) * DROP_RADIUS)
+		player.position = back if back != Vector3.INF else spawn
 		player.velocity = Vector3(0, -20, 0)
 		peak = player.position.y
 		dropping = true
@@ -648,9 +668,10 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 		elif wide >= 4.0 and deck.position.distance_to(home) > 100.0 and not climb.near(deck.position) and rng.randf() < 0.04:
 			_trap(deck, top, half, rng)
 		# Something worth finding, scattered through the world.
-		elif rng.randf() < 0.1:
+		elif rng.randf() < 0.16:
+			# Guns outnumber everything else, so the open world is never short of one.
 			add_loot(deck.position + Vector3(0, top + 0.7, 0),
-				["health", "ammo", "launcher", "health", "shotgun", "fury", "sniper", "flak", "laser", "leap"][rng.randi_range(0, 9)])
+				["health", "launcher", "shotgun", "sniper", "flak", "laser", "ammo", "shotgun", "launcher", "fury", "laser", "leap"][rng.randi_range(0, 11)])
 	var kind := Biomes.PLAIN if climb.near(deck.position) else Biomes.at(deck.position, home)
 	deck.set_meta("fate", kind)
 	if kind != Biomes.PLAIN and not deck.has_meta("path"):
@@ -671,8 +692,9 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 	var many := 1
 	var chance := 0.34
 	if kind == Biomes.JUNGLE:
-		chance = 0.55
-		many = rng.randi_range(2, 3)
+		# Several to a tree-covered platform, more on a bigger one.
+		chance = 0.9
+		many = clampi(roundi(half.x * half.y / 10.0), 3, 7)
 	for i in many:
 		if rng.randf() >= chance:
 			continue
@@ -682,6 +704,12 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 		if i > 0:
 			creature.position.x = rng.randf_range(-half.x, half.x) * 0.7
 			creature.position.z = rng.randf_range(-half.y, half.y) * 0.7
+
+	# And on the larger jungle platforms, now and then, something that actually bites.
+	if kind == Biomes.JUNGLE and wide >= 4.0 and deck.position.distance_to(home) > 80.0 and rng.randf() < 0.4:
+		var raptor = Dino.new()
+		deck.add_child(raptor)
+		raptor.setup(game, self, kind, top, half)
 
 # Small trampolines stepping away from a big one, to bounce along.
 func _bounce_chain(deck: Node3D, top: float, rng: RandomNumberGenerator) -> void:
@@ -912,7 +940,8 @@ func box_mesh(size: Vector3) -> BoxMesh:
 		return mesh)
 
 # A solid block, centred on `at`. rim: -1 for none.
-func block(parent: Node3D, at: Vector3, size: Vector3, material: Material, rim: int = -1, turn: float = 0.0) -> StaticBody3D:
+# `solid` keeps a piece out of the platform rules (no loot, traps or residents settle on it): walls, floors, stairs.
+func block(parent: Node3D, at: Vector3, size: Vector3, material: Material, rim: int = -1, turn: float = 0.0, solid: bool = false) -> StaticBody3D:
 	var shape: BoxShape3D = _shared(["box_shape", size], func():
 		var made := BoxShape3D.new()
 		made.size = size
@@ -920,7 +949,7 @@ func block(parent: Node3D, at: Vector3, size: Vector3, material: Material, rim: 
 	var body := _body(parent, at, turn, shape, box_mesh(size), material)
 	if rim >= 0:
 		body.set_meta("edge", decoration(body, Vector3.ZERO, _shared(["edge", size], func(): return _edge_mesh(size)), rims[rim]))
-	if size.y <= 2.0 and minf(size.x, size.z) >= 2.0:
+	if not solid and size.y <= 2.0 and minf(size.x, size.z) >= 2.0:
 		body.set_meta("deck", Vector3(size.y * 0.5, size.x * 0.5, size.z * 0.5))
 		_register_platform_skin(body)
 	return body
@@ -982,9 +1011,11 @@ func number(body: Node3D, top: float, color: Color, offset: Vector3 = Vector3.ZE
 	label.font_size = 160
 	label.pixel_size = 0.012
 	label.rotation.x = -PI * 0.5
-	label.position = offset + Vector3(0, top + 0.03, 0)
-	# Flat on the floor: past this it is a sliver too thin to read.
-	label.visibility_range_end = 600.0
+	label.position = offset + Vector3(0, top + 0.18, 0)
+	# Flat on the floor: clear of the biome skin, and faded out before it shimmers.
+	label.visibility_range_end = 250.0
+	label.visibility_range_end_margin = 40.0
+	label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	body.add_child(label)
 
 # A bounce plate. It takes itself off the game's list when its chunk is cleared.

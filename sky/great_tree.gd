@@ -19,7 +19,7 @@ func build_home() -> void:
 	sap = glow(Color(0.5, 0.34, 0.1) * 0.8)
 	home = Vector3(0, HOME_HEIGHT, TRUNK + 26.0)
 	look_index = 1
-	moon = Vector3(-440, 1500, 760)
+	moon = Vector3(0, 1500, 0)   # hung over the trunk: every bough leads up to it
 	var root := Node3D.new()
 	add_child(root)
 	var great_leaf := disc(root, home + Vector3(0, -0.75, 0), 13.0, 1.5, leaf, 0)

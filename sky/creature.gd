@@ -48,10 +48,10 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
 	add_child(shape)
 	rig = Node3D.new()
 	add_child(rig)
-	# Hostile, so the same language as every threat: a black body and red eyes.
-	var fur: Material = Biomes.glow(Color(0.035, 0.028, 0.026))
-	var face: Material = Biomes.glow([Color.BLACK, Color(0.2, 0.15, 0.12), Color(0.17, 0.1, 0.16), Color(0.36, 0.37, 0.35)][kind])
-	var eye: Material = Biomes.glow(Color(1.0, 0.07, 0.02))
+	# Not a threat: they shove you and sap a little, so they are furred, not black with red eyes.
+	var fur: Material = Biomes.glow([Color(0.3, 0.19, 0.1), Color(0.3, 0.19, 0.1), Color(0.42, 0.12, 0.5), Color(0.5, 0.52, 0.5)][kind] * (1.2 if alpha else 1.0))
+	var face: Material = Biomes.glow([Color(0.55, 0.4, 0.27), Color(0.55, 0.4, 0.27), Color(0.8, 0.5, 0.85), Color(0.75, 0.78, 0.75)][kind])
+	var eye: Material = Biomes.glow(Color(0.05, 0.03, 0.02) if not alpha else Color(1.0, 0.7, 0.1))
 	var part := func(at: Vector3, size: Vector3, material: Material, tilt: float = 0.0):
 		var piece: MeshInstance3D = world.decoration(rig, at, world.box_mesh(size), material)
 		piece.rotation.z = tilt
@@ -158,8 +158,7 @@ func _shove(toward: Vector3) -> void:
 	game.player.velocity = push * force + Vector3.UP * 8.0
 	game._play_cue_3d("mantle", global_position)
 	game._narrate("ALPHA MONKEY!" if alpha else "MONKEY!", 0.9, 2)
-	if alpha:
-		game._player_damage(12, global_position, true)
+	game._player_damage(5 if alpha else 2, global_position, true)
 
 # One hit from a shot or blast near it (sky/base.gd splash).
 func die() -> void:

@@ -26,6 +26,9 @@ static func _make(root: Node3D, key: Array, list: Array) -> MultiMesh:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
 	node.material_override = key[1]
+	if key[1] in grown:
+		node.add_to_group("tree_grow")
+		node.visible = trees_on
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 	return many
@@ -65,6 +68,8 @@ static func _add(piece: Node3D, here: Transform3D, groups: Dictionary) -> bool:
 	elif material is ShaderMaterial and material.shader.code.contains("uniform float sway"):
 		# A trip material that neither sways nor jitters does not care about the shape.
 		stretch = material.get_shader_parameter("sway") == 0.0 and material.get_shader_parameter("jitter") == 0.0
+	elif material is ShaderMaterial and grow_shader and material.shader == grow_shader:
+		stretch = true  # the tree parts are plain boxes that scale from their own middle
 	var places: Array = [here]
 	if stretch and (mesh is BoxMesh or mesh.has_meta("boxes")):
 		if mesh is BoxMesh:
@@ -88,14 +93,15 @@ static var weathered: ImageTexture
 static func grain() -> ImageTexture:
 	if weathered:
 		return weathered
-	const SIZE := 512
+	const SIZE := 256  # half size: 4 times fewer pixels to build; the shader scales the tile anyway
+	const CELL := SIZE / 4
 	var noise := FastNoiseLite.new()
 	noise.seed = 71
-	noise.frequency = 0.012
+	noise.frequency = 0.024
 	noise.fractal_octaves = 5
 	var blotch := noise.get_seamless_image(SIZE, SIZE)
 	noise.seed = 19
-	noise.frequency = 0.11
+	noise.frequency = 0.22
 	var pit := noise.get_seamless_image(SIZE, SIZE)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
@@ -106,20 +112,32 @@ static func grain() -> ImageTexture:
 	var panel: Array = []
 	for i in 16:
 		panel.append(rng.randf_range(-0.09, 0.07))
-	var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGB8)
+	# Read the noise as raw bytes and write raw bytes: far cheaper than get/set_pixel.
+	blotch.convert(Image.FORMAT_L8)
+	pit.convert(Image.FORMAT_L8)
+	var blotch_bytes := blotch.get_data()
+	var pit_bytes := pit.get_data()
+	var out := PackedByteArray()
+	out.resize(SIZE * SIZE * 3)
+	var at := 0
 	for y in SIZE:
 		for x in SIZE:
-			var row := y / 128
-			var along := (x + (64 if row % 2 else 0)) % SIZE
-			var value: float = 0.9 + panel[(row * 4 + along / 128) % 16]
-			value += (blotch.get_pixel(x, y).r - 0.5) * 0.55 + (pit.get_pixel(x, y).r - 0.5) * 0.28
-			value -= maxf(0.0, streak[x] - 0.72) * (1.0 - float(y % 128) / 128.0) * 0.9
-			if y % 128 < 3 or along % 128 < 3:
+			var row := y / CELL
+			var along := (x + (CELL / 2 if row % 2 else 0)) % SIZE
+			var value: float = 0.9 + panel[(row * 4 + along / CELL) % 16]
+			var i := y * SIZE + x
+			value += (blotch_bytes[i] / 255.0 - 0.5) * 0.55 + (pit_bytes[i] / 255.0 - 0.5) * 0.28
+			value -= maxf(0.0, streak[x] - 0.72) * (1.0 - float(y % CELL) / float(CELL)) * 0.9
+			if y % CELL < 2 or along % CELL < 2:
 				value *= 0.55
-			elif y % 128 < 6:
+			elif y % CELL < 4:
 				value *= 1.18  # the lip under a seam catches the light
 			value = clampf(value, 0.25, 1.0)
-			image.set_pixel(x, y, Color(value, value * 0.985, value * 0.96))
+			out[at] = int(value * 255.0 + 0.5)
+			out[at + 1] = int(value * 0.985 * 255.0 + 0.5)
+			out[at + 2] = int(value * 0.96 * 255.0 + 0.5)
+			at += 3
+	var image := Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, out)
 	image.generate_mipmaps()
 	weathered = ImageTexture.create_from_image(image)
 	return weathered
@@ -148,7 +166,199 @@ static func _flat_kind(material: StandardMaterial3D) -> int:
 				made.uv1_world_triplanar = true
 				made.uv1_scale = Vector3.ONE * 0.125  # one tile is eight metres
 			flat.append(made)
+		flat[1] = city_material()
 	return 0 if unshaded else 1
+
+# ---------------------------------------------------------------- the biome's skin
+
+# The matte batch material as a shader: the same colour per piece and the same world
+# triplanar grain as before, plus a blend per biome ("mixes": jungle, rave, glitch, rain,
+# each 0 to 1, eased by the world) that turns the whole city into bark, neon seams, torn
+# blocks or wet stone. Nothing here is a collision: it only changes how walls are drawn.
+const CITY_CODE := """
+shader_type spatial;
+uniform sampler2D grain : source_color, filter_linear_mipmap, repeat_enable;
+uniform vec4 mixes = vec4(0.0);
+uniform vec3 tint = vec3(1.0);
+
+varying vec3 wpos;
+varying vec3 wnorm;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+vec3 to_linear(vec3 c) {
+	return mix(pow((c + vec3(0.055)) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045)));
+}
+
+void vertex() {
+	vec3 origin = MODEL_MATRIX[3].xyz;
+	wnorm = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	if (mixes.z > 0.001) {
+		// Glitch: some pieces sit a hand's width out of true, as if the world were mis-indexed.
+		vec2 cell = floor(origin.xz * 0.5) + floor(origin.y * 0.25);
+		float odd = step(0.55, hash(cell));
+		vec3 shove = vec3(hash(cell + 3.0) - 0.5, 0.0, hash(cell + 7.0) - 0.5) * 0.36 * odd * mixes.z;
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * shove;
+	}
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec3 n = pow(abs(wnorm), vec3(4.0));
+	n /= n.x + n.y + n.z;
+	float jungle = mixes.x;
+	float rave = mixes.y;
+	float glitch = mixes.z;
+	float rain = mixes.w;
+	// Along a wall, whichever way it faces.
+	float along = wpos.x * abs(wnorm.z) + wpos.z * abs(wnorm.x);
+	float side = 1.0 - abs(wnorm.y);
+	vec3 p = wpos * 0.125;
+	if (glitch > 0.001) {
+		// Slices of wall slide sideways against their neighbours.
+		float slice = floor(wpos.y / 3.5);
+		float slide = (hash(vec2(slice, 5.0)) - 0.5) * 4.0 * step(0.55, hash(vec2(slice, 9.0)));
+		p.x += slide * glitch;
+		p.z -= slide * 0.7 * glitch;
+	}
+	vec3 weather = texture(grain, p.zy).rgb * n.x + texture(grain, p.xz).rgb * n.y + texture(grain, p.xy).rgb * n.z;
+	vec3 col = COLOR.rgb * weather * tint;  // COLOR arrives linear already: converting it again made walls black
+	vec3 glow = vec3(0.0);
+	float rough = 1.0;
+	float spec = 0.5;
+	if (jungle > 0.001) {
+		// Bark: long fissures up the wall, moss gathering on ledges and in the wet.
+		float cut = along * 1.6;
+		float ridge = smoothstep(0.0, 0.45, abs(fract(cut) - 0.5));
+		vec3 bark = mix(vec3(0.07, 0.045, 0.028), vec3(0.2, 0.13, 0.07), hash(vec2(floor(cut), 1.0))) * (0.5 + 0.5 * ridge);
+		float blotch = vnoise(vec2(along * 0.3 + wpos.y * 0.02, wpos.y * 0.13) + wpos.xz * 0.04) + 0.3 * max(wnorm.y, 0.0);
+		vec3 moss = vec3(0.08, 0.22, 0.045) * (0.5 + weather.r);
+		vec3 wood = mix(bark * (0.6 + weather.r), moss, smoothstep(0.55, 0.72, blotch));
+		col = mix(col, wood * tint, jungle * 0.9);
+	}
+	if (rave > 0.001) {
+		// Dark glassy panels whose seams glow, floor by floor, slowly breathing.
+		col *= mix(1.0, 0.5, rave);
+		float row = floor(wpos.y / 3.5);
+		float seam = 1.0 - smoothstep(0.0, 0.07, fract(wpos.y / 3.5));
+		float pane = along / 3.5;
+		float post = 1.0 - smoothstep(0.0, 0.05, min(fract(pane), 1.0 - fract(pane)));
+		vec3 neon = mix(vec3(0.95, 0.06, 0.55), vec3(0.06, 0.5, 0.95), step(0.5, hash(vec2(row, 2.0))));
+		float breathe = 0.75 + 0.25 * sin(TIME * 0.7 + row * 0.9);
+		glow = neon * (seam + 0.5 * post * step(0.5, hash(vec2(row, 6.0)))) * side * breathe * rave;
+	}
+	if (glitch > 0.001) {
+		// Blocks of static: some darker, some pale teal, none of them moving.
+		vec3 cell = floor(wpos * vec3(0.3, 0.45, 0.3));
+		float h = hash(vec2(cell.x + cell.z * 7.0, cell.y));
+		vec3 torn = col * vec3(0.7, 1.2, 1.1) + vec3(0.02, 0.05, 0.045) * step(0.8, h);
+		col = mix(col, torn, glitch * step(0.65, h));
+		col *= 1.0 - glitch * 0.25 * step(0.92, fract(wpos.y * 0.7));
+	}
+	if (rain > 0.001) {
+		// Wet stone: darker, glossy, with water running down the faces.
+		col *= mix(1.0, 0.62, rain);
+		float lane = floor(along * 3.0);
+		float flow = hash(vec2(lane, 4.0));
+		float run = fract(wpos.y * 0.08 + TIME * 0.05 * (0.5 + flow) + flow * 9.0);
+		col *= 1.0 - 0.3 * rain * side * smoothstep(0.7, 1.0, run) * step(0.6, flow);
+		rough = mix(1.0, 0.32, rain);
+		spec = mix(0.5, 0.7, rain);
+	}
+	ALBEDO = col;
+	EMISSION = glow;
+	ROUGHNESS = rough;
+	SPECULAR = spec;
+}
+"""
+
+const GROW_CODE := """
+shader_type spatial;
+render_mode cull_disabled;
+// A tree part that is not there until the world turns to jungle: it scales up out of its own
+// middle. Drawn only while grown at all, and never collides.
+uniform float grow = 0.0;
+uniform vec3 albedo : source_color = vec3(0.1, 0.2, 0.05);
+uniform vec3 tint = vec3(1.0);
+uniform float leafy = 1.0;
+varying vec3 wpos;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void vertex() {
+	VERTEX *= grow;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float speck = hash(floor(wpos.xz * 1.5) + floor(wpos.y * 1.5));
+	vec3 col = albedo * tint * mix(0.85, mix(0.6, 1.25, speck), leafy);
+	ALBEDO = col;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+	// A little of the leaf shows through from behind.
+	if (leafy > 0.5) {
+		EMISSION = col * 0.12;
+	}
+}
+"""
+
+static var city_shader: Shader
+static var grow_shader: Shader
+static var grown: Array = []      # the three tree materials: leaf, dry leaf, bark
+static var look_mixes := Vector4.ZERO
+static var look_tint := Vector3.ONE
+static var trees_on := false
+
+static func city_material() -> ShaderMaterial:
+	if not city_shader:
+		city_shader = Shader.new()
+		city_shader.code = CITY_CODE
+	var made := ShaderMaterial.new()
+	made.shader = city_shader
+	made.set_shader_parameter("grain", grain())
+	made.set_shader_parameter("mixes", look_mixes)
+	made.set_shader_parameter("tint", look_tint)
+	return made
+
+# kind 0 leaf, 1 dry leaf, 2 bark
+static func tree_material(kind: int) -> ShaderMaterial:
+	if grown.is_empty():
+		grow_shader = Shader.new()
+		grow_shader.code = GROW_CODE
+		for i in 3:
+			var made := ShaderMaterial.new()
+			made.shader = grow_shader
+			made.set_shader_parameter("albedo", [Vector3(0.07, 0.2, 0.04), Vector3(0.2, 0.17, 0.05), Vector3(0.08, 0.05, 0.03)][i])
+			made.set_shader_parameter("leafy", 0.0 if i == 2 else 1.0)
+			made.set_shader_parameter("grow", look_mixes.x)
+			made.set_shader_parameter("tint", look_tint)
+			grown.append(made)
+	return grown[kind]
+
+# The world's biome blend, called every frame: the walls, the trees and the tint follow it.
+static func set_look(mixes: Vector4, tint: Vector3, tree: SceneTree) -> void:
+	if mixes == look_mixes and tint == look_tint:
+		return
+	look_mixes = mixes
+	look_tint = tint
+	if not flat.is_empty():
+		flat[1].set_shader_parameter("mixes", mixes)
+		flat[1].set_shader_parameter("tint", tint)
+	var rise := smoothstep(0.0, 1.0, mixes.x)
+	for made in grown:
+		made.set_shader_parameter("grow", rise)
+		made.set_shader_parameter("tint", tint)
+	# Nothing of a tree is drawn, or even held, while there is no jungle.
+	var on := mixes.x > 0.002
+	if on != trees_on:
+		trees_on = on
+		if tree:
+			tree.call_group("tree_grow", "set_visible", on)
 
 # The same for pieces carried by moving bodies: batched under `root` (at the origin) and
 # moved along by follow() after the bodies have moved.

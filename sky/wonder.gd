@@ -13,7 +13,7 @@ const ART_FAR := 1200.0      # keep distant surface markings visible across the 
 const RING := 4.2            # radius of a ring to fly through
 const PETALS := [Color(0.3, 1.0, 0.12), Color(0.75, 0.15, 1.0), Color(1.0, 0.1, 0.55), Color(0.85, 1.0, 0.1), Color(1.0, 0.3, 0.05)]
 const NOTES := [220.0, 261.6, 293.7, 329.6, 392.0, 440.0, 523.3, 587.3]
-const LIFE := 120
+const LIFE := 36             # the neon drifters round the camera: fewer, so the ones you see count
 const BURSTS := 10
 const SPARKS := 28
 const EVENT_EVERY := 55.0
@@ -533,7 +533,7 @@ func _play_things(root: Node3D, corner: Vector3, rng: RandomNumberGenerator) -> 
 		_close_rings(root, hoops)
 	var stones: Array = []
 	for body in root.get_children():
-		if body is StaticBody3D and body.has_meta("deck") and rng.randf() < 0.025:
+		if body is StaticBody3D and body.has_meta("deck") and rng.randf() < 0.01:
 			var deck: Vector3 = body.get_meta("deck")
 			_singer_at(stones, body.position + body.basis * Vector3(deck.y * 0.7, 0, -deck.z * 0.7) + Vector3(0, deck.x + 2.4, 0), rng.randi() % NOTES.size(), colour)
 	_close_singers(root, stones)

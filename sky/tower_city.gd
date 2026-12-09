@@ -2,8 +2,15 @@ extends "res://sky/base.gd"
 # A drowned city seen from above: black towers on a street grid, rooftops at every height,
 # skybridges, ledges and hanging signs. Travel is roof to roof and wall to wall.
 
+const Highways = preload("res://sky/highways.gd")
+const Landmarks = preload("res://sky/landmarks.gd")
 const BLOCK := 44.0          # one tower to a city block, matching the chunk grid
+var highways
+var landmarks
 const LEDGE_EVERY := 14.0
+const HALL_SHARE := 20         # percent of towers that are halls
+const HALL_REACH := 28.0       # how far a hall and its balconies reach from its middle, for the roads
+const HALL_MIN_TOP := 320.0    # a hall shorter than this would hold no stack, so it is a plain tower
 
 var concrete: StandardMaterial3D
 const TRACK_Y := 492.0
@@ -20,7 +27,7 @@ func build_home() -> void:
 	window_light = glow(Color(0.55, 0.36, 0.14))
 	home = Vector3(22, HOME_HEIGHT, 22)
 	look_index = 0
-	moon = Vector3(640, 1480, -640)
+	moon = Vector3(home.x, 1480, home.z)   # hung right over the start: every way up leads here
 
 # The arcologies: giants on the horizon. block x, block z, height, width.
 const GIANTS := [[-17, -21, 1250.0, 90.0], [24, 9, 1050.0, 70.0], [-25, 8, 1420.0, 100.0],
@@ -51,6 +58,9 @@ func _make_tower(x: int, z: int) -> Dictionary:
 	for spire in SPIRES:
 		if x == spire[0] and z == spire[1]:
 			return {"top": 0.0, "width": 0.0, "rim": 0, "giant": true}
+	# A block given over to one of the landmarks.
+	if Landmarks.clears(x, z, BLOCK):
+		return {"top": 0.0, "width": 0.0, "rim": 0, "landmark": true}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([SEED, "tower", x, z])
 	if rng.randf() < 0.28:
@@ -62,8 +72,22 @@ func _make_tower(x: int, z: int) -> Dictionary:
 		top += rng.randf_range(60.0, 130.0)
 	# Nothing stands in the way of the climb.
 	top = minf(top, climb.lowest_over(Vector3((x + 0.5) * BLOCK, 0, (z + 0.5) * BLOCK)) - 10.0)
+	var middle := Vector2((x + 0.5) * BLOCK, (z + 0.5) * BLOCK)
 	var style := posmod(hash(Vector2i(x >> 2, z >> 2)) + x + z, 3)
-	return {"style": style, "setback": floorf((top - rng.randf_range(48.0, 110.0)) / CHUNK.y) * CHUNK.y, "top": roundf(top), "width": [10.0, 13.0, 16.0][rng.randi_range(0, 2)], "rim": rng.randi_range(0, 3)}
+	var drop := rng.randf_range(48.0, 110.0)
+	var pick := rng.randi_range(0, 2)
+	var rim := rng.randi_range(0, 3)
+	# One tower in five is a hall: wide and hollow in stacks, with a lit way in. A hall never
+	# stands where a road passes within reach of its balconies: the road's pylons would stand
+	# inside it, and a tower cut short under the deck could not hold its stacks. Such a block
+	# gets a plain tower instead, as does one the climb leaves too short for a stack.
+	var clear_of_roads := Highways.cap_at(middle, HALL_REACH) == INF
+	var on_rails := absf(middle.y - TRACK_Z) < 0.01 and absf(middle.x) < TRACK_REACH + BLOCK
+	if posmod(hash([SEED, "hall", x, z]), 100) < HALL_SHARE and clear_of_roads and top >= HALL_MIN_TOP and not on_rails:
+		return {"style": style, "top": roundf(top), "width": [30.0, 33.0, 36.0][pick], "rim": rim, "hall": true}
+	# Where a highway passes, the tower stops short under the deck and the road runs over it.
+	top = minf(top, Highways.cap_at(middle, 16.0))
+	return {"style": style, "setback": floorf((top - drop) / CHUNK.y) * CHUNK.y, "top": roundf(top), "width": [10.0, 13.0, 16.0][pick], "rim": rim}
 
 func _width_at(here: Dictionary, height: float) -> float:
 	if height >= float(here.get("setback", INF)):
@@ -80,6 +104,7 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 	if here.top > floor_y:
 		var upper := minf(ceiling, here.top - 1.0)
 		if upper > floor_y:
+			var roomed := false
 			if middle.z == TRACK_Z and absf(middle.x) < TRACK_REACH + BLOCK and upper > TRACK_Y and floor_y < TRACK_Y + 8:
 				var wall := (width - 6.0) * 0.5
 				if wall > 0:
@@ -89,21 +114,24 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 					block(root,middle+Vector3.UP*((floor_y+TRACK_Y)*0.5),Vector3(width,TRACK_Y-floor_y,6),skin)
 				if upper > TRACK_Y+8:
 					block(root,middle+Vector3.UP*((upper+TRACK_Y+8)*0.5),Vector3(width,upper-TRACK_Y-8,6),skin)
+			elif _room_slot(here, key, floor_y, upper, ceiling, width) >= 0:
+				_room(root, middle, width, floor_y, key, _room_slot(here, key, floor_y, upper, ceiling, width), here)
+				roomed = true
 			else:
 				block(root, middle + Vector3(0, (floor_y + upper) * 0.5, 0), Vector3(width, upper - floor_y, width), skin)
 			# Lit floors, a thin band on each face.
 			for i in 1:
-				if rng.randf() < 0.5 + 0.14 * int(here.get("style", 0)):
+				if not roomed and rng.randf() < 0.5 + 0.14 * int(here.get("style", 0)):
 					var side := rng.randi_range(0, 3)
 					var out := Vector3.FORWARD.rotated(Vector3.UP, side * PI * 0.5)
 					decoration(root, middle + out * (width * 0.5 + 0.03) + Vector3(0, rng.randf_range(floor_y + 1.0, upper - 1.0), 0),
 						box_mesh(Vector3(width * (0.35 + 0.19 * int(here.get("style", 0))), 0.22 + 0.15 * int(here.get("style", 0)), 0.05)), window_light, side * PI * 0.5)
 			# A ledge to land on, round one face.
-			if posmod(key.y, int(LEDGE_EVERY / CHUNK.y)) == 0 and rng.randf() < 0.55:
+			if not roomed and posmod(key.y, int(LEDGE_EVERY / CHUNK.y)) == 0 and rng.randf() < 0.55:
 				var side := rng.randi_range(0, 3)
 				var out := Vector3.FORWARD.rotated(Vector3.UP, side * PI * 0.5)
-				var at := middle + out * (width * 0.5 + 2.0) + Vector3(0, floor_y + rng.randf_range(3.0, 9.0), 0)
-				var ledge := block(root, at, Vector3(width * 0.8, 0.6, 4.0), dark, here.rim, side * PI * 0.5)
+				var at := middle + out * (width * 0.5 + (1.5 if here.has("hall") else 2.0)) + Vector3(0, floor_y + rng.randf_range(3.0, 9.0), 0)
+				var ledge := block(root, at, Vector3(width * 0.8, 0.6, 3.0 if here.has("hall") else 4.0), dark, here.rim, side * PI * 0.5)
 				if rng.randf() < 0.24:
 					pad(ledge, Vector3(0, 0.3, 0), here.rim)
 		# The roof, if it falls in this chunk.
@@ -111,6 +139,11 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 			var roof := block(root, middle + Vector3(0, here.top - 0.5, 0), Vector3(width + 2.0, 1.0, width + 2.0), dark, here.rim)
 			number(roof, 0.5, NEON[here.rim], Vector3(0, 0, width * 0.2))
 			if not (key.x == 0 and key.z == 0):
+				# A gun on many rooftops, so the city always has something worth reaching.
+				var finds := RandomNumberGenerator.new()
+				finds.seed = hash([SEED, "roofloot", key.x, key.z])
+				if finds.randf() < 0.45:
+					add_loot(middle + Vector3(-width * 0.32, here.top + 0.7, width * 0.32), ["launcher", "shotgun", "sniper", "flak", "laser"][finds.randi_range(0, 4)])
 				var roll := rng.randf()
 				if roll < 0.25:
 					pad(roof, Vector3(width * 0.25, 0.5, -width * 0.25), here.rim)
@@ -119,39 +152,565 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 					block(root, middle + Vector3(-width * 0.2, here.top + 1.2, -width * 0.2), Vector3(3.5, 2.4, 3.5), concrete, (here.rim + 1) % 4)
 				elif roll < 0.65:
 					block(root, middle + Vector3(width * 0.25, here.top + 6.0, width * 0.25), Vector3(0.7, 12.0, 0.7), concrete)
+			if not (key.x == 0 and key.z == 0):
+				_tree_crown(root, middle, width, here.top, key)
+		# Where the tower steps in, its upper part sits on roots when the world is jungle.
+		if here.has("setback") and here.style < 2 and here.top > floor_y + 12.0 and is_equal_approx(floor_y, here.setback):
+			_tree_roots(root, middle, width, floor_y, key)
 	_bridge(root, key, floor_y, ceiling)
 	# A sign hung out over an empty block: something to swing from.
-	if here.top == 0.0 and not here.has("giant") and rng.randf() < 0.16:
+	if here.top == 0.0 and not here.has("giant") and not here.has("landmark") and rng.randf() < 0.16:
 		var rim := rng.randi_range(0, 3)
 		var at := middle + Vector3(rng.randf_range(-10, 10), floor_y + rng.randf_range(2, 12), rng.randf_range(-10, 10))
-		block(root, at, Vector3(12.0, 4.0, 0.5), concrete, rim, rng.randi_range(0, 1) * PI * 0.5)
+		var turned := rng.randi_range(0, 1) * PI * 0.5
+		if not Highways.hits(at, Vector3(6.0, 2.0, 6.0)):
+			block(root, at, Vector3(12.0, 4.0, 0.5), concrete, rim, turned)
+
+# ---------------------------------------------------------------- towers as trees
+
+# Parts of a tree on a tower: layered leaf slabs over the roof on leaning boughs, and root
+# flares where the tower steps in. They are only decoration (no collision), made of unit
+# boxes with a shared material that scales them up from nothing when the world is jungle,
+# so they are merged into a few batches and not drawn at all in any other biome.
+func _tree_crown(root: Node3D, middle: Vector3, width: float, top: float, key: Vector3i) -> void:
+	var grove := RandomNumberGenerator.new()   # its own, so the rest of the chunk is unchanged
+	grove.seed = hash([SEED, "crown", key.x, key.z])
+	var reach := width * 0.5
+	var leaf := Batch.tree_material(0)
+	var dry := Batch.tree_material(1)
+	var bark := Batch.tree_material(2)
+	# Four boughs lean in from the corners.
+	for i in 4:
+		var corner := Vector3(1.0 if i % 2 == 0 else -1.0, 0.0, 1.0 if i < 2 else -1.0)
+		var inward := -corner.normalized()
+		var tall := grove.randf_range(6.0, 9.0)
+		var bough := decoration(root, middle + corner * (reach - 1.2) + Vector3(0, top + tall * 0.45, 0) + inward * 0.9, box_mesh(Vector3(0.9, tall, 0.9)), bark, atan2(-inward.z, inward.x))
+		bough.rotation.z = -0.28
+	# A crown of layered slabs, low at the edges and one high in the middle.
+	for k in 5:
+		var angle := k * TAU / 5.0 + grove.randf() * 0.6
+		var at := middle + Vector3(cos(angle), 0.0, sin(angle)) * reach * 0.55 + Vector3(0, top + 5.0 + k * 0.7, 0)
+		var slab := decoration(root, at, box_mesh(Vector3(reach * grove.randf_range(0.9, 1.3), 0.7, reach * grove.randf_range(0.7, 1.0))), leaf if k % 2 == 0 else dry, grove.randf() * TAU)
+		slab.rotation.z = grove.randf_range(-0.25, 0.25)
+	decoration(root, middle + Vector3(0, top + 9.5, 0), box_mesh(Vector3(reach * 1.2, 0.8, reach * 1.0)), leaf, grove.randf() * TAU)
+	# Vines down the face under the roof.
+	for i in 3:
+		var side := grove.randi_range(0, 3)
+		var out := Vector3.FORWARD.rotated(Vector3.UP, side * PI * 0.5)
+		var along := out.rotated(Vector3.UP, PI * 0.5) * grove.randf_range(-reach, reach) * 0.8
+		var long := grove.randf_range(6.0, 12.0)
+		decoration(root, middle + out * (reach + 0.35) + along + Vector3(0, top - long * 0.5, 0), box_mesh(Vector3(0.25, long, 0.25)), dry)
+
+func _tree_roots(root: Node3D, middle: Vector3, width: float, floor_y: float, key: Vector3i) -> void:
+	var grove := RandomNumberGenerator.new()
+	grove.seed = hash([SEED, "roots", key.x, key.z])
+	var bark := Batch.tree_material(2)
+	for side in 4:
+		var out := Vector3.FORWARD.rotated(Vector3.UP, side * PI * 0.5)
+		var along := out.rotated(Vector3.UP, PI * 0.5)
+		for s: float in [-1.0, 1.0]:
+			var tall := grove.randf_range(5.0, 8.0)
+			var at := middle + out * (width * 0.5 + 0.9) + along * s * width * grove.randf_range(0.15, 0.3) + Vector3(0, floor_y + tall * 0.45, 0)
+			var flare := decoration(root, at, box_mesh(Vector3(1.0, tall, grove.randf_range(2.0, 3.4))), bark, atan2(-out.z, out.x))
+			flare.rotation.z = 0.45   # the top leans in to the wall, the foot stands out from it
+
+# ---------------------------------------------------------------- buildings you can enter
+
+# Halls are wide towers (30 to 36 m) that are hollow for stacks of three chunks, every so
+# often up their height. Each chunk holds two floors of 7 m, linked by sloped stairs 4 m
+# wide with a landing at each end, and the stack is capped with a double-height atrium, a
+# gallery and a gun. On every floor: a stair hall down each side, and between them a front
+# room and a back room, joined by doorways (the layout of the dividing wall varies, and the
+# lift stands in an alcove in the back room). The ground floor of a stack is a lobby with a
+# reception desk. A lift runs up the back room, timed so each hands you on to the next.
+#
+# The way up zigzags: up the west stair, through the back room, up the east stair, through
+# the front room, up the west stair again. The way in is a lit portal on one face, under an
+# awning and a balcony, with light running up that whole face.
+const ROOM_EVERY := 7          # chunks from the start of one stack to the next, up a tower
+const ROOM_STACK := 3          # chunks in a stack
+const ROOM_FROM := 150.0       # no stack starts below this: nobody plays down there
+const STOREY := 7.0            # one floor, floor to floor
+const LIFT_PERIOD := 16.0      # seconds for a lift to go up, wait, come down, wait
+
+var _fm := Vector3.ZERO        # the frame the room is built in: its middle,
+var _fo := Vector3.FORWARD     # which way is out through the front wall,
+var _fa := Vector3.RIGHT       # which way is along it,
+var _ft := 0.0                 # the turn that lines a block up with them,
+var _fskin: Material           # and the walls' material
+var lifts: Array = []
+
+# Which chunk of a stack this is (0 is the entrance), or -1 for a solid chunk.
+func _room_slot(here: Dictionary, key: Vector3i, floor_y: float, upper: float, ceiling: float, _width: float) -> int:
+	if not here.has("hall") or (key.x == 0 and key.z == 0):
+		return -1
+	var slot := _stack_slot(key.x, key.z, key.y)
+	if slot < 0:
+		return -1
+	# The whole stack has to be inside the tower, with a solid chunk over it. A road or the
+	# climb that cut the tower short leaves the stacks that no longer fit out altogether.
+	var stack_floor := floor_y - slot * CHUNK.y
+	var stack_top := stack_floor + ROOM_STACK * CHUNK.y
+	if stack_floor < ROOM_FROM or upper < ceiling - 0.01 or here.top < stack_top + CHUNK.y:
+		return -1
+	return slot
+
+# Where a chunk row falls in its tower's stacks: 0 to 2, or -1 between them.
+func _stack_slot(x: int, z: int, row: int) -> int:
+	var tag := hash([SEED, "rooms", x, z])
+	var slot := posmod(row + posmod(tag, ROOM_EVERY), ROOM_EVERY)
+	return slot if slot < ROOM_STACK else -1
+
+# The face a stack's way in is on (0 to 3), the same all up the stack. `start` is its first chunk row.
+func _stack_side(x: int, z: int, start: int) -> int:
+	var seg := RandomNumberGenerator.new()
+	seg.seed = hash([SEED, "roomseg", x, z, start])
+	return seg.randi_range(0, 3)
+
+# Which way a hall's way in faces at this height, as a block step, or ZERO where there is
+# no stack. Bridges and stones keep off that face, so nothing blocks the balcony.
+func entrance_step(x: int, z: int, height: float) -> Vector2i:
+	var here := tower(x, z)
+	if not here.has("hall"):
+		return Vector2i.ZERO
+	var row := floori(height / CHUNK.y)
+	var slot := _stack_slot(x, z, row)
+	if slot < 0:
+		return Vector2i.ZERO
+	var stack_floor := float(row - slot) * CHUNK.y
+	if stack_floor < ROOM_FROM or here.top < stack_floor + (ROOM_STACK + 1) * CHUNK.y or (x == 0 and z == 0):
+		return Vector2i.ZERO
+	if absf((z + 0.5) * BLOCK - TRACK_Z) < 0.01 and absf((x + 0.5) * BLOCK) < TRACK_REACH + BLOCK:
+		return Vector2i.ZERO
+	var turn := _stack_side(x, z, row - slot) * PI * 0.5
+	return Vector2i(roundi(-sin(turn)), roundi(-cos(turn)))
+
+# A point in the room's frame: a out through the front wall, b along it, y in the world.
+func _p(a: float, b: float, y: float) -> Vector3:
+	return _fm + _fo * a + _fa * b + Vector3(0, y, 0)
+
+# A solid box spanning a0..a1, b0..b1 and y0..y1 in the room's frame.
+func _bx(root: Node3D, a0: float, a1: float, b0: float, b1: float, y0: float, y1: float, material: Material = null) -> StaticBody3D:
+	if a1 - a0 < 0.02 or b1 - b0 < 0.02 or y1 - y0 < 0.02:
+		return null
+	return block(root, _p((a0 + a1) * 0.5, (b0 + b1) * 0.5, (y0 + y1) * 0.5), Vector3(b1 - b0, y1 - y0, a1 - a0),
+		material if material else _fskin, -1, _ft, true)
+
+# A floor over the whole footprint, minus holes: each [a0, a1, b0, b1], inside the walls.
+func _slab(root: Node3D, reach: float, y_top: float, thick: float, holes: Array) -> void:
+	var cuts: Array = [-reach, reach]
+	for h in holes:
+		cuts.append(clampf(h[0], -reach, reach))
+		cuts.append(clampf(h[1], -reach, reach))
+	cuts.sort()
+	for i in cuts.size() - 1:
+		var a0: float = cuts[i]
+		var a1: float = cuts[i + 1]
+		if a1 - a0 < 0.02:
+			continue
+		var mid := (a0 + a1) * 0.5
+		var live: Array = []
+		var across: Array = [-reach, reach]
+		for h in holes:
+			if h[0] <= mid and mid <= h[1]:
+				live.append(h)
+				across.append(clampf(h[2], -reach, reach))
+				across.append(clampf(h[3], -reach, reach))
+		across.sort()
+		for j in across.size() - 1:
+			var b0: float = across[j]
+			var b1: float = across[j + 1]
+			var inside := false
+			for h in live:
+				if h[2] <= (b0 + b1) * 0.5 and (b0 + b1) * 0.5 <= h[3]:
+					inside = true
+			if not inside:
+				_bx(root, a0, a1, b0, b1, y_top - thick, y_top)
+
+# One outside wall across the whole footprint, with any number of openings: each has the
+# middle of it along the wall (u), its height off the floor (bottom), its width and height.
+# Openings that end at the same height share one lintel piece, which keeps the piece count down.
+func _face(root: Node3D, a0: float, a1: float, reach: float, ylo: float, yhi: float, openings: Array) -> void:
+	if openings.is_empty():
+		_bx(root, a0, a1, -reach, reach, ylo, yhi)
+		return
+	var list := openings.duplicate()
+	list.sort_custom(func(p, q): return float(p.u) < float(q.u))
+	var level := true
+	var top0: float = float(list[0].bottom) + float(list[0].high)
+	for w in list:
+		if absf(float(w.bottom) + float(w.high) - top0) > 0.01:
+			level = false
+	if level:
+		_bx(root, a0, a1, -reach, reach, ylo + top0, yhi)
+	var edge := -reach
+	for w in list:
+		var left: float = float(w.u) - float(w.wide) * 0.5
+		var right: float = float(w.u) + float(w.wide) * 0.5
+		var low: float = ylo + float(w.bottom)
+		var high: float = low + float(w.high)
+		_bx(root, a0, a1, edge, left, ylo, ylo + top0 if level else yhi)
+		_bx(root, a0, a1, left, right, ylo, low)
+		if not level:
+			_bx(root, a0, a1, left, right, high, yhi)
+		edge = right
+	_bx(root, a0, a1, edge, reach, ylo, ylo + top0 if level else yhi)
+
+# A wall running along a at b, with a doorway at a = door.
+func _wall_a(root: Node3D, half: float, b: float, ylo: float, yhi: float, door: float) -> void:
+	var wide := 2.6
+	_bx(root, -half, door - wide * 0.5, b - 0.2, b + 0.2, ylo, yhi)
+	_bx(root, door + wide * 0.5, half, b - 0.2, b + 0.2, ylo, yhi)
+	_bx(root, door - wide * 0.5, door + wide * 0.5, b - 0.2, b + 0.2, ylo + 3.2, yhi)
+
+# A wall running along b at a, with a doorway at each of the b positions given.
+func _wall_b(root: Node3D, reach: float, a: float, ylo: float, yhi: float, doors: Array, wide: float) -> void:
+	var edge := -reach
+	for d in doors:
+		_bx(root, a - 0.2, a + 0.2, edge, float(d) - wide * 0.5, ylo, yhi)
+		_bx(root, a - 0.2, a + 0.2, float(d) - wide * 0.5, float(d) + wide * 0.5, ylo + 3.2, yhi)
+		edge = float(d) + wide * 0.5
+	_bx(root, a - 0.2, a + 0.2, edge, reach, ylo, yhi)
+
+# A stair: a slope from (a0, ya) to (a1, yb) between b0 and b1, with a lit line on each tread.
+func _ramp(root: Node3D, a0: float, a1: float, b0: float, b1: float, ya: float, yb: float, tint: Color) -> void:
+	var up := _p(a1, 0.0, yb) - _p(a0, 0.0, ya)
+	var length := up.length()
+	var dir := up / length
+	var x := _fa
+	var y := dir.cross(x)
+	if y.y < 0.0:
+		x = -x
+		y = dir.cross(x)
+	y = y.normalized()
+	var body := block(root, _p((a0 + a1) * 0.5, (b0 + b1) * 0.5, (ya + yb) * 0.5) - y * 0.3, Vector3(b1 - b0, 0.6, length), _fskin, -1, 0.0, true)
+	body.basis = Basis(x, y, dir)
+	var strip := box_mesh(Vector3(b1 - b0 - 0.3, 0.04, 0.1))
+	var z := -length * 0.5 + 0.7
+	while z < length * 0.5 - 0.3:
+		decoration(body, Vector3(0, 0.31, z), strip, glow(tint))
+		z += 1.0
+
+# A lift platform that rides one chunk's height (or `travel` of it), timed by `phase`.
+func _lift(key: Vector3i, at: Vector3, travel: float, phase: float, tint: Color) -> void:
+	var body := AnimatableBody3D.new()
+	body.collision_layer = 3
+	body.set_meta("slick", true)
+	var size := Vector3(3.0, 0.4, 3.0)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	decoration(body, Vector3.ZERO, box_mesh(size), dark)
+	decoration(body, Vector3.ZERO, _edge_mesh(size), glow(tint))
+	body.rotation.y = _ft
+	add_child(body)
+	body.position = at
+	lifts.append({"body": body, "key": key, "at": at, "travel": travel, "phase": phase})
+
+# 0 at the bottom, 1 at the top, waiting at each end. Offset by half a period, one lift is
+# waiting at the bottom while the one below it waits at the top.
+func _lift_height(u: float) -> float:
+	if u < 0.1 or u >= 0.9:
+		return 0.0
+	if u < 0.4:
+		return smoothstep(0.1, 0.4, u)
+	if u < 0.6:
+		return 1.0
+	return 1.0 - smoothstep(0.6, 0.9, u)
+
+func _move_lifts() -> void:
+	if lifts.is_empty():
+		return
+	# Wall-clock time, so everyone in a room sees the lifts in the same place.
+	var time := fmod(Time.get_unix_time_from_system(), 10000.0)
+	var i := lifts.size() - 1
+	while i >= 0:
+		var lift: Dictionary = lifts[i]
+		if not is_instance_valid(lift.body) or not chunks.has(lift.key):
+			if is_instance_valid(lift.body):
+				lift.body.queue_free()
+			lifts.remove_at(i)
+		else:
+			var u := fposmod(time / LIFT_PERIOD + float(lift.phase), 1.0)
+			lift.body.position = lift.at + Vector3(0, float(lift.travel) * _lift_height(u), 0)
+		i -= 1
+
+# Something to look at on a floor: a desk and screen, a couch, a server rack, or crates.
+func _furnish(root: Node3D, theme: int, a: float, b: float, y: float, tint: Color) -> void:
+	match theme:
+		0:
+			_bx(root, a - 0.5, a + 0.5, b - 1.1, b + 1.1, y, y + 0.8)
+			decoration(root, _p(a - 0.2, b, y + 1.11), box_mesh(Vector3(1.4, 0.6, 0.06)), glow(tint), _ft)
+		1:
+			_bx(root, a - 0.55, a + 0.55, b - 1.2, b + 1.2, y, y + 0.55)
+			_bx(root, a + 0.35, a + 0.6, b - 1.2, b + 1.2, y + 0.55, y + 1.2)
+		2:
+			_bx(root, a - 0.5, a + 0.5, b - 0.6, b + 0.6, y, y + 2.4)
+			decoration(root, _p(a - 0.52, b, y + 1.3), box_mesh(Vector3(0.9, 1.6, 0.05)), glow(tint), _ft)
+		_:
+			_bx(root, a - 0.8, a + 0.8, b - 0.8, b + 0.8, y, y + 1.4)
+			_bx(root, a - 0.5, a + 0.5, b - 0.5, b + 0.5, y + 1.4, y + 2.4)
+
+func _room(root: Node3D, middle: Vector3, width: float, floor_y: float, key: Vector3i, slot: int, here: Dictionary) -> void:
+	var side := _stack_side(key.x, key.z, key.y - slot)    # the face with the way in, the same all up the stack
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([SEED, "room", key.x, key.y, key.z])
+	_ft = side * PI * 0.5
+	_fm = middle
+	_fo = Vector3(-sin(_ft), 0.0, -cos(_ft))
+	_fa = Vector3(cos(_ft), 0.0, -sin(_ft))
+	_fskin = concrete_types[here.style]
+	var reach := width * 0.5               # to the outside of the walls
+	var half := reach - 1.0                # to the inside
+	var y0 := floor_y + 1.2                # the top of the floor
+	var ceiling := floor_y + CHUNK.y
+	var last := slot == ROOM_STACK - 1
+	var tint: Color = NEON[here.rim]
+	var lit := glow(tint)
+	var bright := glow(tint.lightened(0.5))
+	var wall_b := half - 4.2               # the walls of the stair halls, at b = +/- wall_b: halls 4 m wide
+	var inner_b := wall_b - 0.2            # to the inside of them
+	var span := half * 2.0 - 6.0           # how far each stair runs, between its landings
+	var near := half - 3.0                 # where a stair leaves the near landing
+	var far := -half + 3.0                 # and where it reaches the far one
+	# Lifts alternate sides up the stack, so one never rides up into the next one's platform.
+	var lift_b := -1.7 if slot % 2 == 0 else 1.7
+	var lift_hole := [-half + 0.3, -half + 3.5, lift_b - 1.6, lift_b + 1.6]
+	var arrive_hole := [-half + 0.3, -half + 3.5, -lift_b - 1.6, -lift_b + 1.6]
+	var mid_top := y0 + STOREY             # the top of the middle floor
+
+	# Floors. The first chunk of a stack has a solid floor; the others are open where the
+	# stair from below arrives (east side) and where the lift goes through.
+	var floor_holes: Array = []
+	if slot > 0:
+		floor_holes = [[far + 0.33 * span, near, half - 4.0, half], arrive_hole]
+	_slab(root, reach, y0, 2.2, floor_holes)
+	if not last:
+		_slab(root, reach, mid_top, 1.0, [[far, near - 0.5 * span, -half, -half + 4.0], lift_hole])
+	else:
+		# The atrium: a gallery along the back wall, with the lift's way through it, and a
+		# catwalk out from the lift over the open floor below.
+		_slab(root, reach, mid_top, 1.0, [[far, reach, -reach, reach], lift_hole])
+		_bx(root, -half + 5.0, half * 0.35, -1.6, 1.6, mid_top - 0.5, mid_top)
+		# and a landing in front of the lift hole, so the two halves of the gallery join
+		_bx(root, far, -half + 3.5, -inner_b, lift_b - 1.6, mid_top - 1.0, mid_top)
+		_bx(root, far, -half + 3.5, lift_b + 1.6, inner_b, mid_top - 1.0, mid_top)
+		_bx(root, -half + 3.5, -half + 5.0, -inner_b, inner_b, mid_top - 1.0, mid_top)
+
+	# The outside. Windows on the front and back of every floor, solid on the sides. The
+	# way in is a wide doorway level with the balcony.
+	var win_w := minf(4.4, inner_b - 3.2 - 1.6)
+	var win_u := (3.2 + inner_b) * 0.5
+	var low_front := [{"u": -win_u, "bottom": 1.0, "wide": win_w, "high": 3.4}, {"u": win_u, "bottom": 1.0, "wide": win_w, "high": 3.4},
+		{"u": 0.0, "bottom": 0.0, "wide": 6.4, "high": 4.4}]
+	var high_front := [{"u": -win_u, "bottom": 1.0, "wide": win_w, "high": 3.0}, {"u": win_u, "bottom": 1.0, "wide": win_w, "high": 3.0}]
+	var win_back := [{"u": 0.0, "bottom": 1.0, "wide": inner_b * 1.3, "high": 3.0}]
+	var floors: Array = [[y0, y0 + STOREY - 1.0], [mid_top, ceiling]]
+	for i in 2:
+		var f: Array = floors[i]
+		_face(root, half, reach, reach, f[0], f[1], (low_front if slot == 0 else high_front) if i == 0 else high_front)
+		_face(root, -reach, -half, reach, f[0], f[1], win_back)
+		# A balcony outside the way in, level with each floor.
+		block(root, _p(reach + 1.6, 0.0, f[0] - 0.3), Vector3(12.0, 0.6, 3.2), dark, here.rim, _ft, true)
+	if last:
+		_face(root, half, reach, reach, y0 + STOREY - 1.0, mid_top, [])
+		_face(root, -reach, -half, reach, y0 + STOREY - 1.0, mid_top, [])
+	_bx(root, -half, half, half, reach, y0, ceiling)
+	_bx(root, -half, half, -reach, -half, y0, ceiling)
+	_dress_outside(root, reach, y0, mid_top, ceiling, slot, lit, bright)
+
+	# Inside: a hall down each side, a front room and a back room between. The doors into
+	# the halls are by the near landings on the first floor and the far landings on the next.
+	var door_near := half - 1.5
+	var door_far := -half + 1.5
+	for i in 2:
+		if last and i == 1:
+			break
+		var f: Array = floors[i]
+		var top: float = f[1] if i == 0 else ceiling - 1.0
+		var door := door_near if i == 0 else door_far
+		for b in [-wall_b, wall_b]:
+			_wall_a(root, half, b, f[0], top, door)
+		# The lift stands in an alcove at the back, open to the front.
+		for b in [-3.6, 3.6]:
+			_bx(root, -half, -half + 5.5, b - 0.2, b + 0.2, f[0], top)
+		# The dividing wall changes from floor to floor, and the entrance floor is a lobby.
+		var lobby := slot == 0 and i == 0
+		var plan := 2 if lobby else rng.randi_range(0, 2)
+		match plan:
+			0:
+				_wall_b(root, inner_b, 0.0, f[0], top, [0.0], 3.2)
+			1:
+				_wall_b(root, inner_b, 0.0, f[0], top, [-inner_b * 0.5, inner_b * 0.5], 2.6)
+			_:
+				for b in [-inner_b * 0.5, inner_b * 0.5]:
+					_bx(root, -0.6, 0.6, b - 0.6, b + 0.6, f[0], top)
+		# Lights under the ceiling of the floor.
+		for b in [-inner_b * 0.5, inner_b * 0.5]:
+			decoration(root, _p(-half * 0.5, b, top - 0.1), box_mesh(Vector3(0.3, 0.1, half * 0.8)), window_light, _ft)
+			decoration(root, _p(half * 0.5, b, top - 0.1), box_mesh(Vector3(0.3, 0.1, half * 0.8)), window_light, _ft)
+		# A lit bar over each doorway.
+		for b in [-wall_b, wall_b]:
+			decoration(root, _p(door, b, f[0] + 3.1), box_mesh(Vector3(0.5, 0.1, 2.0)), lit, _ft)
+		# Furniture, a different kind in each room.
+		var gap := inner_b * 0.78
+		if lobby:
+			_lobby(root, half, inner_b, f[0], lit)
+		for pair in [[half * 0.55, 0], [-half * 0.35, 1]]:
+			if lobby and pair[1] == 0:
+				continue
+			var theme := rng.randi_range(0, 3)
+			if pair[1] == 1 and theme == 0 and rng.randf() < 0.5:
+				theme = 2
+			for b in [-gap, gap]:
+				_furnish(root, theme, pair[0], b, f[0], tint)
+	if last:
+		for b in [-inner_b * 0.5, inner_b * 0.5]:
+			decoration(root, _p(0.0, b, ceiling - 0.1), box_mesh(Vector3(0.3, 0.1, half * 1.6)), window_light, _ft)
+
+	# Stairs. West: up from the near landing to the far one. East: back the other way.
+	_ramp(root, near, far, -half + 0.1, -half + 3.9, y0, mid_top, tint)
+	if not last:
+		_ramp(root, far, near, half - 3.9, half - 0.1, mid_top, mid_top + STOREY, tint)
+
+	# The lift: this chunk's floor to the next one (or the gallery, in the atrium).
+	var phase := 0.5 * float(slot)
+	_lift(key, _p(-half + 1.9, lift_b, y0 - 0.15), STOREY if last else STOREY * 2.0, phase, tint)
+
+	# Things worth the climb.
+	var guns := ["launcher", "shotgun", "sniper", "flak", "laser"]
+	if last:
+		add_loot(_p(half * 0.35 - 1.0, 0.0, mid_top + 0.8), guns[rng.randi_range(0, 4)])
+		add_loot(_p(-half + 1.6, half * 0.45, mid_top + 0.8), "ammo")
+		add_loot(_p(-half + 1.6, -half * 0.45, mid_top + 0.8), "ammo")
+	else:
+		add_loot(_p(-1.5, 0.0, mid_top + 0.8), guns[rng.randi_range(0, 4)] if rng.randf() < 0.5 else "ammo")
+	if rng.randf() < 0.6:
+		add_loot(_p(half - 1.5, half - 2.0, y0 + 0.8), "health")
+
+# The reception on the entrance floor: a long desk with a lit sign over it, a sign across
+# the front wall, and a strip of light on the floor leading in from the door.
+func _lobby(root: Node3D, half: float, inner_b: float, y: float, lit: Material) -> void:
+	var desk_mid := (-inner_b + 1.2 - 4.2) * 0.5
+	_bx(root, half - 6.4, half - 5.0, -inner_b + 1.2, -4.2, y, y + 1.1)
+	_bx(root, half - 5.0, half - 4.0, -inner_b + 1.2, -inner_b + 2.4, y, y + 1.1)
+	decoration(root, _p(half - 5.7, desk_mid, y + 1.7), box_mesh(Vector3(3.2, 0.5, 0.08)), lit, _ft)
+	decoration(root, _p(half - 0.2, desk_mid, y + 5.2), box_mesh(Vector3(inner_b * 0.8, 0.7, 0.06)), lit, _ft)
+	for k in 5:
+		decoration(root, _p(half - 1.0 - k * 1.8, 0.0, y + 0.08), box_mesh(Vector3(0.5, 0.04, 1.0)), lit, _ft)
+
+# The lit marks on the outside of a stack: a band of light along every face under each
+# floor's ceiling, stripes of light up the face with the way in, and on the entrance chunk
+# a portal, an awning and a blade of light at each corner. Only decoration: nothing here is
+# solid, and everything stands at least 0.1 m off the wall.
+func _dress_outside(root: Node3D, reach: float, y0: float, mid_top: float, ceiling: float, slot: int, lit: Material, bright: Material) -> void:
+	var floor_y := y0 - 1.2
+	var out := reach + 0.25  # the face of each piece stands 0.5 m off the wall: less and it shimmers beyond 250 m
+	for y in [y0 + 5.7, mid_top + 4.4]:
+		decoration(root, _p(out, 0.0, y), box_mesh(Vector3(reach * 1.6, 0.25, 0.5)), window_light, _ft)
+		decoration(root, _p(-out, 0.0, y), box_mesh(Vector3(reach * 1.6, 0.25, 0.5)), window_light, _ft)
+		decoration(root, _p(0.0, out, y), box_mesh(Vector3(0.5, 0.25, reach * 1.6)), window_light, _ft)
+		decoration(root, _p(0.0, -out, y), box_mesh(Vector3(0.5, 0.25, reach * 1.6)), window_light, _ft)
+	# Stripes of light up the face with the way in, the full height of the chunk.
+	for s in [-1.0, 1.0]:
+		decoration(root, _p(reach + 0.25, s * (reach - 1.7), floor_y + CHUNK.y * 0.5), box_mesh(Vector3(0.5, CHUNK.y - 0.2, 0.4)), bright, _ft)
+		decoration(root, _p(reach + 0.25, s * (reach - 2.7), floor_y + CHUNK.y * 0.5), box_mesh(Vector3(0.5, CHUNK.y - 0.2, 0.16)), lit, _ft)
+	if slot == 0:
+		# The portal: a lit frame round the doorway.
+		for s in [-1.0, 1.0]:
+			decoration(root, _p(reach + 0.3, s * 3.55, y0 + 2.7), box_mesh(Vector3(0.6, 5.4, 0.6)), bright, _ft)
+		decoration(root, _p(reach + 0.3, 0.0, y0 + 5.0), box_mesh(Vector3(7.8, 0.7, 0.6)), bright, _ft)
+		# The awning over the balcony, edged and lit underneath.
+		decoration(root, _p(reach + 2.0, 0.0, y0 + 6.0), box_mesh(Vector3(8.4, 0.25, 3.4)), dark, _ft)
+		decoration(root, _p(reach + 3.7, 0.0, y0 + 6.0), box_mesh(Vector3(8.4, 0.2, 0.2)), bright, _ft)
+		decoration(root, _p(reach + 1.9, 0.0, y0 + 5.84), box_mesh(Vector3(7.6, 0.05, 2.8)), window_light, _ft)
+		# A blade of light at each corner of the face, standing out from it.
+		for s in [-1.0, 1.0]:
+			decoration(root, _p(reach + 1.45, s * (reach - 0.4), y0 + 5.0), box_mesh(Vector3(0.5, 10.0, 2.5)), lit, _ft)
+	if slot == ROOM_STACK - 1:
+		# A crown across the top of the stack.
+		decoration(root, _p(reach + 0.25, 0.0, ceiling - 0.5), box_mesh(Vector3(reach * 1.7, 0.6, 0.5)), bright, _ft)
 
 # The skybridge from a block to the next one east or south, if there is one.
-func bridge(x: int, z: int, step: Vector2i) -> Dictionary:
+func bridge(x: int, z: int, step: Vector2i, level: int = 0) -> Dictionary:
 	var here := tower(x, z)
 	var there := tower(x + step.x, z + step.y)
 	if here.top == 0.0 or there.top == 0.0:
 		return {}
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([SEED, "bridge", x, z, step.x])
-	if rng.randf() > 0.45:
-		return {}
-	var height := minf(here.top, there.top) - rng.randf_range(6.0, 40.0)
+	rng.seed = hash([SEED, "bridge", x, z, step.x, level])
+	var roll := rng.randf()
+	# Crossings at three levels, so the air between towers is a lattice rather than a gap.
+	var height := minf(here.top, there.top) - rng.randf_range(6.0, 40.0) - 46.0 * level
 	var near_width := _width_at(here,height)
 	var length: float = BLOCK - (near_width + _width_at(there,height)) * 0.5
+	# Where two halls face across a narrow street there is no room for stepping stones: bridge it.
+	if roll > [0.5, 0.4, 0.3][level] and length >= SHORT_GAP:
+		return {}
+	if _faces_entrance(x, z, step, height) or _faces_entrance(x + step.x, z + step.y, -step, height):
+		return {}
 	var along := Vector3(step.x, 0, step.y)
 	var at: Vector3 = Vector3((x + 0.5) * BLOCK, height, (z + 0.5) * BLOCK) + along * (near_width * 0.5 + length * 0.5)
-	return {"at": at, "size": Vector3(length, 0.6, 3.0) if step.x else Vector3(3.0, 0.6, length), "rim": rng.randi_range(0, 3)}
+	var size := Vector3(length, 0.6, 3.0) if step.x else Vector3(3.0, 0.6, length)
+	var rim := rng.randi_range(0, 3)
+	# A crossing never runs through a highway or its traffic.
+	if Highways.hits(at, size * 0.5):
+		return {}
+	return {"at": at, "size": size, "rim": rim}
+
+const SHORT_GAP := 14.0        # streets narrower than this get a bridge, not stepping stones
+
+# Whether the way in of a hall's stack at this height looks out along `step`: a bridge or
+# a stone there would stand on the balcony.
+func _faces_entrance(x: int, z: int, step: Vector2i, height: float) -> bool:
+	# A hall's whole stack is at risk, and so is a little over and under it.
+	for lift in [-3.0, 0.0, 3.0]:
+		if entrance_step(x, z, height + lift) == step:
+			return true
+	return false
 
 # A skybridge to the next tower east or south, where both are tall enough.
 func _bridge(root: Node3D, key: Vector3i, floor_y: float, ceiling: float) -> void:
-	for step in [Vector2i(1, 0), Vector2i(0, 1)]:
-		var span := bridge(key.x, key.z, step)
-		if not span.is_empty() and span.at.y >= floor_y and span.at.y < ceiling:
-			block(root, span.at, span.size, dark, span.rim)
+	for level in 3:
+		for step in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var span := bridge(key.x, key.z, step, level)
+			if not span.is_empty():
+				if span.at.y >= floor_y and span.at.y < ceiling:
+					block(root, span.at, span.size, dark, span.rim)
+				continue
+			# No bridge here: two stepping platforms across the gap instead.
+			for stone in stones(key.x, key.z, step, level):
+				if stone.at.y >= floor_y and stone.at.y < ceiling:
+					block(root, stone.at, Vector3(6.0, 0.8, 6.0), dark, stone.rim)
+
+# Two platforms spaced across the gap between two towers, close enough to hop between.
+func stones(x: int, z: int, step: Vector2i, level: int) -> Array:
+	var here := tower(x, z)
+	var there := tower(x + step.x, z + step.y)
+	if here.top == 0.0 or there.top == 0.0:
+		return []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([SEED, "stones", x, z, step.x, level])
+	if rng.randf() > 0.55:
+		return []
+	var height := minf(here.top, there.top) - rng.randf_range(6.0, 40.0) - 46.0 * level
+	var near_width := _width_at(here, height)
+	var length: float = BLOCK - (near_width + _width_at(there, height)) * 0.5
+	if length < SHORT_GAP or _faces_entrance(x, z, step, height) or _faces_entrance(x + step.x, z + step.y, -step, height):
+		return []
+	var along := Vector3(step.x, 0, step.y)
+	var start := Vector3((x + 0.5) * BLOCK, height, (z + 0.5) * BLOCK) + along * (near_width * 0.5)
+	var found: Array = []
+	for k in 2:
+		found.append({"at": start + along * (length * (k + 1) / 3.0) + Vector3(0, rng.randf_range(-1.5, 1.5), 0), "rim": rng.randi_range(0, 3)})
+	return found.filter(func(s): return not Highways.hits(s.at, Vector3(3.0, 0.4, 3.0)))
 
 # Whether a tower stands where a path platform would go.
 func blocked(at: Vector3, half: float) -> bool:
+	if Landmarks.blocks(at, half) or Highways.hits(at, Vector3(half, half, half)):
+		return true
 	if absf(at.z - TRACK_Z) < half + 5 and absf(at.x) < TRACK_REACH + half + 6 and absf(at.y - TRACK_Y - 4) < 5:
 		return true
 	var x := floori(at.x / BLOCK)
@@ -165,7 +724,7 @@ func blocked(at: Vector3, half: float) -> bool:
 			if here.has("giant"):
 				reach = 24.0
 			elif here.top > at.y - 3.0:
-				reach = _width_at(here,at.y - 3.0) * 0.5 + 1.5
+				reach = _width_at(here,at.y - 3.0) * 0.5 + (5.0 if here.has("hall") else 1.5)
 			else:
 				continue
 			if maxf(absf(at.x - (i + 0.5) * BLOCK), absf(at.z - (k + 0.5) * BLOCK)) < reach + half:
@@ -191,10 +750,13 @@ func update_far() -> void:
 		next_centre = Vector2i(centre.x, centre.z)
 		next_row = -FAR
 		next_items = []
-	for i in FAR_ROWS:
-		if next_row <= FAR:
-			_far_row(next_centre, next_row, next_items)
-			next_row += 1
+	# Work rows until about 1.5 ms is spent (at least one), instead of a fixed count.
+	var began := Time.get_ticks_usec()
+	while next_row <= FAR:
+		_far_row(next_centre, next_row, next_items)
+		next_row += 1
+		if Time.get_ticks_usec() - began > 1500:
+			break
 	if next_row > FAR:
 		far_centre = next_centre
 		Far.fill(far_walls, next_items)
@@ -219,10 +781,30 @@ func _far_row(middle: Vector2i, row: int, items: Array) -> void:
 		var roof: Vector3 = at + Vector3.UP * (here.top - 0.5)
 		var fate := Biomes.at(roof, home)
 		items.append(Far.deck(roof, Vector3(roof_width + 1.9, 0.94, roof_width + 1.9), Color(0.11, 0.095, 0.085), 0.0, fate))
+		if here.has("hall"):
+			_far_stripes(x, z, here, at, items)
 		for step in [Vector2i(1, 0), Vector2i(0, 1)]:
-			var span := bridge(x, z, step)
-			if not span.is_empty():
-				items.append(Far.deck(span.at, span.size * 0.97, Color(0.11, 0.095, 0.085), 0.0, Biomes.at(span.at, home)))
+			for level in 3:
+				var span := bridge(x, z, step, level)
+				if not span.is_empty():
+					items.append(Far.deck(span.at, span.size * 0.97, Color(0.11, 0.095, 0.085), 0.0, Biomes.at(span.at, home)))
+
+# A lit stripe at each corner of a hall's entrance face for each stack up it, so a hall shows
+# from far off. These are lamps in the far layer: the real stripes take over close to.
+func _far_stripes(x: int, z: int, here: Dictionary, at: Vector3, items: Array) -> void:
+	var offset := posmod(hash([SEED, "rooms", x, z]), ROOM_EVERY)
+	var row := int(ceil(ROOM_FROM / CHUNK.y))
+	row += posmod(-offset - row, ROOM_EVERY)       # the first row of a stack at or above the lowest
+	while float(row + ROOM_STACK + 1) * CHUNK.y <= here.top:
+		var step := entrance_step(x, z, float(row) * CHUNK.y + 1.0)
+		if step != Vector2i.ZERO:
+			var out := Vector3(step.x, 0, step.y)
+			var reach: float = here.width * 0.5
+			var lamp := Far.item(at + out * (reach + 0.4) + Vector3.UP * ((float(row) + 1.5) * CHUNK.y),
+				Vector3(1.8, ROOM_STACK * CHUNK.y, 1.8), NEON[here.rim].lightened(0.4), 0.0, NEON[here.rim].lightened(0.4))
+			lamp[2].a = 2.0
+			items.append(lamp)
+		row += ROOM_EVERY
 
 # Stepped towers many times the size of the rest, each with a halo.
 func _build_giants() -> void:
@@ -292,6 +874,8 @@ func _build_spires() -> void:
 func _playground(middle: Vector3, top: float, i: int) -> void:
 	var roof := block(self, middle + Vector3(0, top + 0.5, 0), Vector3(8, 1.0, 8), dark, i % 4)
 	pad(roof, Vector3(2.0, 0.5, 2.0), i % 4)
+	# The top of every spire is worth the climb.
+	add_loot(middle + Vector3(-2.2, top + 1.7, -2.2), ["launcher", "shotgun", "sniper", "flak", "laser"][i % 5])
 	for j in 6:
 		var angle := j * 1.15 + i
 		var at := middle + Vector3(cos(angle), 0, sin(angle)) * 11.0 + Vector3(0, top + 13.0 + j * 2.4, 0)
@@ -346,22 +930,36 @@ func _build_railway() -> void:
 	rail_car.collision_layer = 3
 	var collision := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(10,2.4,3.4)
+	box.size = Vector3(34,2.4,3.4)  # three carriages, a metre apart
 	collision.shape = box
 	rail_car.add_child(collision)
-	decoration(rail_car,Vector3.ZERO,box_mesh(box.size),concrete_types[1])
-	for side in [-1,1]:
-		for i in 4:
-			decoration(rail_car,Vector3(i*2.1-3.15,0.35,side*1.72),box_mesh(Vector3(1.5,0.65,0.04)),window_light)
+	var stripe := glow(NEON[1])
+	for c in 3:
+		var shift := (c - 1) * 11.0
+		decoration(rail_car,Vector3(shift,0,0),box_mesh(Vector3(10,2.4,3.4)),concrete_types[1])
+		decoration(rail_car,Vector3(shift,-0.55,0),box_mesh(Vector3(10.1,0.2,3.5)),stripe)
+		for side in [-1,1]:
+			for i in 4:
+				decoration(rail_car,Vector3(shift+i*2.1-3.15,0.35,side*1.72),box_mesh(Vector3(1.5,0.65,0.04)),window_light)
+	for end in [-1,1]:
+		for lamp in [-1,1]:
+			decoration(rail_car,Vector3(end*17.06,-0.2,lamp*1.0),box_mesh(Vector3(0.12,0.45,0.7)),window_light)
 	rail_car.position = station + Vector3.UP * 2
 	add_child(rail_car)
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if rail_car:
 		rail_car.position.x = TRACK_REACH * sin(fmod(Time.get_unix_time_from_system(), 120.0) * TAU / 120.0)
+	if highways:
+		highways.update(delta, game)
+	_move_lifts()
 
 func build_landmark() -> void:
 	_build_railway()
+	highways = Highways.new()
+	highways.build(self)
+	landmarks = Landmarks.new()
+	landmarks.build(self)
 	var root := Node3D.new()
 	root.position = Vector3(-154, 0, -110)
 	add_child(root)

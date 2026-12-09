@@ -49,7 +49,9 @@ var clock := 0.0
 var broken: Array = []         # {body, time, gone}
 # Stand-ins for the platforms beyond the built chunks, so routes show from far off.
 const FAR_ACROSS := 800.0
-const FAR_UPRIGHT := 300.0
+const FAR_UPRIGHT := 300.0   # how far above you, and how far below down to FAR_DOWN
+const FAR_DOWN := 900.0      # a fall or a look down needs the platforms a long way under you
+const FAR_ACROSS_DOWN := 520.0  # ...but only the nearer ones sideways, to keep the count down
 var far_cell := Vector3i(2147483647, 0, 0)
 var far_waiting: Array = []
 var far_found: Array = [[], []]   # blocks, discs
@@ -67,15 +69,20 @@ func _far_view(at: Vector3) -> void:
 		far_found = [[], []]
 		var across := int(ceil(FAR_ACROSS / CELL.x))
 		var upright := int(ceil(FAR_UPRIGHT / CELL.y))
+		var below := int(ceil(FAR_DOWN / CELL.y))
 		for x in range(-across, across + 1):
-			for y in range(-upright, upright + 1):
+			for y in range(-below, upright + 1):
+				# Further down than the ordinary height, the view narrows.
+				var reach := FAR_ACROSS if -y <= upright else FAR_ACROSS_DOWN
 				for z in range(-across, across + 1):
-					if Vector2(x * CELL.x, z * CELL.z).length() <= FAR_ACROSS:
+					if Vector2(x * CELL.x, z * CELL.z).length() <= reach:
 						far_waiting.append(here + Vector3i(x, y, z))
 	if far_waiting.is_empty():
 		return
+	# At most 60 cells, and about 1.5 ms of work, per frame.
 	var budget := 60
-	while budget > 0 and not far_waiting.is_empty():
+	var deadline := Time.get_ticks_usec() + 1500
+	while budget > 0 and not far_waiting.is_empty() and Time.get_ticks_usec() < deadline:
 		budget -= 1
 		for pieces in _route(far_waiting.pop_back()).values():
 			for piece in pieces:
@@ -89,7 +96,33 @@ func _far_view(at: Vector3) -> void:
 					Far.deck(piece.at + Vector3(0, -0.4, 0), size * 0.96, look.body, piece.turn, fate))
 	if far_waiting.is_empty():
 		for i in 2:
-			Far.fill(far_nodes[i], far_found[i])
+			_fill_far(far_nodes[i], far_found[i])
+
+# Same as Far.fill, but one packed buffer instead of three setter calls per instance.
+func _fill_far(node: MultiMeshInstance3D, items: Array) -> void:
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_colors = true
+	many.use_custom_data = true
+	many.mesh = node.get_meta("mesh")
+	many.instance_count = items.size()
+	var buffer := PackedFloat32Array()
+	buffer.resize(items.size() * 20)
+	var k := 0
+	for item in items:
+		var t: Transform3D = item[0]
+		var b := t.basis
+		var o := t.origin
+		var c: Color = item[1]
+		var d: Color = item[2]
+		buffer[k] = b.x.x; buffer[k + 1] = b.y.x; buffer[k + 2] = b.z.x; buffer[k + 3] = o.x
+		buffer[k + 4] = b.x.y; buffer[k + 5] = b.y.y; buffer[k + 6] = b.z.y; buffer[k + 7] = o.y
+		buffer[k + 8] = b.x.z; buffer[k + 9] = b.y.z; buffer[k + 10] = b.z.z; buffer[k + 11] = o.z
+		buffer[k + 12] = c.r; buffer[k + 13] = c.g; buffer[k + 14] = c.b; buffer[k + 15] = c.a
+		buffer[k + 16] = d.r; buffer[k + 17] = d.g; buffer[k + 18] = d.b; buffer[k + 19] = d.a
+		k += 20
+	many.buffer = buffer
+	node.multimesh = many
 
 # ---------------------------------------------------------------- planning
 

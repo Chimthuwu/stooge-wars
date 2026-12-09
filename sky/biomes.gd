@@ -145,14 +145,23 @@ static func dress(world, deck: Node3D, biome: int, top: float, half: Vector2, rn
 			var leaf := _matte(Journey.MOSS)
 			var dead := _matte(Journey.MOSS.lerp(Journey.RUST, 0.45) * 0.8)
 			# Trees, tall enough to read from another platform.
-			for i in rng.randi_range(1, 2):
-				var tall := rng.randf_range(3.5, 8.0)
-				var foot: Vector3 = spot.call(0.8)
-				world.block(deck, foot + Vector3(0, tall * 0.5, 0), Vector3(0.5, tall, 0.5), bark)
-				for k in 4:
-					var crown: MeshInstance3D = world.decoration(deck, foot + Vector3(rng.randf_range(-1.4, 1.4), tall + rng.randf_range(-0.8, 0.9), rng.randf_range(-1.4, 1.4)),
-						world.box_mesh(Vector3(2.4, 0.5, 1.7)), leaf if k % 2 else dead, rng.randf() * TAU)
-					crown.rotation.z = rng.randf_range(-0.35, 0.35)
+			# A platform grows as many as it has room for: a grove on a big one.
+			var trees := clampi(roundi(half.x * half.y / 14.0), 1, 6)
+			for i in trees:
+				var tall := rng.randf_range(7.0, 16.0)
+				var thick := clampf(tall * 0.075, 0.6, 1.2)
+				var foot: Vector3 = spot.call(0.75)
+				world.block(deck, foot + Vector3(0, tall * 0.5, 0), Vector3(thick, tall, thick), bark, -1, rng.randf() * TAU, true)
+				# Two boughs, then a crown of layered leaves.
+				for b in 2:
+					var bough: MeshInstance3D = world.decoration(deck, foot + Vector3(0, tall * (0.55 + 0.15 * b), 0) + Vector3(cos(b * PI + i), 0.5, sin(b * PI + i)) * thick * 1.6,
+						world.box_mesh(Vector3(0.28, tall * 0.28, 0.28)), bark, rng.randf() * TAU)
+					bough.rotation.z = 0.8 * (1.0 if b == 0 else -1.0)
+				var spread := clampf(tall * 0.32, 2.5, 5.0)
+				for k in 6:
+					var crown: MeshInstance3D = world.decoration(deck, foot + Vector3(rng.randf_range(-spread, spread) * 0.5, tall + rng.randf_range(-1.2, 1.2) + k * 0.25, rng.randf_range(-spread, spread) * 0.5),
+						world.box_mesh(Vector3(spread * 1.1, 0.7, spread * 0.8)), leaf if k % 2 else dead, rng.randf() * TAU)
+					crown.rotation.z = rng.randf_range(-0.3, 0.3)
 			for i in rng.randi_range(2, 4):
 				var tall: float = [0.8, 1.4, 2.2][rng.randi_range(0, 2)]
 				var frond: MeshInstance3D = world.decoration(deck, spot.call(0.95) + Vector3(0, tall * 0.5, 0), world.box_mesh(Vector3(0.08, tall, 0.35)), leaf, rng.randf() * TAU)

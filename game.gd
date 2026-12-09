@@ -1588,7 +1588,9 @@ func _place_impact_mark(hit: Dictionary, large: bool) -> void:
 	normal = normal.normalized()
 	var mark := _sprite_quad(self, "scorch" if large else "hole", Vector2.ONE * (1.2 if large else 0.26), false, false)
 	mark.name = "ImpactMark"
-	mark.global_position = hit.position + normal * 0.015
+	mark.global_position = hit.position + normal * 0.03
+	# Thin decal: hide it past the distance where the depth buffer can still resolve it.
+	mark.visibility_range_end = 120.0
 	mark.look_at(mark.global_position + normal, Vector3.UP if absf(normal.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT)
 	impact_marks.append(mark)
 	if impact_marks.size() > 40:
@@ -2260,6 +2262,8 @@ func _make_player() -> void:
 	camera.position.y = 1.55
 	camera.current = true
 	camera.fov = HIP_FOV
+	# A larger near plane keeps depth steps small far away (thin offsets stop flickering).
+	camera.near = 0.08
 	player.add_child(camera)
 
 	flashlight = SpotLight3D.new()

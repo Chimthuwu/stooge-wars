@@ -11,7 +11,7 @@ render_mode cull_disabled;
 uniform vec3 near_min = vec3(0.0);
 uniform vec3 near_max = vec3(0.0);
 uniform vec3 tint = vec3(1.0);
-uniform int biome = 0;
+uniform vec4 mixes = vec4(0.0);  // jungle, rave, glitch, rain: each eased 0 to 1 by the world
 
 varying vec2 deck_uv;
 varying vec3 at;
@@ -20,6 +20,7 @@ varying float high;
 varying float flat_face;
 varying vec4 body;
 varying vec3 real_at;  // before the biome bends it: the cut follows the real thing
+varying float dist;    // metres from the camera (VERTEX alone is only the size of the unit box)
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -27,33 +28,39 @@ void vertex() {
 	body = INSTANCE_CUSTOM;
 	deck_uv = VERTEX.xz;
 	vec3 point = VERTEX;
-	if (biome == 1) {
+	// Each look is a push away from the plain shape, scaled by its weight, so a change of
+	// biome slides from one skyline to the next instead of snapping.
+	if (mixes.x > 0.001) {
 		// Distant towers taper like giant trunks, while smaller silhouettes rise into crowns.
+		float height = clamp(VERTEX.y + 0.5, 0.0, 1.0);
+		vec3 trunk = VERTEX;
 		if (body.a > 0.5 && body.a < 1.5) {
-			float height = clamp(VERTEX.y + 0.5, 0.0, 1.0);
-			point.xz *= mix(0.38, 1.38, height);
-			point.y *= 1.48;
+			trunk.xz *= mix(0.38, 1.38, height);
+			trunk.y *= 1.48;
 		} else if (body.a < 0.5) {
-			float height = clamp(VERTEX.y + 0.5, 0.0, 1.0);
-			point.xz *= mix(0.45, 1.32, height);
-			point.y *= 1.35;
+			trunk.xz *= mix(0.45, 1.32, height);
+			trunk.y *= 1.35;
 		} else {
-			point.y *= 1.12;
+			trunk.y *= 1.12;
 		}
-	} else if (biome == 2) {
+		point += (trunk - VERTEX) * mixes.x;
+	}
+	if (mixes.y > 0.001) {
 		// Rave skylines break into offset horizontal bands.
 		float band = floor((VERTEX.y + 0.5) * 5.0);
-		point.x += sin(band * 2.4 + body.r * 9.0) * 0.2;
-		point.z += cos(band * 2.1 + body.b * 8.0) * 0.2;
-	} else if (biome == 3) {
+		point.x += sin(band * 2.4 + body.r * 9.0) * 0.2 * mixes.y;
+		point.z += cos(band * 2.1 + body.b * 8.0) * 0.2 * mixes.y;
+	}
+	if (mixes.z > 0.001) {
 		// Glitch skylines shear at different heights, like a stack of displaced slices.
 		float band = floor((VERTEX.y + 0.5) * 6.0);
 		float cut = hash(vec2(body.r * 17.0, band));
 		if (cut > 0.22) {
-			point.x += sign(VERTEX.x + 0.001) * 0.3;
-			point.z -= sign(VERTEX.z + 0.001) * 0.24;
+			point.x += sign(VERTEX.x + 0.001) * 0.3 * mixes.z;
+			point.z -= sign(VERTEX.z + 0.001) * 0.24 * mixes.z;
 		}
 	}
+	dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	at = (MODEL_MATRIX * vec4(point, 1.0)).xyz;
 	real_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
@@ -66,18 +73,22 @@ void fragment() {
 		discard;
 	}
 	vec3 silhouette = body.rgb;
-	if (biome == 1) {
-		silhouette = mix(silhouette, vec3(0.07, 0.11, 0.06), 0.6);
-	} else if (biome == 2) {
+	silhouette = mix(silhouette, vec3(0.07, 0.11, 0.06), 0.6 * mixes.x);
+	if (mixes.y > 0.001) {
 		float stripe = step(0.5, fract(at.y * 0.025 + body.b));
-		silhouette = mix(silhouette, mix(vec3(0.14, 0.07, 0.13), vec3(0.07, 0.06, 0.08), stripe), 0.6);
-	} else if (biome == 3) {
-		float tear = step(0.5, hash(floor(at.xz * 0.04)));
-		silhouette = mix(silhouette, mix(vec3(0.24, 0.28, 0.27), vec3(0.1, 0.11, 0.11), tear), 0.6);
+		silhouette = mix(silhouette, mix(vec3(0.14, 0.07, 0.13), vec3(0.07, 0.06, 0.08), stripe), 0.6 * mixes.y);
 	}
+	if (mixes.z > 0.001) {
+		float tear = step(0.5, hash(floor(at.xz * 0.04)));
+		silhouette = mix(silhouette, mix(vec3(0.24, 0.28, 0.27), vec3(0.1, 0.11, 0.11), tear), 0.6 * mixes.z);
+	}
+	// Rain: wet, dark and cool, as the near walls are.
+	silhouette *= mix(1.0, 0.7, mixes.w);
 	// Weathering: floor seams and blotchy stains, so a wall is never one flat colour.
-	float stain = hash(floor(vec2(at.x + at.z, at.y) / vec2(3.0, 7.0)));
-	float seam = step(0.07, fract(at.y / 3.5));
+	float stain = mix(hash(floor(vec2(at.x + at.z, at.y) / vec2(3.0, 7.0))), 0.5, smoothstep(60.0, 260.0, dist));
+	// Fine detail fades with distance so it does not crawl and shimmer.
+	float fade = smoothstep(60.0, 260.0, dist);
+	float seam = mix(step(0.07, fract(at.y / 3.5)), 0.85, fade);
 	ALBEDO = silhouette * tint * mix(0.72, 1.12, stain) * mix(0.62, 1.0, seam);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
@@ -85,13 +96,15 @@ void fragment() {
 	if (flat_face < 0.5) {
 		// A neon line round the top, where the real roof has its rim.
 		// Thin close to, as the real one is, and thicker far off so it still shows.
-		if (size.y * 0.5 - high < clamp(length(VERTEX) * 0.0011, 0.14, 0.9)) {
+		if (size.y * 0.5 - high < clamp(dist * 0.0011, 0.14, 0.9)) {
 			light = COLOR.rgb * COLOR.a * 0.6;
 		}
 		// Scattered lit windows, which are what give the distance its size.
 		if (body.a > 0.5 && body.a < 1.5) {
 			vec2 cell = vec2(floor((at.x + at.z) / 2.5), floor(at.y / 3.5));
-			if (hash(cell) > 0.985 && fract(at.y / 3.5) < 0.4) {
+			if (fade >= 0.5) {
+				light += vec3(0.42, 0.28, 0.12) * 0.03;  // far off: a steady faint glow
+			} else if (hash(cell) > 0.985 && fract(at.y / 3.5) < 0.4) {
 				light += vec3(0.42, 0.28, 0.12);
 			}
 		}

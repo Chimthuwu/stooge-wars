@@ -26,6 +26,11 @@ static func thinness(height: float) -> float:
 	return lerpf(1.0, THIN, smoothstep(THIN_FROM, THIN_FULL, height))
 
 func plan(first: Vector3, moon: Vector3, seed_value: int) -> void:
+	# A moon hanging over the start is climbed by a ring that circles it, so any way up
+	# is a way up from wherever the player stands in the city.
+	if Vector2(moon.x - first.x, moon.z - first.z).length() < OVERHEAD:
+		_plan_ring(first, moon, seed_value)
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var toward := Vector3(moon.x - first.x, 0, moon.z - first.z).normalized()
@@ -86,6 +91,87 @@ func plan(first: Vector3, moon: Vector3, seed_value: int) -> void:
 			break
 		var at: Vector3 = last.at + flat.normalized() * minf(last.half + 12.0, flat.length() - Moon.RADIUS - 8.0)
 		_add({"kind": "hop", "at": at, "half": 3.0})
+
+const RING := Moon.RADIUS + 26.0   # the ring climbs just outside the moon's rim
+const OVERHEAD := 100.0            # a moon this near (sideways) to the start counts as overhead
+
+# The moon over the start: out from the start to the ring, round it, then in onto the dome.
+func _plan_ring(first: Vector3, moon: Vector3, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var axis := Vector3(moon.x, 0, moon.z)
+	var out := Vector3(first.x - axis.x, 0, first.z - axis.z).normalized()
+	if out == Vector3.ZERO:
+		out = Vector3.RIGHT
+	var rim_top := moon.y - Moon.DOME
+	_add({"kind": "rest", "at": first, "half": 5.0})
+	# Straight out from the middle to the ring, a hop at a time.
+	while steps[-1].at.y < rim_top and _radius(steps[-1].at, axis) < RING - 6.0 and steps.size() < 60:
+		var last: Dictionary = steps[-1]
+		var reach := minf(12.5, RING - _radius(last.at, axis))
+		var at := axis + out * (_radius(last.at, axis) + reach)
+		at.y = last.at.y + 2.5
+		_add({"kind": "hop", "at": at, "half": 2.0})
+	# Round the ring, climbing.
+	var angle := atan2(out.z, out.x)
+	var i := 0
+	while steps[-1].at.y < rim_top and steps.size() < 2000:
+		var kind: String = PATTERN[i % PATTERN.size()]
+		i += 1
+		var last: Dictionary = steps[-1]
+		var s := 1.0 / thinness(last.at.y)
+		var rise := 2.5 * pow(s, 0.8)
+		var gap := 5.5 * pow(s, 0.7)
+		var half := rng.randf_range(1.8, 2.4)
+		match kind:
+			"ledge":
+				half = 1.3
+				gap = 5.0 * pow(s, 0.7)
+			"mover", "swing", "spinner":
+				rise = 1.5 * pow(s, 0.8)
+				gap = 4.5
+				half = 2.4
+			"pad":
+				rise = 11.0
+				gap = 6.0
+				half = 3.0
+				last.half = maxf(last.half, 3.0)
+				last.pad = true
+			"grapple":
+				rise = 12.0
+				gap = 8.0   # the ring is round, so a long gap would not fit its curve
+				half = 4.0
+			"rest":
+				half = 6.0
+		var height: float = last.at.y + rise
+		var want: float = last.half + gap + half
+		var at := Vector3.ZERO
+		for turn in 720:
+			at = axis + Vector3(cos(angle), 0, sin(angle)) * RING
+			if Vector2(at.x - last.at.x, at.z - last.at.z).length() >= want:
+				break
+			angle += 0.01
+		at.y = height
+		var step := {"kind": kind, "at": at, "half": half}
+		if kind == "grapple":
+			var along := Vector3(at.x - last.at.x, 0, at.z - last.at.z).normalized()
+			step.anchor = at + along * 3.0 + Vector3(0, 10.0, 0)
+		_add(step)
+	# In from the ring onto the dome, a hop at a time, ending on the top.
+	var from: Dictionary = steps[-1]
+	var start_r := _radius(from.at, axis)
+	var target_r := 122.0
+	var hops := maxi(1, ceili((start_r - target_r) / 12.0))
+	var dir := Vector3(from.at.x - axis.x, 0, from.at.z - axis.z).normalized()
+	var end_y := moon.y - Moon.DOME * (target_r / Moon.RADIUS) * (target_r / Moon.RADIUS) + 1.5
+	for n in range(1, hops + 1):
+		var f := float(n) / hops
+		var at := axis + dir * lerpf(start_r, target_r, f)
+		at.y = lerpf(from.at.y, end_y, f)
+		_add({"kind": "rest" if n == hops else "hop", "at": at, "half": 4.0 if n == hops else 3.0})
+
+func _radius(at: Vector3, axis: Vector3) -> float:
+	return Vector2(at.x - axis.x, at.z - axis.z).length()
 
 func _add(step: Dictionary) -> void:
 	steps.append(step)

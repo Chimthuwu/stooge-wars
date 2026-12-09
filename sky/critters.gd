@@ -10,15 +10,15 @@ const Bar = preload("res://sky/enemy_bar.gd")
 const Kinds = preload("res://sky/enemy_kinds.gd")
 const Shared = preload("res://sky/shared.gd")
 
-const MOST := 22             # creatures alive at once
-const SCATTERED := 14        # strays in the open sky; the rest of the fights are the packs
-const PACKED := 32           # the most alive once packs are counted
+const MOST := 30             # creatures alive at once
+const SCATTERED := 26        # strays in the open sky; the rest of the fights are the packs
+const PACKED := 46           # the most alive once packs are counted
 const PACK_NEAR := 32.0      # a pack is placed while you are this far from its platform...
 const PACK_FAR := 115.0      # ...up to this far
 const PACK_AGAIN := 150.0    # seconds before the same platform is held again
-const MOST_ELITE := 3
-const BOSS_FIRST := 15.0     # seconds before the first boss may come
-const BOSS_AGAIN := 100.0    # and between one and the next
+const MOST_ELITE := 1
+const BOSS_FIRST := 150.0     # seconds before the first boss may come
+const BOSS_AGAIN := 300.0    # and between one and the next
 const NEAREST := 28.0        # none appears closer than this
 const FURTHEST := 85.0
 const GONE := 135.0
@@ -28,6 +28,8 @@ const BREATHER := 1.2        # seconds between two hurts, whatever is biting
 const LAYER := 8
 var growl_at := 0.0
 const BLACK := Color(0.02, 0.0, 0.02, 0.0)
+const HP_SCALE := 0.55      # how much of the listed health they keep: they were too hard to kill
+const HURT_SCALE := 0.8     # and how much of the listed damage they deal
 
 # Colours with no alpha are painted as they are; the rest are shades of the creature's skin.
 const SKIN := Color(1, 1, 1, 1)
@@ -51,7 +53,7 @@ uniform float flap = 0.0;
 uniform float breathe = 0.04;
 uniform float bands = 4.0;
 uniform float fade = 0.0015;
-// 0 plain, 1 a threat (black, red eyes and edge), 2 harmless (pale, soft).
+// 0 plain, 1 a threat (dark body, eyes and edge in its own colour), 2 harmless (pale, soft).
 uniform int mood = 0;
 uniform bool torn = false;
 varying vec3 at;
@@ -81,15 +83,15 @@ void fragment() {
 		float edge = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.2);
 		if (COLOR.a > 0.5) {
 			float blotch = sin(at.x * 11.0 + sin(at.z * 7.0) * 2.0) * sin(at.y * 13.0 + sin(at.x * 5.0) * 2.0);
-			colour = (vec3(0.035, 0.028, 0.026) + max(blotch, 0.0) * vec3(0.07, 0.02, 0.015)) * (0.5 + COLOR.r);
-			if (torn && blotch > 0.44) colour = mix(vec3(0.26,0.04,0.035),vec3(0.74,0.66,0.48),step(0.73,blotch));
+			colour = (one * 0.55 + vec3(0.02) + max(blotch, 0.0) * two * 0.12) * (0.5 + COLOR.r);
+			if (torn && blotch > 0.44) colour = mix(two * 0.35, vec3(0.74, 0.66, 0.48), step(0.73, blotch));
 		} else if (max(colour.r, max(colour.g, colour.b)) - min(colour.r, min(colour.g, colour.b)) > 0.4) {
-			colour = vec3(1.0, 0.07, 0.02);
+			colour = two * 1.15;
 		} else {
 			colour *= 0.4;
 		}
-		// The red edge grows with distance, so a far one still reads.
-		colour += vec3(0.95, 0.04, 0.02) * edge * clamp(0.6 + away * 0.012, 0.6, 1.3);
+		// The lit edge grows with distance, so a far one still reads.
+		colour += two * 0.95 * edge * clamp(0.6 + away * 0.012, 0.6, 1.3);
 		far_mix = min(far_mix, 0.2);
 	} else if (mood == 2) {
 		float light = dot(colour, vec3(0.3, 0.55, 0.15));
@@ -494,7 +496,7 @@ func _build_giants() -> void:
 		var axis: Vector3 = (entry[0] as Vector3).normalized().cross(Vector3.UP).normalized()
 		shapes.append([node, (axis + Vector3.UP * 0.6).normalized(), 0.12 / entry[2], entry[2]])
 	for i in 3:
-		var at: Vector3 = home + [Vector3(-380, 40, 520), Vector3(520, 130, 140), Vector3(80, -40, -640)][i]
+		var at: Vector3 = home + [Vector3(-600, 410, 800), Vector3(1000, 470, -100), Vector3(600, 430, 900)][i]  # a km out, above the roofline
 		var medusa := _giant("medusa", at, dim, [hot, other, hot][i], [1.0, 1.5, 1.2][i])
 		whales.append([medusa, 0.0, at.y, 0.25, i * 2.1])
 	for i in 2:
@@ -583,7 +585,7 @@ func tier(at: Vector3) -> int:
 		"caves": return 2 if world.number_at(at.y) > -250 else 3
 		"moon": return 2
 	var out := at.distance_to(world.home)
-	return 0 if out < CALM else (1 if out < 240.0 else (2 if out < 480.0 else 3))
+	return 0 if out < CALM else (1 if out < 400.0 else (2 if out < 900.0 else 3))
 
 static func hostile(kind: Dictionary) -> bool:
 	return kind.has("hurt") or kind.has("shove") or kind.rank >= 3
@@ -616,9 +618,10 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 	add_child(body)
 	# Further out they are tougher and hit harder.
 	var further := maxi(0, level - 1)
-	var hp: float = kind.hp * (1.0 if rank == 0 else 1.0 + 0.22 * further)
+	var tough := 1.0 if rank <= 2 else (0.6 if rank == 3 else 0.5)  # elites and bosses were walls of health
+	var hp: float = kind.hp * HP_SCALE * tough * (1.0 if rank == 0 else 1.0 + 0.06 * further)
 	var entry := {"node": body, "look": visual, "name": name, "kind": kind, "home": at, "hp": hp, "full": hp,
-		"hurt": roundi(kind.get("hurt", 0) * (1.0 + 0.12 * further)), "base_hurt": roundi(kind.get("hurt", 0) * (1.0 + 0.12 * further)), "rank": rank, "big": big,
+		"hurt": roundi(kind.get("hurt", 0) * HURT_SCALE * (1.0 + 0.08 * further)), "base_hurt": roundi(kind.get("hurt", 0) * HURT_SCALE * (1.0 + 0.08 * further)), "rank": rank, "big": big,
 		"skin": material, "id": net.new_id(), "flash": 0.0, "wait": randf_range(1.0, 3.0), "phase": randf() * TAU, "dive": 0.0, "to": at}
 	if rank >= 4:
 		entry.merge({"move": 0, "tell": 0.0, "met": false, "charge": 0.0})
@@ -680,16 +683,16 @@ func _populate(player_at: Vector3, others: Array = []) -> void:
 		var here := zone(at)
 		var table: Dictionary = Kinds.ZONES[_sky_zone(at) if here == "sky" else here]
 		var level := tier(at)
-		var elite: float = [0.0, 0.0, 0.07, 0.12, 0.18][level]
+		var elite: float = [0.0, 0.0, 0.03, 0.05, 0.1][level]
 		var roll := randf()
 		if roll < elite and _elites(at) < MOST_ELITE and not world.climb.near(at):
 			pool = table.elite
-		elif roll > (0.8 if level < 2 else 0.88):
+		elif roll > (0.72 if level < 2 else 0.8):
 			pool = table.swarm
 		elif asked == null:
 			pool = table.usual
 			# Early on the small ones are commoner than the fighters.
-			if level < 2:
+			if level < 4:
 				var small: Array = table.usual.filter(func(n): return KINDS[n].rank <= 1)
 				pool = pool + small + small
 		else:
@@ -847,7 +850,7 @@ func surprise_pack(at: Vector3, count: int) -> Array:
 # One big one at a time, well away from the start and never on the climb.
 func _call_boss(chest: Vector3) -> void:
 	var here := zone(chest)
-	if (here == "sky" and tier(chest) < 2) or world.climb.near(chest):
+	if (here == "sky" and tier(chest) < 3) or world.climb.near(chest):
 		return
 	var asked = world.creature_pool(chest)
 	if asked != null and asked.is_empty():
@@ -949,7 +952,10 @@ func _update_bar(chest: Vector3) -> void:
 		var threat := hostile(seen.kind)
 		bar.show_bar(seen.kind.get("title", ("HOSTILE " if threat else "HARMLESS ") + str(seen.name).to_upper()), seen.hp / seen.full, false, threat)
 	elif seen:
-		bar.show_bar("HOSTILE ALPHA APE" if seen.alpha else "HOSTILE APE", seen.hp / seen.full, false)
+		var label = seen.get("title")
+		if label == null:
+			label = "HOSTILE ALPHA APE" if seen.alpha else "HOSTILE APE"
+		bar.show_bar(label, seen.hp / seen.full, false)
 	elif marked_time > 0.0 and not marked.is_empty() and marked.hp > 0.0:
 		bar.show_bar(marked.kind.title, marked.hp / marked.full, false)
 	else:

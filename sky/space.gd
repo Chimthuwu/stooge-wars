@@ -9,7 +9,7 @@ extends "res://sky/layer.gd"
 
 const Moon = preload("res://sky/moon.gd")
 
-const SEEN_FROM := 930.0     # below this nothing out here is drawn
+const SEEN_FROM := 1480.0    # below the moon's height nothing out here is drawn
 const FEATURES := 800.0      # how near a planet's smaller things are drawn
 const LOST := 350.0
 const VOID := {"gravity": 0.22, "jump": 0.92, "air_jump": 0.9}
@@ -57,6 +57,9 @@ var tick := 0.0
 func setup(owner_world) -> void:
 	super.setup(owner_world)
 	out = Vector3(world.moon.x - world.home.x, 0, world.moon.z - world.home.z).normalized()
+	if out == Vector3.ZERO:
+		# The moon hangs right over home: the planets still lead off to one side.
+		out = Vector3(0.7071, 0, -0.7071)
 	side = out.cross(Vector3.UP)
 	noise.seed = world.SEED + world.look_index
 	noise.frequency = 0.035

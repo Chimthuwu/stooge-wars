@@ -11,12 +11,20 @@ extends "res://sky/layer.gd"
 const Far = preload("res://sky/far.gd")
 const Climb = preload("res://sky/climb.gd")
 const Lava = preload("res://lava.gd")
+const Highways = preload("res://sky/highways.gd")
+const Landmarks = preload("res://sky/landmarks.gd")
 
 const ROUTE_SEED := 6660
 const LAKE := -3033.0        # the sea of fire under the throne
 const HOLD := 3.0            # seconds in a station's light before it takes you up
 const BATCH := [10, 10, 14, 20, 20, 10, 16, 20]  # steps made at once, one batch per station
 const START := PI * 0.72     # where round the column platform 0 hides
+const DECK := 7.0            # a platform 0 is this wide
+const TILE := 440.0          # platform 0s are drawn in tiles this wide, so far ones are culled
+const CELL := 64.0           # and found by a grid of this size
+const CORE := 1100.0         # inside this far from the middle of the city they stand closer
+const ROWS := [[2, 112.0], [3, 168.0]]   # city: street lines between rows (in blocks), and the gap along a row
+const CITY := [-40, 41]      # first and last street line, in blocks
 
 # From the top down. below: the region runs down to this number.
 # The way down drains: mud, mould, bone, bruised flesh, almost nothing, then fire.
@@ -60,8 +68,15 @@ var dressing: Dictionary = {} # batch -> what sky/wonder.gd hung round it
 var unlocked := 0
 var unharmed := false
 var below := false           # stood down here since last up in the sky
-var zero := Vector3.ZERO     # the top of platform 0
-var zero_altar: Node3D
+var zero := Vector3.ZERO     # the top of the platform 0 the way down starts from
+var zero_base := Vector3.ZERO  # where that was when it was planned; the route is planned from here
+var shift := Vector3.ZERO    # how far the whole descent has moved to start from the platform last landed on
+var zeros: Array = []        # the top middle of every platform 0 in the world
+var _zero_cells: Dictionary = {}  # grid cell -> indexes into zeros
+var zero_altars: Node3D      # the way up on every platform 0, shown once the way down is open
+var zero_label: Label3D      # one sign, moved to the nearest of them
+var label_wait := 0.0
+var _dressed_from: Dictionary = {}  # dressing node -> where it stood before the descent moved
 var gate: Node3D
 var lake: MeshInstance3D
 var embers: Node3D
@@ -91,7 +106,7 @@ func setup(owner_world) -> void:
 	_build_gate()
 	_build_hell()
 	# Each stretch of the way down is batched by itself, so it can still be hidden.
-	var kept: Array = [lake, zero_altar]
+	var kept: Array = [lake, zero_altars]
 	for batch in batches:
 		kept.append(batch.node)
 	for part in sections:
@@ -120,6 +135,7 @@ func _plan() -> void:
 	var height := 0.0
 	var count := 0
 	zero = _spot(START, ring, 0.0)
+	zero_base = zero
 	for s in STATIONS.size():
 		var target: float = world.height_of(STATIONS[s][0])
 		var drop: float = (height - target) / BATCH[s]
@@ -147,17 +163,174 @@ func _figure(body: Node3D, top: float, color: Color, size: float, offset: Vector
 
 # Small, dark and by itself. All that gives it away is a thread of pale light.
 func _build_ground() -> void:
-	var body: StaticBody3D = world.block(self, zero + Vector3(0, -0.5, 0), Vector3(7.0, 1.0, 7.0), world.matte(Color(0.2, 0.18, 0.16)), -1, START)
-	_figure(body, 0.5, Color(0.6, 0.58, 0.48), 0.02)
+	_scatter()
+	var ground := Node3D.new()
+	add_child(ground)
 	var faint := Color(0.3, 0.3, 0.23)
-	var lights: Array = [[zero + Vector3(0, 48.0, 0), Vector3(0.1, 80.0, 0.1), faint]]
-	_edges(lights, zero, 3.5, START, faint)
-	_lights(self, lights)
-	# The way up, at the edge away from the way down; it only shows once you have landed.
-	zero_altar = Node3D.new()
-	add_child(zero_altar)
-	_altar(zero - Vector3(cos(START), 0, -sin(START)) * 2.8, zero_altar)
-	zero_altar.visible = false
+	var glow_up: Material = world.glow(Color(0.6, 0.58, 0.48))
+	var altar_glow: Material = world.glow(Color(0.52, 0.56, 0.36))
+	var slab: Material = world.matte(Color(0.2, 0.18, 0.16))
+	var number := TextMesh.new()
+	number.text = "0"
+	number.font_size = 160
+	number.pixel_size = 0.04
+	number.depth = 0.01
+	zero_altars = Node3D.new()
+	zero_altars.visible = false
+	add_child(zero_altars)
+	# Everything is drawn in tiles, a few multimeshes each, so the far ones are culled. Only
+	# the bodies are one to a platform: a shared box, nothing else.
+	var tiles: Dictionary = {}
+	for at: Vector3 in zeros:
+		var key := Vector2i(floori(at.x / TILE), floori(at.z / TILE))
+		if not tiles.has(key):
+			tiles[key] = {"slabs": [], "numbers": [], "lights": [], "pools": [], "beams": []}
+		var tile: Dictionary = tiles[key]
+		var turn := Basis(Vector3.UP, START)
+		tile.slabs.append(Transform3D(turn, at + Vector3(0, -0.5, 0)))
+		tile.numbers.append(Transform3D(turn * Basis(Vector3.RIGHT, -PI * 0.5), at + Vector3(0, 0.03, 0)))
+		tile.lights.append([at + Vector3(0, 130.0, 0), Vector3(0.25, 260.0, 0.25), faint])
+		_edges(tile.lights, at, DECK * 0.5, START, faint)
+		var way := _altar_at(at)
+		tile.pools.append(Transform3D(Basis(Vector3.UP, PI * 0.25), way + Vector3(0, 0.06, 0)))
+		tile.beams.append([way + Vector3(0, 19.0, 0), Vector3(0.22, 30.0, 0.22), Color(0.62, 0.66, 0.42)])
+		_solid(ground, at + Vector3(0, -0.5, 0), Vector3(DECK, 1.0, DECK), START)
+	for key in tiles:
+		var tile: Dictionary = tiles[key]
+		_instances(ground, world.box_mesh(Vector3(DECK, 1.0, DECK)), slab, tile.slabs, 1500.0)
+		_instances(ground, number, glow_up, tile.numbers, 900.0)
+		_lights(ground, tile.lights)
+		_instances(zero_altars, world.box_mesh(Vector3(3.4, 0.1, 3.4)), altar_glow, tile.pools, 400.0)
+		_lights(zero_altars, tile.beams)
+	# One sign for the way up, put by whichever is nearest.
+	zero_label = _altar_sign()
+	zero_label.visible = false
+	add_child(zero_label)
+
+# Where the way up stands on a platform 0: the edge away from the way down.
+func _altar_at(deck: Vector3) -> Vector3:
+	return deck - Vector3(cos(START), 0, -sin(START)) * 2.8
+
+# Many copies of one mesh in a single node.
+func _instances(parent: Node3D, mesh: Mesh, material: Material, spots: Array, range_end: float) -> void:
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = mesh
+	many.instance_count = spots.size()
+	for i in spots.size():
+		many.set_instance_transform(i, spots[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = many
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = range_end
+	parent.add_child(node)
+
+# ---- where the platform 0s are
+
+# Platform 0 is the only deck there is under the clouds, so it is put under every way a
+# fall can end: in the city, a staggered scatter of them along the street lines (closer
+# together near the middle), each clear of towers, giants, landmarks, roads and their piers.
+# Always the same, so it is the same for everyone. Any other world has the one.
+func _scatter() -> void:
+	zeros = [zero]
+	if world.look_index == 0 and world.has_method("tower"):
+		var piers := _piers()
+		for family in ROWS.size():
+			var every: int = ROWS[family][0]
+			var gap: float = ROWS[family][1]
+			var row := 0
+			for line in range(CITY[0], CITY[1] + 1, every):
+				var z := line * 44.0
+				var x := CITY[0] * 44.0 - gap * 0.5 * (row % 2)
+				row += 1
+				while x < (CITY[1] + 1) * 44.0:
+					# The two scatters overlap a little where they meet, so no seam is left bare.
+					var far := Vector2(x, z).length()
+					if far < CORE if family == 0 else far >= CORE - 50.0:
+						var spot := _free_deck(x, z, piers)
+						if spot != Vector3.INF and Vector2(spot.x - zero.x, spot.z - zero.z).length() > 55.0:
+							zeros.append(spot)
+					x += gap
+	_zero_cells.clear()
+	for i in zeros.size():
+		var at: Vector3 = zeros[i]
+		var key := Vector2i(floori(at.x / CELL), floori(at.z / CELL))
+		if not _zero_cells.has(key):
+			_zero_cells[key] = []
+		_zero_cells[key].append(i)
+
+# Where the piers of the roads stand on the ground: the world's own spacing.
+func _piers() -> Array:
+	var found: Array = []
+	Highways._make_loops()
+	for loop in Highways.loops:
+		var s: float = Highways.PYLON_EVERY * 0.5
+		while s < float(loop.total):
+			found.append(Highways.sample(loop, s).at)
+			s += Highways.PYLON_EVERY
+	return found
+
+# Whether a deck here keeps three quarters of a metre off the foot of every tower round it, whatever its width.
+func _off_towers(at: Vector3) -> bool:
+	var x := floori(at.x / world.BLOCK)
+	var z := floori(at.z / world.BLOCK)
+	for i in range(x - 1, x + 2):
+		for k in range(z - 1, z + 2):
+			var here: Dictionary = world.tower(i, k)
+			if here.top > 0.0 and maxf(absf(at.x - (i + 0.5) * world.BLOCK), absf(at.z - (k + 0.5) * world.BLOCK)) < here.width * 0.5 + DECK * 0.7071 + 0.75:
+				return false
+	return true
+
+# A clear place for a deck on this street line, near x, or INF. Sliding along the street
+# is allowed, and then down the cross streets either side, but never so far that it crowds
+# the next one.
+func _free_deck(x: float, z: float, piers: Array) -> Vector3:
+	var tries: Array = []
+	for slide in [0.0, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 40.0, -40.0]:
+		tries.append(Vector2(x + slide, z))
+	var cross: float = roundf(x / 44.0) * 44.0
+	for out in [0.0, 12.0, -12.0, 24.0, -24.0, 36.0, -36.0]:
+		tries.append(Vector2(cross, z + out))
+	for spot: Vector2 in tries:
+		var at := Vector3(spot.x, 0.0, spot.y)
+		var clear := _off_towers(at) and not Landmarks.blocks(at, 14.0)
+		for height in [0.0, 40.0]:
+			if clear and world.blocked(Vector3(at.x, height, at.z), 0.0):
+				clear = false
+		if clear:
+			for pier: Vector2 in piers:
+				if maxf(absf(pier.x - at.x), absf(pier.y - at.z)) < 12.0:
+					clear = false
+					break
+		if clear:
+			return at
+	return Vector3.INF
+
+# The top of the platform 0 within `reach` of a spot, or INF. Nearest, if several.
+func deck_near(at: Vector3, reach: float = 6.0) -> Vector3:
+	var best := Vector3.INF
+	var best_gap := reach
+	var span := ceili(reach / CELL)
+	var here := Vector2i(floori(at.x / CELL), floori(at.z / CELL))
+	for i in range(here.x - span, here.x + span + 1):
+		for k in range(here.y - span, here.y + span + 1):
+			for index: int in _zero_cells.get(Vector2i(i, k), []):
+				var gap := at.distance_to(zeros[index])
+				if gap < best_gap:
+					best_gap = gap
+					best = zeros[index]
+	return best
+
+# The signpost over the way up that stands where you are.
+func _altar_sign() -> Label3D:
+	var label := Label3D.new()
+	label.text = "THE WAY UP\nstand in the light"
+	label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	label.font_size = 64
+	label.modulate = Color(0.75, 0.74, 0.56)
+	label.visibility_range_end = 60.0
+	return label
 
 # A pool of light to stand in, with a beam to find it by.
 func _altar(at: Vector3, parent: Node3D) -> void:
@@ -426,12 +599,12 @@ func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumber
 	var locked := corner.y < 0.0 and not opened
 	var size: Vector3 = world.CHUNK
 	var centre := corner + size * 0.5
-	var out := Vector2(centre.x - middle.x, centre.z - middle.z).length()
+	var out := Vector2(centre.x - middle.x - shift.x, centre.z - middle.z - shift.z).length()
 	# Keep the ground ring and the line of the descent clear.
-	if (centre.y > -28.0 and out < ring + 45.0) or absf(out - ring) < 28.0 or corner.y < LAKE:
+	if (centre.y > -28.0 and (out < ring + 45.0 or deck_near(centre, 34.0) != Vector3.INF)) or absf(out - ring) < 28.0 or corner.y < LAKE:
 		return
 	# Nothing in the way of a station, or of the face at the bottom.
-	if (centre.y < -2850.0 and out < 170.0) or route.any(func(s): return s.station >= 0 and centre.distance_to(s.at) < 50.0):
+	if (centre.y < -2850.0 and out < 170.0) or route.any(func(s): return s.station >= 0 and centre.distance_to(_at(s)) < 50.0):
 		return
 	var zone := _zone(centre)
 	var hell: bool = centre.y < world.height_of(world.HELL_FROM)
@@ -510,8 +683,9 @@ func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGe
 
 func _station_loot(step: Dictionary) -> void:
 	var kinds := ["shotgun", "ammo", "launcher", "laser", "health", "flak", "sniper", "flak"]
-	game.take_sky_loot([{"pos": step.at + Vector3(3, 0.7, 0), "kind": "health"},
-		{"pos": step.at + Vector3(-3, 0.7, 0), "kind": kinds[step.station]}])
+	var at := _at(step)
+	game.take_sky_loot([{"pos": at + Vector3(3, 0.7, 0), "kind": "health"},
+		{"pos": at + Vector3(-3, 0.7, 0), "kind": kinds[step.station]}])
 
 # Makes the next batch, one step after another, so you watch it come.
 func _unlock() -> void:
@@ -538,7 +712,7 @@ func _unlock() -> void:
 	game._play_cue("pickup")
 	if not opened:
 		opened = true
-		zero_altar.visible = true
+		zero_altars.visible = true
 		for root in locked_chunks:
 			if is_instance_valid(root):
 				root.visible = true
@@ -586,48 +760,86 @@ func update(delta: float, player_at: Vector3) -> void:
 	if down and player_at.y < 1.2:
 		var below_before := below
 		below = true
-		if not below_before and player_at.distance_to(zero) < 6.0:
+		# Landing on any platform 0 from the sky: the way down starts from there.
+		var deck := deck_near(player_at)
+		if not below_before and deck != Vector3.INF:
 			unharmed = true
-		if unlocked == 0 and player_at.distance_to(zero) < 6.0:
+			_anchor(deck)
+		if unlocked == 0 and deck != Vector3.INF:
 			_unlock()
 		for step in route:
-			if step.station >= 0 and step.batch < unlocked and absf(player_at.y - step.at.y) < 1.5 and player_at.distance_to(step.at) < step.half * 1.5:
+			if step.station >= 0 and step.batch < unlocked and absf(player_at.y - _at(step).y) < 1.5 and player_at.distance_to(_at(step)) < step.half * 1.5:
 				if step.station > reached:
 					_arrive(step)
 				if step.station == unlocked - 1:
 					_unlock()
-	var standing := false
-	for altar: Vector3 in altars:
-		if down and opened and player_at.distance_to(altar) < 2.4:
-			standing = true
-			if held == 0.0:
-				game._narrate("STAY IN THE LIGHT", HOLD, 2)
-			held += delta
-			if held >= HOLD:
-				held = 0.0
-				player.position = world.home + Vector3(0, 1.2, 5)
-				player.velocity = Vector3.ZERO
-				world.peak = player.position.y
-				world._stream(player.position, 10000)
-				game._narrate("UP. PLATFORM 100", 2.5, 3)
-			break
-	if not standing:
+	var standing := down and opened and _in_light(player_at)
+	if standing:
+		if held == 0.0:
+			game._narrate("STAY IN THE LIGHT", HOLD, 2)
+		held += delta
+		if held >= HOLD:
+			held = 0.0
+			player.position = world.home + Vector3(0, 1.2, 5)
+			player.velocity = Vector3.ZERO
+			world.peak = player.position.y
+			world._stream(player.position, 10000)
+			game._narrate("UP. PLATFORM 100", 2.5, 3)
+	else:
 		held = 0.0
+	# The sign over the way up sits on whichever platform 0 is near.
+	label_wait -= delta
+	if label_wait <= 0.0:
+		label_wait = 0.4
+		var near := deck_near(player_at, 70.0) if opened and player_at.y < 40.0 else Vector3.INF
+		zero_label.visible = near != Vector3.INF
+		if near != Vector3.INF:
+			zero_label.position = _altar_at(near) + Vector3(0, 3.6, 0)
+
+# Where a step of the route is now: the route is planned round the first platform 0,
+# and the whole of it moves to start from whichever one you landed on last.
+func _at(step: Dictionary) -> Vector3:
+	return step.at + shift
+
+# Whether a spot is in the pool of light of the way up: a station's, or one on a platform 0.
+func _in_light(at: Vector3) -> bool:
+	for altar: Vector3 in altars:
+		if at.distance_to(altar + shift) < 2.4:
+			return true
+	var deck := deck_near(at, 6.0)
+	return deck != Vector3.INF and at.distance_to(_altar_at(deck)) < 2.4
+
+# The way down starts from this platform 0: everything made for it moves there.
+func _anchor(deck: Vector3) -> void:
+	var to := deck - zero_base
+	zero = deck
+	if to.is_equal_approx(shift):
+		return
+	shift = to
+	for batch in batches:
+		batch.node.position = shift
+	for part in sections:
+		part[0].position = shift
+	for k in dressing:
+		for dressed: Node3D in dressing[k]:
+			if not _dressed_from.has(dressed):
+				_dressed_from[dressed] = dressed.position
+			dressed.position = _dressed_from[dressed] + shift
 
 func _arrive(step: Dictionary) -> void:
 	reached = step.station
 	if STATIONS[step.station][0] == -666 and unharmed:
-		game.take_sky_loot([{"pos": step.at + Vector3.UP, "kind": "fury"}])
+		game.take_sky_loot([{"pos": _at(step) + Vector3.UP, "kind": "fury"}])
 		game._play_cue("shield")
 	var data: Array = STATIONS[step.station]
 	game._narrate("PLATFORM %d. %s" % [data[0], data[1]], 3.5, 3)
 	# Something was waiting. At the bottom, the biggest of them.
 	if step.station == STATIONS.size() - 1:
-		world.request_creature("boss_hell", step.at + Vector3(0, 14.0, 26.0))
+		world.request_creature("boss_hell", _at(step) + Vector3(0, 14.0, 26.0))
 	var pool: Array = _zone_of(data[0]).pool
 	for i in 2 + step.station / 2:
 		var angle: float = i * 2.4
-		world.request_creature(pool[i % pool.size()], step.at + Vector3(sin(angle) * 16.0, 6.0, cos(angle) * 16.0))
+		world.request_creature(pool[i % pool.size()], _at(step) + Vector3(sin(angle) * 16.0, 6.0, cos(angle) * 16.0))
 
 func reset() -> void:
 	held = 0.0
@@ -683,5 +895,5 @@ func loop_to(_at: Vector3) -> Vector3:
 		return Vector3.INF
 	for step in route:
 		if reached >= 0 and step.station == reached:
-			return step.at + Vector3(0, 1.5, 0)
+			return _at(step) + Vector3(0, 1.5, 0)
 	return zero + Vector3(0, 1.5, 0)

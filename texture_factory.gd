@@ -62,6 +62,7 @@ static func sprite(kind: String) -> ImageTexture:
 				alpha = clampf((1.0 - edge) * 2.5, 0.0, 1.0) * (0.78 if kind == "scorch" else 0.95)
 				color = Color(0.009, 0.008, 0.007).lerp(Color(0.12, 0.075, 0.045), clampf(r + (noise - 0.5) * 0.35, 0.0, 1.0))
 			image.set_pixel(x, y, Color(color.r, color.g, color.b, alpha))
+	image.generate_mipmaps()
 	var texture := ImageTexture.create_from_image(image)
 	sprites[kind] = texture
 	return texture
