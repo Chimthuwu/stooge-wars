@@ -48,7 +48,7 @@ var falling := 0.0
 var clock := 0.0
 var broken: Array = []         # {body, time, gone}
 # Stand-ins for the platforms beyond the built chunks, so routes show from far off.
-const FAR_ACROSS := 560.0
+const FAR_ACROSS := 800.0
 const FAR_UPRIGHT := 300.0
 var far_cell := Vector3i(2147483647, 0, 0)
 var far_waiting: Array = []
@@ -74,7 +74,7 @@ func _far_view(at: Vector3) -> void:
 						far_waiting.append(here + Vector3i(x, y, z))
 	if far_waiting.is_empty():
 		return
-	var budget := 40
+	var budget := 60
 	while budget > 0 and not far_waiting.is_empty():
 		budget -= 1
 		for pieces in _route(far_waiting.pop_back()).values():
