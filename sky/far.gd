@@ -12,6 +12,7 @@ uniform vec3 near_min = vec3(0.0);
 uniform vec3 near_max = vec3(0.0);
 uniform vec3 tint = vec3(1.0);
 uniform vec4 mixes = vec4(0.0);  // jungle, rave, glitch, rain: each eased 0 to 1 by the world
+uniform vec4 mixes2 = vec4(0.0); // snow, psychedelic, arcade, horror
 
 varying vec2 deck_uv;
 varying vec3 at;
@@ -84,6 +85,10 @@ void fragment() {
 	}
 	// Rain: wet, dark and cool, as the near walls are.
 	silhouette *= mix(1.0, 0.7, mixes.w);
+	silhouette = mix(silhouette, vec3(0.55, 0.62, 0.7), 0.6 * mixes2.x);
+	silhouette = mix(silhouette, mix(vec3(0.3, 0.08, 0.3), vec3(0.08, 0.28, 0.3), step(0.5, fract(at.y * 0.012 + body.b))), 0.6 * mixes2.y);
+	silhouette = mix(silhouette, mix(vec3(0.02, 0.05, 0.25), vec3(0.015, 0.015, 0.08), step(0.5, fract(at.y * 0.03))), 0.7 * mixes2.z);
+	silhouette = mix(silhouette, vec3(0.1, 0.025, 0.025), 0.7 * mixes2.w);
 	// Weathering: floor seams and blotchy stains, so a wall is never one flat colour.
 	float stain = mix(hash(floor(vec2(at.x + at.z, at.y) / vec2(3.0, 7.0))), 0.5, smoothstep(60.0, 260.0, dist));
 	// Fine detail fades with distance so it does not crawl and shimmer.

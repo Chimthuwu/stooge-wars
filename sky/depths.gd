@@ -37,7 +37,7 @@ const ZONES := [
 		"pool": ["puff", "moth", "maw", "wasp", "jelly"]},
 	{"below": -200, "name": "THE OSSUARY", "biome": 0, "gravity": 1.0, "rock": Color(0.3, 0.27, 0.22), "rim": Color(0.52, 0.48, 0.38),
 		"fog": Color(0.032, 0.029, 0.026), "ambient": Color(0.52, 0.49, 0.45), "trip": [Color(0.12, 0.1, 0.08), Color(0.2, 0.18, 0.13)],
-		"pool": ["butt", "gazer", "eyebat", "pilgrim"]},
+		"pool": ["butt", "gazer", "eyebat"]},
 	{"below": -400, "name": "THE PSYCHOSIS HOLLOW", "biome": 3, "gravity": 0.85, "rock": Color(0.17, 0.075, 0.075), "rim": Color(0.46, 0.1, 0.12),
 		"fog": Color(0.034, 0.008, 0.012), "ambient": Color(0.74, 0.54, 0.52), "trip": [Color(0.22, 0.01, 0.03), Color(0.12, 0.05, 0.08)],
 		"pool": ["watcher", "static", "deadfish", "worm", "dj"]},

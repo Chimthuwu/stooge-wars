@@ -179,6 +179,7 @@ const CITY_CODE := """
 shader_type spatial;
 uniform sampler2D grain : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 mixes = vec4(0.0);
+uniform vec4 mixes2 = vec4(0.0);   // snow, psychedelic, arcade, horror
 uniform vec3 tint = vec3(1.0);
 
 varying vec3 wpos;
@@ -229,7 +230,7 @@ void fragment() {
 		p.z -= slide * 0.7 * glitch;
 	}
 	vec3 weather = texture(grain, p.zy).rgb * n.x + texture(grain, p.xz).rgb * n.y + texture(grain, p.xy).rgb * n.z;
-	vec3 col = COLOR.rgb * weather * tint;  // COLOR arrives linear already: converting it again made walls black
+	vec3 col = max(COLOR.rgb * weather * tint * 1.75, vec3(0.04));  // COLOR is linear already; the lift keeps shaded faces from going black
 	vec3 glow = vec3(0.0);
 	float rough = 1.0;
 	float spec = 0.5;
@@ -272,6 +273,40 @@ void fragment() {
 		rough = mix(1.0, 0.32, rain);
 		spec = mix(0.5, 0.7, rain);
 	}
+	if (mixes2.x > 0.001) {
+		// Snow: frosted from the top down, with pale icicle streaks under every ledge.
+		float rime = smoothstep(0.3, 0.75, vnoise(vec2(along * 0.25, wpos.y * 0.09)) + 0.55 * max(wnorm.y, 0.0));
+		col = mix(col, vec3(0.78, 0.84, 0.92) * tint, mixes2.x * (0.3 + 0.55 * rime));
+		float icicle = step(0.7, hash(vec2(floor(along * 2.0), 11.0))) * smoothstep(0.55, 1.0, fract(wpos.y * 0.07 + hash(vec2(floor(along * 2.0), 3.0))));
+		col = mix(col, vec3(0.55, 0.72, 0.88), mixes2.x * icicle * side * 0.7);
+		rough = mix(rough, 0.55, mixes2.x);
+	}
+	if (mixes2.y > 0.001) {
+		// Psychedelic: bands of slow colour sliding up the faces, a spiral breathing through them.
+		float turn = along * 0.06 + wpos.y * 0.03 - TIME * 0.06;
+		vec3 hue = 0.5 + 0.5 * cos(6.2832 * (turn + vec3(0.0, 0.33, 0.67)));
+		float swirl = 0.5 + 0.5 * sin(along * 0.35 + wpos.y * 0.22 - TIME * 0.7);
+		col = mix(col, hue * 0.5, mixes2.y * 0.85);
+		glow += hue * (0.1 + 0.25 * swirl) * mixes2.y * (0.4 + 0.6 * side);
+	}
+	if (mixes2.z > 0.001) {
+		// Arcade: a wall of big pixels on a lit grid, with scanlines.
+		vec2 cell = floor(vec2(along, wpos.y) * 0.45);
+		float pick = hash(cell);
+		vec3 px = pick < 0.3 ? vec3(0.02, 0.05, 0.28) : (pick < 0.6 ? vec3(0.015, 0.015, 0.09) : (pick < 0.85 ? vec3(0.13, 0.02, 0.2) : vec3(0.02, 0.22, 0.16)));
+		vec2 f = fract(vec2(along, wpos.y) * 0.45);
+		float line = 1.0 - smoothstep(0.0, 0.05, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+		col = mix(col, px, mixes2.z * 0.9);
+		glow += (vec3(0.05, 0.6, 0.65) * line + px * 1.6 * step(0.92, pick)) * mixes2.z * side;
+		col *= 1.0 - 0.1 * mixes2.z * step(0.5, fract(wpos.y * 1.5));
+	}
+	if (mixes2.w > 0.001) {
+		// Horror: dark flesh and wet stone, veins pulsing slowly in the seams.
+		col = mix(col, col * vec3(0.55, 0.32, 0.32), mixes2.w);
+		float vein = 1.0 - smoothstep(0.0, 0.05, abs(vnoise(vec2(along * 0.3, wpos.y * 0.14)) - 0.5));
+		glow += vec3(0.4, 0.015, 0.03) * vein * (0.55 + 0.45 * sin(TIME * 1.1 + wpos.y * 0.07)) * mixes2.w * side;
+		rough = mix(rough, 0.4, mixes2.w);
+	}
 	ALBEDO = col;
 	EMISSION = glow;
 	ROUGHNESS = rough;
@@ -311,6 +346,7 @@ static var city_shader: Shader
 static var grow_shader: Shader
 static var grown: Array = []      # the three tree materials: leaf, dry leaf, bark
 static var look_mixes := Vector4.ZERO
+static var look_mixes2 := Vector4.ZERO
 static var look_tint := Vector3.ONE
 static var trees_on := false
 
@@ -322,6 +358,7 @@ static func city_material() -> ShaderMaterial:
 	made.shader = city_shader
 	made.set_shader_parameter("grain", grain())
 	made.set_shader_parameter("mixes", look_mixes)
+	made.set_shader_parameter("mixes2", look_mixes2)
 	made.set_shader_parameter("tint", look_tint)
 	return made
 
@@ -341,13 +378,15 @@ static func tree_material(kind: int) -> ShaderMaterial:
 	return grown[kind]
 
 # The world's biome blend, called every frame: the walls, the trees and the tint follow it.
-static func set_look(mixes: Vector4, tint: Vector3, tree: SceneTree) -> void:
-	if mixes == look_mixes and tint == look_tint:
+static func set_look(mixes: Vector4, tint: Vector3, tree: SceneTree, mixes2: Vector4 = Vector4.ZERO) -> void:
+	if mixes == look_mixes and tint == look_tint and mixes2 == look_mixes2:
 		return
 	look_mixes = mixes
+	look_mixes2 = mixes2
 	look_tint = tint
 	if not flat.is_empty():
 		flat[1].set_shader_parameter("mixes", mixes)
+		flat[1].set_shader_parameter("mixes2", mixes2)
 		flat[1].set_shader_parameter("tint", tint)
 	var rise := smoothstep(0.0, 1.0, mixes.x)
 	for made in grown:

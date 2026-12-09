@@ -4,6 +4,7 @@ const ArenaBuilder := preload("res://arena_builder.gd")
 const TextureFactory := preload("res://texture_factory.gd")
 const DeadhallLevel := preload("res://deadhall_level.gd")
 const ExtraLevels := preload("res://extra_levels.gd")
+const Extras := preload("res://extras.gd")
 const Multiplayer := preload("res://mp.gd")
 const Hud := preload("res://hud.gd")
 const SkyWorld := preload("res://sky/base.gd")
@@ -60,11 +61,11 @@ const LAND_KEEP := [0.55, 0.2]      # share of speed kept on touchdown with no k
 const LAND_COAST := [6.0, 3.0]      # and never more than this
 
 # Weapons: 0 rifle, 1 launcher, 2 flak cannon, 3 sniper, 4 laser.
-const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER"]
+const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER", "RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON"]
 const DEV_SECRET_CODE := "#STOOGEDEVuwu"
-const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4}
-const WEAPON_AMMO := [-1, 8, 12, 6, 70]   # open worlds: what one pickup gives
-const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210]
+const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9}
+const WEAPON_AMMO := [-1, 8, 12, 6, 70, 6, 60, 14, 8, 3]   # open worlds: what one pickup gives
+const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210, 18, 180, 42, 24, 9]
 const WEAPON_RESPAWN := 7.0
 const SNIPER_DAMAGE := 90
 const SNIPER_WAIT := 1.4
@@ -195,8 +196,9 @@ var hud_ui
 var crosshair: Control
 var selected_weapon := 0
 # For the HUD: which guns you hold, and rounds left in each (-1 is unlimited).
-var owned: Array[bool] = [true, false, false, false, false]
-var ammo: Array[int] = [-1, 0, 0, 0, 0]
+var owned: Array[bool] = [true, false, false, false, false, false, false, false, false, false]
+var ammo: Array[int] = [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+var extras
 var dev_code_buffer := ""
 var dev_code_time_left := 0.0
 var sniper_wait := 0.0
@@ -358,6 +360,7 @@ func _ready() -> void:
 	portals = Portals.new()
 	portals.game = self
 	add_child(portals)
+	extras = Extras.new()
 	_make_player()
 	mp = Multiplayer.new()
 	mp.game = self
@@ -432,6 +435,7 @@ func _process(delta: float) -> void:
 		
 		_update_projectiles(delta)
 		_update_flak_pellets(delta)
+		extras.update(delta)
 		_update_pickups(delta)
 		_update_hud()
 		
@@ -640,6 +644,9 @@ func _hold_to_fire() -> void:
 	_fire_selected()
 
 func _fire_selected() -> void:
+	if selected_weapon >= Extras.FIRST:
+		extras.fire(selected_weapon)
+		return
 	[_fire, _fire_rocket, _fire_flak, _fire_sniper, _fire_laser][selected_weapon].call()
 
 func _fire_rate() -> float:
@@ -2003,7 +2010,12 @@ func _spare_spots(specs: Array, taken: Array, count: int) -> Array:
 	return found
 
 func _spawn_pickups(pickup_specs: Array) -> void:
-	for spec in pickup_specs:
+	for given in pickup_specs:
+		var spec: Dictionary = given
+		# A share of the usual guns are the classic ones instead, the same at a place every time.
+		var swapped: String = extras.swap(spec.kind, spec.pos)
+		if swapped != spec.kind:
+			spec = {"pos": spec.pos, "kind": swapped}
 		var item := Node3D.new()
 		item.name = "HealthPickup" if spec.kind == "health" else ("MayhemPickup" if spec.kind == "flak" else "EnergyPickup")
 		if WEAPON_KINDS.has(spec.kind):
@@ -2178,6 +2190,8 @@ func _portal_art(item: Node3D) -> void:
 	item.add_child(tag)
 
 func _weapon_glow(kind: int) -> StandardMaterial3D:
+	if kind >= Extras.FIRST:
+		return extras.glow(kind)
 	if kind == 3:
 		return sniper_glow_mat
 	if kind == 4:
@@ -2186,6 +2200,9 @@ func _weapon_glow(kind: int) -> StandardMaterial3D:
 
 # A gun floating over its plate, in a handful of boxes so many cost little.
 func _weapon_art(item: Node3D, kind: int) -> void:
+	if kind >= Extras.FIRST:
+		extras.art(item, kind)
+		return
 	var art := Node3D.new()
 	item.add_child(art)
 	var dark := ArenaBuilder.palette_material("carbon")
@@ -2394,6 +2411,7 @@ func _build_viewmodels() -> void:
 	viewmodel_container.add_child(viewmodel_laser)
 	kit.laser(viewmodel_laser)
 	kit.build(viewmodel_laser)
+	extras.setup(self)
 
 	for spec in [[rifle_muzzle_flash_geo, "cyan_flash", 0.34], [launcher_muzzle_flash_geo, "amber_flash", 0.5], [flak_muzzle_flash_geo, "fireball", 0.56]]:
 		for turn in [0.0, PI * 0.5]:
@@ -2457,6 +2475,8 @@ func _switch_weapon_model(kind: int) -> void:
 		viewmodel_sniper.visible = (kind == 3)
 	if is_instance_valid(viewmodel_laser):
 		viewmodel_laser.visible = (kind == 4)
+	if extras:
+		extras.show(kind)
 
 # Overhauled Articulated Cybernetic Rival Model & Hierarchical Rig
 func _build_hud() -> void:
@@ -3127,6 +3147,9 @@ func _remote_shot(weapon: int, from: Vector3, direction: Vector3, sender: int = 
 	if game_state != "playing" or direction.length_squared() < 0.01:
 		return
 	var forward := direction.normalized()
+	if weapon >= Extras.REMOTE:
+		extras.remote(weapon, from, forward)
+		return
 	if weapon == 5:
 		_remote_beam(sender, from, forward)
 		return
@@ -3613,8 +3636,9 @@ func _reset_weapons() -> void:
 		portals.drop_mine()
 	if is_instance_valid(portal_tip):
 		portal_tip.material_override = Portals._paint(0, true)
-	owned = [true, false, false, false, false]
-	ammo = [-1, 0, 0, 0, 0]
+	owned = [true, false, false, false, false, false, false, false, false, false]
+	ammo = [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+	extras.reset()
 	selected_weapon = 0
 	target_weapon = 0
 	switch_state = SwitchState.NONE
@@ -3653,7 +3677,7 @@ func _spend(kind: int) -> void:
 	if ammo[kind] == 0:
 		owned[kind] = false
 		_feedback(WEAPON_NAMES[kind] + " EMPTY", 2.0, 2)
-		for next in [4, 3, 2, 1, 0]:
+		for next in [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]:
 			if owned[next]:
 				_request_weapon_switch(next)
 				return

@@ -21,7 +21,7 @@ const ACCENTS := [
 	[0.65, Color(0.24, 0.68, 0.6)],   # cold verdigris
 ]
 # One signature each: plain, jungle, rave, glitch.
-const SIGNATURE := [Color(0.72, 0.46, 0.16), Color(0.4, 0.6, 0.14), Color(0.68, 0.14, 0.5), Color(0.58, 0.74, 0.7), Color(0.34, 0.54, 0.78)]
+const SIGNATURE := [Color(0.72, 0.46, 0.16), Color(0.4, 0.6, 0.14), Color(0.68, 0.14, 0.5), Color(0.58, 0.74, 0.7), Color(0.34, 0.54, 0.78), Color(0.7, 0.85, 0.95), Color(0.9, 0.3, 0.85), Color(0.1, 0.85, 0.5), Color(0.6, 0.06, 0.08)]
 const SKY_MOST := 0.45       # the most colour the open sky ever gets
 const FAR_OUT := 800.0       # metres from home, sideways, to the end of the road
 const FAR_UP := 600.0        # or this far above it

@@ -35,7 +35,7 @@ const PLANETS := [
 	{"name": "OSIS", "out": 3800.0, "aside": 0.0, "up": 330.0, "radius": 135.0, "dome": 30.0, "depth": 125.0,
 		"mine": {"gravity": 0.4, "jump": 0.95, "air_jump": 0.9}, "biome": 3,
 		"crust": [Color(0.2, 0.05, 0.3), Color(0.04, 0.0, 0.08), Color(0.6, 0.06, 0.45)], "glow": Color(1.0, 0.1, 0.75),
-		"fog": Color(0.07, 0.0, 0.09), "ambient": Color(0.6, 0.35, 0.75), "creatures": ["watcher", "static", "gazer", "pilgrim"]},
+		"fog": Color(0.07, 0.0, 0.09), "ambient": Color(0.6, 0.35, 0.75), "creatures": ["watcher", "static", "gazer"]},
 ]
 
 static var flat: StandardMaterial3D

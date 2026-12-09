@@ -195,7 +195,8 @@ varying float turn;
 void vertex() {
 	seed = fract(float(INSTANCE_ID) * 0.6180339);
 	vec3 home = MODEL_MATRIX[3].xyz;
-	float fall = TIME * (kind > 3.5 ? 19.0 : 2.4 + seed * 2.6);
+	bool streak = abs(kind - 4.0) < 0.5 || abs(kind - 8.0) < 0.5;   // rain, and the horror's red drip
+	float fall = TIME * (streak ? (kind > 6.0 ? 11.0 : 19.0) : (abs(kind - 5.0) < 0.5 ? 1.1 + seed * 1.2 : 2.4 + seed * 2.6));
 	home.y = mod(home.y - fall - CAMERA_POSITION_WORLD.y + BOX * 0.5, BOX) - BOX * 0.5 + CAMERA_POSITION_WORLD.y;
 	home.x = mod(home.x + sin(TIME * 0.4 + seed * 20.0) * 1.5 - CAMERA_POSITION_WORLD.x + BOX * 0.5, BOX) - BOX * 0.5 + CAMERA_POSITION_WORLD.x;
 	home.z = mod(home.z - CAMERA_POSITION_WORLD.z + BOX * 0.5, BOX) - BOX * 0.5 + CAMERA_POSITION_WORLD.z;
@@ -203,7 +204,7 @@ void vertex() {
 	vec3 up = INV_VIEW_MATRIX[1].xyz;
 	vec3 world = home + (right * VERTEX.x + up * VERTEX.y) * (0.1 + seed * 0.18);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
-	turn = kind > 3.5 ? 0.12 : seed * 6.28 + TIME * (1.0 + seed * 3.0);
+	turn = streak ? 0.12 : seed * 6.28 + TIME * (1.0 + seed * 3.0);
 }
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
@@ -216,8 +217,14 @@ void fragment() {
 		lit = smoothstep(0.95, 0.15, length(p * vec2(1.0, 2.4)));
 	} else if (k == 2) { // confetti
 		lit = step(abs(p.x), 0.4) * step(abs(p.y), 0.65);
-	} else if (k == 4) {
+	} else if (k == 4 || k == 8) {
 		lit = step(abs(p.x), 0.09) * step(abs(p.y), 0.98);
+	} else if (k == 5) { // a snowflake
+		lit = smoothstep(1.0, 0.3, length(p));
+	} else if (k == 6) { // a drifting ring of colour
+		lit = smoothstep(0.1, 0.0, abs(length(p) - 0.7));
+	} else if (k == 7) { // a square pixel
+		lit = step(abs(p.x), 0.6) * step(abs(p.y), 0.6);
 	} else {            // a torn glitch shard
 		lit = step(abs(p.x), 0.5) * step(abs(p.y), 0.18 + 0.3 * step(0.5, fract(p.x * 4.0 + seed * 7.0)));
 	}
@@ -808,8 +815,8 @@ func _dress_air(eye: Vector3, _delta: float) -> void:
 	var weather_kind := 0
 	if layer == null and not world.on_moon:
 		weather_kind = world.biome
-	var weather_one: Color = [Color.BLACK, Journey.MOSS, Journey.SIGNATURE[2] * 0.4, Journey.BONE * 0.4, Journey.SIGNATURE[4]][weather_kind]
-	var weather_two: Color = [Color.BLACK, Journey.RUST * 0.5, Journey.BONE * 0.25, Journey.CONCRETE, Journey.BONE][weather_kind]
+	var weather_one: Color = [Color.BLACK, Journey.MOSS, Journey.SIGNATURE[2] * 0.4, Journey.BONE * 0.4, Journey.SIGNATURE[4], Color(0.9, 0.95, 1.0) * 0.8, Journey.SIGNATURE[6] * 0.5, Journey.SIGNATURE[7] * 0.7, Color(0.7, 0.03, 0.04)][weather_kind]
+	var weather_two: Color = [Color.BLACK, Journey.RUST * 0.5, Journey.BONE * 0.25, Journey.CONCRETE, Journey.BONE, Color(0.6, 0.75, 0.95) * 0.7, Color(0.3, 0.9, 0.9) * 0.5, Color(1.0, 0.9, 0.1) * 0.6, Color(0.3, 0.0, 0.02)][weather_kind]
 	var weather_material := _material("weather")
 	weather_material.set_shader_parameter("kind", float(weather_kind))
 	weather_material.set_shader_parameter("one", Vector3(weather_one.r, weather_one.g, weather_one.b))

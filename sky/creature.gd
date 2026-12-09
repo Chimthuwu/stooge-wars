@@ -24,11 +24,26 @@ var flinch := 0.0
 var key := ""             # the same on every machine
 var net_at := Vector3.INF
 var tell_wait := 0.0
+var lane := 0.0           # where on a ring round you it goes, so a troop surrounds you and does not stack up
 
-func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
+# fur, face and eyes, in the order of Biomes.
+const LOOKS := [
+	[Color(0.3, 0.19, 0.1), Color(0.55, 0.4, 0.27), Color(0.05, 0.03, 0.02)],
+	[Color(0.3, 0.19, 0.1), Color(0.55, 0.4, 0.27), Color(0.05, 0.03, 0.02)],
+	[Color(0.42, 0.12, 0.5), Color(0.8, 0.5, 0.85), Color(0.05, 0.03, 0.02)],
+	[Color(0.5, 0.52, 0.5), Color(0.75, 0.78, 0.75), Color(0.05, 0.03, 0.02)],
+	[Color(0.3, 0.19, 0.1), Color(0.55, 0.4, 0.27), Color(0.05, 0.03, 0.02)],
+	[Color(0.82, 0.86, 0.92), Color(0.55, 0.68, 0.8), Color(0.04, 0.05, 0.1)],
+	[Color(0.9, 0.3, 0.7), Color(0.3, 0.9, 0.8), Color(0.1, 0.0, 0.2)],
+	[Color(0.1, 0.7, 0.4), Color(0.95, 0.9, 0.2), Color(0.0, 0.05, 0.1)],
+	[Color(0.1, 0.06, 0.06), Color(0.6, 0.5, 0.45), Color(1.0, 0.1, 0.05)],
+]
+
+func setup(owner_game, world, kind: int, top: float, reach: Vector2, member: int = 0) -> void:
 	game = owner_game
 	biome = kind
 	floor_y = top
+	lane = member * 2.4 + randf() * 0.8
 	half = (reach - Vector2(0.5, 0.5)).max(Vector2(0.2, 0.2))
 	position = Vector3(0, top, 0)
 	collision_mask = 0
@@ -36,7 +51,7 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
 	# Which are alphas comes from where they stand, so everyone agrees.
 	var spot: Vector3 = (get_parent() as Node3D).position
 	alpha = spot.distance_to(world.home) > 240.0 and minf(reach.x, reach.y) >= 3.0 and posmod(hash(Vector3i(spot)), 5) == 0
-	bulk = 1.8 if alpha else 1.0
+	bulk = 2.7 if alpha else 1.7
 	hp = 14.0 if alpha else (4.0 if kind == Biomes.JUNGLE else 3.0)
 	full = hp
 	var shape := CollisionShape3D.new()
@@ -49,9 +64,10 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
 	rig = Node3D.new()
 	add_child(rig)
 	# Not a threat: they shove you and sap a little, so they are furred, not black with red eyes.
-	var fur: Material = Biomes.glow([Color(0.3, 0.19, 0.1), Color(0.3, 0.19, 0.1), Color(0.42, 0.12, 0.5), Color(0.5, 0.52, 0.5)][kind] * (1.2 if alpha else 1.0))
-	var face: Material = Biomes.glow([Color(0.55, 0.4, 0.27), Color(0.55, 0.4, 0.27), Color(0.8, 0.5, 0.85), Color(0.75, 0.78, 0.75)][kind])
-	var eye: Material = Biomes.glow(Color(0.05, 0.03, 0.02) if not alpha else Color(1.0, 0.7, 0.1))
+	var look: Array = LOOKS[clampi(kind, 0, LOOKS.size() - 1)]
+	var fur: Material = Biomes.glow(look[0] * (1.2 if alpha else 1.0))
+	var face: Material = Biomes.glow(look[1])
+	var eye: Material = Biomes.glow(look[2] if not alpha else Color(1.0, 0.7, 0.1))
 	var part := func(at: Vector3, size: Vector3, material: Material, tilt: float = 0.0):
 		var piece: MeshInstance3D = world.decoration(rig, at, world.box_mesh(size), material)
 		piece.rotation.z = tilt
@@ -69,7 +85,7 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2) -> void:
 			part.call(Vector3(side * 0.2, 1.4, 0), Vector3(0.09, 0.3, 0.09), eye, -side * 0.5)
 	world.Batch.merge(rig)
 	rig.scale = Vector3.ONE * bulk
-	key = "%s:%s" % [game.get("arena_choice"), Vector3i(spot.round())]
+	key = "%s:%s" % [game.get("arena_choice"), Vector3i(spot.round())] + (":%d" % member if member > 0 else "")
 	# Hurt or killed by someone before this platform was built here.
 	if game.get("mp") and game.mp.connected():
 		hp -= game.mp.monkey_damage(key)
@@ -113,16 +129,37 @@ func _process(delta: float) -> void:
 	var near := flat.length() < SIGHT and away.y > -1.5 and away.y < 3.0
 	if near and flat.length_squared() > 0.01:
 		look_at(Vector3(prey.x, global_position.y, prey.z))
+		_apart(delta)
 	match biome:
 		Biomes.JUNGLE:
 			if leads and near and wait <= 0.4:
-				_walk(flat, 6.5 * delta)
+				_walk(_goal(flat), 6.5 * delta)
 			rig.position.y = absf(sin(age * 9.0)) * 0.12 if near else 0.0
 		Biomes.RAVE:
 			if leads and near:
-				_walk(flat, 2.5 * delta)
+				_walk(_goal(flat), 2.5 * delta)
 			rig.rotation.y += delta * 3.5
 			rig.position.y = absf(sin(age * 7.0)) * 0.35
+		Biomes.SNOW:
+			# Charges like the jungle's, but on ice it overshoots.
+			if leads and near and wait <= 0.4:
+				_walk(_goal(flat), 7.5 * delta)
+		Biomes.PSYCH:
+			if leads and near:
+				_walk(_goal(flat), 3.2 * delta)
+			rig.rotation.y = sin(age * 1.7) * 0.8
+			rig.position.y = 0.3 + sin(age * 2.1) * 0.25
+		Biomes.ARCADE:
+			# Moves in jerks, like a sprite on a slow frame rate.
+			if leads and near and int(age * 7.0) % 2 == 0:
+				_walk(_goal(flat), 11.0 * delta)
+			rig.position.y = float(int(age * 7.0) % 2) * 0.18
+		Biomes.HORROR:
+			# It does not hurry. It is simply always nearer.
+			if leads and near and wait <= 0.4:
+				_walk(_goal(flat), 4.4 * delta)
+			rig.position.y = 0.0
+			rig.rotation.z = sin(age * 0.9) * 0.1
 		Biomes.GLITCH:
 			blink -= delta
 			if leads and blink <= 0.0:
@@ -145,6 +182,24 @@ func _process(delta: float) -> void:
 	if game.game_state == "playing" and wait <= 0.0 and flat.length() < 1.35 * bulk and absf(away.y) < 1.6:
 		_shove(flat)
 
+# Where to head: a point on a ring round the prey, so a troop closes in from every side.
+func _goal(flat: Vector3) -> Vector3:
+	if flat.length() < 2.2 * bulk:
+		return flat
+	return flat + Vector3(cos(lane), 0.0, sin(lane)) * 1.6 * bulk
+
+func _apart(delta: float) -> void:
+	var mates := get_parent().get_children()
+	for other in mates:
+		if other == self or not (other is CharacterBody3D) or not other.is_in_group("sky_creatures"):
+			continue
+		var gap: Vector3 = position - (other as Node3D).position
+		gap.y = 0.0
+		if gap.length() < 1.5 * bulk:
+			position += (gap.normalized() if gap.length() > 0.01 else Vector3.RIGHT.rotated(Vector3.UP, lane)) * 4.0 * delta
+	position.x = clampf(position.x, -half.x, half.x)
+	position.z = clampf(position.z, -half.y, half.y)
+
 func _walk(toward: Vector3, step: float) -> void:
 	var platform: Node3D = get_parent()
 	var move := platform.global_transform.basis.inverse() * toward.normalized() * step
@@ -164,7 +219,7 @@ func _shove(toward: Vector3) -> void:
 func die() -> void:
 	if hp <= 0.0:
 		return
-	var damage: float = [1.0, 8.0, 1.0, 7.0, 0.9][game.selected_weapon]
+	var damage: float = [1.0, 8.0, 1.0, 7.0, 0.9, 9.0, 0.7, 3.0, 8.0, 14.0][game.selected_weapon]
 	if game.fury_time > 0.0:
 		damage *= 2.0
 	game._trigger_hitmarker()

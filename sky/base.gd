@@ -81,6 +81,7 @@ var wonder                    # paint, ghost life, playthings and sky events
 var surface: Array = []       # what is hidden when you are deep underground
 var applied: Dictionary = {}  # the layer's movement rules now in force
 var look_mix := Vector4.ZERO  # jungle, rave, glitch, rain: how far each has taken the city
+var look_mix2 := Vector4.ZERO  # snow, psychedelic, arcade, horror
 var tint_now := Color.WHITE   # the biome's colour over every platform
 var tintables: Array = []     # [material, its colour before any biome tint]
 var ground_skin_material: ShaderMaterial
@@ -424,16 +425,23 @@ func _blend_air(delta: float) -> void:
 	# The city turns with the biome: how much of each look is worn eases toward the target,
 	# and the same four numbers drive the walls, the trees and the far silhouettes.
 	var target := Vector4.ZERO
+	var target2 := Vector4.ZERO
 	if shown >= Biomes.JUNGLE and shown <= Biomes.RAIN:
 		target[shown - 1] = 1.0
+	elif shown >= Biomes.SNOW:
+		target2[shown - Biomes.SNOW] = 1.0
 	look_mix = look_mix.lerp(target, minf(1.0, delta * 1.6))
+	look_mix2 = look_mix2.lerp(target2, minf(1.0, delta * 1.6))
 	if look_mix.length_squared() < 0.00001:
 		look_mix = Vector4.ZERO
+	if look_mix2.length_squared() < 0.00001:
+		look_mix2 = Vector4.ZERO
 	var tint_vec := Vector3(tint_now.r, tint_now.g, tint_now.b)
-	Batch.set_look(look_mix, tint_vec, get_tree())
+	Batch.set_look(look_mix, tint_vec, get_tree(), look_mix2)
 	if far_material:
 		far_material.set_shader_parameter("tint", tint_vec)
 		far_material.set_shader_parameter("mixes", look_mix)
+		far_material.set_shader_parameter("mixes2", look_mix2)
 	if ground_skin_material:
 		ground_skin_material.set_shader_parameter("tint", Vector3(tint_now.r, tint_now.g, tint_now.b))
 	var grade: Array = [1.0, 1.06, 1.04] if on_moon else data.get("grade", [1.0, 1.02, 1.04])
@@ -676,8 +684,10 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 	deck.set_meta("fate", kind)
 	if kind != Biomes.PLAIN and not deck.has_meta("path"):
 		var mark := Biomes.glow(Journey.SIGNATURE[kind])
-		for i in kind:
-			var x := (i - (kind - 1) * 0.5) * wide * 0.28
+		# One to four stripes, so the newer biomes still fit on a deck.
+		var stripes := 1 + (kind - 1) % 4
+		for i in stripes:
+			var x := (i - (stripes - 1) * 0.5) * wide * 0.28
 			decoration(deck, Vector3(x, top + 0.17, 0), box_mesh(Vector3(wide * 0.12, 0.04, wide * 1.15)), mark)
 	if kind == Biomes.GLITCH and rng.randf() < 0.18:
 		add_loot(deck.position + Vector3(0, top + 1.0, 0), "laser")
@@ -688,25 +698,21 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 	Biomes.dress(self, deck, kind, top, half, rng)
 	if wide < 2.5 or kind == Biomes.RAIN:
 		return
-	# A jungle platform holds a troop, not one lonely monkey.
-	var many := 1
-	var chance := 0.34
+	# A platform holds a troop, not one lonely monkey: more on a bigger one, the most in the jungle.
+	var troop := rng.randf() < (0.9 if kind == Biomes.JUNGLE else 0.5)
+	var many := clampi(roundi(half.x * half.y / 9.0), 2, 5) if troop else 0
 	if kind == Biomes.JUNGLE:
-		# Several to a tree-covered platform, more on a bigger one.
-		chance = 0.9
-		many = clampi(roundi(half.x * half.y / 10.0), 3, 7)
+		many = clampi(roundi(half.x * half.y / 8.0), 4, 8)
 	for i in many:
-		if rng.randf() >= chance:
-			continue
 		var creature = Creature.new()
 		deck.add_child(creature)
-		creature.setup(game, self, kind, top, half)
-		if i > 0:
-			creature.position.x = rng.randf_range(-half.x, half.x) * 0.7
-			creature.position.z = rng.randf_range(-half.y, half.y) * 0.7
+		creature.setup(game, self, kind, top, half, i)
+		creature.position.x = rng.randf_range(-half.x, half.x) * 0.7
+		creature.position.z = rng.randf_range(-half.y, half.y) * 0.7
 
-	# And on the larger jungle platforms, now and then, something that actually bites.
-	if kind == Biomes.JUNGLE and wide >= 4.0 and deck.position.distance_to(home) > 80.0 and rng.randf() < 0.4:
+	# And on the larger platforms, now and then, something that actually bites: a hover-bike rider,
+	# which is a raptor again whenever the world turns to jungle.
+	if wide >= 4.0 and deck.position.distance_to(home) > 80.0 and rng.randf() < (0.45 if kind == Biomes.JUNGLE else 0.3):
 		var raptor = Dino.new()
 		deck.add_child(raptor)
 		raptor.setup(game, self, kind, top, half)

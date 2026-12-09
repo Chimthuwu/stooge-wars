@@ -37,7 +37,7 @@ const SHADE := Color(0.5, 0.5, 0.5, 1)
 
 # The ladder, the zones and the bosses are in enemy_kinds.gd.
 const KINDS := Kinds.KINDS
-const GENTLE := ["manta", "manta", "pilgrim", "moth", "jelly", "worm", "deadfish"]
+const GENTLE := ["manta", "manta", "moth", "jelly", "worm", "deadfish"]
 const LINES := ["THE MOON IS NOT A ROCK", "YOU HAVE FALLEN HERE BEFORE", "COUNT THE PLATFORMS. THEN COUNT AGAIN",
 	"IT BREATHES WHEN YOU DO NOT LOOK", "UP IS ONLY A RUMOUR", "THE TEETH ARE FRIENDLY. MOSTLY",
 	"NOBODY BUILT THIS", "KEEP CLIMBING, MEAT"]
@@ -395,6 +395,80 @@ static func shape(name: String) -> ArrayMesh:
 				parts.append([ball(0.18, 7), Vector3(s * 0.35, 0.15, -0.42), acid])
 		"orb":
 			parts = [[ball(0.28, 8), Vector3.ZERO, SKIN], [hoop(0.45, 0.05), Vector3.ZERO, SKIN, Vector3(1.0, 0.3, 0)]]
+		"yeti":
+			parts = [[ball(0.85, 12), Vector3(0, -0.1, 0.1), SKIN], [ball(0.5, 10), Vector3(0, 0.75, -0.15), SKIN],
+				[slab(0.5, 0.2, 0.1), Vector3(0, 0.68, -0.6), BLACK], [cone(0.3, 0.12, 0.5), Vector3(0, -0.75, 0.15), SHADE]]
+			for s in pair:
+				parts.append_array([[ball(0.07, 5), Vector3(s * 0.18, 0.82, -0.62), Color(1.0, 0.7, 0.1, 0.0)],
+					[cone(0.22, 0.14, 1.5, 7), Vector3(s * 1.0, -0.15, -0.3), SKIN, Vector3(-0.5, 0, -s * 0.9)],
+					[ball(0.26, 7), Vector3(s * 1.45, -0.7, -0.75), SHADE],
+					[cone(0.14, 0.0, 0.55, 5), Vector3(s * 0.38, 1.15, -0.1), bone, Vector3(0, 0, -s * 0.5)]])
+			for i in 6:
+				var a := i * TAU / 6.0
+				parts.append([cone(0.14, 0.0, 0.5, 4), Vector3(cos(a) * 0.7, 0.2 + sin(i * 1.7) * 0.4, sin(a) * 0.7), SHADE, Vector3(cos(a) * 1.0, 0, -sin(a) * 1.0)])
+		"shard":
+			parts = [[cone(0.0, 0.3, 1.6, 6), Vector3(0, 0, -0.5), SKIN, Vector3(-PI * 0.5, 0, 0)], [cone(0.0, 0.18, 1.0, 5), Vector3(0.28, -0.1, -0.2), SHADE, Vector3(-PI * 0.5, 0.2, 0)],
+				[cone(0.0, 0.15, 0.8, 5), Vector3(-0.25, 0.12, 0), SHADE, Vector3(-PI * 0.5, -0.25, 0)], [ball(0.16, 6), Vector3(0, 0, 0.35), Color(0.7, 1.0, 1.0, 0.0)]]
+		"prism":
+			parts = [[cone(0.0, 0.55, 0.9, 4), Vector3(0, 0.45, 0), SKIN], [cone(0.55, 0.0, 0.9, 4), Vector3(0, -0.45, 0), SHADE],
+				[hoop(0.85, 0.04), Vector3.ZERO, Color(1.0, 0.9, 0.2, 0.0), Vector3(0.5, 0, 0)], [hoop(0.75, 0.04), Vector3.ZERO, acid, Vector3(-0.4, 0, 1.0)],
+				[ball(0.2, 8), Vector3(0, 0, -0.25), Color(1.0, 1.0, 1.0, 0.0)]]
+			for i in 4:
+				var a := i * TAU / 4.0
+				parts.append([slab(0.16, 0.16, 0.16), Vector3(cos(a) * 1.0, 0.0, sin(a) * 1.0), SKIN, Vector3(a, a, 0)])
+		"mandala":
+			parts = [[ball(0.3, 8), Vector3(0, 0, 0), BLACK], [ball(0.12, 6), Vector3(0, 0, -0.27), Color(1.0, 0.9, 0.2, 0.0)]]
+			for i in 4:
+				parts.append([hoop(0.5 + i * 0.28, 0.05), Vector3(0, 0, i * 0.05), SKIN if i % 2 == 0 else SHADE, Vector3(PI * 0.5, 0, 0)])
+			for i in 8:
+				var a := i * TAU / 8.0
+				parts.append([cone(0.08, 0.0, 0.5, 4), Vector3(cos(a) * 1.5, sin(a) * 1.5, 0.1), acid, Vector3(0, 0, a - PI * 0.5)])
+		"pixelbug":
+			var grid := ["..#.#..", ".#####.", "##.#.##", "#######", "#.###.#", "#.#.#.#", "..#.#.."]
+			for row in grid.size():
+				for column in 7:
+					if grid[row][column] == "#":
+						parts.append([slab(0.2, 0.2, 0.2), Vector3((column - 3) * 0.2, (3 - row) * 0.2, 0), SKIN if (row + column) % 3 else SHADE])
+			for s in pair:
+				parts.append([slab(0.12, 0.12, 0.12), Vector3(s * 0.2, 0.2, -0.16), Color(1.0, 1.0, 0.2, 0.0)])
+		"golem":
+			parts = [[slab(1.2, 1.2, 1.0), Vector3.ZERO, SKIN], [slab(0.7, 0.6, 0.6), Vector3(0, 0.95, -0.1), SHADE], [slab(0.5, 0.1, 0.1), Vector3(0, 0.98, -0.42), Color(1.0, 0.9, 0.1, 0.0)]]
+			for s in pair:
+				parts.append_array([[slab(0.55, 0.55, 0.55), Vector3(s * 1.2, -0.1, -0.35), SHADE], [slab(0.22, 0.7, 0.22), Vector3(s * 0.9, 0.2, -0.1), SKIN, Vector3(0, 0, -s * 0.5)],
+					[slab(0.12, 0.12, 0.12), Vector3(s * 0.2, 0.98, -0.45), BLACK]])
+			parts.append([slab(0.5, 0.5, 0.5), Vector3(0, -1.0, 0.1), SHADE, Vector3(0.4, 0.5, 0.2)])
+		"crow":
+			parts = [[ball(0.3, 8), Vector3.ZERO, SHADE], [ball(0.2, 7), Vector3(0, 0.08, -0.32), SHADE], [cone(0.07, 0.0, 0.3, 4), Vector3(0, 0.05, -0.6), bone, Vector3(-PI * 0.5, 0, 0)],
+				[cone(0.14, 0.0, 0.7, 4), Vector3(0, 0, 0.55), SKIN, Vector3(PI * 0.5, 0, 0)]]
+			for s in pair:
+				parts.append_array([[ball(0.05, 5), Vector3(s * 0.08, 0.14, -0.46), red], [slab(0.9, 0.03, 0.5), Vector3(s * 0.62, 0.1, 0.05), SKIN, Vector3(0, -s * 0.3, s * 0.25)]])
+		"doll":
+			parts = [[cone(0.8, 0.15, 1.3, 9), Vector3(0, -0.4, 0), SKIN], [ball(0.38, 10), Vector3(0, 0.55, 0), Color(0.85, 0.78, 0.7, 0.0)],
+				[slab(0.4, 0.22, 0.1), Vector3(0, 0.83, -0.2), SHADE], [slab(0.22, 0.05, 0.05), Vector3(0, 0.34, -0.36), red], [cone(0.12, 0.0, 0.4, 4), Vector3(0, 0.62, -0.1), SHADE, Vector3(0.3, 0, 0)]]
+			for s in pair:
+				parts.append_array([[ball(0.1, 6), Vector3(s * 0.14, 0.6, -0.34), BLACK], [ball(0.04, 5), Vector3(s * 0.14, 0.6, -0.42), red],
+					[slab(0.08, 0.7, 0.08), Vector3(s * 0.55, -0.1, -0.1), bone, Vector3(0, 0, -s * 0.5)], [ball(0.1, 5), Vector3(s * 0.75, -0.42, -0.1), bone]])
+			parts.append([slab(0.45, 0.14, 0.1), Vector3(0, 0.9, 0.0), red])
+		"lanky":
+			parts = [[cone(0.12, 0.2, 2.2, 6), Vector3(0, 0, 0), SKIN], [ball(0.28, 8), Vector3(0, 1.35, -0.05), SHADE]]
+			for s in pair:
+				parts.append_array([[ball(0.07, 5), Vector3(s * 0.1, 1.4, -0.28), Color(1.0, 1.0, 1.0, 0.0)],
+					[slab(0.07, 1.9, 0.07), Vector3(s * 0.45, 0.2, -0.2), SKIN, Vector3(-0.3, 0, -s * 0.25)], [cone(0.09, 0.0, 0.5, 4), Vector3(s * 0.62, -0.78, -0.45), bone, Vector3(PI * 0.9, 0, -s * 0.2)],
+					[slab(0.08, 1.1, 0.08), Vector3(s * 0.18, -1.35, 0.1), SHADE, Vector3(0, 0, s * 0.05)]])
+		"lancer":
+			parts = [[cone(0.5, 0.18, 1.2, 8), Vector3(0, -0.1, 0.1), SKIN], [ball(0.34, 9), Vector3(0, 0.75, -0.05), SHADE], [slab(0.4, 0.1, 0.1), Vector3(0, 0.78, -0.34), red],
+				[cone(0.09, 0.0, 2.6, 5), Vector3(0.5, 0.15, -1.5), bone, Vector3(-PI * 0.5, 0, 0)], [cone(0.6, 0.1, 1.0, 6), Vector3(0, -0.4, 0.55), SHADE, Vector3(-0.6, 0, 0)]]
+			for s in pair:
+				parts.append_array([[ball(0.28, 7), Vector3(s * 0.55, 0.45, 0), SKIN], [cone(0.0, 0.12, 0.45, 4), Vector3(s * 0.12, 1.05, 0), bone, Vector3(0, 0, -s * 0.3)]])
+			parts.append([slab(0.15, 0.95, 0.7), Vector3(-0.55, 0.0, -0.35), SHADE])
+		"bomber":
+			parts = [[ball(0.62, 10), Vector3.ZERO, SKIN], [cone(0.2, 0.12, 0.3, 6), Vector3(0, 0.66, 0), SHADE], [cone(0.025, 0.025, 0.45, 4), Vector3(0.05, 1.0, 0), bone, Vector3(0, 0, -0.3)],
+				[ball(0.1, 6), Vector3(0.13, 1.25, 0), Color(1.0, 0.55, 0.05, 0.0)]]
+			for i in 4:
+				var a := i * TAU * 0.25 + 0.4
+				parts.append([slab(0.06, 0.5, 0.4), Vector3(cos(a) * 0.55, -0.15, sin(a) * 0.55), SHADE, Vector3(0, -a, 0.4)])
+			for s in pair:
+				parts.append([ball(0.1, 6), Vector3(s * 0.22, 0.12, -0.56), red])
 		# ---- the giants
 		"colossus_eye":
 			parts = _eyeball(Vector3.ZERO, 45.0, Color(0.9, 0.25, 0.02, 0.0))
@@ -788,7 +862,7 @@ func biome_shift(kind: int) -> void:
 	if game.game_state != "playing":
 		return
 	var chest: Vector3 = game.player.global_position + Vector3.UP * 0.8
-	if kind == Biomes.RAIN and not alive.any(func(e): return e.name == "jester" and e.node.position.distance_to(chest) < 70.0):
+	if kind == Biomes.RAIN and not alive.any(func(e): return e.name == "jester"):
 		request("jester", chest + Vector3(6, 12, -8))
 	if shift_wait > 0.0 or (net.on() and not net.runs()) or chest.distance_to(world.home) < CALM:
 		return
@@ -1339,7 +1413,7 @@ func splash(at: Vector3, radius: float) -> void:
 	for entry in alive.duplicate():
 		var gap: float = entry.node.position.distance_to(at) - entry.kind.size
 		if gap < reach:
-			var damage: float = (6.0 if gap < 1.5 else 3.0) if rocket else [1.25, 1.0, 1.0, 7.0, 0.9][game.selected_weapon]
+			var damage: float = (6.0 if gap < 1.5 else 3.0) if rocket else [1.25, 1.0, 1.0, 7.0, 0.9, 9.0, 0.7, 3.0, 8.0, 14.0][game.selected_weapon]
 			_damage(entry, damage)
 
 func _damage(entry: Dictionary, amount: float) -> void:

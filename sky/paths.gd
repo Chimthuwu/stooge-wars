@@ -143,7 +143,7 @@ func _route(cell: Vector3i) -> Dictionary:
 	var start := middle + Vector3(rng.randf_range(-28, 28), rng.randf_range(-14, 4), rng.randf_range(-28, 28))
 	start.y = clampf(start.y, LOWEST, world.TOP - 20.0)
 	var region := Biomes.at(start, world.home)
-	var kind: int = region - 1 if region != Biomes.PLAIN else rng.randi_range(FROST, FLESH)
+	var kind: int = Biomes.theme_of(region) if region != Biomes.PLAIN else rng.randi_range(FROST, FLESH)
 	var pieces := _plan(rng, start, middle)
 	if pieces.size() < 4:
 		return by_chunk
@@ -408,7 +408,7 @@ func _platform(root: Node3D, batches: Dictionary, piece: Dictionary) -> Array:
 		world.number(body, 0.4, edge)
 	# Region dressing and monkeys only where the path is in its own region.
 	var region := Biomes.at(body.position, world.home)
-	if long == 0.0 and half >= 2.5 and region != Biomes.PLAIN and region - 1 == piece.theme:
+	if long == 0.0 and half >= 2.5 and region != Biomes.PLAIN and Biomes.theme_of(region) == piece.theme:
 		body.set_meta("deck", Vector3(0.4, half * 0.7, half * 0.7))
 	return [body, shown]
 
@@ -497,7 +497,7 @@ func _physics_process(delta: float) -> void:
 		theme = here
 		lingering = 2.5
 	var flat := Vector3(player.velocity.x, 0, player.velocity.z)
-	var slick: bool = here == FROST or (world.biome == world.Biomes.RAIN and world.layer_at(player.position) == null and not world.on_moon)
+	var slick: bool = here == FROST or (world.biome in [world.Biomes.RAIN, world.Biomes.SNOW] and world.layer_at(player.position) == null and not world.on_moon)
 	if slick:
 		# Most of last step's speed survives the friction.
 		if sliding:

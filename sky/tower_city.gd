@@ -179,20 +179,16 @@ func _tree_crown(root: Node3D, middle: Vector3, width: float, top: float, key: V
 	var leaf := Batch.tree_material(0)
 	var dry := Batch.tree_material(1)
 	var bark := Batch.tree_material(2)
-	# Four boughs lean in from the corners.
-	for i in 4:
-		var corner := Vector3(1.0 if i % 2 == 0 else -1.0, 0.0, 1.0 if i < 2 else -1.0)
-		var inward := -corner.normalized()
-		var tall := grove.randf_range(6.0, 9.0)
-		var bough := decoration(root, middle + corner * (reach - 1.2) + Vector3(0, top + tall * 0.45, 0) + inward * 0.9, box_mesh(Vector3(0.9, tall, 0.9)), bark, atan2(-inward.z, inward.x))
-		bough.rotation.z = -0.28
-	# A crown of layered slabs, low at the edges and one high in the middle.
-	for k in 5:
-		var angle := k * TAU / 5.0 + grove.randf() * 0.6
-		var at := middle + Vector3(cos(angle), 0.0, sin(angle)) * reach * 0.55 + Vector3(0, top + 5.0 + k * 0.7, 0)
-		var slab := decoration(root, at, box_mesh(Vector3(reach * grove.randf_range(0.9, 1.3), 0.7, reach * grove.randf_range(0.7, 1.0))), leaf if k % 2 == 0 else dry, grove.randf() * TAU)
-		slab.rotation.z = grove.randf_range(-0.25, 0.25)
-	decoration(root, middle + Vector3(0, top + 9.5, 0), box_mesh(Vector3(reach * 1.2, 0.8, reach * 1.0)), leaf, grove.randf() * TAU)
+	# One thick trunk up out of the roof, and a crown of rounded leaf masses on it.
+	var trunk := clampf(reach * 0.22, 1.2, 2.4)
+	decoration(root, middle + Vector3(0, top + 4.5, 0), box_mesh(Vector3(trunk, 9.0, trunk)), bark, grove.randf() * TAU)
+	var mass := clampf(reach * 0.8, 3.5, 8.0)
+	decoration(root, middle + Vector3(0, top + 10.0, 0), Biomes.blob(self, mass, mass * 1.4), leaf)
+	for k in 6:
+		var angle := k * TAU / 6.0 + grove.randf() * 0.6
+		var size := mass * grove.randf_range(0.5, 0.7)
+		decoration(root, middle + Vector3(cos(angle), 0.0, sin(angle)) * mass * 0.8 + Vector3(0, top + 8.6 + grove.randf_range(-0.6, 0.8), 0),
+			Biomes.blob(self, size, size * 1.3), dry if k % 3 == 0 else leaf)
 	# Vines down the face under the roof.
 	for i in 3:
 		var side := grove.randi_range(0, 3)
