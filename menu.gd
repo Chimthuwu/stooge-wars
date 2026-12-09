@@ -14,6 +14,8 @@ const MAPS := [
 	{"name": "ORBITAL SCAFFOLD", "about": "Low gravity decks and ramps out in orbit."},
 	{"name": "SKYRIG", "about": "A low gravity rig. Long jumps, long drops."},
 	{"name": "DEADHALL", "about": "Tight brick halls, stairs and a lava pit."},
+	{"name": "HELIX STATION", "about": "An industrial atrium: pit, catwalk ring, gallery and corner rooms."},
+	{"name": "SALVAGE YARD", "about": "Container lanes, a crane deck and a night scrapyard."},
 	{"name": "TOWER CITY", "about": "A drowned city of black towers. Cross the rail viaduct or climb to the moon."},
 	{"name": "GREAT TREE", "about": "One tree the size of a mountain. Follow its branches to the moon."},
 ]

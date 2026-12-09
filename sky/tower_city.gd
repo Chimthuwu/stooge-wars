@@ -8,7 +8,7 @@ const BLOCK := 44.0          # one tower to a city block, matching the chunk gri
 var highways
 var landmarks
 const LEDGE_EVERY := 14.0
-const HALL_SHARE := 20         # percent of towers that are halls
+const HALL_SHARE := 32         # percent of towers that are halls
 const HALL_REACH := 28.0       # how far a hall and its balconies reach from its middle, for the roads
 const HALL_MIN_TOP := 320.0    # a hall shorter than this would hold no stack, so it is a plain tower
 
@@ -227,8 +227,8 @@ func _tree_roots(root: Node3D, middle: Vector3, width: float, floor_y: float, ke
 # The way up zigzags: up the west stair, through the back room, up the east stair, through
 # the front room, up the west stair again. The way in is a lit portal on one face, under an
 # awning and a balcony, with light running up that whole face.
-const ROOM_EVERY := 7          # chunks from the start of one stack to the next, up a tower
-const ROOM_STACK := 3          # chunks in a stack
+const ROOM_EVERY := 5          # chunks from the start of one stack to the next, up a tower
+const ROOM_STACK := 4          # chunks in a stack
 const ROOM_FROM := 150.0       # no stack starts below this: nobody plays down there
 const STOREY := 7.0            # one floor, floor to floor
 const LIFT_PERIOD := 16.0      # seconds for a lift to go up, wait, come down, wait
@@ -449,9 +449,33 @@ func _furnish(root: Node3D, theme: int, a: float, b: float, y: float, tint: Colo
 		2:
 			_bx(root, a - 0.5, a + 0.5, b - 0.6, b + 0.6, y, y + 2.4)
 			decoration(root, _p(a - 0.52, b, y + 1.3), box_mesh(Vector3(0.9, 1.6, 0.05)), glow(tint), _ft)
-		_:
+		3:
 			_bx(root, a - 0.8, a + 0.8, b - 0.8, b + 0.8, y, y + 1.4)
 			_bx(root, a - 0.5, a + 0.5, b - 0.5, b + 0.5, y + 1.4, y + 2.4)
+		4:
+			# A server room: three racks in a row, each with its own lit strip.
+			for k in [-0.95, 0.0, 0.95]:
+				_bx(root, a - 0.45, a + 0.45, b + k - 0.4, b + k + 0.4, y, y + 2.2)
+				decoration(root, _p(a - 0.5, b + k, y + 1.3), box_mesh(Vector3(0.06, 1.5, 0.5)), glow(tint.lightened(0.3)), _ft)
+		5:
+			# A bar: a long counter with stools and a lit shelf behind it.
+			_bx(root, a - 0.3, a + 0.3, b - 1.2, b + 1.2, y, y + 1.05)
+			for k in [-0.8, 0.0, 0.8]:
+				_bx(root, a - 1.0, a - 0.6, b + k - 0.2, b + k + 0.2, y, y + 0.55)
+			_bx(root, a + 0.6, a + 0.9, b - 1.1, b + 1.1, y + 1.5, y + 1.65)
+			decoration(root, _p(a + 0.58, b, y + 1.62), box_mesh(Vector3(0.05, 0.08, 2.0)), glow(tint), _ft)
+		6:
+			# Bunks: two beds one above the other, a post at each end, a lit blanket.
+			_bx(root, a - 0.5, a + 0.5, b - 1.1, b + 1.1, y + 0.35, y + 0.6)
+			_bx(root, a - 0.5, a + 0.5, b - 1.1, b + 1.1, y + 1.45, y + 1.7)
+			for k in [-1.1, 1.1]:
+				_bx(root, a - 0.5, a - 0.4, b + k - 0.05, b + k + 0.05, y, y + 1.7)
+			decoration(root, _p(a, b, y + 0.64), box_mesh(Vector3(0.8, 0.05, 1.6)), glow(tint.darkened(0.3)), _ft)
+		_:
+			# A garden room: planters with a lit leaf crown over each.
+			for k in [-0.7, 0.7]:
+				_bx(root, a - 0.5, a + 0.5, b + k - 0.45, b + k + 0.45, y, y + 0.6)
+				decoration(root, _p(a, b + k, y + 1.1), box_mesh(Vector3(0.8, 0.9, 0.8)), glow(Color(0.1, 0.45, 0.14)), _ft)
 
 func _room(root: Node3D, middle: Vector3, width: float, floor_y: float, key: Vector3i, slot: int, here: Dictionary) -> void:
 	var side := _stack_side(key.x, key.z, key.y - slot)    # the face with the way in, the same all up the stack
@@ -523,6 +547,7 @@ func _room(root: Node3D, middle: Vector3, width: float, floor_y: float, key: Vec
 
 	# Inside: a hall down each side, a front room and a back room between. The doors into
 	# the halls are by the near landings on the first floor and the far landings on the next.
+	var gap_rug := inner_b * 0.78
 	var door_near := half - 1.5
 	var door_far := -half + 1.5
 	for i in 2:
@@ -551,6 +576,11 @@ func _room(root: Node3D, middle: Vector3, width: float, floor_y: float, key: Vec
 		for b in [-inner_b * 0.5, inner_b * 0.5]:
 			decoration(root, _p(-half * 0.5, b, top - 0.1), box_mesh(Vector3(0.3, 0.1, half * 0.8)), window_light, _ft)
 			decoration(root, _p(half * 0.5, b, top - 0.1), box_mesh(Vector3(0.3, 0.1, half * 0.8)), window_light, _ft)
+		# Ducts along the ceiling and a rug in each room, so no floor is a bare box.
+		decoration(root, _p(0.0, 0.0, top - 0.5), box_mesh(Vector3(0.45, 0.4, half * 1.7)), dark, _ft)
+		for b in [-gap_rug, gap_rug]:
+			decoration(root, _p(half * 0.55, b, f[0] + 0.03), box_mesh(Vector3(3.0, 0.06, 3.4)), glow(tint.darkened(0.5)), _ft)
+			decoration(root, _p(-half * 0.35, b, f[0] + 0.03), box_mesh(Vector3(3.0, 0.06, 3.4)), glow(tint.darkened(0.5)), _ft)
 		# A lit bar over each doorway.
 		for b in [-wall_b, wall_b]:
 			decoration(root, _p(door, b, f[0] + 3.1), box_mesh(Vector3(0.5, 0.1, 2.0)), lit, _ft)
@@ -561,7 +591,7 @@ func _room(root: Node3D, middle: Vector3, width: float, floor_y: float, key: Vec
 		for pair in [[half * 0.55, 0], [-half * 0.35, 1]]:
 			if lobby and pair[1] == 0:
 				continue
-			var theme := rng.randi_range(0, 3)
+			var theme := rng.randi_range(0, 7)
 			if pair[1] == 1 and theme == 0 and rng.randf() < 0.5:
 				theme = 2
 			for b in [-gap, gap]:
@@ -904,6 +934,13 @@ func build_moon_landmark() -> void:
 func _build_railway() -> void:
 	var station := Vector3(0, TRACK_Y, TRACK_Z)
 	block(self,station,Vector3(TRACK_REACH * 2 + 18,1,1.2),concrete)
+	# So the line can be found from far off: a lit strip along the rail, and a tall shaft of
+	# light over each station (the one at either end is always there, whatever is built near).
+	var beacon := glow(Color(1.0, 0.75, 0.25))
+	decoration(self, station + Vector3(0, 0.62, 0), box_mesh(Vector3(TRACK_REACH * 2 + 14, 0.1, 0.5)), beacon)
+	for end in [-1, 1]:
+		decoration(self, station + Vector3(end * TRACK_REACH, 230, 0), box_mesh(Vector3(1.4, 460, 1.4)), beacon)
+		decoration(self, station + Vector3(end * TRACK_REACH, 8, 0), box_mesh(Vector3(5, 0.5, 5)), beacon)
 	for side in [-1,1]:
 		var end: Vector3 = station + Vector3.RIGHT * TRACK_REACH * side
 		block(self,end+Vector3(0,0,6),Vector3(18,1,8),dark)

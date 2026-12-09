@@ -450,7 +450,7 @@ func _update_bot(delta: float) -> void:
 		return
 
 	var pursuit_target := player.global_position
-	if game.arena_choice == 4:
+	if game.arena_choice >= 4 and game.arena_choice < game.SKY:
 		var nodes: Dictionary = game.arena_info.get("nav_nodes", {})
 		var edges: Array = game.arena_info.get("nav_edges", [])
 		var start_id := DeadhallLevel.nearest_node(nodes, bot.global_position)

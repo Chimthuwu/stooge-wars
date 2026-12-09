@@ -3,13 +3,14 @@ extends Node3D
 const ArenaBuilder := preload("res://arena_builder.gd")
 const TextureFactory := preload("res://texture_factory.gd")
 const DeadhallLevel := preload("res://deadhall_level.gd")
+const ExtraLevels := preload("res://extra_levels.gd")
 const Multiplayer := preload("res://mp.gd")
 const Hud := preload("res://hud.gd")
 const SkyWorld := preload("res://sky/base.gd")
 const SkyAir := preload("res://sky/air.gd")
 const SKY_WORLDS := [preload("res://sky/tower_city.gd"), preload("res://sky/great_tree.gd")]
-const SKY := 5  # the sky worlds come after the five arenas
-const LAST_ARENA := 6
+const SKY := 7  # the sky worlds come after the seven arenas
+const LAST_ARENA := 8
 const WarmUp := preload("res://warm_up.gd")
 const Lava := preload("res://lava.gd")
 const Menu := preload("res://menu.gd")
@@ -271,7 +272,7 @@ func get_player_spawn() -> Vector3:
 		return Vector3(0, 1.2, -30)
 	elif arena_choice == 3:
 		return Vector3(0, 1.2, -38)
-	elif arena_choice == 4:
+	elif arena_choice >= 4:
 		var points: Array = arena_info.get("spawn_points", [])
 		if points.is_empty():
 			return Vector3(-33, 1.0, -32)
@@ -297,7 +298,7 @@ func get_bot_spawn() -> Vector3:
 		return Vector3(0, 1.2, 30)
 	elif arena_choice == 3:
 		return Vector3(0, 1.2, 38)
-	elif arena_choice == 4:
+	elif arena_choice >= 4:
 		return arena_info.get("bot_spawn", Vector3(34, 1.0, 30))
 	else:
 		return Vector3(0, 1, 36)
@@ -828,7 +829,7 @@ func _physics_process(delta: float) -> void:
 					sky_pad_side = sign(-pad_pos.x)
 					player.velocity.x = 0.0
 					player.velocity.z = 0.0
-				elif arena_choice == 4:
+				elif arena_choice >= 4 and arena_choice < SKY:
 					var target: Vector3 = pad.get("target_deck", pad_pos + Vector3(0, 0, 6))
 					var launch_dir := Vector2(target.x - pad_pos.x, target.z - pad_pos.z).normalized()
 					player.velocity.x += launch_dir.x * 9.0
@@ -1309,8 +1310,8 @@ func _apply_arena_grade(choice: int) -> void:
 		arena_key_light.rotation_degrees = Vector3(-65, -25, 0)
 		arena_key_light.light_energy = 1.75
 		arena_key_light.light_color = Color(0.805, 0.774, 0.72)
-	elif choice == 4:
-		var grade: Dictionary = DeadhallLevel.grade()
+	elif choice >= 4 and choice < SKY:
+		var grade: Dictionary = DeadhallLevel.grade() if choice == 4 else ExtraLevels.grade(choice)
 		arena_sky_material.energy_multiplier = grade.sky_energy
 		environment.ambient_light_color = grade.ambient
 		environment.fog_light_color = grade.fog
@@ -1333,18 +1334,19 @@ func _apply_arena_grade(choice: int) -> void:
 		arena_key_light.light_energy = 1.8
 		arena_key_light.light_color = Color(0.738, 0.71, 0.66)
 	# Darker and grittier, but still readable without the flashlight.
-	environment.ambient_light_energy *= 1.0 if choice == 4 else 1.3
-	environment.tonemap_exposure *= 1.15 if choice == 4 else 0.95
+	var indoors := choice == 4 or choice == 5
+	environment.ambient_light_energy *= 1.0 if indoors else 1.3
+	environment.tonemap_exposure *= 1.15 if indoors else 0.95
 	environment.glow_intensity *= 0.5
 	environment.glow_hdr_threshold = 1.25
-	arena_key_light.light_energy *= 1.1 if choice == 4 else 0.78
+	arena_key_light.light_energy *= 1.1 if indoors else 0.78
 	arena_sky_material.energy_multiplier *= 0.5
 	environment.ambient_light_energy *= 0.66
 	environment.tonemap_exposure *= 0.86
 	arena_key_light.light_energy *= 0.7
 	environment.fog_light_color = environment.fog_light_color.darkened(0.3)
-	if choice == 4:
-		# Deadhall is mostly indoors and was the hardest to see in.
+	if indoors:
+		# Deadhall and the station are mostly indoors and was the hardest to see in.
 		environment.ambient_light_color = environment.ambient_light_color.lightened(0.25)
 	environment.ambient_light_color = environment.ambient_light_color.lerp(Color(0.47, 0.49, 0.48), 0.85)
 	# Coloured lamps and haze are what made everything read as one colour.
@@ -1882,6 +1884,10 @@ func _build_arena() -> void:
 		arena_info = ArenaBuilder.build_sky_rig(arena_root)
 	elif arena_choice == 4:
 		arena_info = DeadhallLevel.build(arena_root)
+	elif arena_choice == 5:
+		arena_info = ExtraLevels.build_station(arena_root)
+	elif arena_choice == 6:
+		arena_info = ExtraLevels.build_yard(arena_root)
 	elif arena_choice >= SKY:
 		var world = SKY_WORLDS[arena_choice - SKY].new()
 		sky_world = world
@@ -2692,7 +2698,7 @@ func _show_overlay(title: String, body: String) -> void:
 		_show_menu("finished", body, title)
 
 func _arena_name() -> String:
-	return ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "E1M1 DEADHALL", "SKY: TOWER CITY", "SKY: GREAT TREE"][arena_choice]
+	return ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "E1M1 DEADHALL", "HELIX STATION", "SALVAGE YARD", "SKY: TOWER CITY", "SKY: GREAT TREE"][arena_choice]
 
 func _toggle_arena() -> void:
 	arena_choice = (arena_choice + 1) % (LAST_ARENA + 1)
