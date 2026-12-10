@@ -673,8 +673,6 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 			if rng.randf() < 0.5:
 				_bounce_chain(deck, top, rng)
 		# A platform that seals and fights when you land on it.
-		elif wide >= 4.0 and deck.position.distance_to(home) > 100.0 and not climb.near(deck.position) and rng.randf() < 0.04:
-			_trap(deck, top, half, rng)
 		# Something worth finding, scattered through the world.
 		elif rng.randf() < 0.16:
 			# Guns outnumber everything else, so the open world is never short of one.
@@ -693,29 +691,6 @@ func _settle(deck: Node3D, rng: RandomNumberGenerator) -> void:
 		add_loot(deck.position + Vector3(0, top + 1.0, 0), "laser")
 	if deck.has_meta("edge"):
 		deck.get_meta("edge").material_override = Biomes.glow(Journey.trim(deck.position, home, kind, rng))
-	if kind == Biomes.PLAIN:
-		return
-	Biomes.dress(self, deck, kind, top, half, rng)
-	if wide < 2.5 or kind == Biomes.RAIN:
-		return
-	# A platform holds a troop, not one lonely monkey: more on a bigger one, the most in the jungle.
-	var troop := rng.randf() < (0.9 if kind == Biomes.JUNGLE else 0.5)
-	var many := clampi(roundi(half.x * half.y / 9.0), 2, 5) if troop else 0
-	if kind == Biomes.JUNGLE:
-		many = clampi(roundi(half.x * half.y / 8.0), 4, 8)
-	for i in many:
-		var creature = Creature.new()
-		deck.add_child(creature)
-		creature.setup(game, self, kind, top, half, i)
-		creature.position.x = rng.randf_range(-half.x, half.x) * 0.7
-		creature.position.z = rng.randf_range(-half.y, half.y) * 0.7
-
-	# And on the larger platforms, now and then, something that actually bites: a hover-bike rider,
-	# which is a raptor again whenever the world turns to jungle.
-	if wide >= 4.0 and deck.position.distance_to(home) > 80.0 and rng.randf() < (0.45 if kind == Biomes.JUNGLE else 0.3):
-		var raptor = Dino.new()
-		deck.add_child(raptor)
-		raptor.setup(game, self, kind, top, half)
 
 # Small trampolines stepping away from a big one, to bounce along.
 func _bounce_chain(deck: Node3D, top: float, rng: RandomNumberGenerator) -> void:

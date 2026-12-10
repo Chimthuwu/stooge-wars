@@ -152,11 +152,6 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 					block(root, middle + Vector3(-width * 0.2, here.top + 1.2, -width * 0.2), Vector3(3.5, 2.4, 3.5), concrete, (here.rim + 1) % 4)
 				elif roll < 0.65:
 					block(root, middle + Vector3(width * 0.25, here.top + 6.0, width * 0.25), Vector3(0.7, 12.0, 0.7), concrete)
-			if not (key.x == 0 and key.z == 0):
-				_tree_crown(root, middle, width, here.top, key)
-		# Where the tower steps in, its upper part sits on roots when the world is jungle.
-		if here.has("setback") and here.style < 2 and here.top > floor_y + 12.0 and is_equal_approx(floor_y, here.setback):
-			_tree_roots(root, middle, width, floor_y, key)
 	_bridge(root, key, floor_y, ceiling)
 	# A sign hung out over an empty block: something to swing from.
 	if here.top == 0.0 and not here.has("giant") and not here.has("landmark") and rng.randf() < 0.16:
@@ -438,40 +433,34 @@ func _furnish(root: Node3D, theme: int, a: float, b: float, y: float, tint: Colo
 	match theme:
 		0:
 			_bx(root, a - 0.5, a + 0.5, b - 1.1, b + 1.1, y, y + 0.8)
-			decoration(root, _p(a - 0.2, b, y + 1.11), box_mesh(Vector3(1.4, 0.6, 0.06)), glow(tint), _ft)
 		1:
 			_bx(root, a - 0.55, a + 0.55, b - 1.2, b + 1.2, y, y + 0.55)
 			_bx(root, a + 0.35, a + 0.6, b - 1.2, b + 1.2, y + 0.55, y + 1.2)
 		2:
 			_bx(root, a - 0.5, a + 0.5, b - 0.6, b + 0.6, y, y + 2.4)
-			decoration(root, _p(a - 0.52, b, y + 1.3), box_mesh(Vector3(0.9, 1.6, 0.05)), glow(tint), _ft)
 		3:
 			_bx(root, a - 0.8, a + 0.8, b - 0.8, b + 0.8, y, y + 1.4)
 			_bx(root, a - 0.5, a + 0.5, b - 0.5, b + 0.5, y + 1.4, y + 2.4)
 		4:
-			# A server room: three racks in a row, each with its own lit strip.
+			# A server room: three racks in a row.
 			for k in [-0.95, 0.0, 0.95]:
 				_bx(root, a - 0.45, a + 0.45, b + k - 0.4, b + k + 0.4, y, y + 2.2)
-				decoration(root, _p(a - 0.5, b + k, y + 1.3), box_mesh(Vector3(0.06, 1.5, 0.5)), glow(tint.lightened(0.3)), _ft)
 		5:
-			# A bar: a long counter with stools and a lit shelf behind it.
+			# A bar: a long counter with stools and a shelf behind it.
 			_bx(root, a - 0.3, a + 0.3, b - 1.2, b + 1.2, y, y + 1.05)
 			for k in [-0.8, 0.0, 0.8]:
 				_bx(root, a - 1.0, a - 0.6, b + k - 0.2, b + k + 0.2, y, y + 0.55)
 			_bx(root, a + 0.6, a + 0.9, b - 1.1, b + 1.1, y + 1.5, y + 1.65)
-			decoration(root, _p(a + 0.58, b, y + 1.62), box_mesh(Vector3(0.05, 0.08, 2.0)), glow(tint), _ft)
 		6:
-			# Bunks: two beds one above the other, a post at each end, a lit blanket.
+			# Bunks: two beds one above the other, a post at each end.
 			_bx(root, a - 0.5, a + 0.5, b - 1.1, b + 1.1, y + 0.35, y + 0.6)
 			_bx(root, a - 0.5, a + 0.5, b - 1.1, b + 1.1, y + 1.45, y + 1.7)
 			for k in [-1.1, 1.1]:
 				_bx(root, a - 0.5, a - 0.4, b + k - 0.05, b + k + 0.05, y, y + 1.7)
-			decoration(root, _p(a, b, y + 0.64), box_mesh(Vector3(0.8, 0.05, 1.6)), glow(tint.darkened(0.3)), _ft)
 		_:
-			# A garden room: planters with a lit leaf crown over each.
+			# Planters.
 			for k in [-0.7, 0.7]:
 				_bx(root, a - 0.5, a + 0.5, b + k - 0.45, b + k + 0.45, y, y + 0.6)
-				decoration(root, _p(a, b + k, y + 1.1), box_mesh(Vector3(0.8, 0.9, 0.8)), glow(Color(0.1, 0.45, 0.14)), _ft)
 
 func _room(root: Node3D, middle: Vector3, width: float, floor_y: float, key: Vector3i, slot: int, here: Dictionary) -> void:
 	var side := _stack_side(key.x, key.z, key.y - slot)    # the face with the way in, the same all up the stack
@@ -543,7 +532,6 @@ func _room(root: Node3D, middle: Vector3, width: float, floor_y: float, key: Vec
 
 	# Inside: a hall down each side, a front room and a back room between. The doors into
 	# the halls are by the near landings on the first floor and the far landings on the next.
-	var gap_rug := inner_b * 0.78
 	var door_near := half - 1.5
 	var door_far := -half + 1.5
 	for i in 2:
@@ -572,11 +560,6 @@ func _room(root: Node3D, middle: Vector3, width: float, floor_y: float, key: Vec
 		for b in [-inner_b * 0.5, inner_b * 0.5]:
 			decoration(root, _p(-half * 0.5, b, top - 0.1), box_mesh(Vector3(0.3, 0.1, half * 0.8)), window_light, _ft)
 			decoration(root, _p(half * 0.5, b, top - 0.1), box_mesh(Vector3(0.3, 0.1, half * 0.8)), window_light, _ft)
-		# Ducts along the ceiling and a rug in each room, so no floor is a bare box.
-		decoration(root, _p(0.0, 0.0, top - 0.5), box_mesh(Vector3(0.45, 0.4, half * 1.7)), dark, _ft)
-		for b in [-gap_rug, gap_rug]:
-			decoration(root, _p(half * 0.55, b, f[0] + 0.03), box_mesh(Vector3(3.0, 0.06, 3.4)), glow(tint.darkened(0.5)), _ft)
-			decoration(root, _p(-half * 0.35, b, f[0] + 0.03), box_mesh(Vector3(3.0, 0.06, 3.4)), glow(tint.darkened(0.5)), _ft)
 		# A lit bar over each doorway.
 		for b in [-wall_b, wall_b]:
 			decoration(root, _p(door, b, f[0] + 3.1), box_mesh(Vector3(0.5, 0.1, 2.0)), lit, _ft)
@@ -619,26 +602,16 @@ func _room(root: Node3D, middle: Vector3, width: float, floor_y: float, key: Vec
 # The reception on the entrance floor: a long desk with a lit sign over it, a sign across
 # the front wall, and a strip of light on the floor leading in from the door.
 func _lobby(root: Node3D, half: float, inner_b: float, y: float, lit: Material) -> void:
-	var desk_mid := (-inner_b + 1.2 - 4.2) * 0.5
 	_bx(root, half - 6.4, half - 5.0, -inner_b + 1.2, -4.2, y, y + 1.1)
 	_bx(root, half - 5.0, half - 4.0, -inner_b + 1.2, -inner_b + 2.4, y, y + 1.1)
-	decoration(root, _p(half - 5.7, desk_mid, y + 1.7), box_mesh(Vector3(3.2, 0.5, 0.08)), lit, _ft)
-	decoration(root, _p(half - 0.2, desk_mid, y + 5.2), box_mesh(Vector3(inner_b * 0.8, 0.7, 0.06)), lit, _ft)
 	for k in 5:
 		decoration(root, _p(half - 1.0 - k * 1.8, 0.0, y + 0.08), box_mesh(Vector3(0.5, 0.04, 1.0)), lit, _ft)
 
-# The lit marks on the outside of a stack: a band of light along every face under each
-# floor's ceiling, stripes of light up the face with the way in, and on the entrance chunk
-# a portal, an awning and a blade of light at each corner. Only decoration: nothing here is
-# solid, and everything stands at least 0.1 m off the wall.
+# What shows the way in from outside: stripes of light up the face with the door, and a lit
+# frame round the doorway itself. Only decoration: nothing here is solid. The bands, awning,
+# corner blades and crown were taken out as clutter.
 func _dress_outside(root: Node3D, reach: float, y0: float, mid_top: float, ceiling: float, slot: int, lit: Material, bright: Material) -> void:
 	var floor_y := y0 - 1.2
-	var out := reach + 0.25  # the face of each piece stands 0.5 m off the wall: less and it shimmers beyond 250 m
-	for y in [y0 + 5.7, mid_top + 4.4]:
-		decoration(root, _p(out, 0.0, y), box_mesh(Vector3(reach * 1.6, 0.25, 0.5)), window_light, _ft)
-		decoration(root, _p(-out, 0.0, y), box_mesh(Vector3(reach * 1.6, 0.25, 0.5)), window_light, _ft)
-		decoration(root, _p(0.0, out, y), box_mesh(Vector3(0.5, 0.25, reach * 1.6)), window_light, _ft)
-		decoration(root, _p(0.0, -out, y), box_mesh(Vector3(0.5, 0.25, reach * 1.6)), window_light, _ft)
 	# Stripes of light up the face with the way in, the full height of the chunk.
 	for s in [-1.0, 1.0]:
 		decoration(root, _p(reach + 0.25, s * (reach - 1.7), floor_y + CHUNK.y * 0.5), box_mesh(Vector3(0.5, CHUNK.y - 0.2, 0.4)), bright, _ft)
@@ -648,16 +621,6 @@ func _dress_outside(root: Node3D, reach: float, y0: float, mid_top: float, ceili
 		for s in [-1.0, 1.0]:
 			decoration(root, _p(reach + 0.3, s * 3.55, y0 + 2.7), box_mesh(Vector3(0.6, 5.4, 0.6)), bright, _ft)
 		decoration(root, _p(reach + 0.3, 0.0, y0 + 5.0), box_mesh(Vector3(7.8, 0.7, 0.6)), bright, _ft)
-		# The awning over the balcony, edged and lit underneath.
-		decoration(root, _p(reach + 2.0, 0.0, y0 + 6.0), box_mesh(Vector3(8.4, 0.25, 3.4)), dark, _ft)
-		decoration(root, _p(reach + 3.7, 0.0, y0 + 6.0), box_mesh(Vector3(8.4, 0.2, 0.2)), bright, _ft)
-		decoration(root, _p(reach + 1.9, 0.0, y0 + 5.84), box_mesh(Vector3(7.6, 0.05, 2.8)), window_light, _ft)
-		# A blade of light at each corner of the face, standing out from it.
-		for s in [-1.0, 1.0]:
-			decoration(root, _p(reach + 1.45, s * (reach - 0.4), y0 + 5.0), box_mesh(Vector3(0.5, 10.0, 2.5)), lit, _ft)
-	if slot == ROOM_STACK - 1:
-		# A crown across the top of the stack.
-		decoration(root, _p(reach + 0.25, 0.0, ceiling - 0.5), box_mesh(Vector3(reach * 1.7, 0.6, 0.5)), bright, _ft)
 
 # The skybridge from a block to the next one east or south, if there is one.
 func bridge(x: int, z: int, step: Vector2i, level: int = 0) -> Dictionary:

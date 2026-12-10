@@ -10,6 +10,7 @@ const Bar = preload("res://sky/enemy_bar.gd")
 const Kinds = preload("res://sky/enemy_kinds.gd")
 const Shared = preload("res://sky/shared.gd")
 
+const ONLY_BOSSES := true    # every ordinary creature is gone for now: only the big flying bosses come
 const MOST := 30             # creatures alive at once
 const SCATTERED := 26        # strays in the open sky; the rest of the fights are the packs
 const PACKED := 46           # the most alive once packs are counted
@@ -705,7 +706,7 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 
 # One creature a layer asked for (world.request_creature). A few over MOST are allowed.
 func request(name: String, at: Vector3) -> Dictionary:
-	if not KINDS.has(name):
+	if not KINDS.has(name) or (ONLY_BOSSES and KINDS[name].rank < 4):
 		return {}
 	if not net.on():
 		if alive.size() >= MOST + 6:
@@ -737,6 +738,8 @@ func _sky_zone(at: Vector3) -> String:
 	return Kinds.SKY[chosen]
 
 func _populate(player_at: Vector3, others: Array = []) -> void:
+	if ONLY_BOSSES:
+		return
 	var angle := randf() * TAU
 	var out := randf_range(NEAREST, FURTHEST)
 	var at := player_at + Vector3(cos(angle) * out, randf_range(-8.0, 16.0), sin(angle) * out)
@@ -788,6 +791,8 @@ func strays(at: Vector3) -> int:
 # Packs hold the middles and the far ends of the routes. One route in three is left quiet,
 # and so are their first platforms, so there are stretches where nothing happens.
 func _packs(chest: Vector3, others: Array = []) -> void:
+	if ONLY_BOSSES:
+		return
 	if zone(chest) != "sky" or not world.paths:
 		return
 	var cell := Vector3i((chest / world.paths.CELL).floor())
@@ -859,6 +864,8 @@ func _gore(at: Vector3, away: Vector3, amount: int, speed: float) -> void:
 # Landing in a new biome calls its own creatures in, as SkyJump3D does: a pack of the
 # biome's species arrives at once. In a room only the host does it; shared.gd sends them.
 func biome_shift(kind: int) -> void:
+	if ONLY_BOSSES:
+		return
 	if game.game_state != "playing":
 		return
 	var chest: Vector3 = game.player.global_position + Vector3.UP * 0.8
@@ -906,6 +913,8 @@ func _form(entry: Dictionary, fate: int) -> void:
 
 # A trap platform's wave: a small pack of the place's own, returned so it can be watched.
 func surprise_pack(at: Vector3, count: int) -> Array:
+	if ONLY_BOSSES:
+		return []
 	var made: Array = []
 	var here := zone(at)
 	var table: Dictionary = Kinds.ZONES[_sky_zone(at) if here == "sky" else here]
@@ -1364,7 +1373,7 @@ func _attack(entry: Dictionary, move: String, at: Vector3, toward: Vector3, far:
 					_shove(((victim[1] as Vector3) - at).normalized(), 20.0)
 					_hurt(hurt + 4, at, "SLAMMED")
 		"summon":
-			for i in 5:
+			for i in (0 if ONLY_BOSSES else 5):
 				if (net.count(at) if net.on() else alive.size()) < MOST + 6:
 					spawn(kind.brood, at + Vector3(randf_range(-4, 4), randf_range(-3, 3), randf_range(-4, 4)))
 			_cue("portal_open", at)

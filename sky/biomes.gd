@@ -190,13 +190,13 @@ static func at(pos: Vector3, home: Vector3) -> int:
 	# The moon and the way up to it keep their own rules.
 	if pos.distance_to(home) < 55.0 or pos.y > 860.0:
 		return PLAIN
-	# Rave is the loud one, so it is the rare one. Out of a hundred: plain 18, jungle 14, rave 7,
-	# glitch 12, rain 12, snow 11, psychedelic 8, arcade 8, horror 10.
-	var roll := posmod(hash(Vector3i(pos.round())), 100)
-	for entry in [[18, PLAIN], [32, JUNGLE], [39, RAVE], [51, GLITCH], [63, RAIN], [74, SNOW], [82, PSYCH], [90, ARCADE]]:
+	# Snow, psychedelic, arcade and horror are switched off: too loud and too cluttered.
+	# Rave is the loud one, so it is the rare one. Out of 63: plain 18, jungle 14, rave 7, glitch 12, rain 12.
+	var roll := posmod(hash(Vector3i(pos.round())), 63)
+	for entry in [[18, PLAIN], [32, JUNGLE], [39, RAVE], [51, GLITCH]]:
 		if roll < entry[0]:
 			return entry[1]
-	return HORROR
+	return RAIN
 
 # The path theme (sky/paths.gd: VINE, RAVE, GLITCH, FROST, RUINS, PSYCHE, FLESH) a region's descent platforms use.
 static func theme_of(region: int) -> int:
