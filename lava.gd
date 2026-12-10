@@ -139,6 +139,12 @@ void fragment() {
 static func contains(arena: int, pos: Vector3) -> bool:
 	if arena == 4:
 		return DeadhallLevel.in_lava(pos)
+	# Deck 16: the sump down the middle of the hall, three and a half metres down.
+	if arena == 8:
+		return pos.y < -2.6 and absf(pos.x) < 30.0 and absf(pos.z) < 8.0
+	# Phobos: the reactor well under the central platform.
+	if arena == 9:
+		return pos.y < -6.0 and absf(pos.x) < 8.0 and absf(pos.z) < 8.0
 	if arena != 1 or pos.y > BURN_Y:
 		return false
 	var across_x := absf(absf(pos.x) - FOUNDRY_LINES) < BURN_HALF_WIDTH and absf(pos.z) < FOUNDRY_HALF_LENGTH

@@ -106,7 +106,10 @@ func _hold(kind: int) -> void:
 	gun = kind
 	var carbine = bot.find_child("BotIonCarbine", true, false)
 	if carbine:
-		carbine.scale = [Vector3.ONE, Vector3(2.0, 1.9, 1.1), Vector3(2.2, 1.4, 0.85), Vector3(0.9, 0.9, 1.9), Vector3(1.4, 1.4, 1.3)][kind]
+		# One silhouette per weapon kind: nine guns, so nine shapes and a clamp for safety.
+		var shapes := [Vector3.ONE, Vector3(2.0, 1.9, 1.1), Vector3(2.2, 1.4, 0.85), Vector3(0.9, 0.9, 1.9), Vector3(1.4, 1.4, 1.3),
+			Vector3(0.8, 0.8, 2.4), Vector3(2.3, 1.7, 1.0), Vector3(1.2, 2.1, 1.2), Vector3(1.9, 1.8, 1.5), Vector3(1.6, 1.2, 1.6)]
+		carbine.scale = shapes[clampi(kind, 0, shapes.size() - 1)]
 
 func tick(delta: float) -> void:
 	bot_fire_wait = maxf(0.0, bot_fire_wait - delta)
@@ -463,8 +466,8 @@ func _update_bot(delta: float) -> void:
 			pursuit_target = waypoint
 
 	# Tier traversal state machine:
-	if py >= 6.5: # Player is on elevated bridge deck or reactor platform
-		if by < 2.4 and not bot_route_active:
+	if py >= 6.5 and by < 2.4: # Player is on elevated bridge deck or reactor platform
+		if not bot_route_active:
 			if bot_jump_cooldown <= 0.0:
 				# Route to nearest jump pad
 				var nearest_pad := _find_nearest_jump_pad(bot.global_position)
@@ -488,8 +491,8 @@ func _update_bot(delta: float) -> void:
 					bot_route_landing = nearest_ramp.landing
 					bot_route_target = nearest_ramp.entry
 
-	elif py > 2.2: # Player is on mid-catwalks or cooling ring
-		if by < 2.4 and not bot_route_active:
+	elif py > 2.2 and by < 2.4: # Player is on mid-catwalks or cooling ring
+		if not bot_route_active:
 			var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
 			if not nearest_ramp.is_empty():
 				bot_route_mode = "ramp"
@@ -500,6 +503,18 @@ func _update_bot(delta: float) -> void:
 				bot_route_entry = nearest_ramp.entry
 				bot_route_landing = nearest_ramp.landing
 				bot_route_target = nearest_ramp.entry
+
+	elif py - by > 2.2 and not bot_route_active: # Both of us are up, and they are higher
+		var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
+		if not nearest_ramp.is_empty():
+			bot_route_mode = "ramp"
+			bot_route_active = true
+			bot_bridge_route_active = true
+			bot_route_on_ramp = false
+			bot_bridge_route_on_ramp = false
+			bot_route_entry = nearest_ramp.entry
+			bot_route_landing = nearest_ramp.landing
+			bot_route_target = nearest_ramp.entry
 
 	# Active Route Following
 	if bot_route_active:
@@ -698,7 +713,8 @@ func _update_bot(delta: float) -> void:
 	# Dodgeable Plasma Bolt Firing with line of sight (replaces instantaneous raycast)
 	seen_for = 0.0 if sight_blocked else seen_for + delta
 	if distance < (90.0 if gun == 3 else 36.0) and bot_fire_wait <= 0.0 and seen_for >= skill.react:
-		bot_fire_wait = randf_range(1.05, 1.35) * skill.rate * [1.0, 1.5, 1.35, 2.2, 0.4][gun]
+		var pace := [1.0, 1.5, 1.35, 2.2, 0.4, 2.4, 1.2, 1.1, 1.7, 2.0]
+		bot_fire_wait = randf_range(1.05, 1.35) * skill.rate * pace[clampi(gun, 0, pace.size() - 1)]
 		_bot_fire(distance)
 
 func _update_bot_chassis_rotation(delta: float) -> void:
@@ -923,6 +939,8 @@ func _find_nearest_jump_pad(bot_pos: Vector3) -> Dictionary:
 	var best_dist := 9999.0
 	for pad in game.jump_pads:
 		var d: float = bot_pos.distance_to(pad.pos)
+		# A pad overhead needs its own climb first: cost it as the detour it is.
+		d += maxf(0.0, pad.pos.y - bot_pos.y - 1.5) * 5.0
 		if d < best_dist:
 			best_dist = d
 			best_pad = pad
@@ -935,6 +953,8 @@ func _find_nearest_ramp(bot_pos: Vector3, player_pos: Vector3) -> Dictionary:
 		var entry: Vector3 = ramp.entry
 		var landing: Vector3 = ramp.landing
 		var cost: float = bot_pos.distance_to(entry) + entry.distance_to(landing) + landing.distance_to(player_pos)
+		# An entry overhead is not a way up: favour ramps whose foot is at our level.
+		cost += maxf(0.0, entry.y - bot_pos.y - 1.0) * 12.0
 		if cost < best_cost:
 			best_cost = cost
 			best_ramp = ramp

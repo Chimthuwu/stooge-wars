@@ -16,6 +16,9 @@ const MAPS := [
 	{"name": "DEADHALL", "about": "Tight brick halls, stairs and a lava pit."},
 	{"name": "HELIX STATION", "about": "An industrial atrium: pit, catwalk ring, gallery and corner rooms."},
 	{"name": "SALVAGE YARD", "about": "Container lanes, a crane deck and a night scrapyard."},
+	{"name": "FACING WORLDS", "about": "Two towers, one long bridge, and a very long way down."},
+	{"name": "DECK 16", "about": "Industrial hall: toxic sump, catwalk ring, roof gantry."},
+	{"name": "PHOBOS", "about": "Station atrium round a reactor well. Cupolas, catwalks, spire."},
 	{"name": "TOWER CITY", "about": "A drowned city of black towers. Cross the rail viaduct or climb to the moon."},
 	{"name": "GREAT TREE", "about": "One tree the size of a mountain. Follow its branches to the moon."},
 ]

@@ -565,6 +565,28 @@ From `Z:\GITHUB\_GAMES\SKYJUMP3D\index.html`:
   player's client. Fine for friends, not strangers (already noted in the README).
 - **Music:** `music/` is not in the repo, so a fresh clone builds silent (already noted).
 
+## UT arena recreations (Facing Worlds, Deck 16, Phobos)
+
+Full write-up in `UT_MAPS.md`. Arenas 7, 8 and 9, built in `ut_levels.gd`.
+
+- [x] Recreate Facing Worlds: two towers, mid bridge, low causeway, 20 m balcony + gallery, top
+      decks, 12 weapon spots, 2 pads, void death. Bots reach every level.
+- [x] Recreate Deck 16: sump hall, catwalk ring at 6.5, central bridge, gantry at 13.6, control
+      pod and server room, sump hazard.
+- [x] Recreate Phobos: reactor well, 8 m catwalk ring, cupola/pod modules with undercrofts, cryo
+      and machine bays, spire to the roof oculus, well hazard.
+- [x] Integration: `game.gd` dispatch + spawn branches, `menu.gd` entries, `SKY` 7->10,
+      `LAST_ARENA` 8->11, `lava.gd` hazards. Multiplayer needs no change (server stores the index).
+- [x] Harnesses: `tools/ut_check.gd` (geometry + nav validator, incl. nav-graph BFS),
+      `tools/ut_play.gd` (4-bot match), `tools/ut_shot.gd` (screenshots).
+- [x] Fixes found by testing: sealed Phobos side rooms, corner wedges cutting the catwalk,
+      balcony/gallery rail blocking the seam, missing ramp nodes on Deck and Facing Worlds,
+      well depth cue, bot.gd 5-entry weapon tables overflow (game has 10 kinds).
+- [ ] Facing Worlds: a bot sometimes parks on the balcony for ~30 s (route mode direct, graph
+      connected, nothing blocking). Investigate if it shows up in real matches.
+- [ ] Not built: Liandri, Curse, Tempest. Drop-in: add a `build_*` to `ut_levels.gd`, a menu
+      entry, bump `SKY` and `LAST_ARENA`.
+
 ## Recently done (so it is not redone)
 
 Lifts removed and a real climb to the moon; weapon pickups and the sniper; the new UI and
