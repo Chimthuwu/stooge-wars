@@ -14,17 +14,18 @@ var report: Array = []
 var max_proj := 0
 
 func _initialize() -> void:
-	arenas = [7, 9]
+	arenas = [7, 8, 9]
 	var scene: PackedScene = load("res://Main.tscn")
 	game = scene.instantiate()
 	root.add_child(game)
 	game.arena_choice = arenas[0]
-	game.mp.bot_count = 3
-	game.mp.skill = 2
 
 func _process(_delta: float) -> bool:
 	frame += 1
 	if frame == 2:
+		# mp only exists once the scene's _ready has run, so set it here, not in _initialize.
+		game.mp.bot_count = 3
+		game.mp.skill = 2
 		game._build_arena()
 		return false
 	if frame == 4:

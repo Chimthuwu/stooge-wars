@@ -119,17 +119,20 @@ foot/landing, jump-pad target and the portal spot has floor underneath it and he
 no two spawns within 5 m horizontally and 3 m vertically; every nav node is reachable from the
 rest of the graph (BFS over `nav_edges`). **Current result: 0 problems on all three maps.**
 
-`ut_play.gd` instantiates `Main.tscn`, sets the arena, runs four bots at skill 2 for 15 s of
+`ut_play.gd` instantiates `Main.tscn`, sets the arena, runs three bots at skill 2 for 15 s of
 fixed 120 fps simulation and reports distance travelled, height range, worst stationary stretch
 and shots in flight, with the position and route mode of any bot that stalls.
 
-| Arena | Travel (4 bots) | Height range | Worst stall | Shots in flight |
+| Arena | Travel (3 bots) | Height range | Worst stall | Shots in flight |
 |---|---|---|---|---|
-| Facing Worlds | 82–279 m | 0 – 21.4 | 1.8 s typical, 30 s for one bot parked on the balcony | up to 6 |
-| Deck 16 | 101–366 m | 0 – 7.9 | 0.02 – 1.6 s | up to 6 |
-| Phobos | 123–405 m | −5 – 9.4 | 0.02 – 2.6 s | up to 6 |
+| Facing Worlds | 82–358 m | 0 – 21.4 | 1.8 s typical, 30 s for one bot parked on the balcony | up to 6 |
+| Deck 16 | 101–366 m | 0 – 7.9 | 0.02 – 5.3 s | up to 6 |
+| Phobos | 123–405 m | −5 – 9.4 | 0.02 – 22 s (module corners) | up to 6 |
 | Helix Station (control) | 128 m | 0 – 1.4 | 0.02 s | 4 |
 | Salvage Yard (control) | 126 m | 0 – 1.4 | 0.02 s | 4 |
+
+Last full pass: 358 / 238 / 334 m travel with worst stalls of 2.4 / 5.3 / 0.02 s. Stalls vary
+between runs because the routes are random; the two outliers above are the only ones over 10 s.
 
 Bots use the ground, the ramps, the catwalk ring and the tower tops, pick up the full weapon
 range (kinds 0–8 seen in hand), and score kills in the same run — bot-vs-bot kills were
@@ -144,9 +147,10 @@ floating balcony rail and the grey-painted "coolant" were found.
 
 ## Outstanding
 
-- Facing Worlds: about one run in three, a bot parks on the balcony for ~30 s (route mode
+- Facing Worlds: about one run in three, a bot parks on the balcony for up to 30 s (route mode
   `direct`, no geometry blocking it, graph connected). Reads as a bot holding the perch, but it
-  is longer than intended; worth a look if it shows in real matches.
+  is longer than intended; worth a look if it shows in real matches. Phobos module corners can
+  hold a bot for 20 s in a bad run.
 - Phobos: bots can spend ~2 s in the corner of a module before finding the doorway. Harmless.
 - Both space maps have supports that hang into the void on purpose (bridge pillars, tower
   gantries). If that ever reads as unfinished, they need a keel/hull under the deck.
