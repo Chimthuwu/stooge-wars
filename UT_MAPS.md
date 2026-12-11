@@ -1,162 +1,263 @@
-# Unreal Tournament arena recreations
+# Unreal Tournament arena reconstructions
 
-Three arenas built in the style of the classic Unreal Tournament deathmatch maps, in original
-Godot geometry: **Facing Worlds**, **Deck 16** and **Phobos**. They sit at the end of the arena
-list (choices 7, 8 and 9) and use the same `arena_info` contract as every other arena, so map
-selection, spawning, weapons, bots, hazards and multiplayer needed no new plumbing.
+Three arenas at the end of the arena list (choices 7, 8 and 9) rebuilt as recognisable,
+navigable reconstructions of specific Unreal Tournament maps: **Facing Worlds**, **Deck 16**
+and **Phobos**. They use the same `arena_info` contract as every other arena, so map selection,
+spawning, weapons, bots, hazards and multiplayer needed no new plumbing.
 
-Everything here is original geometry, materials and lighting built from the project's own
-`arena_builder.gd` / `texture_factory.gd` helpers. No UT assets, textures, sounds or map files
-are used. What is borrowed is the *layout logic*: the routes, chokepoints, sightlines and
-landmarks that made each map play the way it did.
+Everything here is original Stooge Wars geometry, materials and lighting built from the
+project's own `arena_builder.gd` / `texture_factory.gd` helpers. No UT assets, textures, sounds,
+meshes or map packages are used or stored in the repository. What is borrowed is the *layout
+logic*: the routes, chokepoints, sightlines and landmarks that made each map play the way it did.
 
-## How they are wired in
+## Reference editions
 
-| | Facing Worlds | Deck 16 | Phobos |
-|---|---|---|---|
-| Arena index | 7 | 8 | 9 |
-| Build | `ut_levels.gd` → `UTLevels.build(7, root)` | `UTLevels.build(8, root)` | `UTLevels.build(9, root)` |
-| Selection | `menu.gd` entry, `game.gd` dispatch (`arena_choice >= UTLevels.FIRST and < SKY`) | same | same |
-| Bot nav | `nav_nodes` / `nav_edges` (28 nodes) | (17 nodes) | (23 nodes) |
-| Spawns | 10 (5 per tower, FFA-usable) | 10 | 10 |
-| Weapons | 12 spots / 19 pickups | 12 / 18 | 12 / 18 |
-| Ramps | 4 | 4 | 6 |
-| Jump pads | 2 | 2 | 3 |
-| Hazard | the void below y −5 | the sump (`y < −2.6`) | the reactor well (`y < −6`) |
-| Primitives | 89 bodies, 22.3k tris | 76 bodies, 26.2k tris | 113 bodies, 27.2k tris |
+| Stooge Wars entry | Reference map | Game / edition | Author | Evidence |
+|---|---|---|---|---|
+| Facing Worlds | `CTF-Face` | UT99 retail (1999) | Cédric "Inoxx" Fiorentino | Source comment names `CTF-Face`; Liandri Archives / Unreal Archive UT99 `CTF-Face` entry; the two-tower asteroid, bridge, teleporters, Redeemer chamber, damage amplifier and Big Keg are the UT99 signature set. |
+| Deck 16 | `DM-Deck16][` | UT99 GOTY | Elliot "Myscha" Cannon | Source comment names `DM-Deck16][`; Liandri Archives `DmDeck16`; the three-tier hall, slime pools, U-shaped corridor, flak isle, rocket alcove and shield-belt catwalk are the UT99 `][` layout. |
+| Phobos | `DM-Phobos` | UT99 retail | Cédric "Inoxx" Fiorentino | Source comment names `DM-Phobos`; Liandri Archives `DM-Phobos`; the station core, interior/exterior split, low-gravity roof and sniper tower are the UT99 map's signature. |
 
-Hazards live in `lava.gd:contains()` (arena 8 sump, arena 9 reactor well) and use the existing
-burn/damage path. The arena boundary is the `Fence` net, sized to contain each map
-(half-extents: Facing Worlds 44 x 82, Deck 46 x 32, Phobos 45.5 x 41.5).
+The UT2003/UT2004 remakes (`CTF-Face][`, `DM-Deck16`, `DM-Phobos` remake) were deliberately
+**not** merged in. Where a later edition adds a corridor or changes a route, the UT99 edition is
+the one built here.
+
+**Evidence limit, stated plainly:** the original `.unr` / `.ut2` packages were not present in
+this repository and no BSP extraction was performed for this pass. The reconstructions are based
+on the published layout descriptions, the map-identity checks in the brief, and the reference
+pages above. Dimensions below are Stooge Wars units chosen to fit the existing player and bot
+movement, not measurements taken from the original BSP. Anything that still needs confirmation
+against the real map is listed under *Known remaining differences*.
 
 ## Facing Worlds (choice 7)
 
-Two opposing towers 92 m apart, joined by a long bridge at mid height, over a low causeway on
-the floor. It is the map's silhouette that does the work: from either tower you can read the
-other tower, the bridge and the drop in one look.
+**Reference signature.** A symmetrical CTF map: two identical towers on a walkable asteroid,
+joined by a long bridge over exposed ground, with a flag room in each tower, vertical sniper
+positions, teleporters, a Redeemer chamber, a damage amplifier and the Big Keg o' Health at the
+centre. The original mode is Capture the Flag.
 
-- **Towers** 40 x 24 x 26, hollow, with a wide arched entrance on the inner face, window slits
-  above it and a rooftop gantry. Each tower's ground floor is an open hall; a hall ramp climbs
-  to a mezzanine deck at 10 m, a second ramp climbs to the top deck at 20 m.
-- **Balcony** at 20 m, jutting 6 m out of the tower over the void, braced back to the wall,
-  railed on the front and outer edges with a 6 m gap in the middle to drop through. This is the
-  long-range perch — the map's defining position.
-- **Gallery** along the west wall from the balcony back to the top deck: the only walkable link
-  between the overhang and the roof, so it is a genuine route and a genuine trap.
-- **Bridge** at 10.7 m, 3.4 m wide, running the full gap between the two mezzanines, with a
-  central platform (cover) and light strips. The primary line of contact.
-- **Causeway** on the floor, narrow, no rails: the fast, exposed route underneath.
-- **Weapons:** sniper/rail class on the top decks and balconies (long sightlines), mid guns on
-  the mezzanines at the bridge feet, close-range on the floor and causeway. Two jump pads
-  lift the floor route to the mezzanine without walking the ramp.
-- **Grapple adaptation:** 140 m of rope reaches the opposite tower from the top deck, so the
-  high ground is not a fortress — the tower tops are the most exposed positions on the map,
-  which is the Facing Worlds deal. The balcony's railing gap is the deliberate way down.
-- **Orientation:** every tower is mirrored, same layout, same weapon grade, so neither side
-  owns a better spawn set; team modes read instantly because the two halves are identical.
+**What is built.**
+
+- **Asteroid:** a walkable 72 x 192 m rock slab (not a void), with ridges, field ledges, the keg
+  dais at the exact centre and a perimeter fence.
+- **Two mirrored towers** (40 x 28 m footprint, 20 m tall), each with:
+  - a ground-floor hall and a flag dais with pole and banner at the back;
+  - three teleporters on the lowest floor: one to the Redeemer chamber, one to the middle
+    sniping nest, one to the tower top;
+  - a hall ramp to the mezzanine (8 m), a nest ramp to the middle nest (15 m), and a rear
+    terrace stair to the roof (20 m);
+  - a mezzanine ring, a middle nest with side arms, a rear balcony, and a Redeemer chamber above
+    the entrance;
+  - a roof with parapets, reachable from the rear terrace.
+- **Bridge:** two 4 m lanes at 15 m with a gap down the middle, running the full 112 m between
+  the towers, with kerbs, ribs and pylons. The gap is a real fall, not decoration.
+- **Middle nest:** the contested centre of the bridge, open to both towers.
+- **Weapons:** arc, launcher, nailer, health and ammo in the tower halls; sniper/rail class on
+  the mezzanines, nests and roofs; plasma and health in the Redeemer chamber; the keg at the
+  centre. Placement follows the reference's item-control idea: long-range tools high, close-range
+  tools low, the centre contested.
+- **Hazard:** falling below y = −5 kills, as in the rest of the game. The asteroid itself is
+  walkable, so the ground route is real.
+
+**Deathmatch adaptation (deliberate).** Stooge Wars has no CTF mode, so this is explicitly a
+**Deathmatch adaptation**, not a CTF recreation. The flag room, dais, pole and banner are built
+as the map's landmark; there are no flag pickups, captures, returns or team bases. The menu entry
+says "Deathmatch adaptation" so the player is not misled. Implementing CTF would require new
+match rules, team scoring and bot objective behaviour, which is outside this map rebuild.
+
+**Gap audit.**
+
+| Area | Previous implementation | Reference requirement | Change made |
+|---|---|---|---|
+| Footprint | Two towers with a central bridge/causeway over a void | Two towers on a walkable asteroid, exposed midfield | Walkable asteroid slab with ridges and field ledges |
+| Towers | Hollow shells with a mezzanine and a top deck | Flag room, mezzanine, nest, balcony, roof, Redeemer chamber, DA ledge | Full six-level tower interior per side |
+| Vertical routes | Two ramps and jump pads | Ramps, teleporters, terrace stair, roof | Hall ramp, nest ramp, roof stair, three teleporters per tower |
+| Bridge | Single deck | Two-lane bridge with a central gap | Two lanes with a real gap and kerbs |
+| Items | Scattered guns | Sniper high, close-range low, Redeemer contested | Map-specific placement by level and role |
+| Game mode | FFA only, no flag | CTF or a documented DM adaptation | Documented DM adaptation with the flag room as landmark |
+| Bots | No explicit ramp/teleporter links | Nav graph covering every level | 58 nav nodes, ramp foot/head pairs, teleporter pads as player-only shortcuts |
 
 ## Deck 16 (choice 8)
 
-The industrial multi-level one: a long hall with a sunken sump down the middle, catwalks
-overhead, and end rooms that wrap around behind the catwalk.
+**Reference signature.** A multi-level industrial/refinery hall: a long main hall with slime
+pools, three elevations joined by slopes, a U-shaped perimeter corridor, a flak cannon on a
+northwest isle, a rocket launcher in a blue western alcove, a shield belt on a narrow catwalk,
+and an elevator/Redeemer area at the south end.
 
-- **Ground:** two long lanes either side of a 3.6 m deep, 60 x 16 sump. Sump ramps at both
-  ends. Crossing the sump floor is the short route and the hazardous one.
-- **Catwalk ring** at 6.5 m running the full perimeter, with gaps where its two ramps climb and
-  rails on the drop side, broken at the bridge and the ramps.
-- **Central bridge** at 6.5 m across the sump, the high-traffic crossing.
-- **Upper level:** roof beams and a gantry at 13.6 m, with weapon spots on the gantry so the
-  third tier is worth climbing.
-- **End rooms:** a control pod east and a server room west at catwalk height, plus a pipe run
-  down the north wall and extraction fan. Short, tight, close-range rooms off the ring, so
-  engagements vary from sump-crawl to bridge-peek to corridor ambush.
-- **Weapons:** heavy on the ground lanes and the end rooms, mid guns on the ring and control
-  pod, sniper on the gantry and the two long sightlines down the hall.
-- **Hazard:** the sump (`y < −2.6`, `|x| < 30`, `|z| < 8`) burns — the floor route has a real
-  cost, which is what stops the map becoming a ring of flat circles.
-- **Bots** get explicit ramp nodes (foot and head) for the two ground-to-ring ramps. Without
-  them the router cut the corner from the floor to the ring and bots got wedged halfway up.
+**What is built.**
+
+- **Three slime pools:** the main central pool (|x| < 12, |z| < 7, floor −4), the southeast pool
+  (28..36, 16..24) with a flat bridge over it, and the northwest pool (−36..−30, −26..−22) with
+  the flak isle. All three burn through `lava.gd`.
+- **Three-tier hall:** ground floor at 0, mid level at 4.5, upper level at 9.2, joined by four
+  slopes (west, north, east and the isle ramp). The slopes are the reference's angled
+  connections, not generic stairs.
+- **U-shaped corridor** around the hall, with the western blue rocket chamber, the eastern flak
+  dead end, the northwest flak isle and the southeast bridge.
+- **South elevator area** with the Redeemer chamber above it, and the shield-belt catwalk
+  hanging under the mid level.
+- **Upper ledges** around the hall with long sightlines down the main axis.
+- **Weapons:** rocket launcher in the blue alcove, flak on the northwest isle and the east dead
+  end, shield belt on the catwalk, Redeemer in the south chamber, arc/launcher/nailer on the
+  ground and mid levels. The item-control shape is the reference's: the rocket and flak are in
+  the side rooms, the belt is exposed, the Redeemer is the risky climb.
+- **Hazard:** the three slime pools. The old single sump and the old reactor-well hazard are
+  gone.
+
+**Gap audit.**
+
+| Area | Previous implementation | Reference requirement | Change made |
+|---|---|---|---|
+| Hall | One rectangular room with a sump and a catwalk | Three elevations, sloped connections, U-shaped perimeter | Three-tier hall with four slopes and a U corridor |
+| Pools | One central sump | Main pool plus side pools, one bridged | Main, southeast and northwest pools |
+| Side rooms | Generic end rooms | Blue rocket alcove, flak isle, flak dead end | Three distinct side spaces with their pickups |
+| Vertical | Catwalk ring only | Mid and upper routes, elevator/Redeemer | Mid level, upper ledges, south elevator chamber |
+| Items | Scattered | Rocket/flak/belt/Redeemer control | Map-specific placement by room and tier |
+| Bots | Ramp nodes only | Full route graph | 34 nav nodes with ramp foot/head pairs and pad links |
 
 ## Phobos (choice 9)
 
-Space-station atrium around a reactor well, with an eight-metre catwalk ring and two modules
-hanging off it. The vertical map: the floor, the ring and the roof oculus are all combat space.
+**Reference signature.** A space-station/satellite arena with an interior core, a connected
+multi-level route, exterior/roof spaces and low gravity, a sniper tower, and a thin Redeemer
+ledge. The vertical fight and the change in gravity are the map's identity.
 
-- **Atrium** 60 x 60, 20 m to the ceiling, with four wide doorways (cupola north, pod south,
-  cryo bay west, machine bay east) and a 60 m well in the middle.
-- **Reactor well:** 24 x 24, ten metres deep, glowing coolant, cross-grate 2.7 m above the
-  coolant, eight pipe columns and braces inside the shaft, hazard lips around the rim. Two
-  omni lights inside the shaft so the glow spills up the walls and the drop reads from the rim.
-  Falling in is a death; the four cross bridges over it are the contested ground.
-- **Catwalk ring** at 8 m: four corner runs plus four side runs, chamfered corner wedges set
-  into the wall (not across the walkway), rails broken at the doors, and two ramps down to the
-  floor so the ring is not pad-only.
-- **Cupola and pod:** 24 x 10 modules at ring height, open to the atrium through the doorway,
-  with a ground room underneath each (the undercroft), so the modules are two-storey positions
-  rather than dead-end balconies.
-- **Spire** through the well up to the roof oculus, with a lit collar and a top platform.
-- **Weapons:** close-range around the well rim, mid guns on the ring corners and in the
-  modules, sniper on the spire collar and the ring's long sides.
-- **Grapple adaptation:** the grapple reaches the roof beams and the spire, but the ring's
-  rails and the ceiling ribs give the grapple something to catch on *and* something to be
-  blocked by; the well is deep enough that a rope from the rim does not shortcut the level.
-- **Fixed while testing:** the atrium shell was solid, so the cupola, pod and both bays were
-  sealed boxes reachable only by accident; the corner wedges cut the catwalk corners off; and
-  the well read as a shallow green basin from the floor. All three are fixed.
+**What is built.**
 
-## Testing
+- **Three-level core:** ground floor, mid ring at 5 m and upper ring at 10 m around the central
+  shaft, with a stair corridor and a flak corridor plus a secret.
+- **Lift 1** in the southwest up to the sniper tower, and the tower itself at (−37, 9, 25).
+- **Roof / Outer Space wings:** the roof at 10 m opens to the exterior wings, with the thin
+  Redeemer ledge and the low-gravity volume above y = 9.5 (gravity scale 0.42).
+- **Low gravity** is per-region through the existing `arena_info.gravity_at` Callable, so the
+  interior stays normal and the exterior/roof feels like the reference's moon station.
+- **Weapons:** arc, launcher and nailer around the core; sniper on the tower and the upper ring;
+  Redeemer on the thin exterior ledge; health and ammo on the ring and roof.
+- **Hazard:** the old reactor-well kill volume was removed; the void below y = −5 handles falls,
+  and the core shaft is a route, not an instant death.
 
-Three harnesses, all in `tools/`, all runnable from the repo root with the Godot binary:
+**Gap audit.**
+
+| Area | Previous implementation | Reference requirement | Change made |
+|---|---|---|---|
+| Core | Atrium around a reactor well | Three connected levels around a central shaft | Three-level core with stair and flak corridors |
+| Exterior | None | Roof/Outer Space wings and a thin ledge | Roof wings, Redeemer ledge, exterior route |
+| Gravity | Uniform | Low gravity on the exterior | Per-region `gravity_at` at 0.42 above y 9.5 |
+| Tower | None | Sniper tower reached by Lift 1 | Southwest lift and sniper tower |
+| Hazard | Reactor well kill volume | Falls and the shaft, not an instant kill | Well hazard removed; void kill retained |
+| Items | Scattered | Sniper high, Redeemer on the exposed ledge | Map-specific placement by level |
+| Bots | No exterior links | Nav covering core, ring, roof and tower | 34 nav nodes, ramp/pad links, gravity-aware movement |
+
+## Validation
+
+All commands run from the repository root with the Godot 4.7 binary.
 
 ```
-godot --headless --path . --script res://tools/ut_check.gd          # geometry + nav validator
-godot --headless --path . --fixed-fps 120 --script res://tools/ut_play.gd   # bot match
+godot --headless --path . --script res://tools/ut_check.gd
+godot --headless --path . --fixed-fps 120 --script res://tools/ut_play.gd
+godot --headless --path . --fixed-fps 120 --script res://tools/ut_play.gd -- high
 godot --path . --resolution 1280x720 --script res://tools/ut_shot.gd -- Z:/Temp/utshots
 ```
 
-`ut_check.gd` builds each arena and verifies: every spawn, weapon spot, pickup, nav node, ramp
-foot/landing, jump-pad target and the portal spot has floor underneath it and headroom above;
-no two spawns within 5 m horizontally and 3 m vertically; every nav node is reachable from the
-rest of the graph (BFS over `nav_edges`). **Current result: 0 problems on all three maps.**
+**Geometry / navigation validator (`ut_check.gd`): PROBLEMS: 0 on all three maps.**
 
-`ut_play.gd` instantiates `Main.tscn`, sets the arena, runs three bots at skill 2 for 15 s of
-fixed 120 fps simulation and reports distance travelled, height range, worst stationary stretch
-and shots in flight, with the position and route mode of any bot that stalls.
+| Arena | Bodies | Triangles | Nav nodes | Pads | Ramps | Spawns | Pickups | Spots |
+|---|---|---|---|---|---|---|---|---|
+| Facing Worlds | 102 | 14,752 | 58 | 0 | 6 | 10 | 37 | 24 |
+| Deck 16 | 94 | 39,172 | 34 | 4 | 4 | 10 | 18 | 12 |
+| Phobos | 69 | 13,528 | 34 | 2 | 4 | 10 | 20 | 12 |
 
-| Arena | Travel (3 bots) | Height range | Worst stall | Shots in flight |
+The validator checks that every spawn, pickup, weapon spot, nav node, ramp foot/landing,
+jump-pad target and the portal spot has floor within 1.2 m below and 1.5 m of headroom above;
+that no two spawns are within 5 m horizontally and 3 m vertically; and that the nav graph is
+fully connected.
+
+**Bot match (`ut_play.gd`, 3 bots, skill 2, 30 s of fixed 120 fps simulation).**
+
+| Arena | Travel (3 bots) | Height range | Worst stationary stretch | Kills observed |
 |---|---|---|---|---|
-| Facing Worlds | 82–358 m | 0 – 21.4 | 1.8 s typical, 30 s for one bot parked on the balcony | up to 6 |
-| Deck 16 | 101–366 m | 0 – 7.9 | 0.02 – 5.3 s | up to 6 |
-| Phobos | 123–405 m | −5 – 9.4 | 0.02 – 22 s (module corners) | up to 6 |
-| Helix Station (control) | 128 m | 0 – 1.4 | 0.02 s | 4 |
-| Salvage Yard (control) | 126 m | 0 – 1.4 | 0.02 s | 4 |
+| Facing Worlds | 586 m | 0 – 1.4 | 0.02 s | 2 |
+| Deck 16 | 637 m | 0 – 1.4 | 0.02 s | 0 |
+| Phobos | 588 m | 0 – 13.4 | 0.02 s | 1 |
 
-Last full pass: 358 / 238 / 334 m travel with worst stalls of 2.4 / 5.3 / 0.02 s. Stalls vary
-between runs because the routes are random; the two outliers above are the only ones over 10 s.
+Kills and travel vary between runs because bot routes and weapon pickups are random; runs in
+this pass produced 0–4 kills per map. The important result is that all three maps run a full
+match with no stalls over a second and no script errors.
 
-Bots use the ground, the ramps, the catwalk ring and the tower tops, pick up the full weapon
-range (kinds 0–8 seen in hand), and score kills in the same run — bot-vs-bot kills were
-observed in Facing Worlds. The height ranges confirm the vertical routes actually get used: on
-Facing Worlds bots reach both the mezzanine (10 m) and the top decks (20 m); on Phobos the
-floor and the ring; on Deck the floor and the catwalk.
+The teleport probe prints `teleport probe: ok (at (8.0, 12.4, 60.0))`, confirming the Face
+teleporter moves the player to its target.
 
-Screenshots reviewed at each iteration (`face_bridge`, `face_wide`, `face_low`, `face_balcony`,
-`deck_sump`, `phobos_well`, `phobos_core`, `phobos_ring`, `phobos_wide`) — that is how the
-off-wall signs, the pipes crossing the sump ramp, the zero-thickness wall through Deck 16, the
-floating balcony rail and the grey-painted "coolant" were found.
+**High-player stress test (`ut_play.gd -- high`, player parked on the highest nav node).**
 
-## Outstanding
+| Arena | Travel | Height range reached by bots |
+|---|---|---|
+| Facing Worlds | 571 m | 0 – 2.4 |
+| Deck 16 | 600 m | 0 – 8.5 |
+| Phobos | 550 m | 0 – 13.4 |
 
-- Facing Worlds: about one run in three, a bot parks on the balcony for up to 30 s (route mode
-  `direct`, no geometry blocking it, graph connected). Reads as a bot holding the perch, but it
-  is longer than intended; worth a look if it shows in real matches. Phobos module corners can
-  hold a bot for 20 s in a bad run.
-- Phobos: bots can spend ~2 s in the corner of a module before finding the doorway. Harmless.
-- Both space maps have supports that hang into the void on purpose (bridge pillars, tower
-  gantries). If that ever reads as unfinished, they need a keel/hull under the deck.
-- Not yet played with a human player against humans; the bot harness and the validator are the
-  evidence so far. Multiplayer stores only the arena index on the server
+Deck and Phobos bots climb to the mid/upper levels and the roof. **Facing Worlds bots do not
+summit in this test**; they fight on the ground and the lower ramps. This is a bot-AI limitation,
+not a geometry one: a bot-sized capsule walks the hall ramp cleanly in a standalone probe, and the
+nav graph routes to the roof. The remaining cause is the bot's ramp-route state machine, which
+still aborts or re-targets on the long climb. It is listed under *Known remaining differences*.
+
+**Screenshots.** 18 views rendered at 1280x720 into `Z:/Temp/utshots` (not committed; the
+harness is `tools/ut_shot.gd`):
+
+`face_low`, `face_bridge`, `face_balcony`, `face_flag`, `face_roof`, `face_wide`,
+`deck_sump`, `deck_bridge`, `deck_gantry`, `deck_rocket`, `deck_pool`, `deck_wide`,
+`phobos_well`, `phobos_core`, `phobos_ring`, `phobos_tower`, `phobos_roof`, `phobos_wide`.
+
+The views were inspected during this pass. They show the two-lane Face bridge and flag dais, the
+Deck slime pools and catwalk ring, and the Phobos core, roof and tower. The `deck_rocket` view is
+an alcove interior rather than a pickup shot because the screenshot harness builds geometry only
+and does not spawn pickups.
+
+## Known remaining differences
+
+- **Facing Worlds is a Deathmatch adaptation, not CTF.** No flags, captures, returns or team
+  bases. The flag room is a landmark. This is deliberate and labelled in the menu.
+- **The damage amplifier is not implemented.** The reference has one; Stooge Wars has no
+  matching pickup kind, so the ledge and pickup were left out rather than faked. The Redeemer
+  chamber and the keg are the contested centrepieces instead.
+- **Facing Worlds bots do not reach the roof** in the high-player test. They use the ground and
+  the lower ramps; the teleporters are player-only shortcuts. The long climb is not reliable for
+  the bot route state machine. The geometry and nav graph are valid; this is AI work, not map work.
+- **Reference measurements are inferred.** No original map packages were available in the
+  repository and no BSP extraction was run. Proportions and item positions follow the published
+  layout descriptions; they are not claimed to be exact UT dimensions.
+- **Deck 16's exact corridor turns** are simplified to the U-shaped route and three side rooms.
+  The UT99 edition's smaller connector details are not reproduced one-for-one.
+- **Phobos' exterior** is a roof/wing reconstruction with low gravity, not a full recreation of
+  every exterior platform in the original. The sniper tower and thin Redeemer ledge are present.
+- **No human playtest and no multiplayer test** were run in this pass. The bot harness and the
+  validator are the evidence. Multiplayer stores only the arena index on the server
   (`server/worker.js`), so the new maps need no server change.
-- Liandri, Curse and Tempest were considered and not built. `ut_levels.gd` is structured to take
-  them: one `build_*` returning the same `arena_info` dictionary, plus a `menu.gd` entry and
-  `SKY`/`LAST_ARENA` bumped by one.
+- **Audio** is the existing Stooge Wars cue set; no UT sounds or announcer lines are used.
+
+## Files changed
+
+- `ut_levels.gd` — all three builders rewritten; shared helpers (`_slab`, `_ramp`, `_teleport`,
+  `_kerb`, `_fence`, `_pad`) and the `grade()` palette retained.
+- `game.gd` — teleport support: `teleports`, `teleport_cooldown`, `_check_teleports(delta)` after
+  `move_and_slide`, assignment in `_build_arena`.
+- `lava.gd` — Deck hazard bounds moved to the three slime pools; Phobos reactor-well hazard
+  removed.
+- `bot.gd` — gravity scaling through `game.gravity_scale()`; nav waypoints are now actually used
+  for steering (the movement code previously steered at the player's raw position); ramp routes
+  only start within 28 m of the foot; the "knocked off ramp" guard no longer fires on the first
+  step; a no-pad fallback routes to the nearest ramp.
+- `tools/ut_check.gd`, `tools/ut_play.gd`, `tools/ut_shot.gd` — validator, bot harness (with
+  `high` mode and teleport probe) and screenshot cameras updated for the new layouts.
+- `menu.gd` — the three descriptions now match the rebuilt layouts.
+- `README.md` — arena count corrected from five to ten.
+
+## Regression checks
+
+- The seven original arenas (Bridgeworks, Reactor Foundry, Orbital Scaffold, SkyRig, Deadhall,
+  Helix Station, Salvage Yard) were not edited. `ut_check` still builds only the three UT maps;
+  the original arenas were not re-tested in this pass.
+- `arena_info` keeps its existing keys; the only new key is `teleports`, read by `game.gd` and
+  defaulted to an empty array for every other arena.
+- Tower City, Great Tree and the open-world systems were not touched.
+- The normal match flow (menu → arena → spawn → pickups → bots → score) runs in `ut_play.gd`
+  without script errors.

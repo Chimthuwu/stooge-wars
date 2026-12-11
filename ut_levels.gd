@@ -3,12 +3,14 @@ extends RefCounted
 # DeadhallLevel and ExtraLevels: original geometry, materials and light, but the route
 # structure, sightlines and landmarks of the maps they are named after.
 #
-#   FACE    (CTF-Face / Facing Worlds)  two towers, one high bridge, a void between
-#   DECK    (DM-Deck16)                 industrial hall, toxic sump, catwalk ring
-#   PHOBOS  (DM-Phobos)                 station atrium round a reactor well
+# Reference editions (see UT_MAPS.md for the evidence):
+#   FACE    CTF-Face, UT99 retail, Cedric "Inoxx" Fiorentino
+#   DECK    DM-Deck16][, UT99 GOTY, Elliot "Myscha" Cannon
+#   PHOBOS  DM-Phobos, UT99 retail, Cedric "Inoxx" Fiorentino
 #
 # Each returns the arena_info dictionary game.gd expects (spawns, pickups, pads, ramps,
-# nav graph), so the existing selection, spawning, bot and multiplayer code work unchanged.
+# teleports, nav graph), so the existing selection, spawning, bot and multiplayer code
+# work unchanged.
 
 const Builder := preload("res://arena_builder.gd")
 
@@ -69,6 +71,13 @@ static func _rail(root: Node3D, label: String, x0: float, x1: float, z: float, y
 static func _rail_z(root: Node3D, label: String, x: float, z0: float, z1: float, y: float, mat: StandardMaterial3D, tall := 1.0) -> void:
 	Builder.add_box(root, label, Vector3(x, y + tall * 0.5, (z0 + z1) * 0.5), Vector3(0.22, tall, absf(z1 - z0)), mat)
 
+# A kerb is a rail you can jump: it marks the drop without walling the route off.
+static func _kerb(root: Node3D, label: String, x0: float, x1: float, z: float, y: float, mat: StandardMaterial3D) -> void:
+	Builder.add_detail(root, label, Vector3((x0 + x1) * 0.5, y + 0.14, z), Vector3(absf(x1 - x0), 0.28, 0.2), mat)
+
+static func _kerb_z(root: Node3D, label: String, x: float, z0: float, z1: float, y: float, mat: StandardMaterial3D) -> void:
+	Builder.add_detail(root, label, Vector3(x, y + 0.14, (z0 + z1) * 0.5), Vector3(0.2, 0.28, absf(z1 - z0)), mat)
+
 static func _fence(root: Node3D, half: Vector2, heights: Array, top: float, net := false) -> void:
 	Builder._add_fence(root, half, heights, 15.0, net)
 	var fence := root.get_node_or_null("Fence")
@@ -90,758 +99,761 @@ static func _cable(root: Node3D, from: Vector3, to: Vector3, sag: float, radius 
 			mesh.transform = Transform3D(Basis(side, up, side.cross(up)), (last + next) * 0.5)
 		last = next
 
+# A teleport pad. The original maps use teleporters for their vertical routes; game.gd
+# moves the player between pos and target, while bots use the ramps built beside them.
+static func _teleport(root: Node3D, at: Vector3, target: Vector3, color: Color, pad: StandardMaterial3D) -> Dictionary:
+	var ring := Builder.neon_material(color, 1.8)
+	Builder.add_detail_cylinder(root, "TeleportRing", at + Vector3(0, 0.05, 0), 1.45, 1.6, 0.1, ring)
+	Builder.add_detail_cylinder(root, "TeleportDisc", at + Vector3(0, 0.12, 0), 1.1, 1.1, 0.06, pad)
+	for i in range(4):
+		var a := TAU * i / 4.0
+		Builder.add_detail(root, "TeleportPost", at + Vector3(sin(a) * 1.65, 1.0, cos(a) * 1.65), Vector3(0.18, 2.0, 0.18), ring)
+	_light(root, at + Vector3(0, 1.6, 0), color, 1.4, 7.0)
+	return {"pos": at, "target": target, "radius": 1.7}
+
 # =========================================================================== Facing Worlds
 #
-# CTF-Face read as a deathmatch arena: two towers facing each other over open space, a
-# single long bridge at mid height, and a thin lower causeway under it. The towers are
-# mirrors, each with a ground hall, a mid deck at the bridge, and a top floor whose
-# balcony looks straight down the bridge at the far tower's balcony.
+# CTF-Face (UT99): two identical towers on a walkable asteroid, joined by a two-lane
+# bridge with a gap down the middle. Each tower's lowest floor holds the flag, a shock
+# rifle and a rocket launcher, with three teleporters: one to the Redeemer chamber, one
+# to the middle sniping nest, one to the top of the tower. The Big Keg o' Health waits at
+# the centre of the asteroid.
+# Stooge Wars has no CTF mode, so this is a documented deathmatch adaptation: the flag
+# room is built as the landmark it is, without flag capture rules.
 
 static func build_face(root: Node3D) -> Dictionary:
-	var steel_warm := Builder.quake_material("tech", WARM)
-	var steel_cold := Builder.quake_material("tech", COLD)
+	var rock := Builder.quake_material("stone", Color(0.74, 0.70, 0.66))
+	var warm := Builder.quake_material("stone", WARM)
+	var cold := Builder.quake_material("stone", COLD)
 	var deck := Builder.quake_material("floor")
-	var brick := Builder.quake_material("stone")
 	var trim := Builder.quake_material("trim")
-	var slit := Builder.quake_material("rust")
-	var neon_cyan := Builder.neon_material(CYAN_LIGHT, 1.8)
-	var neon_amber := Builder.neon_material(SODIUM, 2.0)
-	var neon_violet := Builder.neon_material(VIOLET_LIGHT, 2.0)
+	var rust := Builder.quake_material("rust")
 	var hazard := Builder.palette_material("hazard")
-
+	var cyan := Builder.neon_material(CYAN_LIGHT, 1.8)
+	var amber := Builder.neon_material(SODIUM, 2.0)
+	var violet := Builder.neon_material(VIOLET_LIGHT, 2.0)
 	var ramps: Array = []
 	var pads: Array = []
+	var teleports: Array = []
 
-	# ---- the bridge: one deck from tower to tower, a raised centre platform, a void below
-	_slab(root, "Bridge", -4.0, 4.0, -46.0, 46.0, 10.0, 0.7, deck)
-	Builder.add_detail(root, "BridgeEdgeW", Vector3(-4.12, 9.6, 0), Vector3(0.2, 0.5, 92.0), neon_cyan)
-	Builder.add_detail(root, "BridgeEdgeE", Vector3(4.12, 9.6, 0), Vector3(0.2, 0.5, 92.0), neon_cyan)
-	for z in range(-44, 45, 8):
-		Builder.add_detail(root, "BridgeRib", Vector3(0, 9.25, float(z)), Vector3(7.4, 0.3, 0.4), trim)
-	# Low parapets, broken at the centre platform so the bridge can be fought across.
+	# ---- the asteroid: walkable ground between the towers, not a void
+	_slab(root, "Asteroid", -36.0, 36.0, -96.0, 96.0, 0.0, 2.0, rock)
 	for side: float in [-1.0, 1.0]:
-		_rail_z(root, "BridgeRail", side * 4.25, 6.0, 45.6, 10.0, trim, 0.95)
-		_rail_z(root, "BridgeRail", side * 4.25, -45.6, -6.0, 10.0, trim, 0.95)
-		Builder.add_detail(root, "BridgeRailGlow", Vector3(side * 4.36, 11.02, 25.8), Vector3(0.1, 0.08, 39.0), neon_cyan)
-		Builder.add_detail(root, "BridgeRailGlow", Vector3(side * 4.36, 11.02, -25.8), Vector3(0.1, 0.08, 39.0), neon_cyan)
-
-	# Centre platform: the contested high point, with cover and the portal module.
-	_slab(root, "BridgeCentre", -6.0, 6.0, -5.0, 5.0, 10.7, 0.6, trim)
-	for x: float in [-5.4, 5.4]:
-		for z: float in [-4.4, 4.4]:
-			Builder.add_box(root, "CentrePylon", Vector3(x, 4.6, z), Vector3(0.8, 11.6, 0.8), steel_warm if x > 0 else steel_cold)
-			Builder.add_detail(root, "CentrePylonLamp", Vector3(x, 10.4, z), Vector3(0.9, 0.25, 0.9), neon_amber if x > 0 else neon_violet)
-	for side: float in [-1.0, 1.0]:
-		_rail_z(root, "CentreRail", side * 6.0, -4.6, 4.6, 10.7, hazard, 0.9)
-	Builder.add_detail(root, "CentreStripe", Vector3(0, 10.74, 0), Vector3(11.2, 0.06, 1.2), hazard)
-
-	# ---- the lower causeway: a thin, railless deck under the bridge. Falling is death.
-	_slab(root, "Causeway", -2.6, 2.6, -46.0, 46.0, 0.0, 0.8, Builder.quake_material("floor", COLD))
-	Builder.add_detail(root, "CausewayEdgeW", Vector3(-2.7, -0.1, 0), Vector3(0.14, 0.14, 92.0), hazard)
-	Builder.add_detail(root, "CausewayEdgeE", Vector3(2.7, -0.1, 0), Vector3(0.14, 0.14, 92.0), hazard)
-	# Cover on the low route: crates and ducting a player can work along.
-	for z: float in [-30.0, -14.0, 16.0, 32.0]:
-		var flip := 1.0 if z > 0 else -1.0
-		Builder.add_box(root, "CausewayCrate", Vector3(1.5 * flip, 1.0, z), Vector3(2.0, 2.0, 2.0), Builder.quake_material("crate"))
-		Builder.add_box(root, "CausewayBox", Vector3(-1.5 * flip, 0.6, z + 3.0), Vector3(1.4, 1.2, 1.2), slit)
-	# Keel wedges under the causeway, so it reads as built, not placed.
-	for z in range(-40, 41, 10):
-		Builder.add_detail_cylinder(root, "CausewayKeel", Vector3(0, -1.6, float(z)), 0.2, 1.7, 2.6, steel_cold)
-		Builder.add_detail(root, "CausewayLamp", Vector3(0, -0.35, float(z)), Vector3(1.2, 0.12, 0.5), neon_cyan)
+		for z: float in [-52.0, -22.0, 22.0, 52.0]:
+			Builder.add_box(root, "Ridge", Vector3(side * 31.0, 0.7, z), Vector3(4.0, 1.4, 9.0), rock)
+			Builder.add_detail(root, "RidgeCap", Vector3(side * 31.0, 1.42, z), Vector3(3.4, 0.1, 8.4), rust)
+		_light(root, Vector3(side * 26.0, 4.0, 0.0), CYAN_LIGHT, 0.8, 26.0)
+		# Low ledges outside the towers, where the original scatters weapons and ammo.
+		_slab(root, "FieldLedge", side * 24.0 - 3.0, side * 24.0 + 3.0, 28.0, 34.0, 1.0, 0.6, trim)
+		_slab(root, "FieldLedge", side * 24.0 - 3.0, side * 24.0 + 3.0, -34.0, -28.0, 1.0, 0.6, trim)
+	# The keg dais at the exact middle of the asteroid.
+	_slab(root, "KegDais", -2.6, 2.6, -2.6, 2.6, 0.5, 0.5, trim)
+	Builder.add_detail(root, "KegRing", Vector3(0, 0.52, 0), Vector3(5.6, 0.08, 5.6), cyan)
 
 	# ---- two mirrored towers
 	for side: float in [1.0, -1.0]:
-		var warm := side > 0
-		var hull := steel_warm if warm else steel_cold
-		var glow := neon_amber if warm else neon_violet
-		var lamp := SODIUM if warm else VIOLET_LIGHT
-		var z0 := 46.0 * side
-		var z1 := 70.0 * side
-		var zmin := minf(z0, z1)
-		var zmax := maxf(z0, z1)
-		var z_bal := 40.0 * side
-		var z_balr := 42.0 * side
-		var z_gal := 44.0 * side
-		var z_grail := 47.0 * side
-		var z_rampb := 48.0 * side
-		var z_padland := 50.0 * side
-		var z_cable2 := 52.0 * side
-		var z_mid := 56.0 * side
-		var z_spire := 58.0 * side
-		var z_grime := 60.0 * side
-		var z_top := 62.0 * side
-		var z_pad := 64.0 * side
-		var z_bunks := 66.0 * side
-		var z_halle := 68.0 * side
-		var tag := "N" if warm else "S"
+		var warm_side := side > 0.0
+		var hull := warm if warm_side else cold
+		var glow := amber if warm_side else violet
+		var lamp := SODIUM if warm_side else VIOLET_LIGHT
+		var tag := "N" if warm_side else "S"
+		var zf := 56.0 * side
+		var zb := 84.0 * side
+		var zmin := minf(zf, zb)
+		var zmax := maxf(zf, zb)
+		var zfront := zf - 0.5 * side
+		var zback := zb + 0.5 * side
+		var zr := 74.0 * side
+		var zn := 66.0 * side
+		var zarm := 76.0 * side
+		var zterr := 94.0 * side
 
-		# Floors and walls.
-		_slab(root, "TowerFloor" + tag, -20.0, 20.0, zmin, zmax, 0.0, 1.0, Builder.quake_material("floor", WARM if warm else COLD))
-		_wall_x(root, "TowerSide" + tag, -20.5, zmin - 0.5, zmax + 0.5, 0.0, 26.0, hull, 1.0)
-		_wall_x(root, "TowerSide" + tag, 20.5, zmin - 0.5, zmax + 0.5, 0.0, 26.0, hull, 1.0)
-		_wall_z(root, "TowerBack" + tag, z1 + 0.5 * side, -21.0, 21.0, 0.0, 26.0, hull, 1.0)
-		# Front wall: a ground arch onto the causeway, a mid arch onto the bridge, and a
-		# wide top window onto the balcony. The far tower is visible through all three.
-		Builder.add_wall(root, "TowerFront" + tag, "z", z0 - 0.6, z0 + 0.6, -20.0, 20.0, 0.0, 26.0, [
-			{"lo": -5.0, "hi": 5.0, "sill": 0.0, "top": 4.6},
-			{"lo": -14.0, "hi": 14.0, "sill": 9.6, "top": 13.2},
-			{"lo": -18.0, "hi": 12.0, "sill": 20.0, "top": 23.4},
+		# Shell: floor, sides, front (ground door and bridge arch), back (balcony door).
+		_slab(root, "TowerFloor" + tag, -20.0, 20.0, zmin, zmax, 0.0, 1.0, Builder.quake_material("floor", WARM if warm_side else COLD))
+		_wall_x(root, "TowerSide" + tag, -20.5, zmin, zmax, 0.0, 20.0, hull, 1.0)
+		_wall_x(root, "TowerSide" + tag, 20.5, zmin, zmax, 0.0, 20.0, hull, 1.0)
+		Builder.add_wall(root, "TowerFront" + tag, "z", zfront - 0.5, zfront + 0.5, -20.0, 20.0, 0.0, 14.0, [
+			{"lo": -5.0, "hi": 5.0, "sill": 0.0, "top": 6.0},
 		], hull)
-		# Buttresses: the vertical ribs that give the tower its silhouette from outside.
-		for x: float in [-17.0, -10.0, -3.0, 4.0, 11.0, 18.0]:
-			Builder.add_box(root, "Buttress" + tag, Vector3(x, 13.0, z0 - 0.55 * side), Vector3(1.3, 26.0, 1.1), slit)
-			Builder.add_detail(root, "ButtressLamp" + tag, Vector3(x, 24.5, z0 - 1.2 * side), Vector3(0.5, 0.3, 0.15), glow)
-		# A recessed band at each level, in the tower's own colour.
-		for y: float in [4.8, 14.0]:
-			Builder.add_detail(root, "Band" + tag, Vector3(0, y, z0 - 0.75 * side), Vector3(35.0, 0.16, 0.16), glow)
+		Builder.add_wall(root, "TowerFront" + tag, "z", zfront - 0.5, zfront + 0.5, -20.0, 20.0, 14.0, 20.0, [
+			{"lo": -8.0, "hi": 8.0, "sill": 14.0, "top": 18.0},
+		], hull)
+		Builder.add_wall(root, "TowerBack" + tag, "z", zback - 0.5, zback + 0.5, -20.0, 20.0, 0.0, 14.0, [], hull)
+		Builder.add_wall(root, "TowerBack" + tag, "z", zback - 0.5, zback + 0.5, -20.0, 20.0, 14.0, 20.0, [
+			{"lo": -4.0, "hi": 4.0, "sill": 15.0, "top": 18.0},
+		], hull)
+		_slab(root, "Roof" + tag, -20.5, 20.5, zmin - 0.5, zmax + 0.5, 20.0, 0.8, hull)
+		for edge: float in [-1.0, 1.0]:
+			Builder.add_detail(root, "Parapet" + tag, Vector3(edge * 20.0, 20.6, (zmin + zmax) * 0.5), Vector3(0.5, 0.8, absf(zmax - zmin)), trim)
+		Builder.add_detail(root, "Parapet" + tag, Vector3(0, 20.6, zmin), Vector3(41.0, 0.8, 0.5), trim)
+		Builder.add_detail(root, "Parapet" + tag, Vector3(0, 20.6, zmax), Vector3(41.0, 0.8, 0.5), trim)
 
-		# Interior levels.
-		_slab(root, "MidDeck" + tag, -20.0, 20.0, minf(z0, z_mid), maxf(z0, z_mid), 10.0, 0.6, deck)
-		_slab(root, "TopDeck" + tag, -20.0, 20.0, minf(z_top, z1), maxf(z_top, z1), 20.0, 0.6, deck)
-		_slab(root, "Gallery" + tag, -20.0, -16.0, minf(z_bal, z1), maxf(z_bal, z1), 20.0, 0.6, deck)
-		_slab(root, "Balcony" + tag, -16.0, 16.0, minf(z_bal, z0), maxf(z_bal, z0), 20.0, 0.6, trim)
-		for bx: float in [-12.0, -4.0, 4.0, 12.0]:
-			Builder.add_detail(root, "BalconyBrace" + tag, Vector3(bx, 17.9, 43.25 * side),
-				Vector3(0.38, 6.7, 0.38), trim, Vector3(-0.967 * side, 0.0, 0.0))
-		for x: float in [-12.0, 0.0, 12.0]:
-			Builder.add_detail(root, "BalconyBracket" + tag, Vector3(x, 18.4, z0 - 3.0 * side), Vector3(1.0, 3.2, 0.8), slit)
+		# Level one: the mezzanine ring (back, front and east strips).
+		_slab(root, "MezzBack" + tag, -20.0, 20.0, minf(zr, zb), maxf(zr, zb), 8.0, 0.7, deck)
+		_slab(root, "MezzFront" + tag, -20.0, 20.0, minf(zf, 61.0 * side), maxf(zf, 61.0 * side), 8.0, 0.7, deck)
+		_slab(root, "MezzEast" + tag, 14.0, 20.0, minf(zf, zr), maxf(zf, zr), 8.0, 0.7, deck)
+		ramps.append(_ramp(root, "HallRamp" + tag, Vector3(-16.0, 0.0, 62.0 * side), Vector3(-16.0, 8.0, 74.0 * side), 5.0,
+			Builder.quake_material("floor", WARM if warm_side else COLD), hazard))
+		_kerb(root, "MezzKerb" + tag, -20.0, 20.0, 61.0 * side, 8.0, trim)
+		_kerb_z(root, "MezzKerb" + tag, 14.0, minf(zf, zr), maxf(zf, zr), 8.0, trim)
 
-		# Underside structure, columns and lamps.
-		for x: float in [-10.0, 10.0]:
-			Builder.add_box(root, "HallColumn" + tag, Vector3(x, 5.0, z_padland), Vector3(1.5, 10.0, 1.5), hull)
-			Builder.add_detail(root, "HallColumnLamp" + tag, Vector3(x, 9.4, z_padland), Vector3(1.7, 0.2, 1.7), glow)
-		Builder.add_detail(root, "MidKerb" + tag, Vector3(0, 9.78, z_mid), Vector3(40.0, 0.44, 0.5), trim)
-		Builder.add_detail(root, "TopKerb" + tag, Vector3(0, 19.78, z_top), Vector3(40.0, 0.44, 0.5), trim)
+		# Level two: the middle sniping nest, its side arms and the rear balcony.
+		_slab(root, "Nest" + tag, -18.0, 18.0, minf(zf, zn), maxf(zf, zn), 15.0, 0.7, deck)
+		_slab(root, "NestArm" + tag, -18.0, -14.0, minf(zn, zarm), maxf(zn, zarm), 15.0, 0.7, deck)
+		_slab(root, "NestArm" + tag, 14.0, 18.0, minf(zn, zarm), maxf(zn, zarm), 15.0, 0.7, deck)
+		_slab(root, "BackBalcony" + tag, -18.0, 18.0, minf(zarm, zb), maxf(zarm, zb), 15.0, 0.7, deck)
+		ramps.append(_ramp(root, "NestRamp" + tag, Vector3(16.0, 8.0, 66.0 * side), Vector3(16.0, 15.0, 76.0 * side), 3.0,
+			Builder.quake_material("floor", WARM if warm_side else COLD), hazard))
+		for px: float in [-16.0, -10.0, 10.0, 16.0]:
+			Builder.add_box(root, "NestPillar" + tag, Vector3(px, 16.5, 57.0 * side), Vector3(0.9, 3.0, 0.9), hull)
+		_kerb(root, "NestKerb" + tag, -18.0, 18.0, 66.0 * side, 15.0, trim)
 
-		# Roof and spire: the landmark seen from the other end.
-		_slab(root, "Roof" + tag, -20.5, 20.5, zmin - 0.5, zmax + 0.5, 26.0, 0.8, hull)
-		Builder.add_box(root, "Spire" + tag, Vector3(0, 30.0, z_spire), Vector3(1.0, 8.0, 1.0), slit)
-		Builder.add_detail(root, "SpireBeacon" + tag, Vector3(0, 34.4, z_spire), Vector3(1.4, 1.4, 1.4), glow)
-		_light(root, Vector3(0, 33.5, z_spire), lamp, 2.2, 22.0)
-		for x: float in [-18.0, 18.0]:
-			Builder.add_box(root, "RoofMast" + tag, Vector3(x, 28.5, z_rampb), Vector3(0.5, 5.0, 0.5), slit)
-			Builder.add_detail(root, "RoofMastLamp" + tag, Vector3(x, 31.2, z_rampb), Vector3(0.6, 0.6, 0.6), glow)
+		# The Redeemer chamber, above the entrance and open to the drop.
+		_slab(root, "RedeemerFloor" + tag, 4.0, 13.0, minf(zf, 64.0 * side), maxf(zf, 64.0 * side), 12.0, 0.6, trim)
+		_wall_x(root, "RedeemerWall" + tag, 13.5, minf(zf, 64.0 * side), maxf(zf, 64.0 * side), 12.0, 15.0, hull, 0.6)
+		_wall_z(root, "RedeemerWall" + tag, 64.5 * side, 4.0, 13.0, 12.0, 15.0, hull, 0.6)
+		_kerb_z(root, "RedeemerKerb" + tag, 4.0, minf(zf, 64.0 * side), maxf(zf, 64.0 * side), 12.0, trim)
 
-		# Rails where a deck meets the drop.
-		_rail(root, "BalconyRail" + tag, -16.0, -3.0, z_bal, 20.0, trim)
-		_rail(root, "BalconyRail" + tag, 3.0, 16.0, z_bal, 20.0, trim)
-		_rail_z(root, "BalconyRail" + tag, 16.0, minf(z_bal, z0), maxf(z_bal, z0), 20.0, trim)
-		# Only along the open edge, from the tower wall to the top deck — not across either end.
-		_rail_z(root, "GalleryRail" + tag, -16.0, minf(z0, z_top), maxf(z0, z_top), 20.0, trim)
-		_rail(root, "MidRail" + tag, -11.0, 20.0, z_mid, 10.0, trim)
-		_rail(root, "TopRail" + tag, -16.0, 10.5, z_top, 20.0, trim)
-		_rail(root, "TopRail" + tag, 17.5, 20.0, z_top, 20.0, trim)
+		# The rear terrace and its stair to the roof: the tower top is an outside climb.
+		_slab(root, "RearTerrace" + tag, -8.0, 8.0, minf(zb, zterr), maxf(zb, zterr), 15.0, 0.7, trim)
+		for px: float in [-6.5, 6.5]:
+			Builder.add_box(root, "TerracePost" + tag, Vector3(px, 7.5, 89.0 * side), Vector3(0.6, 15.0, 0.6), rust)
+		ramps.append(_ramp(root, "RoofStair" + tag, Vector3(0.0, 15.0, 92.0 * side), Vector3(0.0, 20.0, 84.0 * side), 4.0, trim, hazard))
+		_rail(root, "TerraceRail" + tag, -8.0, 8.0, 94.0 * side, 15.0, trim, 0.9)
+		_rail_z(root, "TerraceRail" + tag, -8.0, minf(zb, zterr), maxf(zb, zterr), 15.0, trim, 0.9)
+		_rail_z(root, "TerraceRail" + tag, 8.0, minf(zb, zterr), maxf(zb, zterr), 15.0, trim, 0.9)
 
-		# The way up: a ramp from the hall to the mid deck, another from the mid deck to
-		# the top floor, and a lift pad for a fast climb.
-		ramps.append(_ramp(root, "HallRamp" + tag, Vector3(-14.0, 0.0, z_halle), Vector3(-14.0, 10.0, z_mid), 6.0,
-			Builder.quake_material("floor", WARM if warm else COLD), hazard))
-		ramps.append(_ramp(root, "TopRamp" + tag, Vector3(14.0, 10.0, z_rampb), Vector3(14.0, 20.0, z_top), 6.0,
-			Builder.quake_material("floor", WARM if warm else COLD), hazard))
-		pads.append(_pad(root, Vector3(0.0, 0.1, z_pad), Vector3(0.0, 10.0, z_padland), 20.0,
-			neon_amber if warm else neon_violet, Builder.palette_material("steel"), lamp, 1.8))
+		# The flag room: a dais at the back of the lowest floor, with the pole and banner.
+		_slab(root, "FlagDais" + tag, -6.0, 6.0, minf(78.0 * side, zb), maxf(78.0 * side, zb), 1.0, 1.0, trim)
+		Builder.add_detail_cylinder(root, "FlagPole" + tag, Vector3(0, 4.0, 81.0 * side), 0.12, 0.12, 6.0, rust)
+		Builder.add_detail(root, "Flag" + tag, Vector3(2.0, 6.0, 81.0 * side), Vector3(4.0, 2.4, 0.12), glow)
+		Builder.add_detail(root, "FlagStripe" + tag, Vector3(0, 1.06, 81.0 * side), Vector3(11.0, 0.1, 1.0), hazard)
 
-		# Base furniture: benches, lockers, cable runs, banners.
-		var kit = Builder._kit(root, 71 + side)
-		for x: float in [-16.0, 16.0]:
-			kit.box(Vector3(x, 1.2, z_bunks), Vector3(2.2, 2.4, 1.4), "metal")
-			kit.box(Vector3(x, 2.5, z_bunks), Vector3(2.4, 0.2, 1.6), "hazard")
-		kit.box(Vector3(0, 0.55, z_rampb), Vector3(4.0, 1.1, 1.6), "dark")
-		kit.box(Vector3(0, 1.15, z_rampb), Vector3(3.4, 0.2, 1.2), "hazard")
-		kit.grime(Vector3(6.0, 0.01, z_grime), Vector2(8.0, 9.0), Vector3.UP)
-		kit.cable(Vector3(-18.0, 18.6, z_rampb), Vector3(18.0, 18.6, z_rampb), 2.2, 0.07)
-		kit.cable(Vector3(-18.0, 18.6, z_cable2), Vector3(18.0, 18.6, z_cable2), 2.8, 0.05)
-		kit.sign(Vector3(0, 15.6, z0 - 0.75 * side), Vector3(0, 0, -side), "TOWER " + ("ONE" if warm else "TWO"), lamp, 1.1)
-		kit.sign(Vector3(0, 3.2, z0 - 0.75 * side), Vector3(0, 0, -side), "DECK", lamp.darkened(0.35), 0.7)
+		# The three teleporters of the lowest floor.
+		teleports.append(_teleport(root, Vector3(-10.0, 0.1, 66.0 * side), Vector3(8.0, 12.2, 60.0 * side), lamp, Builder.palette_material("steel")))
+		teleports.append(_teleport(root, Vector3(0.0, 0.1, 66.0 * side), Vector3(0.0, 20.2, 70.0 * side), lamp, Builder.palette_material("steel")))
+		teleports.append(_teleport(root, Vector3(10.0, 0.1, 66.0 * side), Vector3(0.0, 15.2, 62.0 * side), lamp, Builder.palette_material("steel")))
+
+		# Interior columns, lamps and banners.
+		for px: float in [-18.0, 18.0]:
+			Builder.add_box(root, "HallColumn" + tag, Vector3(px, 4.0, 70.0 * side), Vector3(1.2, 8.0, 1.2), hull)
+			Builder.add_detail(root, "HallColumnLamp" + tag, Vector3(px, 7.6, 70.0 * side), Vector3(1.4, 0.2, 1.4), glow)
+		_light(root, Vector3(0, 6.0, 70.0 * side), lamp, 1.4, 18.0)
+		_light(root, Vector3(0, 12.0, 60.0 * side), lamp, 1.1, 14.0)
+		_light(root, Vector3(0, 18.0, 70.0 * side), lamp, 1.2, 16.0)
+		_light(root, Vector3(0, 22.0, 70.0 * side), lamp, 1.0, 14.0)
+		var kit = Builder._kit(root, 71 + int(side))
+		kit.sign(Vector3(0, 11.0, 56.2 * side), Vector3(0, 0, -side), "TOWER " + ("ONE" if warm_side else "TWO"), lamp, 1.1)
+		kit.sign(Vector3(0, 3.2, 56.2 * side), Vector3(0, 0, -side), "FLAG", lamp.darkened(0.35), 0.7)
+		kit.grime(Vector3(0.0, 0.01, 74.0 * side), Vector2(14.0, 8.0), Vector3.UP)
 		kit.commit()
 
-		# Light: one pool per level, warm in one tower and cold in the other.
-		_light(root, Vector3(0, 7.5, z_mid), lamp, 1.5, 20.0)
-		_light(root, Vector3(0, 15.5, z_padland), lamp, 1.2, 15.0)
-		_light(root, Vector3(0, 24.0, z_pad), lamp, 1.2, 14.0)
-		_light(root, Vector3(0, 21.5, z_balr), lamp, 1.0, 10.0)
+	# ---- the bridge: two lanes with a gap down the middle
+	for lane: float in [-5.0, 5.0]:
+		_slab(root, "Bridge", lane - 2.0, lane + 2.0, -56.0, 56.0, 15.0, 0.7, deck)
+		Builder.add_detail(root, "BridgeEdge", Vector3(lane, 15.06, 0), Vector3(0.16, 0.1, 112.0), cyan)
+		for z in range(-52, 53, 8):
+			Builder.add_detail(root, "BridgeRib", Vector3(lane, 14.6, float(z)), Vector3(3.6, 0.3, 0.4), trim)
+		for edge: float in [-1.0, 1.0]:
+			_kerb_z(root, "BridgeKerb", lane + edge * 2.0, -56.0, 56.0, 15.0, trim)
+	for z: float in [-24.0, 24.0]:
+		for lane: float in [-5.0, 5.0]:
+			Builder.add_box(root, "BridgePylon", Vector3(lane, 7.5, z), Vector3(1.0, 15.0, 1.0), rust)
+			Builder.add_detail(root, "BridgePylonLamp", Vector3(lane, 14.4, z), Vector3(1.3, 0.2, 1.3), cyan)
+	_light(root, Vector3(0, 18.0, 0), CYAN_LIGHT, 0.9, 34.0)
 
-	# Wide, empty space wants a cool fill, not more lamps.
-	_light(root, Vector3(0, 14.0, 0), CYAN_LIGHT, 0.7, 40.0)
-	_light(root, Vector3(0, 12.0, 34), CYAN_LIGHT, 0.5, 26.0)
-	_light(root, Vector3(0, 12.0, -34), CYAN_LIGHT, 0.5, 26.0)
-
-	_fence(root, Vector2(44.0, 82.0), [22.0, 30.0], 40.0)
+	_fence(root, Vector2(36.0, 96.0), [3.0, 10.0, 18.0, 26.0], 40.0)
 
 	# ---- metadata
 	var spawns: Array = [
-		Vector3(0, 11, 50), Vector3(0, 11, -50),
-		Vector3(0, 21, 66), Vector3(0, 21, -66),
-		Vector3(0, 21, 43), Vector3(0, 21, -43),
-		Vector3(0, 1, 40), Vector3(0, 1, -40),
-		Vector3(-14, 1, 62), Vector3(14, 1, -62),
+		Vector3(0, 1, 88), Vector3(-26, 1, 88), Vector3(26, 1, 88), Vector3(-14, 1, 88), Vector3(14, 1, 88),
+		Vector3(0, 1, -88), Vector3(-26, 1, -88), Vector3(26, 1, -88), Vector3(-14, 1, -88), Vector3(14, 1, -88),
 	]
 	var pickups: Array = [
-		{"pos": Vector3(-8, 10.8, 52), "kind": "flak"},
-		{"pos": Vector3(8, 10.8, -52), "kind": "flak"},
-		{"pos": Vector3(8, 0.8, 62), "kind": "shotgun"},
-		{"pos": Vector3(-8, 0.8, -62), "kind": "shotgun"},
-		{"pos": Vector3(-18, 0.8, 58), "kind": "health"},
-		{"pos": Vector3(18, 0.8, -58), "kind": "health"},
-		{"pos": Vector3(-15, 10.8, 48), "kind": "health"},
-		{"pos": Vector3(15, 10.8, -48), "kind": "health"},
-		{"pos": Vector3(0, 11.5, 0), "kind": "ammo"},
-		{"pos": Vector3(0, 0.8, 26), "kind": "ammo"},
-		{"pos": Vector3(0, 0.8, -26), "kind": "ammo"},
-		{"pos": Vector3(-18, 20.8, 64), "kind": "ammo"},
-		{"pos": Vector3(18, 20.8, -64), "kind": "ammo"},
-		{"pos": Vector3(0, 20.8, 67), "kind": "health"},
-		{"pos": Vector3(0, 20.8, -67), "kind": "health"},
-	] + Builder._guns("sniper", [Vector3(0, 20.8, 43), Vector3(0, 20.8, -43)]) \
-		+ Builder._guns("launcher", [Vector3(-8, 20.8, 66), Vector3(8, 20.8, -66)])
-	var spots: Array = [
-		Vector3(-18, 20.8, 66), Vector3(18, 20.8, -66),
-		Vector3(12, 0.8, 68), Vector3(-12, 0.8, -68),
-		Vector3(-18, 10.8, 50), Vector3(18, 10.8, -50),
-		Vector3(0, 10.8, 20), Vector3(0, 10.8, -20),
-		Vector3(-1.2, 0.8, 12), Vector3(1.2, 0.8, -12),
-		Vector3(13, 0.8, 66), Vector3(-13, 0.8, -58),
+		{"pos": Vector3(0, 1.4, 0), "kind": "health"},
+		{"pos": Vector3(-24, 1.8, 31), "kind": "rail"},
+		{"pos": Vector3(24, 1.8, -31), "kind": "rail"},
+		{"pos": Vector3(-24, 1.8, -31), "kind": "shotgun"},
+		{"pos": Vector3(24, 1.8, 31), "kind": "shotgun"},
+		{"pos": Vector3(0, 0.8, 31), "kind": "ammo"},
+		{"pos": Vector3(0, 0.8, -31), "kind": "ammo"},
 	]
+	var spots: Array = [
+		Vector3(-10, 0.8, 70), Vector3(10, 0.8, 74), Vector3(-16, 0.8, 80),
+		Vector3(0, 8.8, 80), Vector3(17, 8.8, 60), Vector3(0, 8.8, 59),
+		Vector3(-14, 15.8, 62), Vector3(14, 15.8, 62),
+		Vector3(0, 20.8, 70), Vector3(-14, 20.8, 70),
+		Vector3(24, 1.8, 31), Vector3(-24, 1.8, -31),
+	]
+	for side: float in [1.0, -1.0]:
+		var tag := "N" if side > 0.0 else "S"
+		pickups.append_array([
+			{"pos": Vector3(-10, 0.9, 68.0 * side), "kind": "arc"},
+			{"pos": Vector3(10, 0.9, 76.0 * side), "kind": "launcher"},
+			{"pos": Vector3(-15, 0.9, 80.0 * side), "kind": "health"},
+			{"pos": Vector3(15, 0.9, 80.0 * side), "kind": "health"},
+			{"pos": Vector3(0, 1.9, 81.0 * side), "kind": "ammo"},
+			{"pos": Vector3(-16, 0.9, 78.0 * side), "kind": "nailer"},
+			{"pos": Vector3(0, 8.9, 59.0 * side), "kind": "ammo"},
+			{"pos": Vector3(0, 8.9, 80.0 * side), "kind": "health"},
+			{"pos": Vector3(17, 8.9, 60.0 * side), "kind": "ammo"},
+			{"pos": Vector3(0, 15.9, 58.0 * side), "kind": "sniper"},
+			{"pos": Vector3(-14, 15.9, 62.0 * side), "kind": "ammo"},
+			{"pos": Vector3(14, 15.9, 62.0 * side), "kind": "ammo"},
+			{"pos": Vector3(8, 12.6, 60.0 * side), "kind": "plasma"},
+			{"pos": Vector3(0, 20.9, 58.0 * side), "kind": "sniper"},
+			{"pos": Vector3(0, 20.9, 80.0 * side), "kind": "health"},
+		])
+		spots.append_array([
+			Vector3(-10, 0.8, 68.0 * side), Vector3(10, 0.8, 76.0 * side),
+			Vector3(0, 15.8, 58.0 * side), Vector3(8, 12.6, 60.0 * side),
+			Vector3(0, 20.8, 58.0 * side), Vector3(0, 20.8, 80.0 * side),
+		])
 	return {
-		"player_spawn": Vector3(0, 11, 50), "bot_spawn": Vector3(0, 11, -50),
+		"player_spawn": Vector3(0, 1, 88), "bot_spawn": Vector3(0, 1, -88),
 		"spawn_points": spawns,
 		"gravity": 15.0, "jump": 7.6, "air_jump": 7.6,
 		"dodge_speed": 10.0, "dodge_time": 0.20, "dodge_cooldown": 0.8,
-		"jump_pads": pads, "ramps": ramps, "pickups": pickups, "weapon_spots": spots,
-		"portal_spot": Vector3(0, 11.5, -2.6),
+		"jump_pads": pads, "ramps": ramps, "teleports": teleports,
+		"pickups": pickups, "weapon_spots": spots,
+		"portal_spot": Vector3(5, 15.8, 0),
 		"nav_nodes": {
-			# North tower: ground corridor, hall ramp, mid deck, top ramp, top deck,
-			# the gallery along the west wall, and the balcony it feeds.
-			"n_causeway": Vector3(0, 0.2, 30), "n_door": Vector3(0, 0.2, 47),
-			"n_ground": Vector3(4, 0.2, 69), "n_hallfoot": Vector3(-14, 0.2, 69),
-			"n_halltop": Vector3(-14, 10.2, 55), "n_mid": Vector3(0, 10.2, 50),
-			"n_midtop": Vector3(14, 10.2, 48), "n_topramp": Vector3(14, 20.2, 62),
-			"n_top": Vector3(0, 20.2, 66), "n_galtop": Vector3(-18, 20.2, 64),
-			"n_gal": Vector3(-18, 20.2, 45), "n_balw": Vector3(-13, 20.2, 45),
-			"n_bal": Vector3(0, 20.2, 43),
-			# The middle: low causeway on the floor, the long bridge at mid height.
-			"mid": Vector3(0, 11.4, 0), "low_mid": Vector3(0, 0.2, 0),
-			# South tower, mirrored.
-			"s_causeway": Vector3(0, 0.2, -30), "s_door": Vector3(0, 0.2, -47),
-			"s_ground": Vector3(4, 0.2, -69), "s_hallfoot": Vector3(-14, 0.2, -69),
-			"s_halltop": Vector3(-14, 10.2, -55), "s_mid": Vector3(0, 10.2, -50),
-			"s_midtop": Vector3(14, 10.2, -48), "s_topramp": Vector3(14, 20.2, -62),
-			"s_top": Vector3(0, 20.2, -66), "s_galtop": Vector3(-18, 20.2, -64),
-			"s_gal": Vector3(-18, 20.2, -45), "s_balw": Vector3(-13, 20.2, -45),
-			"s_bal": Vector3(0, 20.2, -43),
+			# Asteroid and the two aprons behind the towers.
+			"n_apron": Vector3(0, 0.2, 88), "n_apron_w": Vector3(-26, 0.2, 88), "n_apron_e": Vector3(26, 0.2, 88),
+			"n_west": Vector3(-30, 0.2, 70), "n_east": Vector3(30, 0.2, 70),
+			"n_field_w": Vector3(-28, 0.2, 20), "n_field_e": Vector3(28, 0.2, 20), "keg": Vector3(4, 0.2, 0),
+			# North tower: ground floor, mezzanine, nest, balcony, terrace, roof.
+			"n_door": Vector3(0, 0.2, 60), "n_floor": Vector3(0, 0.2, 70), "n_dais": Vector3(0, 0.2, 76),
+			"n_ramp_foot": Vector3(-16, 0.2, 60), "n_ramp_head": Vector3(-16, 8.2, 74),
+			"n_mezz_back": Vector3(0, 8.2, 80), "n_mezz_e": Vector3(17, 8.2, 70), "n_mezz_front": Vector3(0, 8.2, 59),
+			"n_ramp_b": Vector3(16, 8.2, 66), "n_balcony": Vector3(0, 15.2, 80),
+			"n_arm_e": Vector3(16, 15.2, 70), "n_arm_w": Vector3(-16, 15.2, 70),
+			"n_nest": Vector3(0, 15.2, 62), "n_nest_w": Vector3(-14, 15.2, 62), "n_nest_e": Vector3(14, 15.2, 62),
+			"n_terrace": Vector3(0, 15.2, 87), "n_stair_foot": Vector3(0, 15.2, 93.5),
+			"n_roof": Vector3(0, 20.2, 70), "n_roof_front": Vector3(0, 20.2, 60), "n_roof_back": Vector3(0, 20.2, 82),
+			# The bridge, one lane.
+			"n_bridge_n": Vector3(5, 15.2, 50), "n_bridge_mid": Vector3(5, 15.2, 0), "n_bridge_s": Vector3(5, 15.2, -50),
+			# South tower, mirrored, with its own apron and field nodes.
+			"s_apron": Vector3(0, 0.2, -88), "s_apron_w": Vector3(-26, 0.2, -88), "s_apron_e": Vector3(26, 0.2, -88),
+			"s_west": Vector3(-30, 0.2, -70), "s_east": Vector3(30, 0.2, -70),
+			"s_field_w": Vector3(-28, 0.2, -20), "s_field_e": Vector3(28, 0.2, -20),
+			"s_door": Vector3(0, 0.2, -60), "s_floor": Vector3(0, 0.2, -70), "s_dais": Vector3(0, 0.2, -76),
+			"s_ramp_foot": Vector3(-16, 0.2, -60), "s_ramp_head": Vector3(-16, 8.2, -74),
+			"s_mezz_back": Vector3(0, 8.2, -80), "s_mezz_e": Vector3(17, 8.2, -70), "s_mezz_front": Vector3(0, 8.2, -59),
+			"s_ramp_b": Vector3(16, 8.2, -66), "s_balcony": Vector3(0, 15.2, -80),
+			"s_arm_e": Vector3(16, 15.2, -70), "s_arm_w": Vector3(-16, 15.2, -70),
+			"s_nest": Vector3(0, 15.2, -62), "s_nest_w": Vector3(-14, 15.2, -62), "s_nest_e": Vector3(14, 15.2, -62),
+			"s_terrace": Vector3(0, 15.2, -87), "s_stair_foot": Vector3(0, 15.2, -93.5),
+			"s_roof": Vector3(0, 20.2, -70), "s_roof_front": Vector3(0, 20.2, -60), "s_roof_back": Vector3(0, 20.2, -82),
 		},
 		"nav_edges": [
-			["n_causeway", "n_door"], ["n_door", "n_ground"], ["n_ground", "n_hallfoot"],
-			["n_hallfoot", "n_halltop"], ["n_halltop", "n_mid"], ["n_mid", "n_midtop"],
-			["n_midtop", "n_topramp"], ["n_topramp", "n_top"], ["n_top", "n_galtop"],
-			["n_galtop", "n_gal"], ["n_gal", "n_balw"], ["n_balw", "n_bal"],
-			["n_causeway", "low_mid"], ["low_mid", "s_causeway"],
-			["n_mid", "mid"], ["mid", "s_mid"],
-			["s_causeway", "s_door"], ["s_door", "s_ground"], ["s_ground", "s_hallfoot"],
-			["s_hallfoot", "s_halltop"], ["s_halltop", "s_mid"], ["s_mid", "s_midtop"],
-			["s_midtop", "s_topramp"], ["s_topramp", "s_top"], ["s_top", "s_galtop"],
-			["s_galtop", "s_gal"], ["s_gal", "s_balw"], ["s_balw", "s_bal"],
+			["n_apron", "n_apron_w"], ["n_apron_w", "n_west"], ["n_west", "n_field_w"],
+			["n_apron", "n_apron_e"], ["n_apron_e", "n_east"], ["n_east", "n_field_e"],
+			["n_field_w", "keg"], ["keg", "n_field_e"],
+			["n_field_w", "n_door"], ["n_field_e", "n_door"],
+			["n_door", "n_floor"], ["n_floor", "n_dais"],
+			["n_floor", "n_ramp_foot"], ["n_ramp_foot", "n_ramp_head"], ["n_ramp_head", "n_mezz_back"],
+			["n_mezz_back", "n_mezz_e"], ["n_mezz_e", "n_mezz_front"], ["n_mezz_front", "n_ramp_b"],
+			["n_ramp_b", "n_balcony"], ["n_balcony", "n_arm_e"], ["n_arm_e", "n_nest_e"],
+			["n_balcony", "n_arm_w"], ["n_arm_w", "n_nest_w"], ["n_nest_w", "n_nest"], ["n_nest_e", "n_nest"],
+			["n_nest", "n_bridge_n"], ["n_bridge_n", "n_bridge_mid"], ["n_bridge_mid", "n_bridge_s"],
+			["n_balcony", "n_terrace"], ["n_terrace", "n_stair_foot"], ["n_stair_foot", "n_roof_back"],
+			["n_roof_back", "n_roof"], ["n_roof", "n_roof_front"],
+			["s_apron", "s_apron_w"], ["s_apron_w", "s_west"], ["s_west", "s_field_w"],
+			["s_apron", "s_apron_e"], ["s_apron_e", "s_east"], ["s_east", "s_field_e"],
+			["s_field_w", "keg"], ["keg", "s_field_e"],
+			["s_field_w", "s_door"], ["s_field_e", "s_door"],
+			["s_door", "s_floor"], ["s_floor", "s_dais"],
+			["s_floor", "s_ramp_foot"], ["s_ramp_foot", "s_ramp_head"], ["s_ramp_head", "s_mezz_back"],
+			["s_mezz_back", "s_mezz_e"], ["s_mezz_e", "s_mezz_front"], ["s_mezz_front", "s_ramp_b"],
+			["s_ramp_b", "s_balcony"], ["s_balcony", "s_arm_e"], ["s_arm_e", "s_nest_e"],
+			["s_balcony", "s_arm_w"], ["s_arm_w", "s_nest_w"], ["s_nest_w", "s_nest"], ["s_nest_e", "s_nest"],
+			["s_nest", "n_bridge_s"], ["n_bridge_s", "n_bridge_mid"],
+			["s_balcony", "s_terrace"], ["s_terrace", "s_stair_foot"], ["s_stair_foot", "s_roof_back"],
+			["s_roof_back", "s_roof"], ["s_roof", "s_roof_front"],
 		],
 		"nav_reach": 1.4,
 	}
 
 # =============================================================================== Deck 16
 #
-# DM-Deck16's shape: a long industrial hall with a toxic sump down the middle, two
-# ground lanes either side, a catwalk ring at mid height with a bridge over the sump,
-# and a maintenance gantry up in the roof. The sump is the risk: it hurts, and the only
-# ways out are the ramps at each end.
+# DM-Deck16][ (UT99): the slime-pool hall with three levels joined by slopes, wrapped by
+# the U-shaped corridor. The northwest chamber holds the flak cannon on its isle, the
+# western hallway the rocket launcher in its blue alcove, the eastern hallway the flak
+# dead end and the bridge over the southeast slime, and the south elevator area the
+# platforms up to the Redeemer chamber. The shield belt's narrow catwalk hangs under the
+# slopes over the pool.
 
 static func build_deck(root: Node3D) -> Dictionary:
 	var deck := Builder.quake_material("floor")
 	var plate := Builder.quake_material("tech")
 	var rust := Builder.quake_material("rust")
 	var brick := Builder.quake_material("brick")
-	var crate := Builder.quake_material("crate")
 	var trim := Builder.quake_material("trim")
-	var slime := Builder.quake_material("slime")
 	var hazard := Builder.palette_material("hazard")
-	var acid := Builder.neon_material(Builder.ACID, 1.2)
-	var amber := Builder.neon_material(SODIUM, 1.8)
 	var cyan := Builder.neon_material(CYAN_LIGHT, 1.4)
-
+	var amber := Builder.neon_material(SODIUM, 1.8)
+	var slime := Builder.neon_material(Color(0.42, 0.80, 0.12), 0.9)
 	var ramps: Array = []
 	var pads: Array = []
 
-	# ---- shell: floor, walls, roof
-	_slab(root, "LaneNorth", -44.0, 44.0, -30.0, -8.0, 0.0, 1.2, deck)
-	_slab(root, "LaneSouth", -44.0, 44.0, 8.0, 30.0, 0.0, 1.2, deck)
-	_slab(root, "EndWest", -44.0, -30.0, -8.0, 8.0, 0.0, 1.2, deck)
-	_slab(root, "EndEast", 30.0, 44.0, -8.0, 8.0, 0.0, 1.2, deck)
-	_wall_x(root, "WallWest", -44.5, -30.5, 30.5, 0.0, 18.0, plate, 1.0)
-	_wall_x(root, "WallEast", 44.5, -30.5, 30.5, 0.0, 18.0, plate, 1.0)
-	_wall_z(root, "WallNorth", -30.5, -45.0, 45.0, 0.0, 18.0, plate, 1.0)
-	_wall_z(root, "WallSouth", 30.5, -45.0, 45.0, 0.0, 18.0, plate, 1.0)
-	# Roof with two long skylight slots over the lanes: the only daylight in the place.
-	for band: Vector2 in [Vector2(-28.0, -14.0), Vector2(14.0, 28.0)]:
-		_slab(root, "Roof", -44.5, 44.5, -30.5, band.x, 18.0, 0.8, plate)
-		_slab(root, "Roof", -44.5, 44.5, band.y, 30.5, 18.0, 0.8, plate)
-		_slab(root, "Roof", -44.5, -24.0, band.x, band.y, 18.0, 0.8, plate)
-		_slab(root, "Roof", 24.0, 44.5, band.x, band.y, 18.0, 0.8, plate)
-	for z: float in [-21.0, 0.0, 21.0]:
-		Builder.add_box(root, "RoofBeam", Vector3(0, 17.4, z), Vector3(89.0, 1.2, 1.0), rust)
-	for x: float in [-30.0, -12.0, 6.0, 24.0]:
-		Builder.add_detail(root, "RoofTruss", Vector3(x, 16.6, 0), Vector3(0.5, 2.4, 60.0), rust)
-	_cable(root, Vector3(-43.0, 16.0, -24.0), Vector3(43.0, 16.0, -12.0), 2.4, 0.07)
-	_cable(root, Vector3(-43.0, 16.0, 12.0), Vector3(43.0, 16.0, 24.0), 2.6, 0.07)
+	# ---- floor, cut around the three slime pools
+	_slab(root, "FloorWest", -38.0, -12.0, -30.0, -26.0, 0.0, 1.2, deck)
+	_slab(root, "FloorWest", -38.0, -12.0, -22.0, 30.0, 0.0, 1.2, deck)
+	_slab(root, "FloorWest", -38.0, -36.0, -26.0, -22.0, 0.0, 1.2, deck)
+	_slab(root, "FloorWest", -30.0, -12.0, -26.0, -22.0, 0.0, 1.2, deck)
+	_slab(root, "FloorEast", 12.0, 38.0, -30.0, 16.0, 0.0, 1.2, deck)
+	_slab(root, "FloorEast", 12.0, 38.0, 24.0, 30.0, 0.0, 1.2, deck)
+	_slab(root, "FloorEast", 12.0, 28.0, 16.0, 24.0, 0.0, 1.2, deck)
+	_slab(root, "FloorEast", 36.0, 38.0, 16.0, 24.0, 0.0, 1.2, deck)
+	_slab(root, "FloorNorth", -12.0, 12.0, -30.0, -7.0, 0.0, 1.2, deck)
+	_slab(root, "FloorSouth", -12.0, 12.0, 7.0, 30.0, 0.0, 1.2, deck)
 
-	# ---- the sump
-	_slab(root, "SumpFloor", -30.0, 30.0, -8.0, 8.0, -3.6, 1.0, brick)
-	Builder.add_detail(root, "Slime", Vector3(0, -3.48, 0), Vector3(59.0, 0.1, 15.0), Builder.neon_material(Color(0.42, 0.80, 0.12), 0.9))
-	_wall_z(root, "SumpWall", -8.0, -30.0, 30.0, -3.6, 0.0, brick, 0.9)
-	_wall_z(root, "SumpWall", 8.0, -30.0, 30.0, -3.6, 0.0, brick, 0.9)
-	for side: float in [-1.0, 1.0]:
-		_wall_x(root, "SumpEnd", side * 30.0, -8.0, -3.0, -3.6, 0.0, brick, 0.9)
-		_wall_x(root, "SumpEnd", side * 30.0, 3.0, 8.0, -3.6, 0.0, brick, 0.9)
-		ramps.append(_ramp(root, "SumpRamp", Vector3(side * 40.0, 0.0, 0.0), Vector3(side * 30.0, -3.6, 0.0), 6.0, brick, hazard))
-		# Sump warning stripes along the lip.
-		Builder.add_detail(root, "SumpLip", Vector3(side * 15.0, -0.08, side * 8.2), Vector3(30.0, 0.12, 0.3), hazard)
-	# Ground crossings over the pit.
-	for x: float in [-14.0, 14.0]:
-		_slab(root, "Crossing", x - 2.0, x + 2.0, -8.2, 8.2, 0.0, 0.7, trim)
-		Builder.add_detail(root, "CrossingGlow", Vector3(x, 0.02, 0), Vector3(0.18, 0.08, 16.0), cyan)
-	# Sump lights: the green shoal under the bridge.
+	# The main slime pool.
+	_slab(root, "SumpFloor", -12.0, 12.0, -7.0, 7.0, -4.0, 1.0, brick)
+	Builder.add_detail(root, "Slime", Vector3(0, -2.95, 0), Vector3(23.6, 0.1, 13.6), slime)
+	_wall_x(root, "SumpWall", -12.4, -7.0, 7.0, -4.0, 0.0, brick, 0.8)
+	_wall_x(root, "SumpWall", 12.4, -7.0, 7.0, -4.0, 0.0, brick, 0.8)
+	_wall_z(root, "SumpWall", -7.4, -12.0, 12.0, -4.0, 0.0, brick, 0.8)
+	_wall_z(root, "SumpWall", 7.4, -12.0, 12.0, -4.0, 0.0, brick, 0.8)
+	Builder.add_detail(root, "SumpLip", Vector3(0, 0.02, -7.1), Vector3(24.0, 0.1, 0.3), hazard)
+	Builder.add_detail(root, "SumpLip", Vector3(0, 0.02, 7.1), Vector3(24.0, 0.1, 0.3), hazard)
+	_light(root, Vector3(0, -1.4, 0), Color(0.36, 0.9, 0.22), 1.1, 18.0)
+
+	# Northwest chamber pool and its flak isle.
+	_slab(root, "NWPoolFloor", -36.0, -30.0, -26.0, -22.0, -3.0, 1.0, brick)
+	Builder.add_detail(root, "NWSlime", Vector3(-33.0, -2.55, -24.0), Vector3(5.6, 0.1, 3.6), slime)
+	_wall_x(root, "NWPoolWall", -36.2, -26.0, -22.0, -3.0, 0.0, brick, 0.5)
+	_wall_x(root, "NWPoolWall", -29.8, -26.0, -22.0, -3.0, 0.0, brick, 0.5)
+	_wall_z(root, "NWPoolWall", -26.2, -36.0, -30.0, -3.0, 0.0, brick, 0.5)
+	_wall_z(root, "NWPoolWall", -21.8, -36.0, -30.0, -3.0, 0.0, brick, 0.5)
+	_slab(root, "FlakIsle", -35.0, -31.0, -25.0, -23.0, 0.8, 0.8, trim)
+	ramps.append(_ramp(root, "IsleRamp", Vector3(-30.0, 0.0, -24.0), Vector3(-31.0, 0.8, -24.0), 3.0, trim, hazard))
+
+	# Southeast pool and the flat bridge over it.
+	_slab(root, "SEPoolFloor", 28.0, 36.0, 16.0, 24.0, -3.0, 1.0, brick)
+	Builder.add_detail(root, "SESlime", Vector3(32.0, -2.55, 20.0), Vector3(7.6, 0.1, 7.6), slime)
+	_wall_x(root, "SEPoolWall", 28.2, 16.0, 24.0, -3.0, 0.0, brick, 0.5)
+	_wall_x(root, "SEPoolWall", 35.8, 16.0, 24.0, -3.0, 0.0, brick, 0.5)
+	_wall_z(root, "SEPoolWall", 16.2, 28.0, 36.0, -3.0, 0.0, brick, 0.5)
+	_wall_z(root, "SEPoolWall", 23.8, 28.0, 36.0, -3.0, 0.0, brick, 0.5)
+	_slab(root, "SEBridge", 30.0, 34.0, 14.0, 26.0, 0.0, 0.3, plate)
+	_kerb_z(root, "SEBridgeKerb", 30.0, 14.0, 26.0, 0.0, hazard)
+	_kerb_z(root, "SEBridgeKerb", 34.0, 14.0, 26.0, 0.0, hazard)
+
+	# ---- shell
+	_wall_x(root, "WallWest", -38.5, -30.5, 30.5, 0.0, 14.0, plate, 1.0)
+	_wall_x(root, "WallEast", 38.5, -30.5, 30.5, 0.0, 14.0, plate, 1.0)
+	_wall_z(root, "WallNorth", -30.5, -38.5, 38.5, 0.0, 14.0, plate, 1.0)
+	_wall_z(root, "WallSouth", 30.5, -38.5, 38.5, 0.0, 14.0, plate, 1.0)
+	_slab(root, "Roof", -38.5, 38.5, -30.5, 30.5, 14.0, 0.8, plate)
+	for z: float in [-20.0, 0.0, 20.0]:
+		Builder.add_box(root, "RoofBeam", Vector3(0, 13.4, z), Vector3(77.0, 1.0, 0.9), rust)
+	for x: float in [-28.0, -10.0, 8.0, 26.0]:
+		Builder.add_detail(root, "RoofTruss", Vector3(x, 12.8, 0), Vector3(0.5, 2.0, 60.0), rust)
+	_cable(root, Vector3(-37.0, 12.4, -24.0), Vector3(37.0, 12.4, -12.0), 2.2, 0.06)
+	_cable(root, Vector3(-37.0, 12.4, 12.0), Vector3(37.0, 12.4, 24.0), 2.4, 0.06)
+
+	# ---- hall walls, with the doors the routes need
+	Builder.add_wall(root, "HallWest", "x", -24.5, -23.5, -18.0, 18.0, 0.0, 9.0, [
+		{"lo": -4.0, "hi": 4.0, "sill": 0.0, "top": 6.0},
+	], plate)
+	_wall_x(root, "HallWest", -24.5, -18.0, 18.0, 9.0, 14.0, plate, 1.0)
+	Builder.add_wall(root, "HallEast", "x", 23.5, 24.5, -18.0, 18.0, 0.0, 9.0, [
+		{"lo": -4.0, "hi": 4.0, "sill": 0.0, "top": 6.0},
+	], plate)
+	Builder.add_wall(root, "HallEast", "x", 23.5, 24.5, -18.0, 18.0, 9.0, 14.0, [
+		{"lo": 4.0, "hi": 8.0, "sill": 9.0, "top": 12.0},
+	], plate)
+	Builder.add_wall(root, "HallNorth", "z", -18.5, -17.5, -24.0, 24.0, 0.0, 9.0, [
+		{"lo": -4.0, "hi": 4.0, "sill": 0.0, "top": 6.0},
+	], plate)
+	Builder.add_wall(root, "HallNorth", "z", -18.5, -17.5, -24.0, 24.0, 9.0, 14.0, [
+		{"lo": -8.0, "hi": -2.0, "sill": 9.0, "top": 12.0},
+	], plate)
+	Builder.add_wall(root, "HallSouth", "z", 17.5, 18.5, -24.0, 24.0, 0.0, 9.0, [
+		{"lo": -4.0, "hi": 4.0, "sill": 0.0, "top": 6.0},
+	], plate)
+	_wall_z(root, "HallSouth", 18.5, -24.0, 24.0, 9.0, 14.0, plate, 1.0)
+	# Northwest chamber wall, with its doorway to the north hallway.
+	Builder.add_wall(root, "NWWall", "x", -24.5, -23.5, -30.0, -18.0, 0.0, 10.0, [
+		{"lo": -25.0, "hi": -20.0, "sill": 0.0, "top": 6.0},
+	], plate)
+
+	# ---- middle level: the ring around the pool
+	_slab(root, "MidNorth", -24.0, 24.0, -18.0, -13.0, 4.5, 0.7, deck)
+	_slab(root, "MidSouth", -24.0, 24.0, 13.0, 18.0, 4.5, 0.7, deck)
+	_slab(root, "MidWest", -24.0, -19.0, -13.0, 2.0, 4.5, 0.7, deck)
+	_slab(root, "MidEast", 19.0, 24.0, -13.0, 2.0, 4.5, 0.7, deck)
+	_slab(root, "MidIsle", 2.0, 10.0, -14.0, -6.0, 4.5, 0.7, deck)
+	ramps.append(_ramp(root, "SlopeWest", Vector3(-21.0, 0.0, 14.0), Vector3(-21.0, 4.5, 2.0), 4.0, deck, hazard))
+	ramps.append(_ramp(root, "SlopeNorth", Vector3(-23.0, 4.5, 0.0), Vector3(-23.0, 9.0, -10.0), 2.0, deck, hazard))
+	for z: float in [-13.0, 2.0]:
+		_kerb(root, "MidKerb", -24.0, -19.0, z, 4.5, hazard)
+		_kerb(root, "MidKerb", 19.0, 24.0, z, 4.5, hazard)
+	_kerb(root, "MidKerb", -24.0, 24.0, -13.0, 4.5, hazard)
+	_kerb(root, "MidKerb", -24.0, 24.0, 13.0, 4.5, hazard)
+
+	# ---- upper level: the north ledge, the catwalk and the southeast sniper ledge
+	_slab(root, "UpperLedge", -24.0, -2.0, -18.0, -10.0, 9.0, 0.7, deck)
+	_slab(root, "NorthCatwalk", -10.0, 14.0, -30.0, -18.0, 9.0, 0.7, deck)
+	_slab(root, "SELedge", 14.0, 24.0, 2.0, 10.0, 9.0, 0.7, deck)
+	_slab(root, "EastLanding", 26.0, 34.0, 0.0, 6.0, 9.0, 0.7, deck)
+	ramps.append(_ramp(root, "SlopeEast", Vector3(31.0, 0.0, 14.0), Vector3(31.0, 9.0, 2.0), 3.5, deck, hazard))
+	_kerb(root, "UpperKerb", -24.0, -2.0, -10.0, 9.0, hazard)
+	_kerb(root, "CatwalkKerb", -10.0, 14.0, -24.0, 9.0, hazard)
+	_kerb(root, "SELedgeKerb", 14.0, 24.0, 2.0, 9.0, hazard)
+	for x: float in [16.0, 22.0]:
+		Builder.add_box(root, "SELedgePost", Vector3(x, 4.5, 6.0), Vector3(0.7, 9.0, 0.7), rust)
+	for x: float in [-8.0, 2.0, 12.0]:
+		Builder.add_box(root, "CatwalkPost", Vector3(x, 4.5, -24.0), Vector3(0.6, 9.0, 0.6), rust)
+
+	# ---- the shield-belt catwalk under the slopes, over the pool
+	_slab(root, "BeltCatwalk", -11.6, -10.2, -6.0, 6.0, 1.2, 0.3, trim)
+	_kerb_z(root, "BeltKerb", -11.6, -6.0, 6.0, 1.2, hazard)
+	_kerb_z(root, "BeltKerb", -10.2, -6.0, 6.0, 1.2, hazard)
 	for z: float in [-4.0, 4.0]:
-		_light(root, Vector3(0, -1.6, z), Color(0.36, 0.9, 0.22), 1.0, 15.0)
+		Builder.add_detail_cylinder(root, "BeltPost", Vector3(-10.9, -1.4, z), 0.1, 0.1, 5.2, rust)
+	pads.append(_pad(root, Vector3(-10.9, 1.3, 5.2), Vector3(-21.0, 4.5, 0.0), 12.0, cyan, Builder.palette_material("steel"), CYAN_LIGHT, 1.2))
 
-	# ---- the catwalk ring
-	_slab(root, "GalleryNorth", -44.0, 44.0, -30.0, -20.0, 6.5, 0.7, deck)
-	_slab(root, "GallerySouth", -44.0, 44.0, 20.0, 30.0, 6.5, 0.7, deck)
-	_slab(root, "CatwalkWest", -44.0, -40.0, -20.0, 20.0, 6.5, 0.7, deck)
-	_slab(root, "CatwalkEast", 40.0, 44.0, -20.0, 20.0, 6.5, 0.7, deck)
-	_slab(root, "RingBridge", -2.5, 2.5, -20.0, 20.0, 6.5, 0.7, trim)
-	Builder.add_detail(root, "RingBridgeGlow", Vector3(0, 6.14, 0), Vector3(5.2, 0.2, 40.0), amber)
-	for x: float in [-36.0, -24.0, -12.0, 0.0, 12.0, 24.0, 36.0]:
-		Builder.add_box(root, "RingPost", Vector3(x, 3.25, -20.2), Vector3(0.5, 6.5, 0.5), rust)
-		Builder.add_box(root, "RingPost", Vector3(x, 3.25, 20.2), Vector3(0.5, 6.5, 0.5), rust)
-	for z: float in [-10.0, 10.0]:
-		Builder.add_box(root, "RingPost", Vector3(-40.2, 3.25, z), Vector3(0.5, 6.5, 0.5), rust)
-		Builder.add_box(root, "RingPost", Vector3(40.2, 3.25, z), Vector3(0.5, 6.5, 0.5), rust)
-	# Rails on the drop side of the galleries, broken at the bridge and the ramps.
-	_rail(root, "RingRail", -39.0, -3.0, -20.0, 6.5, trim)
-	_rail(root, "RingRail", 3.0, 39.0, -20.0, 6.5, trim)
-	_rail(root, "RingRail", -39.0, -3.0, 20.0, 6.5, trim)
-	_rail(root, "RingRail", 3.0, 39.0, 20.0, 6.5, trim)
-	_rail_z(root, "BridgeRail", -2.6, -20.0, 20.0, 6.5, trim)
-	_rail_z(root, "BridgeRail", 2.6, -20.0, 20.0, 6.5, trim)
-	Builder.add_detail(root, "RingRailGlow", Vector3(0, 7.6, -21.0), Vector3(72.0, 0.08, 0.08), cyan)
-	Builder.add_detail(root, "RingRailGlow", Vector3(0, 7.6, 21.0), Vector3(72.0, 0.08, 0.08), cyan)
+	# ---- south elevator area and the Redeemer chamber above it
+	_slab(root, "RedeemerFloor", -8.0, 8.0, 22.0, 28.0, 11.0, 0.7, plate)
+	_wall_x(root, "RedeemerWall", -8.5, 22.0, 28.0, 11.0, 14.0, plate, 0.7)
+	_wall_x(root, "RedeemerWall", 8.5, 22.0, 28.0, 11.0, 14.0, plate, 0.7)
+	_wall_z(root, "RedeemerWall", 28.5, -8.0, 8.0, 11.0, 14.0, plate, 0.7)
+	_kerb(root, "RedeemerKerb", -8.0, 8.0, 22.0, 11.0, hazard)
+	for x: float in [-6.0, 6.0]:
+		pads.append(_pad(root, Vector3(x, 0.1, 22.0), Vector3(x, 4.5, 15.0), 13.5, cyan, Builder.palette_material("steel"), CYAN_LIGHT, 1.8))
+	pads.append(_pad(root, Vector3(0.0, 4.6, 16.0), Vector3(0.0, 11.1, 25.0), 16.0, amber, Builder.palette_material("steel"), SODIUM, 1.6))
+	for x: float in [-12.0, 12.0]:
+		Builder.add_box(root, "ElevatorCrate", Vector3(x, 1.2, 26.0), Vector3(3.0, 2.4, 3.0), rust)
+		Builder.add_detail(root, "ElevatorCrateTop", Vector3(x, 2.5, 26.0), Vector3(3.1, 0.2, 3.1), hazard)
 
-	# Ground-to-ring ramps at each end, and lift pads for the fast route.
-	ramps.append(_ramp(root, "RingRampWest", Vector3(-42.0, 0.0, -18.0), Vector3(-42.0, 6.5, -8.0), 4.0, deck, hazard))
-	ramps.append(_ramp(root, "RingRampEast", Vector3(42.0, 0.0, 18.0), Vector3(42.0, 6.5, 8.0), 4.0, deck, hazard))
-	for pad: Vector2 in [Vector2(-30.0, 14.0), Vector2(30.0, -14.0)]:
-		var side := signf(pad.x)
-		pads.append(_pad(root, Vector3(pad.x, 0.1, pad.y), Vector3(side * 41.5, 6.5, pad.y * 0.8), 15.5, cyan, Builder.palette_material("steel"), CYAN_LIGHT, 1.8))
+	# ---- the western blue rocket chamber
+	_slab(root, "BlueRoof", -38.0, -34.0, 2.0, 8.0, 8.0, 0.7, plate)
+	_wall_z(root, "BlueWall", 2.5, -38.0, -34.0, 0.0, 8.0, plate, 0.7)
+	_wall_z(root, "BlueWall", 7.5, -38.0, -34.0, 0.0, 8.0, plate, 0.7)
+	Builder.add_wall(root, "BlueDoor", "x", -34.5, -33.5, 2.0, 8.0, 0.0, 8.0, [
+		{"lo": 4.0, "hi": 6.0, "sill": 0.0, "top": 5.0},
+	], plate)
+	Builder.add_detail(root, "BlueGlow", Vector3(-36.0, 6.6, 5.0), Vector3(3.0, 0.2, 4.0), cyan)
 
-	# ---- the two end rooms on the ring
-	for east: bool in [true, false]:
-		var x0 := 20.0 if east else -44.0
-		var x1 := 44.0 if east else -20.0
-		var z0 := 20.0 if east else -30.0
-		var z1 := 30.0 if east else -20.0
-		var door_x := 20.0 if east else -20.0
-		var tag := "Control" if east else "Server"
-		# Side walls, back wall, roof; the hall-side wall has the doorway and windows.
-		_wall_x(root, tag + "Wall", door_x, z0, z1, 6.5, 13.0, plate, 0.8)
-		_wall_z(root, tag + "Wall", z0 if not east else z1, x0, x1, 6.5, 13.0, plate, 0.8)
-		_slab(root, tag + "Roof", x0, x1, z0, z1, 13.0, 0.7, plate)
-		# Doorway and window cut into the hall-facing wall.
-		Builder.add_wall(root, tag + "Face", "x", door_x - 0.45, door_x + 0.45, z0, z1, 6.5, 13.0, [
-			{"lo": -15.0 if east else 0.0, "hi": 15.0 if east else 15.0, "sill": 6.5, "top": 10.0},
-		], plate)
-		for z in range(int(z0) + 2, int(z1), 3):
-			Builder.add_detail(root, tag + "Window", Vector3(door_x + (0.5 if east else -0.5), 9.4, float(z)), Vector3(0.06, 2.4, 1.5), cyan)
-		Builder.add_detail(root, tag + "Sign", Vector3((x0 + x1) * 0.5, 12.4, z0 if east else z1), Vector3(4.0, 0.8, 0.15), amber)
-		_light(root, Vector3((x0 + x1) * 0.5, 10.6, (z0 + z1) * 0.5), SODIUM, 1.1, 9.0)
+	# ---- the northwest flak chamber ledge and the eastern dead end
+	for x: float in [-37.0, -25.0]:
+		Builder.add_box(root, "NWCrate", Vector3(x, 1.1, -28.0), Vector3(2.4, 2.2, 2.4), rust)
+	for x: float in [30.0, 36.0]:
+		Builder.add_box(root, "EastCrate", Vector3(x, 1.1, -27.0), Vector3(2.6, 2.2, 2.6), rust)
+		Builder.add_detail(root, "EastCrateTop", Vector3(x, 2.3, -27.0), Vector3(2.7, 0.2, 2.7), hazard)
+	# The damage amplifier crate in the north hallway.
+	Builder.add_box(root, "AmpCrate", Vector3(8.0, 1.0, -22.0), Vector3(3.0, 2.0, 3.0), rust)
+	Builder.add_detail(root, "AmpCrateTop", Vector3(8.0, 2.1, -22.0), Vector3(3.1, 0.2, 3.1), amber)
 
-	# ---- the roof gantry: a grapple route with the long sightline
-	_slab(root, "GantryX", -40.0, 40.0, -1.4, 1.4, 13.0, 0.5, rust)
-	_slab(root, "GantryZ", -26.0, -24.0, -26.0, 26.0, 13.0, 0.5, rust)
-	_slab(root, "GantryZ", 24.0, 26.0, -26.0, 26.0, 13.0, 0.5, rust)
-	for x: float in [-36.0, -20.0, 20.0, 36.0]:
-		Builder.add_detail(root, "GantryLamp", Vector3(x, 13.4, 0), Vector3(0.4, 0.2, 0.4), amber)
-	for z: float in [-22.0, 22.0]:
-		Builder.add_box(root, "GantryDrop", Vector3(-26.0, 15.5, z), Vector3(0.3, 5.0, 0.3), rust)
-		Builder.add_box(root, "GantryDrop", Vector3(26.0, 15.5, z), Vector3(0.3, 5.0, 0.3), rust)
-
-	# ---- dressing
+	# ---- dressing and light
 	var kit = Builder._kit(root, 916)
-	for x: float in [-38.0, -26.0, 26.0, 38.0]:
+	for x: float in [-34.0, -26.0, 26.0, 34.0]:
 		for z: float in [-26.0, 26.0]:
 			kit.box(Vector3(x, 1.1, z), Vector3(2.4, 2.2, 2.4), "rust")
 			kit.box(Vector3(x, 2.3, z), Vector3(2.5, 0.2, 2.5), "hazard")
-	for x: float in [-30.0, -10.0, 10.0, 30.0]:
-		kit.box(Vector3(x, 1.5, -8.8), Vector3(3.0, 3.0, 1.2), "dark")
-		kit.box(Vector3(x, 3.1, -8.8), Vector3(3.1, 0.18, 1.3), "hazard")
-	# Pipe runs along both end walls.
-	for z: float in [-5.0, 0.0, 5.0]:
-		kit.tube(Vector3(-44.0, 3.2, z), Vector3(-30.0, 3.2, z), 0.22, "metal")
-		kit.tube(Vector3(30.0, 3.2, z), Vector3(44.0, 3.2, z), 0.22, "metal")
-	# The big extraction fan on the north wall.
 	kit.fan(Vector3(0, 9.0, -29.4), Vector3(0, 0, 1), 3.4)
-	kit.box(Vector3(0, 14.6, -29.4), Vector3(8.0, 0.3, 0.4), "hazard")
 	kit.sign(Vector3(0, 12.0, -29.2), Vector3(0, 0, 1), "DECK 16", SODIUM, 1.3)
 	kit.sign(Vector3(-20.0, 8.0, 29.2), Vector3(0, 0, -1), "TOXIC SUMP", Builder.ACID, 0.9)
 	kit.sign(Vector3(28.0, 9.4, 29.2), Vector3(0, 0, -1), "BAY 4", SODIUM, 0.7)
 	kit.grime(Vector3(-8.0, 0.01, 14.0), Vector2(10.0, 8.0), Vector3.UP)
 	kit.grime(Vector3(16.0, 0.01, -16.0), Vector2(12.0, 10.0), Vector3.UP)
-	for x in range(-40, 41, 10):
-		kit.box(Vector3(float(x), 0.02, 7.4), Vector3(6.0, 0.03, 0.4), "hazard")
 	kit.commit()
 	for x: float in [-34.0, 34.0]:
-		_light(root, Vector3(x, 12.0, 0), SODIUM, 1.2, 20.0)
-	_light(root, Vector3(0, 14.0, 18), SODIUM, 0.9, 18.0)
-	_light(root, Vector3(0, 14.0, -18), SODIUM, 0.9, 18.0)
+		_light(root, Vector3(x, 11.0, 0), SODIUM, 1.2, 22.0)
+	_light(root, Vector3(0, 12.0, 18), SODIUM, 0.9, 18.0)
+	_light(root, Vector3(0, 12.0, -18), SODIUM, 0.9, 18.0)
+	_light(root, Vector3(0, 6.0, 0), Color(0.5, 0.9, 0.4), 0.8, 20.0)
 
-	_fence(root, Vector2(46.0, 32.0), [18.0, 26.0], 26.0)
+	_fence(root, Vector2(42.0, 34.0), [14.0, 22.0], 26.0)
 
 	var spawns: Array = [
-		Vector3(-36, 1, -22), Vector3(36, 1, 22),
-		Vector3(-24, 1, 26), Vector3(24, 1, -26),
-		Vector3(0, 7.5, -25), Vector3(0, 7.5, 25),
-		Vector3(-42, 7.5, 0), Vector3(42, 7.5, 0),
-		Vector3(0, 7.5, 0), Vector3(32, 7.5, 25),
+		Vector3(-34, 1, -24), Vector3(34, 1, -24), Vector3(-34, 1, 10), Vector3(34, 1, 10),
+		Vector3(-20, 1, 24), Vector3(20, 1, 24), Vector3(-21, 5.5, -16), Vector3(21, 5.5, -16),
+		Vector3(-8, 10.0, -14), Vector3(0, 1, 24),
 	]
 	var pickups: Array = [
-		{"pos": Vector3(-34, 7.3, 25), "kind": "launcher"},
-		{"pos": Vector3(34, 7.3, -25), "kind": "launcher"},
-		{"pos": Vector3(-6, -2.7, 0), "kind": "flak"},
-		{"pos": Vector3(8, -2.7, 0), "kind": "flak"},
-		{"pos": Vector3(-40, 7.3, -6), "kind": "shotgun"},
-		{"pos": Vector3(40, 7.3, 6), "kind": "shotgun"},
-		{"pos": Vector3(-42, 0.8, 24), "kind": "health"},
-		{"pos": Vector3(42, 0.8, -24), "kind": "health"},
-		{"pos": Vector3(-14, 0.8, 0), "kind": "health"},
-		{"pos": Vector3(14, 0.8, 0), "kind": "health"},
-		{"pos": Vector3(0, 7.3, -26), "kind": "ammo"},
-		{"pos": Vector3(0, 7.3, 26), "kind": "ammo"},
-		{"pos": Vector3(-28, -2.7, 0), "kind": "health"},
-		{"pos": Vector3(28, -2.7, 0), "kind": "health"},
-		{"pos": Vector3(32, 7.5, 29), "kind": "ammo"},
-		{"pos": Vector3(-32, 7.5, -29), "kind": "ammo"},
-	] + Builder._guns("sniper", [Vector3(0, 13.8, 0), Vector3(-25.0, 13.8, 14)])
+		{"pos": Vector3(-36, 0.9, 5), "kind": "launcher"},
+		{"pos": Vector3(-33, 1.5, -24), "kind": "flak"},
+		{"pos": Vector3(34, 0.9, -27), "kind": "flak"},
+		{"pos": Vector3(20, 9.9, 6), "kind": "sniper"},
+		{"pos": Vector3(0, 9.9, -26), "kind": "sniper"},
+		{"pos": Vector3(-10.9, 2.0, 0), "kind": "health"},
+		{"pos": Vector3(-34, 0.9, 24), "kind": "health"},
+		{"pos": Vector3(34, 0.9, 24), "kind": "health"},
+		{"pos": Vector3(0, 0.9, 24), "kind": "health"},
+		{"pos": Vector3(8, 2.9, -22), "kind": "ammo"},
+		{"pos": Vector3(0, 4.8, 15), "kind": "ammo"},
+		{"pos": Vector3(-8, 9.8, -14), "kind": "ammo"},
+		{"pos": Vector3(-20.5, 4.8, -4), "kind": "ammo"},
+		{"pos": Vector3(21, 4.8, -4), "kind": "ammo"},
+		{"pos": Vector3(-30, 0.9, 24), "kind": "nailer"},
+		{"pos": Vector3(0, 0.9, -24), "kind": "shotgun"},
+		{"pos": Vector3(0, 11.7, 25), "kind": "plasma"},
+		{"pos": Vector3(0, 11.7, 27), "kind": "health"},
+	]
 	var spots: Array = [
-		Vector3(-30, 0.8, -22), Vector3(30, 0.8, 22),
-		Vector3(-8, 0.8, -26), Vector3(8, 0.8, 26),
-		Vector3(-21.5, 7.3, -25), Vector3(21.5, 7.3, 25),
-		Vector3(0, 7.3, -10), Vector3(0, 7.3, 10),
-		Vector3(-42, 7.5, 14), Vector3(42, 7.5, -14),
-		Vector3(0, 13.6, 0.6), Vector3(-25.0, 13.6, -14),
+		Vector3(-16, 0.8, 14), Vector3(16, 0.8, 14), Vector3(0, 0.8, -15),
+		Vector3(-34, 0.8, -24), Vector3(34, 0.8, -24), Vector3(-21, 4.8, -4),
+		Vector3(21, 4.8, -4), Vector3(0, 4.8, 15), Vector3(-8, 9.8, -14),
+		Vector3(20, 9.8, 6), Vector3(0, 9.8, -26), Vector3(0, 11.7, 25),
 	]
 	return {
-		"player_spawn": Vector3(0, 7.5, 25), "bot_spawn": Vector3(0, 7.5, -25),
+		"player_spawn": Vector3(0, 1, 26), "bot_spawn": Vector3(0, 1, -27),
 		"spawn_points": spawns,
 		"gravity": 15.0, "jump": 7.6, "air_jump": 7.6,
 		"dodge_speed": 10.0, "dodge_time": 0.20, "dodge_cooldown": 0.8,
-		"jump_pads": pads, "ramps": ramps, "pickups": pickups, "weapon_spots": spots,
-		"portal_spot": Vector3(0, 7.2, 0),
+		"jump_pads": pads, "ramps": ramps, "teleports": [],
+		"pickups": pickups, "weapon_spots": spots,
+		"portal_spot": Vector3(0, 0.8, 15),
 		"nav_nodes": {
-			"floor_n": Vector3(0, 0.2, -16), "floor_s": Vector3(0, 0.2, 16),
-			"cross_w": Vector3(-14, 0.2, 0), "cross_e": Vector3(14, 0.2, 0),
-			"sump_w": Vector3(-26, -3.4, 0), "sump_e": Vector3(26, -3.4, 0),
-			"ring_n": Vector3(0, 6.7, -25), "ring_s": Vector3(0, 6.7, 25),
-			"ring_w": Vector3(-42, 6.7, 0), "ring_e": Vector3(42, 6.7, 0),
-			# The ground-to-catwalk ramps, so routes climb them instead of cutting the corner.
-			"ramp_w_foot": Vector3(-42, 0.2, -18), "ramp_w_head": Vector3(-42, 6.7, -8),
-			"ramp_e_foot": Vector3(42, 0.2, 18), "ramp_e_head": Vector3(42, 6.7, 8),
-			"bridge": Vector3(0, 6.7, 0), "control": Vector3(32, 6.7, 25),
-			"server": Vector3(-32, 6.7, -25),
+			"hall_w": Vector3(-16, 0.2, 14), "hall_nw": Vector3(-16, 0.2, -14), "hall_n": Vector3(0, 0.2, -15),
+			"hall_ne": Vector3(16, 0.2, -14), "hall_e": Vector3(16, 0.2, 14), "hall_s": Vector3(0, 0.2, 15),
+			"west_door": Vector3(-26, 0.2, 0), "east_door": Vector3(26, 0.2, 0),
+			"ramp_a_foot": Vector3(-21, 0.2, 16), "ramp_a_head": Vector3(-21, 4.7, 1),
+			"mid_w": Vector3(-20.5, 4.7, -4), "mid_n": Vector3(0, 4.7, -15), "mid_e": Vector3(21, 4.7, -4), "mid_s": Vector3(0, 4.7, 15),
+			"ramp_b_foot": Vector3(-23, 4.7, 0), "ramp_b_head": Vector3(-23, 9.2, -12),
+			"upper_w": Vector3(-20, 9.2, -14), "upper_e": Vector3(-8, 9.2, -14), "catwalk": Vector3(2, 9.2, -26),
+			"ramp_c_foot": Vector3(31, 0.2, 15), "ramp_c_head": Vector3(31, 9.2, 2),
+			"upper_east": Vector3(30, 9.2, 3), "sniper_se": Vector3(20, 9.2, 6),
+			"elev": Vector3(0, 0.2, 24), "nw_ledge": Vector3(-28, 0.2, -24), "nw_isle": Vector3(-33, 1.2, -24),
+			"north_hall": Vector3(0, 0.2, -24), "ne_corner": Vector3(30, 0.2, -24),
+			"east_dead": Vector3(34, 0.2, -27), "east_s": Vector3(32, 0.2, 20), "east_sw": Vector3(32, 0.2, 28),
+			"east_n": Vector3(32, 0.2, -10), "west_blue": Vector3(-36, 0.2, 5), "sw_curve": Vector3(-30, 0.2, 24),
 		},
 		"nav_edges": [
-			["floor_n", "cross_w"], ["cross_w", "floor_s"], ["floor_n", "cross_e"], ["cross_e", "floor_s"],
-			["cross_w", "sump_w"], ["cross_e", "sump_e"],
-			["floor_n", "ramp_w_foot"], ["ramp_w_foot", "ramp_w_head"], ["ramp_w_head", "ring_w"],
-			["floor_s", "ramp_e_foot"], ["ramp_e_foot", "ramp_e_head"], ["ramp_e_head", "ring_e"],
-			["ring_w", "ring_n"], ["ring_n", "ring_e"],
-			["ring_e", "ring_s"], ["ring_s", "ring_w"], ["ring_n", "bridge"], ["bridge", "ring_s"],
-			["ring_s", "control"], ["ring_n", "server"],
+			["hall_w", "hall_nw"], ["hall_nw", "hall_n"], ["hall_n", "hall_ne"], ["hall_ne", "hall_e"],
+			["hall_e", "hall_s"], ["hall_s", "hall_w"],
+			["hall_w", "west_door"], ["hall_e", "east_door"],
+			["west_door", "sw_curve"], ["west_door", "west_blue"], ["west_door", "nw_ledge"],
+			["nw_ledge", "nw_isle"], ["nw_ledge", "north_hall"], ["north_hall", "hall_n"],
+			["north_hall", "ne_corner"], ["ne_corner", "east_n"], ["east_n", "east_door"],
+			["east_door", "east_s"], ["east_s", "east_sw"], ["east_s", "east_dead"], ["east_s", "ramp_c_foot"],
+			["ramp_c_foot", "ramp_c_head"], ["ramp_c_head", "upper_east"], ["upper_east", "sniper_se"],
+			["hall_s", "elev"], ["elev", "sw_curve"], ["hall_s", "ramp_a_foot"],
+			["ramp_a_foot", "ramp_a_head"], ["ramp_a_head", "mid_w"],
+			["mid_w", "mid_n"], ["mid_n", "mid_e"], ["mid_e", "mid_s"], ["mid_s", "mid_w"],
+			["mid_w", "ramp_b_foot"], ["ramp_b_foot", "ramp_b_head"], ["ramp_b_head", "upper_w"],
+			["upper_w", "upper_e"], ["upper_e", "catwalk"], ["mid_s", "ramp_a_head"],
 		],
 		"nav_reach": 1.4,
 	}
 
 # =============================================================================== Phobos
 #
-# DM-Phobos read as a space station: an octagonal atrium round a reactor well, a central
-# platform on four bridges, a catwalk ring at eight metres, and cupolas looking out into
-# space. The well is the hazard; the spire is the reward for the grapple.
+# DM-Phobos (UT99): a satellite interior of three connected levels around a central
+# atrium, with the southeast stair corridor, the northeast flak corridor and its secret,
+# and Lift 1 in the southwest up to the sniper tower. The roof is the Outer Space area:
+# two wings, a thin west ledge holding the Redeemer, and low gravity.
 
 static func build_phobos(root: Node3D) -> Dictionary:
 	var floor_mat := Builder.quake_material("floor")
 	var plate := Builder.quake_material("tech", Color(0.86, 0.90, 1.0))
 	var white := Builder.quake_material("trim", Color(0.92, 0.95, 1.0))
 	var rust := Builder.quake_material("rust")
-	var crate := Builder.quake_material("crate")
 	var trim := Builder.quake_material("trim")
 	var cyan := Builder.neon_material(CYAN_LIGHT, 1.9)
 	var amber := Builder.neon_material(SODIUM, 1.6)
 	var glass := Builder.create_material(Color(0.02, 0.05, 0.10), 0.2, 0.12, Color(0.10, 0.22, 0.38), 0.55)
 	var hazard := Builder.palette_material("hazard")
-
 	var ramps: Array = []
 	var pads: Array = []
 
-	# ---- atrium floor with the reactor well cut out of the middle
-	_slab(root, "AtriumFloor", -30.0, -12.0, -30.0, 30.0, 0.0, 1.0, floor_mat)
-	_slab(root, "AtriumFloor", 12.0, 30.0, -30.0, 30.0, 0.0, 1.0, floor_mat)
-	_slab(root, "AtriumFloor", -12.0, 12.0, -30.0, -12.0, 0.0, 1.0, floor_mat)
-	_slab(root, "AtriumFloor", -12.0, 12.0, 12.0, 30.0, 0.0, 1.0, floor_mat)
-	_slab(root, "WellFloor", -12.0, 12.0, -12.0, 12.0, -10.0, 1.0, rust)
-	Builder.add_detail(root, "Plasma", Vector3(0, -9.45, 0), Vector3(23.6, 0.1, 23.6), Builder.neon_material(Color(0.28, 0.86, 0.52), 1.0))
-	_wall_x(root, "WellWall", -12.4, -12.0, 12.0, -10.0, 0.0, rust, 0.8)
-	_wall_x(root, "WellWall", 12.4, -12.0, 12.0, -10.0, 0.0, rust, 0.8)
-	_wall_z(root, "WellWall", -12.4, -12.0, 12.0, -10.0, 0.0, rust, 0.8)
-	_wall_z(root, "WellWall", 12.4, -12.0, 12.0, -10.0, 0.0, rust, 0.8)
-	for y: float in [-8.5, -5.5, -2.5]:
-		Builder.add_detail(root, "WellSeam", Vector3(0, y, -11.9), Vector3(23.0, 0.22, 0.2), cyan)
-		Builder.add_detail(root, "WellSeam", Vector3(0, y, 11.9), Vector3(23.0, 0.22, 0.2), cyan)
-		Builder.add_detail(root, "WellSeam", Vector3(-11.9, y, 0), Vector3(0.2, 0.22, 23.0), cyan)
-		Builder.add_detail(root, "WellSeam", Vector3(11.9, y, 0), Vector3(0.2, 0.22, 23.0), cyan)
+	# ---- the station floor and shell
+	_slab(root, "StationFloor", -30.0, 30.0, -30.0, 30.0, 0.0, 1.2, floor_mat)
+	_wall_x(root, "Hull", -30.5, -30.5, 30.5, 0.0, 12.0, plate, 1.0)
+	_wall_x(root, "Hull", 30.5, -30.5, 30.5, 0.0, 12.0, plate, 1.0)
+	_wall_z(root, "Hull", -30.5, -30.5, 30.5, 0.0, 12.0, plate, 1.0)
+	_wall_z(root, "Hull", 30.5, -30.5, 30.5, 0.0, 12.0, plate, 1.0)
+	# Window bands: the station is looking at Phobos, not at a wall.
 	for side: float in [-1.0, 1.0]:
-		Builder.add_detail(root, "WellLip", Vector3(side * 11.2, -0.1, 0), Vector3(1.4, 0.14, 24.4), hazard)
-		Builder.add_detail(root, "WellLip", Vector3(0, -0.1, side * 11.2), Vector3(24.4, 0.14, 1.4), hazard)
-	for i in range(8):
-		var turn := TAU * i / 8.0
-		var dir := Vector3(sin(turn), 0, cos(turn))
-		Builder.add_detail_cylinder(root, "WellPipe", Vector3(dir.x * 11.4, -5.0, dir.z * 11.4), 0.16, 0.16, 9.8, rust)
-		Builder.add_detail(root, "WellBrace", Vector3(dir.x * 9.0, -5.2, dir.z * 9.0), Vector3(4.6, 0.22, 0.3), rust, Vector3(0, turn, 0))
-	Builder.add_box(root, "WellBeam", Vector3(0, -4.4, 0), Vector3(23.0, 0.4, 0.5), rust)
-	Builder.add_box(root, "WellBeam", Vector3(0, -4.4, 0), Vector3(0.5, 0.4, 23.0), rust)
-	Builder.add_box(root, "WellGrate", Vector3(0, -6.8, 0), Vector3(24.4, 0.2, 1.8), trim)
-	Builder.add_box(root, "WellGrate", Vector3(0, -6.8, 0), Vector3(1.8, 0.2, 24.4), trim)
-	Builder.add_detail(root, "WellGrateGlow", Vector3(0, -6.66, 0), Vector3(24.4, 0.06, 0.2), cyan)
-	# Coolant light spilling up the shaft, so the drop reads from the rim and not just from above.
-	_light(root, Vector3(0, -3.2, 0), Color(0.30, 0.88, 0.56), 6.0, 22.0)
-	_light(root, Vector3(0, -8.4, 0), Color(0.30, 0.88, 0.56), 4.0, 15.0)
+		Builder.add_detail(root, "HullGlass", Vector3(side * 30.0, 6.0, 0), Vector3(0.2, 3.2, 44.0), glass)
+		Builder.add_detail(root, "HullGlass", Vector3(0, 6.0, side * 30.0), Vector3(44.0, 3.2, 0.2), glass)
+		for z: float in [-18.0, -6.0, 6.0, 18.0]:
+			Builder.add_detail(root, "HullRib", Vector3(side * 30.2, 6.0, z), Vector3(0.4, 12.0, 0.6), white)
+	# The west hull door to the sniper tower.
+	Builder.add_wall(root, "HullWest", "x", -31.0, -30.0, -30.0, 30.0, 0.0, 12.0, [
+		{"lo": 19.0, "hi": 25.0, "sill": 0.0, "top": 6.0},
+	], plate)
+
+	# ---- central room: lower floor, middle ring, upper ledges
+	Builder.add_wall(root, "CoreNorth", "z", -15.0, -14.0, -14.0, 14.0, 0.0, 9.0, [
+		{"lo": -4.0, "hi": 4.0, "sill": 0.0, "top": 8.0},
+	], plate)
+	Builder.add_wall(root, "CoreNorth", "z", -15.0, -14.0, -14.0, 14.0, 9.0, 12.0, [
+		{"lo": -4.0, "hi": 4.0, "sill": 9.6, "top": 12.0},
+	], plate)
+	Builder.add_wall(root, "CoreSouth", "z", 14.0, 15.0, -14.0, 14.0, 0.0, 5.0, [
+		{"lo": -4.0, "hi": 4.0, "sill": 0.0, "top": 4.6},
+	], plate)
+	Builder.add_wall(root, "CoreSouth", "z", 14.0, 15.0, -14.0, 14.0, 5.0, 12.0, [
+		{"lo": 6.0, "hi": 10.0, "sill": 5.0, "top": 8.0},
+	], plate)
 	for side: float in [-1.0, 1.0]:
-		Builder.add_detail(root, "WellGlow", Vector3(side * 11.85, -5.0, 0), Vector3(0.12, 9.6, 0.55), cyan)
-		Builder.add_detail(root, "WellGlow", Vector3(0, -5.0, side * 11.85), Vector3(0.55, 9.6, 0.12), cyan)
-	_light(root, Vector3(0, -7.0, 0), Color(0.35, 0.85, 0.95), 2.4, 34.0)
-	_light(root, Vector3(0, -4.0, 0), Color(0.30, 0.80, 0.95), 1.2, 20.0)
+		var xa := minf(side * 14.0, side * 15.0)
+		var xb := maxf(side * 14.0, side * 15.0)
+		Builder.add_wall(root, "CoreSide", "x", xa, xb, -14.0, 14.0, 0.0, 5.0, [
+			{"lo": -4.0, "hi": 4.0, "sill": 0.0, "top": 4.6},
+		], plate)
+		Builder.add_wall(root, "CoreSide", "x", xa, xb, -14.0, 14.0, 5.0, 12.0, [
+			{"lo": 6.0, "hi": 10.0, "sill": 5.0, "top": 8.0},
+		], plate)
 
-	# ---- reactor column and the central platform on four bridges
-	Builder.add_box(root, "ReactorColumn", Vector3(0, -3.5, 0), Vector3(3.0, 13.0, 3.0), white)
-	for y: float in [-8.0, -4.0, 0.0, 2.2]:
-		Builder.add_detail(root, "ReactorBand", Vector3(0, y, 0), Vector3(3.4, 0.5, 3.4), cyan)
-	_slab(root, "CorePlatform", -4.5, 4.5, -4.5, 4.5, 3.0, 0.7, plate)
-	for i in range(4):
-		var turn := PI * 0.5 * i + PI * 0.25
-		var dir := Vector3(sin(turn), 0, cos(turn))
-		# Corner beams under the platform, angled out toward the lip of the well.
-		Builder.add_box(root, "PlatformStrut", Vector3(dir.x * 3.6, 1.6, dir.z * 3.6), Vector3(0.7, 3.2, 6.4), rust, Vector3(0, turn, 0))
-	for i in range(4):
-		var turn := PI * 0.5 * i
-		var dir := Vector3(sin(turn), 0, cos(turn))
-		var ring_at := dir * 4.35
-		Builder.add_detail(root, "PlatformRail", Vector3(ring_at.x, 3.55, ring_at.z), Vector3(3.6 if absf(dir.z) > 0.5 else 0.15, 0.1, 3.6 if absf(dir.x) > 0.5 else 0.15), cyan)
-		# A 2.8m bridge from the platform edge to the lip of the well.
-		if absf(dir.z) > 0.5:
-			_slab(root, "CoreBridge", -1.4, 1.4, minf(dir.z * 4.4, dir.z * 12.3), maxf(dir.z * 4.4, dir.z * 12.3), 3.0, 0.5, plate)
-		else:
-			_slab(root, "CoreBridge", minf(dir.x * 4.4, dir.x * 12.3), maxf(dir.x * 4.4, dir.x * 12.3), -1.4, 1.4, 3.0, 0.5, plate)
-		var entry := dir * 17.5
-		var landing := dir * 12.0
-		ramps.append(_ramp(root, "CoreRamp", Vector3(entry.x, 0.0, entry.z), Vector3(landing.x, 3.0, landing.z), 3.2, floor_mat, amber))
+	# Middle ring at five metres.
+	_slab(root, "MidNorth", -14.0, 14.0, -14.0, -9.0, 5.0, 0.7, plate)
+	_slab(root, "MidSouth", -14.0, 14.0, 9.0, 14.0, 5.0, 0.7, plate)
+	_slab(root, "MidWest", -14.0, -9.0, -9.0, 9.0, 5.0, 0.7, plate)
+	_slab(root, "MidEast", 9.0, 14.0, -9.0, 9.0, 5.0, 0.7, plate)
+	ramps.append(_ramp(root, "StairRamp", Vector3(10.0, 0.0, 24.0), Vector3(10.0, 5.0, 14.0), 4.0, floor_mat, hazard))
+	for z: float in [-9.0, 9.0]:
+		_kerb(root, "MidKerb", -14.0, -9.0, z, 5.0, hazard)
+		_kerb(root, "MidKerb", 9.0, 14.0, z, 5.0, hazard)
+	_kerb(root, "MidKerb", -14.0, 14.0, -9.0, 5.0, hazard)
+	_kerb(root, "MidKerb", -14.0, 14.0, 9.0, 5.0, hazard)
 
-	# One pad on the platform, to the spire deck straight above it.
-	pads.append(_pad(root, Vector3(3.4, 3.1, 0.0), Vector3(2.2, 16.0, 0.0), 21.0, cyan, Builder.palette_material("steel"), CYAN_LIGHT, 1.3))
-	# The spire, straight up the middle of the well: the long view.
-	Builder.add_box(root, "Spire", Vector3(0, 12.0, 0), Vector3(0.9, 20.0, 0.9), plate)
-	for y: float in [5.0, 8.0, 11.0, 14.0, 19.0]:
-		Builder.add_detail(root, "SpireRing", Vector3(0, y, 0), Vector3(1.3, 0.28, 1.3), cyan)
-	_slab(root, "SpireDeck", -3.0, 3.0, -3.0, 3.0, 16.0, 0.6, plate)
+	# Upper ledges at ten metres: the north strip runs out onto the roof.
+	_slab(root, "UpperNorth", -14.0, 14.0, -14.0, -9.0, 10.0, 0.7, plate)
+	_slab(root, "UpperWest", -14.0, -9.0, -9.0, 2.0, 10.0, 0.7, plate)
+	ramps.append(_ramp(root, "UpperRamp", Vector3(-11.0, 5.0, 8.0), Vector3(-11.0, 10.0, 2.0), 3.0, plate, hazard))
+	_kerb(root, "UpperKerb", -14.0, 14.0, -9.0, 10.0, hazard)
+	_kerb_z(root, "UpperKerb", -9.0, -9.0, 2.0, 10.0, hazard)
+
+	# ---- the roof: Outer Space, with the atrium open in the middle
+	_slab(root, "RoofNorth", -30.0, 30.0, -30.0, -14.0, 10.0, 0.8, plate)
+	_slab(root, "RoofSouth", -30.0, 30.0, 14.0, 30.0, 10.0, 0.8, plate)
+	_slab(root, "RoofWest", -30.0, -14.0, -14.0, 14.0, 10.0, 0.8, plate)
+	_slab(root, "RoofEast", 14.0, 30.0, -14.0, 14.0, 10.0, 0.8, plate)
+	# Railings around the atrium, broken where the upper ledge comes out.
 	for side: float in [-1.0, 1.0]:
-		_rail(root, "SpireRail", -3.0, 3.0, side * 2.9, 16.0, cyan, 0.8)
-		_rail_z(root, "SpireRail", side * 2.9, -3.0, 3.0, 16.0, cyan, 0.8)
-	_light(root, Vector3(0, 17.4, 0), CYAN_LIGHT, 1.4, 14.0)
+		_rail(root, "RoofRail", side * 14.0 - 0.1, side * 14.0 + 0.1, -14.0, 10.0, cyan, 0.9)
+		_rail(root, "RoofRail", side * 14.0 - 0.1, side * 14.0 + 0.1, 14.0, 10.0, cyan, 0.9)
+	_rail(root, "RoofRail", -14.0, -4.0, -14.0, 10.0, cyan, 0.9)
+	_rail(root, "RoofRail", 4.0, 14.0, -14.0, 10.0, cyan, 0.9)
+	_rail(root, "RoofRail", -14.0, 14.0, 14.0, 10.0, cyan, 0.9)
+	# Wing markings and the low-gravity lift from the upper ledge.
+	for x: float in [-24.0, 24.0]:
+		Builder.add_detail(root, "WingStripe", Vector3(x, 10.02, 0), Vector3(0.4, 0.04, 28.0), amber)
+	for z: float in [-24.0, 24.0]:
+		Builder.add_detail(root, "WingStripe", Vector3(0, 10.02, z), Vector3(56.0, 0.04, 0.4), amber)
+	pads.append(_pad(root, Vector3(0.0, 10.1, -10.0), Vector3(0.0, 10.1, -22.0), 12.5, cyan, Builder.palette_material("steel"), CYAN_LIGHT, 1.6))
 
-	# ---- shell: walls, chamfered corners, ceiling with a hole over the well
-	# Doorways: the cupola and the pod open off the ring at eight metres, the ground
-	# bays open off the atrium floor. Without these the side rooms are sealed boxes.
-	for side_z: float in [-1.0, 1.0]:
-		Builder.add_wall(root, "AtriumWall", "z", side_z * 30.0, side_z * 31.0, -30.5, 30.5, 0.0, 20.0, [
-			{"lo": -5.0, "hi": 5.0, "sill": 0.0, "top": 13.4},
-		], plate)
-	for side_x: float in [-1.0, 1.0]:
-		Builder.add_wall(root, "AtriumWall", "x", side_x * 30.0, side_x * 31.0, -30.5, 30.5, 0.0, 20.0, [
-			{"lo": -4.5, "hi": 4.5, "sill": 0.0, "top": 4.6},
-		], plate)
-	for corner: Vector2 in [Vector2(-27.0, -27.0), Vector2(27.0, -27.0), Vector2(-27.0, 27.0), Vector2(27.0, 27.0)]:
-		# Set into the wall, not across the ring: these used to cut the catwalk corners off.
-		Builder.add_box(root, "CornerWedge", Vector3(corner.x * 1.13, 10.0, corner.y * 1.13), Vector3(4.2, 20.0, 0.8), plate, Vector3(0, PI * 0.25, 0))
-	_slab(root, "Ceiling", -31.0, -11.0, -31.0, 31.0, 20.0, 0.8, plate)
-	_slab(root, "Ceiling", 11.0, 31.0, -31.0, 31.0, 20.0, 0.8, plate)
-	_slab(root, "Ceiling", -11.0, 11.0, -31.0, -11.0, 20.0, 0.8, plate)
-	_slab(root, "Ceiling", -11.0, 11.0, 11.0, 31.0, 20.0, 0.8, plate)
-	for i in range(8):
-		var turn := TAU * i / 8.0
-		var dir := Vector3(sin(turn), 0, cos(turn))
-		Builder.add_box(root, "CeilingRib", Vector3(dir.x * 14.0, 19.3, dir.z * 14.0), Vector3(2.4, 1.4, 26.0), rust, Vector3(0, turn, 0))
+	# The thin west ledge and the Redeemer above the west wing.
+	_slab(root, "ThinLedge", -30.0, -28.0, -2.0, 2.0, 14.0, 0.6, trim)
+	ramps.append(_ramp(root, "LedgeRamp", Vector3(-24.0, 10.0, 6.0), Vector3(-28.0, 14.0, 0.0), 2.5, trim, hazard))
+	_rail(root, "LedgeRail", -30.0, -28.0, 2.0, 14.0, cyan, 0.8)
+	_rail_z(root, "LedgeRail", -28.0, -2.0, 2.0, 14.0, cyan, 0.8)
 
-	# ---- the catwalk ring at eight metres, with gaps where its ramps climb
-	_slab(root, "RingNorth", -30.0, 30.0, -30.0, -27.0, 8.0, 0.7, plate)
-	_slab(root, "RingSouth", -30.0, 30.0, 27.0, 30.0, 8.0, 0.7, plate)
-	_slab(root, "RingWest", -30.0, -27.0, -27.0, 6.0, 8.0, 0.7, plate)
-	_slab(root, "RingWest", -30.0, -27.0, 18.0, 27.0, 8.0, 0.7, plate)
-	_slab(root, "RingEast", 27.0, 30.0, -27.0, -18.0, 8.0, 0.7, plate)
-	_slab(root, "RingEast", 27.0, 30.0, -8.0, 27.0, 8.0, 0.7, plate)
-	for z: float in [-13.0, -4.0, 4.0, 13.0]:
-		Builder.add_box(root, "RingPost", Vector3(-27.2, 4.0, z), Vector3(0.5, 8.0, 0.5), rust)
-		Builder.add_box(root, "RingPost", Vector3(27.2, 4.0, z), Vector3(0.5, 8.0, 0.5), rust)
-	_rail_z(root, "RingRail", -27.0, -27.0, 6.0, 8.0, cyan, 0.9)
-	_rail_z(root, "RingRail", -27.0, 18.0, 27.0, 8.0, cyan, 0.9)
-	_rail_z(root, "RingRail", 27.0, -27.0, -8.0, 8.0, cyan, 0.9)
-	_rail_z(root, "RingRail", 27.0, 18.0, 27.0, 8.0, cyan, 0.9)
-	_rail(root, "RingRail", -30.0, -12.0, -27.0, 8.0, cyan, 0.9)
-	_rail(root, "RingRail", 12.0, 30.0, -27.0, 8.0, cyan, 0.9)
-	_rail(root, "RingRail", -30.0, -12.0, 27.0, 8.0, cyan, 0.9)
-	_rail(root, "RingRail", 12.0, 30.0, 27.0, 8.0, cyan, 0.9)
-	ramps.append(_ramp(root, "RingRampWest", Vector3(-28.5, 0.0, 6.0), Vector3(-28.5, 8.0, 18.0), 2.8, floor_mat, amber))
-	ramps.append(_ramp(root, "RingRampEast", Vector3(28.5, 0.0, -18.0), Vector3(28.5, 8.0, -8.0), 2.8, floor_mat, amber))
-	pads.append(_pad(root, Vector3(-18.0, 0.1, -20.0), Vector3(-20.0, 8.0, -28.5), 17.0, cyan, Builder.palette_material("steel"), CYAN_LIGHT, 1.8))
-	pads.append(_pad(root, Vector3(18.0, 0.1, 20.0), Vector3(20.0, 8.0, 28.5), 17.0, cyan, Builder.palette_material("steel"), CYAN_LIGHT, 1.8))
+	# ---- Lift 1 and the sniper tower, southwest
+	_slab(root, "TowerDeck", -38.0, -30.0, 18.0, 26.0, 6.0, 0.8, plate)
+	ramps.append(_ramp(root, "TowerRamp", Vector3(-26.0, 0.0, 22.0), Vector3(-30.0, 6.0, 22.0), 3.5, plate, hazard))
+	pads.append(_pad(root, Vector3(-24.0, 0.1, 22.0), Vector3(-34.0, 6.0, 22.0), 15.0, cyan, Builder.palette_material("steel"), CYAN_LIGHT, 1.6))
+	for edge: float in [-1.0, 1.0]:
+		_rail(root, "TowerRail", -38.0, -30.0, 18.0 if edge < 0.0 else 26.0, 6.0, cyan, 0.9)
+		_rail_z(root, "TowerRail", -38.0 if edge < 0.0 else -30.0, 18.0, 26.0, 6.0, cyan, 0.9)
+	Builder.add_box(root, "TowerMast", Vector3(-37.0, 9.0, 25.0), Vector3(0.5, 6.0, 0.5), rust)
+	Builder.add_detail(root, "TowerBeacon", Vector3(-37.0, 12.2, 25.0), Vector3(0.8, 0.8, 0.8), amber)
+	_light(root, Vector3(-37.0, 11.0, 25.0), SODIUM, 1.4, 16.0)
 
-	# ---- the cupola (north, at eight metres) and the control pod (south)
-	for north: bool in [true, false]:
-		var z_outer := -40.0 if north else 40.0
-		var z_inner := -30.0 if north else 30.0
-		var tag := "Cupola" if north else "ControlPod"
-		_slab(root, tag + "Floor", -12.0, 12.0, minf(z_outer, z_inner), maxf(z_outer, z_inner), 8.0, 0.7, plate)
-		_wall_z(root, tag + "Outer", z_outer + (0.5 if north else -0.5), -12.0, 12.0, 8.0, 13.5, plate, 1.0)
-		_wall_x(root, tag + "Side", -12.0, minf(z_outer, z_inner), maxf(z_outer, z_inner), 8.0, 13.5, plate, 0.8)
-		_wall_x(root, tag + "Side", 12.0, minf(z_outer, z_inner), maxf(z_outer, z_inner), 8.0, 13.5, plate, 0.8)
-		_slab(root, tag + "Roof", -12.5, 12.5, minf(z_outer, z_inner) - 0.5, maxf(z_outer, z_inner) + 0.5, 13.5, 0.7, plate)
-		# The window: dark glass with a lit frame, looking out at nothing in particular.
-		Builder.add_detail(root, tag + "Glass", Vector3(0, 10.6, z_outer + (0.15 if north else -0.15)), Vector3(20.0, 4.2, 0.2), glass)
-		for x: float in [-9.0, -4.5, 0.0, 4.5, 9.0]:
-			Builder.add_detail(root, tag + "Mullion", Vector3(x, 10.6, z_outer + (0.3 if north else -0.3)), Vector3(0.18, 4.4, 0.28), white)
-		Builder.add_detail(root, tag + "Sill", Vector3(0, 8.5, z_outer + (0.3 if north else -0.3)), Vector3(21.0, 0.4, 0.5), cyan)
-		# Ground room below the module, open to the atrium through the doorway.
-		_slab(root, tag + "UnderFloor", -12.0, 12.0, minf(z_outer, z_inner), maxf(z_outer, z_inner), 0.0, 1.0, floor_mat)
-		_light(root, Vector3(0, 10.8, (z_outer + z_inner) * 0.5), CYAN_LIGHT, 1.0, 12.0)
-		_light(root, Vector3(0, 3.0, (z_outer + z_inner) * 0.5), SODIUM, 0.8, 10.0)
+	# ---- the flak corridor and its secret, northeast
+	Builder.add_wall(root, "FlakWall", "z", -14.5, -13.5, 14.0, 30.0, 0.0, 8.0, [
+		{"lo": 18.0, "hi": 22.0, "sill": 0.0, "top": 5.0},
+	], plate)
+	Builder.add_wall(root, "SecretWall", "x", 26.0, 27.0, -30.0, -24.0, 0.0, 8.0, [
+		{"lo": -28.0, "hi": -26.0, "sill": 0.0, "top": 4.0},
+	], plate)
+	_slab(root, "SecretRoof", 26.0, 30.0, -30.0, -24.0, 8.0, 0.7, plate)
+	Builder.add_detail(root, "SecretGlow", Vector3(28.0, 7.4, -27.0), Vector3(3.0, 0.2, 4.0), cyan)
 
-	# ---- ground bays east and west
-	for east: bool in [true, false]:
-		var x_inner := 30.0 if east else -30.0
-		var x_outer := 44.0 if east else -44.0
-		var tag := "MachineBay" if east else "CryoBay"
-		_slab(root, tag + "Floor", minf(x_inner, x_outer), maxf(x_inner, x_outer), -8.0, 8.0, 0.0, 1.0, floor_mat)
-		_wall_x(root, tag + "Outer", x_outer + (0.5 if east else -0.5), -8.0, 8.0, 0.0, 10.0, plate, 1.0)
-		_wall_z(root, tag + "Side", -8.0, minf(x_inner, x_outer), maxf(x_inner, x_outer), 0.0, 10.0, plate, 0.8)
-		_wall_z(root, tag + "Side", 8.0, minf(x_inner, x_outer), maxf(x_inner, x_outer), 0.0, 10.0, plate, 0.8)
-		_slab(root, tag + "Roof", minf(x_inner, x_outer) - 0.5, maxf(x_inner, x_outer) + 0.5, -8.5, 8.5, 10.0, 0.7, plate)
-		Builder.add_wall(root, tag + "Door", "x", x_inner - 0.5, x_inner + 0.5, -8.0, 8.0, 0.0, 10.0, [
-			{"lo": -3.0, "hi": 3.0, "sill": 0.0, "top": 4.4},
-		], plate)
-		Builder.add_detail(root, tag + "Light", Vector3((x_inner + x_outer) * 0.5, 9.4, 0), Vector3(12.0, 0.2, 0.8), cyan if east else amber)
-		_light(root, Vector3((x_inner + x_outer) * 0.5, 6.0, 0), CYAN_LIGHT if east else SODIUM, 1.0, 12.0)
-		# Inside: crates and one piece of machinery that says what the bay is for.
-		var kit = Builder._kit(root, 3 if east else 5)
-		kit.box(Vector3((x_inner + x_outer) * 0.5, 1.2, -4.0), Vector3(2.6, 2.4, 2.6), "rust")
-		kit.box(Vector3((x_inner + x_outer) * 0.5, 0.8, 4.0), Vector3(3.0, 1.6, 1.6), "hazard")
-		if east:
-			kit.fan(Vector3(x_outer - 0.3, 5.0, 0), Vector3(-1, 0, 0), 2.4)
-		else:
-			kit.tube(Vector3(x_inner, 3.0, -6.0), Vector3(x_outer, 3.0, -6.0), 0.3, "metal")
-			kit.tube(Vector3(x_inner, 3.4, 6.0), Vector3(x_outer, 3.4, 6.0), 0.3, "metal")
-		kit.commit()
-
-	# ---- dressing
+	# ---- dressing and light
 	var kit = Builder._kit(root, 44)
 	for x: float in [-22.0, 22.0]:
 		kit.box(Vector3(x, 1.0, -22.0), Vector3(2.0, 2.0, 2.0), "rust")
 		kit.box(Vector3(x, 0.7, 22.0), Vector3(1.6, 1.4, 1.6), "hazard")
-	for i in range(8):
-		var turn := TAU * i / 8.0 + 0.39
-		var dir := Vector3(sin(turn), 0, cos(turn))
-		kit.tube(Vector3(dir.x * 29.0, 12.0, dir.z * 29.0), Vector3(dir.x * 20.0, 12.0, dir.z * 20.0), 0.18, "metal")
-	kit.sign(Vector3(0, 12.0, -29.2), Vector3(0, 0, 1), "PHOBOS", Color(0.92, 0.96, 1.0), 1.2)
-	kit.sign(Vector3(-29.2, 6.0, 0), Vector3(1, 0, 0), "CRYO", SODIUM, 0.8)
-	kit.sign(Vector3(29.2, 6.0, 0), Vector3(-1, 0, 0), "MACHINE BAY", CYAN_LIGHT, 0.8)
-	kit.sign(Vector3(0, 6.0, 29.2), Vector3(0, 0, -1), "REACTOR", SODIUM, 0.9)
+	kit.sign(Vector3(0, 8.0, -29.2), Vector3(0, 0, 1), "PHOBOS", Color(0.92, 0.96, 1.0), 1.2)
+	kit.sign(Vector3(-29.2, 4.0, 0), Vector3(1, 0, 0), "LIFT 1", SODIUM, 0.8)
+	kit.sign(Vector3(29.2, 4.0, 0), Vector3(-1, 0, 0), "FLAK BAY", CYAN_LIGHT, 0.8)
+	kit.sign(Vector3(0, 4.0, 29.2), Vector3(0, 0, -1), "STAIRS", SODIUM, 0.8)
 	kit.grime(Vector3(0, 0.01, -20.0), Vector2(12.0, 8.0), Vector3.UP)
 	kit.grime(Vector3(18.0, 0.01, 18.0), Vector2(9.0, 9.0), Vector3.UP)
-	for z: float in [-24.0, 24.0]:
-		kit.cable(Vector3(-28.0, 18.0, z), Vector3(28.0, 18.0, z), 2.4, 0.06)
 	kit.commit()
-	_light(root, Vector3(-20.0, 14.0, -20.0), CYAN_LIGHT, 0.9, 20.0)
-	_light(root, Vector3(20.0, 14.0, 20.0), CYAN_LIGHT, 0.9, 20.0)
-	_light(root, Vector3(0, 14.0, 0), Color(0.5, 0.85, 1.0), 0.8, 30.0)
+	_light(root, Vector3(-20.0, 8.0, -20.0), CYAN_LIGHT, 0.9, 20.0)
+	_light(root, Vector3(20.0, 8.0, 20.0), CYAN_LIGHT, 0.9, 20.0)
+	_light(root, Vector3(0, 8.0, 0), Color(0.5, 0.85, 1.0), 0.8, 30.0)
+	_light(root, Vector3(0, 13.0, -22.0), Color(0.55, 0.7, 1.0), 0.7, 26.0)
+	_light(root, Vector3(0, 13.0, 22.0), Color(0.55, 0.7, 1.0), 0.7, 26.0)
 
-	_fence(root, Vector2(45.5, 41.5), [20.0, 26.0], 30.0)
+	_fence(root, Vector2(40.0, 34.0), [10.0, 18.0, 26.0], 30.0)
 
 	var spawns: Array = [
-		Vector3(-20, 1, -20), Vector3(20, 1, 20),
-		Vector3(0, 9, -28.5), Vector3(0, 9, 28.5),
-		Vector3(-28.5, 9, 0), Vector3(28.5, 9, 0),
-		Vector3(0, 9, -35), Vector3(0, 9, 35),
-		Vector3(-38, 1, 0), Vector3(38, 1, 0),
+		Vector3(-20, 1, 24), Vector3(20, 1, 24), Vector3(0, 1, 22),
+		Vector3(-24, 1, -24), Vector3(24, 1, -24), Vector3(0, 1, -24),
+		Vector3(-20, 11, -22), Vector3(20, 11, -22), Vector3(-20, 11, 22), Vector3(20, 11, 22),
 	]
 	var pickups: Array = [
-		{"pos": Vector3(0, 16.8, 2.0), "kind": "sniper"},
-		{"pos": Vector3(0, 8.8, -34), "kind": "launcher"},
-		{"pos": Vector3(-38, 0.8, 0), "kind": "rail"},
-		{"pos": Vector3(38, 0.8, 0), "kind": "shotgun"},
-		{"pos": Vector3(-2.6, 3.8, 2.6), "kind": "health"},
-		{"pos": Vector3(-20, 0.8, -20), "kind": "health"},
-		{"pos": Vector3(20, 0.8, 20), "kind": "health"},
-		{"pos": Vector3(0, 8.8, 35), "kind": "flak"},
-		{"pos": Vector3(-28.5, 8.8, -2.0), "kind": "flak"},
-		{"pos": Vector3(0, 0.8, -26), "kind": "ammo"},
-		{"pos": Vector3(0, 0.8, 26), "kind": "ammo"},
-		{"pos": Vector3(-26, 0.8, 0), "kind": "ammo"},
-		{"pos": Vector3(26, 0.8, 0), "kind": "ammo"},
-		{"pos": Vector3(0, 8.8, -35), "kind": "health"},
-		{"pos": Vector3(-28.5, 8.8, -22), "kind": "ammo"},
-		{"pos": Vector3(28.5, 8.8, 22), "kind": "ammo"},
-	] + Builder._guns("launcher", [Vector3(0, 8.8, 35)]) + Builder._guns("sniper", [Vector3(-20, 8.8, -28.5)])
+		{"pos": Vector3(0, 0.9, 10), "kind": "arc"},
+		{"pos": Vector3(11, 0.9, 0), "kind": "launcher"},
+		{"pos": Vector3(22, 0.9, -20), "kind": "nailer"},
+		{"pos": Vector3(-24, 0.9, 24), "kind": "flak"},
+		{"pos": Vector3(-33, 6.9, 22), "kind": "sniper"},
+		{"pos": Vector3(0, 10.9, -26), "kind": "sniper"},
+		{"pos": Vector3(16, 10.9, 26), "kind": "laser"},
+		{"pos": Vector3(-29, 14.9, 0), "kind": "plasma"},
+		{"pos": Vector3(0, 0.9, 0), "kind": "health"},
+		{"pos": Vector3(-20, 0.9, 20), "kind": "health"},
+		{"pos": Vector3(20, 0.9, 20), "kind": "health"},
+		{"pos": Vector3(0, 5.8, 11), "kind": "ammo"},
+		{"pos": Vector3(0, 10.8, -11), "kind": "ammo"},
+		{"pos": Vector3(-26, 10.9, 0), "kind": "health"},
+		{"pos": Vector3(26, 10.9, 0), "kind": "ammo"},
+		{"pos": Vector3(0, 10.9, 28), "kind": "health"},
+		{"pos": Vector3(-16, 10.9, -26), "kind": "ammo"},
+		{"pos": Vector3(-35, 6.9, 24), "kind": "ammo"},
+		{"pos": Vector3(28, 0.9, -26), "kind": "health"},
+		{"pos": Vector3(10, 5.8, 12), "kind": "ammo"},
+	]
 	var spots: Array = [
-		Vector3(-16, 0.8, 16), Vector3(16, 0.8, -16),
-		Vector3(-24, 0.8, -6), Vector3(24, 0.8, 6),
-		Vector3(-2.2, 3.2, -2.2), Vector3(2.2, 3.2, 2.2),
-		Vector3(0, 8.2, -28.5), Vector3(0, 8.2, 28.5),
-		Vector3(-36, 0.8, 4), Vector3(36, 0.8, -4),
-		Vector3(10, 8.2, -28.5), Vector3(-10, 8.2, 28.5),
+		Vector3(0, 0.8, 10), Vector3(11, 0.8, 0), Vector3(-11, 0.8, 0), Vector3(0, 0.8, -10),
+		Vector3(22, 0.8, -20), Vector3(-24, 0.8, 24), Vector3(0, 5.8, 11), Vector3(11, 5.8, 0),
+		Vector3(0, 10.8, -11), Vector3(-33, 6.8, 22), Vector3(26, 10.8, 0), Vector3(-29, 14.8, 0),
 	]
 	return {
-		"player_spawn": Vector3(-20, 1, -20), "bot_spawn": Vector3(20, 1, 20),
+		"player_spawn": Vector3(0, 1, 24), "bot_spawn": Vector3(0, 1, -24),
 		"spawn_points": spawns,
 		"gravity": 15.0, "jump": 7.6, "air_jump": 7.6,
 		"dodge_speed": 10.0, "dodge_time": 0.20, "dodge_cooldown": 0.8,
-		"jump_pads": pads, "ramps": ramps, "pickups": pickups, "weapon_spots": spots,
-		"portal_spot": Vector3(0, 3.8, -2.8),
+		"gravity_at": func(at: Vector3) -> float: return 0.42 if at.y > 9.5 else 1.0,
+		"jump_pads": pads, "ramps": ramps, "teleports": [],
+		"pickups": pickups, "weapon_spots": spots,
+		"portal_spot": Vector3(0, 0.8, 6),
 		"nav_nodes": {
-			"floor_nw": Vector3(-20, 0.2, -20), "floor_ne": Vector3(20, 0.2, -20),
-			"floor_sw": Vector3(-20, 0.2, 20), "floor_se": Vector3(20, 0.2, 20),
-			"core": Vector3(2.6, 3.2, -2.6), "cryo": Vector3(-38, 0.2, 0), "machine": Vector3(38, 0.2, 0),
-			"under_n": Vector3(0, 0.2, -36), "under_s": Vector3(0, 0.2, 36),
-			# Ring corners, then the four side runs.
-			"corner_nw": Vector3(-28.5, 8.2, -28.5), "corner_ne": Vector3(28.5, 8.2, -28.5),
-			"corner_sw": Vector3(-28.5, 8.2, 28.5), "corner_se": Vector3(28.5, 8.2, 28.5),
-			"ring_n": Vector3(0, 8.2, -28.5), "ring_s": Vector3(0, 8.2, 28.5),
-			"ring_w": Vector3(-28.5, 8.2, -12), "ring_e": Vector3(28.5, 8.2, 12),
-			# Rings to the floor: two ramps, one at each end of the long axis.
-			"ramp_w_foot": Vector3(-28.5, 0.2, 6), "ramp_w_head": Vector3(-28.5, 8.2, 18),
-			"ramp_e_foot": Vector3(28.5, 0.2, -18), "ramp_e_head": Vector3(28.5, 8.2, -8),
-			"cupola": Vector3(0, 8.2, -35), "pod": Vector3(0, 8.2, 35),
+			"core": Vector3(0, 0.2, 0), "south": Vector3(0, 0.2, 22), "sw": Vector3(-22, 0.2, 22),
+			"west": Vector3(-22, 0.2, 0), "nw": Vector3(-22, 0.2, -22), "north": Vector3(0, 0.2, -22),
+			"ne": Vector3(22, 0.2, -22), "east": Vector3(22, 0.2, 0), "se": Vector3(22, 0.2, 22),
+			"lift1": Vector3(-24, 0.2, 24), "stairs_foot": Vector3(10, 0.2, 26),
+			"flak": Vector3(22, 0.2, -20), "secret": Vector3(28, 0.2, -26),
+			"mid_s": Vector3(0, 5.2, 11), "mid_sw": Vector3(-11, 5.2, 11), "mid_w": Vector3(-11, 5.2, 0),
+			"mid_nw": Vector3(-11, 5.2, -11), "mid_n": Vector3(0, 5.2, -11), "mid_ne": Vector3(11, 5.2, -11),
+			"mid_e": Vector3(11, 5.2, 0), "mid_se": Vector3(11, 5.2, 11), "stairs_head": Vector3(10, 5.2, 12),
+			"up_ramp_foot": Vector3(-11, 5.2, 8), "up_ramp_head": Vector3(-11, 10.2, 2),
+			"up_w": Vector3(-11, 10.2, -4), "up_n": Vector3(0, 10.2, -11),
+			"roof_n": Vector3(0, 10.2, -24), "roof_nw": Vector3(-22, 10.2, -22), "roof_w": Vector3(-22, 10.2, 0),
+			"roof_sw": Vector3(-22, 10.2, 22), "roof_s": Vector3(0, 10.2, 24), "roof_se": Vector3(22, 10.2, 22),
+			"roof_e": Vector3(22, 10.2, 0), "roof_ne": Vector3(22, 10.2, -22),
 		},
 		"nav_edges": [
-			["floor_nw", "core"], ["core", "floor_se"], ["floor_ne", "core"], ["core", "floor_sw"],
-			["floor_nw", "floor_ne"], ["floor_sw", "floor_se"], ["floor_nw", "floor_sw"], ["floor_ne", "floor_se"],
-			["floor_nw", "under_n"], ["floor_ne", "under_n"], ["floor_sw", "under_s"], ["floor_se", "under_s"],
-			["floor_nw", "cryo"], ["floor_se", "machine"],
-			["floor_sw", "ramp_w_foot"], ["floor_se", "ramp_e_foot"],
-			["ramp_w_foot", "ramp_w_head"], ["ramp_e_foot", "ramp_e_head"],
-			["ramp_w_head", "corner_sw"], ["ramp_w_head", "ring_w"], ["ramp_e_head", "corner_se"], ["ramp_e_head", "ring_e"],
-			["corner_nw", "ring_w"], ["ring_w", "corner_sw"], ["corner_ne", "ring_e"], ["ring_e", "corner_se"],
-			["corner_nw", "ring_n"], ["ring_n", "corner_ne"], ["corner_sw", "ring_s"], ["ring_s", "corner_se"],
-			["ring_n", "cupola"], ["ring_s", "pod"],
+			["core", "south"], ["core", "west"], ["core", "north"], ["core", "east"],
+			["south", "sw"], ["sw", "west"], ["west", "nw"], ["nw", "north"],
+			["north", "ne"], ["ne", "east"], ["east", "se"], ["se", "south"],
+			["west", "lift1"], ["south", "stairs_foot"], ["stairs_foot", "stairs_head"], ["stairs_head", "mid_s"],
+			["east", "flak"], ["flak", "secret"],
+			["mid_s", "mid_sw"], ["mid_sw", "mid_w"], ["mid_w", "mid_nw"], ["mid_nw", "mid_n"],
+			["mid_n", "mid_ne"], ["mid_ne", "mid_e"], ["mid_e", "mid_se"], ["mid_se", "mid_s"],
+			["mid_w", "up_ramp_foot"], ["up_ramp_foot", "up_ramp_head"], ["up_ramp_head", "up_w"],
+			["up_w", "up_n"], ["up_n", "roof_n"],
+			["roof_n", "roof_nw"], ["roof_nw", "roof_w"], ["roof_w", "roof_sw"], ["roof_sw", "roof_s"],
+			["roof_s", "roof_se"], ["roof_se", "roof_e"], ["roof_e", "roof_ne"], ["roof_ne", "roof_n"],
 		],
 		"nav_reach": 1.4,
 	}

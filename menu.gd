@@ -16,9 +16,9 @@ const MAPS := [
 	{"name": "DEADHALL", "about": "Tight brick halls, stairs and a lava pit."},
 	{"name": "HELIX STATION", "about": "An industrial atrium: pit, catwalk ring, gallery and corner rooms."},
 	{"name": "SALVAGE YARD", "about": "Container lanes, a crane deck and a night scrapyard."},
-	{"name": "FACING WORLDS", "about": "Two towers, one long bridge, and a very long way down."},
-	{"name": "DECK 16", "about": "Industrial hall: toxic sump, catwalk ring, roof gantry."},
-	{"name": "PHOBOS", "about": "Station atrium round a reactor well. Cupolas, catwalks, spire."},
+	{"name": "FACING WORLDS", "about": "Two asteroid towers, a two-lane bridge and a flag dais. Deathmatch adaptation."},
+	{"name": "DECK 16", "about": "Three-tier industrial hall: slime pools, catwalk ring, rocket chamber."},
+	{"name": "PHOBOS", "about": "Low-gravity station: three-level core, sniper tower, outer-space roof."},
 	{"name": "CITY TO MOON", "about": "Tower City's dense core, highways, landmarks and train, with a direct climb to the moon."},
 ]
 

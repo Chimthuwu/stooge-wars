@@ -139,12 +139,16 @@ void fragment() {
 static func contains(arena: int, pos: Vector3) -> bool:
 	if arena == 4:
 		return DeadhallLevel.in_lava(pos)
-	# Deck 16: the sump down the middle of the hall, three and a half metres down.
+	# Deck 16: the main slime pool, the northwest flak pool and the southeast pool.
 	if arena == 8:
-		return pos.y < -2.6 and absf(pos.x) < 30.0 and absf(pos.z) < 8.0
-	# Phobos: the reactor well under the central platform.
-	if arena == 9:
-		return pos.y < -6.0 and absf(pos.x) < 8.0 and absf(pos.z) < 8.0
+		if pos.y >= -1.0:
+			return false
+		if absf(pos.x) < 12.0 and absf(pos.z) < 7.0:
+			return true
+		if pos.x > 28.0 and pos.x < 36.0 and pos.z > 16.0 and pos.z < 24.0:
+			return true
+		return pos.x < -30.0 and pos.x > -36.0 and pos.z < -22.0 and pos.z > -26.0
+	# Phobos has no hazard floor: falling off the station is handled by the void kill.
 	if arena != 1 or pos.y > BURN_Y:
 		return false
 	var across_x := absf(absf(pos.x) - FOUNDRY_LINES) < BURN_HALF_WIDTH and absf(pos.z) < FOUNDRY_HALF_LENGTH

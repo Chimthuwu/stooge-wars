@@ -54,16 +54,22 @@ func _initialize() -> void:
 
 	shots = ([
 		[UTLevels.FACE, Vector3(0, 3.0, 8), Vector3(0, 11, 50), "face_low"],
-		[UTLevels.FACE, Vector3(0, 12.2, -2), Vector3(0, 14, 48), "face_bridge"],
+		[UTLevels.FACE, Vector3(0, 16.5, -2), Vector3(0, 16, 48), "face_bridge"],
 		[UTLevels.FACE, Vector3(-6, 21.6, 30), Vector3(4, 20, 44), "face_balcony"],
+		[UTLevels.FACE, Vector3(0, 3.0, 58), Vector3(0, 2, 82), "face_flag"],
+		[UTLevels.FACE, Vector3(0, 22.0, 92), Vector3(0, 18, 60), "face_roof"],
 		[UTLevels.FACE, Vector3(46, 34, -52), Vector3(0, 12, 0), "face_wide"],
 		[UTLevels.DECK, Vector3(-36, 2.6, -18), Vector3(2, -2.5, 0), "deck_sump"],
 		[UTLevels.DECK, Vector3(0, 8.4, 16), Vector3(0, 7, -22), "deck_bridge"],
 		[UTLevels.DECK, Vector3(0, 15.2, -14), Vector3(-6, 0, 2), "deck_gantry"],
+		[UTLevels.DECK, Vector3(-37, 2.5, 7), Vector3(-36, 1.2, 3), "deck_rocket"],
+		[UTLevels.DECK, Vector3(24, 3.0, 12), Vector3(33, -2, 20), "deck_pool"],
 		[UTLevels.DECK, Vector3(52, 26, -46), Vector3(0, 6, 0), "deck_wide"],
-		[UTLevels.PHOBOS, Vector3(0, 9.4, -24), Vector3(0, -3, 4), "phobos_well"],
-		[UTLevels.PHOBOS, Vector3(15, 2.0, 15), Vector3(-1, 2.5, -1), "phobos_core"],
+		[UTLevels.PHOBOS, Vector3(0, 8.5, 12), Vector3(0, -2, 0), "phobos_well"],
+		[UTLevels.PHOBOS, Vector3(10, 4.0, 10), Vector3(-8, 0, -8), "phobos_core"],
 		[UTLevels.PHOBOS, Vector3(-27, 9.4, 12), Vector3(4, 3, -4), "phobos_ring"],
+		[UTLevels.PHOBOS, Vector3(-25, 14.0, 25), Vector3(-37, 9, 25), "phobos_tower"],
+		[UTLevels.PHOBOS, Vector3(0, 16.0, 30), Vector3(0, 10, 0), "phobos_roof"],
 		[UTLevels.PHOBOS, Vector3(40, 24, -40), Vector3(0, 3, 0), "phobos_wide"],
 	])
 

@@ -12,8 +12,11 @@ var arenas: Array = []
 var current := 0
 var report: Array = []
 var max_proj := 0
+var high := false          # keep the player on the highest nav node so bots must climb
+var probe_target := Vector3.INF
 
 func _initialize() -> void:
+	high = OS.get_cmdline_user_args().has("high")
 	arenas = [7, 8, 9]
 	var scene: PackedScene = load("res://Main.tscn")
 	game = scene.instantiate()
@@ -32,8 +35,27 @@ func _process(_delta: float) -> bool:
 		game._start_match()
 		started = true
 		return false
+	# Teleport pads: stand on the first one and check the destination is reached.
+	if frame == 6 and not game.teleports.is_empty():
+		probe_target = game.teleports[0].target
+		game.player.global_position = game.teleports[0].pos + Vector3.UP * 0.2
+		game.player.velocity = Vector3.ZERO
+	if frame == 9 and probe_target != Vector3.INF:
+		var reached: bool = game.player.global_position.distance_to(probe_target) < 3.0
+		print("teleport probe: %s (at %s)" % ["ok" if reached else "FAILED", _fmt(game.player.global_position)])
+		game.player.global_position = game.get_player_spawn()
+		probe_target = Vector3.INF
+	if high and frame > 10 and frame % 30 == 0:
+		var best := Vector3.INF
+		for node_name in game.arena_info.get("nav_nodes", {}):
+			var at: Vector3 = game.arena_info.nav_nodes[node_name]
+			if best == Vector3.INF or at.y > best.y:
+				best = at
+		if best != Vector3.INF:
+			game.player.global_position = best + Vector3.UP * 0.3
+			game.player.velocity = Vector3.ZERO
 	_collect()
-	if frame >= sample_from + 1800:
+	if frame >= sample_from + 3600:
 		_finish_arena()
 		if current + 1 >= arenas.size():
 			for line in report:
