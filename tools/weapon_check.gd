@@ -1,0 +1,91 @@
+extends SceneTree
+# Fires each of the four newest guns at a bot in a real arena and reports the damage done,
+# then lists which guns every arena's pickups turned into:
+#   godot --headless --path . --script res://tools/weapon_check.gd
+
+const GUNS := [10, 11, 12, 13]
+const ARENAS := 10
+
+var game: Node
+var frame := 0
+var step := 0
+var gun_index := 0
+var fired_at := 0
+var target
+var report: Array = []
+var spot := Vector3.ZERO
+var mine_at := Vector3.INF
+
+func _initialize() -> void:
+	game = load("res://Main.tscn").instantiate()
+	root.add_child(game)
+	game.arena_choice = 0
+
+func _process(_delta: float) -> bool:
+	frame += 1
+	if frame == 2:
+		game.mp.bot_count = 1
+		game.mp.skill = 0
+		game._build_arena()
+	elif frame == 4:
+		game._start_match()
+	elif frame == 60:
+		game.game_state = "playing"
+		target = game.mp.bots.values()[0]
+		_next_gun()
+	elif frame > 60 and gun_index < GUNS.size():
+		_hold_target()
+		if frame - fired_at > 150:
+			var left: int = int(target.bot.get_meta("health", 100))
+			report.append("%s: bot health 100 -> %d (%d damage), player speed after %.1f" % [game.WEAPON_NAMES[GUNS[gun_index]], left, 100 - left, game.player.velocity.length()])
+			gun_index += 1
+			if gun_index < GUNS.size():
+				_next_gun()
+	elif gun_index >= GUNS.size():
+		_pickups()
+		for line in report:
+			print("CHECK ", line)
+		quit()
+		return true
+	return false
+
+func _next_gun() -> void:
+	var kind: int = GUNS[gun_index]
+	game.owned[kind] = true
+	game.ammo[kind] = -1
+	game.selected_weapon = kind
+	game.target_weapon = kind
+	game.switch_state = game.SwitchState.NONE
+	game.extras.waits.fill(0.0)
+	game.player.velocity = Vector3.ZERO
+	target.bot.set_meta("health", 100)
+	var camera: Camera3D = game.camera
+	var forward := -camera.global_transform.basis.z
+	forward = Vector3(forward.x, 0, forward.z).normalized()
+	camera.global_transform = camera.global_transform.looking_at(camera.global_position + forward, Vector3.UP)
+	var reach: float = {10: 8.0, 11: 8.0, 12: 10.0, 13: 5.0}[kind]
+	spot = camera.global_position + forward * reach - Vector3.UP * 0.8
+	mine_at = Vector3.INF
+	_hold_target()
+	game._fire_selected()
+	fired_at = frame
+
+# The bot stands still where it is put; for the mines, it walks onto the first one once it is down.
+func _hold_target() -> void:
+	if GUNS[gun_index] == 11 and frame - fired_at > 60:
+		for b in game.extras.bolts:
+			if b.kind == "sticky" and b.stuck:
+				mine_at = b.node.global_position
+		if mine_at != Vector3.INF:
+			spot = mine_at - Vector3.UP * 0.8
+	target.bot.global_position = spot
+	target.bot.velocity = Vector3.ZERO
+
+func _pickups() -> void:
+	for arena in ARENAS:
+		game.arena_choice = arena
+		game._build_arena()
+		game._place_pickups()
+		var kinds: Array = game.pickups.map(func(p): return p.kind).filter(func(k): return game.WEAPON_KINDS.has(k))
+		var fresh := kinds.filter(func(k): return k in ["saw", "sticky", "glaive", "thump"])
+		report.append("arena %d: %d guns, new ones: %s" % [arena, kinds.size(), ", ".join(fresh)])

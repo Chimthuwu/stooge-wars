@@ -377,8 +377,9 @@ func setup(owner_world) -> void:
 	_build_home(rng)
 	_dress_depths(rng)
 	_dress_moon(rng)
-	for planet in space.planets:
-		_dress_planet(planet, rng)
+	if space:
+		for planet in space.planets:
+			_dress_planet(planet, rng)
 	for note in NOTES:
 		notes.append(game._tone_sound(note, 0.9))
 	for i in 4:
@@ -787,7 +788,7 @@ func _dress_air(eye: Vector3, _delta: float) -> void:
 		two = Color(1.0, 0.08, 0.02) if hell else Journey.BLOOD * 2.0
 		kind = 4
 		strength = 0.7
-	elif layer == world.space:
+	elif world.space and layer == world.space:
 		var planet: Dictionary = world.space._near(eye)
 		if not planet.is_empty():
 			one = planet.glow

@@ -128,6 +128,21 @@ func climb_start() -> Vector3:
 func climb_style() -> Array:
 	return [false, Color(0.2, 0.18, 0.25)]
 
+# A world can turn off the systems it does not use. The old worlds keep everything.
+func hostile() -> bool:
+	return true
+
+func uses_space() -> bool:
+	return true
+
+func uses_paths() -> bool:
+	return true
+
+# The moon over the start is normally climbed by a ring. A world can ask for a direct
+# vertical route instead (sky/climb.gd: _plan_direct).
+func direct_climb() -> bool:
+	return false
+
 func build_moon_landmark() -> void:
 	pass
 
@@ -147,7 +162,7 @@ func setup(owner_game) -> Dictionary:
 		_note_tint(rim_material)
 	build_home()
 	climb = Climb.new()
-	climb.plan(climb_start(), moon, hash([SEED, "climb", look_index]))
+	climb.plan(climb_start(), moon, hash([SEED, "climb", look_index]), direct_climb())
 	build_landmark()
 	far_material = Far.material()
 	build_far()
@@ -167,18 +182,20 @@ func setup(owner_game) -> Dictionary:
 	ground_skin_batch.multimesh.use_custom_data = false
 	ground_skin_batch.multimesh.mesh = Biomes.skin_mesh()
 	add_child(ground_skin_batch)
-	paths = Paths.new()
+	paths = Paths.new() if uses_paths() else null
 	depths = Depths.new()
-	space = Space.new()
+	space = Space.new() if uses_space() else null
 	for layer in [paths, depths, space]:
-		add_child(layer)
-		layer.setup(self)
+		if layer:
+			add_child(layer)
+			layer.setup(self)
 	wonder = Wonder.new()
 	add_child(wonder)
 	wonder.setup(self)
-	critters = Critters.new()
-	add_child(critters)
-	critters.setup(self)
+	if hostile():
+		critters = Critters.new()
+		add_child(critters)
+		critters.setup(self)
 	_stream(home, 27)
 	if waiting.is_empty():
 		_cut_far()
@@ -212,7 +229,8 @@ func setup(owner_game) -> Dictionary:
 				base_info.pickups.append({"pos": step.at + Vector3(-2, 0.7, 0), "kind": ["sniper", "launcher", "laser", "shotgun"][(rests / 3) % 4]})
 			rests += 1
 	for layer in [paths, depths, space]:
-		base_info.pickups.append_array(layer.pickups())
+		if layer:
+			base_info.pickups.append_array(layer.pickups())
 	# What streaming found in the same places is not wanted twice.
 	for spec in base_info.pickups:
 		loot_positions[Vector3i((spec.pos as Vector3).round())] = true
@@ -300,8 +318,10 @@ func stop_ride() -> void:
 	dropping = false
 	applied = {}
 	for layer in [paths, depths, space, wonder]:
-		layer.reset()
-	critters.reset()
+		if layer:
+			layer.reset()
+	if critters:
+		critters.reset()
 	_apply_rules()
 
 # The platform number at a height. The home platform is 100, the ground is 0, and
@@ -483,7 +503,7 @@ func _process(_delta: float) -> void:
 	var player: CharacterBody3D = game.player
 	var budget := FALL_FRAME_BUDGET if player.velocity.y < -8.0 else PER_FRAME
 	_stream(player.position, budget)
-	if game.game_state == "playing":
+	if hostile() and game.game_state == "playing":
 		_update_traps(player.position, _delta)
 	if player.is_on_floor() and player.velocity.y <= 0.0:
 		bounce_chain = 0
@@ -498,13 +518,15 @@ func _process(_delta: float) -> void:
 	update_far()
 	_blend_air(_delta)
 	for part in [paths, depths, space, wonder]:
-		part.update(_delta, player.position)
+		if part:
+			part.update(_delta, player.position)
 	var buried: bool = game.camera.global_position.y < HIDE_SURFACE
 	if ground_skin_batch:
 		ground_skin_batch.visible = not buried and not on_moon and biome != Biomes.PLAIN
 	for node in surface:
 		node.visible = not buried
-	critters.step(_delta, Biomes.PLAIN if on_moon else biome)
+	if critters:
+		critters.step(_delta, Biomes.PLAIN if on_moon else biome)
 	if game.game_state != "playing":
 		peak = player.position.y
 		return
@@ -786,7 +808,8 @@ func _update_traps(at: Vector3, delta: float) -> void:
 # More for more people and further out.
 func _wave_size(at: Vector3) -> int:
 	var people: int = game.mp.player_count() if game.mp and game.mp.connected() else 1
-	return mini(2 + critters.tier(at) + (people - 1), 8)
+	var tier: int = 0 if critters == null else critters.tier(at)
+	return mini(2 + tier + (people - 1), 8)
 
 func _arm(trap: Dictionary) -> void:
 	trap.armed = true

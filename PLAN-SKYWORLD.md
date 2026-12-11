@@ -1,20 +1,37 @@
 # Sky world: rebuilding SkyJump3D's best ideas in Godot
 
-Status (8 December 2026, after commits `0aab858` and `e9dd782`): the project now has movement, endless streaming, two distinct worlds,
-three movement biomes, a climb to each moon, depths to platform -1000, five outer planets,
-pathways, creature ranks/bosses, and shared creatures in multiplayer. Checkpoints `00f2d46` and
-`bd52054` add the first whole-world biome look, jungle troops, weather, bounce/trap platforms,
-scattered loot and creature morphing. A windowed visual comparison confirmed changes to the sky,
-fog, light and platform tint. This work is source-reviewed and still needs ordinary playtesting.
+Status (11 December 2026, City-to-Moon rebuild): the open-world selection is now one world,
+`sky/city_moon.gd`: a compact 7x7-block city about 380 m across, with eight enterable buildings,
+three landmarks, a central ascent tower and lift, an elevated ring road, a road tunnel, a
+ two-station rideable train, two drivable vehicles (car and truck), 24 pedestrians, and a direct
+vertical climb to the moon at (0, 1480, 0). The old Tower City and Great Tree scripts remain on
+disk but are no longer loaded; their streaming, climb, depths, traffic and landmark helpers were
+salvaged. The Depths/Hell descent is preserved, with the city well handing the player to
+platform 0.
 
-The current uncommitted follow-up makes biome palettes, ground skins and distant silhouettes more
-distinct, speeds the environment transition and adds a landing cue. It also seals the negative-depth
-route until platform 0, moves stations to clearer milestones, sends Hell-lava deaths to the upper
-world, guarantees the portal module at home, increases scattered loot and extends grapple range.
-These changes still need script validation and playtesting. A 600-frame windowed source run found
-Tower City traversal averaging 43.9 fps at 1280x720; profiling and optimization remain open. Windows
-and Web release exports were rebuilt from `0aab858`, before this current follow-up; Web was not
-deployed.
+Second pass (later on 11 December): the road tunnel is now a real underpass below the
+z = -28 street (open ramps from x = +/-132 down to a lit 8 m-deep deck between x = +/-100; the
+ground and road paint were rebuilt so nothing solid crosses the street grid). Street traffic is
+16 lane cars and trucks that follow the road surface through the tunnel, keep their distance,
+give way at crossings and stop for the player; press E beside one to hijack it. Driving uses a
+chase camera, refuses to let you out above 9 m/s, and only lets you out where a standing
+capsule fits on solid ground. Cars reach 32 m/s, trucks 17 m/s with slower steering.
+Interiors have lit ceiling panels in each building's colour. The portal gun is its own weapon
+(slot 15, key V): left click places one portal, right click the other.
+
+Validated by tools in `tools/`: `city_probe.gd` (lifts, car enter/exit, the train carries the
+player with zero drift at 14 m/s, the moon sets `on_moon`, the well reaches platform 0),
+`city_drive_check.gd` (hijack, exit refused at speed, safe exit 2.45 m beside the car, car vs
+truck acceleration, a car driven east-to-west through the whole tunnel, ambient traffic closest
+pair 5.25 m over 20 s), `portal_gun_check.gd` and `weapon_check.gd` (all ten arenas still build).
+`city_perf.gd` measured 59.8 fps average (min 58, vsync-capped) at 1280x720 with 364 draw calls,
+6 353 nodes and 55 physics bodies, windowed on an RX 6600.
+
+Not yet tested: a full human playthrough of every interior, every climb step with the real
+controller, every road/tunnel junction, NPC traffic reactions beyond a basic yield, and
+multiplayer vehicles. Vehicles are gated off in connected rooms; the train is local. The old
+sections below describe the two-world era and are kept for history; they do not describe the
+current open world.
 
 ## What was studied
 

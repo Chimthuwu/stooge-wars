@@ -264,7 +264,7 @@ func mine() -> Array:
 
 # ---------------------------------------------------------------- placing
 
-func shoot() -> void:
+func shoot(which: int = -1) -> void:
 	if wait > 0.0:
 		return
 	wait = 0.25
@@ -301,7 +301,7 @@ func shoot() -> void:
 	if _exit_spot(portal) == Vector3.INF:
 		_refuse("NOT ENOUGH ROOM")
 		return
-	var slot := next
+	var slot := next if which < 0 else which
 	for id in pairs:
 		for i in 2:
 			var other = pairs[id][i]

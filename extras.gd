@@ -1,31 +1,51 @@
 extends RefCounted
-# Five more guns, slots 6 to 10 (indices 5 to 9). The classic arena-shooter kit, in this game's own dress:
+# Nine more guns, slots 6 to 14 (indices 5 to 13):
 #   RAILGUN        a slow, hard hitscan that goes through up to three fighters
 #   NAILER         a fast stream of light hits, held down
 #   ARC RIFLE      a violet beam that arcs on to a second target near the first
 #   GRENADIER      bouncing grenades on a fuse
 #   PLASMA CANNON  one huge slow ball and a very big blast. Rare.
+#   SAWBLADE       a spinning disc that ricochets off walls up to four times: bank it round corners
+#   STICKY MINES   lobbed charges that stick where they land and blow when someone comes near. Four at most
+#   GLAIVE         a blade that flies out and comes back, cutting everyone it passes, both ways
+#   THUMPER        a short cone of force: hurts what is in front and throws you the other way
 # game.gd calls into this through a handful of hooks; the rest lives here.
 
 const Kit := preload("res://gun_kit.gd")
 
 const FIRST := 5
-const COUNT := 5
-const NAMES := ["RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON"]
-const KINDS := {"rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9}
-const AMMO := [6, 60, 14, 8, 3]            # what one pickup gives in the open worlds
-const AMMO_MAX := [18, 180, 42, 24, 9]
-const WAIT := [1.45, 0.075, 0.5, 0.75, 2.1]
-const COLOURS := [Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2)]
+const COUNT := 9
+const NAMES := ["RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER"]
+const KINDS := {"rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "saw": 10, "sticky": 11, "glaive": 12, "thump": 13}
+const AMMO := [6, 60, 14, 8, 3, 10, 6, 12, 8]            # what one pickup gives in the open worlds
+const AMMO_MAX := [18, 180, 42, 24, 9, 30, 18, 36, 24]
+const WAIT := [1.45, 0.075, 0.5, 0.75, 2.1, 0.55, 0.6, 0.35, 0.9]
+const COLOURS := [Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2),
+	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0)]
+const CUES := ["sniper", "rifle", "laser", "rocket", "flak", "laser", "rocket", "rifle", "flak"]
 const REMOTE := 10   # on the wire, slot i is sent as REMOTE + i - FIRST
 
-# What shows up as pickups: plasma is the rare one.
-const POOL := ["rail", "nailer", "arc", "grenade", "rail", "nailer", "arc", "grenade", "plasma"]
+# What shows up as pickups. Plasma is the rare one and is picked apart from these.
+const POOL := ["rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump"]
+
+const SAW_SPEED := 34.0
+const SAW_BOUNCES := 4
+const SAW_DAMAGE := 55
+const STICKY_MOST := 4       # a fifth one sets off the oldest
+const STICKY_REACH := 3.5    # how near someone has to come
+const STICKY_ARM := 0.6
+const GLAIVE_SPEED := 32.0
+const GLAIVE_OUT := 24.0     # metres before it turns back
+const GLAIVE_DAMAGE := 45
+const THUMP_REACH := 9.0
+const THUMP_CONE := 0.85     # radians either side of where you look
+const THUMP_DAMAGE := 80
+const THUMP_PUSH := 15.0
 
 var game
 var models: Array = []
-var waits := [0.0, 0.0, 0.0, 0.0, 0.0]
-var bolts: Array = []     # grenades and plasma balls in flight
+var waits: Array = []
+var bolts: Array = []     # everything in flight: grenades, balls, saws, mines and glaives
 var glows: Dictionary = {}
 var beams: Dictionary = {}
 var ball_meshes: Dictionary = {}
@@ -34,13 +54,15 @@ var ball_meshes: Dictionary = {}
 
 func setup(owner_game) -> void:
 	game = owner_game
+	waits.resize(COUNT)
+	waits.fill(0.0)
 	for i in COUNT:
 		var model := Node3D.new()
 		model.name = "Viewmodel" + NAMES[i].replace(" ", "")
 		model.visible = false
 		game.viewmodel_container.add_child(model)
 		var kit := Kit.new()
-		call(["_rail", "_nailer", "_arc", "_grenadier", "_plasma"][i], kit, COLOURS[i])
+		call(["_rail", "_nailer", "_arc", "_grenadier", "_plasma", "_saw", "_sticky", "_glaive", "_thumper"][i], kit, COLOURS[i])
 		kit.build(model)
 		models.append(model)
 
@@ -86,6 +108,22 @@ func art(item: Node3D, kind: int) -> void:
 			game._pickup_part(art_node, Vector3(0, 0.05, -0.15), Vector3(0.2, 0.2, 0.7), steel)
 			game._pickup_part(art_node, Vector3(0, 0.0, 0.1), Vector3(0.32, 0.32, 0.26), lit)
 			game._pickup_part(art_node, Vector3(0, -0.1, 0.4), Vector3(0.14, 0.2, 0.2), dark)
+		5:
+			game._pickup_part(art_node, Vector3(0, 0.0, 0.1), Vector3(0.2, 0.2, 0.6), dark)
+			game._pickup_part(art_node, Vector3(0, 0.12, -0.3), Vector3(0.5, 0.04, 0.5), lit)
+			game._pickup_part(art_node, Vector3(0, 0.12, -0.3), Vector3(0.12, 0.08, 0.12), steel)
+		6:
+			game._pickup_part(art_node, Vector3(0, 0.0, 0.1), Vector3(0.18, 0.2, 0.5), dark)
+			for x in [-0.16, 0.0, 0.16]:
+				game._pickup_part(art_node, Vector3(x, 0.22, -0.1), Vector3(0.12, 0.12, 0.12), lit)
+		7:
+			game._pickup_part(art_node, Vector3(0, 0.05, 0.0), Vector3(0.9, 0.05, 0.14), lit)
+			game._pickup_part(art_node, Vector3(0, 0.05, 0.0), Vector3(0.14, 0.05, 0.9), lit)
+			game._pickup_part(art_node, Vector3(0, 0.05, 0.0), Vector3(0.2, 0.1, 0.2), dark)
+		8:
+			game._pickup_part(art_node, Vector3(0, 0.05, 0.15), Vector3(0.26, 0.26, 0.5), dark)
+			game._pickup_part(art_node, Vector3(0, 0.05, -0.25), Vector3(0.5, 0.5, 0.12), lit)
+			game._pickup_part(art_node, Vector3(0, 0.05, -0.15), Vector3(0.36, 0.36, 0.1), steel)
 		_:
 			game._pickup_part(art_node, Vector3(0, 0.05, 0.0), Vector3(0.34, 0.34, 0.9), dark)
 			game._pickup_part(art_node, Vector3(0, 0.05, -0.5), Vector3(0.28, 0.28, 0.2), lit)
@@ -107,9 +145,11 @@ func swap(kind: String, at: Vector3) -> String:
 	if not kind in ["launcher", "shotgun", "sniper", "laser"]:
 		return kind
 	var roll := absi(hash(Vector3i(at.round()))) % 100
-	if roll >= 48:
+	if roll >= 55:
 		return kind
-	return POOL[posmod(roll * 7 + int(at.x + at.z), POOL.size())] if roll < 44 else "plasma" if int(at.y) % 3 == 0 else POOL[roll % 8]
+	if roll < 4:
+		return "plasma"
+	return POOL[posmod(roll * 7 + int(at.x + at.z), POOL.size())]
 
 # ---------------------------------------------------------------- the models
 
@@ -182,6 +222,56 @@ func _plasma(kit, colour: Color) -> void:
 	kit.lamp(Vector3(0, 0.155, 0.1), Vector3(0.06, 0.006, 0.2), colour)
 	kit.grip(-0.085, 0.22, rubber, Kit.RUBBER)
 
+func _saw(kit, colour: Color) -> void:
+	var metal := Kit.surface("metal")
+	var steel := Kit.surface("steel")
+	var rubber := Kit.surface("grip")
+	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.1, 0.12, 0.34), Kit.SOOT)
+	# The open throat with a blade waiting in it.
+	kit.block(metal, Vector3(0, 0.07, -0.22), Vector3(0.22, 0.02, 0.36), Kit.OXIDE)
+	kit.block(metal, Vector3(0, -0.02, -0.22), Vector3(0.22, 0.02, 0.36), Kit.OXIDE)
+	kit.rod(steel, Vector3(0, 0.025, -0.24), Vector3(0, 0.035, -0.24), 0.09, Kit.BARE, 14)
+	kit.lamp(Vector3(0, 0.03, -0.24), Vector3(0.03, 0.012, 0.03), colour)
+	kit.lamp(Vector3(0.056, 0.0, 0.14), Vector3(0.002, 0.04, 0.2), colour)
+	kit.grip(-0.065, 0.2, rubber, Kit.RUBBER)
+
+func _sticky(kit, colour: Color) -> void:
+	var metal := Kit.surface("metal")
+	var steel := Kit.surface("steel")
+	var rubber := Kit.surface("grip")
+	kit.rod(metal, Vector3(0, 0.02, 0.18), Vector3(0, 0.02, -0.36), 0.045, Kit.TAN, 14)
+	kit.rod(steel, Vector3(0, 0.02, -0.36), Vector3(0, 0.02, -0.42), 0.06, Kit.BLUED, 14)
+	# Three charges clipped along the top.
+	for i in 3:
+		kit.rod(metal, Vector3(0, 0.085, 0.08 - i * 0.12), Vector3(0, 0.085, 0.02 - i * 0.12), 0.03, Kit.SOOT, 10)
+		kit.lamp(Vector3(0, 0.118, 0.05 - i * 0.12), Vector3(0.016, 0.006, 0.016), colour)
+	kit.grip(-0.035, 0.2, rubber, Kit.RUBBER)
+
+func _glaive(kit, colour: Color) -> void:
+	var metal := Kit.surface("metal")
+	var steel := Kit.surface("steel")
+	var rubber := Kit.surface("grip")
+	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.08, 0.1, 0.3), Kit.BLUED)
+	# The blade rides on the front: four arms round a hub.
+	kit.block(steel, Vector3(0, 0.03, -0.14), Vector3(0.34, 0.012, 0.05), Kit.BARE, 0.002)
+	kit.block(steel, Vector3(0, 0.03, -0.14), Vector3(0.05, 0.012, 0.34), Kit.BARE, 0.002)
+	kit.rod(metal, Vector3(0, 0.02, -0.14), Vector3(0, 0.045, -0.14), 0.04, Kit.SOOT, 12)
+	kit.lamp(Vector3(0, 0.048, -0.14), Vector3(0.025, 0.004, 0.025), colour)
+	kit.grip(-0.055, 0.2, rubber, Kit.RUBBER)
+
+func _thumper(kit, colour: Color) -> void:
+	var metal := Kit.surface("metal")
+	var steel := Kit.surface("steel")
+	var rubber := Kit.surface("grip")
+	kit.block(metal, Vector3(0, 0.0, 0.12), Vector3(0.15, 0.15, 0.38), Kit.OLIVE)
+	# A short, wide bell.
+	kit.rod(metal, Vector3(0, 0.02, -0.06), Vector3(0, 0.02, -0.2), 0.07, Kit.PARKER, 16)
+	kit.rod(steel, Vector3(0, 0.02, -0.2), Vector3(0, 0.02, -0.3), 0.115, Kit.BLUED, 16)
+	kit.lamp(Vector3(0, 0.02, -0.305), Vector3(0.15, 0.15, 0.01), colour)
+	for x in [-1.0, 1.0]:
+		kit.rod(steel, Vector3(x * 0.08, 0.05, 0.2), Vector3(x * 0.08, 0.05, -0.05), 0.014, Kit.BARE, 8)
+	kit.grip(-0.08, 0.22, rubber, Kit.RUBBER)
+
 # ---------------------------------------------------------------- firing
 
 func update(delta: float) -> void:
@@ -199,15 +289,18 @@ func reset() -> void:
 		if is_instance_valid(b.node):
 			b.node.queue_free()
 	bolts.clear()
-	waits = [0.0, 0.0, 0.0, 0.0, 0.0]
+	waits.fill(0.0)
 
 func fire(kind: int) -> void:
 	var slot := kind - FIRST
 	if game.switch_state != game.SwitchState.NONE or waits[slot] > 0.0 or not (game.owned[kind] or game.warming):
 		return
+	# One glaive at a time: it has to come back first.
+	if slot == 7 and bolts.any(func(b): return b.kind == "glaive" and b.mine):
+		return
 	waits[slot] = WAIT[slot] * game._fire_rate()
 	game._share_shot(REMOTE + slot)
-	game._play_cue(["sniper", "rifle", "laser", "rocket", "flak"][slot])
+	game._play_cue(CUES[slot])
 	_recoil(slot)
 	game._spend(kind)
 	var camera: Camera3D = game.camera
@@ -225,14 +318,65 @@ func fire(kind: int) -> void:
 		2:
 			var struck := _hitscan(from, forward, muzzle, 48, 1, COLOURS[2], 0.03, 0.12)
 			_arc_on(struck, from)
-		3:
-			_launch(from + forward * 0.9, forward * 17.0 + Vector3.UP * 4.5, "grenade")
+		8:
+			_thump(from, forward, true)
 		_:
-			_launch(from + forward * 1.1, forward * 15.0, "plasma")
+			_throw(slot, from, forward, true)
 	game._update_hud()
 
+# Everything that flies, from where and which way it was fired. Shared by your own shots and others'.
+func _throw(slot: int, from: Vector3, forward: Vector3, mine: bool) -> void:
+	match slot:
+		3:
+			_launch(from + forward * 0.9, forward * 17.0 + Vector3.UP * 4.5, "grenade", mine)
+		4:
+			_launch(from + forward * 1.1, forward * 15.0, "plasma", mine)
+		5:
+			_launch(from + forward * 0.9, forward * SAW_SPEED, "saw", mine)
+		6:
+			if mine:
+				var laid: Array = bolts.filter(func(b): return b.kind == "sticky" and b.mine)
+				if laid.size() >= STICKY_MOST:
+					_blast(laid[0].node.global_position, laid[0])
+					laid[0].node.queue_free()
+					bolts.erase(laid[0])
+			_launch(from + forward * 0.9, forward * 15.0 + Vector3.UP * 3.0, "sticky", mine)
+		7:
+			_launch(from + forward * 0.9, forward * GLAIVE_SPEED, "glaive", mine)
+			bolts[-1].merge({"start": from, "back": false, "hits": {}})
+
+# A cone of force. Yours hurts what is in front of you and pushes you away from where you look:
+# aimed at the floor, that is a jump.
+func _thump(from: Vector3, forward: Vector3, mine: bool) -> void:
+	var colour: Color = COLOURS[8]
+	var side := forward.cross(Vector3.UP if absf(forward.y) < 0.95 else Vector3.RIGHT).normalized()
+	var up := side.cross(forward).normalized()
+	for i in 8:
+		var a := i * TAU / 8.0
+		var ray := (forward + (side * cos(a) + up * sin(a)) * tan(THUMP_CONE) * 0.8).normalized()
+		_beam(from + forward * 0.8, from + ray * THUMP_REACH * 0.7, colour, 0.05, 0.18)
+	game._impact_effect(from + forward * 2.0, true, -forward, mine)
+	if not mine:
+		return
+	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+	var bodies: Array = game.mp.bodies().map(func(body): return body.get_rid())
+	for enemy in game._enemies():
+		if not is_instance_valid(enemy):
+			continue
+		var chest: Vector3 = enemy.global_position + Vector3.UP * 0.8
+		var d: float = from.distance_to(chest)
+		if d > THUMP_REACH or d < 0.01 or forward.angle_to(chest - from) > THUMP_CONE:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(from, chest)
+		query.exclude = bodies
+		if not space.intersect_ray(query).is_empty():
+			continue
+		game._damage_enemy(enemy, int(THUMP_DAMAGE * (1.0 - 0.6 * d / THUMP_REACH)), from, true)
+		game._trigger_hitmarker()
+	game.player.velocity += -forward * THUMP_PUSH
+
 func _recoil(slot: int) -> void:
-	var heavy: float = [0.22, 0.04, 0.08, 0.14, 0.24][slot]
+	var heavy: float = [0.22, 0.04, 0.08, 0.14, 0.24, 0.1, 0.1, 0.08, 0.3][slot]
 	game.viewmodel_recoil_pos = Vector3(randf_range(-0.01, 0.01), heavy * 0.25, heavy)
 	game.viewmodel_recoil_rot = heavy * 1.2
 	if is_instance_valid(game.viewmodel_flash_light):
@@ -293,34 +437,64 @@ func _arc_on(struck: Dictionary, from: Vector3) -> void:
 		game._damage_enemy(best, 26, to, true)
 		_beam(at, to, COLOURS[2], 0.022, 0.14)
 
-func _launch(at: Vector3, velocity: Vector3, kind: String) -> void:
+func _launch(at: Vector3, velocity: Vector3, kind: String, mine: bool = true) -> void:
 	var node := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	var plasma := kind == "plasma"
-	mesh.radius = 0.55 if plasma else 0.16
-	mesh.height = mesh.radius * 2.0
-	mesh.radial_segments = 12
-	mesh.rings = 6
-	node.mesh = mesh
-	node.material_override = glow(9 if plasma else 8)
+	node.mesh = _bolt_mesh(kind)
+	node.material_override = glow(KINDS[kind])
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = at
 	game.add_child(node)
-	bolts.append({"node": node, "v": velocity, "kind": kind, "life": 4.0 if plasma else 1.7, "mine": true})
+	var life: float = {"plasma": 4.0, "saw": 2.6, "sticky": 25.0, "glaive": 4.0}.get(kind, 1.7)
+	bolts.append({"node": node, "v": velocity, "kind": kind, "life": life, "mine": mine, "bounces": 0, "stuck": false, "arm": STICKY_ARM})
 
-# One step of a grenade or ball. False when it is spent.
+func _bolt_mesh(kind: String) -> Mesh:
+	if not ball_meshes.has(kind):
+		var mesh: Mesh
+		match kind:
+			"saw":
+				var disc := CylinderMesh.new()
+				disc.top_radius = 0.3
+				disc.bottom_radius = 0.3
+				disc.height = 0.05
+				disc.radial_segments = 10
+				disc.rings = 1
+				mesh = disc
+			"glaive":
+				var blade := BoxMesh.new()
+				blade.size = Vector3(1.0, 0.05, 0.16)
+				mesh = blade
+			_:
+				var ball := SphereMesh.new()
+				ball.radius = {"plasma": 0.55, "sticky": 0.2}.get(kind, 0.16)
+				ball.height = ball.radius * 2.0
+				ball.radial_segments = 12
+				ball.rings = 6
+				mesh = ball
+		ball_meshes[kind] = mesh
+	return ball_meshes[kind]
+
+# One step of anything in flight. False when it is spent.
 func _step(b: Dictionary, delta: float) -> bool:
 	var node: Node3D = b.node
 	if not is_instance_valid(node) or game.game_state != "playing":
 		return false
 	b.life -= delta
+	if b.life <= 0.0 and b.kind in ["saw", "glaive"]:
+		return false
+	match b.kind:
+		"saw":
+			return _step_saw(b, node, delta)
+		"sticky":
+			if b.stuck:
+				return _step_mine(b, node, delta)
+		"glaive":
+			return _step_glaive(b, node, delta)
 	var plasma: bool = b.kind == "plasma"
 	if not plasma:
 		b.v.y -= 18.0 * delta
 	var start := node.global_position
 	var finish: Vector3 = start + b.v * delta
-	var query := PhysicsRayQueryParameters3D.create(start, finish)
-	query.exclude = [game.player.get_rid()]
-	var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
+	var hit := _ray(start, finish)
 	if hit.is_empty():
 		node.global_position = finish
 	else:
@@ -328,6 +502,13 @@ func _step(b: Dictionary, delta: float) -> bool:
 		if plasma or game._is_enemy(body):
 			_blast(hit.position + hit.normal * 0.2, b)
 			return false
+		if b.kind == "sticky":
+			# It sticks where it lands, and waits.
+			node.global_position = hit.position + hit.normal * 0.12
+			b.stuck = true
+			b.v = Vector3.ZERO
+			b.life = 25.0
+			return true
 		# A grenade bounces and loses a little each time.
 		node.global_position = hit.position + hit.normal * 0.2
 		b.v = b.v.bounce(hit.normal) * 0.55
@@ -336,17 +517,101 @@ func _step(b: Dictionary, delta: float) -> bool:
 		return false
 	return true
 
+func _ray(start: Vector3, finish: Vector3) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(start, finish)
+	query.exclude = [game.player.get_rid()]
+	return game.get_world_3d().direct_space_state.intersect_ray(query)
+
+# Straight on, off every wall, until it bites someone or runs out of bounces.
+func _step_saw(b: Dictionary, node: Node3D, delta: float) -> bool:
+	node.rotate_object_local(Vector3.UP, delta * 30.0)
+	var start := node.global_position
+	var hit := _ray(start, start + b.v * delta)
+	if hit.is_empty():
+		node.global_position = start + b.v * delta
+		return true
+	if game._is_enemy(hit.collider):
+		if b.mine:
+			game._damage_enemy(hit.collider, SAW_DAMAGE, hit.position, true)
+			game._trigger_hitmarker()
+		game._impact_effect(hit.position, false, hit.get("normal", Vector3.UP), b.mine)
+		return false
+	b.bounces += 1
+	game._impact_effect(hit.position, false, hit.normal, b.mine)
+	game._play_cue_3d("impact", hit.position)
+	if b.bounces > SAW_BOUNCES:
+		return false
+	node.global_position = hit.position + hit.normal * 0.15
+	b.v = b.v.bounce(hit.normal)
+	return true
+
+# A laid mine: armed after a moment, then it waits for someone to come close.
+func _step_mine(b: Dictionary, node: Node3D, delta: float) -> bool:
+	b.arm -= delta
+	var lit: float = 0.6 + 0.4 * sin(b.life * (14.0 if b.arm <= 0.0 else 4.0))
+	node.scale = Vector3.ONE * lit
+	if b.life <= 0.0:
+		_blast(node.global_position, b)
+		return false
+	if b.arm > 0.0:
+		return true
+	var at := node.global_position
+	# Yours watch for your enemies. Someone else's only matters when it is you who walks up to it.
+	var near: Array = game._enemies() if b.mine else [game.player]
+	for body in near:
+		if is_instance_valid(body) and at.distance_to(body.global_position + Vector3.UP * 0.8) < STICKY_REACH:
+			_blast(at, b)
+			return false
+	return true
+
+# Out to its full reach or the first wall, then home again through anything. It cuts each
+# fighter once on the way out and once on the way back.
+func _step_glaive(b: Dictionary, node: Node3D, delta: float) -> bool:
+	node.rotate_y(delta * 22.0)
+	var at := node.global_position
+	var home: Vector3 = (game.player.global_position + Vector3.UP * 0.8) if b.mine else b.start
+	if b.back:
+		if at.distance_to(home) < 1.6:
+			return false
+		b.v = (home - at).normalized() * GLAIVE_SPEED * 1.15
+		node.global_position = at + b.v * delta
+	else:
+		var hit := _ray(at, at + b.v * delta)
+		if not hit.is_empty() and not game._is_enemy(hit.collider):
+			game._impact_effect(hit.position, false, hit.normal, b.mine)
+			b.back = true
+			b.hits = {}
+		else:
+			node.global_position = at + b.v * delta
+		if node.global_position.distance_to(b.start) > GLAIVE_OUT:
+			b.back = true
+			b.hits = {}
+	if b.mine:
+		for enemy in game._enemies():
+			if not is_instance_valid(enemy) or b.hits.has(enemy.get_instance_id()):
+				continue
+			var chest: Vector3 = enemy.global_position + Vector3.UP * 0.8
+			if node.global_position.distance_to(chest) < 1.3:
+				b.hits[enemy.get_instance_id()] = true
+				game._damage_enemy(enemy, GLAIVE_DAMAGE, chest, true)
+				game._trigger_hitmarker()
+				game._impact_effect(chest, false, Vector3.UP)
+	return true
+
 func _blast(at: Vector3, b: Dictionary) -> void:
 	var plasma: bool = b.kind == "plasma"
-	var radius := 10.0 if plasma else 5.5
-	var damage := 170.0 if plasma else 85.0
-	game._impact_effect(at, true, Vector3.UP)
+	var radius: float = {"plasma": 10.0, "sticky": 4.5}.get(b.kind, 5.5)
+	var damage: float = {"plasma": 170.0, "sticky": 95.0}.get(b.kind, 85.0)
+	game._impact_effect(at, true, Vector3.UP, b.mine)
 	game._play_cue_3d("blast", at)
-	if plasma and game.sky_world and is_instance_valid(game.sky_world):
-		game.sky_world.splash(at, radius)   # the open worlds' creatures feel the whole of it
 	if plasma:
 		game._play_cue_3d("flak", at)
 		_beam(at - Vector3.UP * radius * 0.3, at + Vector3.UP * radius * 0.3, COLOURS[4], 0.5, 0.35)
+	# Someone else's blast is only a picture here: the one who fired it deals the damage.
+	if not b.mine:
+		return
+	if plasma and game.sky_world and is_instance_valid(game.sky_world):
+		game.sky_world.splash(at, radius)   # the open worlds' creatures feel the whole of it
 	for enemy in game._enemies():
 		if not is_instance_valid(enemy):
 			continue
@@ -368,11 +633,12 @@ func remote(id: int, from: Vector3, forward: Vector3) -> void:
 	var slot := id - REMOTE
 	if slot < 0 or slot >= COUNT:
 		return
-	game._play_cue_3d(["sniper", "rifle", "laser", "rocket", "flak"][slot], from)
+	game._play_cue_3d(CUES[slot], from)
+	if slot == 8:
+		_thump(from, forward, false)
+		return
 	if slot >= 3:
-		var plasma := slot == 4
-		_launch(from + forward * 1.0, forward * (15.0 if plasma else 17.0) + (Vector3.ZERO if plasma else Vector3.UP * 4.5), "plasma" if plasma else "grenade")
-		bolts[-1].mine = false
+		_throw(slot, from, forward, false)
 		return
 	var query := PhysicsRayQueryParameters3D.create(from + forward * 0.8, from + forward * 400.0)
 	var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)

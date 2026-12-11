@@ -106,9 +106,10 @@ func _hold(kind: int) -> void:
 	gun = kind
 	var carbine = bot.find_child("BotIonCarbine", true, false)
 	if carbine:
-		# One silhouette per weapon kind: nine guns, so nine shapes and a clamp for safety.
+		# One silhouette per weapon kind: fourteen guns, so fourteen shapes and a clamp for safety.
 		var shapes := [Vector3.ONE, Vector3(2.0, 1.9, 1.1), Vector3(2.2, 1.4, 0.85), Vector3(0.9, 0.9, 1.9), Vector3(1.4, 1.4, 1.3),
-			Vector3(0.8, 0.8, 2.4), Vector3(2.3, 1.7, 1.0), Vector3(1.2, 2.1, 1.2), Vector3(1.9, 1.8, 1.5), Vector3(1.6, 1.2, 1.6)]
+			Vector3(0.8, 0.8, 2.4), Vector3(2.3, 1.7, 1.0), Vector3(1.2, 2.1, 1.2), Vector3(1.9, 1.8, 1.5), Vector3(1.6, 1.2, 1.6),
+			Vector3(1.8, 0.9, 1.4), Vector3(1.3, 1.6, 1.3), Vector3(2.4, 0.6, 1.0), Vector3(1.7, 1.7, 0.9)]
 		carbine.scale = shapes[clampi(kind, 0, shapes.size() - 1)]
 
 func tick(delta: float) -> void:
@@ -118,7 +119,7 @@ func tick(delta: float) -> void:
 		_pick_target()
 	if player == bot:
 		# Nobody to fight: stand and wait.
-		bot.velocity = Vector3(0, 0.0 if bot.is_on_floor() else bot.velocity.y - game.arena_gravity * delta, 0)
+		bot.velocity = Vector3(0, 0.0 if bot.is_on_floor() else bot.velocity.y - game.arena_gravity * game.gravity_scale(bot.global_position) * delta, 0)
 		bot.move_and_slide()
 		return
 	_update_bot(delta)
@@ -353,7 +354,7 @@ func _abort_bot_route(reason: String = "") -> void:
 		# Fall back to pathfinding toward nearest ramp
 		if is_instance_valid(player) and is_instance_valid(bot):
 			var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
-			if not nearest_ramp.is_empty():
+			if not nearest_ramp.is_empty() and bot.global_position.distance_to(nearest_ramp.entry) < 28.0:
 				bot_route_mode = "ramp"
 				bot_route_active = true
 				bot_bridge_route_active = true
@@ -397,7 +398,7 @@ func _update_bot(delta: float) -> void:
 				steer = Vector3.ZERO
 			bot.velocity.x = steer.x
 			bot.velocity.z = steer.z
-			bot.velocity.y -= game.arena_gravity * delta
+			bot.velocity.y -= game.arena_gravity * game.gravity_scale(bot.global_position) * delta
 			bot.move_and_slide()
 			_update_bot_chassis_rotation(delta)
 			return
@@ -416,8 +417,8 @@ func _update_bot(delta: float) -> void:
 		bot_watchdog_timer = 1.2
 		bot_last_watchdog_pos = bot.global_position
 
-	# Knocked off ramp mid-ascent fallback
-	if bot_route_on_ramp and bot.is_on_floor() and bot.global_position.y < 0.6:
+	# Knocked off ramp mid-ascent fallback (below the foot, not just the first step)
+	if bot_route_on_ramp and bot.is_on_floor() and bot.global_position.y < bot_route_entry.y - 0.5:
 		_abort_bot_route("ramp_obstruction")
 
 	# Airborne / falling watchdog
@@ -445,7 +446,7 @@ func _update_bot(delta: float) -> void:
 		bot.velocity.x = drop_dir.x * 6.0
 		bot.velocity.z = drop_dir.z * 6.0
 		if not bot.is_on_floor():
-			bot.velocity.y -= game.arena_gravity * delta
+			bot.velocity.y -= game.arena_gravity * game.gravity_scale(bot.global_position) * delta
 		bot.move_and_slide()
 		if bot.is_on_floor() and bot.global_position.y < 1.2:
 			bot.velocity.y = 0.0
@@ -478,10 +479,22 @@ func _update_bot(delta: float) -> void:
 					bot_route_target = nearest_pad.pos
 					bot_route_landing = nearest_pad.get("target_deck", Vector3(0, 7.0, 0))
 					bot_route_pad_impulse = float(nearest_pad.get("impulse", 16.0))
+				else:
+					# No pad on this map: the ramps are the way up.
+					var no_pad_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
+					if not no_pad_ramp.is_empty() and bot.global_position.distance_to(no_pad_ramp.entry) < 28.0:
+						bot_route_mode = "ramp"
+						bot_route_active = true
+						bot_bridge_route_active = true
+						bot_route_on_ramp = false
+						bot_bridge_route_on_ramp = false
+						bot_route_entry = no_pad_ramp.entry
+						bot_route_landing = no_pad_ramp.landing
+						bot_route_target = no_pad_ramp.entry
 			else:
 				# Jump pad on cooldown: fall back to pathfinding toward nearest ramp!
 				var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
-				if not nearest_ramp.is_empty():
+				if not nearest_ramp.is_empty() and bot.global_position.distance_to(nearest_ramp.entry) < 28.0:
 					bot_route_mode = "ramp"
 					bot_route_active = true
 					bot_bridge_route_active = true
@@ -494,7 +507,7 @@ func _update_bot(delta: float) -> void:
 	elif py > 2.2 and by < 2.4: # Player is on mid-catwalks or cooling ring
 		if not bot_route_active:
 			var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
-			if not nearest_ramp.is_empty():
+			if not nearest_ramp.is_empty() and bot.global_position.distance_to(nearest_ramp.entry) < 28.0:
 				bot_route_mode = "ramp"
 				bot_route_active = true
 				bot_bridge_route_active = true
@@ -506,7 +519,7 @@ func _update_bot(delta: float) -> void:
 
 	elif py - by > 2.2 and not bot_route_active: # Both of us are up, and they are higher
 		var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
-		if not nearest_ramp.is_empty():
+		if not nearest_ramp.is_empty() and bot.global_position.distance_to(nearest_ramp.entry) < 28.0:
 			bot_route_mode = "ramp"
 			bot_route_active = true
 			bot_bridge_route_active = true
@@ -524,6 +537,11 @@ func _update_bot(delta: float) -> void:
 				if bot.global_position.distance_to(bot_route_entry) < 2.0:
 					bot_route_on_ramp = true
 					bot_bridge_route_on_ramp = true
+			elif bot.global_position.y < bot_route_entry.y - 0.3 and bot.global_position.distance_to(bot_route_entry) > 2.5:
+				# Walked past the foot and ended up under the ramp: back out and try again.
+				bot_route_on_ramp = false
+				bot_bridge_route_on_ramp = false
+				pursuit_target = bot_route_entry
 			if bot_route_on_ramp:
 				pursuit_target = bot_route_landing
 				var h_dist := Vector2(bot.global_position.x - bot_route_landing.x, bot.global_position.z - bot_route_landing.z).length()
@@ -578,8 +596,9 @@ func _update_bot(delta: float) -> void:
 	var sight_blocked = not game.get_world_3d().direct_space_state.intersect_ray(sight_probe).is_empty()
 
 	if distance > 6.0 or sight_blocked or bot_route_active or seeking:
-		var direction := to_player.normalized()
-		var probe := PhysicsRayQueryParameters3D.create(eye, eye + direction * minf(distance, 4.0))
+		var to_target := pursuit_target - bot.global_position
+		var direction := to_target.normalized()
+		var probe := PhysicsRayQueryParameters3D.create(eye, eye + direction * minf(to_target.length(), 4.0))
 		probe.exclude = [bot.get_rid(), player.get_rid()]
 		var obstruction = game.get_world_3d().direct_space_state.intersect_ray(probe)
 
@@ -701,7 +720,7 @@ func _update_bot(delta: float) -> void:
 			bot.velocity.z = strafe_vec.z * 6.4 * skill.speed
 
 	if not bot.is_on_floor():
-		bot.velocity.y -= game.arena_gravity * delta
+		bot.velocity.y -= game.arena_gravity * game.gravity_scale(bot.global_position) * delta
 	else:
 		bot.velocity.y = 0.0
 		if distance > 4.0 and (randf() < 0.008 or (bot.get_slide_collision_count() > 0 and randf() < 0.025)):
@@ -713,7 +732,7 @@ func _update_bot(delta: float) -> void:
 	# Dodgeable Plasma Bolt Firing with line of sight (replaces instantaneous raycast)
 	seen_for = 0.0 if sight_blocked else seen_for + delta
 	if distance < (90.0 if gun == 3 else 36.0) and bot_fire_wait <= 0.0 and seen_for >= skill.react:
-		var pace := [1.0, 1.5, 1.35, 2.2, 0.4, 2.4, 1.2, 1.1, 1.7, 2.0]
+		var pace := [1.0, 1.5, 1.35, 2.2, 0.4, 2.4, 1.2, 1.1, 1.7, 2.0, 1.3, 1.6, 1.2, 1.8]
 		bot_fire_wait = randf_range(1.05, 1.35) * skill.rate * pace[clampi(gun, 0, pace.size() - 1)]
 		_bot_fire(distance)
 

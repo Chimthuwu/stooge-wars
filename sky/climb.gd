@@ -25,7 +25,10 @@ static var beacon: StandardMaterial3D
 static func thinness(height: float) -> float:
 	return lerpf(1.0, THIN, smoothstep(THIN_FROM, THIN_FULL, height))
 
-func plan(first: Vector3, moon: Vector3, seed_value: int) -> void:
+func plan(first: Vector3, moon: Vector3, seed_value: int, direct := false) -> void:
+	if direct:
+		_plan_direct(first, moon, seed_value)
+		return
 	# A moon hanging over the start is climbed by a ring that circles it, so any way up
 	# is a way up from wherever the player stands in the city.
 	if Vector2(moon.x - first.x, moon.z - first.z).length() < OVERHEAD:
@@ -169,6 +172,72 @@ func _plan_ring(first: Vector3, moon: Vector3, seed_value: int) -> void:
 		var at := axis + dir * lerpf(start_r, target_r, f)
 		at.y = lerpf(from.at.y, end_y, f)
 		_add({"kind": "rest" if n == hops else "hop", "at": at, "half": 4.0 if n == hops else 3.0})
+
+# A direct way up: a tight spiral round the centreline, opening out only in the last
+# stretch so the landing hop reaches the moon's rim instead of its underside.
+func _plan_direct(first: Vector3, moon: Vector3, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var axis := Vector3(moon.x, 0.0, moon.z)
+	var top := moon.y - 24.0
+	var angle := 0.0
+	_add({"kind": "rest", "at": first, "half": 6.0})
+	var i := 0
+	while steps[-1].at.y < top and steps.size() < 2400:
+		var kind: String = PATTERN[i % PATTERN.size()]
+		i += 1
+		var last: Dictionary = steps[-1]
+		var s := 1.0 / thinness(last.at.y)
+		var rise := 2.5 * pow(s, 0.8)
+		var gap := 5.5 * pow(s, 0.7)
+		var half := rng.randf_range(1.8, 2.4)
+		match kind:
+			"ledge":
+				half = 1.3
+				gap = 5.0 * pow(s, 0.7)
+			"mover", "swing", "spinner":
+				rise = 1.5 * pow(s, 0.8)
+				gap = 4.5
+				half = 2.4
+			"pad":
+				rise = 11.0
+				gap = 6.0
+				half = 3.0
+				last.half = maxf(last.half, 3.0)
+				last.pad = true
+			"grapple":
+				rise = 12.0
+				gap = 8.0
+				half = 4.0
+			"rest":
+				half = 6.0
+		var height: float = last.at.y + rise
+		# Keep the way within 18 m of the middle until the moon is close, then open out
+		# to just past its rim: the climb is vertical, not a ring around the moon.
+		var radius := 18.0
+		if height > 1280.0:
+			radius = lerpf(18.0, Moon.RADIUS + 12.0, clampf((height - 1280.0) / 170.0, 0.0, 1.0))
+		var want: float = last.half + gap + half
+		var at := Vector3.ZERO
+		for turn in 720:
+			at = axis + Vector3(cos(angle), 0.0, sin(angle)) * radius
+			if Vector2(at.x - last.at.x, at.z - last.at.z).length() >= want:
+				break
+			angle += 0.02
+		at.y = height
+		var step := {"kind": kind, "at": at, "half": half}
+		if kind == "grapple":
+			var along := Vector3(at.x - last.at.x, 0.0, at.z - last.at.z).normalized()
+			step.anchor = at + along * 3.0 + Vector3(0, 10.0, 0)
+		_add(step)
+	# Four short hops in onto the dome, ending on a resting place at the rim.
+	var from: Dictionary = steps[-1]
+	var rim := Vector3(axis.x + 118.0, moon.y - Moon.DOME * pow(118.0 / Moon.RADIUS, 2.0) + 1.0, axis.z)
+	for n in range(1, 5):
+		var f := float(n) / 4.0
+		var at: Vector3 = from.at.lerp(rim, f)
+		at.y = lerpf(from.at.y, rim.y, f)
+		_add({"kind": "rest" if n == 4 else "hop", "at": at, "half": 4.0 if n == 4 else 3.0})
 
 func _radius(at: Vector3, axis: Vector3) -> float:
 	return Vector2(at.x - axis.x, at.z - axis.z).length()

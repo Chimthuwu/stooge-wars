@@ -11,7 +11,8 @@ const ACID := Color(0.72, 1.0, 0.25)
 const ENERGY := Color(0.88, 1.0, 0.36)   # game.gd tints pickup labels with these two
 const MAYHEM := Color(1.0, 0.15, 0.55)
 # Rifle, launcher, flak, sniper, laser.
-const GUN_COLORS := [Color(0.72, 1.0, 0.25), Color(1.0, 0.24, 0.42), Color(1.0, 0.86, 0.3), Color(0.76, 0.36, 1.0), Color(0.1, 0.75, 1.0), Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2)]
+const GUN_COLORS := [Color(0.72, 1.0, 0.25), Color(1.0, 0.24, 0.42), Color(1.0, 0.86, 0.3), Color(0.76, 0.36, 1.0), Color(0.1, 0.75, 1.0), Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2),
+	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.95, 0.55, 0.2)]
 const NAME_FLASH := 1.6
 
 var game
@@ -207,7 +208,7 @@ func _draw_weapon() -> void:
 		x += 28 if picked else 16
 	_text(at + Vector2(14, 28), str(gun + 1), 16, Color(BONE, 0.55), 0, digits)
 	if game.has_portal:
-		_draw_portals(at + Vector2(-34, 22), gun == 0)
+		_draw_portals(at + Vector2(-34, 22), gun == game.PORTAL_GUN)
 	if flash > 0.0:
 		var alpha := clampf(flash * 2.5, 0.0, 1.0)
 		var slide := maxf(0.0, flash - (NAME_FLASH - 0.15)) * 160.0
@@ -223,8 +224,8 @@ func _draw_portals(at: Vector2, in_hand: bool) -> void:
 		draw_arc(middle, 11.0, 0.0, TAU, 24, color, 3.0)
 		if pair[i] != null:
 			draw_circle(middle, 6.0, color)
-		if in_hand and game.portals.next == i:
-			_slant(middle.x - 28, middle.y - 3, 8, 6, BONE)
+		if in_hand:
+			_text(middle + Vector2(-30, 6), "LR"[i], 14, Color(BONE, 0.8))
 
 func _draw_score() -> void:
 	var mp = game.mp

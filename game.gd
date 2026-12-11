@@ -10,9 +10,9 @@ const Multiplayer := preload("res://mp.gd")
 const Hud := preload("res://hud.gd")
 const SkyWorld := preload("res://sky/base.gd")
 const SkyAir := preload("res://sky/air.gd")
-const SKY_WORLDS := [preload("res://sky/tower_city.gd"), preload("res://sky/great_tree.gd")]
-const SKY := 10  # the sky worlds come after the ten arenas
-const LAST_ARENA := 11
+const SKY_WORLDS := [preload("res://sky/city_moon.gd")]
+const SKY := 10  # the open world comes after the ten arenas
+const LAST_ARENA := 10
 const WarmUp := preload("res://warm_up.gd")
 const Lava := preload("res://lava.gd")
 const Menu := preload("res://menu.gd")
@@ -62,11 +62,12 @@ const LAND_KEEP := [0.55, 0.2]      # share of speed kept on touchdown with no k
 const LAND_COAST := [6.0, 3.0]      # and never more than this
 
 # Weapons: 0 rifle, 1 launcher, 2 flak cannon, 3 sniper, 4 laser.
-const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER", "RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON"]
+const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER", "RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN"]
+const PORTAL_GUN := 14   # its own gun: left click places one portal, right click the other
 const DEV_SECRET_CODE := "#STOOGEDEVuwu"
-const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9}
-const WEAPON_AMMO := [-1, 8, 12, 6, 70, 6, 60, 14, 8, 3]   # open worlds: what one pickup gives
-const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210, 18, 180, 42, 24, 9]
+const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "saw": 10, "sticky": 11, "glaive": 12, "thump": 13}
+const WEAPON_AMMO := [-1, 8, 12, 6, 70, 6, 60, 14, 8, 3, 10, 6, 12, 8, -1]   # open worlds: what one pickup gives
+const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210, 18, 180, 42, 24, 9, 30, 18, 36, 24, -1]
 const WEAPON_RESPAWN := 7.0
 const SNIPER_DAMAGE := 90
 const SNIPER_WAIT := 1.4
@@ -108,6 +109,7 @@ var grapple_requested := false
 var glide_hold_time := 0.0
 var glide_used := 0.0
 var sky_world
+var driving = null
 var gliding := false
 var mantle_cooldown_left := 0.0
 var mantle_time := 0.0
@@ -197,8 +199,8 @@ var hud_ui
 var crosshair: Control
 var selected_weapon := 0
 # For the HUD: which guns you hold, and rounds left in each (-1 is unlimited).
-var owned: Array[bool] = [true, false, false, false, false, false, false, false, false, false]
-var ammo: Array[int] = [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+var owned: Array[bool] = [true, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
+var ammo: Array[int] = [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1]
 var extras
 var dev_code_buffer := ""
 var dev_code_time_left := 0.0
@@ -254,6 +256,8 @@ var pickup_nodes: Array[Node3D] = []
 var pickups: Array[Dictionary] = []
 var jump_pads: Array[Dictionary] = []
 var ramps: Array[Dictionary] = []
+var teleports: Array[Dictionary] = []
+var teleport_cooldown := 0.0
 var player_jump_cooldown := 0.0
 var lava_timer := 0.0
 var sky_pad_side := 0.0
@@ -268,7 +272,7 @@ var glide_audio: AudioStreamPlayer
 
 func get_player_spawn() -> Vector3:
 	if arena_choice >= SKY:
-		return arena_info.player_spawn
+		return arena_info.get("player_spawn", Vector3(0, 601, 5))
 	if arena_choice == 0:
 		return Vector3(-38, 1, 0)
 	elif arena_choice == 2:
@@ -296,7 +300,7 @@ func get_player_spawn() -> Vector3:
 
 func get_bot_spawn() -> Vector3:
 	if arena_choice >= SKY:
-		return arena_info.bot_spawn
+		return arena_info.get("bot_spawn", Vector3(0, 601, -5))
 	if arena_choice == 0:
 		return Vector3(38, 1, 0)
 	elif arena_choice == 2:
@@ -327,12 +331,18 @@ var aim_blend := 0.0
 var portals
 var has_portal := false
 var portal_module: Node3D
+var viewmodel_portal: Node3D
 var portal_tip: MeshInstance3D
 var sky_portal_spot := Vector3.INF
 
-# True when right click shoots a portal instead of aiming.
+# True when the portal gun is in your hands: both mouse buttons place portals.
 func portal_ready() -> bool:
-	return has_portal and selected_weapon == 0 and switch_state == SwitchState.NONE
+	return has_portal and owned[PORTAL_GUN] and selected_weapon == PORTAL_GUN and switch_state == SwitchState.NONE
+
+func _shoot_portal(slot: int) -> void:
+	portals.shoot(slot)
+	if is_instance_valid(portal_tip):
+		portal_tip.material_override = Portals._paint(portals.next, true)
 
 # A sky world may call this from setup() to say where its module lies.
 func add_portal_pickup(at: Vector3) -> void:
@@ -349,8 +359,12 @@ func _portal_spot() -> Vector3:
 
 func _set_portal_module(on: bool) -> void:
 	has_portal = on
-	if is_instance_valid(portal_module):
-		portal_module.visible = on
+	owned[PORTAL_GUN] = on
+	ammo[PORTAL_GUN] = -1
+	if not on and (selected_weapon == PORTAL_GUN or target_weapon == PORTAL_GUN):
+		selected_weapon = 0
+		target_weapon = 0
+		_switch_weapon_model(0)
 
 func _ready() -> void:
 	_prepare_effects()
@@ -394,10 +408,10 @@ func _warm_up() -> void:
 		var sample := Portals.art(slot)
 		samples.add_child(sample)
 		sample.global_position = camera.global_position - camera.global_transform.basis.z * 5.0 + camera.global_transform.basis.x * (slot * 2.0 - 1.0)
-	portal_module.visible = true
+	viewmodel_portal.visible = true
 	await WarmUp.run(self)
 	samples.queue_free()
-	portal_module.visible = false
+	viewmodel_portal.visible = false
 	warming = false
 	AudioServer.set_bus_mute(0, false)
 	mp.reset_scores()
@@ -644,11 +658,16 @@ func _update_energy(delta: float, input_dir: Vector2) -> void:
 		exhausted = false
 
 func _hold_to_fire() -> void:
+	if selected_weapon == PORTAL_GUN or driving:
+		return
 	if switch_state != SwitchState.NONE or not Input.is_action_pressed("fire") or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	_fire_selected()
 
 func _fire_selected() -> void:
+	if selected_weapon == PORTAL_GUN:
+		_shoot_portal(0)
+		return
 	if selected_weapon >= Extras.FIRST:
 		extras.fire(selected_weapon)
 		return
@@ -682,6 +701,9 @@ func _physics_process(delta: float) -> void:
 		if pickups_wait == 0:
 			_place_pickups()
 	if game_state != "playing":
+		return
+	if driving and is_instance_valid(driving):
+		_drive_vehicle(delta)
 		return
 	
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -864,6 +886,7 @@ func _physics_process(delta: float) -> void:
 	portals.travel(delta, direction)
 	player.move_and_slide()
 	left_speed = Vector2(player.velocity.x, player.velocity.z).length()
+	_check_teleports(delta)
 	if Lava.contains(arena_choice, player.global_position):
 		lava_timer -= delta
 		if lava_timer <= 0.0:
@@ -878,6 +901,77 @@ func _physics_process(delta: float) -> void:
 		if game_state != "playing":
 			return
 
+
+# Map teleporters (Facing Worlds' three pads). Bots use the ramps beside them.
+# ---------------------------------------------------------------- vehicles
+
+func _toggle_vehicle() -> void:
+	if driving:
+		_exit_vehicle()
+		return
+	if mp.connected():
+		_feedback("VEHICLES ARE SINGLE-PLAYER IN THIS BUILD", 2.0, 2)
+		return
+	if sky_world and sky_world.has_method("nearest_vehicle"):
+		var found = sky_world.nearest_vehicle(player.global_position)
+		if found:
+			_enter_vehicle(found)
+
+func _enter_vehicle(car) -> void:
+	_release_grapple()
+	driving = car
+	car.set_driver(true)
+	# The body steps out of the world while it drives: no collision, no gravity, no hits.
+	player.collision_layer = 0
+	player.collision_mask = 0
+	player.velocity = Vector3.ZERO
+	player.global_position = car.chase()
+	player.rotation.y = car.rotation.y
+	camera.rotation.x = -0.18
+	if is_instance_valid(viewmodel_container):
+		viewmodel_container.visible = false
+	_feedback("DRIVING  •  W/S GO AND BRAKE  •  A/D STEER  •  E GET OUT", 3.0, 2)
+
+func _exit_vehicle() -> void:
+	var car = driving
+	if is_instance_valid(car):
+		if absf(car.speed()) > 9.0:
+			_feedback("SLOW DOWN TO GET OUT", 1.2, 2)
+			return
+		var spot: Vector3 = car.safe_exit()
+		if spot == Vector3.INF:
+			_feedback("NO ROOM TO GET OUT HERE", 1.2, 2)
+			return
+		car.set_driver(false)
+		player.global_position = spot - Vector3(0, 1.3, 0)
+	driving = null
+	player.collision_layer = 1
+	player.collision_mask = 1
+	player.velocity = Vector3.ZERO
+	camera.rotation.x = 0.0
+	if is_instance_valid(viewmodel_container):
+		viewmodel_container.visible = true
+	_feedback("ON FOOT", 1.2, 1)
+
+func _drive_vehicle(delta: float) -> void:
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	driving.drive(delta, input)
+	player.global_position = driving.chase()
+	player.velocity = Vector3.ZERO
+	player.rotation.y = lerp_angle(player.rotation.y, driving.rotation.y, minf(1.0, delta * 8.0))
+
+func _check_teleports(delta: float) -> void:
+	teleport_cooldown = maxf(0.0, teleport_cooldown - delta)
+	if teleport_cooldown > 0.0 or teleports.is_empty():
+		return
+	for pad in teleports:
+		var at: Vector3 = pad.pos
+		if player.global_position.distance_to(at + Vector3.UP * 1.0) < float(pad.get("radius", 1.7)):
+			player.global_position = pad.target + Vector3.UP * 0.2
+			player.velocity = Vector3.ZERO
+			teleport_cooldown = 0.7
+			_play_cue("portal_through")
+			return
 
 func _dodge_tap(key: int) -> void:
 	if mantle_time > 0.0:
@@ -1169,11 +1263,15 @@ func _grant_dev_loadout() -> void:
 	for i in WEAPON_NAMES.size():
 		owned[i] = true
 		ammo[i] = -1
+	has_portal = true
 	_update_hud()
 	_feedback("DEV LOADOUT: ALL WEAPONS", 2.5, 2)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _handle_dev_secret_input(event):
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E and game_state == "playing":
+		_toggle_vehicle()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if game_state == "playing":
@@ -1187,7 +1285,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if is_instance_valid(viewmodel_container):
 				viewmodel_container.visible = true
 	
-	if game_state == "playing" and not event.is_echo():
+	if game_state == "playing" and not event.is_echo() and not driving:
 		var held: int = target_weapon if switch_state != SwitchState.NONE else selected_weapon
 		var number := -1
 		for i in WEAPON_NAMES.size():
@@ -1201,9 +1299,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if owned[number]:
 				_request_weapon_switch(number)
 		elif event.is_action_pressed("aim") and portal_ready():
-			portals.shoot()
-			if is_instance_valid(portal_tip):
-				portal_tip.material_override = Portals._paint(portals.next, true)
+			_shoot_portal(1)
+		elif event.is_action_pressed("fire") and portal_ready():
+			_shoot_portal(0)
 		elif event.is_action_pressed("fire") and switch_state == SwitchState.NONE:
 			_fire_selected()
 		elif event.is_action_pressed("grapple"):
@@ -1226,7 +1324,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion and game_state == "playing" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var turn := mouse_sensitivity * (camera.fov / HIP_FOV if aiming else 1.0)
-		player.rotate_y(-event.relative.x * turn)
+		if not driving:
+			player.rotate_y(-event.relative.x * turn)
 		camera.rotate_x(-event.relative.y * turn)
 		camera.rotation.x = clampf(camera.rotation.x, -1.56, 1.56)
 		
@@ -1869,6 +1968,11 @@ func _spawn_rocket_exhaust(pos: Vector3) -> void:
 	tween.chain().tween_callback(exhaust.queue_free)
 
 func _build_arena() -> void:
+	if driving:
+		driving = null
+		if is_instance_valid(player):
+			player.collision_layer = 1
+			player.collision_mask = 1
 	sky_world = null
 	sky_portal_spot = Vector3.INF
 	portals.clear_all()
@@ -1922,6 +2026,8 @@ func _build_arena() -> void:
 	arena_dodge_cooldown = float(arena_info.get("dodge_cooldown", 0.8))
 	jump_pads.assign(arena_info.get("jump_pads", []))
 	ramps.assign(arena_info.get("ramps", []))
+	teleports.assign(arena_info.get("teleports", []))
+	teleport_cooldown = 0.0
 	# The level's own pickups at once; the guns follow when its floors are solid.
 	pickup_fighters = -1
 	_spawn_pickups(arena_info.get("pickups", []))
@@ -2351,12 +2457,12 @@ func _build_viewmodels() -> void:
 	viewmodel_rifle.add_child(rifle_muzzle_flash_geo)
 	_sprite_quad(rifle_muzzle_flash_geo, "cyan_flash", Vector2.ONE * 0.36)
 
-	# The portal module, clamped under the barrel once found.
-	portal_module = Node3D.new()
-	portal_module.name = "PortalModule"
-	portal_module.visible = false
-	viewmodel_rifle.add_child(portal_module)
-	portal_tip = Portals.module(portal_module)
+	# The portal gun: its own weapon, built round the old rifle module.
+	viewmodel_portal = Node3D.new()
+	viewmodel_portal.name = "ViewmodelPortal"
+	viewmodel_portal.visible = false
+	viewmodel_container.add_child(viewmodel_portal)
+	_build_portal_gun(viewmodel_portal)
 
 	# 2. 3D Projectile Ion Launcher
 	viewmodel_launcher = Node3D.new()
@@ -2465,6 +2571,54 @@ func _merge_parts(model: Node3D) -> void:
 		node.material_override = mat
 		model.add_child(node)
 
+# A chunky white emitter with a ring of each portal colour and a lamp that shows which
+# portal the next left/right click is not: the lamp is the colour of the one placed next.
+func _build_portal_gun(root: Node3D) -> void:
+	var shell := StandardMaterial3D.new()
+	shell.albedo_color = Color(0.86, 0.86, 0.84)
+	shell.roughness = 0.35
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.08, 0.08, 0.09)
+	dark.roughness = 0.6
+	var parts := [
+		[Vector3(0.0, -0.01, -0.12), Vector3(0.11, 0.1, 0.36), shell],
+		[Vector3(0.0, 0.055, -0.05), Vector3(0.07, 0.04, 0.2), dark],
+		[Vector3(0.0, -0.1, 0.03), Vector3(0.05, 0.13, 0.06), dark],
+		[Vector3(0.0, -0.02, -0.33), Vector3(0.08, 0.08, 0.08), dark],
+	]
+	for part in parts:
+		var mesh := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = part[1]
+		mesh.mesh = box
+		mesh.material_override = part[2]
+		mesh.position = part[0]
+		mesh.layers = VIEWMODEL_LAYER
+		root.add_child(mesh)
+	for i in 2:
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.045
+		torus.outer_radius = 0.062
+		ring.mesh = torus
+		ring.rotation.x = PI * 0.5
+		ring.position = Vector3(0.0, -0.01, -0.26 + i * 0.07)
+		var glow := StandardMaterial3D.new()
+		glow.albedo_color = Portals.COLORS[i]
+		glow.emission_enabled = true
+		glow.emission = Portals.COLORS[i]
+		glow.emission_energy_multiplier = 2.0
+		ring.material_override = glow
+		ring.layers = VIEWMODEL_LAYER
+		root.add_child(ring)
+	portal_module = Node3D.new()
+	portal_module.name = "PortalModule"
+	portal_module.position = Vector3(0.074, 0.0, 0.06)
+	root.add_child(portal_module)
+	portal_tip = Portals.module(portal_module)
+	portal_tip.position = Vector3(-0.074, 0.06, -0.3)
+	portal_tip.scale = Vector3.ONE * 3.0
+
 func _get_rifle_muzzle_pos() -> Vector3:
 	if is_instance_valid(viewmodel_rifle) and viewmodel_rifle.visible:
 		var marker: Node3D = viewmodel_rifle.find_child("RifleMuzzleMarker", false, false)
@@ -2482,6 +2636,8 @@ func _switch_weapon_model(kind: int) -> void:
 		viewmodel_sniper.visible = (kind == 3)
 	if is_instance_valid(viewmodel_laser):
 		viewmodel_laser.visible = (kind == 4)
+	if is_instance_valid(viewmodel_portal):
+		viewmodel_portal.visible = (kind == PORTAL_GUN)
 	if extras:
 		extras.show(kind)
 
@@ -2725,7 +2881,7 @@ func _show_overlay(title: String, body: String) -> void:
 		_show_menu("finished", body, title)
 
 func _arena_name() -> String:
-	return ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "E1M1 DEADHALL", "HELIX STATION", "SALVAGE YARD", "FACING WORLDS", "DECK 16", "PHOBOS", "SKY: TOWER CITY", "SKY: GREAT TREE"][arena_choice]
+	return ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "E1M1 DEADHALL", "HELIX STATION", "SALVAGE YARD", "FACING WORLDS", "DECK 16", "PHOBOS", "SKY: CITY TO MOON"][arena_choice]
 
 func _toggle_arena() -> void:
 	arena_choice = (arena_choice + 1) % (LAST_ARENA + 1)
@@ -3643,8 +3799,8 @@ func _reset_weapons() -> void:
 		portals.drop_mine()
 	if is_instance_valid(portal_tip):
 		portal_tip.material_override = Portals._paint(0, true)
-	owned = [true, false, false, false, false, false, false, false, false, false]
-	ammo = [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+	owned = [true, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
+	ammo = [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1]
 	extras.reset()
 	selected_weapon = 0
 	target_weapon = 0
@@ -3684,7 +3840,7 @@ func _spend(kind: int) -> void:
 	if ammo[kind] == 0:
 		owned[kind] = false
 		_feedback(WEAPON_NAMES[kind] + " EMPTY", 2.0, 2)
-		for next in [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]:
+		for next in range(WEAPON_NAMES.size() - 1, -1, -1):
 			if owned[next]:
 				_request_weapon_switch(next)
 				return
@@ -3752,7 +3908,8 @@ func _update_pickups(delta: float) -> void:
 				if has_portal:
 					continue
 				_set_portal_module(true)
-				_feedback("PORTAL MODULE: RIGHT CLICK WITH THE RIFLE", 4.0, 3)
+				_request_weapon_switch(PORTAL_GUN)
+				_feedback("PORTAL GUN [V]: LEFT CLICK ONE PORTAL, RIGHT CLICK THE OTHER", 4.0, 3)
 			elif data.kind == "health":
 				health = mini(100, health + 40)
 				_feedback("HEALTH +40", 2.0, 2)

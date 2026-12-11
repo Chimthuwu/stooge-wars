@@ -25,6 +25,11 @@ const ACTIONS := [
 	["weapon_8", "ARC RIFLE", "k", KEY_8],
 	["weapon_9", "GRENADIER", "k", KEY_9],
 	["weapon_10", "PLASMA CANNON", "k", KEY_0],
+	["weapon_11", "SAWBLADE", "k", KEY_Z],
+	["weapon_12", "STICKY MINES", "k", KEY_X],
+	["weapon_13", "GLAIVE", "k", KEY_B],
+	["weapon_14", "THUMPER", "k", KEY_G],
+	["weapon_15", "PORTAL GUN", "k", KEY_V],
 	["weapon_next", "NEXT WEAPON", "m", MOUSE_BUTTON_WHEEL_DOWN],
 	["weapon_prev", "LAST WEAPON", "m", MOUSE_BUTTON_WHEEL_UP],
 ]

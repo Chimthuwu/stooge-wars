@@ -19,8 +19,7 @@ const MAPS := [
 	{"name": "FACING WORLDS", "about": "Two towers, one long bridge, and a very long way down."},
 	{"name": "DECK 16", "about": "Industrial hall: toxic sump, catwalk ring, roof gantry."},
 	{"name": "PHOBOS", "about": "Station atrium round a reactor well. Cupolas, catwalks, spire."},
-	{"name": "TOWER CITY", "about": "A drowned city of black towers. Cross the rail viaduct or climb to the moon."},
-	{"name": "GREAT TREE", "about": "One tree the size of a mountain. Follow its branches to the moon."},
+	{"name": "CITY TO MOON", "about": "One compact psychedelic city, a working railway, drivable cars and a direct climb to the moon."},
 ]
 
 var game
@@ -295,7 +294,7 @@ func map_info(index: int) -> Dictionary:
 		return MAPS[index]
 	return {"name": "%s %d" % [kind_name(is_world(index)), index + 1], "about": ""}
 
-# "OPEN WORLD  •  GREAT TREE"
+# "OPEN WORLD  •  CITY TO MOON"
 func map_label(index: int) -> String:
 	return "%s  •  %s" % [kind_name(is_world(index)), map_info(index).name]
 
@@ -434,6 +433,16 @@ class Preview extends Control:
 					_box(0.04 + i * 0.138, maxf(tops[i], 0.0), 0.1, 0.035, accent if i % 2 == 0 else Color(0.35, 0.95, 0.3))
 				_line(0.28, 0.5, 0.45, 0.5, ink)
 				_you(0.37, 0.46)
+			10:  # the compact city under the moon
+				_stars()
+				draw_circle(Vector2(0.5, 0.12) * size, size.y * 0.07, Color(0.85, 0.85, 0.75))
+				for i in 7:
+					var x := 0.06 + i * 0.13
+					var top := 0.42 + (i % 3) * 0.08
+					_box(x, top, 0.1, 1.0 - top, Color(0.18, 0.15, 0.22))
+					_box(x, top, 0.1, 0.03, accent if i % 2 == 0 else Color(0.2, 0.9, 0.9))
+				_box(0.46, 0.2, 0.08, 0.72, accent)
+				_you(0.5, 0.9)
 			_:  # one huge tree
 				_stars()
 				_box(0.42, 0.0, 0.16, 1.0, Color(0.3, 0.19, 0.12))
@@ -473,9 +482,9 @@ func _main_page() -> void:
 		_label(column, note, 15, DIM)
 	var arenas := _card(column, "ARENAS", _remembered(false), "SMALL MAPS  •  QUICK MATCHES", "ARENA MATCH",
 		"%d tight arenas. Fight bots or friends." % maps_of(false).size(), func(): _play_kind(false), 104)
-	_card(column, "OPEN WORLDS", _remembered(true), "HUGE  •  ENDLESS  •  NO BOTS YET", "OPEN WORLDS",
-		"%d giant places to climb, glide and explore." % maps_of(true).size(), func(): _play_kind(true), 104)
-	(find_child("OPEN WORLDS", true, false) if is_world(game.arena_choice) else arenas).grab_focus()
+	_card(column, "OPEN WORLD", _remembered(true), "COMPACT  •  DENSE  •  NO ENEMIES YET", "OPEN WORLD",
+		"%d designed place to explore, drive and climb." % maps_of(true).size(), func(): _play_kind(true), 104)
+	(find_child("OPEN WORLD", true, false) if is_world(game.arena_choice) else arenas).grab_focus()
 	_gap(6)
 	_button(column, "MULTIPLAYER", func(): open("multiplayer"))
 	_button(column, "OPTIONS", func(): open("options"))
