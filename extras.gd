@@ -45,6 +45,7 @@ const RAIL_DAMAGE := 85      # two shots: the sniper is the one-shot gun
 const SAW_SPEED := 34.0
 const SAW_BOUNCES := 4
 const SAW_DAMAGE := 55
+const SAW_SELF := 30         # what your own blade does to you when it ricochets back
 const STICKY_MOST := 4       # a fifth one sets off the oldest
 const STICKY_REACH := 3.5    # how near someone has to come
 const STICKY_ARM := 0.6
@@ -573,9 +574,10 @@ func _step(b: Dictionary, delta: float) -> bool:
 		return false
 	return true
 
-func _ray(start: Vector3, finish: Vector3) -> Dictionary:
+func _ray(start: Vector3, finish: Vector3, hits_player: bool = false) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(start, finish)
-	query.exclude = [game.player.get_rid()]
+	if not hits_player:
+		query.exclude = [game.player.get_rid()]
 	return game.get_world_3d().direct_space_state.intersect_ray(query)
 
 # Straight on, off every wall, until it bites someone or runs out of bounces.
@@ -618,10 +620,16 @@ func _step_fred(b: Dictionary, node: Node3D, delta: float) -> bool:
 func _step_saw(b: Dictionary, node: Node3D, delta: float) -> bool:
 	node.rotate_object_local(Vector3.UP, delta * 30.0)
 	var start := node.global_position
-	var hit := _ray(start, start + b.v * delta)
+	# Your own blade can come back at you once it has bounced, like flak; never on the way out.
+	var hit := _ray(start, start + b.v * delta, b.bounces > 0 or not b.mine)
 	if hit.is_empty():
 		node.global_position = start + b.v * delta
 		return true
+	if hit.collider == game.player:
+		if b.mine:
+			game._player_damage(SAW_SELF, hit.position, true, game.mp.me())
+		game._impact_effect(hit.position, false, hit.get("normal", Vector3.UP), b.mine)
+		return false
 	if game._is_enemy(hit.collider):
 		if b.mine:
 			game._damage_enemy(hit.collider, SAW_DAMAGE, hit.position, true)
