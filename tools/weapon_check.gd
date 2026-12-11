@@ -1,9 +1,9 @@
 extends SceneTree
-# Fires each of the four newest guns at a bot in a real arena and reports the damage done,
+# Fires every gun once at a bot (one trigger pull: one laser bite, one nail) in a real arena and reports the damage done,
 # then lists which guns every arena's pickups turned into:
 #   godot --headless --path . --script res://tools/weapon_check.gd
 
-const GUNS := [10, 11, 12, 13]
+const GUNS := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
 const ARENAS := 10
 
 var game: Node
@@ -15,6 +15,7 @@ var target
 var report: Array = []
 var spot := Vector3.ZERO
 var mine_at := Vector3.INF
+var kills_before := 0
 
 func _initialize() -> void:
 	game = load("res://Main.tscn").instantiate()
@@ -41,9 +42,17 @@ func _process(_delta: float) -> bool:
 		_next_gun()
 	elif target != null and gun_index < GUNS.size():
 		_hold_target()
+		# The bot is put in place first and the shot taken a few frames later, once the
+		# physics world has it where it now stands.
+		if frame == fired_at:
+			kills_before = int(game.mp.scores.get(game.mp.me(), 0))
+			target.bot.set_meta("health", 100)
+			game._fire_selected()
 		if frame - fired_at > 150:
 			var left: int = int(target.bot.get_meta("health", 100))
-			report.append("%s: bot health 100 -> %d (%d damage), player speed after %.1f" % [game.WEAPON_NAMES[GUNS[gun_index]], left, 100 - left, game.player.velocity.length()])
+			var killed: bool = int(game.mp.scores.get(game.mp.me(), 0)) > kills_before
+			report.append("%s: %s, player health %d, player speed after %.1f" % [game.WEAPON_NAMES[GUNS[gun_index]], "KILLED the bot (100+ damage)" if killed else "bot health 100 -> %d (%d damage)" % [left, 100 - left], game.health, game.player.velocity.length()])
+			game.health = 100
 			gun_index += 1
 			if gun_index < GUNS.size():
 				_next_gun()
@@ -69,12 +78,11 @@ func _next_gun() -> void:
 	var forward := -camera.global_transform.basis.z
 	forward = Vector3(forward.x, 0, forward.z).normalized()
 	camera.global_transform = camera.global_transform.looking_at(camera.global_position + forward, Vector3.UP)
-	var reach: float = {10: 8.0, 11: 8.0, 12: 10.0, 13: 5.0}[kind]
+	var reach: float = {2: 4.0, 10: 8.0, 11: 8.0, 12: 10.0, 13: 5.0}.get(kind, 8.0)
 	spot = camera.global_position + forward * reach - Vector3.UP * 0.8
 	mine_at = Vector3.INF
 	_hold_target()
-	game._fire_selected()
-	fired_at = frame
+	fired_at = frame + 8
 
 # The bot stands still where it is put; for the mines, it walks onto the first one once it is down.
 func _hold_target() -> void:

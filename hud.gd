@@ -12,7 +12,7 @@ const ENERGY := Color(0.88, 1.0, 0.36)   # game.gd tints pickup labels with thes
 const MAYHEM := Color(1.0, 0.15, 0.55)
 # Rifle, launcher, flak, sniper, laser.
 const GUN_COLORS := [Color(0.72, 1.0, 0.25), Color(1.0, 0.24, 0.42), Color(1.0, 0.86, 0.3), Color(0.76, 0.36, 1.0), Color(0.1, 0.75, 1.0), Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2),
-	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.95, 0.55, 0.2)]
+	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.95, 0.55, 0.2), Color(1.0, 0.16, 0.72)]
 const NAME_FLASH := 1.6
 
 var game

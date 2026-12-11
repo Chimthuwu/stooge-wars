@@ -81,7 +81,7 @@ func _process(_delta: float) -> bool:
 		for key in w.Landmarks.SITES:
 			print("CHECK landmark ", key, " at ", w.Landmarks.SITES[key].at, " from home ", snappedf(Vector2(w.home.x, w.home.z).distance_to(w.Landmarks.SITES[key].at), 1.0))
 		print("CHECK highway reach=", w.Highways.reach, " loops=", w.Highways.loops.size(), " traffic=", w.highways.cars[0].size() + w.highways.cars[1].size())
-		print("CHECK pickups at start=", game.arena_info.pickups.size(), " drivable=", w.vehicles.drivable.size(), " crowd=", w.crowd.people.size())
+		print("CHECK pickups at start=", game.arena_info.pickups.size(), " drivable=", w.vehicles.drivable.size())
 		# Drive the bay car out onto the loop and along it.
 		car = w.vehicles.drivable[0]
 		game.player.global_position = car.global_position + Vector3(0, 1.0, 3.0)

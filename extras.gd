@@ -9,25 +9,39 @@ extends RefCounted
 #   STICKY MINES   lobbed charges that stick where they land and blow when someone comes near. Four at most
 #   GLAIVE         a blade that flies out and comes back, cutting everyone it passes, both ways
 #   THUMPER        a short cone of force: hurts what is in front and throws you the other way
+# Slot 15 (index 14) is the portal gun, which lives in game.gd; its place here is a blank.
+#   FRED'S GRENADE LAUNCHER (index 15)  neon pink grenades that bounce off everything, faster
+#                  each time, and only go off on their hundredth bounce. Rare: large arenas only.
 # game.gd calls into this through a handful of hooks; the rest lives here.
 
 const Kit := preload("res://gun_kit.gd")
 
 const FIRST := 5
-const COUNT := 9
-const NAMES := ["RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER"]
-const KINDS := {"rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "saw": 10, "sticky": 11, "glaive": 12, "thump": 13}
-const AMMO := [6, 60, 14, 8, 3, 10, 6, 12, 8]            # what one pickup gives in the open worlds
-const AMMO_MAX := [18, 180, 42, 24, 9, 30, 18, 36, 24]
-const WAIT := [1.45, 0.075, 0.5, 0.75, 2.1, 0.55, 0.6, 0.35, 0.9]
+const COUNT := 11
+const NAMES := ["RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN", "FRED'S GRENADE LAUNCHER"]
+const KINDS := {"rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "saw": 10, "sticky": 11, "glaive": 12, "thump": 13, "fred": 15}
+const AMMO := [6, 60, 14, 8, 3, 10, 6, 12, 8, 0, 4]            # what one pickup gives in the open worlds
+const AMMO_MAX := [18, 180, 42, 24, 9, 30, 18, 36, 24, 0, 8]
+const WAIT := [1.6, 0.075, 0.5, 0.75, 2.1, 0.55, 0.6, 0.35, 0.9, 0.0, 1.0]
+const FRED_PINK := Color(1.0, 0.16, 0.72)
+const FRED_BOUNCES := 100     # it goes off on this bounce and no sooner
+const FRED_SPEEDUP := 1.04    # each bounce, times this...
+const FRED_TOP := 70.0        # ...up to this many m/s across the ground; then it ricochets at full speed
+const FRED_HOP := 9.0         # most it leaves a surface upwards, m/s
+const FRED_LOST := 240.0      # seconds: one that has escaped the arena is quietly dropped
+const FRED_DAMAGE := 150.0
+const FRED_RADIUS := 8.0
 const COLOURS := [Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2),
-	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0)]
-const CUES := ["sniper", "rifle", "laser", "rocket", "flak", "laser", "rocket", "rifle", "flak"]
+	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.62, 0.74, 0.66), FRED_PINK]
+const CUES := ["sniper", "rifle", "laser", "rocket", "flak", "laser", "rocket", "rifle", "flak", "portal_fire", "rocket"]
 const REMOTE := 10   # on the wire, slot i is sent as REMOTE + i - FIRST
 
 # What shows up as pickups. Plasma is the rare one and is picked apart from these.
 const POOL := ["rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump"]
 
+const GRENADE_BOUNCE := 0.85   # share of speed a grenadier grenade keeps per bounce (was 0.55)
+const GRENADE_FUSE := 2.4      # seconds (was 1.7): long enough to see the bouncing
+const RAIL_DAMAGE := 85      # two shots: the sniper is the one-shot gun
 const SAW_SPEED := 34.0
 const SAW_BOUNCES := 4
 const SAW_DAMAGE := 55
@@ -36,7 +50,7 @@ const STICKY_REACH := 3.5    # how near someone has to come
 const STICKY_ARM := 0.6
 const GLAIVE_SPEED := 32.0
 const GLAIVE_OUT := 24.0     # metres before it turns back
-const GLAIVE_DAMAGE := 45
+const GLAIVE_DAMAGE := 55
 const THUMP_REACH := 9.0
 const THUMP_CONE := 0.85     # radians either side of where you look
 const THUMP_DAMAGE := 80
@@ -62,7 +76,7 @@ func setup(owner_game) -> void:
 		model.visible = false
 		game.viewmodel_container.add_child(model)
 		var kit := Kit.new()
-		call(["_rail", "_nailer", "_arc", "_grenadier", "_plasma", "_saw", "_sticky", "_glaive", "_thumper"][i], kit, COLOURS[i])
+		call(["_rail", "_nailer", "_arc", "_grenadier", "_plasma", "_saw", "_sticky", "_glaive", "_thumper", "_none", "_fred"][i], kit, COLOURS[i])
 		kit.build(model)
 		models.append(model)
 
@@ -120,6 +134,11 @@ func art(item: Node3D, kind: int) -> void:
 			game._pickup_part(art_node, Vector3(0, 0.05, 0.0), Vector3(0.9, 0.05, 0.14), lit)
 			game._pickup_part(art_node, Vector3(0, 0.05, 0.0), Vector3(0.14, 0.05, 0.9), lit)
 			game._pickup_part(art_node, Vector3(0, 0.05, 0.0), Vector3(0.2, 0.1, 0.2), dark)
+		10:
+			game._pickup_part(art_node, Vector3(0, 0.05, -0.1), Vector3(0.24, 0.24, 0.9), dark)
+			for z in [-0.45, -0.2, 0.05]:
+				game._pickup_part(art_node, Vector3(0, 0.05, z), Vector3(0.3, 0.3, 0.06), lit)
+			game._pickup_part(art_node, Vector3(0, -0.06, 0.15), Vector3(0.36, 0.36, 0.2), lit)
 		8:
 			game._pickup_part(art_node, Vector3(0, 0.05, 0.15), Vector3(0.26, 0.26, 0.5), dark)
 			game._pickup_part(art_node, Vector3(0, 0.05, -0.25), Vector3(0.5, 0.5, 0.12), lit)
@@ -208,6 +227,27 @@ func _grenadier(kit, colour: Color) -> void:
 		kit.lamp(Vector3(sin(a) * 0.076, -0.02 + cos(a) * 0.076, -0.01), Vector3(0.012, 0.012, 0.05), colour)
 	kit.block(metal, Vector3(0, 0.09, 0.0), Vector3(0.03, 0.04, 0.4), Kit.SOOT)
 	kit.grip(-0.04, 0.2, rubber, Kit.RUBBER)
+
+# The portal gun's place: game.gd builds that one.
+func _none(_kit, _colour: Color) -> void:
+	pass
+
+# Fred's: a fat pink-banded tube on a revolver drum, with a stubby flared mouth.
+func _fred(kit, colour: Color) -> void:
+	var metal := Kit.surface("metal")
+	var steel := Kit.surface("steel")
+	var rubber := Kit.surface("grip")
+	kit.rod(metal, Vector3(0, 0.02, 0.22), Vector3(0, 0.02, -0.42), 0.062, Kit.SOOT, 18)
+	for z in [0.12, -0.04, -0.2, -0.36]:
+		kit.rod(steel, Vector3(0, 0.02, z), Vector3(0, 0.02, z - 0.03), 0.068, Kit.BLUED, 18)
+		kit.lamp(Vector3(0, 0.02 + 0.066, z - 0.015), Vector3(0.03, 0.008, 0.022), colour)
+	kit.lathe(steel, Vector3(0, 0.02, -0.42), [Vector2(0.0, 0.064), Vector2(0.05, 0.08), Vector2(0.07, 0.085), Vector2(0.07, 0.06)], Kit.BLUED)
+	kit.rod(metal, Vector3(0, -0.04, 0.08), Vector3(0, -0.04, -0.08), 0.085, Kit.OXIDE, 14)
+	for i in 6:
+		var a := i * TAU / 6.0
+		kit.lamp(Vector3(sin(a) * 0.086, -0.04 + cos(a) * 0.086, 0.0), Vector3(0.014, 0.014, 0.06), colour)
+	kit.lamp(Vector3(0, 0.02, -0.49), Vector3(0.09, 0.09, 0.006), colour)
+	kit.grip(-0.07, 0.2, rubber, Kit.RUBBER)
 
 func _plasma(kit, colour: Color) -> void:
 	var metal := Kit.surface("metal")
@@ -310,7 +350,7 @@ func fire(kind: int) -> void:
 	var muzzle := from + basis * Vector3(0.2 * (1.0 - game.aim_blend), -0.18, -0.9)
 	match slot:
 		0:
-			_hitscan(from, forward, muzzle, 110, 3, COLOURS[0], 0.035, 0.5)
+			_hitscan(from, forward, muzzle, RAIL_DAMAGE, 3, COLOURS[0], 0.035, 0.5)
 		1:
 			var spread := 0.025
 			forward = (forward + basis.x * randf_range(-spread, spread) + basis.y * randf_range(-spread, spread)).normalized()
@@ -344,6 +384,20 @@ func _throw(slot: int, from: Vector3, forward: Vector3, mine: bool) -> void:
 		7:
 			_launch(from + forward * 0.9, forward * GLAIVE_SPEED, "glaive", mine)
 			bolts[-1].merge({"start": from, "back": false, "hits": {}})
+		10:
+			_launch(from + forward * 0.9, forward * 24.0 + Vector3.UP * 3.0, "fred", mine)
+			var counter := Label3D.new()
+			counter.text = "0"
+			counter.modulate = FRED_PINK
+			counter.outline_modulate = Color(0.1, 0.0, 0.06)
+			counter.font_size = 48
+			counter.pixel_size = 0.006
+			counter.position = Vector3(0, 0.45, 0)
+			counter.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			counter.no_depth_test = true
+			bolts[-1].node.add_child(counter)
+			var across := Vector3(forward.x, 0.0, forward.z)
+			bolts[-1].merge({"count": 0, "counter": counter, "speed": 24.0, "dir": across.normalized() if across.length() > 0.01 else Vector3.FORWARD})
 
 # A cone of force. Yours hurts what is in front of you and pushes you away from where you look:
 # aimed at the floor, that is a jump.
@@ -376,7 +430,7 @@ func _thump(from: Vector3, forward: Vector3, mine: bool) -> void:
 	game.player.velocity += -forward * THUMP_PUSH
 
 func _recoil(slot: int) -> void:
-	var heavy: float = [0.22, 0.04, 0.08, 0.14, 0.24, 0.1, 0.1, 0.08, 0.3][slot]
+	var heavy: float = [0.22, 0.04, 0.08, 0.14, 0.24, 0.1, 0.1, 0.08, 0.3, 0.0, 0.2][slot]
 	game.viewmodel_recoil_pos = Vector3(randf_range(-0.01, 0.01), heavy * 0.25, heavy)
 	game.viewmodel_recoil_rot = heavy * 1.2
 	if is_instance_valid(game.viewmodel_flash_light):
@@ -444,7 +498,7 @@ func _launch(at: Vector3, velocity: Vector3, kind: String, mine: bool = true) ->
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = at
 	game.add_child(node)
-	var life: float = {"plasma": 4.0, "saw": 2.6, "sticky": 25.0, "glaive": 4.0}.get(kind, 1.7)
+	var life: float = {"plasma": 4.0, "saw": 2.6, "sticky": 25.0, "glaive": 4.0, "fred": FRED_LOST}.get(kind, GRENADE_FUSE)
 	bolts.append({"node": node, "v": velocity, "kind": kind, "life": life, "mine": mine, "bounces": 0, "stuck": false, "arm": STICKY_ARM})
 
 func _bolt_mesh(kind: String) -> Mesh:
@@ -465,7 +519,7 @@ func _bolt_mesh(kind: String) -> Mesh:
 				mesh = blade
 			_:
 				var ball := SphereMesh.new()
-				ball.radius = {"plasma": 0.55, "sticky": 0.2}.get(kind, 0.16)
+				ball.radius = {"plasma": 0.55, "sticky": 0.2, "fred": 0.2}.get(kind, 0.16)
 				ball.height = ball.radius * 2.0
 				ball.radial_segments = 12
 				ball.rings = 6
@@ -479,11 +533,13 @@ func _step(b: Dictionary, delta: float) -> bool:
 	if not is_instance_valid(node) or game.game_state != "playing":
 		return false
 	b.life -= delta
-	if b.life <= 0.0 and b.kind in ["saw", "glaive"]:
+	if b.life <= 0.0 and b.kind in ["saw", "glaive", "fred"]:
 		return false
 	match b.kind:
 		"saw":
 			return _step_saw(b, node, delta)
+		"fred":
+			return _step_fred(b, node, delta)
 		"sticky":
 			if b.stuck:
 				return _step_mine(b, node, delta)
@@ -509,9 +565,9 @@ func _step(b: Dictionary, delta: float) -> bool:
 			b.v = Vector3.ZERO
 			b.life = 25.0
 			return true
-		# A grenade bounces and loses a little each time.
+		# A grenade bounces, rubbery: it keeps most of its speed each time.
 		node.global_position = hit.position + hit.normal * 0.2
-		b.v = b.v.bounce(hit.normal) * 0.55
+		b.v = b.v.bounce(hit.normal) * GRENADE_BOUNCE
 	if b.life <= 0.0:
 		_blast(node.global_position, b)
 		return false
@@ -523,6 +579,42 @@ func _ray(start: Vector3, finish: Vector3) -> Dictionary:
 	return game.get_world_3d().direct_space_state.intersect_ray(query)
 
 # Straight on, off every wall, until it bites someone or runs out of bounces.
+# Fred's grenade: falls, and bounces off anything it meets, fighters included, a little
+# faster every time up to FRED_TOP. It goes off on its hundredth bounce and not before.
+func _step_fred(b: Dictionary, node: Node3D, delta: float) -> bool:
+	b.v.y -= 18.0 * delta
+	var start := node.global_position
+	var finish: Vector3 = start + b.v * delta
+	var hit := _ray(start, finish)
+	if hit.is_empty():
+		node.global_position = finish
+		# Fallen out of the world: nothing left to bounce on.
+		return node.global_position.y > -400.0
+	b.count += 1
+	if is_instance_valid(b.counter):
+		b.counter.text = str(b.count)
+	if b.count >= FRED_BOUNCES:
+		_blast(hit.position + hit.normal * 0.2, b)
+		return false
+	node.global_position = hit.position + hit.normal * 0.2
+	b.speed = minf(b.speed * FRED_SPEEDUP + 0.4, FRED_TOP)
+	var out: Vector3 = b.v.bounce(hit.normal)
+	# The extra speed goes into the ricochet across the arena. Off a floor it only ever hops
+	# about two metres, so it stays down among the fighters and cannot leave an open arena
+	# over the top; walls and people send it back faster every time.
+	var flat := Vector3(out.x, 0.0, out.z)
+	if flat.length() < 0.5:
+		flat = b.dir
+	if hit.normal.y > 0.5:
+		out.y = clampf(out.y, FRED_HOP * 0.5, FRED_HOP)
+	elif hit.normal.y > -0.5:
+		out.y = clampf(out.y, -FRED_HOP, FRED_HOP)
+	b.dir = flat.normalized()
+	b.v = b.dir * b.speed + Vector3.UP * out.y
+	if b.mine:
+		game._play_cue_3d("pellet_bounce", hit.position)
+	return true
+
 func _step_saw(b: Dictionary, node: Node3D, delta: float) -> bool:
 	node.rotate_object_local(Vector3.UP, delta * 30.0)
 	var start := node.global_position
@@ -600,8 +692,8 @@ func _step_glaive(b: Dictionary, node: Node3D, delta: float) -> bool:
 
 func _blast(at: Vector3, b: Dictionary) -> void:
 	var plasma: bool = b.kind == "plasma"
-	var radius: float = {"plasma": 10.0, "sticky": 4.5}.get(b.kind, 5.5)
-	var damage: float = {"plasma": 170.0, "sticky": 95.0}.get(b.kind, 85.0)
+	var radius: float = {"plasma": 7.0, "sticky": 4.5, "fred": FRED_RADIUS}.get(b.kind, 5.5)
+	var damage: float = {"plasma": 120.0, "sticky": 100.0, "fred": FRED_DAMAGE}.get(b.kind, 85.0)
 	game._impact_effect(at, true, Vector3.UP, b.mine)
 	game._play_cue_3d("blast", at)
 	if plasma:

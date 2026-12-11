@@ -17,7 +17,6 @@ extends "res://sky/tower_city.gd"
 
 const CityVehicles = preload("res://sky/city_vehicles.gd")
 const CityTrain = preload("res://sky/city_train.gd")
-const CityCrowd = preload("res://sky/city_crowd.gd")
 
 const CORE := 3              # blocks from the home block, each way: the dense district
 const EDGE := 6              # the transition ring ends here
@@ -36,7 +35,6 @@ const SITES := {
 
 var vehicles
 var train
-var crowd
 var curated := false          # loot placed on purpose (landmarks, spires): not thinned
 var bay_lift: AnimatableBody3D
 var bay_clock := 0.0
@@ -152,9 +150,6 @@ func build_landmark() -> void:
 	train = CityTrain.new()
 	add_child(train)
 	train.setup(self, {"y": TRACK_Y + 0.8, "z": TRACK_Z, "stations": [-TRACK_REACH, TRACK_REACH], "lift_top": HOME_HEIGHT})
-	crowd = CityCrowd.new()
-	add_child(crowd)
-	crowd.setup(self)
 	# The starter set, on the home roof in plain sight.
 	for spec in [[Vector3(-6, 1.2, -6), "health"], [Vector3(6, 1.2, -6), "ammo"], [Vector3(-6, 1.2, 6), "launcher"], [Vector3(6, 1.2, 6), "shotgun"]]:
 		starter.append({"pos": home + spec[0], "kind": spec[1]})
@@ -265,16 +260,6 @@ func bay_parking() -> Array:
 	var run := Vector3(cos(bay_heading), 0, -sin(bay_heading))
 	var lane := -bay_to_road() * Highways.LANES[3]
 	return [[bay_spot + lane + run * 6.0 + Vector3(0, 0.3, 0), bay_heading], [bay_spot + lane - run * 8.0 + Vector3(0, 0.3, 0), bay_heading]]
-
-# Walkers: the home roof, both station platforms and the bay landing.
-func crowd_paths() -> Array:
-	var y := HOME_HEIGHT
-	var roof := [home + Vector3(-7, 0, -7), home + Vector3(7, 0, -7), home + Vector3(7, 0, 7), home + Vector3(-7, 0, 7)]
-	var list := [roof, roof.duplicate()]
-	for sx in [-TRACK_REACH, TRACK_REACH]:
-		var deck := TRACK_Y + 1.0
-		list.append([Vector3(sx - 7, deck, TRACK_Z + 4.5), Vector3(sx + 7, deck, TRACK_Z + 4.5), Vector3(sx + 7, deck, TRACK_Z + 7.5), Vector3(sx - 7, deck, TRACK_Z + 7.5)])
-	return list
 
 # ---------------------------------------------------------------- loot policy
 

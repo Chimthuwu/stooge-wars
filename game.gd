@@ -62,21 +62,24 @@ const LAND_KEEP := [0.55, 0.2]      # share of speed kept on touchdown with no k
 const LAND_COAST := [6.0, 3.0]      # and never more than this
 
 # Weapons: 0 rifle, 1 launcher, 2 flak cannon, 3 sniper, 4 laser.
-const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER", "RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN"]
+const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER", "RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN", "FRED'S GRENADE LAUNCHER"]
 const PORTAL_GUN := 14   # its own gun: left click places one portal, right click the other
 const DEV_SECRET_CODE := "#STOOGEDEVuwu"
-const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "saw": 10, "sticky": 11, "glaive": 12, "thump": 13}
-const WEAPON_AMMO := [-1, 8, 12, 6, 70, 6, 60, 14, 8, 3, 10, 6, 12, 8, -1]   # open worlds: what one pickup gives
-const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210, 18, 180, 42, 24, 9, 30, 18, 36, 24, -1]
+const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "saw": 10, "sticky": 11, "glaive": 12, "thump": 13, "fred": 15}
+const WEAPON_AMMO := [-1, 8, 12, 6, 70, 6, 60, 14, 8, 3, 10, 6, 12, 8, -1, 4]   # open worlds: what one pickup gives
+const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210, 18, 180, 42, 24, 9, 30, 18, 36, 24, -1, 8]
 const WEAPON_RESPAWN := 7.0
-const SNIPER_DAMAGE := 90
+const RIFLE_DAMAGE := 22    # 5 shots, 0.88 s: the baseline every pickup should beat somehow
+const SNIPER_DAMAGE := 100  # health never goes over 100, so this is always a one-shot kill
 const SNIPER_WAIT := 1.4
 const SNIPER_FOV := 20.0
 const SNIPER_RANGE := 600.0
 # The laser is a held beam. It bites (and spends one round) every LASER_TICK, which is
 # also how often the others are told about it.
+const ROCKET_DAMAGE := 85
+const ROCKET_RADIUS := 4.0
 const LASER_TICK := 0.15
-const LASER_DAMAGE := 25
+const LASER_DAMAGE := 15
 const LASER_RANGE := 55.0
 const LASER_COLOR := Color(0.1, 0.75, 1.0)
 const COYOTE_TIME := 0.10
@@ -199,8 +202,8 @@ var hud_ui
 var crosshair: Control
 var selected_weapon := 0
 # For the HUD: which guns you hold, and rounds left in each (-1 is unlimited).
-var owned: Array[bool] = [true, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
-var ammo: Array[int] = [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1]
+var owned: Array[bool] = [true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
+var ammo: Array[int] = [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0]
 var extras
 var dev_code_buffer := ""
 var dev_code_time_left := 0.0
@@ -2095,7 +2098,33 @@ func _with_weapons(specs: Array, fighters: int) -> Array:
 	var module := _portal_spot()
 	if module != Vector3.INF:
 		list.append({"pos": module, "kind": "portal"})
+	_add_fred(list)
 	return list
+
+# Fred's Grenade Launcher is rare: one, in the big arenas only (pickups spread over
+# FRED_SPAN metres or more), beside the pickup nearest the middle of the map.
+const FRED_SPAN := 110.0
+func _add_fred(list: Array) -> void:
+	if arena_choice >= SKY or list.size() < 2:
+		return
+	var span := 0.0
+	var middle := Vector3.ZERO
+	var spread: Array = list.map(func(spec): return spec.pos) + arena_info.get("weapon_spots", [])
+	for spec in list:
+		middle += spec.pos
+	for p in spread:
+		for q in spread:
+			span = maxf(span, Vector2(p.x, p.z).distance_to(Vector2(q.x, q.z)))
+	if span < FRED_SPAN:
+		return
+	middle /= list.size()
+	var order := list.duplicate()
+	order.sort_custom(func(a, b): return a.pos.distance_to(middle) < b.pos.distance_to(middle))
+	for spec in order:
+		var spot: Array = _spare_spots([spec], list.map(func(s): return s.pos), 1)
+		if not spot.is_empty():
+			list.append({"pos": spot[0], "kind": "fred"})
+			return
 
 # Floor next to an existing pickup, clear of walls, pads, lava and other pickups.
 func _spare_spots(specs: Array, taken: Array, count: int) -> Array:
@@ -2574,50 +2603,68 @@ func _merge_parts(model: Node3D) -> void:
 # A chunky white emitter with a ring of each portal colour and a lamp that shows which
 # portal the next left/right click is not: the lamp is the colour of the one placed next.
 func _build_portal_gun(root: Node3D) -> void:
-	var shell := StandardMaterial3D.new()
-	shell.albedo_color = Color(0.86, 0.86, 0.84)
-	shell.roughness = 0.35
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.08, 0.08, 0.09)
-	dark.roughness = 0.6
-	var parts := [
-		[Vector3(0.0, -0.01, -0.12), Vector3(0.11, 0.1, 0.36), shell],
-		[Vector3(0.0, 0.055, -0.05), Vector3(0.07, 0.04, 0.2), dark],
-		[Vector3(0.0, -0.1, 0.03), Vector3(0.05, 0.13, 0.06), dark],
-		[Vector3(0.0, -0.02, -0.33), Vector3(0.08, 0.08, 0.08), dark],
-	]
-	for part in parts:
-		var mesh := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = part[1]
-		mesh.mesh = box
-		mesh.material_override = part[2]
-		mesh.position = part[0]
-		mesh.layers = VIEWMODEL_LAYER
-		root.add_child(mesh)
-	for i in 2:
-		var ring := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.045
-		torus.outer_radius = 0.062
-		ring.mesh = torus
-		ring.rotation.x = PI * 0.5
-		ring.position = Vector3(0.0, -0.01, -0.26 + i * 0.07)
-		var glow := StandardMaterial3D.new()
-		glow.albedo_color = Portals.COLORS[i]
-		glow.emission_enabled = true
-		glow.emission = Portals.COLORS[i]
-		glow.emission_energy_multiplier = 2.0
-		ring.material_override = glow
-		ring.layers = VIEWMODEL_LAYER
-		root.add_child(ring)
-	portal_module = Node3D.new()
-	portal_module.name = "PortalModule"
-	portal_module.position = Vector3(0.074, 0.0, 0.06)
-	root.add_child(portal_module)
-	portal_tip = Portals.module(portal_module)
-	portal_tip.position = Vector3(-0.074, 0.06, -0.3)
-	portal_tip.scale = Vector3.ONE * 3.0
+	# Built with the gun kit like the others (front is -z). A pale ceramic housing round a dark
+	# core, a steel collar and three emitter prongs closing round a glowing core that shows the
+	# colour of the portal the next left click places. Two lamps on top show both colours.
+	var kit := GunKit.new()
+	var metal := GunKit.surface("metal")
+	var steel := GunKit.surface("steel")
+	var rubber := GunKit.surface("grip")
+	var ceramic := Color(0.9, 0.89, 0.86)
+	# The housing: a long rounded shell, fat at the back and tapering to the collar.
+	kit.lathe(metal, Vector3(0, 0.0, 0.25), [Vector2(0.0, 0.05), Vector2(0.02, 0.066), Vector2(0.1, 0.074), Vector2(0.22, 0.07), Vector2(0.3, 0.058), Vector2(0.34, 0.05)], ceramic, GunKit.ALONG, 20)
+	# A dark band through its middle, and a darker cap at the back.
+	kit.lathe(rubber, Vector3(0, 0.0, 0.1), [Vector2(0.0, 0.077), Vector2(0.05, 0.077)], GunKit.SOOT, GunKit.ALONG, 20)
+	kit.lathe(rubber, Vector3(0, 0.0, 0.27), [Vector2(0.0, 0.03), Vector2(0.02, 0.05)], GunKit.SOOT, GunKit.ALONG, 16)
+	# The steel collar the prongs stand in.
+	kit.lathe(steel, Vector3(0, 0.0, -0.08), [Vector2(0.0, 0.056), Vector2(0.006, 0.062), Vector2(0.05, 0.062), Vector2(0.056, 0.054), Vector2(0.056, 0.03)], GunKit.BLUED, GunKit.ALONG, 20)
+	# Three prongs reaching forward and curling in round the core.
+	for k in 3:
+		var a := TAU * k / 3.0 + PI * 0.5
+		var out := Vector3(cos(a), sin(a), 0.0)
+		var base := out * 0.05 + Vector3(0, 0, -0.12)
+		var knee := out * 0.08 + Vector3(0, 0, -0.22)
+		var tip := out * 0.045 + Vector3(0, 0, -0.31)
+		kit.rod(steel, base, knee, 0.011, GunKit.BLUED, 8)
+		kit.rod(steel, knee, tip, 0.01, GunKit.BLUED, 8)
+		kit.rod(steel, tip, tip - out * 0.012 + Vector3(0, 0, -0.012), 0.008, GunKit.BARE, 8)
+	# A heat sink of fins on top, and the two portal lamps behind it.
+	for n in 4:
+		kit.block(metal, Vector3(0, 0.072, 0.03 - n * 0.022), Vector3(0.036, 0.008, 0.006), GunKit.SOOT, 0.0015)
+	# Side panels and screws so the shell does not read as one smooth blob.
+	for x in [-1.0, 1.0]:
+		kit.block(metal, Vector3(x * 0.07, -0.005, 0.15), Vector3(0.006, 0.05, 0.14), GunKit.PARKER, 0.002)
+		kit.screw(Vector3(x * 0.074, 0.012, 0.1), 0.006)
+		kit.screw(Vector3(x * 0.074, 0.012, 0.2), 0.006)
+	kit.grip(-0.06, 0.16, rubber, GunKit.RUBBER)
+	kit.build(root)
+	for child in root.get_children():
+		if child is MeshInstance3D:
+			child.layers = VIEWMODEL_LAYER
+	# A glowing strip down each side in that side's portal colour: left click, right click.
+	for slot in 2:
+		var strip := MeshInstance3D.new()
+		var bar := BoxMesh.new()
+		bar.size = Vector3(0.006, 0.014, 0.2)
+		strip.mesh = bar
+		strip.position = Vector3((slot * 2 - 1) * 0.073, 0.03, 0.13)
+		strip.material_override = Portals._paint(slot, true)
+		strip.layers = VIEWMODEL_LAYER
+		root.add_child(strip)
+	# The core between the prongs. Kept as portal_tip: firing repaints it the next portal's colour.
+	var core := SphereMesh.new()
+	core.radius = 0.04
+	core.height = 0.08
+	core.radial_segments = 16
+	core.rings = 8
+	portal_tip = MeshInstance3D.new()
+	portal_tip.name = "PortalCore"
+	portal_tip.mesh = core
+	portal_tip.position = Vector3(0, 0, -0.24)
+	portal_tip.material_override = Portals._paint(0, true)
+	portal_tip.layers = VIEWMODEL_LAYER
+	root.add_child(portal_tip)
+	portal_module = root
 
 func _get_rifle_muzzle_pos() -> Vector3:
 	if is_instance_valid(viewmodel_rifle) and viewmodel_rifle.visible:
@@ -3020,7 +3067,7 @@ func _fire() -> void:
 			return
 		_impact_effect(hit_pos, false, hit_normal)
 		if _is_enemy(hit.collider):
-			_damage_enemy(hit.collider, 34, hit_pos, true)
+			_damage_enemy(hit.collider, RIFLE_DAMAGE, hit_pos, true)
 			_trigger_hitmarker()
 			_arena_notice("HIT", 1.35, 1)
 		elif mp.id_of(hit.collider) == 0:
@@ -3642,14 +3689,16 @@ func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D
 	var player_target := player.global_position + Vector3.UP * 0.8
 	var direct_target: Object = hit.get("collider") if not hit.is_empty() else null
 
+	# Full damage on a direct hit, falling to 30% at the edge of the blast, like the grenadier.
 	for enemy in _enemies():
 		var target: Vector3 = enemy.global_position + Vector3.UP * 0.8
+		var d := impact.distance_to(target)
 		if direct_target == enemy:
-			_damage_enemy(enemy, 60, impact, true)
+			_damage_enemy(enemy, ROCKET_DAMAGE, impact, true)
 			_trigger_hitmarker()
-		elif impact.distance_to(target) < 2.8:
+		elif d < ROCKET_RADIUS:
 			if _blast_exposed(impact, target, enemy, normal):
-				_damage_enemy(enemy, 60, impact, true)
+				_damage_enemy(enemy, int(ROCKET_DAMAGE * (1.0 - 0.7 * d / ROCKET_RADIUS)), impact, true)
 				_trigger_hitmarker()
 			else:
 				_trigger_shield_hit(impact, target)
@@ -3659,11 +3708,11 @@ func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D
 			projectile.queue_free()
 		return
 
-	if direct_target == player:
-		_player_damage(30, impact, true)
-	elif impact.distance_to(player_target) < 2.8:
-		if _blast_exposed(impact, player_target, player, normal):
-			_player_damage(30, impact, true)
+	# Your own blast costs you 35% of it, less the further you are, as with the other explosives.
+	var near := 0.0 if direct_target == player else impact.distance_to(player_target)
+	if near < ROCKET_RADIUS:
+		if direct_target == player or _blast_exposed(impact, player_target, player, normal):
+			_player_damage(int(ROCKET_DAMAGE * 0.35 * (1.0 - near / ROCKET_RADIUS)), impact, true)
 		else:
 			_trigger_shield_hit(impact, player_target)
 	_arena_notice("BLAST IMPACT", 2.0, 2)
@@ -3799,8 +3848,14 @@ func _reset_weapons() -> void:
 		portals.drop_mine()
 	if is_instance_valid(portal_tip):
 		portal_tip.material_override = Portals._paint(0, true)
-	owned = [true, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
-	ammo = [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1]
+	# Sized from the names, so a new gun cannot be left out.
+	owned.resize(WEAPON_NAMES.size())
+	owned.fill(false)
+	owned[0] = true
+	ammo.resize(WEAPON_NAMES.size())
+	ammo.fill(0)
+	ammo[0] = -1
+	ammo[PORTAL_GUN] = -1
 	extras.reset()
 	selected_weapon = 0
 	target_weapon = 0
