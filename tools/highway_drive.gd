@@ -36,7 +36,7 @@ func _process(_delta: float) -> bool:
 func _lap(car, l: int, way: int) -> void:
 	var loop: Dictionary = w.Highways.loops[l]
 	var n: int = w.Highways.STATIONS
-	var lane: float = w.Highways.LANES[2] if way > 0 else w.Highways.LANES[1]   # the middle lanes: the outer ones hold the car bay
+	var lane: float = w.Highways.LANES[1]   # the middle lane away from the car bay, whose two cars park in the outermost lane
 	var k := 0
 	var p: Vector2 = loop.pts[k] + (loop.norms[k] as Vector2) * lane
 	var q: Vector2 = loop.pts[posmod(k + way, n)] + (loop.norms[posmod(k + way, n)] as Vector2) * lane
