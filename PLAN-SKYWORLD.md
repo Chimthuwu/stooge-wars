@@ -1,3 +1,5 @@
+> **Historical.** The open world plan below records earlier passes. For the current state read `AGENTS.md`; for the owner's open-world direction read `OPEN_WORLD_DESIGN.md`.
+
 # Sky world: rebuilding SkyJump3D's best ideas in Godot
 
 Status (12 December 2026, recovery on branch `city-recovery`): the City-to-Moon world is rebuilt on the Tower City generator. It replaces the compact 7x7 city (`sky/city_moon.gd`, now deleted), which had thrown away Tower City, the highways and the landmarks.

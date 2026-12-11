@@ -10,13 +10,21 @@ func _initialize() -> void:
 	game = (load("res://Main.tscn") as PackedScene).instantiate()
 	root.add_child(game)
 
+var passes := 0
+
 func _check(ok: bool, what: String) -> void:
-	print("CHECK ", "ok   " if ok else "FAIL ", what)
-	if not ok:
+	print("CHECK ", "PASS " if ok else "FAIL ", what)
+	if ok:
+		passes += 1
+	else:
 		fails += 1
 
 func _take(kind: String) -> bool:
 	var spot: Vector3 = game.player.global_position + Vector3(0, 0, 0.5)
+	# Earlier test pickups (one left untaken on purpose) go out of reach, so each take is alone.
+	for node in game.pickup_nodes:
+		if node.global_position.distance_to(spot) < 5.0:
+			node.global_position += Vector3(0, 300, 0)
 	game._spawn_pickups([{"pos": spot, "kind": kind}])
 	var i: int = game.pickups.size() - 1
 	if game.pickups.is_empty() or game.pickups[i].kind != kind:
@@ -47,6 +55,22 @@ func _process(_d: float) -> bool:
 		_check(game.ammo[0] == -1, "the rifle is still unlimited")
 		game.ammo[2] = game.WEAPON_AMMO_MAX[2]
 		_check(not _take("ammo"), "an ammo box is left where it is when every gun is full")
+		# Every limited gun: one box adds half a pickup's worth, and never goes past the cap.
+		for kind in game.WEAPON_NAMES.size():
+			if game.WEAPON_AMMO[kind] < 0:
+				continue
+			for k in game.WEAPON_NAMES.size():
+				game.owned[k] = k == 0
+				game.ammo[k] = -1 if k == 0 else 0
+			game.owned[kind] = true
+			game.ammo[kind] = 1
+			var gain := maxi(1, ceili(game.WEAPON_AMMO[kind] * 0.5))
+			_take("ammo")
+			var after: int = game.ammo[kind]
+			game.ammo[kind] = game.WEAPON_AMMO_MAX[kind] - 1
+			_take("ammo")
+			var capped: int = game.ammo[kind]
+			_check(after == mini(1 + gain, game.WEAPON_AMMO_MAX[kind]) and capped == game.WEAPON_AMMO_MAX[kind], "%s: a box takes 1 round to %d (want %d) and %d to %d (cap %d)" % [game.WEAPON_NAMES[kind], after, mini(1 + gain, game.WEAPON_AMMO_MAX[kind]), game.WEAPON_AMMO_MAX[kind] - 1, capped, game.WEAPON_AMMO_MAX[kind]])
 		_check(_take("energy"), "an energy pickup is taken")
 		_check(game.boost_time > 0.0, "the energy pickup gave unlimited energy")
 		for kind in ["health", "flak", "fury", "leap"]:
@@ -71,6 +95,8 @@ func _process(_d: float) -> bool:
 		var before: int = game.pickups.size()
 		game._spawn_pickups([{"pos": Vector3(0, 2000, 3), "kind": "ammo"}])
 		_check(game.pickups.size() == before, "an arena puts out no ammo boxes (its guns are unlimited)")
-		print("CHECK done, failures=", fails)
-		quit()
+		if OS.get_environment("FORCE_FAIL") == "1":
+			_check(false, "FORCE_FAIL=1: a deliberate failure, to prove the exit code")
+		print("RESULT pickup_check passed=%d failed=%d" % [passes, fails])
+		quit(1 if fails > 0 or passes == 0 else 0)
 	return false

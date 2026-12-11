@@ -22,7 +22,7 @@ Sprinting and slide kicks use energy. Flak shards bounce and hurt you after they
 
 City to Moon is one world built on the Tower City generator (`sky/tower_city.gd`), bounded instead of endless. It has three parts:
 
-- A dense core of about 260 m each way, where 60% of the towers are halls you can walk into.
+- A dense core of about 260 m each way. Most blocks hold a tower (the generator still leaves a seeded share empty), and up to 60% of the towers that can be halls are halls you can walk into: 36 towers and 15 halls with the current seed.
 - A thinner transition ring, with lower towers and gaps.
 - A fixed skyline beyond.
 
@@ -32,6 +32,7 @@ The world also keeps the generator's best pieces:
 - The five landmarks (pyramid, tower, clock, needle and colosseum), 420–560 m out.
 - A two-station railway at 492 m that runs through a slot cut in the towers. The train carries you.
 - Sparse Paths at 16% density, the floating step routes between towers.
+- The Tree Park, east of the start: a 300 m trunk with a 169-tread spiral, boughs and leaves, a railgun on the crown and health halfway up. Bridges run in from the neighbouring roofs (three with the current seed) onto landing rings round the trunk.
 
 You start on the home roof at 600 m with the moon straight overhead. The direct climb starts on that roof. A yellow pad on the next roof west drops you into the Depths at platform 0.
 
@@ -45,12 +46,25 @@ The open world has no hostile creatures; `sky/critters.gd` is kept for later. Pi
 - Guns only in a deterministic 40% of districts.
 - Health and ammo in about half the usual spots.
 
+Open-world guns have limited rounds (the rifle never runs out). An ammo box tops up every limited gun you hold; when they are all full it stays where it is. Arena guns are unlimited, so arenas put out no ammo boxes.
+
 Vehicles are disabled in connected rooms; the train runs locally.
 
-The world's script is `sky/city_world.gd`, which extends `sky/tower_city.gd`. Transport and people are in `sky/highways.gd`, `sky/city_vehicles.gd`, `sky/city_train.gd` and `sky/city_crowd.gd`. The Great Tree script is on disk but not offered. To check the world and render its inspection screenshots:
+The world's script is `sky/city_world.gd`, which extends `sky/tower_city.gd`. Transport is in `sky/highways.gd`, `sky/city_vehicles.gd` and `sky/city_train.gd`. There are no pedestrians or NPCs. The Great Tree script is on disk but not offered.
 
-    godot --headless --path . --script res://tools/city_probe.gd
+Checks. Each prints `CHECK PASS` / `CHECK FAIL` lines and a `RESULT` line, and exits 1 if anything failed (run with `FORCE_FAIL=1` to see a failure exit):
+
+    godot --headless --path . --script res://tools/city_probe.gd     # system probe: teleports to each system
+    godot --headless --path . --script res://tools/park_climb.gd     # Tree Park with real input: roofs in, climb, crown, roofs out
+    godot --headless --path . --script res://tools/highway_drive.gd  # a full lap of each loop both ways (probe: drives the car directly)
+    godot --headless --path . --script res://tools/pickup_check.gd   # every pickup kind's effect, ammo refills and caps
+
+Map and screenshots:
+
+    godot --headless --path . --script res://tools/city_map.gd -- map.json && python tools/city_map.py map.json map.png
     godot --path . --resolution 1280x720 --script res://tools/city_shot.gd -- <output folder>
+
+Current state and rules for anyone (or any agent) working on this: `AGENTS.md`.
 
 More design and audit notes: `PLAN-SKYWORLD.md` and `to-do.md`.
 

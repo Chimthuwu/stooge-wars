@@ -1,3 +1,5 @@
+> **Historical.** This to-do was written for earlier states of the project (it describes Tower City and Great Tree as two separate worlds, and work states that have since changed). For the current state read `AGENTS.md`.
+
 # To-do
 
 Audited 8 December 2026 against commits `0aab858` and `e9dd782`, plus the current depth/progression

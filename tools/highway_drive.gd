@@ -1,6 +1,8 @@
 extends SceneTree
 # Drives a full lap of each highway loop in City to Moon, with the traffic and against it,
-# steering at the lane a few stations ahead the way a driver would:
+# steering at the lane a few stations ahead the way a driver would. A probe of the car and the
+# road (the car is placed on the deck and driven through its drive() method), not a test of a
+# player's own controls. Every lap must complete within 150 s: the process exits 1 otherwise.
 #   godot --headless --path . --script res://tools/highway_drive.gd
 var game: Node
 var w
@@ -13,7 +15,7 @@ func _initialize() -> void:
 func _tick() -> float:
 	return 1.0 / float(Engine.physics_ticks_per_second)
 
-func _process(_delta: float) -> bool:
+func _physics_process(_delta: float) -> bool:   # physics step: move_and_slide() then uses the fixed physics delta
 	frame += 1
 	if frame == 3:
 		game.mp.bot_count = 0
@@ -26,14 +28,23 @@ func _process(_delta: float) -> bool:
 		var car = w.vehicles.drivable[0]
 		game.player.global_position = car.global_position + Vector3(0, 1.0, 3.0)
 		game._toggle_vehicle()
+		var passed := 0
+		var failed := 0
 		for l in w.Highways.loops.size():
 			for way in [1, -1]:
-				_lap(car, l, way)
-		quit()
+				if _lap(car, l, way):
+					passed += 1
+				else:
+					failed += 1
+		if OS.get_environment("FORCE_FAIL") == "1":
+			print("CHECK FAIL FORCE_FAIL=1: a deliberate failure, to prove the exit code")
+			failed += 1
+		print("RESULT highway_drive passed=%d failed=%d" % [passed, failed])
+		quit(1 if failed > 0 or passed == 0 else 0)
 		return true
 	return false
 
-func _lap(car, l: int, way: int) -> void:
+func _lap(car, l: int, way: int) -> bool:
 	var loop: Dictionary = w.Highways.loops[l]
 	var n: int = w.Highways.STATIONS
 	var lane: float = w.Highways.LANES[1]   # the middle lane away from the car bay, whose two cars park in the outermost lane
@@ -65,7 +76,11 @@ func _lap(car, l: int, way: int) -> void:
 		if slow > 3.0:
 			break
 	var done := travelled >= float(loop.total)
-	print("CHECK loop %d (y %d, %d m) %s: %s, %d m in %.1f s, top %.1f m/s, wall contacts %d, lowest y %.1f (deck %.1f)" % [l + 1, loop.y, loop.total, "with the traffic" if way > 0 else "against the traffic", "FULL LAP" if done else "STOPPED at " + str(car.global_position.snappedf(0.1)), travelled, time, top, walls, lowest, float(loop.y) + w.Highways.THICK * 0.5])
+	# Traffic in a lane runs the way of rising stations when the lane is on the + side (see
+	# Highways: "forward": LANES[l] > 0.0); `way` is +1 for rising stations.
+	var with_traffic := (way > 0) == (lane > 0.0)
+	print("CHECK %s loop %d (y %d, %d m) %s in lane %.1f: %s, %d m in %.1f s, top %.1f m/s, wall contacts %d, lowest y %.1f (deck %.1f)" % ["PASS" if done else "FAIL", l + 1, loop.y, loop.total, "with the traffic" if with_traffic else "against the traffic", lane, "full lap" if done else "STOPPED at " + str(car.global_position.snappedf(0.1)), travelled, time, top, walls, lowest, float(loop.y) + w.Highways.THICK * 0.5])
+	return done
 
 func _steer(car, loop: Dictionary, lane: float, way: int) -> float:
 	var at := Vector2(car.global_position.x, car.global_position.z)

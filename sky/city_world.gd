@@ -26,8 +26,9 @@ const HIGHWAY_SCALE := 0.6
 const BAY := [0, 82]         # the car bay: loop 0, beside station 82, on the inner side
 const DESCENT_BLOCK := Vector2i(-1, 0)
 # The Tree Park: a 2x2-block gap in the transition ring holding a lesser Great Tree. A spiral
-# of steps winds up its trunk, boughs carry leaf platforms, and at each neighbouring roof a
-# bough runs straight across to the roof edge, so the park is part of the rooftop routes.
+# of steps winds up its trunk, boughs carry leaf platforms, and from each neighbouring roof
+# in reach a bridge runs straight in to a landing ring round the trunk at that roof's height
+# (left open where the spiral passes through), so the park is part of the rooftop routes.
 const PARK := Vector2i(3, -1)           # its north-west block; it covers PARK .. PARK + (1, 1)
 const PARK_TRUNK := 9.0                 # trunk radius
 const PARK_FOOT := 380.0                # where the trunk rises from (far below the roofs)
@@ -36,7 +37,10 @@ const PARK_CROWN := 700.0               # ...and comes out on the crown
 const PARK_STEP_RISE := 1.6             # metres up per step: an easy hop
 const PARK_STEP_TURN := 0.38            # radians round per step (about 4.5 m at the step's middle)
 const PARK_BOUGH_EVERY := 14.0
-const PARK_REACH := 38.0                # nothing of the tree goes further from the trunk than this
+const PARK_REACH := 38.0              # nothing of the tree goes further from the trunk than this
+const PARK_LANDING_OUT := 13.5      # landing rings reach this far from the centre (over the treads)
+const PARK_LANDING_BELOW := 4.6     # open where a tread top is up to this far below a landing (you jump from it)
+const PARK_LANDING_ABOVE := 2.6     # or this far above it (you walk under it)
 const SITES := {
 	"giza": {"at": Vector2(560.0, -140.0), "foot": 135.0},
 	"eiffel": {"at": Vector2(-420.0, 300.0), "foot": 80.0},
@@ -149,22 +153,35 @@ func park_route() -> Array:
 		var a := i * PARK_STEP_TURN
 		var out := Vector3(sin(a), 0, cos(a))
 		specs.append(["step", c + out * (PARK_TRUNK + 2.0) + Vector3(0, PARK_STEPS_FROM + i * PARK_STEP_RISE, 0), Vector3(4.6, 0.6, 4.0), a])
-	# Boughs out from the trunk, the golden angle apart, each with a leaf at its end.
+	# Bridges to the neighbouring roofs, each arriving on a landing ring round the trunk.
+	var bridges := park_bridges()
+	var landing_tops: Array = bridges.map(func(b): return b[1].y + 0.7)
+	# Boughs out from the trunk, the golden angle apart, each with a leaf at its end; none near
+	# a landing's height, where it would cross a bridge or close over the ring.
 	var k := 0
 	var h := PARK_STEPS_FROM + 8.0
 	while h < PARK_CROWN - 6.0:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([SEED, "park bough", k])
 		var a := k * 2.39996 + rng.randf_range(-0.2, 0.2)
+		# Turned on round the trunk until it crosses the spiral's band clear of every tread, so
+		# no bough hangs over a tread (a head-bump on the climb) or cuts through one.
+		var turns := 0
+		while not _bough_clear(h, a) and turns < 24:
+			a += 0.26
+			turns += 1
 		var out := Vector3(sin(a), 0, cos(a))
 		var length := rng.randf_range(12.0, PARK_REACH - PARK_TRUNK - 8.0)
+		if landing_tops.any(func(top): return absf(top - h) < 4.0):
+			h += PARK_BOUGH_EVERY
+			k += 1
+			continue
 		specs.append(["bough", c + out * (PARK_TRUNK + length * 0.5) + Vector3(0, h, 0), Vector3(rng.randf_range(2.4, 3.6), 1.4, length), a])
 		specs.append(["leaf", c + out * (PARK_TRUNK + length + 3.0) + Vector3(0, h + 0.4, 0), Vector3(rng.randf_range(4.5, 6.5), 0.8, 0.0), a])
 		h += PARK_BOUGH_EVERY
 		k += 1
-	# A bridge-bough to every neighbouring roof the tree reaches up to.
-	for spec in park_bridges():
-		specs.append(spec)
+	specs.append_array(bridges)
+	specs.append_array(park_landings(bridges))
 	# The crown: a landing on top of the trunk, one hop above the last tread (no wider than the
 	# trunk, so nothing hangs over the spiral), and leaves round it to jump out to.
 	specs.append(["leaf", c + Vector3(0, PARK_CROWN, 0), Vector3(PARK_TRUNK + 0.5, 0.8, 0.0), 0.0])
@@ -184,19 +201,59 @@ func park_bridges() -> Array:
 			continue
 		var middle := Vector3((bx + 0.5) * BLOCK, 0, (bz + 0.5) * BLOCK)
 		var width: float = _width_at(t, t.top - 1.0)
-		var dir := middle - c
-		dir.y = 0.0
-		# Straight out along whichever axis points at that block, from the trunk to its roof edge.
-		var axis := Vector3(signf(dir.x), 0, 0) if absf(dir.x) > absf(dir.z) else Vector3(0, 0, signf(dir.z))
-		var side := dir - axis * dir.dot(axis)
-		var start := c + axis * PARK_TRUNK + side
-		var finish := middle - axis * (width * 0.5 - 1.5)
-		finish = Vector3(finish.x, 0, finish.z)
-		var length := (finish - start).length()
+		# Straight at the trunk, from just inside the roof edge to the outside of the landing
+		# ring at the roof's height, so the bridge is level and meets the tree.
+		var u := Vector3(middle.x - c.x, 0, middle.z - c.z).normalized()
+		var to_edge := width * 0.5 / maxf(absf(u.x), absf(u.z))
+		var finish := Vector3(middle.x, 0, middle.z) - u * (to_edge - 1.5)
+		var start := c + u * PARK_LANDING_OUT
+		var length := Vector3(finish.x - start.x, 0, finish.z - start.z).length()
 		var y: float = t.top - 0.7
 		if Highways.hits(start.lerp(finish, 0.5) + Vector3(0, y, 0), Vector3(2.0, 1.0, length * 0.5)):
 			continue
-		found.append(["bridge", start.lerp(finish, 0.5) + Vector3(0, y, 0), Vector3(3.0, 1.4, length), atan2(axis.x, axis.z)])
+		# The landing is open where the spiral passes through its height; a bridge arriving
+		# there would end over a gap, so it is left out.
+		var arrive := atan2(u.x, u.z)
+		if _landing_cut(t.top, arrive, 0.2):
+			continue
+		found.append(["bridge", start.lerp(finish, 0.5) + Vector3(0, y, 0), Vector3(3.0, 1.4, length), arrive])
+	return found
+
+# Whether a bough at height `h` and angle `a` passes the spiral's band clear of the treads:
+# room to jump from the tread below it, and to stand under it on the tread above.
+func _bough_clear(h: float, a: float) -> bool:
+	var steps := int((PARK_CROWN - PARK_STEPS_FROM) / PARK_STEP_RISE)
+	for i in steps + 1:
+		var tread_top := PARK_STEPS_FROM + i * PARK_STEP_RISE + 0.3
+		if tread_top > h - 0.7 - PARK_LANDING_BELOW and tread_top < h + 0.7 + PARK_LANDING_ABOVE and absf(angle_difference(a, i * PARK_STEP_TURN)) < 0.22 + 0.25:
+			return false
+	return true
+
+# Whether a landing ring with its top at `top` is left open at angle `a` (within `pad` radians):
+# where a tread of the spiral is close to the ring's height, so the spiral runs through the
+# ring with headroom both ways (more below it, where you jump from the treads).
+func _landing_cut(top: float, a: float, pad: float) -> bool:
+	var steps := int((PARK_CROWN - PARK_STEPS_FROM) / PARK_STEP_RISE)
+	for i in steps + 1:
+		var tread_top := PARK_STEPS_FROM + i * PARK_STEP_RISE + 0.3
+		if tread_top > top - PARK_LANDING_BELOW and tread_top < top + PARK_LANDING_ABOVE and absf(angle_difference(a, i * PARK_STEP_TURN)) < 0.22 + pad:
+			return true
+	return false
+
+# The landing rings: one at the height of each bridge, round the trunk over the spiral's band.
+func park_landings(bridges: Array) -> Array:
+	var c := park_centre()
+	var found: Array = []
+	var pieces := 28
+	var mid := (PARK_TRUNK + PARK_LANDING_OUT) * 0.5
+	var along := TAU * PARK_LANDING_OUT / pieces + 0.3
+	for bridge in bridges:
+		var top: float = bridge[1].y + 0.7
+		for k in pieces:
+			var a := k * TAU / pieces
+			if _landing_cut(top, a, PI / pieces):
+				continue
+			found.append(["landing", c + Vector3(sin(a), 0, cos(a)) * mid + Vector3(0, top - 0.3, 0), Vector3(along, 0.6, PARK_LANDING_OUT - PARK_TRUNK), a])
 	return found
 
 func _build_park() -> void:
@@ -219,7 +276,7 @@ func _build_park() -> void:
 		match spec[0]:
 			"step":
 				block(root, spec[1], spec[2], bark, -1, spec[3])
-			"bough", "bridge":
+			"bough", "bridge", "landing":
 				block(root, spec[1], spec[2], bark, -1, spec[3])
 			"leaf":
 				var crown: bool = spec[1].y >= PARK_CROWN - 0.1 and Vector2(spec[1].x - c.x, spec[1].z - c.z).length() < 1.0
