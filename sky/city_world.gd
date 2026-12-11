@@ -25,6 +25,18 @@ const RAIL_SPAN := 5         # and this many blocks each way along it
 const HIGHWAY_SCALE := 0.6
 const BAY := [0, 82]         # the car bay: loop 0, beside station 82, on the inner side
 const DESCENT_BLOCK := Vector2i(-1, 0)
+# The Tree Park: a 2x2-block gap in the transition ring holding a lesser Great Tree. A spiral
+# of steps winds up its trunk, boughs carry leaf platforms, and at each neighbouring roof a
+# bough runs straight across to the roof edge, so the park is part of the rooftop routes.
+const PARK := Vector2i(3, -1)           # its north-west block; it covers PARK .. PARK + (1, 1)
+const PARK_TRUNK := 9.0                 # trunk radius
+const PARK_FOOT := 380.0                # where the trunk rises from (far below the roofs)
+const PARK_STEPS_FROM := 430.0          # the spiral starts here...
+const PARK_CROWN := 700.0               # ...and comes out on the crown
+const PARK_STEP_RISE := 1.6             # metres up per step: an easy hop
+const PARK_STEP_TURN := 0.38            # radians round per step (about 4.5 m at the step's middle)
+const PARK_BOUGH_EVERY := 14.0
+const PARK_REACH := 38.0                # nothing of the tree goes further from the trunk than this
 const SITES := {
 	"giza": {"at": Vector2(560.0, -140.0), "foot": 135.0},
 	"eiffel": {"at": Vector2(-420.0, 300.0), "foot": 80.0},
@@ -94,7 +106,7 @@ func build_home() -> void:
 
 func _make_tower(x: int, z: int) -> Dictionary:
 	var empty := {"top": 0.0, "width": 0.0, "rim": 0}
-	if Vector2i(x, z) == DESCENT_BLOCK or _station_block(x, z):
+	if Vector2i(x, z) == DESCENT_BLOCK or _station_block(x, z) or _park_block(x, z):
 		return empty
 	var ring := _ring(x, z)
 	var here := super._make_tower(x, z)
@@ -112,6 +124,124 @@ func _make_tower(x: int, z: int) -> Dictionary:
 			here.top = roundf(here.top - 30.0 - 12.0 * (ring - CORE))
 			here.setback = minf(float(here.get("setback", here.top)), floorf(here.top / CHUNK.y) * CHUNK.y)
 	return here
+
+func _park_block(x: int, z: int) -> bool:
+	return x >= PARK.x and x <= PARK.x + 1 and z >= PARK.y and z <= PARK.y + 1
+
+func park_centre() -> Vector3:
+	return Vector3((PARK.x + 1) * BLOCK, 0.0, (PARK.y + 1) * BLOCK)
+
+# Path platforms and the like keep out of the tree.
+func blocked(at: Vector3, half: float) -> bool:
+	var c := park_centre()
+	if Vector2(at.x - c.x, at.z - c.z).length() < PARK_REACH + half + 4.0 and at.y > PARK_FOOT - 10.0 and at.y < PARK_CROWN + 40.0:
+		return true
+	return super.blocked(at, half)
+
+# Everything of the tree that you can stand on, as [kind, centre, size, turn] specs (boxes),
+# so the probe can check the route the same way it is built.
+func park_route() -> Array:
+	var c := park_centre()
+	var specs: Array = []
+	# The spiral: a tread every PARK_STEP_RISE, stepping round the trunk.
+	var steps := int((PARK_CROWN - PARK_STEPS_FROM) / PARK_STEP_RISE)
+	for i in steps + 1:
+		var a := i * PARK_STEP_TURN
+		var out := Vector3(sin(a), 0, cos(a))
+		specs.append(["step", c + out * (PARK_TRUNK + 2.0) + Vector3(0, PARK_STEPS_FROM + i * PARK_STEP_RISE, 0), Vector3(4.6, 0.6, 4.0), a])
+	# Boughs out from the trunk, the golden angle apart, each with a leaf at its end.
+	var k := 0
+	var h := PARK_STEPS_FROM + 8.0
+	while h < PARK_CROWN - 6.0:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([SEED, "park bough", k])
+		var a := k * 2.39996 + rng.randf_range(-0.2, 0.2)
+		var out := Vector3(sin(a), 0, cos(a))
+		var length := rng.randf_range(12.0, PARK_REACH - PARK_TRUNK - 8.0)
+		specs.append(["bough", c + out * (PARK_TRUNK + length * 0.5) + Vector3(0, h, 0), Vector3(rng.randf_range(2.4, 3.6), 1.4, length), a])
+		specs.append(["leaf", c + out * (PARK_TRUNK + length + 3.0) + Vector3(0, h + 0.4, 0), Vector3(rng.randf_range(4.5, 6.5), 0.8, 0.0), a])
+		h += PARK_BOUGH_EVERY
+		k += 1
+	# A bridge-bough to every neighbouring roof the tree reaches up to.
+	for spec in park_bridges():
+		specs.append(spec)
+	# The crown: a landing on top of the trunk, one hop above the last tread (no wider than the
+	# trunk, so nothing hangs over the spiral), and leaves round it to jump out to.
+	specs.append(["leaf", c + Vector3(0, PARK_CROWN, 0), Vector3(PARK_TRUNK + 0.5, 0.8, 0.0), 0.0])
+	for i in 6:
+		var a := i * TAU / 6.0 + 0.4
+		specs.append(["leaf", c + Vector3(sin(a), 0, cos(a)) * 22.0 + Vector3(0, PARK_CROWN - 4.0 + (i % 3) * 3.0, 0), Vector3(7.0, 0.9, 0.0), a])
+	return specs
+
+func park_bridges() -> Array:
+	var c := park_centre()
+	var found: Array = []
+	for n in [Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(2, 0), Vector2i(2, 1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(0, 2), Vector2i(1, 2)]:
+		var bx: int = PARK.x + n.x
+		var bz: int = PARK.y + n.y
+		var t: Dictionary = tower(bx, bz)
+		if t.top < PARK_STEPS_FROM + 10.0 or t.top > PARK_CROWN - 4.0 or t.has("giant") or t.has("landmark"):
+			continue
+		var middle := Vector3((bx + 0.5) * BLOCK, 0, (bz + 0.5) * BLOCK)
+		var width: float = _width_at(t, t.top - 1.0)
+		var dir := middle - c
+		dir.y = 0.0
+		# Straight out along whichever axis points at that block, from the trunk to its roof edge.
+		var axis := Vector3(signf(dir.x), 0, 0) if absf(dir.x) > absf(dir.z) else Vector3(0, 0, signf(dir.z))
+		var side := dir - axis * dir.dot(axis)
+		var start := c + axis * PARK_TRUNK + side
+		var finish := middle - axis * (width * 0.5 - 1.5)
+		finish = Vector3(finish.x, 0, finish.z)
+		var length := (finish - start).length()
+		var y: float = t.top - 0.7
+		if Highways.hits(start.lerp(finish, 0.5) + Vector3(0, y, 0), Vector3(2.0, 1.0, length * 0.5)):
+			continue
+		found.append(["bridge", start.lerp(finish, 0.5) + Vector3(0, y, 0), Vector3(3.0, 1.4, length), atan2(axis.x, axis.z)])
+	return found
+
+func _build_park() -> void:
+	var c := park_centre()
+	var bark := matte(Color(0.34, 0.2, 0.12))
+	var leaf_mat := matte(Color(0.12, 0.32, 0.15))
+	var sap := glow(Color(1.0, 0.62, 0.16) * 0.8)
+	var root := Node3D.new()
+	root.name = "TreePark"
+	add_child(root)
+	var height := PARK_CROWN - PARK_FOOT
+	disc(root, c + Vector3(0, PARK_FOOT + height * 0.5, 0), PARK_TRUNK, height, bark)
+	for i in 5:
+		var a := i * TAU / 5.0
+		block(root, c + Vector3(sin(a), 0, cos(a)) * (PARK_TRUNK - 0.05) + Vector3(0, PARK_FOOT + height * 0.5, 0), Vector3(0.6, height, 0.6), sap, -1, a)
+		# Roots flaring out at the foot.
+		block(root, c + Vector3(sin(a), 0, cos(a)) * (PARK_TRUNK + 6.0) + Vector3(0, PARK_FOOT + 6.0, 0), Vector3(3.0, 14.0, 12.0), bark, -1, a)
+	var route := park_route()
+	for spec in route:
+		match spec[0]:
+			"step":
+				block(root, spec[1], spec[2], bark, -1, spec[3])
+			"bough", "bridge":
+				block(root, spec[1], spec[2], bark, -1, spec[3])
+			"leaf":
+				var crown: bool = spec[1].y >= PARK_CROWN - 0.1 and Vector2(spec[1].x - c.x, spec[1].z - c.z).length() < 1.0
+				var leaf_body := disc(root, spec[1], spec[2].x, spec[2].y, leaf_mat, 0 if crown else -1)
+				if crown:
+					number(leaf_body, spec[2].y * 0.5, NEON[1])
+	# Lamps hung under every few steps, so the spiral reads from across the city at night.
+	for i in range(0, route.size(), 9):
+		if route[i][0] == "step":
+			block(root, route[i][1] + Vector3(0, -1.2, 0), Vector3(0.8, 0.8, 0.8), sap)
+	var label := Label3D.new()
+	label.text = "THE TREE PARK"
+	label.modulate = Color(0.75, 1.0, 0.55)
+	label.font_size = 96
+	label.pixel_size = 0.03
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.position = c + Vector3(0, PARK_CROWN + 14.0, 0)
+	add_child(label)
+	# Something worth the climb: health on the way up, a gun at the crown.
+	var steps: Array = route.filter(func(spec): return spec[0] == "step")
+	starter.append({"pos": c + Vector3(0, PARK_CROWN + 1.6, 0), "kind": "rail"})
+	starter.append({"pos": steps[steps.size() / 2][1] + Vector3(0, 1.0, 0), "kind": "health"})
 
 # Past the city edge there is nothing to stand on but the landmarks, spires and paths, so the
 # skyline beyond is drawn: a ring of low-detail silhouettes, well back, framing the city.
@@ -150,6 +280,7 @@ func build_landmark() -> void:
 	train = CityTrain.new()
 	add_child(train)
 	train.setup(self, {"y": TRACK_Y + 0.8, "z": TRACK_Z, "stations": [-TRACK_REACH, TRACK_REACH], "lift_top": HOME_HEIGHT})
+	_build_park()
 	# The starter set, on the home roof in plain sight.
 	for spec in [[Vector3(-6, 1.2, -6), "health"], [Vector3(6, 1.2, -6), "ammo"], [Vector3(-6, 1.2, 6), "launcher"], [Vector3(6, 1.2, 6), "shotgun"]]:
 		starter.append({"pos": home + spec[0], "kind": spec[1]})

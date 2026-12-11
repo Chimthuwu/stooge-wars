@@ -221,18 +221,38 @@ func _build_road(loop: Dictionary, index: int, wall_material: Material) -> void:
 		var middle := (a + b) * 0.5
 		var heading := atan2(-(b - a).y, (b - a).x)
 		var length := a.distance_to(b) + 3.0
-		var pieces := [[0.0, WIDTH, THICK, 0.0], [0.0, 0.8, 1.0, top + 0.5], [-half + 0.25, 0.5, 1.1, top + 0.55]]
+		# The deck runs a little long so bends leave no cracks underfoot.
+		var deck_shape := CollisionShape3D.new()
+		var deck_box := BoxShape3D.new()
+		deck_box.size = Vector3(length, THICK, WIDTH)
+		deck_shape.shape = deck_box
+		deck_shape.position = Vector3(middle.x, 0.0, middle.y)
+		deck_shape.rotation.y = heading
+		body.add_child(deck_shape)
+		# The walls and median run exactly between their own points at the two stations (each
+		# station's own across-direction), so on a bend no piece ends out in a lane for a car to
+		# hit head-on; a short post at each joint closes the gap on the outside of the bend.
+		var lines := [[0.0, 0.8, 1.0, top + 0.5], [-half + 0.25, 0.5, 1.1, top + 0.55]]
 		if not bay:
-			pieces.append([half - 0.25, 0.5, 1.1, top + 0.55])
-		for piece in pieces:
+			lines.append([half - 0.25, 0.5, 1.1, top + 0.55])
+		var k1 := (k + 1) % STATIONS
+		for line in lines:
+			var from: Vector2 = a + (loop.norms[k] as Vector2) * line[0]
+			var to: Vector2 = b + (loop.norms[k1] as Vector2) * line[0]
 			var shape := CollisionShape3D.new()
 			var box := BoxShape3D.new()
-			box.size = Vector3(length, piece[2], piece[1])
+			box.size = Vector3(from.distance_to(to), line[2], line[1])
 			shape.shape = box
-			var side: Vector2 = (loop.norms[k] as Vector2) * piece[0]
-			shape.position = Vector3(middle.x + side.x, piece[3], middle.y + side.y)
-			shape.rotation.y = heading
+			shape.position = Vector3((from.x + to.x) * 0.5, line[3], (from.y + to.y) * 0.5)
+			shape.rotation.y = atan2(-(to - from).y, (to - from).x)
 			body.add_child(shape)
+			var post := CollisionShape3D.new()
+			var post_shape := CylinderShape3D.new()
+			post_shape.radius = line[1] * 0.5
+			post_shape.height = line[2]
+			post.shape = post_shape
+			post.position = Vector3(to.x, line[3], to.y)
+			body.add_child(post)
 	deck.generate_normals()
 	walls.generate_normals()
 	var mesh := ArrayMesh.new()

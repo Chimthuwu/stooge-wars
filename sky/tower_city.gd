@@ -847,12 +847,22 @@ const SPIRES := [[-3, 2, 720.0, 14.0, 0], [-5, -1, 810.0, 18.0, 1], [-2, 5, 760.
 	[-7, 4, 880.0, 20.0, 1], [5, 2, 740.0, 12.0, 2], [-5, -6, 850.0, 16.0, 0], [-8, -2, 700.0, 26.0, 3],
 	[1, 8, 830.0, 15.0, 0], [7, 6, 780.0, 10.0, 1]]
 
+func spire_clear(middle: Vector3, wide: float) -> bool:
+	for loop in Highways.loops:
+		if Highways.hits(middle + Vector3(0, float(loop.y), 0), Vector3(wide * 0.5 + Highways.CLEAR, 4.0, wide * 0.5 + Highways.CLEAR)):
+			return false
+	return true
+
 func _build_spires() -> void:
 	for i in SPIRES.size():
 		var spire: Array = SPIRES[i]
 		var middle := Vector3((spire[0] + 0.5) * BLOCK, 0, (spire[1] + 0.5) * BLOCK)
 		var top: float = spire[2]
 		var wide: float = spire[3]
+		# A highway may have been laid through its block (a world can scale the loops): the
+		# road wins, and the spire is not built.
+		if not spire_clear(middle, wide):
+			continue
 		match int(spire[4]):
 			0:  # stepped
 				for tier in 3:

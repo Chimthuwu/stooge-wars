@@ -88,6 +88,10 @@ func _process(_delta: float) -> bool:
 		shots.append({"pos": home + Vector3(30, 6, 30), "look": home + Vector3(0, 300, 0), "name": "ascent_from_start"})
 		shots.append({"pos": Vector3(moon.x + 40, 1180, moon.z + 40), "look": Vector3(moon.x, 700, moon.z), "name": "ascent_looking_down"})
 		shots.append({"pos": Vector3(moon.x + 118, moon.y + 6, moon.z + 30), "look": Vector3(moon.x + 60, moon.y - 10, moon.z), "name": "moon_arrival"})
+		var park: Vector3 = w.park_centre()
+		shots.append({"pos": park + Vector3(-110, 640, 90), "look": park + Vector3(0, 560, 0), "name": "tree_park_from_roofs"})
+		shots.append({"pos": park + Vector3(14, 560, 14), "look": park + Vector3(-4, 590, -10), "name": "tree_park_spiral"})
+		shots.append({"pos": park + Vector3(6, 704, 6), "look": park + Vector3(-60, 672, -22), "name": "tree_park_crown_bridge"})
 		var pad := Vector3((w.DESCENT_BLOCK.x + 0.5) * w.BLOCK, w.HOME_HEIGHT, (w.DESCENT_BLOCK.y + 0.5) * w.BLOCK)
 		shots.append({"pos": pad + Vector3(16, 8, 14), "look": pad, "name": "descent_pad"})
 		var zero: Vector3 = w.depths.zeros[0]

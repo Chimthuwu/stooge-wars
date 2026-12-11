@@ -2154,12 +2154,15 @@ func _spare_spots(specs: Array, taken: Array, count: int) -> Array:
 func _spawn_pickups(pickup_specs: Array) -> void:
 	for given in pickup_specs:
 		var spec: Dictionary = given
+		# In an arena every gun has unlimited rounds, so an ammo box would do nothing: leave it out.
+		if spec.kind == "ammo" and arena_choice < SKY:
+			continue
 		# A share of the usual guns are the classic ones instead, the same at a place every time.
 		var swapped: String = extras.swap(spec.kind, spec.pos)
 		if swapped != spec.kind:
 			spec = {"pos": spec.pos, "kind": swapped}
 		var item := Node3D.new()
-		item.name = "HealthPickup" if spec.kind == "health" else ("MayhemPickup" if spec.kind == "flak" else "EnergyPickup")
+		item.name = "HealthPickup" if spec.kind == "health" else ("MayhemPickup" if spec.kind == "flak" else ("AmmoPickup" if spec.kind == "ammo" else "EnergyPickup"))
 		if WEAPON_KINDS.has(spec.kind):
 			item.name = "WeaponPickup"
 		elif spec.kind == "portal":
@@ -2249,7 +2252,7 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 
 		if spec.kind != "health" and spec.kind != "portal" and not WEAPON_KINDS.has(spec.kind):
 			var tag := Label3D.new()
-			tag.text = {"flak": "MAYHEM", "fury": "FURY", "leap": "LEAP"}.get(spec.kind, "ENERGY")
+			tag.text = {"flak": "MAYHEM", "fury": "FURY", "leap": "LEAP", "ammo": "AMMO"}.get(spec.kind, "ENERGY")
 			tag.modulate = Hud.MAYHEM if spec.kind == "flak" else Hud.ENERGY
 			tag.position = Vector3(0, 0.85, 0)
 			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -3887,6 +3890,19 @@ func give_weapon(kind: int) -> bool:
 		_request_weapon_switch(kind)
 	return true
 
+# An ammo box: half a pickup's worth for every limited gun you hold, up to each one's cap. Left
+# where it is when none of them can take any (the rifle, and every gun in an arena, never runs dry).
+func give_ammo() -> bool:
+	var topped := 0
+	for kind in WEAPON_NAMES.size():
+		if owned[kind] and ammo[kind] >= 0 and ammo[kind] < WEAPON_AMMO_MAX[kind]:
+			ammo[kind] = mini(WEAPON_AMMO_MAX[kind], ammo[kind] + maxi(1, ceili(WEAPON_AMMO[kind] * 0.5)))
+			topped += 1
+	if topped == 0:
+		return false
+	_feedback("AMMO +" + str(topped) + (" GUN" if topped == 1 else " GUNS"), 2.0, 2)
+	return true
+
 # Takes one round. An empty gun is thrown away.
 func _spend(kind: int) -> void:
 	if warming or ammo[kind] < 0:
@@ -3977,9 +3993,15 @@ func _update_pickups(delta: float) -> void:
 			elif data.kind == "leap":
 				leap_time = 20.0
 				_feedback("LEAP: HIGHER JUMPS", 2.5, 3)
-			else:
+			elif data.kind == "ammo":
+				if not give_ammo():
+					continue
+			elif data.kind == "energy":
 				boost_time = 12.0
 				_feedback("UNLIMITED ENERGY", 2.5, 3)
+			else:
+				push_warning("pickup kind with no effect: " + str(data.kind))
+				continue
 			
 			_take_pickup(i)
 
