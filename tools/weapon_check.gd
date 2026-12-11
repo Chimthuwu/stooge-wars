@@ -22,18 +22,24 @@ func _initialize() -> void:
 	game.arena_choice = 0
 
 func _process(_delta: float) -> bool:
+	# Wait out the shader warm-up and the title screen, or the match it starts is thrown away.
+	if frame == 0 and (game.warming or game.game_state != "title"):
+		return false
 	frame += 1
 	if frame == 2:
 		game.mp.bot_count = 1
 		game.mp.skill = 0
 		game._build_arena()
+		game.mp.refresh()   # the bots are made here, not when the count is set
 	elif frame == 4:
 		game._start_match()
-	elif frame == 60:
+	elif frame >= 60 and target == null:
+		if game.mp.bots.is_empty():
+			return false
 		game.game_state = "playing"
 		target = game.mp.bots.values()[0]
 		_next_gun()
-	elif frame > 60 and gun_index < GUNS.size():
+	elif target != null and gun_index < GUNS.size():
 		_hold_target()
 		if frame - fired_at > 150:
 			var left: int = int(target.bot.get_meta("health", 100))

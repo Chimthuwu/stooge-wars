@@ -1,13 +1,13 @@
 extends Node3D
-# Street traffic, and the cars and trucks the player can drive.
+# The cars and trucks the player can drive, on the city's highways.
 #
-# Ambient traffic is cheap: plain meshes stepped along fixed lanes, with no physics. They
-# follow the road surface (down the tunnel ramps too), keep their distance from each other,
-# give way at crossings, and stop for the player and the player's car. Walk up to one and
-# press E: it becomes a real Drive body on the spot (it has already stopped for you).
+# Ambient traffic is the highway timetable (sky/highways.gd): cheap batched meshes. Stand by
+# one on the deck and press E: it leaves the timetable and a real Drive body takes its place
+# at the same spot, heading and speed, with you in it. A car and a truck also wait in the
+# lay-by off the first loop.
 #
 # A Drive is a CharacterBody3D: it steers, accelerates, brakes, reverses, collides and
-# follows the ground. Only Drive bodies near the player are simulated.
+# follows the deck. Only Drive bodies near the player are simulated.
 
 const CAR_COLOURS := [Color(0.85, 0.12, 0.16), Color(0.95, 0.75, 0.1), Color(0.85, 0.85, 0.88), Color(0.2, 0.7, 0.45), Color(0.6, 0.25, 0.9)]
 const TRUCK_COLOURS := [Color(0.12, 0.45, 0.85), Color(0.9, 0.45, 0.1), Color(0.3, 0.32, 0.35)]
@@ -16,13 +16,10 @@ const CAR_SIZE := Vector3(2.0, 1.4, 4.4)     # x across, z along: the front is -
 const TRUCK_SIZE := Vector3(2.5, 2.4, 7.0)
 const REACH := 4.5            # how close you must be to take one
 const MOST_DRIVABLE := 6      # hijacked cars left lying about, before the oldest is towed
-const LANE_OFFSET := 3.0      # each direction keeps to its own side of the street
-const GAP := 9.0              # ambient cars stop this far behind anything ahead
-const RETURN := 20.0          # a hijacked lane car is replaced after this long
+const RETURN := 30.0          # a hijacked highway car is back in the timetable after this long
 
 var world
 var drivable: Array = []
-var ambient: Array = []
 var hint_wait := 0.0
 
 class Drive extends CharacterBody3D:
@@ -69,11 +66,19 @@ class Drive extends CharacterBody3D:
 		velocity = -global_transform.basis.z * along
 		velocity.y = 0.0 if is_on_floor() else fall - 30.0 * delta
 		move_and_slide()
-		# Something solid ahead takes the speed off, so a wall is a stop, not a slide.
+		# A wall takes speed off by how squarely it is hit: head-on is a stop, a glancing
+		# scrape along a barrier keeps most of it (move_and_slide does the sliding).
+		var ahead := -global_transform.basis.z
 		for i in get_slide_collision_count():
 			var hit := get_slide_collision(i)
-			if absf(hit.get_normal().y) < 0.5:
-				velocity *= 0.6
+			var normal := hit.get_normal()
+			if absf(normal.y) < 0.5:
+				var square := absf(ahead.dot(normal))
+				velocity *= 1.0 - 0.5 * square
+				# A glancing hit turns the car to run along the wall, the way a barrier does.
+				var flat := Vector3(velocity.x, 0.0, velocity.z)
+				if square < 0.8 and along > 2.0 and flat.length() > 1.0:
+					rotation.y = lerp_angle(rotation.y, atan2(-flat.x, -flat.z), 0.3)
 
 	# The camera rides behind and above, looking down the bonnet.
 	func chase() -> Vector3:
@@ -114,10 +119,9 @@ class Drive extends CharacterBody3D:
 
 func setup(owner_world) -> void:
 	world = owner_world
-	# Two parked at the kerb by the start, one car and one truck, with a prompt over them.
-	_park(Vector3(14, world.HOME_Y + 0.2, 33.0), PI * 0.5, false, 0)
-	_park(Vector3(-16, world.HOME_Y + 0.2, 33.0), PI * 0.5, true, 0)
-	_make_ambient()
+	var spots: Array = world.bay_parking()
+	_park(spots[0][0], spots[0][1] - PI * 0.5, false, 0)
+	_park(spots[1][0], spots[1][1] - PI * 0.5, true, 0)
 
 # ---------------------------------------------------------------- models
 
@@ -205,95 +209,9 @@ func _park(at: Vector3, facing: float, truck: bool, tint: int) -> void:
 	car.add_child(label)
 	car.prompt = label
 
-# ---------------------------------------------------------------- ambient traffic
-
-func _make_ambient() -> void:
-	# [axis the lane runs along, the street it is on, direction, speed]
-	var lanes := [
-		["x", 28.0, 1, 11.0], ["x", -28.0, -1, 10.0], ["x", -28.0, 1, 9.0], ["x", 140.0, 1, 8.0],
-		["z", 84.0, 1, 10.0], ["z", -84.0, -1, 12.0], ["z", -140.0, 1, 9.0], ["z", 28.0, -1, 10.0],
-	]
-	var n := 0
-	for i in lanes.size():
-		var spec: Array = lanes[i]
-		var lane := {"axis": spec[0], "street": float(spec[1]), "dir": int(spec[2]), "speed": float(spec[3])}
-		lane.side = float(spec[1]) - LANE_OFFSET * lane.dir if lane.axis == "x" else float(spec[1]) + LANE_OFFSET * lane.dir
-		for k in 2:
-			var truck := n % 3 == 2
-			var node := Node3D.new()
-			_model(node, truck, (TRUCK_COLOURS if truck else CAR_COLOURS)[n % (TRUCK_COLOURS if truck else CAR_COLOURS).size()])
-			add_child(node)
-			var t := -170.0 + 340.0 * (float(k) + 0.37 * float(i % 3)) / 2.0
-			var npc := {"node": node, "lane": lane, "t": t, "truck": truck, "gone": 0.0, "colour": n}
-			ambient.append(npc)
-			_place(npc)
-			n += 1
-
-func _lane_point(lane: Dictionary, t: float) -> Vector3:
-	var x: float = t if lane.axis == "x" else lane.side
-	var z: float = lane.side if lane.axis == "x" else t
-	return Vector3(x, world.road_y(x, z), z)
-
-func _lane_dir(lane: Dictionary) -> Vector3:
-	return Vector3(lane.dir, 0, 0) if lane.axis == "x" else Vector3(0, 0, lane.dir)
-
-func _place(npc: Dictionary) -> void:
-	var lane: Dictionary = npc.lane
-	var at := _lane_point(lane, npc.t)
-	var ahead := _lane_point(lane, npc.t + lane.dir * 2.0)
-	var d := _lane_dir(lane)
-	npc.node.position = at
-	npc.node.rotation = Vector3(atan2(ahead.y - at.y, 2.0), atan2(-d.x, -d.z), 0.0)
-
-func _blocked(npc: Dictionary, index: int) -> bool:
-	var at: Vector3 = npc.node.position
-	var d := _lane_dir(npc.lane)
-	var player: CharacterBody3D = world.game.player if world.game else null
-	if is_instance_valid(player) and world.game.driving == null and player.global_position.distance_to(at) < 6.5:
-		return true
-	for car in drivable:
-		if is_instance_valid(car) and _ahead(at, d, car.global_position, 12.0, 0.45):
-			return true
-	for j in ambient.size():
-		if j == index:
-			continue
-		var other: Dictionary = ambient[j]
-		if other.gone > 0.0:
-			continue
-		var there: Vector3 = other.node.position
-		if not _ahead(at, d, there, GAP, 0.5):
-			continue
-		# Two cars that each see the other ahead (a crossing): the lower number goes first.
-		if _ahead(there, _lane_dir(other.lane), at, GAP, 0.5) and index < j:
-			continue
-		return true
-	return false
-
-func _ahead(from: Vector3, dir: Vector3, there: Vector3, reach: float, cone: float) -> bool:
-	var to := there - from
-	to.y = 0.0
-	var dist := to.length()
-	return dist < reach and dist > 0.1 and dir.dot(to / dist) > cone
-
 func _process(delta: float) -> void:
-	if world.game == null:
-		return
-	for index in ambient.size():
-		var npc: Dictionary = ambient[index]
-		if npc.gone > 0.0:
-			npc.gone -= delta
-			if npc.gone <= 0.0:
-				npc.t = -175.0 * npc.lane.dir
-				npc.node.visible = true
-				_place(npc)
-			continue
-		if _blocked(npc, index):
-			continue
-		npc.t += npc.lane.dir * npc.lane.speed * delta
-		if npc.t * npc.lane.dir > 180.0:
-			npc.t = -180.0 * npc.lane.dir
-		_place(npc)
-	_hint(delta)
+	if world.game:
+		_hint(delta)
 
 func _physics_process(delta: float) -> void:
 	if world.game == null or not is_instance_valid(world.game.player):
@@ -306,17 +224,15 @@ func _physics_process(delta: float) -> void:
 
 func _hint(delta: float) -> void:
 	hint_wait -= delta
-	if hint_wait > 0.0 or world.game.driving != null or world.game.game_state != "playing":
+	if hint_wait > 0.0 or world.game.driving != null or world.game.game_state != "playing" or world.highways == null:
 		return
 	hint_wait = 0.25
-	var at: Vector3 = world.game.player.global_position
-	for npc in ambient:
-		if npc.gone <= 0.0 and npc.node.position.distance_to(at) < REACH:
-			world.game._feedback("E  —  HIJACK THE %s" % ("TRUCK" if npc.truck else "CAR"), 0.4, 1)
-			return
+	var car: Dictionary = world.highways.near(world.game.player.global_position, REACH)
+	if not car.is_empty():
+		world.game._feedback("E  —  HIJACK THE %s" % ["CAR", "LORRY", "BUS"][int(car.kind)], 0.4, 1)
 
-# The nearest car or truck the player can take: a parked or abandoned Drive, or a lane car,
-# which is turned into a Drive where it stands.
+# The nearest car or truck the player can take: a parked or abandoned Drive, or a highway car,
+# which is turned into a Drive where it is, moving as it was.
 func nearest(at: Vector3):
 	var best = null
 	var best_d := REACH + 1.5
@@ -326,25 +242,18 @@ func nearest(at: Vector3):
 			if d < best_d:
 				best = car
 				best_d = d
-	var lane_best := -1
-	for i in ambient.size():
-		var npc: Dictionary = ambient[i]
-		if npc.gone > 0.0:
-			continue
-		var d: float = npc.node.position.distance_to(at)
-		if d < minf(best_d, REACH):
-			lane_best = i
-			best_d = d
-	if lane_best >= 0:
-		return _hijack(ambient[lane_best])
+	if best == null and world.highways:
+		var taken: Dictionary = world.highways.take_near(at, REACH, RETURN)
+		if not taken.is_empty():
+			return _hijack(taken)
 	return best
 
-func _hijack(npc: Dictionary) -> Drive:
-	var node: Node3D = npc.node
-	var colours: Array = TRUCK_COLOURS if npc.truck else CAR_COLOURS
-	var car := _make_drive(node.position + Vector3(0, 0.15, 0), node.rotation.y, npc.truck, colours[npc.colour % colours.size()])
-	node.visible = false
-	npc.gone = RETURN
+func _hijack(taken: Dictionary) -> Drive:
+	var dir: Vector3 = taken.dir
+	var truck: bool = int(taken.kind) > 0
+	var car := _make_drive(taken.pos + Vector3(0, 0.4, 0), atan2(-dir.x, -dir.z), truck, taken.colour)
+	# It keeps going at the timetable's pace, so the take-over is smooth; the brake is yours.
+	car.velocity = dir * minf(float(taken.speed), car.max_speed)
 	_tow()
 	return car
 

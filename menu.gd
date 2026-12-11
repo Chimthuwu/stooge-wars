@@ -19,7 +19,7 @@ const MAPS := [
 	{"name": "FACING WORLDS", "about": "Two towers, one long bridge, and a very long way down."},
 	{"name": "DECK 16", "about": "Industrial hall: toxic sump, catwalk ring, roof gantry."},
 	{"name": "PHOBOS", "about": "Station atrium round a reactor well. Cupolas, catwalks, spire."},
-	{"name": "CITY TO MOON", "about": "One compact psychedelic city, a working railway, drivable cars and a direct climb to the moon."},
+	{"name": "CITY TO MOON", "about": "Tower City's dense core, highways, landmarks and train, with a direct climb to the moon."},
 ]
 
 var game

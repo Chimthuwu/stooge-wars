@@ -47,6 +47,15 @@ void fragment() {
 
 # The loops. y is the height of the middle of the deck; the points run round in order.
 static var loops: Array = []
+static var reach := 1.0          # a world can draw the loops in closer (City to Moon: 0.6)
+static var bays: Array = []      # [loop, station] pairs: a lay-by off the inner side, no wall there
+
+# Set before anything asks where the roads are: the size of the loops and where the lay-bys are.
+static func configure(scale: float, lay_bys: Array) -> void:
+	reach = scale
+	bays = lay_bys
+	loops = []
+	_near_cache = {}
 
 static func _make_loops() -> void:
 	if not loops.is_empty():
@@ -58,7 +67,7 @@ static func _make_loops() -> void:
 	for spec in specs:
 		var pts := PackedVector2Array()
 		for k in STATIONS:
-			pts.append(spec.point.call(TAU * k / STATIONS))
+			pts.append(spec.point.call(TAU * k / STATIONS) * reach)
 		var cum := PackedFloat32Array()
 		var norms := PackedVector2Array()
 		var total := 0.0
@@ -202,7 +211,9 @@ func _build_road(loop: Dictionary, index: int, wall_material: Material) -> void:
 		_beam(deck, loop, k, s0, s1, -half, half, -THICK * 0.5, THICK * 0.5, true)
 		var top := THICK * 0.5
 		_beam(walls, loop, k, s0, s1, -0.4, 0.4, top, top + 1.0)
-		_beam(walls, loop, k, s0, s1, half - 0.5, half, top, top + 1.1)
+		var bay := [index, k] in bays
+		if not bay:
+			_beam(walls, loop, k, s0, s1, half - 0.5, half, top, top + 1.1)
 		_beam(walls, loop, k, s0, s1, -half, -half + 0.5, top, top + 1.1)
 		# Collision: a box along this stretch, a little long so bends leave no cracks.
 		var a: Vector2 = loop.pts[k]
@@ -210,7 +221,10 @@ func _build_road(loop: Dictionary, index: int, wall_material: Material) -> void:
 		var middle := (a + b) * 0.5
 		var heading := atan2(-(b - a).y, (b - a).x)
 		var length := a.distance_to(b) + 3.0
-		for piece in [[0.0, WIDTH, THICK, 0.0], [0.0, 0.8, 1.0, top + 0.5], [half - 0.25, 0.5, 1.1, top + 0.55], [-half + 0.25, 0.5, 1.1, top + 0.55]]:
+		var pieces := [[0.0, WIDTH, THICK, 0.0], [0.0, 0.8, 1.0, top + 0.5], [-half + 0.25, 0.5, 1.1, top + 0.55]]
+		if not bay:
+			pieces.append([half - 0.25, 0.5, 1.1, top + 0.55])
+		for piece in pieces:
 			var shape := CollisionShape3D.new()
 			var box := BoxShape3D.new()
 			box.size = Vector3(length, piece[2], piece[1])
@@ -379,7 +393,12 @@ func update(delta: float, game) -> void:
 		road_material.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 	cooldown = maxf(0.0, cooldown - delta)
 	var feet := Vector3.INF
-	var playing: bool = game != null and game.player != null and game.game_state == "playing" and cooldown <= 0.0
+	var playing: bool = game != null and game.player != null and game.game_state == "playing" and cooldown <= 0.0 and game.get("driving") == null
+	var drives: Array = []
+	if world and world.get("vehicles") and world.vehicles:
+		for body in world.vehicles.drivable:
+			if is_instance_valid(body):
+				drives.append(body.global_position)
 	if playing:
 		feet = game.player.global_position
 	for r in loops.size():
@@ -391,6 +410,10 @@ func update(delta: float, game) -> void:
 		var lnorms: PackedVector2Array = loop.norms
 		var deck_y: float = float(loop.y) + THICK * 0.5 - 0.4
 		for car in cars[r]:
+			if float(car.get("gone", 0.0)) > 0.0:
+				car.gone = float(car.gone) - delta
+				(car.mm as MultiMesh).set_instance_transform(car.i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -1000, 0)))
+				continue
 			var s := fposmod(float(car.offset) + clock * SPEED * float(car.pace), total)
 			var fwd: bool = car.forward
 			var d := s if fwd else total - s
@@ -413,7 +436,14 @@ func update(delta: float, game) -> void:
 			var ground: Vector2 = a + ab * t + side * float(car.lane)
 			var pos := Vector3(ground.x, deck_y, ground.y)
 			car.pos = pos
-			(car.mm as MultiMesh).set_instance_transform(car.i, Transform3D(Basis(Vector3.UP, atan2(-dir.y, dir.x)), pos))
+			car.dir = Vector3(dir.x, 0.0, dir.y)
+			# Timetabled traffic cannot brake, so where a drivable car stands in its lane it
+			# leaves the road for that stretch rather than drive through it.
+			var basis := Basis(Vector3.UP, atan2(-dir.y, dir.x))
+			for body in drives:
+				if absf(body.y - pos.y) < 3.0 and Vector2(body.x - pos.x, body.z - pos.z).length() < float(car.half) + 3.0:
+					basis = basis.scaled(Vector3.ZERO)
+			(car.mm as MultiMesh).set_instance_transform(car.i, Transform3D(basis, pos))
 			var rel := Vector2(feet.x, feet.z) - ground
 			if near_deck and absf(rel.dot(dir)) < float(car.half) and absf(rel.dot(Vector2(-dir.y, dir.x))) < 2.0:
 				var heading := Vector3(dir.x, 0.0, dir.y)
@@ -422,3 +452,29 @@ func update(delta: float, game) -> void:
 				cooldown = 1.2
 				near_deck = false
 				playing = false
+
+# The traffic car nearest a point within reach (on its deck), taken off the road for a while:
+# its place, heading and kind, for a drivable car to be made in its stead. Empty if none.
+func take_near(at: Vector3, within: float, away_for: float) -> Dictionary:
+	var best := {}
+	var best_d := within
+	for list in cars:
+		for car in list:
+			if float(car.get("gone", 0.0)) > 0.0 or not car.has("dir"):
+				continue
+			var d: float = (car.pos as Vector3).distance_to(at)
+			if d < best_d:
+				best = car
+				best_d = d
+	if best.is_empty():
+		return {}
+	best.gone = away_for
+	return {"pos": best.pos, "dir": best.dir, "kind": best.kind, "colour": PALETTE[best.colour], "speed": SPEED * float(best.pace)}
+
+# Whether any traffic car is within reach of a point, for the prompt.
+func near(at: Vector3, within: float) -> Dictionary:
+	for list in cars:
+		for car in list:
+			if float(car.get("gone", 0.0)) <= 0.0 and car.has("dir") and (car.pos as Vector3).distance_to(at) < within:
+				return car
+	return {}

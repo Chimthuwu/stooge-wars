@@ -1,23 +1,48 @@
 extends SceneTree
-# Renders the City-to-Moon world from a set of inspection cameras.
+# Renders City to Moon from a set of inspection cameras, in a real window:
 #   godot --path . --resolution 1280x720 --script res://tools/city_shot.gd -- <output folder>
-# Not headless: it needs a real renderer to make the pictures.
+# The player is parked at each viewpoint (the city streams round the player), the match is
+# held still, and a free camera takes the picture after the frame has been drawn.
 
 var game: Node
+var w
 var camera: Camera3D
 var folder := "user://cityshots"
 var built := false
 var settle := 0
-var index := 0
+var index := -1
 var shots: Array = []
+var only := ""   # optional second argument: only shots whose name contains this
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	folder = args[0] if not args.is_empty() else folder
+	only = args[1] if args.size() > 1 else ""
 	DirAccess.make_dir_recursive_absolute(folder)
-	var scene: PackedScene = load("res://Main.tscn")
-	game = scene.instantiate()
+	game = (load("res://Main.tscn") as PackedScene).instantiate()
 	root.add_child(game)
+
+# Up to `count` hall interiors in the core: inside the lit way in of a stack, looking in.
+func _halls(count: int) -> Array:
+	var found: Array = []
+	for x in range(-3, 4):
+		for z in range(-3, 4):
+			var here: Dictionary = w.tower(x, z)
+			if not here.has("hall"):
+				continue
+			var middle := Vector3((x + 0.5) * w.BLOCK, 0, (z + 0.5) * w.BLOCK)
+			for row in range(int(w.ROOM_FROM / w.CHUNK.y), int(here.top / w.CHUNK.y)):
+				var y: float = row * w.CHUNK.y + 1.0
+				var step: Vector2i = w.entrance_step(x, z, y)
+				if step == Vector2i.ZERO:
+					continue
+				var out := Vector3(step.x, 0, step.y)
+				var eye := middle + out * (float(here.width) * 0.5 - 2.0) + Vector3(0, y + 1.6, 0)
+				found.append({"pos": eye, "look": middle + Vector3(0, y + 1.0, 0), "name": "interior_%d" % (found.size() + 1)})
+				break
+			if found.size() >= count:
+				return found
+	return found
 
 func _process(_delta: float) -> bool:
 	if game.warming:
@@ -30,55 +55,72 @@ func _process(_delta: float) -> bool:
 		game._build_arena()
 		game._start_match()
 		built = true
-		settle = 0
-		return false
-	if settle < 30:
-		settle += 1
 		return false
 	if camera == null:
+		w = game.sky_world
 		camera = Camera3D.new()
 		camera.fov = 74.0
 		camera.near = 0.06
 		camera.far = 4000.0
 		root.add_child(camera)
-		camera.current = true
+		var home: Vector3 = w.home
+		var moon: Vector3 = w.moon
+		var sites: Dictionary = w.Landmarks.SITES
 		shots = [
-			{"pos": Vector3(0, 900, 300), "look": Vector3(0, 700, 0), "name": "city_wide"},
-			{"pos": Vector3(0, 603, 40), "look": Vector3(0, 610, -40), "name": "city_street"},
-			{"pos": Vector3(-112, 602, 0), "look": Vector3(-112, 602, 12), "name": "interior_shop"},
-			{"pos": Vector3(0, 602, -112), "look": Vector3(0, 602, -100), "name": "interior_club"},
-			{"pos": Vector3(-112, 602, 112), "look": Vector3(-112, 602, 124), "name": "interior_office"},
-			{"pos": Vector3(112, 602, 0), "look": Vector3(112, 602, 12), "name": "interior_apartment"},
-			{"pos": Vector3(0, 900, 0), "look": Vector3(0, 600, 0), "name": "city_top"},
-			{"pos": Vector3(0, 800, 40), "look": Vector3(0, 1200, 0), "name": "ascent_below"},
-			{"pos": Vector3(0, 1200, 40), "look": Vector3(0, 800, 0), "name": "ascent_down"},
-			{"pos": Vector3(118, 1465, 20), "look": Vector3(118, 1460, 0), "name": "moon_arrival"},
-			{"pos": Vector3(20, 603, 38), "look": Vector3(20, 601, 30), "name": "car"},
-			{"pos": Vector3(-20, 603, 38), "look": Vector3(-20, 601, 30), "name": "truck"},
-			{"pos": Vector3(-150, 722, 30), "look": Vector3(-140, 721, 30), "name": "train"},
-			{"pos": Vector3(56, 604, 12), "look": Vector3(56, 600, 0), "name": "depths_well"},
-			{"pos": Vector3(160, 606, -24), "look": Vector3(100, 596, -28), "name": "tunnel_mouth"},
-			{"pos": Vector3(60, 594.5, -26), "look": Vector3(-40, 593, -30), "name": "tunnel_inside"},
-			{"pos": Vector3(40, 612, 60), "look": Vector3(0, 602, 0), "name": "plaza_traffic"},
-			{"pos": Vector3(26.97, 4, -14.31), "look": Vector3(26.97, 0, -42.31), "name": "depths_platform"},
-			{"pos": Vector3(0, -790, 0), "look": Vector3(0, -850, 0), "name": "hell"},
+			{"pos": home + Vector3(-260, 260, 380), "look": home + Vector3(0, -40, 0), "name": "city_overview"},
+			{"pos": home + Vector3(0, 6, 9), "look": home + Vector3(-60, 10, -120), "name": "start_roof"},
+			{"pos": home + Vector3(0, 3, 0), "look": moon, "name": "start_moon_overhead"},
+			{"pos": home + Vector3(60, -20, 40), "look": home + Vector3(-80, -10, -60), "name": "street_between_towers"},
 		]
+		shots.append_array(_halls(3))
+		for key in sites:
+			var at: Vector2 = sites[key].at
+			var toward := (Vector2(home.x, home.z) - at).normalized()
+			var eye := at + toward * (float(sites[key].foot) + 120.0)
+			shots.append({"pos": Vector3(eye.x, 640, eye.y), "look": Vector3(at.x, 560, at.y), "name": "landmark_" + key})
+		var bay: Vector3 = w.bay_spot
+		shots.append({"pos": Vector3(0, 900, 0), "look": Vector3(0, 540, 1), "name": "highways_above"})
+		shots.append({"pos": bay + Vector3(0, 2.2, 0) - w.bay_to_road() * 4.0 - Vector3(cos(w.bay_heading), 0, -sin(w.bay_heading)) * 22.0, "look": bay + Vector3(cos(w.bay_heading), 0, -sin(w.bay_heading)) * 40.0, "name": "highway_road_level"})
+		for sx in w.train.line.stations:
+			var outward := -signf(sx)
+			shots.append({"pos": Vector3(sx + outward * 26.0, w.TRACK_Y + 6, w.TRACK_Z + 4), "look": Vector3(sx, w.TRACK_Y + 1.5, w.TRACK_Z + 3), "name": "station_%d" % int(sx)})
+		shots.append({"pos": Vector3(-60, w.TRACK_Y + 3, w.TRACK_Z + 10), "look": Vector3(40, w.TRACK_Y + 1, w.TRACK_Z), "name": "rail_through_towers"})
+		shots.append({"pos": home + Vector3(30, 6, 30), "look": home + Vector3(0, 300, 0), "name": "ascent_from_start"})
+		shots.append({"pos": Vector3(moon.x + 40, 1180, moon.z + 40), "look": Vector3(moon.x, 700, moon.z), "name": "ascent_looking_down"})
+		shots.append({"pos": Vector3(moon.x + 118, moon.y + 6, moon.z + 30), "look": Vector3(moon.x + 60, moon.y - 10, moon.z), "name": "moon_arrival"})
+		var pad := Vector3((w.DESCENT_BLOCK.x + 0.5) * w.BLOCK, w.HOME_HEIGHT, (w.DESCENT_BLOCK.y + 0.5) * w.BLOCK)
+		shots.append({"pos": pad + Vector3(16, 8, 14), "look": pad, "name": "descent_pad"})
+		var zero: Vector3 = w.depths.zeros[0]
+		shots.append({"pos": zero + Vector3(0, 3, 0), "look": zero + Vector3(30, -4, 0), "name": "depths_platform_0"})
+		if only != "":
+			shots = shots.filter(func(s): return only in s.name)
+		_next()
 		return false
-	if index >= shots.size():
-		quit()
-		return true
-	# The game's own camera is current and follows the player; take that over.
-	game.camera.current = false
 	camera.make_current()
-	var shot: Dictionary = shots[index]
-	camera.look_at_from_position(shot.pos, shot.look, Vector3.UP)
-	if settle < 8:
-		settle += 1
+	settle += 1
+	if settle < 40:
 		return false
+	RenderingServer.force_draw(false)
 	var image := root.get_texture().get_image()
-	var path: String = folder.path_join("%s.png" % shot.name)
+	var shot: Dictionary = shots[index]
+	var path: String = folder.path_join("%02d_%s.png" % [index, shot.name])
 	image.save_png(path)
 	print("%s  %s" % [shot.name, path])
+	if index + 1 >= shots.size():
+		quit()
+		return true
+	_next()
+	return false
+
+func _next() -> void:
 	index += 1
 	settle = 0
-	return false
+	var shot: Dictionary = shots[index]
+	# Park the player there, held still, so the chunks round the view are built.
+	game.game_state = "paused"
+	game.player.global_position = shot.pos
+	game.player.velocity = Vector3.ZERO
+	var up := Vector3.UP
+	if absf((shot.look - shot.pos).normalized().dot(Vector3.UP)) > 0.98:
+		up = Vector3.FORWARD
+	camera.look_at_from_position(shot.pos, shot.look, up)

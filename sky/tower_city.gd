@@ -83,11 +83,20 @@ func _make_tower(x: int, z: int) -> Dictionary:
 	# gets a plain tower instead, as does one the climb leaves too short for a stack.
 	var clear_of_roads := Highways.cap_at(middle, HALL_REACH) == INF
 	var on_rails := absf(middle.y - TRACK_Z) < 0.01 and absf(middle.x) < TRACK_REACH + BLOCK
-	if posmod(hash([SEED, "hall", x, z]), 100) < HALL_SHARE and clear_of_roads and top >= HALL_MIN_TOP and not on_rails:
+	if posmod(hash([SEED, "hall", x, z]), 100) < hall_share(x, z) and clear_of_roads and top >= HALL_MIN_TOP and not on_rails:
 		return {"style": style, "top": roundf(top), "width": [30.0, 33.0, 36.0][pick], "rim": rim, "hall": true}
 	# Where a highway passes, the tower stops short under the deck and the road runs over it.
 	top = minf(top, Highways.cap_at(middle, 16.0))
 	return {"style": style, "setback": floorf((top - drop) / CHUNK.y) * CHUNK.y, "top": roundf(top), "width": [10.0, 13.0, 16.0][pick], "rim": rim}
+
+# What share of towers (percent) are halls with interiors; a world can raise it by district.
+func hall_share(_x: int, _z: int) -> int:
+	return HALL_SHARE
+
+# The old shuttle: one three-carriage body swinging along the line. A world with a real
+# train service turns it off and runs its own on the same track.
+func keeps_shuttle() -> bool:
+	return true
 
 func _width_at(here: Dictionary, height: float) -> float:
 	if height >= float(here.get("setback", INF)):
@@ -158,7 +167,7 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 		var rim := rng.randi_range(0, 3)
 		var at := middle + Vector3(rng.randf_range(-10, 10), floor_y + rng.randf_range(2, 12), rng.randf_range(-10, 10))
 		var turned := rng.randi_range(0, 1) * PI * 0.5
-		if not Highways.hits(at, Vector3(6.0, 2.0, 6.0)):
+		if not Highways.hits(at, Vector3(6.0, 2.0, 6.0)) and not on_track(at, Vector3(6.0, 2.0, 6.0)):
 			block(root, at, Vector3(12.0, 4.0, 0.5), concrete, rim, turned)
 
 # ---------------------------------------------------------------- towers as trees
@@ -644,8 +653,8 @@ func bridge(x: int, z: int, step: Vector2i, level: int = 0) -> Dictionary:
 	var at: Vector3 = Vector3((x + 0.5) * BLOCK, height, (z + 0.5) * BLOCK) + along * (near_width * 0.5 + length * 0.5)
 	var size := Vector3(length, 0.6, 3.0) if step.x else Vector3(3.0, 0.6, length)
 	var rim := rng.randi_range(0, 3)
-	# A crossing never runs through a highway or its traffic.
-	if Highways.hits(at, size * 0.5):
+	# A crossing never runs through a highway or its traffic, or along the railway.
+	if Highways.hits(at, size * 0.5) or on_track(at, size * 0.5):
 		return {}
 	return {"at": at, "size": size, "rim": rim}
 
@@ -694,7 +703,13 @@ func stones(x: int, z: int, step: Vector2i, level: int) -> Array:
 	var found: Array = []
 	for k in 2:
 		found.append({"at": start + along * (length * (k + 1) / 3.0) + Vector3(0, rng.randf_range(-1.5, 1.5), 0), "rim": rng.randi_range(0, 3)})
-	return found.filter(func(s): return not Highways.hits(s.at, Vector3(3.0, 0.4, 3.0)))
+	return found.filter(func(s): return not Highways.hits(s.at, Vector3(3.0, 0.4, 3.0)) and not on_track(s.at, Vector3(3.0, 0.4, 3.0)))
+
+# Whether a box (middle, half sizes) is in the train's way: the space over the rail, from the
+# track to the top of the slot cut through the towers, the whole length of the line.
+func on_track(at: Vector3, half: Vector3) -> bool:
+	return absf(at.z - TRACK_Z) < half.z + 3.5 and absf(at.x) < TRACK_REACH + 30.0 + half.x \
+		and at.y + half.y > TRACK_Y - 0.5 and at.y - half.y < TRACK_Y + 8.0
 
 # Whether a tower stands where a path platform would go.
 func blocked(at: Vector3, half: float) -> bool:
@@ -922,6 +937,8 @@ func _build_railway() -> void:
 		shell.height = 11.0
 		var sail := _body(self,plaza+Vector3((i-2)*4,0,absf(i-2)*2),0,shell.create_convex_shape(),shell,concrete_types[0])
 		sail.rotation.z = (i-2)*0.27
+	if not keeps_shuttle():
+		return
 	rail_car = AnimatableBody3D.new()
 	rail_car.collision_layer = 3
 	var collision := CollisionShape3D.new()

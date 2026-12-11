@@ -1,6 +1,63 @@
 # Sky world: rebuilding SkyJump3D's best ideas in Godot
 
-Status (11 December 2026, City-to-Moon rebuild): the open-world selection is now one world,
+Status (12 December 2026, recovery on branch `city-recovery`): the City-to-Moon world is rebuilt on the Tower City generator. It replaces the compact 7x7 city (`sky/city_moon.gd`, now deleted), which had thrown away Tower City, the highways and the landmarks.
+
+`sky/city_world.gd` extends `sky/tower_city.gd`, and the base scripts gained small hooks for it:
+
+- `hall_share`, `keeps_shuttle`, `on_track`, `path_chance`.
+- `Highways.configure(scale, bays)`, `Highways.take_near` and `Highways.near`.
+- `Landmarks.place(sites)`.
+
+City layout and travel:
+
+- The city is bounded by rings of 44 m blocks around home:
+  - Rings 0–3 are the core: every tower stands, and 60% of them are halls with interiors.
+  - Rings 4–6 are the transition ring: 30% gaps, and towers that aren't halls are lowered.
+  - Beyond ring 6 there is only the rail corridor and a 120-piece silhouette ring at 820–1500 m.
+  - Probe count: 38 core towers, 17 of them halls.
+- The highways are scaled to 0.6 of their old reach. The five landmarks moved in to 418–562 m from home.
+- Paths are on at 0.16 density (was 0.82 in Tower City).
+- The rail line at 492 m keeps its tunnel slot. Bridges, stones and signs no longer cross its line, which had been pushing riders to the back of the carriage.
+- `sky/city_train.gd` runs on that line: stations at x = ±210, each with a lift to roof height.
+
+Cars, people and pickups:
+
+- The car bay sits beside loop 0, station 82:
+  - The car and truck park in the inner lane; traffic is hidden while it overlaps a drivable vehicle.
+  - A platform outside the barrier has a lift up to a landing at 600 m and a light beam.
+- E beside a moving highway car takes it over at its speed (`Highways.take_near`).
+- Lane traffic hits the player on foot only, never while the player is driving.
+- Cars that hit a wall at an angle now slide along it instead of stopping.
+- Crowd walkers use the home roof and the station platforms.
+- Loot policy: curated loot is always placed. Guns appear in a deterministic 40% of 88 m districts, and only at 45% of spots there. Health and ammo appear at 50% of spots; other loot at 25%.
+
+Unchanged: the descent pad, which is on the roof west of home and sends the player to platform 0 in the Depths; the direct climb; enemies off; the portal gun and the four new weapons.
+
+Validation (12 December 2026):
+
+- `tools/city_probe.gd`:
+  - The climb is 203 steps and stays within 21.2 m of the axis below 1280 m.
+  - The bay car pulls out and drives the loop: about 470–500 m in 15 s at 32 m/s.
+  - Hijacking a passing highway car or truck keeps its speed, and the player gets out once it stops.
+  - The train ride from west to east takes 33.2 s with 0.0 m of drift, and the player gets off on the platform.
+  - The descent gate reaches platform 0; arriving at the moon sets `on_moon`.
+- `tools/weapon_check.gd`: the four new guns do damage and all ten arenas build. The tool was fixed to make its bot through `mp.refresh()`; it had failed the same way on `main`.
+- `tools/portal_gun_check.gd`: passes.
+- `tools/city_shot.gd` (22 windowed shots, inspected): overview, start roof, street, three interiors, the five landmarks, highways from above and at road level, both stations, the rail through the towers, the climb, the moon, the descent pad and the Depths.
+- `tools/city_perf.gd` at 1280x720 on an RX 6600: 42 fps average, minimum 28, 789 draw calls.
+  - For comparison: 58 fps for the deleted compact city, 18.6 fps for plain Tower City.
+
+Not yet tested or still open:
+
+- A full human playthrough.
+- The Depths screenshot is taken from a parked camera and doesn't show the platform. The descent was checked by the probe only.
+- Frame rate in the dense core is below the compact city's.
+- Highway traffic doesn't react to a player's car beyond vanishing where it overlaps.
+- Multiplayer vehicles.
+
+The sections below describe earlier passes and are kept for history.
+
+Status (11 December 2026, City-to-Moon rebuild, superseded): the open-world selection was
 `sky/city_moon.gd`: a compact 7x7-block city about 380 m across, with eight enterable buildings,
 three landmarks, a central ascent tower and lift, an elevated ring road, a road tunnel, a
  two-station rideable train, two drivable vehicles (car and truck), 24 pedestrians, and a direct

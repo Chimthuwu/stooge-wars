@@ -143,6 +143,10 @@ func uses_paths() -> bool:
 func direct_climb() -> bool:
 	return false
 
+# How often a chunk gets a floating path (sky/paths.gd). The old worlds keep the old density.
+func path_chance() -> float:
+	return 0.82
+
 func build_moon_landmark() -> void:
 	pass
 

@@ -6,7 +6,7 @@ extends RefCounted
 # what they are.
 
 # Where each stands (world x, z), and how far out its footing reaches.
-const SITES := {
+static var SITES := {
 	"giza": {"at": Vector2(1000.0, -120.0), "foot": 135.0},
 	"eiffel": {"at": Vector2(-640.0, 330.0), "foot": 80.0},
 	"bigben": {"at": Vector2(300.0, 480.0), "foot": 24.0},
@@ -14,6 +14,10 @@ const SITES := {
 	"colosseum": {"at": Vector2(560.0, 560.0), "foot": 100.0},
 }
 const CLEAR := 36.0     # towers keep this much further off than the footing
+
+# A world can set its landmarks down somewhere else (same keys, new "at").
+static func place(sites: Dictionary) -> void:
+	SITES = sites
 
 # Whether a city block is given over to a landmark, so no tower is built on it.
 static func clears(bx: int, bz: int, block: float) -> bool:

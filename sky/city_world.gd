@@ -1,0 +1,318 @@
+extends "res://sky/tower_city.gd"
+# City to Moon: the Tower City generator, bounded and recomposed into one focused world.
+#
+# Everything structural is Tower City's own: the seeded tower grid, the multi-floor halls with
+# their lifts, stairs and balconies, rooftops, skybridges, stepping stones, the spires, the
+# giants, the railway with its tunnels through the towers, the curved highways and the five
+# climbable landmarks. What this world changes:
+#   - the grid is bounded: a dense core seven blocks across, a lower transition ring round
+#     it, and nothing generated beyond except the landmarks, spires and distant giants;
+#   - the highway loops are drawn in to ring the city, with a lay-by holding a car and a truck;
+#   - the landmarks stand just outside the city edge, as anchors seen from the start;
+#   - the railway runs a real passenger train (sky/city_train.gd) instead of the shuttle;
+#   - floating paths come back at a fraction of the old density;
+#   - the moon is climbed straight up (sky/climb.gd _plan_direct);
+#   - no creatures, bosses or trap platforms;
+#   - one loot policy for everything streamed in (see add_loot).
+
+const CityVehicles = preload("res://sky/city_vehicles.gd")
+const CityTrain = preload("res://sky/city_train.gd")
+const CityCrowd = preload("res://sky/city_crowd.gd")
+
+const CORE := 3              # blocks from the home block, each way: the dense district
+const EDGE := 6              # the transition ring ends here
+const RAIL_ROWS := [-9, -8, -7]   # block rows the railway runs through: kept built out to it
+const RAIL_SPAN := 5         # and this many blocks each way along it
+const HIGHWAY_SCALE := 0.6
+const BAY := [0, 82]         # the car bay: loop 0, beside station 82, on the inner side
+const DESCENT_BLOCK := Vector2i(-1, 0)
+const SITES := {
+	"giza": {"at": Vector2(560.0, -140.0), "foot": 135.0},
+	"eiffel": {"at": Vector2(-420.0, 300.0), "foot": 80.0},
+	"bigben": {"at": Vector2(150.0, 420.0), "foot": 24.0},
+	"needle": {"at": Vector2(-380.0, -300.0), "foot": 42.0},
+	"colosseum": {"at": Vector2(420.0, 380.0), "foot": 100.0},
+}
+
+var vehicles
+var train
+var crowd
+var curated := false          # loot placed on purpose (landmarks, spires): not thinned
+var bay_lift: AnimatableBody3D
+var bay_clock := 0.0
+var bay_top := 0.0
+var bay_base := 0.0
+var bay_spot := Vector3.ZERO
+var bay_heading := 0.0
+var bay_length := 0.0
+var starter: Array = []
+
+# ---------------------------------------------------------------- what this world uses
+
+func hostile() -> bool:
+	return false
+
+func uses_space() -> bool:
+	return false
+
+func uses_paths() -> bool:
+	return true
+
+func path_chance() -> float:
+	return 0.16
+
+func direct_climb() -> bool:
+	return true
+
+func keeps_shuttle() -> bool:
+	return false
+
+func hall_share(x: int, z: int) -> int:
+	return 60 if _ring(x, z) <= CORE else 25
+
+func region_name() -> String:
+	if on_moon:
+		return "THE MOON"
+	if is_instance_valid(game.player) and game.player.global_position.y > 300.0:
+		return "THE CITY"
+	return super.region_name()
+
+func _ring(x: int, z: int) -> int:
+	return maxi(absi(x), absi(z))
+
+func _rail_block(x: int, z: int) -> bool:
+	return z in RAIL_ROWS and absi(x) <= RAIL_SPAN
+
+func _station_block(x: int, z: int) -> bool:
+	var sx := [floori(-TRACK_REACH / BLOCK), floori(TRACK_REACH / BLOCK)]
+	return x in sx and (z == -8 or z == -7)
+
+# ---------------------------------------------------------------- the bounded grid
+
+func build_home() -> void:
+	Highways.configure(HIGHWAY_SCALE, [])
+	Landmarks.place(SITES)
+	super.build_home()
+
+func _make_tower(x: int, z: int) -> Dictionary:
+	var empty := {"top": 0.0, "width": 0.0, "rim": 0}
+	if Vector2i(x, z) == DESCENT_BLOCK or _station_block(x, z):
+		return empty
+	var ring := _ring(x, z)
+	var here := super._make_tower(x, z)
+	if here.has("giant") or here.has("landmark"):
+		return here
+	if ring > EDGE and not _rail_block(x, z):
+		return empty
+	if ring > CORE and here.top > 0.0:
+		# The transition: fewer towers, and lower, so the core stands out against it.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([SEED, "edge", x, z])
+		if rng.randf() < 0.3 and not _rail_block(x, z):
+			return empty
+		if not here.has("hall"):
+			here.top = roundf(here.top - 30.0 - 12.0 * (ring - CORE))
+			here.setback = minf(float(here.get("setback", here.top)), floorf(here.top / CHUNK.y) * CHUNK.y)
+	return here
+
+# Past the city edge there is nothing to stand on but the landmarks, spires and paths, so the
+# skyline beyond is drawn: a ring of low-detail silhouettes, well back, framing the city.
+func build_far() -> void:
+	super.build_far()
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = box_mesh(Vector3.ONE)
+	many.instance_count = 120
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([SEED, "skyline"])
+	for i in many.instance_count:
+		var angle := rng.randf() * TAU
+		var out := rng.randf_range(820.0, 1500.0)
+		var tall := rng.randf_range(260.0, 720.0)
+		var wide := rng.randf_range(24.0, 70.0)
+		var at := Vector3(home.x + cos(angle) * out, tall * 0.5, home.z + sin(angle) * out)
+		many.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(wide, tall, wide)), at))
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = many
+	node.material_override = matte(Color(0.06, 0.045, 0.08))
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+
+# ---------------------------------------------------------------- set pieces
+
+func build_landmark() -> void:
+	curated = true
+	super.build_landmark()
+	curated = false
+	_descent_pad()
+	_car_bay()
+	vehicles = CityVehicles.new()
+	add_child(vehicles)
+	vehicles.setup(self)
+	train = CityTrain.new()
+	add_child(train)
+	train.setup(self, {"y": TRACK_Y + 0.8, "z": TRACK_Z, "stations": [-TRACK_REACH, TRACK_REACH], "lift_top": HOME_HEIGHT})
+	crowd = CityCrowd.new()
+	add_child(crowd)
+	crowd.setup(self)
+	# The starter set, on the home roof in plain sight.
+	for spec in [[Vector3(-6, 1.2, -6), "health"], [Vector3(6, 1.2, -6), "ammo"], [Vector3(-6, 1.2, 6), "launcher"], [Vector3(6, 1.2, 6), "shotgun"]]:
+		starter.append({"pos": home + spec[0], "kind": spec[1]})
+
+# The way down: a lit pad on the block west of home, a bridge to it from the home roof, and a
+# gate in the middle that hands you to platform 0. The Depths do the rest.
+func _descent_pad() -> void:
+	var middle := Vector3((DESCENT_BLOCK.x + 0.5) * BLOCK, HOME_HEIGHT, (DESCENT_BLOCK.y + 0.5) * BLOCK)
+	var hazard := glow(Color(0.95, 0.55, 0.06))
+	block(self, middle + Vector3(0, -0.5, 0), Vector3(14, 1, 14), dark, -1, 0.0, true)
+	for side in [-1.0, 1.0]:
+		block(self, middle + Vector3(side * 7.0, 0.4, 0), Vector3(0.6, 0.8, 14.6), hazard, -1, 0.0, true)
+		block(self, middle + Vector3(0, 0.4, side * 7.0), Vector3(14.6, 0.8, 0.6), hazard, -1, 0.0, true)
+	# The bridge from the west edge of the home roof.
+	var from := home.x - 11.0
+	var to := middle.x + 7.0
+	block(self, Vector3((from + to) * 0.5, HOME_HEIGHT - 0.5, home.z), Vector3(from - to, 1.0, 3.0), dark, 2, 0.0, true)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 2.2
+	ring.outer_radius = 2.8
+	decoration(self, middle + Vector3(0, 0.15, 0), ring, hazard)
+	_label(middle + Vector3(0, 4.5, 0), "THE DEPTHS  •  PLATFORM 0", Color(1.0, 0.62, 0.12))
+	var gate := Area3D.new()
+	gate.collision_layer = 0
+	gate.collision_mask = 1
+	gate.position = middle + Vector3(0, 1.2, 0)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.0, 2.4, 4.0)
+	shape.shape = box
+	gate.add_child(shape)
+	add_child(gate)
+	gate.body_entered.connect(func(body):
+		if body == game.player and depths and not depths.zeros.is_empty():
+			body.global_position = depths.zeros[0] + Vector3(0, 1.5, 0)
+			body.velocity = Vector3.ZERO
+			game._narrate("THE DESCENT", 1.6, 2)
+	)
+
+# The car bay on the first loop: the car and truck stand in the inner lane itself (the
+# timetabled traffic leaves the road round any drivable car), beside a platform outside the
+# barrier with a lift up to a landing at rooftop height. On foot you hop the barrier, 1.1 m.
+# The road's own walls stay whole: no gap for a car to catch on.
+func _car_bay() -> void:
+	var loop: Dictionary = Highways.loops[BAY[0]]
+	var k: int = BAY[1]
+	var a: Vector2 = loop.pts[k]
+	var b: Vector2 = loop.pts[(k + 1) % Highways.STATIONS]
+	var mid := (a + b) * 0.5
+	var along := (b - a).normalized()
+	var inward: Vector2 = loop.norms[k]
+	var deck_y := float(loop.y) + Highways.THICK * 0.5
+	var turn := atan2(-along.y, along.x)
+	bay_heading = turn
+	var side := Vector3(inward.x, 0, inward.y)
+	var run := Vector3(along.x, 0, along.y)
+	var road := Vector3(mid.x, deck_y, mid.y)
+	bay_spot = road
+	bay_length = a.distance_to(b)
+	var spot := road + side * (Highways.WIDTH * 0.5 + 5.0)
+	block(self, spot - Vector3(0, 0.5, 0), Vector3(16.0, 1.0, 9.0), dark, -1, turn, true)
+	for edge in [-1.0, 1.0]:
+		block(self, spot + run * edge * 8.0 + Vector3(0, 0.55, 0), Vector3(0.5, 1.1, 9.0), concrete, 1, turn, true)
+	block(self, spot + side * 4.5 + Vector3(0, 0.55, 0), Vector3(16.0, 1.1, 0.5), concrete, 1, turn, true)
+	# The lift, by the inner wall behind the parked cars, and its landing at rooftop height.
+	bay_base = deck_y
+	bay_top = HOME_HEIGHT
+	var shaft := spot + run * 4.0 + side * 1.5
+	var landing := shaft + side * 7.0
+	block(self, Vector3(landing.x, bay_top - 0.5, landing.z), Vector3(10.0, 1.0, 10.0), dark, 3, turn, true)
+	bay_lift = AnimatableBody3D.new()
+	bay_lift.collision_layer = 3
+	bay_lift.collision_mask = 0
+	bay_lift.position = Vector3(shaft.x, bay_base, shaft.z)
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.0, 0.6, 4.0)
+	col.shape = box
+	bay_lift.add_child(col)
+	var plate := MeshInstance3D.new()
+	plate.mesh = box_mesh(box.size)
+	plate.material_override = glow(Color(0.2, 0.9, 1.0) * 0.6)
+	bay_lift.add_child(plate)
+	add_child(bay_lift)
+	_label(Vector3(landing.x, bay_top + 4.0, landing.z), "CAR BAY  •  LIFT DOWN", Color(1.0, 0.85, 0.25))
+	_label(spot - run * 3.0 + Vector3(0, 4.0, 0), "CAR BAY  •  HOP THE BARRIER", Color(1.0, 0.85, 0.25))
+	# A beam of light over it, so the bay can be found from the rooftops.
+	decoration(self, Vector3(landing.x, bay_top + 60.0, landing.z), box_mesh(Vector3(1.2, 120.0, 1.2)), glow(Color(1.0, 0.85, 0.25)))
+
+func _label(at: Vector3, text: String, colour: Color) -> void:
+	var label := Label3D.new()
+	label.text = text
+	label.modulate = colour
+	label.font_size = 72
+	label.pixel_size = 0.012
+	label.position = at
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(label)
+
+# Which way from the bay the road is, across the ground.
+func bay_to_road() -> Vector3:
+	var inward: Vector2 = Highways.loops[BAY[0]].norms[BAY[1]]
+	return -Vector3(inward.x, 0, inward.y)
+
+# Where the bay's car and truck stand: in the inner lane, nose to tail, facing the traffic's
+# way. [position, heading]
+func bay_parking() -> Array:
+	var run := Vector3(cos(bay_heading), 0, -sin(bay_heading))
+	var lane := -bay_to_road() * Highways.LANES[3]
+	return [[bay_spot + lane + run * 6.0 + Vector3(0, 0.3, 0), bay_heading], [bay_spot + lane - run * 8.0 + Vector3(0, 0.3, 0), bay_heading]]
+
+# Walkers: the home roof, both station platforms and the bay landing.
+func crowd_paths() -> Array:
+	var y := HOME_HEIGHT
+	var roof := [home + Vector3(-7, 0, -7), home + Vector3(7, 0, -7), home + Vector3(7, 0, 7), home + Vector3(-7, 0, 7)]
+	var list := [roof, roof.duplicate()]
+	for sx in [-TRACK_REACH, TRACK_REACH]:
+		var deck := TRACK_Y + 1.0
+		list.append([Vector3(sx - 7, deck, TRACK_Z + 4.5), Vector3(sx + 7, deck, TRACK_Z + 4.5), Vector3(sx + 7, deck, TRACK_Z + 7.5), Vector3(sx - 7, deck, TRACK_Z + 7.5)])
+	return list
+
+# ---------------------------------------------------------------- loot policy
+
+# One policy for every pickup streamed in (rooftops, halls, paths, platforms). Landmarks and
+# spires place theirs on purpose and are left alone. Everything else is thinned by where it
+# is, never by the order chunks happen to load, so every visit finds the same things:
+#   guns: only some 88 x 56 x 88 m cells hold one at all, and then not every candidate spot;
+#   health and ammo: about half the spots;
+#   power-ups (mayhem, fury, leap): about a quarter.
+func add_loot(at: Vector3, kind: String) -> void:
+	if curated:
+		super.add_loot(at, kind)
+		return
+	var roll := posmod(hash(Vector3i(at.round())), 100)
+	if game and game.WEAPON_KINDS.has(kind):
+		var cell := Vector3i(floori(at.x / 88.0), floori(at.y / 56.0), floori(at.z / 88.0))
+		if posmod(hash([SEED, "gun", cell]), 100) >= 40 or roll >= 45:
+			return
+	elif kind == "health" or kind == "ammo":
+		if roll >= 50:
+			return
+	elif roll >= 25:
+		return
+	super.add_loot(at, kind)
+
+func setup(owner_game) -> Dictionary:
+	var info: Dictionary = super.setup(owner_game)
+	info.pickups.append_array(starter)
+	return info
+
+# ---------------------------------------------------------------- moving parts
+
+func _physics_process(delta: float) -> void:
+	super._physics_process(delta)
+	if bay_lift:
+		bay_clock += delta
+		var f := 0.5 - 0.5 * cos(bay_clock * TAU / 14.0)
+		bay_lift.position.y = lerpf(bay_base - 0.3, bay_top - 0.3, f)
+
+func nearest_vehicle(at: Vector3):
+	return vehicles.nearest(at) if vehicles else null

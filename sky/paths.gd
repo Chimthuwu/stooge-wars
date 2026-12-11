@@ -137,7 +137,8 @@ func _route(cell: Vector3i) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([world.SEED, "route", world.look_index, cell.x, cell.y, cell.z])
 	# The tree has its own boughs to walk, so fewer routes there.
-	if rng.randf() > (CHANCE if world.look_index == 0 else CHANCE - 0.18):
+	var chance: float = world.path_chance()
+	if rng.randf() > (chance if world.look_index == 0 else chance - 0.18):
 		return by_chunk
 	var middle := (Vector3(cell) + Vector3.ONE * 0.5) * CELL
 	var start := middle + Vector3(rng.randf_range(-28, 28), rng.randf_range(-14, 4), rng.randf_range(-28, 28))
