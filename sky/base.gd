@@ -23,6 +23,7 @@ const CHUNK := Vector3(44, 14, 44)
 const AROUND := 3        # chunks built each side
 const UP_DOWN := 3       # chunks kept above; the fall direction gets extra lead
 const FALL_AHEAD := 10   # chunks kept below while falling quickly (140 m)
+const LOOK_DOWN := 6     # chunks kept below while looking steeply down (84 m)
 const PER_FRAME := 8     # normal chunk-build budget
 const FALL_FRAME_BUDGET := 16 # extra build budget when a fast fall needs ground sooner
 const CAMERA_FAR := 10000.0
@@ -497,7 +498,16 @@ func _cut_far() -> void:
 func _down_lookahead() -> int:
 	if game and is_instance_valid(game.player) and game.player.velocity.y < -8.0:
 		return FALL_AHEAD
-	return UP_DOWN
+	# Looking steeply down, the real city is kept further below you (about 100 m instead of
+	# 42 m), so the plain far silhouettes start well past the first thing you see.
+	if game and is_instance_valid(game.camera) and game.camera.is_inside_tree():
+		var pitch: float = -game.camera.global_transform.basis.z.y
+		# Held until you look well back up, so a wobble at the edge does not rebuild chunks.
+		looking_down = pitch < (-0.3 if looking_down else -0.5)
+	return LOOK_DOWN if looking_down else UP_DOWN
+
+var looking_down := false
+var last_down := UP_DOWN
 
 # Rockets and bullets that land on a monkey.
 func splash(at: Vector3, radius: float) -> void:
@@ -630,7 +640,9 @@ func _process(_delta: float) -> void:
 # Builds what is near and drops what is far.
 func _stream(around: Vector3, budget: int) -> void:
 	var here := Vector3i((around / CHUNK).floor())
-	if here != centre:
+	var down := _down_lookahead()
+	if here != centre or down != last_down:
+		last_down = down
 		centre = here
 		waiting.clear()
 		for x in range(-AROUND, AROUND + 1):

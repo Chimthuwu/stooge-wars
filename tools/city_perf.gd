@@ -47,6 +47,7 @@ func _plan() -> void:
 		["start roof", home + Vector3(0, 1.7, 0), home + Vector3(-60, 10, -120)],
 		["overview", home + Vector3(-260, 260, 380), home + Vector3(0, -40, 0)],
 		["dense core", home + Vector3(40, 90, 90), home + Vector3(-40, 60, -60)],
+		["looking down", home + Vector3(60, 2, 60), home + Vector3(62, -400, 62)],
 	]
 	var rooms := _halls(1)
 	if not rooms.is_empty():

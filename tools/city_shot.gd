@@ -112,6 +112,8 @@ func _process(_delta: float) -> bool:
 		return false
 	camera.make_current()
 	settle += 1
+	# The streaming follows the player's own view; a downward shot points it down too.
+	game.camera.rotation.x = -1.4 if str(shots[index].name).contains("look_down") else 0.0
 	# A jungle view holds the jungle look on (the biome blend would otherwise ease it back).
 	var jungle: bool = shots[index].get("jungle", false)
 	if jungle or settle == 1:
