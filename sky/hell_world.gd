@@ -9,7 +9,11 @@ const Weather = preload("res://sky/hell_weather.gd")
 const Castles = preload("res://sky/hell_castles.gd")
 
 const Psychosis = preload("res://sky/hell_psychosis.gd")
+const Visions = preload("res://sky/hell_visions.gd")
+const Eyes = preload("res://sky/hell_eyes.gd")
 var psychosis
+var visions
+var eyes                      # the eye that runs through all of it (sky/hell_eyes.gd)
 var campaign
 var level
 var weather
@@ -90,6 +94,11 @@ func setup(owner_game) -> Dictionary:
 	weather.setup(self)
 	psychosis = Psychosis.new()
 	psychosis.setup(self)
+	visions = Visions.new()
+	visions.setup(self)
+	Eyes.place(level, level.root)
+	eyes = Eyes.new()
+	eyes.setup(self)
 	var spawn: Vector3 = throne + Vector3(0, 1.2, 0)
 	depths.hell_start = spawn + Vector3(0, 0.3, 0)
 	peak = spawn.y
@@ -101,14 +110,38 @@ func setup(owner_game) -> Dictionary:
 	info["hell_start"] = spawn
 	return info
 
+var woke := false
+
+# The first seconds: you come to out of the dark, not into a lit room.
+func _wake() -> void:
+	woke = true
+	var layer := CanvasLayer.new()
+	layer.layer = 80
+	var black := ColorRect.new()
+	black.color = Color(0, 0, 0, 1)
+	black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(black)
+	add_child(layer)
+	var fade := black.create_tween()
+	fade.tween_interval(0.6)
+	fade.tween_property(black, "color:a", 0.0, 3.2).set_trans(Tween.TRANS_SINE)
+	fade.tween_callback(layer.queue_free)
+
 func _process(delta: float) -> void:
 	super._process(delta)
+	if not woke and game.game_state == "playing":
+		_wake()
 	if campaign:
 		campaign.tick(delta)
 	if weather:
 		weather.tick(delta)
 	if psychosis:
 		psychosis.tick(delta)
+	if visions:
+		visions.tick(delta)
+	if eyes:
+		eyes.tick(delta)
 
 func _blend_air(delta: float) -> void:
 	super._blend_air(delta)
@@ -118,7 +151,7 @@ func _blend_air(delta: float) -> void:
 	var crypt: bool = campaign.state < Campaign.State.REVEALED or level.indoors(game.camera.global_position)
 	if crypt:
 		air.ambient_light_color = Color(0.34,0.38,0.36)
-		air.ambient_light_energy = 1.02
+		air.ambient_light_energy = 1.35
 		air.fog_density = 0.012
 		air.fog_light_color = Color(0.018,0.023,0.021)
 		game.arena_key_light.light_energy = 0.18

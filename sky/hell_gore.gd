@@ -16,8 +16,8 @@ const Sculpt = preload("res://sky/sculpt.gd")
 const Beasts = preload("res://sky/hell_beasts.gd")
 
 const OLD := Color(0.16, 0.04, 0.035, 1.0)
-const SETTLED := Color(0.30, 0.04, 0.045, 0.88)
-const FRESH := Color(0.55, 0.05, 0.06, 0.6)
+const SETTLED := Color(0.17, 0.02, 0.024, 0.88)
+const FRESH := Color(0.33, 0.022, 0.026, 0.6)
 const BONE := Color(0.50, 0.44, 0.33, 1.0)
 const IRON := Color(0.14, 0.13, 0.15, 0.8)
 const FLESH := Color(0.42, 0.14, 0.13, 0.7)
@@ -46,13 +46,14 @@ static func trail(sc, points: Array, width: float) -> void:
 
 # Runs down a wall. `at` is the top of the first run, `along` runs across the wall, `out` away from it.
 static func bleed(sc, at: Vector3, along: Vector3, out: Vector3, runs: int, length: float) -> void:
-	for i in runs:
-		var base := at + along * (i - runs * 0.5) * 0.9 * (0.6 + 0.8 * _r(sc, i, 5.0)) + out * 0.03
-		var l := length * (0.3 + 0.9 * _r(sc, i, 7.0))
-		var w := 0.08 + 0.2 * _r(sc, i, 9.0)
-		var col := FRESH if _r(sc, i, 11.0) < 0.2 else (SETTLED if _r(sc, i, 12.0) < 0.5 else OLD)
-		sc.tube([[base, w * 1.6, 0.012], [base + v(0, -l * 0.5, 0) + out * 0.005, w, 0.012], [base + v(0, -l, 0), w * 0.5, 0.012], [base + v(0, -l - w * 2.0, 0), 0.0, 0.0]], col, 4, 0.1)
-		sc.blob(base + v(0, -l - w * 2.5, 0) + out * 0.02, v(w * 0.9, w * 1.2, 0.02), col, 0.1, 2, 5)
+	# Threads, not banners: several to each run, close, of unlike length.
+	for i in runs * 5:
+		var base := at + along * (i - runs * 2.5) * 0.18 * (0.6 + 0.8 * _r(sc, i, 5.0)) + out * 0.03
+		var l := length * (0.08 + 1.1 * pow(_r(sc, i, 7.0), 2.0))
+		var w := 0.015 + 0.045 * _r(sc, i, 9.0)
+		var col := (FRESH if _r(sc, i, 11.0) < 0.2 else (SETTLED if _r(sc, i, 12.0) < 0.5 else OLD)) * Color(0.6, 0.5, 0.5, 1.0)
+		var foot := base + v(0, -l, 0) + along * 0.04 * (_r(sc, i, 3.0) - 0.5)
+		sc.tube([[base, w * 1.3, 0.01], [base.lerp(foot, 0.5), w * 0.8, 0.01], [foot, w * 0.6, 0.01], [foot + v(0, -w * 2.0, 0), 0.0, 0.0]], col, 4, 0.1)
 
 static func bones(sc, at: Vector3, size: float) -> void:
 	for i in 9:
@@ -143,8 +144,8 @@ void fragment() {
 	vec3 pigment = COLOR.rgb * (0.72 + 0.23*grit + 0.13*tide);
 	float wet = 1.0-smoothstep(0.66,0.99,COLOR.a);
 	ALBEDO = pigment;
-	ROUGHNESS = mix(0.97,0.24,wet);
-	SPECULAR = mix(0.18,0.66,wet);
+	ROUGHNESS = mix(0.97,0.36,wet);
+	SPECULAR = mix(0.12,0.3,wet);       // flat facets: any glossier and a whole pool flashes white
 	EMISSION = pigment * (COLOR.a < 0.2 ? 1.2 : 0.22);
 }
 """

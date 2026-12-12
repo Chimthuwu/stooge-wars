@@ -1,0 +1,154 @@
+extends SceneTree
+# Journey's opening. Strict: exits 1 on a failed check, a timeout or when nothing ran.
+#   godot --headless --path . --script res://tools/journey_check.gd
+# Proves: the player starts in the Undercrypt on their feet and never falls; from the starting spot the
+# real controller walks to the gallery (and its pickups), to the cell, and out through the north door,
+# with no jumping and no teleport; the three other doors are shut; every hallucination starts, has no physics, does no
+# damage, moves nobody and cleans up; distortion at zero leaves the picture and the walls alone.
+# Headless: says nothing about how any of it looks.
+var game: Node
+var w
+var frame := 0
+var passed := 0
+var failed := 0
+var step := 0
+var mark := 0
+var low := INF
+var high := -INF
+var routes: Array = []
+var route: Array = []
+var label := ""
+var leg := 0
+var kinds := ["behind", "ring", "writing", "blackout", "rush", "ape", "cymbal", "stick", "troop"]
+var stood := Vector3.ZERO
+var begun := 0
+
+func _check(name: String, ok: bool) -> void:
+	if ok:
+		passed += 1
+	else:
+		failed += 1
+	print("CHECK %s %s" % ["PASS" if ok else "FAIL", name])
+
+func _finish() -> void:
+	Input.action_release("move_forward")
+	if OS.get_environment("FORCE_FAIL") == "1":
+		_check("FORCE_FAIL deliberate failure", false)
+	print("RESULT journey_check passed=%d failed=%d" % [passed, failed])
+	quit(1 if failed > 0 or passed == 0 else 0)
+
+func _initialize() -> void:
+	game = load("res://Main.tscn").instantiate()
+	root.add_child(game)
+
+func _physics_process(_d: float) -> bool:
+	if game.warming:
+		return false
+	frame += 1
+	if frame > 60 * 300:
+		_check("finished in time (step %d, %s leg %d, at %s)" % [step, label, leg, game.player.global_position - w.level.start], false)
+		_finish()
+		return true
+	var p: CharacterBody3D = game.player
+	match step:
+		0:
+			game.arena_choice = 11
+			game.mp.bot_count = 0
+			game._build_arena()
+			game.mp.refresh()
+			game._start_match()
+			game.game_state = "playing"
+			w = game.sky_world
+			step = 1
+			mark = frame
+		1:
+			low = minf(low, p.global_position.y)
+			high = maxf(high, p.global_position.y)
+			if frame - mark == 300:
+				var floor_y: float = w.level.start.y
+				_check("five seconds from the start the player never left the floor (%.2f to %.2f above it)" % [low - floor_y, high - floor_y], low > floor_y - 0.1 and high < floor_y + 1.5)
+				_check("and is standing", p.is_on_floor())
+				_check("under a vault or the shaft, inside the hall", Vector2(p.global_position.x - w.level.start.x, p.global_position.z - w.level.start.z).length() < 4.0)
+				for side in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK]:
+					var ray := PhysicsRayQueryParameters3D.create(w.level.start + Vector3.UP * 1.5 + side * 18.0, w.level.start + Vector3.UP * 1.5 + side * 34.0, 1)
+					var hit: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(ray)
+					_check("the door to %s is shut" % side, not hit.is_empty() and hit.position.distance_to(w.level.start) < 29.0)
+				var out: Array = w.level.routes["awakening_gallery"]
+				var cell: Array = w.level.routes["awakening_alcove"]
+				var back := out.duplicate()
+				back.reverse()
+				var home := cell.duplicate()
+				home.reverse()
+				routes = [["up to the gallery", out], ["back down", back], ["into the cell", [w.level.at(0, 0, -11), w.level.at(-9.7, 0, -8)] + cell], ["out of the cell", home], ["out through the north door", [w.level.at(-9.7, 0, -8), w.level.at(0, 0, -11), w.level.at(0, 0, -19), w.level.at(0, 0, -27)]]]
+				step = 2
+		2:
+			if route.is_empty():
+				if routes.is_empty():
+					Input.action_release("move_forward")
+					step = 3
+					return false
+				var next: Array = routes.pop_front()
+				label = next[0]
+				route = next[1]
+				leg = 0
+				mark = frame
+			game.health = 100
+			var d: Vector3 = route[leg] - p.global_position
+			if Vector2(d.x, d.z).length() < 1.0 and absf(d.y) < 1.8:
+				leg += 1
+				if leg >= route.size():
+					_check("walked %s without a jump (%.1f s)" % [label, (frame - mark) / 60.0], true)
+					route = []
+				return false
+			p.rotation.y = atan2(-d.x, -d.z)
+			Input.action_press("move_forward")
+			if frame - mark > 60 * 25:
+				_check("walked %s (stuck at leg %d, %s)" % [label, leg, p.global_position - w.level.start], false)
+				route = []
+		3:
+			# The fits, in the hall, on purpose.
+			p.global_position = w.level.at(0, 0.1, 4)
+			p.velocity = Vector3.ZERO
+			p.rotation.y = 0.0
+			game.settings.hell_distortion = 0.55
+			step = 4
+			mark = frame
+		4:
+			if frame - mark < 30:
+				return false
+			w.visions.next = 999.0
+			if kinds.is_empty():
+				step = 6
+				mark = frame
+				return false
+			game.health = 100
+			# Writing wants a wall in front of it.
+			p.rotation.y = 0.0
+			if kinds[0] == "writing":
+				p.global_position = w.level.at(-12, 0.1, 10)
+				p.rotation.y = deg_to_rad(60)
+				if frame - mark < 60:
+					return false
+			stood = p.global_position
+			_check("the %s fit starts" % kinds[0], w.visions.begin(kinds[0]))
+			_check("  and is not solid", w.visions.find_children("*", "CollisionObject3D", true, false).is_empty() and w.visions.find_children("*", "CollisionShape3D", true, false).is_empty())
+			begun = frame
+			step = 5
+		5:
+			if w.visions.fit != "" and frame - begun < 60 * 16:
+				return false
+			_check("  and ends by itself, leaves nothing, hurts nobody and moves nobody", w.visions.fit == "" and w.visions.figures.is_empty() and game.health == 100 and p.global_position.distance_to(stood) < 0.1)
+			kinds.pop_front()
+			step = 4
+			mark = frame
+		6:
+			var screen: CanvasItem = w.visions.screen
+			if frame - mark == 5:
+				_check("the picture is distorted by default", screen.visible)
+				game.settings.hell_distortion = 0.0
+			elif frame - mark == 10:
+				_check("with distortion at zero it is not", not screen.visible)
+				game.settings.hell_distortion = 0.55
+				_finish()
+				return true
+	return false
