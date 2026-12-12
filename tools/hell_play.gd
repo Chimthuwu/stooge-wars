@@ -313,7 +313,7 @@ func _physics_process(_delta: float) -> bool:
 			if _walk():
 				var enc: Dictionary = campaign.encounter("chainworks")
 				var killed: int = enc.defs.filter(func(d): return d.dead).size()
-				_check(enc.done, "the elite (Tall One) and its lancers on the Chainworks island were killed (%d of %d)" % [killed, enc.defs.size()])
+				_check(enc.done, "the elite (abomination) and its imps on the Chainworks island were killed (%d of %d)" % [killed, enc.defs.size()])
 				_check(enc.elite, "that encounter is the elite one")
 				_go([level.at(150, 9, 0), level.at(150, 9, -8)], "island")
 		"island":

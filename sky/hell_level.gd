@@ -277,8 +277,7 @@ func _domain() -> void:
 	routes["south"] = tops + [floor_top]
 	routes["domain"] = floor_top
 	_encounter("guardian", floor_top, 48.0, [["archfiend", Vector3(0, 14, 0)]], true)
-	# The first thing that finds you: two things in the dark near the start.
-
+	
 # ---------------------------------------------------------------- the way up
 
 # A spiral of platforms round the domain, one step 2 m above the last, a rest every tenth.

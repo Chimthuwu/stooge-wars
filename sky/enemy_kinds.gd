@@ -63,7 +63,7 @@ const KINDS := {
 	"lanky": {"rank": 2, "act": "stalk", "shape": "lanky", "size": 1.4, "hp": 9, "hurt": 11, "speed": 1.2, "one": Color(0.05, 0.04, 0.05), "two": Color(1.0, 1.0, 1.0)},
 	"tall_one": {"rank": 3, "act": "stalk", "shape": "lanky", "size": 2.8, "big": 2.8, "hp": 36, "hurt": 18, "speed": 1.2, "title": "THE TALL ONE", "one": Color(0.03, 0.02, 0.03), "two": Color(1.0, 0.1, 0.1)},
 	"lancer": {"rank": 2, "act": "dive", "shape": "lancer", "size": 1.2, "hp": 8, "hurt": 12, "one": Color(0.55, 0.57, 0.62), "two": Color(1.0, 0.7, 0.1)},
-	"bomber": {"rank": 1, "act": "ram", "shape": "bomber", "size": 1.0, "hp": 3, "shove": 6.0, "one": Color(0.12, 0.1, 0.1), "two": Color(1.0, 0.5, 0.05)},
+	"bomber": {"rank": 1, "act": "ram", "shape": "bomber", "size": 1.0, "hp": 3, "shove": 20.0, "one": Color(0.12, 0.1, 0.1), "two": Color(1.0, 0.5, 0.05)},
 	# ---- Crawling Out of Hell only (hand-built bodies, see hell_beasts.gd). Not in any zone pool.
 	"hell_imp": {"rank": 2, "act": "imp", "rig": "hell_imp", "size": 1.0, "hp": 9, "hurt": 10, "burst": 2, "speed": 1.0, "one": Color(0.24, 0.1, 0.08), "two": Color(1.0, 0.3, 0.05)},
 	"hell_crawler": {"rank": 2, "act": "crawl", "rig": "hell_crawler", "size": 0.85, "hp": 8, "hurt": 9, "speed": 1.0, "one": Color(0.13, 0.08, 0.08), "two": Color(1.0, 0.3, 0.05)},

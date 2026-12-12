@@ -101,7 +101,8 @@ static func step(c, entry: Dictionary, delta: float, chest: Vector3) -> void:
 					entry.cool = randf_range(1.6, 2.4)
 					_enter(entry, "recover", 0.7)
 			elif state == "recover":
-				pass
+				if entry.timer <= 0.0:
+					_enter(entry, "hunt", 0.0)
 			else:
 				if far_h > 5.0:
 					var weave: Vector3 = toward.rotated(up, sin(t * 2.4) * 0.7)
