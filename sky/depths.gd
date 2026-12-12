@@ -61,6 +61,7 @@ var ring := 35.0             # how far out platform 0 and the descent run
 var route: Array = []        # {at (top middle), half, station (index or -1), mover}
 var altars: Array = []       # where the way up stands
 var sections: Array = []     # [node, high, low]: only drawn when you are near
+var throne_section: Array = []   # the head's entry in `sections`, so a mode can keep it out of sight
 var locked_chunks: Array[Node3D] = []
 var movers: Array = []
 var batches: Array = []      # {node, steps, high, low}; the first `unlocked` exist
@@ -603,7 +604,8 @@ func _build_throne() -> void:
 	for k in 9:
 		world.decoration(node, base + face * Vector3((k - 4) * 4.4, 33.5, 42.0), _spike(0.0, 2.2, 8.0, 5), horn, turn)
 		world.decoration(node, base + face * Vector3((k - 4) * 4.4, 22.5, 42.0), _spike(2.2, 0.0, 8.0, 5), horn, turn)
-	sections.append([node, world.height_of(-690), LAKE])
+	throne_section = [node, world.height_of(-690), LAKE]
+	sections.append(throne_section)
 
 # ---------------------------------------------------------------- the caverns
 
@@ -959,10 +961,14 @@ func fall_loops(at: Vector3, _fallen: float) -> int:
 		return 0   # Crawling Out of Hell: only the fire takes you back, to the start
 	if at.y >= 0.0:
 		return -1
-	var bottom: float = 0.0 if unlocked == 0 else batches[unlocked - 1].low
-	if unlocked == batches.size():
-		return 0  # all made: the fire is the end of it
-	return 1 if at.y < bottom - 10.0 else 0
+	# Nothing opened yet: the way down starts from a platform 0, so a fall past the sky's floor starts again.
+	if unlocked == 0:
+		return 1 if at.y < -10.0 else 0
+	# Opened: the Depths' scenery is solid (mushrooms, pipes, skulls, shards, spires) and is footing
+	# wherever it stands, below the unlocked batches as much as beside them. The numbered platforms
+	# are the route and where the rewards are, not the floor of what can be explored: so no recovery
+	# for being under the last batch. What recovers you is the real bottom: the sea of fire above.
+	return 0
 
 # Fell while working down: the deepest station catches you, or platform 0. Fell from the
 # sky, or into the fire: the usual way round.

@@ -65,6 +65,9 @@ func _process(_delta: float) -> bool:
 			for i in range(1, l.STAGES + 1):
 				c._raise_stage(i)
 		shots = [
+			{"name": "0a_spawn_south", "pos": l.at(0, 1.7, -4), "look": l.at(0, 3, 40), "wait": 30},
+			{"name": "0b_spawn_gallery", "pos": l.at(2, 1.7, 8), "look": l.at(-18, 4, -16), "wait": 30},
+			{"name": "0c_spawn_north_door", "pos": l.at(0, 1.7, 14), "look": l.at(0, 4, -40), "wait": 30},
 			{"name": "1_opening", "pos": l.at(0, 1.7, -28), "look": l.at(0, 2.5, -75), "wait": 30},
 			{"name": "2_first_encounter", "pos": l.at(0, 1.7, -58), "look": l.at(0, 1.5, -88), "wait": 160},
 			{"name": "3_revelation", "pos": l.at(0, 6, 112), "look": l.at(0, 8, 175), "wait": 40},

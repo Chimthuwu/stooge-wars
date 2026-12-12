@@ -40,6 +40,7 @@ var killed_names: Array = []
 var best_ascent := 0
 var checks_done := {}
 var picks_max := 0
+var p00 := 0
 var done := false
 var k := 0
 var summit_checked := false
@@ -188,22 +189,27 @@ func _keep_alive() -> void:
 
 # ---------------------------------------------------------------- the run
 
-func _process(_delta: float) -> bool:
-	frame += 1
-	if frame == 3:
+var started := false
+
+func _physics_process(_delta: float) -> bool:
+	if done:
+		return false
+	if not started:
+		# As hell_check does: build and start once the game has finished warming up.
+		if game.warming or game.game_state != "title":
+			return false
+		started = true
 		game.arena_choice = 11
 		game.mp.bot_count = 0
 		game._build_arena()
 		game.mp.refresh()
 		game._start_match()
+		game.game_state = "playing"
+		frame = 0
 		return false
-	if frame < 40:
-		return false
-	return false
-
-func _physics_process(_delta: float) -> bool:
-	if done:
-		return false
+	frame += 1
+	if OS.get_environment("TRACE0") != "" and frame < 30:
+		print("P00 ", frame, " ", game.player.global_position, " floor ", game.player.is_on_floor())
 	if frame < 40:
 		return false
 	if w == null:
@@ -216,6 +222,8 @@ func _physics_process(_delta: float) -> bool:
 		began = Engine.get_physics_frames()
 		return false
 	game.game_state = "playing"
+	if OS.get_environment("TRACE0") != "" and Engine.get_physics_frames() < 140:
+		print("P0 ", Engine.get_physics_frames(), " ", _p().global_position, " floor ", _p().is_on_floor(), " vel ", _p().velocity)
 	_keep_alive()
 	if OS.get_environment("TRACE") != "" and Engine.get_physics_frames() % 120 == 0:
 		print("T ", stage, " t=", snappedf(_elapsed(), 0.1), " pos ", _p().global_position - level.start, " alive ", w.critters.alive.map(func(e): return [e.name, snapped(e.hp, 0.1), e.node.global_position - level.start]))

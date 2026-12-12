@@ -15,8 +15,9 @@ extends RefCounted
 # Distances are set for the player's jump: a single jump rises 2.2 m and a double jump about 4 m,
 # so no step up is more than 2 m and no gap more than about 6 m edge to edge.
 
-const ROCK := Color(0.11, 0.075, 0.07)
-const BONE := Color(0.42, 0.37, 0.3)
+const ROCK := Color(0.075, 0.075, 0.08)       # charcoal stone
+const BONE := Color(0.3, 0.27, 0.22)           # dull bone
+const CONCRETE := Color(0.15, 0.145, 0.14)     # dirty concrete walls
 const RIM := Color(0.55, 0.07, 0.03)
 
 var world
@@ -35,6 +36,7 @@ var pads: Array = []               # jump pads for arena_info
 var lights: Array = []
 var rock_material: StandardMaterial3D
 var bone_material: StandardMaterial3D
+var wall_material: StandardMaterial3D
 var edge_material: StandardMaterial3D
 
 func at(x: float, y: float, z: float) -> Vector3:
@@ -46,10 +48,12 @@ func build(owner_world, throne_top: Vector3) -> void:
 	start = throne_top
 	rock_material = world.matte(ROCK)
 	bone_material = world.matte(BONE)
+	wall_material = world.matte(CONCRETE)
 	edge_material = world.glow(RIM)
 	root = Node3D.new()
 	root.name = "HellLevel"
 	world.add_child(root)
+	_awakening()
 	_tunnel()
 	_ossuary()
 	_chainworks()
@@ -99,6 +103,76 @@ func _loot(top: Vector3, kind: String) -> void:
 func _encounter(id: String, centre: Vector3, radius: float, defs: Array, boss := false, elite := false) -> void:
 	encounters.append({"id": id, "center": centre, "radius": radius, "defs": defs, "boss": boss, "elite": elite})
 
+# ---------------------------------------------------------------- the awakening
+
+# The throne platform is not open sky here: it is the floor of a sealed hall (50 m, roofed, 14 m
+# high) so the player wakes with no view of the Depths or the head that sits in them. Four doors, each
+# onto a threshold slab that meets the chain or tunnel beyond. Inside: four pillars, wrecked
+# machinery, a stair up to a gallery on the west wall with a cache on it, and a low hidden alcove
+# behind a gap in the south wall (a crawl, ledge-high).
+func _awakening() -> void:
+	var node := Node3D.new()
+	node.name = "Awakening"
+	root.add_child(node)
+	var wall := 23.5
+	var high := 14.0
+	var door := 7.0                      # half width of a doorway
+	var dark = world.matte(Color(0.03, 0.03, 0.035))
+	# A charcoal floor laid just over the throne step, whose own surface is the furnace.
+	_slab(node, "hall floor", at(0, 0.06, 0), Vector2(44, 44), 0.3)
+	# Roof, and the four walls each in two pieces round a door.
+	_block(node, at(0, high + 0.5, 0), Vector3(wall * 2 + 4, 1, wall * 2 + 4), dark)
+	for side in [-1.0, 1.0]:
+		var span := wall - door
+		var centre := door + span * 0.5
+		for part in [-1.0, 1.0]:
+			_block(node, at(side * wall, high * 0.5, part * centre), Vector3(2, high, span), wall_material)   # east, west
+			if not (side == 1.0 and part == -1.0):   # the south-west piece has the alcove's gap in it
+				_block(node, at(part * centre, high * 0.5, side * wall), Vector3(span, high, 2), wall_material)   # south, north
+		# Lintels over the doors.
+		_block(node, at(side * wall, high - 2.5, 0), Vector3(2, 5, door * 2), wall_material)
+		_block(node, at(0, high - 2.5, side * wall), Vector3(door * 2, 5, 2), wall_material)
+	# Thresholds: the platform's edge (22 m) to the first slab of each way out.
+	_slab(node, "east threshold", at(24.5, 0, 0), Vector2(6, 14), 2.0)
+	_slab(node, "west threshold", at(-24.5, 0, 0), Vector2(6, 14), 2.0)
+	_slab(node, "south threshold", at(0, 0, 24.5), Vector2(14, 6), 2.0)
+	# Pillars, broken machinery and a fallen beam to break the room up and block straight lines.
+	for corner in [Vector2(-10, -10), Vector2(10, -10), Vector2(-10, 10), Vector2(10, 10)]:
+		_block(node, at(corner.x, high * 0.5, corner.y), Vector3(2.6, high, 2.6), wall_material)
+		world.decoration(node, at(corner.x, 0.9, corner.y), world.box_mesh(Vector3(3.6, 1.8, 3.6)), rock_material)
+	_block(node, at(-12, 0.9, 8), Vector3(4, 1.8, 2.5), rock_material)   # nothing solid within 12 m of the middle: that is where you wake
+	_block(node, at(12, 1.1, -6), Vector3(2.2, 2.2, 3), rock_material)
+	_block(node, at(14, 0.5, 6), Vector3(6, 1.0, 1.2), bone_material)
+	# A stair up the west wall to a gallery: six steps, 0.75 m each, then a 6 m ledge.
+	for i in 6:
+		_block(node, at(-9.0 - i * 1.0, 0.375 * (i + 1), -16.0), Vector3(1.0, 0.75 * (i + 1), 4.0), rock_material)
+	var gallery := _slab(node, "gallery", at(-18.5, 4.5, -16), Vector2(8, 8), 1.0)
+	_block(node, at(-23, 6.5, -16), Vector3(0.6, 4, 8), wall_material)
+	_loot(at(-18.5, 4.5, -16), "health")
+	_loot(at(-18.5, 4.5, -13), "ammo")
+	# The alcove: a gap in the south wall's west half (6 m wide, 4 m high) into a dark side room that
+	# is not on the way to anything. It holds the first gun.
+	_block(node, at(-21.25, high * 0.5, wall), Vector3(4.5, high, 2), wall_material)
+	_block(node, at(-10.0, high * 0.5, wall), Vector3(6.0, high, 2), wall_material)
+	_block(node, at(-16, 4 + (high - 4) * 0.5, wall), Vector3(6.4, high - 4, 2), wall_material)
+	_slab(node, "alcove", at(-16, 0, 28), Vector2(9, 12), 2.0)
+	_block(node, at(-16, 5, 34.5), Vector3(9, 10, 1), wall_material)
+	_block(node, at(-20.8, 5, 28.5), Vector3(1, 10, 12), wall_material)
+	_block(node, at(-11.2, 5, 28.5), Vector3(1, 10, 12), wall_material)
+	_block(node, at(-16, 9.5, 28.5), Vector3(10, 1, 12), dark)
+	_loot(at(-16, 0, 31), "shotgun")
+	# Four dim lamps, low in the corners; the campaign gutters them.
+	for p in [at(-17, 4, 17), at(17, 4, 17), at(17, 4, -17), at(-17, 8, 0)]:
+		var lamp := OmniLight3D.new()
+		lamp.position = p
+		lamp.light_color = Color(0.9, 0.62, 0.38)
+		lamp.light_energy = 1.2
+		lamp.omni_range = 20.0
+		root.add_child(lamp)
+		lights.append(lamp)
+	routes["awakening_gallery"] = [at(-7, 0, -16), at(-18.5, 4.5, -16)]
+	routes["awakening_alcove"] = [at(-16, 0, 15), at(-16, 0, 31)]
+
 # ---------------------------------------------------------------- the north
 
 func _tunnel() -> void:
@@ -107,14 +181,14 @@ func _tunnel() -> void:
 	root.add_child(node)
 	_slab(node, "tunnel floor", at(0, 0, -68.5), Vector2(14, 89))
 	# Walls and roof: 9 m high. The west wall has a doorway into a nook.
-	_block(node, at(8, 4.5, -68.5), Vector3(2, 9, 89), bone_material)
-	_block(node, at(-8, 4.5, -87.5), Vector3(2, 9, 51), bone_material)
-	_block(node, at(-8, 4.5, -37), Vector3(2, 9, 26), bone_material)
+	_block(node, at(8, 4.5, -68.5), Vector3(2, 9, 89), wall_material)
+	_block(node, at(-8, 4.5, -87.5), Vector3(2, 9, 51), wall_material)
+	_block(node, at(-8, 4.5, -37), Vector3(2, 9, 26), wall_material)
 	_block(node, at(0, 9.5, -68.5), Vector3(18, 1, 89))
 	_slab(node, "tunnel nook", at(-22, 0, -56), Vector2(16, 16))
-	_block(node, at(-30.5, 4.5, -56), Vector3(1, 9, 16), bone_material)
-	_block(node, at(-22, 4.5, -48.5), Vector3(16, 9, 1), bone_material)
-	_block(node, at(-22, 4.5, -63.5), Vector3(16, 9, 1), bone_material)
+	_block(node, at(-30.5, 4.5, -56), Vector3(1, 9, 16), wall_material)
+	_block(node, at(-22, 4.5, -48.5), Vector3(16, 9, 1), wall_material)
+	_block(node, at(-22, 4.5, -63.5), Vector3(16, 9, 1), wall_material)
 	_loot(at(-24, 0, -56), "health")
 	_loot(at(-20, 0, -56), "ammo")
 	routes["north"] = [at(0, 0, -28), at(0, 0, -60), at(0, 0, -100), at(0, 0, -125)]

@@ -63,6 +63,9 @@ func setup(owner_game) -> Dictionary:
 				giant.visible = false
 		if critters.serpent:
 			critters.serpent.visible = false
+	# The head is not seen until the guardian's side of the level: out of the draw list until then.
+	depths.sections.erase(depths.throne_section)
+	depths.throne_section[0].visible = false
 	depths.hell_axis = PackedVector3Array([level.ascent[-1].top, depths.zero])
 	campaign = Campaign.new()
 	campaign.setup(self, level)

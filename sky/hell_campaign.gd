@@ -20,6 +20,7 @@ var region_said := ""
 var clock := 0.0
 var arrived := false
 var fall_returns := 0
+var head_shown := false
 
 func setup(owner_world, built_level) -> void:
 	world = owner_world
@@ -58,6 +59,7 @@ func tick(delta: float) -> void:
 		return
 	clock += delta
 	_flicker()
+	_reveal_head()
 	if stage == "ascent":
 		_climb(world.game.player)
 	wait -= delta
@@ -99,6 +101,18 @@ func raise_ascent() -> void:
 			level.depths._set_collisions_enabled(node, true)
 			rises += 1)
 		tween.tween_property(node, "position:y", 0.0, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+
+# The Furnace Throne's head comes into view once you are past the bone chamber's side of the level:
+# in the guardian's approach or out on the chain island. Not before.
+func _reveal_head() -> void:
+	if head_shown:
+		return
+	var at: Vector3 = world.game.player.global_position
+	var rel: Vector3 = at - level.start
+	if rel.z > 85.0 or rel.x > 85.0:
+		head_shown = true
+		world.depths.throne_section[0].visible = true
+		world.depths.sections.append(world.depths.throne_section)
 
 # The lights in the opening rooms gutter. Cheap: a handful of nodes, one sum of sines each.
 func _flicker() -> void:
