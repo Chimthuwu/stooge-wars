@@ -21,7 +21,11 @@ This is the source of truth for the current state. Where an older document disag
 - Keep arena work separate from the open world.
 - **The three UT-inspired arenas are original maps.** Don't rebuild them as copies of the Unreal Tournament levels: no copying their floor plans or item tables.
 
-### Open World: City to Moon (the only open world)
+### Open worlds: City to Moon and Crawling Out of Hell (first slice)
+
+**Crawling Out of Hell** (`sky/hell_world.gd`, `sky/hell_campaign.gd`, map index 11): a separate mode that starts on the Furnace Throne platform (-1000) with the Depths already open and **no grapple until platform zero** (`game.grapple_unlocked`, set from the map's `arena_info["grapple"]`; `hell_campaign.unlock_grapple()`). Falling into the fire returns you to the start (`depths.hell_mode`). Built so far: the mode, the spawn, the grapple lock. **Not built yet:** authored chambers, enemies (`hostile()` is false; `ONLY_BOSSES` still on), the guardian, the rising platforms, the platform-0 unlock. Don't claim more. City to Moon below is unchanged.
+
+### Open World: City to Moon
 
 - `sky/city_world.gd` extends `sky/tower_city.gd`: the bounded Tower City generator.
 - Layout:
@@ -78,6 +82,7 @@ Run them all with `bash tools/run_tests.sh`: it exits 1 if any strict test fails
 | `tools/pickup_check.gd` | logic | Every pickup kind's effect. Ammo refill amount and cap for every limited gun. Unknown kinds. No ammo boxes in arenas. |
 | `tools/bot_check.gd` | logic + physics | Bots pick up guns (and skip ones they own), go and get one when holding only the rifle, swap by range (sniper far, shotgun near, launcher between), every gun they can hold fires, and a bot with a target well above hooks something overhead, is pulled up and lets go. Headless: says nothing about how they play. |
 | `tools/depths_collision_check.gd` | physics | The Depths' big scenery is solid: mushroom stalk and cap, Sump drain pipes, the Ossuary skull, black shards, Hell spires (one StaticBody3D per chunk, shapes sized from the drawn pieces). A body falls onto a cap and a pipe and stays at the drawn top, is stopped by a stalk and a pipe, falls through while the Depths are locked, is held once they open, loses it all when the chunk is freed, the same key builds the same shapes, and lights and ribs are not solid. Headless: says nothing about how it looks. |
+| `tools/hell_check.gd` | physics + logic | Crawling Out of Hell: selectable, builds, starting a match puts the player on the -1000 platform and they stand there, the descent is open, the grapple is locked until the campaign unlocks it, the fire sends you back to the start, City to Moon and the arenas keep the grapple. First slice only: no chambers, enemies or boss yet. |
 | `tools/weapon_check.gd` | logic | Every gun damages a bot; every arena puts out guns. |
 | `tools/portal_gun_check.gd` | logic | Portal gun pickup, left and right placement, replacement, reset. |
 | `tools/fred_check.gd` | logic | Fred's launcher is offered somewhere, fires, and the grenade bounces past 90 times and goes off before 300 s. |

@@ -20,6 +20,7 @@ const MAPS := [
 	{"name": "DECK 16", "about": "Three-tier industrial hall: slime pools, catwalk ring, rocket chamber."},
 	{"name": "PHOBOS", "about": "Low-gravity station: three-level core, sniper tower, outer-space roof."},
 	{"name": "CITY TO MOON", "about": "Tower City's dense core, highways, landmarks and train, with a direct climb to the moon."},
+	{"name": "CRAWLING OUT OF HELL", "about": "You wake at the bottom of the Depths. No hook until platform zero. First slice: the start only."},
 ]
 
 var game

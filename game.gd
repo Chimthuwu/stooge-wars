@@ -10,9 +10,9 @@ const Multiplayer := preload("res://mp.gd")
 const Hud := preload("res://hud.gd")
 const SkyWorld := preload("res://sky/base.gd")
 const SkyAir := preload("res://sky/air.gd")
-const SKY_WORLDS := [preload("res://sky/city_world.gd")]   # City to Moon, on the Tower City generator
+const SKY_WORLDS := [preload("res://sky/city_world.gd"), preload("res://sky/hell_world.gd")]   # City to Moon, on the Tower City generator; Crawling Out of Hell
 const SKY := 10  # the open world comes after the ten arenas
-const LAST_ARENA := 10
+const LAST_ARENA := 11
 const WarmUp := preload("res://warm_up.gd")
 const Lava := preload("res://lava.gd")
 const Menu := preload("res://menu.gd")
@@ -109,6 +109,7 @@ var grapple_attached := false
 var grapple_anchor := Vector3.ZERO
 var grapple_line: Node3D
 var grapple_requested := false
+var grapple_unlocked := true   # open worlds can hold it back (Crawling Out of Hell, until platform 0)
 var glide_hold_time := 0.0
 var glide_used := 0.0
 var sky_world
@@ -1055,6 +1056,10 @@ func _update_mantle(delta: float) -> void:
 
 func _toggle_grapple() -> void:
 	if grapple_attached or grapple_cooldown_left > 0.0:
+		return
+	if not grapple_unlocked:
+		grapple_cooldown_left = 0.35
+		_feedback("NO GRAPPLING HOOK YET", 0.8, 2)
 		return
 	_play_cue("grapple_fire")
 	var origin := camera.global_position
@@ -2021,6 +2026,7 @@ func _build_arena() -> void:
 		ArenaBuilder.add_landmarks(arena_root, arena_choice)
 	Lava.dress(arena_root, arena_choice, ArenaBuilder.quake_material("lava"))
 	
+	grapple_unlocked = bool(arena_info.get("grapple", true))
 	arena_gravity = float(arena_info.get("gravity", GRAVITY))
 	arena_jump = float(arena_info.get("jump", JUMP))
 	arena_air_jump = float(arena_info.get("air_jump", arena_jump))
@@ -2932,7 +2938,7 @@ func _show_overlay(title: String, body: String) -> void:
 		_show_menu("finished", body, title)
 
 func _arena_name() -> String:
-	return ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "E1M1 DEADHALL", "HELIX STATION", "SALVAGE YARD", "FACING WORLDS", "DECK 16", "PHOBOS", "SKY: CITY TO MOON"][arena_choice]
+	return ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "E1M1 DEADHALL", "HELIX STATION", "SALVAGE YARD", "FACING WORLDS", "DECK 16", "PHOBOS", "SKY: CITY TO MOON", "SKY: CRAWLING OUT OF HELL"][arena_choice]
 
 func _toggle_arena() -> void:
 	arena_choice = (arena_choice + 1) % (LAST_ARENA + 1)

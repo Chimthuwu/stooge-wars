@@ -82,6 +82,8 @@ var lake: MeshInstance3D
 var embers: Node3D
 var echoes: Array[MeshInstance3D] = []
 var opened := false
+var hell_mode := false         # Crawling Out of Hell (sky/hell_world.gd): the fire sends you back to hell_start
+var hell_start := Vector3.INF
 var reached := -1            # deepest station stood on
 var held := 0.0
 var burn_wait := 0.0
@@ -926,6 +928,8 @@ func creature_pool(at: Vector3):
 func fall_loops(at: Vector3, _fallen: float) -> int:
 	if at.y < LAKE + 1.5:
 		return 1
+	if hell_mode:
+		return 0   # Crawling Out of Hell: only the fire takes you back, to the start
 	if at.y >= 0.0:
 		return -1
 	var bottom: float = 0.0 if unlocked == 0 else batches[unlocked - 1].low
@@ -936,6 +940,8 @@ func fall_loops(at: Vector3, _fallen: float) -> int:
 # Fell while working down: the deepest station catches you, or platform 0. Fell from the
 # sky, or into the fire: the usual way round.
 func loop_to(_at: Vector3) -> Vector3:
+	if hell_mode:
+		return hell_start
 	if not below or _at.y < LAKE + 1.5:
 		return Vector3.INF
 	for step in route:
