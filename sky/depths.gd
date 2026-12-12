@@ -595,6 +595,39 @@ func _build_throne() -> void:
 
 # ---------------------------------------------------------------- the caverns
 
+func _box_solid(at: Vector3, size: Vector3, turn: float) -> Dictionary:
+	return {"shape": "box", "at": at, "size": size, "turn": turn}
+
+# A cylinder collider: radius and height of the solid, centred on `at`.
+func _cylinder_solid(at: Vector3, radius: float, height: float) -> Dictionary:
+	return {"shape": "cylinder", "at": at, "size": Vector3(radius, height, radius), "turn": 0.0}
+
+# One StaticBody3D for the whole chunk, a CollisionShape3D for each solid piece. It is a child of the
+# chunk's root, so it lives and goes with the chunk, and the locked-chunk code switches its shapes
+# off and on with the rest of the chunk. Shapes are shared by size.
+func _collide(root: Node3D, solids: Array) -> void:
+	if solids.is_empty():
+		return
+	var body := StaticBody3D.new()
+	body.name = "DepthsSolids"
+	for piece in solids:
+		var shape := CollisionShape3D.new()
+		var size: Vector3 = piece.size
+		if piece.shape == "box":
+			shape.shape = world._shared(["box_shape", size], func():
+				var made := BoxShape3D.new()
+				made.size = size
+				return made)
+		else:
+			shape.shape = world._shared(["cylinder_shape", size], func():
+				var made := CylinderShape3D.new()
+				made.radius = size.x
+				made.height = size.y
+				return made)
+		shape.transform = Transform3D(Basis(Vector3.UP, piece.turn), piece.at)
+		body.add_child(shape)
+	root.add_child(body)
+
 func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumberGenerator) -> void:
 	var locked := corner.y < 0.0 and not opened
 	var size: Vector3 = world.CHUNK
@@ -611,18 +644,22 @@ func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumber
 	var boxes: Array = []
 	var drums: Array = []
 	var lights: Array = []
+	var solids: Array = []
 	if rng.randf() < 0.4:
-		_scenery(zone, hell, corner, rng, boxes, drums, lights)
+		_scenery(zone, hell, corner, rng, boxes, drums, lights, solids)
 	_shapes(root, Far.box(), boxes)
 	_shapes(root, Far.drum(), drums)
 	_lights(root, lights)
+	_collide(root, solids)
 	if locked:
 		root.visible = false
 		_set_collisions_enabled(root, false)
 		locked_chunks.append(root)
 
-# What each region is made of. Nothing here is solid.
-func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGenerator, boxes: Array, drums: Array, lights: Array) -> void:
+# What each region is made of. Only the substantial pieces are also solid (listed in `solids`):
+# mushrooms (stalk and cap), drain pipes, the skull, black shards and the spires of Hell. Ribs,
+# lights, seams and frames are dressing and stay without collision.
+func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGenerator, boxes: Array, drums: Array, lights: Array, solids: Array) -> void:
 	var size: Vector3 = world.CHUNK
 	var at := corner + Vector3(rng.randf_range(5.0, size.x - 5.0), rng.randf() * size.y, rng.randf_range(5.0, size.z - 5.0))
 	var rock: Color = zone.rock
@@ -636,10 +673,12 @@ func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGe
 		var thick := rng.randf_range(3.0, 8.0)
 		boxes.append(Far.item(at, Vector3(thick, tall, thick), rock, turn, rim))
 		boxes.append(Far.lamp(at + Vector3(0, rng.randf_range(-0.4, 0.4) * tall, 0), Vector3(thick + 0.2, 0.5, thick + 0.2), rim * 0.8))
+		solids.append(_box_solid(at, Vector3(thick, tall, thick), turn))
 		return
 	match zone.name:
 		"THE SUMP":  # drain pipes and dripping green
 			boxes.append(Far.item(at, Vector3(3.2, 3.2, 30.0), rock * 1.2, turn))
+			solids.append(_box_solid(at, Vector3(3.2, 3.2, 30.0), turn))
 			for k in 3:
 				boxes.append(Far.item(at + along * (k - 1) * 11.0, Vector3(4.0, 4.0, 1.0), rock * 0.6, turn))
 			lights.append([at + along * 15.2 + Vector3(0, -4.0, 0), Vector3(0.25, 7.0, 0.25), rim * 0.7])
@@ -648,6 +687,10 @@ func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGe
 			var cap := rng.randf_range(7.0, 15.0)
 			drums.append(Far.item(at, Vector3(1.8, tall, 1.8), Color(0.28, 0.24, 0.2)))
 			drums.append(Far.item(at + Vector3(0, tall * 0.5, 0), Vector3(cap, 2.4, cap), Color(0.17, 0.12, 0.09), turn, rim))
+			# The drum mesh tapers (top radius 0.5, foot 0.38 of its width): the mean keeps the landing
+			# surface within a few tenths of the visible top and the sides within a few tenths of the cap.
+			solids.append(_cylinder_solid(at, 0.5 * 1.8 * 0.89, tall))
+			solids.append(_cylinder_solid(at + Vector3(0, tall * 0.5, 0), 0.5 * cap * 0.88, 2.4))
 			for k in 4:
 				lights.append([at + Vector3(sin(k * 1.6), 0, cos(k * 1.6)) * cap * 0.28 + Vector3(0, tall * 0.5 - 2.0, 0), Vector3.ONE * 0.45, rim])
 		"THE OSSUARY":  # ribs and a skull
@@ -658,6 +701,7 @@ func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGe
 					boxes.append(Far.item(spine + across * side * 5.0, Vector3(0.7, 9.0, 0.7), bone, turn))
 					boxes.append(Far.item(spine + across * side * 2.8 + Vector3(0, 4.8, 0), Vector3(4.6, 0.7, 0.7), bone * 0.8, turn))
 			boxes.append(Far.item(at - along * 4.0 + Vector3(0, 4.0, 0), Vector3(4.5, 4.0, 4.5), bone, turn))
+			solids.append(_box_solid(at - along * 4.0 + Vector3(0, 4.0, 0), Vector3(4.5, 4.0, 4.5), turn))
 			for side in [-1.0, 1.0]:
 				lights.append([at - along * 6.4 + across * side * 1.1 + Vector3(0, 4.4, 0), Vector3.ONE * 0.8, rim])
 		"THE PSYCHOSIS HOLLOW":  # eyes, and frames hung one inside another
@@ -677,6 +721,7 @@ func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGe
 				var tall := rng.randf_range(10.0, 26.0)
 				var spot := at + Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-5, 5))
 				boxes.append(Far.item(spot, Vector3(1.8, tall, 1.8), rock, turn + k, rim))
+				solids.append(_box_solid(spot, Vector3(1.8, tall, 1.8), turn + k))
 				lights.append([spot + Vector3(0, tall * 0.5 + 0.5, 0), Vector3.ONE * 0.5, rim])
 
 # ---------------------------------------------------------------- while playing
