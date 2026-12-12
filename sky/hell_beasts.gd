@@ -11,10 +11,12 @@ const Sculpt = preload("res://sky/sculpt.gd")
 
 const HIDE := Color(0.32, 0.14, 0.11, 1.0)       # burnt flesh
 const HIDE_DARK := Color(0.19, 0.10, 0.10, 1.0)  # cracked hide
-const HIDE_PALE := Color(0.46, 0.28, 0.23, 1.0)  # stretched, flayed skin
+const HIDE_PALE := Color(0.50, 0.40, 0.36, 1.0)  # necrotic, bruised, stretched skin
 const BONE := Color(0.46, 0.38, 0.28, 1.0)       # aged bone
 const TOOTH := Color(0.62, 0.54, 0.38, 1.0)
-const WET := Color(0.50, 0.08, 0.09, 0.7)        # exposed tissue
+const WET := Color(0.46, 0.05, 0.07, 0.7)        # exposed tissue, glistening
+const BLOOD := Color(0.42, 0.02, 0.035, 0.7)     # fresh, dripping
+const VOID := Color(0.015, 0.008, 0.012, 0.95)  # a mouth, a socket
 const SINEW := Color(0.36, 0.10, 0.10, 0.7)
 const METAL := Color(0.17, 0.16, 0.19, 0.8)      # dark metallic growth
 const EMBER := Color(1.0, 0.30, 0.05, 0.0)       # internal light
@@ -41,12 +43,23 @@ void fragment() {
 	float id = COLOR.a;
 	vec3 base = COLOR.rgb;
 	float grain = fract(sin(dot(floor(spot * 16.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+	// Bruising and mottle: slow patches of violet and jaundice across anything that is not wound or bone.
+	float patch = sin(spot.x * 5.3 + spot.y * 3.1) * sin(spot.z * 4.7 - spot.y * 2.3);
+	if (id > 0.5) {
+		base = mix(base, base * vec3(0.8, 0.62, 0.95) + vec3(0.02, 0.0, 0.05), clamp(patch * 1.6, 0.0, 1.0));
+		base = mix(base, base * vec3(1.1, 1.05, 0.7), clamp(-patch * 1.4, 0.0, 0.6));
+	}
 	base *= 0.88 + 0.2 * grain;
 	ALBEDO = base;
-	ROUGHNESS = id > 0.9 ? 0.9 : 0.32;
-	SPECULAR = id > 0.9 ? 0.2 : 0.6;
+	// Wound tissue (alpha 0.7) is wet and glassy; bone and hide are dry and dull.
+	bool wet = id > 0.6 && id < 0.8;
+	ROUGHNESS = wet ? 0.12 : (id > 0.9 ? 0.9 : 0.55);
+	SPECULAR = wet ? 0.95 : (id > 0.9 ? 0.15 : 0.45);
 	float edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.6);
-	vec3 light = rim_colour * edge * 0.55 + base * 0.34;   // a little of its own, or it is a hole in the dark
+	vec3 light = rim_colour * edge * 0.6 + vec3(0.25, 0.3, 0.38) * edge * 0.25 + base * 0.34;   // a little of its own, or it is a hole in the dark
+	if (wet) {
+		light += vec3(0.5, 0.1, 0.1) * edge * 0.5;
+	}
 	if (id < 0.5) {
 		float pulse = 0.75 + 0.25 * sin(TIME * 2.3 + spot.x * 5.0 + spot.y * 3.0);
 		light += base * (1.9 * pulse);
@@ -82,6 +95,39 @@ static func _row_of_teeth(sc, from: Vector3, to: Vector3, count: int, length: fl
 		var u := i / maxf(1.0, count - 1.0)
 		var jitter := 0.65 + 0.7 * fposmod(sin(i * 12.9 + length * 7.0) * 437.5, 1.0)
 		sc.spike(from.lerp(to, u), down * length * jitter, 0.022 + 0.01 * jitter, colour, v(0, 0, -0.02), 3)
+
+
+# ---- shared horror anatomy: torn strips, drips, seams and open mouths ----------------------------
+
+# Strips of skin or shroud hanging from `root`: each a twisting, thin triangular tube, torn to a point.
+static func _shreds(sc, root: Vector3, count: int, length: float, wide: float, colour: Color, salt: float) -> void:
+	for i in count:
+		var u := (i + 0.5) / count
+		var r1 := fposmod(sin(i * 12.9 + salt) * 437.5, 1.0)
+		var r2 := fposmod(sin(i * 7.3 + salt * 2.0) * 951.1, 1.0)
+		var base := root + v((u - 0.5) * wide, 0.0, (r2 - 0.5) * 0.1)
+		var l := length * (0.45 + 0.8 * r1)
+		var sway := (r2 - 0.5) * 0.3
+		sc.tube([[base, 0.045, 0.012], [base + v(sway * 0.5, -l * 0.35, 0.05), 0.05, 0.01], [base + v(-sway, -l * 0.7, -0.03), 0.03, 0.008], [base + v(sway * 1.4, -l, 0.04), 0.0, 0.0]], colour, 3, 0.2)
+
+static func _drip(sc, at: Vector3, length: float) -> void:
+	sc.tube([[at, 0.012, 0.012], [at + v(0, -length * 0.8, 0), 0.01, 0.01], [at + v(0, -length, 0), 0.022, 0.022], [at + v(0, -length - 0.04, 0), 0.0, 0.0]], BLOOD, 4, 0.0)
+
+# A seam sewn shut with crossing thread, from `a` to `b`.
+static func _stitches(sc, a: Vector3, b: Vector3, count: int, across: Vector3) -> void:
+	sc.tube([[a, 0.008, 0.008], [b, 0.008, 0.008]], VOID, 3, 0.0)
+	for i in count:
+		var p := a.lerp(b, (i + 0.5) / count)
+		sc.spike(p - across * 0.5, across, 0.007, BONE, Vector3.ZERO, 3)
+
+# No face: an open maw ringed with teeth pointing in, `facing` its outward direction.
+static func _maw(sc, centre: Vector3, wide: float, tall: float, facing: Vector3) -> void:
+	sc.blob(centre, v(wide, tall, wide * 0.5), VOID, 0.05, 3, 8, v(PI / 2, 0, 0) if absf(facing.y) < 0.5 else Vector3.ZERO)
+	for i in 10:
+		var a := i * TAU / 10.0
+		var rim := centre + v(cos(a) * wide * 0.9, sin(a) * tall * 0.9, 0.0) + facing * 0.02
+		var inward := v(-cos(a) * wide, -sin(a) * tall, 0.0) * 0.55 + facing * 0.03
+		sc.spike(rim, inward, 0.012 + 0.008 * fposmod(sin(i * 5.1), 1.0), TOOTH, Vector3.ZERO, 3)
 
 # ---------------------------------------------------------------- the imp
 
@@ -158,13 +204,23 @@ static func _crawler() -> Array:
 			if i % 2 == 0:
 				body.spike(v(-0.30, 0.02, z - 0.04), v(-0.2, -0.3, 0.0), 0.035, BONE, v(-0.1, -0.1, 0.0), 3)
 	body.blob(v(-0.22, 0.02, 0.1), v(0.16, 0.16, 0.20), WET, 0.2, 3, 6)
+	body.blob(v(-0.25, 0.02, 0.1), v(0.07, 0.08, 0.11), EMBER, 0.1, 3, 5)     # something burning inside the wound
+	_shreds(body, v(0.0, 0.2, 0.2), 6, 0.5, 0.5, HIDE_PALE, 11.0)             # skin hanging off the back, torn
+	_shreds(body, v(0.28, 0.0, 0.5), 3, 0.4, 0.3, SINEW, 12.0)
+	_drip(body, v(-0.3, -0.12, 0.12), 0.5)
+	_drip(body, v(0.3, -0.2, -0.2), 0.35)
 	body.blob(v(0.18, 0.12, 0.45), v(0.13, 0.1, 0.16), SINEW, 0.2, 3, 6)
 	body.tube([[v(0, -0.1, 0.95), 0.07, 0.07], [v(0.0, -0.2, 1.4), 0.05, 0.05], [v(0.1, -0.1, 1.9), 0.0, 0.0]], HIDE_DARK, 4, 0.05)
 	var head = Sculpt.new(12.0)
 	# A head that hangs low and forward, mostly jaw.
 	head.blob(v(0, -0.12, -0.92), v(0.17, 0.26, 0.17), HIDE, 0.14, 3, 6, v(PI / 2 + 0.3, 0, 0))
-	head.blob(v(0.09, -0.04, -1.04), v(0.04, 0.03, 0.04), EMBER, 0.0, 2, 5)
-	head.blob(v(-0.1, -0.05, -1.0), v(0.025, 0.02, 0.025), EMBER, 0.0, 2, 5)
+	# No face: the front of the skull is a split, a cluster of milky blind pits and one trapped light.
+	_maw(head, v(0, -0.2, -1.07), 0.12, 0.05, v(0, 0, -1))
+	head.blob(v(0.09, 0.0, -1.0), v(0.03, 0.025, 0.03), VOID, 0.0, 2, 5)
+	head.blob(v(-0.1, -0.02, -0.98), v(0.022, 0.018, 0.022), VOID, 0.0, 2, 5)
+	head.blob(v(0.0, 0.04, -0.98), v(0.012, 0.01, 0.012), EMBER, 0.0, 2, 4)
+	_drip(head, v(0.06, -0.24, -1.1), 0.3)
+	_drip(head, v(-0.05, -0.25, -1.12), 0.18)
 	head.spike(v(0.1, 0.02, -0.84), v(0.12, 0.2, 0.3), 0.045, BONE, v(0, 0.1, 0.2), 3)
 	head.spike(v(-0.1, 0.02, -0.84), v(-0.2, 0.14, 0.22), 0.04, BONE, v(0, 0.08, 0.1), 3)
 	var jaw = Sculpt.new(13.0)
@@ -185,6 +241,8 @@ static func _crawler() -> Array:
 		var foot := v(s * (h[2] + 0.42 + 0.05 * i), -0.78, z + (-0.55 if front else 0.18 * (i - 3)))
 		leg.tube([[v(s * h[2], 0.0, z), 0.17, 0.16], [knee, 0.12, 0.11], [knee.lerp(foot, 0.5) + v(s * 0.04, 0.0, 0), 0.085, 0.075], [foot, 0.05, 0.04]], HIDE_DARK, 6, 0.14)
 		leg.spike(knee, v(s * 0.0, 0.2, 0.12), 0.04, BONE, Vector3.ZERO, 3)
+		if i % 2 == 0:
+			_drip(leg, foot + v(0, 0.0, -0.1), 0.35)
 		_claws(leg, foot, 3 if not front else 4, reach * 0.55, 0.028, 0.12, v(s * 0.1, -0.4, -0.7 if front else -0.3), BONE)
 		parts.append(["leg%d" % i, "body", v(s * h[2], 0.0, z), leg])
 	return parts
@@ -205,6 +263,14 @@ static func _flayed() -> Array:
 		body.spike(v(0.0, -0.4 + i * 0.22, 0.1 - 0.02 * i), v(0, 0.1, 0.12), 0.03, BONE, Vector3.ZERO, 3)
 	body.blob(v(0.0, 0.5, -0.14), v(0.12, 0.28, 0.07), WET, 0.2, 3, 6)   # the chest laid open
 	body.blob(v(-0.26, 1.1, -0.1), v(0.12, 0.1, 0.12), SINEW, 0.2, 3, 6)
+	body.blob(v(0.0, 0.52, -0.2), v(0.06, 0.12, 0.04), EMBER, 0.1, 3, 5)      # a burning thing inside the open chest
+	# The spine twists out of the back, vertebrae off-line, and a rib stands through the skin on one side only.
+	for i in 6:
+		body.spike(v(0.04 * sin(i * 1.7), -0.3 + i * 0.24, 0.12), v(0.05 * sin(i), 0.16, 0.26), 0.035, BONE, v(0.0, 0.05, 0.1), 3)
+	body.spike(v(0.18, 0.3, -0.14), v(0.5, 0.22, -0.2), 0.03, BONE, v(0.1, 0.1, 0.0), 3)
+	_shreds(body, v(0.0, -0.45, -0.05), 7, 0.55, 0.4, HIDE_PALE, 31.0)        # skin that did not come all the way off
+	_drip(body, v(0.0, 0.25, -0.16), 0.6)
+	_drip(body, v(0.12, 0.0, -0.14), 0.4)
 	# Tissue hanging from the ribs and hips, in strips.
 	for i in 6:
 		var x := -0.24 + i * 0.1
@@ -212,13 +278,18 @@ static func _flayed() -> Array:
 		body.tube([[v(x, 0.2 - 0.02 * i, -0.14), 0.035, 0.012], [v(x + 0.02, 0.2 - drop * 0.5, -0.17), 0.03, 0.01], [v(x - 0.02, 0.2 - drop, -0.15), 0.0, 0.0]], SINEW, 3, 0.1)
 	var head = Sculpt.new(32.0)
 	head.blob(v(0.02, 1.62, -0.28), v(0.13, 0.19, 0.15), HIDE_PALE, 0.12, 3, 6, v(0.45, 0, 0.25))
-	head.blob(v(0.06, 1.62, -0.42), v(0.045, 0.04, 0.04), EMBER, 0.0, 2, 5)
-	head.blob(v(-0.07, 1.64, -0.41), v(0.028, 0.025, 0.028), EMBER, 0.0, 2, 5)
+	# Sewn shut: no eyes, a seam across where they were, thread through the lids, one pinprick showing through.
+	_stitches(head, v(-0.1, 1.66, -0.41), v(0.12, 1.62, -0.41), 7, v(0, 0.05, 0.0))
+	head.blob(v(0.07, 1.62, -0.42), v(0.012, 0.01, 0.01), EMBER, 0.0, 2, 4)
+	_maw(head, v(0.0, 1.5, -0.36), 0.07, 0.05, v(0, 0, -1))
 	head.spike(v(0.06, 1.78, -0.26), v(0.04, 0.34, 0.22), 0.035, BONE, v(0, 0.1, 0.2), 3)
 	head.spike(v(-0.16, 1.7, -0.24), v(-0.1, 0.14, 0.08), 0.03, BONE, Vector3.ZERO, 3)
 	head.blob(v(0.0, 1.6, -0.26), v(0.08, 0.09, 0.06), BONE, 0.2, 2, 5)   # skull showing through the cheek
 	var jaw = Sculpt.new(33.0)
-	jaw.tube([[v(0.0, 1.5, -0.2), 0.06, 0.04], [v(0.02, 1.38, -0.34), 0.07, 0.04], [v(0.02, 1.22, -0.4), 0.04, 0.03]], BONE, 5, 0.06)
+	# Unhinged: the jaw has come off one side and hangs long.
+	jaw.tube([[v(0.0, 1.5, -0.2), 0.06, 0.04], [v(0.04, 1.3, -0.34), 0.07, 0.04], [v(0.1, 1.05, -0.38), 0.045, 0.03], [v(0.14, 0.9, -0.36), 0.025, 0.02]], BONE, 5, 0.06)
+	_drip(jaw, v(0.12, 0.95, -0.38), 0.45)
+	_drip(jaw, v(0.02, 1.25, -0.4), 0.3)
 	_row_of_teeth(jaw, v(-0.04, 1.4, -0.34), v(0.04, 1.25, -0.4), 6, 0.1, v(0, 1, 0.1), TOOTH)
 	# Arms to the knees: fingers like blades.
 	var arms: Array = []
@@ -228,6 +299,8 @@ static func _flayed() -> Array:
 		arm.tube([[v(s * 0.22, 1.1, -0.06), 0.07, 0.06], [v(s * 0.34, 0.45, -0.1), 0.05, 0.045], [v(s * 0.3, -0.1 * long, -0.2), 0.04, 0.04], [v(s * 0.3, -0.85 * long, -0.35), 0.035, 0.035]], HIDE_PALE, 5, 0.12)
 		for i in 4:
 			arm.spike(v(s * (0.27 + i * 0.025), -0.85 * long, -0.36), v(0.0, -0.6 - 0.1 * i, -0.18), 0.018, BONE, v(0, 0, -0.1), 3)
+		_shreds(arm, v(s * 0.3, 0.1, -0.12), 3, 0.5, 0.1, HIDE_PALE, 34.0 + s)
+		_drip(arm, v(s * 0.28, -0.85 * long - 0.5, -0.5), 0.4)
 		arms.append(arm)
 	var legs: Array = []
 	for s in [-1.0, 1.0]:
@@ -346,10 +419,19 @@ static func _stalker() -> Array:
 		body.spike(v(0.12, -0.05 + i * 0.1, 0.0 - i * 0.06), v(0.2, -0.1, -0.06), 0.02, BONE, v(0.05, -0.1, 0), 3)
 		body.spike(v(-0.12, -0.05 + i * 0.1, 0.0 - i * 0.06), v(-0.2, -0.1, -0.06), 0.02, BONE, v(-0.05, -0.1, 0), 3)
 	body.blob(v(0.0, -0.5, 0.35), v(0.17, 0.14, 0.16), dark, 0.15, 3, 6)
+	# A neck far too long and thin, and the ribs bare on one side only.
+	body.tube([[v(0.04, 0.8, -0.5), 0.06, 0.06], [v(0.02, 0.95, -0.62), 0.035, 0.035], [v(0.0, 1.02, -0.72), 0.03, 0.03]], dark, 4, 0.08)
+	for i in 6:
+		body.spike(v(0.14, -0.05 + i * 0.11, -0.02 - i * 0.05), v(0.3, -0.06, -0.12), 0.022, BONE, v(0.1, -0.1, 0), 3)
+	body.blob(v(0.1, 0.2, -0.12), v(0.07, 0.14, 0.05), WET, 0.2, 3, 5)
+	_shreds(body, v(0.0, 0.55, -0.1), 6, 0.9, 0.35, Color(0.1, 0.08, 0.09, 1.0), 61.0)   # a ragged rag of skin
+	_drip(body, v(0.0, 0.0, 0.0), 0.45)
 	var head = Sculpt.new(62.0)
 	head.blob(v(0.0, 1.05, -0.76), v(0.1, 0.24, 0.11), dark, 0.1, 3, 6, v(PI / 2 + 0.5, 0, 0))
-	head.blob(v(0.055, 1.07, -0.9), v(0.018, 0.014, 0.018), Color(0.55, 0.12, 0.05, 0.0), 0.0, 2, 4)
-	head.blob(v(-0.05, 1.07, -0.9), v(0.014, 0.012, 0.014), Color(0.55, 0.12, 0.05, 0.0), 0.0, 2, 4)
+	# An eyeless skull: nothing to see with, a mouth that runs to the ears.
+	_maw(head, v(0.0, 0.96, -0.92), 0.075, 0.05, v(0, 0, -1))
+	head.blob(v(0.0, 1.1, -0.9), v(0.07, 0.025, 0.02), VOID, 0.0, 2, 5)
+	_drip(head, v(0.03, 0.92, -0.95), 0.4)
 	head.spike(v(0.0, 1.14, -0.7), v(0.0, 0.24, 0.5), 0.03, BONE, v(0, 0.05, 0.3), 3)
 	head.spike(v(0.06, 1.1, -0.72), v(0.14, 0.14, 0.3), 0.022, BONE, Vector3.ZERO, 3)
 	var jaw = Sculpt.new(63.0)
@@ -362,6 +444,8 @@ static func _stalker() -> Array:
 		arm.tube([[v(s * 0.15, 0.7, -0.4), 0.04, 0.04], [v(s * 0.55, 0.45, -0.6), 0.032, 0.032], [v(s * 0.8, -0.2, -0.95 * span), 0.03, 0.03], [v(s * 0.7, -0.95, -1.3 * span), 0.026, 0.026]], dark, 4, 0.08)
 		for i in 3:
 			arm.spike(v(s * (0.7 + i * 0.03), -0.95, -1.3 * span), v(0, -0.5, -0.3), 0.016, BONE, v(0, 0, -0.1), 3)
+		_shreds(arm, v(s * 0.45, 0.4, -0.55), 3, 0.7, 0.3, Color(0.1, 0.08, 0.09, 1.0), 64.0 + s)
+		_drip(arm, v(s * 0.7, -1.45, -1.6 * span), 0.5)
 		arms.append(arm)
 	var legs: Array = []
 	for s in [-1.0, 1.0]:

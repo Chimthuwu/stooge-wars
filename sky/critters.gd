@@ -1050,6 +1050,8 @@ func _update_bar(chest: Vector3) -> void:
 	var seen = _aimed()
 	if not boss.is_empty() and boss.node.position.distance_to(chest) < 75.0:
 		bar.show_bar(boss.kind.title, boss.hp / boss.full, true)
+	elif seen is Dictionary and authored and seen.kind.rank < 4:
+		bar.hide_bar()   # Crawling Out of Hell: ordinary creatures show their wounds, not a bar
 	elif seen is Dictionary:
 		var threat := hostile(seen.kind)
 		bar.show_bar(seen.kind.get("title", ("HOSTILE " if threat else "HARMLESS ") + str(seen.name).to_upper()), seen.hp / seen.full, false, threat)
@@ -1058,7 +1060,7 @@ func _update_bar(chest: Vector3) -> void:
 		if label == null:
 			label = "HOSTILE ALPHA APE" if seen.alpha else "HOSTILE APE"
 		bar.show_bar(label, seen.hp / seen.full, false)
-	elif marked_time > 0.0 and not marked.is_empty() and marked.hp > 0.0:
+	elif marked_time > 0.0 and not marked.is_empty() and marked.hp > 0.0 and not (authored and marked.kind.rank < 4):
 		bar.show_bar(marked.kind.title, marked.hp / marked.full, false)
 	else:
 		bar.hide_bar()
