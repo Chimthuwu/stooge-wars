@@ -562,6 +562,7 @@ func _stages() -> void:
 		_slab(node, "stage %d" % i if i < STAGES else "platform 0 dais", top, size, 3.0, climb_stone)
 		_dress(node, top, i)
 		if i < STAGES:
+			_troop(node, top, i, size)
 			_pad(node, top + Vector3(cos(_jitter(i, 3) * PI), 0, sin(_jitter(i, 3) * PI)) * 10.0, PAD_RISE)   # off the middle, where you land
 		depths._set_collisions_enabled(node, false)
 		var entry := {"node": node, "top": top, "size": size, "region": region_of(i), "index": i}
@@ -575,6 +576,21 @@ func _stages() -> void:
 			_loot(top + Vector3(11, 0, 11), "ammo" if i % 2 == 0 else "energy")
 			if i % 4 == 0:
 				_loot(top + Vector3(0, 0, 12), ["sniper", "laser", "shotgun", "launcher"][(i / 4) % 4])
+
+# The climb's own shovers: a troop of hell monkeys on every landing, more of them the higher you
+# go. They keep to the landing and go for you from every side, to push you off it.
+func _troop(node: Node3D, top: Vector3, i: int, size: Vector2) -> void:
+	var count := mini(2 + i / 3, 8)
+	var deck := Node3D.new()
+	deck.name = "Troop %d" % i
+	deck.position = top
+	node.add_child(deck)
+	for k in count:
+		var ape = world.Creature.new()
+		deck.add_child(ape)
+		ape.setup(world.game, world, ape.HELL, 0.0, size * 0.5, k)
+		var a := _jitter(i, 40 + k) * PI + k * 1.7
+		ape.position = Vector3(cos(a), 0, sin(a)) * (9.0 + 3.0 * (k % 3))
 
 # What lives on each landing: lighter below, heavier and more mixed above. Imps, crawlers, the flayed,
 # spitters and stalkers walk and fight on the landing; an abomination comes from the Blood Citadel up.

@@ -7,6 +7,11 @@ extends CharacterBody3D
 
 const Biomes = preload("res://sky/biomes.gd")
 const SIGHT := 11.0
+# Crawling up from below, the climb's landings hold a troop of these: the same ape, scorched, horned and
+# lit from inside, and it does not shove you at random: it shoves you off the edge.
+const HELL := 99
+const HELL_LOOK := [Color(0.16, 0.04, 0.03), Color(0.5, 0.17, 0.08), Color(1.0, 0.5, 0.06), true]
+var hell := false
 
 var game
 var biome := Biomes.JUNGLE
@@ -53,6 +58,11 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2, member: int
 	alpha = spot.distance_to(world.home) > 240.0 and minf(reach.x, reach.y) >= 3.0 and posmod(hash(Vector3i(spot)), 5) == 0
 	bulk = 2.7 if alpha else 1.7
 	hp = 14.0 if alpha else (4.0 if kind == Biomes.JUNGLE else 3.0)
+	if kind == HELL:
+		hell = true
+		alpha = false
+		bulk = 1.9
+		hp = 6.0
 	full = hp
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
@@ -65,8 +75,8 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2, member: int
 	add_child(rig)
 	# Not a threat: they shove you and sap a little, so they are furred, not black with red eyes.
 	var model := MeshInstance3D.new()
-	model.mesh = _model(LOOKS[clampi(kind, 0, LOOKS.size() - 1)], alpha)
-	model.material_override = _fur_material()
+	model.mesh = _model(HELL_LOOK if hell else LOOKS[clampi(kind, 0, LOOKS.size() - 1)], alpha)
+	model.material_override = _hell_material() if hell else _fur_material()
 	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.add_child(model)
 	rig.scale = Vector3.ONE * bulk
@@ -111,11 +121,16 @@ func _process(delta: float) -> void:
 		leads = lowest == game.mp.my_id
 		away = prey - global_position
 	var flat := Vector3(away.x, 0, away.z)
-	var near := flat.length() < SIGHT and away.y > -1.5 and away.y < 3.0
+	var near := flat.length() < (SIGHT * 1.6 if hell else SIGHT) and away.y > -1.5 and away.y < 3.0
 	if near and flat.length_squared() > 0.01:
 		look_at(Vector3(prey.x, global_position.y, prey.z))
 		_apart(delta)
 	match biome:
+		HELL:
+			# Quick and low, in from every side at once; each hop it lands closer.
+			if leads and near and wait <= 0.3:
+				_walk(_goal(flat), 8.5 * delta)
+			rig.position.y = absf(sin(age * 11.0 + lane)) * 0.3 if near else 0.0
 		Biomes.JUNGLE:
 			if leads and near and wait <= 0.4:
 				_walk(_goal(flat), 6.5 * delta)
@@ -195,10 +210,19 @@ func _shove(toward: Vector3) -> void:
 	wait = 1.6
 	var push := toward.normalized() if toward.length() > 0.05 else Vector3.FORWARD
 	var force := 8.0 if biome == Biomes.RAVE else 15.0
-	game.player.velocity = push * force + Vector3.UP * 8.0
+	var lift := 8.0
+	if hell:
+		# Towards the nearest edge of the landing, not just away from the ape: that is the point of it.
+		wait = 1.15
+		var rim: Vector3 = game.player.global_position - get_parent().global_position
+		rim.y = 0.0
+		push = (push + (rim.normalized() if rim.length() > 0.5 else push)).normalized()
+		force = 17.0
+		lift = 6.0
+	game.player.velocity = push * force + Vector3.UP * lift
 	game._play_cue_3d("mantle", global_position)
-	game._narrate("ALPHA MONKEY!" if alpha else "MONKEY!", 0.9, 2)
-	game._player_damage(5 if alpha else 2, global_position, true)
+	game._narrate("ALPHA MONKEY!" if alpha else ("HELL MONKEY!" if hell else "MONKEY!"), 0.9, 2)
+	game._player_damage(5 if alpha else (3 if hell else 2), global_position, true)
 
 # One hit from a shot or blast near it (sky/base.gd splash).
 func die() -> void:
@@ -233,6 +257,19 @@ func take(damage: float, by_you: bool) -> void:
 
 static var models := {}
 static var fur_shader_material: StandardMaterial3D
+
+static var hell_skin: StandardMaterial3D
+
+# Scorched fur with a heat in it: lit from inside, so it still reads in the dark of the climb.
+static func _hell_material() -> StandardMaterial3D:
+	if not hell_skin:
+		var made := _fur_material().duplicate() as StandardMaterial3D
+		made.emission_enabled = true
+		made.emission = Color(0.55, 0.12, 0.02)
+		made.emission_energy_multiplier = 0.55
+		made.rim_tint = 0.0
+		hell_skin = made
+	return hell_skin
 
 static func _fur_material() -> StandardMaterial3D:
 	if not fur_shader_material:
@@ -321,6 +358,13 @@ static func _model(look: Array, strong: bool) -> ArrayMesh:
 		blob.call(knee, Vector3(0.18, 0.18, 0.18), fur)
 		limb.call(knee, foot, 0.15, fur)
 		blob.call(foot + Vector3(0, 0, -0.07), Vector3(0.18, 0.1, 0.3), dark)
+	if look.size() > 3:
+		# Horns that sweep back, and a row of spines down the back.
+		for s in [-1.0, 1.0]:
+			parts.append([cone, Transform3D(Basis.from_euler(Vector3(0.7, 0, -s * 0.55)) * Basis.from_scale(Vector3(0.1, 0.42, 0.1)), Vector3(s * 0.15, 1.36, -0.12)), Color(0.8, 0.72, 0.55)])
+			parts.append([cone, Transform3D(Basis.from_euler(Vector3(-0.2, 0, -s * 0.5)) * Basis.from_scale(Vector3(0.07, 0.2, 0.07)), Vector3(s * 0.12, 1.12, -0.42)), Color(0.9, 0.85, 0.7)])
+		for k in 4:
+			parts.append([cone, Transform3D(Basis.from_euler(Vector3(0.9, 0, 0)) * Basis.from_scale(Vector3(0.09, 0.3 - k * 0.04, 0.09)), Vector3(0, 1.02 - k * 0.14, 0.16 + k * 0.07)), Color(0.8, 0.72, 0.55)])
 	# A tail that rises behind it and curls over.
 	var before := Vector3(0, 0.42, 0.18)
 	for i in range(1, 10):
