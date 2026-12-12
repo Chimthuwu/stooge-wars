@@ -37,6 +37,11 @@ var list_wait := 0.0
 var typed_room := ""
 var typed_password := ""
 var new_map := -1         # what a room you make from the multiplayer page will play
+var mp_kind := "arena"    # "arena" or "roam": which of the two multiplayer entries is open
+var controls_tab := "keys"   # "keys" or "pad"
+var capturing_pad := ""
+var pending := {}         # a rebind waiting on what to do with the action that already held it
+const JOURNEY := 11       # Crawling Out of Hell: its own entry, never in a room
 var last_rooms = null
 var column: VBoxContainer
 var scroller: ScrollContainer
@@ -58,16 +63,22 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 	var owner_now := get_viewport().gui_get_focus_owner()
 	if next_page == page and owner_now and is_ancestor_of(owner_now):
 		focused = owner_now.name
-	if next_page == "options" and page != "options":
+	if next_page.begins_with("options") and not page.begins_with("options"):
 		came_from = page
 	if next_page == "multiplayer" and page != "multiplayer":
 		new_map = -1
 		last_rooms = null
+	# The main menu sits over the city; coming back from an arena preview builds it again.
+	if next_page == "main" and game.menu_city and game.arena_choice != 10 and not game.mp.connected():
+		game._set_arena(10)
 	var scrolled := scroller.scroll_vertical if next_page == page and is_instance_valid(scroller) else 0
 	page = next_page
 	note = message
 	heading = title
 	capturing = ""
+	if not next_page.begins_with("options_controls"):
+		capturing_pad = ""
+		pending = {}
 	room_input = null
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -79,7 +90,11 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		"main": _main_page()
 		"play": _play_page()
 		"multiplayer": _multiplayer_page()
-		"options": _options_page()
+		"options_sound": _sound_page()
+		"options_graphics": _graphics_page()
+		"options_controls": _controls_page()
+		"loading": _loading_page()
+		"exit": _exit_page()
 		"pause": _pause_page()
 		"finished": _finished_page()
 	if not focused.is_empty():
@@ -88,15 +103,35 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 			again.grab_focus()
 	if scrolled > 0:
 		scroller.set_deferred("scroll_vertical", scrolled)
+	# The city flight shows behind every page of the front end, not behind the pause menu.
+	if is_instance_valid(game.flyover):
+		game.flyover.set_active(game.game_state == "title" and game.arena_choice == 10 and not page in ["pause", "finished"])
+
+# For tests and screenshots: a page by name, with the choices that lead to it.
+func open_named(name: String) -> void:
+	match name:
+		"multiplayer_arena":
+			mp_kind = "arena"
+			open("multiplayer")
+		"multiplayer_roam":
+			mp_kind = "roam"
+			open("multiplayer")
+		"singleplayer_arena":
+			_singleplayer_arena()
+		"options_controls_pad":
+			controls_tab = "pad"
+			open("options_controls")
+		_:
+			open(name)
 
 # ---------------------------------------------------------------- pieces
 
 func _backdrop() -> void:
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0, 0, 0, 0.35 if page == "main" else 0.62)
+	shade.color = Color(0, 0, 0, 0.22 if page == "main" else (0.38 if is_instance_valid(game.flyover) and game.flyover.active else 0.62))
 	add_child(shade)
-	var width := 880.0 if page == "options" else 600.0
+	var width := 880.0 if page.begins_with("options") else 600.0
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.72, 1.0])
 	gradient.colors = PackedColorArray([Color(INK, 0.97), Color(INK, 0.9), Color(INK, 0.0)])
@@ -241,7 +276,7 @@ func _choice(id: String, label: String, value: String, change: Callable, enabled
 	back.disabled = not enabled
 	forward.disabled = not enabled
 
-func _slider(label: String, low: float, high: float, step: float, value: float, change: Callable) -> void:
+func _slider(label: String, low: float, high: float, step: float, value: float, change: Callable) -> HSlider:
 	var row := HBoxContainer.new()
 	column.add_child(row)
 	var name_label := _label(row, label, 15, DIM, true)
@@ -275,6 +310,7 @@ func _slider(label: String, low: float, high: float, step: float, value: float, 
 		game.settings.save())
 	row.add_child(slider)
 	row.move_child(slider, 1)
+	return slider
 
 # ---------------------------------------------------------------- arenas and open worlds
 
@@ -288,7 +324,8 @@ func kind_name(world: bool) -> String:
 	return "OPEN WORLD" if world else "ARENA"
 
 func maps_of(world: bool) -> Array:
-	return range(game.SKY, game.LAST_ARENA + 1) if world else range(0, game.SKY)
+	# Journey is launched from its own entry and is not a place a room can be in.
+	return range(game.SKY, JOURNEY) if world else range(0, game.SKY)
 
 func map_info(index: int) -> Dictionary:
 	if index >= 0 and index < MAPS.size():
@@ -477,21 +514,101 @@ class Preview extends Control:
 
 # ---------------------------------------------------------------- pages
 
+func _section(text: String, accent: Color) -> void:
+	_gap(4)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	column.add_child(row)
+	var bar := ColorRect.new()
+	bar.color = accent
+	bar.custom_minimum_size = Vector2(16, 3)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(bar)
+	_label(row, text, 13, accent.lightened(0.15), true)
+
+# One line of the main menu: the name, and in smaller type on the right what it is.
+func _entry(text: String, about: String, action: Callable, accent: Color, enabled: bool = true) -> Button:
+	var button := _button(column, text, action, 40, 21)
+	button.disabled = not enabled
+	for state in ["hover", "focus", "pressed"]:
+		button.add_theme_stylebox_override(state, _lit(Color(accent, 0.2 if state != "pressed" else 0.36), accent))
+	var tag := _label(button, about, 12, DIM if enabled else Color(DIM, 0.55), true)
+	tag.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	tag.offset_left = -300
+	tag.offset_right = -14
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return button
+
 func _main_page() -> void:
-	_title("STOOGE\nWARS", 80, "", ARENA)
+	_title("STOOGE\nWARS", 76, "", ARENA)
 	if not note.is_empty():
 		_label(column, note, 15, DIM)
-	var arenas := _card(column, "ARENAS", _remembered(false), "SMALL MAPS  •  QUICK MATCHES", "ARENA MATCH",
-		"%d tight arenas. Fight bots or friends." % maps_of(false).size(), func(): _play_kind(false), 104)
-	_card(column, "OPEN WORLD", _remembered(true), "COMPACT  •  DENSE  •  NO ENEMIES YET", "OPEN WORLD",
-		"%d designed place to explore, drive and climb." % maps_of(true).size(), func(): _play_kind(true), 104)
-	(find_child("OPEN WORLD", true, false) if is_world(game.arena_choice) else arenas).grab_focus()
-	_gap(6)
-	_button(column, "MULTIPLAYER", func(): open("multiplayer"))
-	_button(column, "OPTIONS", func(): open("options"))
-	# A web page can't close itself.
+	_section("SINGLEPLAYER", ACID)
+	var journey := _entry("JOURNEY", "CRAWLING OUT OF HELL", func(): _launch("CRAWLING OUT OF HELL", _start_journey), ACID)
+	_entry("ARENA", "AGAINST BOTS", _singleplayer_arena, ACID)
+	_section("MULTIPLAYER", ARENA)
+	_entry("ARENA", "FRIENDS AND BOTS  •  TEAMS", func():
+		mp_kind = "arena"
+		open("multiplayer"), ARENA)
+	# The campaign has no networking behind it yet: shown, and honest about it.
+	var coop := _entry("CO-OP", "JOURNEY FOR 6  •  NOT BUILT YET", func(): pass, WORLD, false)
+	coop.name = "CO-OP"
+	_entry("FREE ROAM", "THE CITY  •  TEAMS OR FREE FOR ALL", func():
+		mp_kind = "roam"
+		open("multiplayer"), WORLD)
+	_section("OPTIONS", DIM.lightened(0.2))
+	var options := HBoxContainer.new()
+	options.add_theme_constant_override("separation", 6)
+	column.add_child(options)
+	for entry in [["SOUND", "options_sound"], ["GRAPHICS", "options_graphics"], ["CONTROLS", "options_controls"]]:
+		var target: String = entry[1]
+		var b := _button(options, entry[0], func(): open(target), 38, 17)
+		b.name = "OPT_" + entry[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gap(2)
 	if not OS.has_feature("web"):
-		_button(column, "QUIT", func(): get_tree().quit(), 38, 17)
+		_button(column, "EXIT", func(): open("exit"), 36, 17).name = "EXIT"
+	journey.grab_focus()
+
+func _exit_page() -> void:
+	_title("LEAVE\nSTOOGE WARS?", 48, "", ARENA)
+	_gap(8)
+	var stay := _primary("STAY", func(): open("main"))
+	_button(column, "EXIT TO DESKTOP", func(): get_tree().quit()).name = "QUIT_YES"
+	stay.grab_focus()
+
+func _loading_page() -> void:
+	_title("LOADING", 56, heading, ACID)
+	_label(column, "Building the place. A moment.", 16, DIM)
+
+# Shows the loading page for a frame or two (the build can take a second), then does the thing.
+func _launch(label: String, what: Callable) -> void:
+	open("loading", "", label)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	what.call()
+
+# Singleplayer Journey: the Hell campaign, alone, on the existing path (nothing of it is changed).
+func _start_journey() -> void:
+	if game.mp.connected():
+		game.mp.leave()
+	game.mp.bot_count = 0
+	game._set_arena(JOURNEY)
+	game._start_match()
+
+# Singleplayer Arena: bots only. No room, no human slots.
+func _singleplayer_arena() -> void:
+	if game.mp.connected():
+		game.mp.leave()
+	if game.mp.bot_count < 1:
+		game.mp.configure(game.mp.teams_mode, 3, game.mp.skill)
+	if is_world(game.arena_choice) or game.arena_choice == 10:
+		game._choose_arena(_remembered(false))
+	else:
+		open("play")
 
 func _play_page() -> void:
 	var mp = game.mp
@@ -501,15 +618,10 @@ func _play_page() -> void:
 	var accent := kind_color(world)
 	if mp.connected():
 		_title("ROOM " + mp.room.to_upper(), 34, "%d %s HERE  •  %s" % [mp.player_count(), "PLAYER" if mp.player_count() == 1 else "PLAYERS", "YOU HOST" if host else "THE HOST SETS THE MATCH"], accent)
-		if host:
-			_kind_tabs(world, func(wanted):
-				if wanted != world:
-					game._choose_arena(_remembered(wanted)))
-		else:
-			_label(column, "YOU ARE IN AN %s" % kind_name(world), 17, accent.lightened(0.2), true)
+		_label(column, "%s  •  UP TO %d PLAYERS" % ["FREE ROAM" if world else "MULTIPLAYER ARENA", 6], 15, accent.lightened(0.2), true)
 	else:
-		_title("OPEN WORLD" if world else "ARENA MATCH", 40,
-			"No finish line. Climb, grapple, glide and see how far it goes." if world else "You against the Stooges. Teams play to 20, free for all to 10.", accent)
+		_title("OPEN WORLD" if world else "ARENA", 40,
+			"No finish line. Climb, grapple, glide and see how far it goes." if world else "SINGLEPLAYER  •  You against bots. Teams play to 20, free for all to 10.", accent)
 	var apply := func(teams: bool, count: int, level: int):
 		mp.configure(teams, count, level)
 		game.settings.save()
@@ -532,7 +644,9 @@ func _play_page() -> void:
 		_label(column, "OPEN-WORLD CREATURES.%s" % ("" if mp.connected() else "  Bring friends through Multiplayer."), 14, DIM)
 	else:
 		_choice("bots", "BOTS", str(mp.bot_count), func(step):
-			apply.call(mp.teams_mode, posmod(mp.bot_count + step, mp.MAX_BOTS + 1), mp.skill), host)
+			# Alone, there is always at least one bot to play against.
+			var least := 0 if mp.connected() else 1
+			apply.call(mp.teams_mode, least + posmod(mp.bot_count + step - least, mp.MAX_BOTS + 1 - least), mp.skill), host)
 		_choice("skill", "BOT SKILL", mp.Bot.SKILLS[mp.skill].name, func(step):
 			apply.call(mp.teams_mode, mp.bot_count, posmod(mp.skill + step, mp.Bot.SKILLS.size())), host and mp.bot_count > 0)
 	if not world and mp.teams_mode and mp.bot_count > 0:
@@ -578,7 +692,9 @@ func _play_page() -> void:
 		open("main"), 34, 17)
 
 func _multiplayer_page() -> void:
-	_title("MULTIPLAYER", 40)
+	var roam: bool = mp_kind == "roam"
+	_title("FREE ROAM" if roam else "MULTIPLAYER ARENA", 40,
+		"The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players.", kind_color(roam))
 	if not game.mp.problem.is_empty():
 		_label(column, game.mp.problem, 16, ARENA, true)
 	_label(column, "ROOMS OPEN NOW", 14, DIM, true)
@@ -607,17 +723,13 @@ func _multiplayer_page() -> void:
 	password_input.text = typed_password
 	password_input.text_changed.connect(func(text): typed_password = text)
 	# What a new room will play. Joining a room that has people in it uses theirs.
-	if new_map < 0 or new_map > game.LAST_ARENA:
-		new_map = game.arena_choice
-	var world := is_world(new_map)
+	if new_map < 0 or new_map >= JOURNEY or is_world(new_map) != roam:
+		new_map = _remembered(roam)
+	var world := roam
 	_label(column, "IF YOU ARE MAKING IT, IT PLAYS", 13, DIM, true)
-	_kind_tabs(world, func(wanted):
-		if wanted != world:
-			new_map = _remembered(wanted)
-			open("multiplayer"))
 	_choice("new_map", "WORLD" if world else "ARENA", map_info(new_map).name, func(step):
 		new_map = _step_map(new_map, step)
-		open("multiplayer"), true, kind_color(world).lightened(0.3))
+		open("multiplayer"), maps_of(world).size() > 1, kind_color(world).lightened(0.3))
 	_gap(4)
 	_primary("GO", func(): _join(room_input.text))
 	_button(column, "BACK", func():
@@ -670,9 +782,17 @@ func show_rooms(rooms) -> void:
 	if rooms.is_empty():
 		_label(room_list, "Nobody is playing yet. Make a room!", 15, DIM)
 		return
+	var shown := 0
 	for entry in rooms:
 		if entry is Dictionary:
+			# This entry's own kind of room only, and never a Journey.
+			var kind := int(entry.get("arena", -1))
+			if kind >= 0 and (is_world(kind) != (mp_kind == "roam") or kind >= JOURNEY):
+				continue
 			_room_row(entry)
+			shown += 1
+	if shown == 0:
+		_label(room_list, "Nobody is playing yet. Make a room!", 15, DIM)
 	if not focused.is_empty():
 		var again := room_list.find_child(focused, false, false)
 		if again is Control:
@@ -733,43 +853,219 @@ func _join(room_name: String) -> void:
 		room_input.editable = false
 		room_input.text = "CONNECTING…"
 
-func _options_page() -> void:
+# ---------------------------------------------------------------- options
+
+func _options_header(current: String) -> void:
 	_title("OPTIONS", 40)
-	var settings = game.settings
-	_slider("MOUSE SENSITIVITY", 0.0005, 0.006, 0.0001, game.mouse_sensitivity, func(v): game.mouse_sensitivity = v)
-	_slider("HELL LIGHTNING FLASH",0,1,0.05,settings.hell_flashes,func(v): settings.hell_flashes = v)
-	_slider("HELL EDGE DISTORTION",0,1,0.05,settings.hell_distortion,func(v): settings.hell_distortion = v)
-	_slider("MASTER VOLUME", 0.0, 1.0, 0.05, game.master_volume, game._set_volume)
-	_slider("MUSIC VOLUME", 0.0, 1.0, 0.05, settings.music_volume, func(v):
-		settings.music_volume = v
-		game._set_volume(game.master_volume))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	column.add_child(row)
+	for entry in [["SOUND", "options_sound"], ["GRAPHICS", "options_graphics"], ["CONTROLS", "options_controls"]]:
+		var target: String = entry[1]
+		var b := _button(row, entry[0], func(): open(target), 36, 16)
+		b.name = "TAB_" + entry[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if target == current:
+			for state in ["normal", "hover", "focus", "pressed"]:
+				b.add_theme_stylebox_override(state, _style(Color(ACID, 0.4), ACID, 8))
 	_gap(8)
-	_label(column, "CONTROLS — click one, then press the new key. ESC cancels.", 14, DIM, true)
+
+func _options_done() -> void:
+	_gap(8)
+	var done := _primary("DONE", _leave_options)
+	done.name = "DONE"
+
+func _leave_options() -> void:
+	game.settings.save()
+	if came_from == "pause":
+		open("pause")
+	else:
+		open("main")
+
+func _sound_page() -> void:
+	_options_header("options_sound")
+	var settings = game.settings
+	var first := _slider("MASTER VOLUME", 0.0, 1.0, 0.05, game.master_volume, game._set_volume)
+	first.name = "master"
+	_slider("MUSIC", 0.0, 1.0, 0.05, settings.music_volume, func(v):
+		settings.music_volume = v
+		game._set_volume(game.master_volume)).name = "music"
+	_slider("SOUND EFFECTS", 0.0, 1.0, 0.05, settings.sfx_volume, func(v):
+		settings.sfx_volume = v
+		settings.apply_audio()).name = "sfx"
+	_slider("AMBIENT AND WEATHER", 0.0, 1.0, 0.05, settings.ambient_volume, func(v):
+		settings.ambient_volume = v
+		settings.apply_audio()).name = "ambient"
+	_gap(6)
+	_label(column, "Master is everything. Music, effects (guns, footsteps, hits) and ambient (wind, thunder, the Depths) each have their own bus.", 13, DIM)
+	_button(column, "PLAY A TEST SOUND", func(): game._play_cue("rocket_hit"), 34, 15)
+	_options_done()
+	first.grab_focus()
+
+# Cycles a list. `choices` are the words; `index` the current; `change` gets the new index.
+func _cycle(id: String, label: String, choices: Array, index: int, change: Callable, enabled: bool = true) -> void:
+	_choice(id, label, str(choices[clampi(index, 0, choices.size() - 1)]), func(step):
+		change.call(posmod(index + step, choices.size()))
+		game.settings.save()
+		open("options_graphics"), enabled)
+
+func _graphics_page() -> void:
+	_options_header("options_graphics")
+	var settings = game.settings
+	if OS.has_feature("web"):
+		_label(column, "In the browser the window and its frame rate belong to the page. Quality settings below still apply.", 13, DIM)
+	else:
+		_cycle("display", "DISPLAY MODE", settings.DISPLAY_MODES, settings.display_mode, func(i):
+			settings.display_mode = i
+			settings.apply_display())
+		_cycle("resolution", "RESOLUTION", settings.RESOLUTIONS.map(func(r): return "%d x %d" % [r.x, r.y]), settings.resolution, func(i):
+			settings.resolution = i
+			settings.apply_display(), settings.display_mode == 0)
+		_cycle("vsync", "V-SYNC", ["OFF", "ON"], 1 if settings.vsync else 0, func(i):
+			settings.vsync = i == 1
+			settings.apply_display())
+		_cycle("fps", "FRAME LIMIT", settings.FPS_CAPS.map(func(f): return "UNLIMITED" if f == 0 else "%d FPS" % f), settings.fps_cap, func(i):
+			settings.fps_cap = i
+			settings.apply_display())
+	_gap(6)
+	_cycle("preset", "QUALITY PRESET", settings.PRESETS, settings.quality, func(i):
+		settings.set_preset(mini(i, 3)))
+	_cycle("shadows", "SHADOWS", settings.LEVELS, settings.shadows, func(i):
+		settings.shadows = i
+		settings.touch_quality())
+	_cycle("effects", "EFFECTS", settings.LEVELS, settings.effects, func(i):
+		settings.effects = i
+		settings.touch_quality())
+	_cycle("lighting", "LIGHTING", settings.LEVELS, settings.lighting, func(i):
+		settings.lighting = i
+		settings.touch_quality())
+	_cycle("textures", "TEXTURES", settings.LEVELS, settings.textures, func(i):
+		settings.textures = i
+		settings.touch_quality())
+	_cycle("msaa", "ANTI-ALIASING", settings.MSAA, settings.msaa, func(i):
+		settings.msaa = i
+		settings.touch_quality())
+	var scale := _slider("RENDER SCALE", 0.5, 1.0, 0.05, settings.render_scale, func(v):
+		settings.render_scale = v
+		settings.touch_quality())
+	scale.name = "scale"
+	_label(column, "Shadows: shadow map size and softness. Effects: how many particles rain, ash and sparks keep. Lighting: glow and soft light shadows. Textures: filtering. Render scale: the 3D resolution.", 12, DIM)
+	_options_done()
+	find_child("display_forward" if not OS.has_feature("web") else "preset_forward", true, false).grab_focus()
+
+func _controls_page() -> void:
+	_options_header("options_controls")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	column.add_child(row)
+	for entry in [["KEYBOARD AND MOUSE", "keys"], ["CONTROLLER", "pad"]]:
+		var which: String = entry[1]
+		var b := _button(row, entry[0], func():
+			controls_tab = which
+			open("options_controls"), 32, 14)
+		b.name = "tab_" + which
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if which == controls_tab:
+			for state in ["normal", "hover", "focus", "pressed"]:
+				b.add_theme_stylebox_override(state, _style(Color(ARENA, 0.35), ARENA, 8))
+	_gap(6)
+	var settings = game.settings
+	if not pending.is_empty():
+		_resolve_prompt()
+	if controls_tab == "keys":
+		_keys_tab()
+	else:
+		_pad_tab()
+	_options_done()
+
+func _resolve_prompt() -> void:
+	var settings = game.settings
+	var other: String = pending.other
+	var what: String = pending.shown
+	var other_name := _action_name(other)
+	_label(column, "%s IS ALREADY %s" % [what, other_name], 17, ARENA, true)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	column.add_child(row)
+	var choose := func(how: String):
+		if pending.pad:
+			settings.bind_pad(pending.id, pending.binding, how)
+		else:
+			settings.bind(pending.id, pending.kind, pending.code, how)
+		pending = {}
+		open("options_controls")
+	var swap := _button(row, "SWAP", func(): choose.call("swap"), 36, 16)
+	swap.name = "resolve_swap"
+	_button(row, "UNBIND " + other_name, func(): choose.call("clear"), 36, 15).name = "resolve_clear"
+	_button(row, "CANCEL", func():
+		pending = {}
+		open("options_controls"), 36, 16).name = "resolve_cancel"
+	swap.grab_focus()
+	_gap(6)
+
+func _action_name(id: String) -> String:
+	for action in game.settings.ACTIONS:
+		if action[0] == id:
+			return action[1]
+	return id.to_upper()
+
+func _keys_tab() -> void:
+	var settings = game.settings
+	_slider("MOUSE SENSITIVITY", 0.0005, 0.006, 0.0001, game.mouse_sensitivity, func(v): game.mouse_sensitivity = v).name = "mouse_sensitivity"
+	_label(column, "Click one, then press the new key or mouse button. ESC cancels. A key someone else holds asks you what to do.", 13, DIM)
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 10)
 	column.add_child(grid)
 	for action in settings.ACTIONS:
 		var id: String = action[0]
-		var label := _label(grid, action[1], 14, DIM, true)
+		var label := _label(grid, action[1], 13, DIM, true)
 		label.custom_minimum_size.x = 170
-		var button := _button(grid, settings.key_name(id), func(): pass, 32, 15)
+		var button := _button(grid, settings.key_name(id), func(): pass, 30, 14)
 		button.name = "bind_" + id
 		button.custom_minimum_size.x = 180
 		button.pressed.connect(func():
 			capturing = id
 			button.text = "PRESS A KEY…")
-	_gap(10)
-	_button(column, "RESET CONTROLS", func():
+	_gap(6)
+	_button(column, "RESET KEYS TO DEFAULTS", func():
 		settings.reset_keys()
-		open("options"), 36, 16)
-	_primary("DONE", _leave_options).grab_focus()
+		open("options_controls"), 34, 15).name = "reset_keys"
 
-func _leave_options() -> void:
-	if came_from == "pause":
-		open("pause")
+func _pad_tab() -> void:
+	var settings = game.settings
+	if Input.get_connected_joypads().is_empty():
+		_label(column, "NO CONTROLLER FOUND. Plug one in; these settings still save.", 14, ARENA, true)
 	else:
-		open("main")
+		_label(column, "CONTROLLER: %s" % Input.get_joy_name(Input.get_connected_joypads()[0]).to_upper(), 14, ACID, true)
+	_slider("STICK SENSITIVITY", 0.5, 6.0, 0.1, settings.controller_sensitivity, func(v): settings.controller_sensitivity = v).name = "pad_sensitivity"
+	_slider("DEADZONE", 0.05, 0.6, 0.01, settings.deadzone, func(v):
+		settings.deadzone = v
+		settings.apply_keys()).name = "pad_deadzone"
+	_choice("vibration", "VIBRATION", "ON" if settings.vibration else "OFF", func(_step):
+		settings.vibration = not settings.vibration
+		settings.save()
+		open("options_controls"))
+	_label(column, "Click one, then move the stick or press the button or trigger. ESC cancels. The right stick looks round.", 13, DIM)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	column.add_child(grid)
+	for id in settings.PAD_DEFAULTS:
+		var label := _label(grid, _action_name(id), 13, DIM, true)
+		label.custom_minimum_size.x = 170
+		var button := _button(grid, settings.pad_name(id), func(): pass, 30, 13)
+		button.name = "pad_" + id
+		button.custom_minimum_size.x = 180
+		button.pressed.connect(func():
+			capturing_pad = id
+			button.text = "PRESS…")
+	_gap(6)
+	_button(column, "RESET CONTROLLER TO DEFAULTS", func():
+		settings.reset_pad()
+		open("options_controls"), 34, 15).name = "reset_pad"
 
 func _pause_page() -> void:
 	var world := is_world(game.arena_choice)
@@ -782,7 +1078,7 @@ func _pause_page() -> void:
 	_primary("RESUME", game._overlay_primary).grab_focus()
 	if not game.mp.connected():
 		_button(column, "BACK TO THE START" if world else "RESTART MATCH", game._start_match)
-	_button(column, "OPTIONS", func(): open("options"))
+	_button(column, "OPTIONS", func(): open("options_sound"))
 	_button(column, "MAIN MENU", game._go_to_menu)
 	if not OS.has_feature("web"):
 		_button(column, "QUIT", func(): get_tree().quit())
@@ -795,6 +1091,24 @@ func _finished_page() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if not capturing_pad.is_empty():
+		var binding := _pad_binding(event)
+		if binding.is_empty():
+			if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+				get_viewport().set_input_as_handled()
+				capturing_pad = ""
+				open("options_controls")
+			return
+		get_viewport().set_input_as_handled()
+		var id := capturing_pad
+		capturing_pad = ""
+		var other: String = game.settings.pad_conflict(id, binding)
+		if other != "":
+			pending = {"pad": true, "id": id, "binding": binding, "other": other, "shown": _name_of(binding)}
+		else:
+			game.settings.bind_pad(id, binding)
+		open("options_controls")
+		return
 	var pressed: bool = (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed() and not event.is_echo()
 	if not pressed:
 		return
@@ -802,15 +1116,46 @@ func _input(event: InputEvent) -> void:
 	if not capturing.is_empty():
 		get_viewport().set_input_as_handled()
 		if not escape:
-			if event is InputEventMouseButton:
-				game.settings.bind(capturing, "m", event.button_index)
+			var kind := "m" if event is InputEventMouseButton else "k"
+			var code: int = event.button_index if event is InputEventMouseButton else (event.physical_keycode if event.physical_keycode != 0 else event.keycode)
+			var id := capturing
+			var other: String = game.settings.conflict(id, kind, code)
+			if other != "":
+				# Someone else has it: ask, rather than quietly taking it from them.
+				pending = {"pad": false, "id": id, "kind": kind, "code": code, "other": other, "shown": _key_label(kind, code)}
 			else:
-				game.settings.bind(capturing, "k", event.physical_keycode if event.physical_keycode != 0 else event.keycode)
-		open("options")
-	elif escape and page in ["play", "multiplayer", "options"]:
+				game.settings.bind(id, kind, code)
+		open("options_controls")
+	elif escape and not pending.is_empty():
 		get_viewport().set_input_as_handled()
-		if page == "options":
+		pending = {}
+		open("options_controls")
+	elif escape and page in ["play", "multiplayer", "options_sound", "options_graphics", "options_controls", "exit"]:
+		get_viewport().set_input_as_handled()
+		if page.begins_with("options"):
 			_leave_options()
+		elif page == "exit":
+			open("main")
 		else:
 			game.mp.leave()
 			open("main")
+
+func _key_label(kind: String, code: int) -> String:
+	if kind == "m":
+		return {MOUSE_BUTTON_LEFT: "LEFT CLICK", MOUSE_BUTTON_RIGHT: "RIGHT CLICK", MOUSE_BUTTON_MIDDLE: "MIDDLE CLICK", MOUSE_BUTTON_WHEEL_UP: "WHEEL UP", MOUSE_BUTTON_WHEEL_DOWN: "WHEEL DOWN"}.get(code, "MOUSE %d" % code)
+	return OS.get_keycode_string(code).to_upper()
+
+func _name_of(binding: Array) -> String:
+	var held: Dictionary = game.settings.pad
+	for id in held:
+		if held[id] == binding:
+			return game.settings.pad_name(id)
+	return game.settings.pad_name("__none") if binding.is_empty() else str(binding)
+
+# A joypad press or a firm stick or trigger push, as a binding. Empty for anything else.
+func _pad_binding(event: InputEvent) -> Array:
+	if event is InputEventJoypadButton and event.pressed:
+		return ["jb", event.button_index, 0]
+	if event is InputEventJoypadMotion and absf(event.axis_value) > 0.6:
+		return ["ja", event.axis, 1 if event.axis_value > 0.0 else -1]
+	return []

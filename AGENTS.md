@@ -12,6 +12,15 @@ This is the source of truth for the current state. Where an older document disag
   - Don't merge, rebase, push to `main`, publish or deploy unless the owner asks.
 - **Engine:** Godot 4.7, GDScript, Compatibility renderer. Entry point: `Main.tscn` → `game.gd`.
 
+## The front end (menu)
+
+- **Main menu** (`menu.gd`): SINGLEPLAYER (Journey = Crawling Out of Hell alone; Arena = bots only), MULTIPLAYER (Arena; Co-op; Free Roam), OPTIONS (Sound, Graphics, Controls), EXIT (asks first). The old standalone Open World entry is gone; the city is the Free Roam world.
+- **Co-op is not built.** It is shown, disabled and labelled. Journey has no networking, no shared campaign state and no respawn-on-teammates rule behind it. Don't make the button live until the campaign has them.
+- **Multiplayer pages** reuse the existing room/lobby (`mp.gd`): `mp_kind` "arena" or "roam" filters the room list and the map a new room plays. `menu.maps_of()` never offers map 11 (Journey). Free Roam has team or free-for-all and the host's start button; it has **no spawn configuration**.
+- **Settings** (`settings.gd`, `user://settings.cfg`): audio buses Master/Music/SFX/Ambient (made by `Settings.ensure_buses`; game effects play on SFX, Hell weather on Ambient), display mode, resolution, v-sync, frame limit, quality preset plus shadows, effects, lighting, textures, MSAA, render scale (all applied in `apply_graphics`), controller sensitivity, deadzone, vibration and joypad bindings in the same InputMap as the keys. The right stick has its own `look_*` actions, read by `game._look_with_stick`. A key conflict asks (swap / unbind / cancel). One settings system, shared by the pause menu.
+- **Background:** `menu_flyover.gd` is the real City to Moon from the air in heavy rain. The game builds the city behind the main menu (`menu_city`, off in headless tests), a camera drifts round a closed loop over the core, the player is parked under it so the world streams, and rain, a storm grade and lightning sit on top. The arena setup pages show the chosen arena (it is built when you pick it), not the flyover. The city's own materials are not made wet: no puddles or reflections.
+- Tests: `tools/menu_check.gd` (strict, in `run_tests.sh`; saves and restores the settings file); `tools/menu_shot.gd` (windowed screenshots).
+
 ## The two modes
 
 ### Arena Match

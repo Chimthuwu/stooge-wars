@@ -76,6 +76,7 @@ func setup(owner_world) -> void:
 	wind = _loop("wind", -22.0)
 	for i in 6:
 		var voice := AudioStreamPlayer3D.new()
+		voice.bus = "Ambient"
 		voice.max_distance = 700.0
 		voice.unit_size = 22.0
 		voice.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
@@ -96,7 +97,7 @@ func set_profile(next: Profile) -> void:
 
 func _emitter(amount: int, colour: Color, size: float, gravity: Vector3, life: float, spread: float, wobble: float) -> CPUParticles3D:
 	var node := CPUParticles3D.new()
-	node.amount = amount
+	node.amount = maxi(8, int(amount * game_effects()))
 	node.lifetime = life * 2.0
 	node.local_coords = false
 	node.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -145,7 +146,7 @@ func _loop(sound: String, db: float) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
 	player.stream = Audio.get_sound(sound)
 	player.volume_db = db
-	player.bus = "Master"
+	player.bus = "Ambient"
 	add_child(player)
 	return player
 
@@ -390,3 +391,7 @@ func _ambience(delta: float, player_at: Vector3, sheltered: bool) -> void:
 	else:
 		# Something dragged, close: where you cannot see it.
 		_play("drag", randi() % 2, -13.0, player_at + Vector3(cos(angle) * 14.0, -1.0, sin(angle) * 14.0))
+
+# How much of its particles an effect keeps, from the Graphics options.
+func game_effects() -> float:
+	return world.game.settings.effects_scale() if world and world.game else 1.0

@@ -17,6 +17,7 @@ const WarmUp := preload("res://warm_up.gd")
 const Lava := preload("res://lava.gd")
 const Menu := preload("res://menu.gd")
 const Settings := preload("res://settings.gd")
+const Flyover := preload("res://menu_flyover.gd")
 const Music := preload("res://music.gd")
 const Portals := preload("res://portals.gd")
 const GunKit := preload("res://gun_kit.gd")
@@ -247,6 +248,8 @@ var notice_tier := 0
 var damage_notice_left := 0.0
 var mouse_sensitivity := 0.002
 var game_state := "title"
+var flyover      # the rainy city flight behind the main menu
+var menu_city := true   # false in headless tests, which build the maps they need themselves
 var hud_detail_level := 2
 
 var arena_choice := 0
@@ -374,8 +377,11 @@ func _ready() -> void:
 	_prepare_effects()
 	settings = Settings.new(self)
 	settings.load_file()
+	settings.apply_audio()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build_world()
+	settings.apply_display()
+	settings.apply_graphics()
 	_setup_audio()
 	_build_flak_pool()
 	_build_landing_marker()
@@ -388,7 +394,14 @@ func _ready() -> void:
 	mp = Multiplayer.new()
 	mp.game = self
 	settings.load_match()
+	# Behind the menu is the real City to Moon; the chosen arena is built when you pick one.
+	menu_city = DisplayServer.get_name() != "headless"
+	if menu_city:
+		arena_choice = 10
 	_build_arena()
+	flyover = Flyover.new()
+	add_child(flyover)
+	flyover.setup(self)
 	add_child(mp)
 	mp.changed.connect(_on_room_changed)
 	# The bots need the level's floors to exist before choosing where to stand.
@@ -423,6 +436,7 @@ func _warm_up() -> void:
 	_go_to_menu()
 
 func _process(delta: float) -> void:
+	_look_with_stick(delta)
 	if dev_code_time_left > 0.0:
 		dev_code_time_left -= delta
 		if dev_code_time_left <= 0.0:
@@ -697,6 +711,19 @@ func _update_stance(delta: float) -> void:
 	var zoom := SNIPER_FOV if selected_weapon == 3 and switch_state == SwitchState.NONE else AIM_FOV
 	camera.fov = lerpf(camera.fov, lerpf(wide, zoom, aim_blend), minf(1.0, delta * 14.0))
 	camera.position.y = move_toward(camera.position.y, CROUCH_EYE if crouching else STAND_EYE, delta * 4.5)
+
+# The right stick turns the view like the mouse does. Radians a second at full tilt = sensitivity.
+func _look_with_stick(delta: float) -> void:
+	if game_state != "playing" or warming or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if stick == Vector2.ZERO:
+		return
+	var turn: float = settings.controller_sensitivity * delta * (camera.fov / HIP_FOV if aiming else 1.0)
+	if not driving:
+		player.rotate_y(-stick.x * turn)
+	camera.rotate_x(-stick.y * turn)
+	camera.rotation.x = clampf(camera.rotation.x, -1.56, 1.56)
 
 func _physics_process(delta: float) -> void:
 	# Counted here so the level's floors are solid before spots are chosen.
@@ -1476,15 +1503,14 @@ func _apply_arena_grade(choice: int) -> void:
 	SkyAir.apply(self, choice)
 
 func _setup_audio() -> void:
-	var bus := AudioServer.get_bus_index("Master")
-	AudioServer.set_bus_volume_linear(bus, master_volume)
+	settings.apply_audio()
 	for i in range(16):
 		var player_audio := AudioStreamPlayer.new()
-		player_audio.bus = "Master"
+		player_audio.bus = "SFX"
 		add_child(player_audio)
 		audio_players.append(player_audio)
 	glide_audio = AudioStreamPlayer.new()
-	glide_audio.bus = "Master"
+	glide_audio.bus = "SFX"
 	var wind := _tone_sound(220.0, 0.7, 0.92, 0.0)
 	wind.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wind.loop_end = int(wind.mix_rate * 0.7)
@@ -1496,7 +1522,7 @@ func _setup_audio() -> void:
 	for i in range(24):
 		var spatial_audio := AudioStreamPlayer3D.new()
 		spatial_audio.name = "SpatialAudio%d" % i
-		spatial_audio.bus = "Master"
+		spatial_audio.bus = "SFX"
 		spatial_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		spatial_audio.unit_size = 12.0
 		spatial_audio.max_distance = 140.0
@@ -2975,13 +3001,15 @@ func _overlay_primary() -> void:
 
 func _set_volume(value: float) -> void:
 	master_volume = value
-	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Master"), value)
+	settings.apply_audio()
 	if music:
 		music.set_volume(master_volume, settings.music_volume)
 
 func _start_match() -> void:
 	if warming:
 		return
+	flyover.set_active(false)
+	settings.apply_graphics()
 	if WarmUp.needed(self):
 		warming = true
 		AudioServer.set_bus_mute(0, true)
@@ -3795,6 +3823,8 @@ func _damage_enemy(body, amount: int, origin: Vector3 = Vector3.ZERO, directiona
 
 func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, attacker: int = 0) -> void:
 	health -= amount
+	if amount > 0:
+		settings.rumble(0.3, clampf(amount / 40.0, 0.2, 1.0), 0.25)
 	if sky_world and amount > 0:
 		sky_world.depths.unharmed = false
 	# Keep the local damage sting, layered with a directional hull-impact cue from the source.

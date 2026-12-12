@@ -35,8 +35,50 @@ const ACTIONS := [
 	["weapon_prev", "LAST WEAPON", "m", MOUSE_BUTTON_WHEEL_UP],
 ]
 
+# Display and quality choices, in the order the Options screens step through them.
+const DISPLAY_MODES := ["WINDOWED", "BORDERLESS", "FULLSCREEN"]
+const RESOLUTIONS := [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
+const FPS_CAPS := [0, 30, 60, 120, 144, 240]
+const LEVELS := ["OFF", "LOW", "MEDIUM", "HIGH"]
+const PRESETS := ["LOW", "MEDIUM", "HIGH", "ULTRA", "CUSTOM"]
+const MSAA := ["OFF", "2X", "4X"]
+# A preset sets shadows, effects, lighting, textures, MSAA index and render scale together.
+const PRESET_VALUES := [
+	{"shadows": 0, "effects": 1, "lighting": 1, "textures": 1, "msaa": 0, "scale": 0.75},
+	{"shadows": 1, "effects": 2, "lighting": 2, "textures": 2, "msaa": 0, "scale": 1.0},
+	{"shadows": 2, "effects": 3, "lighting": 3, "textures": 3, "msaa": 1, "scale": 1.0},
+	{"shadows": 3, "effects": 3, "lighting": 3, "textures": 3, "msaa": 2, "scale": 1.0},
+]
+# Joypad defaults. "jb" is a button, "ja" an axis with a sign (+1 or -1): [kind, index, sign].
+const PAD_DEFAULTS := {
+	"move_forward": ["ja", JOY_AXIS_LEFT_Y, -1], "move_back": ["ja", JOY_AXIS_LEFT_Y, 1],
+	"move_left": ["ja", JOY_AXIS_LEFT_X, -1], "move_right": ["ja", JOY_AXIS_LEFT_X, 1],
+	"jump": ["jb", JOY_BUTTON_A, 0], "sprint": ["jb", JOY_BUTTON_LEFT_STICK, 0], "crouch": ["jb", JOY_BUTTON_B, 0],
+	"grapple": ["jb", JOY_BUTTON_LEFT_SHOULDER, 0], "fire": ["ja", JOY_AXIS_TRIGGER_RIGHT, 1], "aim": ["ja", JOY_AXIS_TRIGGER_LEFT, 1],
+	"flashlight": ["jb", JOY_BUTTON_X, 0], "weapon_next": ["jb", JOY_BUTTON_RIGHT_SHOULDER, 0], "weapon_prev": ["jb", JOY_BUTTON_Y, 0],
+}
+# Right stick look: its own actions, so the game reads one input system for everything.
+const LOOK := {"look_left": [JOY_AXIS_RIGHT_X, -1], "look_right": [JOY_AXIS_RIGHT_X, 1], "look_up": [JOY_AXIS_RIGHT_Y, -1], "look_down": [JOY_AXIS_RIGHT_Y, 1]}
+
 var game
-var bindings := {}  # id -> [kind, code]
+var bindings := {}  # id -> [kind, code]; kind "n" is unbound
+var pad := {}       # id -> [kind, index, sign]
+var sfx_volume := 1.0
+var ambient_volume := 1.0
+var display_mode := 0
+var resolution := 0
+var vsync := true
+var fps_cap := 0
+var quality := 2          # an index into PRESETS; 4 once a single choice is changed
+var shadows := 2
+var effects := 3
+var lighting := 3
+var textures := 3
+var msaa := 0
+var render_scale := 1.0
+var controller_sensitivity := 2.6
+var deadzone := 0.2
+var vibration := true
 var hell_flashes := 1.0
 var hell_distortion := 0.55
 var music_volume := 0.5
@@ -46,6 +88,25 @@ var last_world := -1
 func _init(owner_game) -> void:
 	game = owner_game
 	_default_keys()
+	_default_pad()
+	ensure_buses()
+
+# Master is the game's; Music is made by music.gd; these two split everything else.
+static func ensure_buses() -> void:
+	for bus_name in ["Music", "SFX", "Ambient"]:
+		if AudioServer.get_bus_index(bus_name) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus_name)
+			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+
+func apply_audio() -> void:
+	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Master"), game.master_volume)
+	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Music"), music_volume)
+	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("SFX"), sfx_volume)
+	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Ambient"), ambient_volume)
+
+func _default_pad() -> void:
+	pad = PAD_DEFAULTS.duplicate(true)
 
 func _default_keys() -> void:
 	for action in ACTIONS:
@@ -63,13 +124,150 @@ func apply_keys() -> void:
 		else:
 			event = InputEventKey.new()
 			event.physical_keycode = bindings[id][1]
-		InputMap.action_add_event(id, event)
+		if bindings[id][0] != "n":
+			InputMap.action_add_event(id, event)
+		if pad.has(id) and pad[id][0] != "n":
+			InputMap.action_add_event(id, _pad_event(pad[id]))
+		InputMap.action_set_deadzone(id, deadzone)
+	for id in LOOK:
+		if not InputMap.has_action(id):
+			InputMap.add_action(id)
+		InputMap.action_erase_events(id)
+		var stick := InputEventJoypadMotion.new()
+		stick.axis = LOOK[id][0]
+		stick.axis_value = LOOK[id][1]
+		InputMap.action_add_event(id, stick)
+		InputMap.action_set_deadzone(id, deadzone)
 
-# Whoever already had that key takes the old one, so nothing ends up doubled.
-func bind(id: String, kind: String, code: int) -> void:
+func _pad_event(binding: Array) -> InputEvent:
+	if binding[0] == "jb":
+		var button := InputEventJoypadButton.new()
+		button.button_index = binding[1]
+		return button
+	var motion := InputEventJoypadMotion.new()
+	motion.axis = binding[1]
+	motion.axis_value = float(binding[2])
+	return motion
+
+# The action another binding already holds this input, if any.
+func conflict(id: String, kind: String, code: int) -> String:
 	for other in bindings:
 		if other != id and bindings[other] == [kind, code]:
-			bindings[other] = bindings[id]
+			return other
+	return ""
+
+func pad_conflict(id: String, binding: Array) -> String:
+	for other in pad:
+		if other != id and pad[other] == binding:
+			return other
+	return ""
+
+func bind_pad(id: String, binding: Array, resolve: String = "swap") -> void:
+	var other := pad_conflict(id, binding)
+	if other != "":
+		pad[other] = pad[id] if resolve == "swap" and pad.has(id) else ["n", 0, 0]
+	pad[id] = binding
+	apply_keys()
+	save()
+
+func pad_name(id: String) -> String:
+	var binding: Array = pad.get(id, ["n", 0, 0])
+	if binding[0] == "jb":
+		var buttons := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y", JOY_BUTTON_LEFT_SHOULDER: "LEFT BUMPER",
+			JOY_BUTTON_RIGHT_SHOULDER: "RIGHT BUMPER", JOY_BUTTON_LEFT_STICK: "LEFT STICK CLICK", JOY_BUTTON_RIGHT_STICK: "RIGHT STICK CLICK",
+			JOY_BUTTON_BACK: "BACK", JOY_BUTTON_START: "START", JOY_BUTTON_DPAD_UP: "D-PAD UP", JOY_BUTTON_DPAD_DOWN: "D-PAD DOWN",
+			JOY_BUTTON_DPAD_LEFT: "D-PAD LEFT", JOY_BUTTON_DPAD_RIGHT: "D-PAD RIGHT"}
+		return buttons.get(binding[1], "BUTTON %d" % binding[1])
+	if binding[0] == "ja":
+		var axes := {JOY_AXIS_LEFT_X: "LEFT STICK", JOY_AXIS_LEFT_Y: "LEFT STICK", JOY_AXIS_RIGHT_X: "RIGHT STICK", JOY_AXIS_RIGHT_Y: "RIGHT STICK",
+			JOY_AXIS_TRIGGER_LEFT: "LEFT TRIGGER", JOY_AXIS_TRIGGER_RIGHT: "RIGHT TRIGGER"}
+		var dir := {JOY_AXIS_LEFT_X: ["LEFT", "RIGHT"], JOY_AXIS_LEFT_Y: ["UP", "DOWN"], JOY_AXIS_RIGHT_X: ["LEFT", "RIGHT"], JOY_AXIS_RIGHT_Y: ["UP", "DOWN"]}
+		var base: String = axes.get(binding[1], "AXIS %d" % binding[1])
+		return base if not dir.has(binding[1]) else "%s %s" % [base, dir[binding[1]][0 if binding[2] < 0 else 1]]
+	return "UNBOUND"
+
+func reset_pad() -> void:
+	_default_pad()
+	apply_keys()
+	save()
+
+# ---- graphics ----------------------------------------------------------------------------------
+
+func set_preset(index: int) -> void:
+	quality = index
+	if index < PRESET_VALUES.size():
+		var values: Dictionary = PRESET_VALUES[index]
+		shadows = values.shadows
+		effects = values.effects
+		lighting = values.lighting
+		textures = values.textures
+		msaa = values.msaa
+		render_scale = values.scale
+	apply_graphics()
+
+# Changing one choice leaves the preset as CUSTOM.
+func touch_quality() -> void:
+	quality = PRESETS.size() - 1
+	apply_graphics()
+
+# Fraction of its particles an effect should keep: 0.35, 0.6, 0.8, 1.
+func effects_scale() -> float:
+	return [0.2, 0.4, 0.7, 1.0][clampi(effects, 0, 3)]
+
+func apply_display() -> void:
+	if OS.has_feature("web"):
+		return
+	Engine.max_fps = FPS_CAPS[clampi(fps_cap, 0, FPS_CAPS.size() - 1)]
+	if DisplayServer.get_name() == "headless":
+		return
+	var window: Window = game.get_window()
+	match display_mode:
+		0:
+			window.mode = Window.MODE_WINDOWED
+			window.borderless = false
+			window.size = RESOLUTIONS[clampi(resolution, 0, RESOLUTIONS.size() - 1)]
+			var screen := DisplayServer.screen_get_usable_rect(window.current_screen)
+			window.position = screen.position + (screen.size - window.size) / 2
+		1:
+			window.mode = Window.MODE_FULLSCREEN
+		2:
+			window.mode = Window.MODE_EXCLUSIVE_FULLSCREEN
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+
+# What each quality choice really changes: shadow maps and filtering, glow, 3D render scale,
+# anti-aliasing, texture filtering, and how many particles effects keep.
+func apply_graphics() -> void:
+	if not is_instance_valid(game) or not game.is_inside_tree():
+		return
+	var viewport: Viewport = game.get_viewport()
+	var sizes := [1024, 1024, 2048, 4096]
+	RenderingServer.directional_shadow_atlas_set_size(sizes[clampi(shadows, 0, 3)], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][clampi(shadows, 0, 3)])
+	RenderingServer.positional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][clampi(lighting, 0, 3)])
+	if is_instance_valid(game.arena_key_light) and shadows == 0:
+		game.arena_key_light.shadow_enabled = false
+	var environment: Environment = game.world_environment.environment if game.world_environment else null
+	if environment:
+		if lighting <= 1:
+			environment.glow_enabled = false
+		elif lighting >= 2:
+			environment.glow_enabled = true
+	viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(msaa, 0, 2)]
+	viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
+	viewport.anisotropic_filtering_level = [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_16X][clampi(textures, 0, 3)]
+	viewport.texture_mipmap_bias = [1.0, 0.5, 0.0, 0.0][clampi(textures, 0, 3)]
+
+# The game decides what vibrates: a hit on you, a landing.
+func rumble(weak: float, strong: float, seconds: float) -> void:
+	if vibration and not Input.get_connected_joypads().is_empty():
+		Input.start_joy_vibration(Input.get_connected_joypads()[0], weak, strong, seconds)
+
+# Whoever already had that key takes the old one, so nothing ends up doubled.
+# `resolve` says what the one that held it loses: "swap" gives it this action's old input, "clear" unbinds it.
+func bind(id: String, kind: String, code: int, resolve: String = "swap") -> void:
+	for other in bindings:
+		if other != id and bindings[other] == [kind, code]:
+			bindings[other] = bindings[id] if resolve == "swap" else ["n", 0]
 	bindings[id] = [kind, code]
 	apply_keys()
 	save()
@@ -81,6 +279,8 @@ func reset_keys() -> void:
 
 func key_name(id: String) -> String:
 	var code: int = bindings[id][1]
+	if bindings[id][0] == "n":
+		return "UNBOUND"
 	if bindings[id][0] == "m":
 		var names := {MOUSE_BUTTON_LEFT: "LEFT CLICK", MOUSE_BUTTON_RIGHT: "RIGHT CLICK", MOUSE_BUTTON_MIDDLE: "MIDDLE CLICK",
 			MOUSE_BUTTON_WHEEL_UP: "WHEEL UP", MOUSE_BUTTON_WHEEL_DOWN: "WHEEL DOWN"}
@@ -99,6 +299,26 @@ func load_file() -> void:
 		hell_flashes = clampf(file.get_value("presentation","hell_flashes",hell_flashes),0,1)
 		hell_distortion = clampf(file.get_value("presentation","hell_distortion",hell_distortion),0,1)
 		game.mouse_sensitivity = clampf(float(file.get_value("mouse", "sensitivity", game.mouse_sensitivity)), 0.0005, 0.006)
+		sfx_volume = clampf(float(file.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
+		ambient_volume = clampf(float(file.get_value("audio", "ambient", ambient_volume)), 0.0, 1.0)
+		display_mode = clampi(int(file.get_value("graphics", "display_mode", display_mode)), 0, DISPLAY_MODES.size() - 1)
+		resolution = clampi(int(file.get_value("graphics", "resolution", resolution)), 0, RESOLUTIONS.size() - 1)
+		vsync = bool(file.get_value("graphics", "vsync", vsync))
+		fps_cap = clampi(int(file.get_value("graphics", "fps_cap", fps_cap)), 0, FPS_CAPS.size() - 1)
+		quality = clampi(int(file.get_value("graphics", "quality", quality)), 0, PRESETS.size() - 1)
+		shadows = clampi(int(file.get_value("graphics", "shadows", shadows)), 0, 3)
+		effects = clampi(int(file.get_value("graphics", "effects", effects)), 0, 3)
+		lighting = clampi(int(file.get_value("graphics", "lighting", lighting)), 0, 3)
+		textures = clampi(int(file.get_value("graphics", "textures", textures)), 0, 3)
+		msaa = clampi(int(file.get_value("graphics", "msaa", msaa)), 0, 2)
+		render_scale = clampf(float(file.get_value("graphics", "render_scale", render_scale)), 0.5, 1.0)
+		controller_sensitivity = clampf(float(file.get_value("controller", "sensitivity", controller_sensitivity)), 0.5, 6.0)
+		deadzone = clampf(float(file.get_value("controller", "deadzone", deadzone)), 0.05, 0.6)
+		vibration = bool(file.get_value("controller", "vibration", vibration))
+		for id in pad:
+			var saved = file.get_value("pad", id, 0)
+			if saved is Array and saved.size() == 3:
+				pad[id] = [str(saved[0]), int(saved[1]), int(saved[2])]
 	apply_keys()
 
 func load_match() -> void:
@@ -129,6 +349,24 @@ func save() -> void:
 		file.set_value("keys", id, bindings[id])
 	file.set_value("audio", "master", game.master_volume)
 	file.set_value("audio", "music", music_volume)
+	file.set_value("audio", "sfx", sfx_volume)
+	file.set_value("audio", "ambient", ambient_volume)
+	file.set_value("graphics", "display_mode", display_mode)
+	file.set_value("graphics", "resolution", resolution)
+	file.set_value("graphics", "vsync", vsync)
+	file.set_value("graphics", "fps_cap", fps_cap)
+	file.set_value("graphics", "quality", quality)
+	file.set_value("graphics", "shadows", shadows)
+	file.set_value("graphics", "effects", effects)
+	file.set_value("graphics", "lighting", lighting)
+	file.set_value("graphics", "textures", textures)
+	file.set_value("graphics", "msaa", msaa)
+	file.set_value("graphics", "render_scale", render_scale)
+	file.set_value("controller", "sensitivity", controller_sensitivity)
+	file.set_value("controller", "deadzone", deadzone)
+	file.set_value("controller", "vibration", vibration)
+	for id in pad:
+		file.set_value("pad", id, pad[id])
 	file.set_value("presentation","hell_flashes",hell_flashes)
 	file.set_value("presentation","hell_distortion",hell_distortion)
 	file.set_value("mouse", "sensitivity", game.mouse_sensitivity)
