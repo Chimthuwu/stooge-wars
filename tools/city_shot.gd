@@ -86,6 +86,7 @@ func _process(_delta: float) -> bool:
 			shots.append({"pos": Vector3(sx + outward * 26.0, w.TRACK_Y + 6, w.TRACK_Z + 4), "look": Vector3(sx, w.TRACK_Y + 1.5, w.TRACK_Z + 3), "name": "station_%d" % int(sx)})
 		shots.append({"pos": Vector3(-60, w.TRACK_Y + 3, w.TRACK_Z + 10), "look": Vector3(40, w.TRACK_Y + 1, w.TRACK_Z), "name": "rail_through_towers"})
 		shots.append({"pos": home + Vector3(30, 6, 30), "look": home + Vector3(0, 300, 0), "name": "ascent_from_start"})
+		shots.append({"pos": home + Vector3(60, 2, 60), "look": home + Vector3(30, -200, 20), "name": "look_down_from_home"})
 		shots.append({"pos": Vector3(moon.x + 40, 1180, moon.z + 40), "look": Vector3(moon.x, 700, moon.z), "name": "ascent_looking_down"})
 		shots.append({"pos": Vector3(moon.x + 118, moon.y + 6, moon.z + 30), "look": Vector3(moon.x + 60, moon.y - 10, moon.z), "name": "moon_arrival"})
 		# The same views, plain and then jungle: the whole city should change, not one tree in it.
@@ -119,6 +120,9 @@ func _process(_delta: float) -> bool:
 		if w.far_material:
 			w.far_material.set_shader_parameter("mixes", w.look_mix)
 		w.far_look(w.look_mix.x > 0.001)
+		w.biome = 1 if jungle else 0
+		for i in 40:
+			w._blend_air(0.5)
 	if settle < 40:
 		return false
 	RenderingServer.force_draw(false)
