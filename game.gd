@@ -2014,6 +2014,9 @@ func _build_arena() -> void:
 	_apply_arena_grade(arena_choice)
 	lava_timer = Lava.FIRST_DELAY
 	if is_instance_valid(arena_root):
+		# queue_free() leaves it running until the end of the frame: the old world would still see
+		# the player and "recover" them (the Hell start is far below the city).
+		arena_root.process_mode = Node.PROCESS_MODE_DISABLED
 		arena_root.queue_free()
 	arena_root = Node3D.new()
 	arena_root.name = "ArenaGeometry"
@@ -2964,7 +2967,7 @@ func _show_overlay(title: String, body: String) -> void:
 		_show_menu("finished", body, title)
 
 func _arena_name() -> String:
-	return ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "E1M1 DEADHALL", "HELIX STATION", "SALVAGE YARD", "FACING WORLDS", "DECK 16", "PHOBOS", "SKY: CITY TO MOON", "SKY: CRAWLING OUT OF HELL"][arena_choice]
+	return ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "E1M1 DEADHALL", "HELIX STATION", "SALVAGE YARD", "FACING WORLDS", "DECK 16", "PHOBOS", "SKY: CITY TO MOON", "JOURNEY"][arena_choice]
 
 func _toggle_arena() -> void:
 	arena_choice = (arena_choice + 1) % (LAST_ARENA + 1)
@@ -3864,6 +3867,10 @@ func _restore_player_spawn() -> void:
 	var toward_center := -player.position
 	if arena_choice >= SKY and is_instance_valid(sky_world):
 		sky_world.stop_ride()
+		# The fall rule measures from the highest point since you last stood: a start far below the
+		# last world you were in (the city behind the menu) is not a fall.
+		sky_world.peak = player.position.y
+		sky_world.dropping = false
 		toward_center = sky_world.look_point() - player.position
 	player.rotation = Vector3(0, atan2(-toward_center.x, -toward_center.z), 0)
 	camera.rotation = Vector3.ZERO

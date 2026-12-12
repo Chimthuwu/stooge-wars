@@ -51,7 +51,7 @@ func _physics_process(_delta: float) -> bool:
 	match phase:
 		0:
 			if phase_frame == 2:
-				_check("the mode is a selectable map", game.LAST_ARENA == 11 and game.SKY_WORLDS.size() == 2 and game.Menu.MAPS[11].name == "CRAWLING OUT OF HELL")
+				_check("the mode is a selectable map", game.LAST_ARENA == 11 and game.SKY_WORLDS.size() == 2 and game.Menu.MAPS[11].name == "JOURNEY")
 				_build(11)
 				_check("it builds the Hell world", game.sky_world != null and game.sky_world.get_script().resource_path == "res://sky/hell_world.gd")
 				spawn = game.arena_info.get("hell_start", Vector3.INF)

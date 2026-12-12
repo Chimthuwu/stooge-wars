@@ -193,6 +193,8 @@ func _run() -> void:
 	_check("the controller tab lists its bindings and a reset", menu.find_child("pad_jump", true, false) != null and menu.find_child("reset_pad", true, false) != null)
 	menu.controls_tab = "keys"
 	# ---------------------------------------------------------------- Journey routing
+	# As in the real game, the city is what stands behind the main menu when Journey is pressed.
+	game._set_arena(10)
 	menu.open("main")
 	_button_named(menu, "JOURNEY").pressed.emit()
 	_check("pressing Journey shows the loading page first", menu.page == "loading")
@@ -202,6 +204,12 @@ func _run() -> void:
 		waited += 1
 	_check("the Journey button gets into the match (%d frames)" % waited, game.game_state == "playing" and not game.warming)
 	_check("Journey starts Crawling Out of Hell, alone", game.arena_choice == 11 and game.sky_world != null and game.sky_world.get_script().resource_path == "res://sky/hell_world.gd" and not game.mp.connected() and game.mp.bot_count == 0)
+	# The city behind the menu is replaced by the new world: it must not "recover" the player to
+	# the sky first (they fell for a minute and landed in the fire).
+	for i in 90:
+		await physics_frame
+	var start: Vector3 = game.arena_info.hell_start
+	_check("after Journey starts the player stands on the start platform, not falling from the sky (y %.1f, start %.1f)" % [game.player.position.y, start.y], absf(game.player.position.y - start.y) < 3.0 and Vector2(game.player.position.x - start.x, game.player.position.z - start.z).length() < 5.0)
 	_check("the grapple is locked in Journey (the campaign's rule is untouched)", not game.grapple_unlocked)
 	# ---------------------------------------------------------------- the pause menu still works
 	game.game_state = "paused"

@@ -20,7 +20,7 @@ const MAPS := [
 	{"name": "DECK 16", "about": "Three-tier industrial hall: slime pools, catwalk ring, rocket chamber."},
 	{"name": "PHOBOS", "about": "Low-gravity station: three-level core, sniper tower, outer-space roof."},
 	{"name": "CITY TO MOON", "about": "Tower City's dense core, highways, landmarks and train, with a direct climb to the moon."},
-	{"name": "CRAWLING OUT OF HELL", "about": "You wake at the bottom of the Depths. No hook until platform zero. First slice: the start only."},
+	{"name": "JOURNEY", "about": "You wake at the bottom. Nothing is explained."},
 ]
 
 var game
@@ -546,14 +546,14 @@ func _main_page() -> void:
 	if not note.is_empty():
 		_label(column, note, 15, DIM)
 	_section("SINGLEPLAYER", ACID)
-	var journey := _entry("JOURNEY", "CRAWLING OUT OF HELL", func(): _launch("CRAWLING OUT OF HELL", _start_journey), ACID)
+	var journey := _entry("JOURNEY", "ALONE", func(): _launch("JOURNEY", _start_journey), ACID)
 	_entry("ARENA", "AGAINST BOTS", _singleplayer_arena, ACID)
 	_section("MULTIPLAYER", ARENA)
 	_entry("ARENA", "FRIENDS AND BOTS  •  TEAMS", func():
 		mp_kind = "arena"
 		open("multiplayer"), ARENA)
 	# The campaign has no networking behind it yet: shown, and honest about it.
-	var coop := _entry("CO-OP", "JOURNEY FOR 6  •  NOT BUILT YET", func(): pass, WORLD, false)
+	var coop := _entry("CO-OP", "JOURNEY FOR UP TO 6  •  NOT BUILT YET", func(): pass, WORLD, false)
 	coop.name = "CO-OP"
 	_entry("FREE ROAM", "THE CITY  •  TEAMS OR FREE FOR ALL", func():
 		mp_kind = "roam"
