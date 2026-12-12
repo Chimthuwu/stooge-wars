@@ -659,6 +659,9 @@ func _receive(m: Dictionary) -> void:
 					game._spawn_elimination_burst(body.position, true)
 				_record(victim, int(m.get("by", 0)))
 		"restart":
+			# Only the host decides when a match starts over.
+			if from != host_id:
+				return
 			reset_scores()
 			if game.game_state != "title":
 				game._start_match()

@@ -10,6 +10,23 @@ var clock := 0.0
 var top := 0.0
 var marks := {}
 var last_count := 0
+var arena_freds := 0
+
+var passed := 0
+var failed := 0
+
+func _check(name: String, ok: bool) -> void:
+	if ok:
+		passed += 1
+	else:
+		failed += 1
+	print("CHECK %s %s" % ["PASS" if ok else "FAIL", name])
+
+func _finish(tool: String) -> void:
+	if OS.get_environment("FORCE_FAIL") == "1":
+		_check("FORCE_FAIL deliberate failure", false)
+	print("RESULT %s passed=%d failed=%d" % [tool, passed, failed])
+	quit(1 if failed > 0 or passed == 0 else 0)
 
 func _initialize() -> void:
 	game = (load("res://Main.tscn") as PackedScene).instantiate()
@@ -26,7 +43,8 @@ func _process(delta: float) -> bool:
 		elif frame % 10 == 9:
 			var list: Array = game._with_weapons(game.arena_info.get("pickups", []), 2)
 			var freds: Array = list.filter(func(s): return s.kind == "fred")
-			print("CHECK arena ", game.arena_choice, " fred pickups=", freds.size(), (" at " + str(freds[0].pos)) if not freds.is_empty() else "")
+			arena_freds += freds.size()
+			print("INFO arena ", game.arena_choice, " fred pickups=", freds.size())
 		return false
 	if frame == 104:
 		game.arena_choice = 1
@@ -38,16 +56,18 @@ func _process(delta: float) -> bool:
 		game.selected_weapon = 15
 		game.target_weapon = 15
 		game.switch_state = game.SwitchState.NONE
-		print("CHECK holding ", game.WEAPON_NAMES[game.selected_weapon], " owned=", game.owned[15], " model=", game.extras.models[10].visible)
+		_check("at least one arena offers Fred's launcher", arena_freds > 0)
+		_check("launcher owned and selected", game.owned[15] and game.selected_weapon == 15)
 		game.camera.rotation.x = -0.35
 		game._fire_selected()
 		var mine: Array = game.extras.bolts.filter(func(b): return b.kind == "fred")
 		if mine.is_empty():
-			print("CHECK FAIL no grenade")
-			quit()
+			_check("trigger pull makes a grenade", false)
+			_finish("fred_check")
 			return true
+		_check("trigger pull makes a grenade", true)
 		fred = mine[0]
-		print("CHECK grenade colour=", fred.node.material_override.albedo_color, " counter=", fred.counter.text)
+		print("INFO grenade colour=", fred.node.material_override.albedo_color, " counter=", fred.counter.text)
 	elif frame > 160:
 		clock += delta
 		game.health = 100
@@ -56,14 +76,16 @@ func _process(delta: float) -> bool:
 			for n in [1, 10, 30, 60, 90, 99]:
 				if fred.count >= n and not marks.has(n):
 					marks[n] = true
-					print("CHECK bounce ", fred.count, " at ", snappedf(clock, 0.01), " s, speed ", snappedf(fred.v.length(), 0.1), " m/s, counter ", fred.counter.text)
+					print("INFO bounce ", fred.count, " at ", snappedf(clock, 0.01), " s, speed ", snappedf(fred.v.length(), 0.1), " m/s, counter ", fred.counter.text)
 			last_count = fred.count
 		else:
-			print("CHECK grenade gone after ", snappedf(clock, 0.01), " s, last count ", last_count, " (went off on bounce ", last_count + 1, "), top speed ", snappedf(top, 0.1))
-			quit()
+			print("INFO grenade gone after ", snappedf(clock, 0.01), " s, last count ", last_count, ", top speed ", snappedf(top, 0.1))
+			_check("grenade bounced past 90 times", last_count >= 90)
+			_check("grenade went off before 300 s", clock < 300.0)
+			_finish("fred_check")
 			return true
 		if clock > 300.0:
-			print("CHECK FAIL still bouncing after 300 s, count ", fred.count)
-			quit()
+			_check("grenade went off before 300 s (count %d)" % fred.count, false)
+			_finish("fred_check")
 			return true
 	return false

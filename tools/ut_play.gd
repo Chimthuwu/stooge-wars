@@ -1,7 +1,10 @@
 extends SceneTree
 # Plays each UT arena with bots for a few hundred frames and reports what they did:
 #   godot --headless --path . --script res://tools/ut_play.gd
-# Proves the arenas work under the game's own spawn, navigation and combat code.
+# Bots play each arena for 3600 frames. Strict gates (exit 1 on failure): the teleport pad
+# probe, bots exist, every bot travels at least 5 m and is never still for 20 s. The pad
+# probe teleports the player, and `high` mode keeps teleporting the player; neither is
+# evidence of player movement. Bot navigation beyond those gates is read from the report.
 
 var game: Node
 var started := false
@@ -12,11 +15,20 @@ var arenas: Array = []
 var current := 0
 var report: Array = []
 var max_proj := 0
-var high := false          # keep the player on the highest nav node so bots must climb
+var keep_high := false          # keep the player on the highest nav node so bots must climb
 var probe_target := Vector3.INF
+var passed := 0
+var failed := 0
+
+func _check(name: String, ok: bool) -> void:
+	if ok:
+		passed += 1
+	else:
+		failed += 1
+	print("CHECK %s %s" % ["PASS" if ok else "FAIL", name])
 
 func _initialize() -> void:
-	high = OS.get_cmdline_user_args().has("high")
+	keep_high = OS.get_cmdline_user_args().has("high")
 	arenas = [7, 8, 9]
 	var scene: PackedScene = load("res://Main.tscn")
 	game = scene.instantiate()
@@ -27,9 +39,11 @@ func _process(_delta: float) -> bool:
 	frame += 1
 	if frame == 2:
 		# mp only exists once the scene's _ready has run, so set it here, not in _initialize.
+		game.arena_choice = arenas[current]   # the settings file remembers the last mode played
 		game.mp.bot_count = 3
 		game.mp.skill = 2
 		game._build_arena()
+		game.mp.refresh()   # the bots are made here, not when the count is set
 		return false
 	if frame == 4:
 		game._start_match()
@@ -42,10 +56,10 @@ func _process(_delta: float) -> bool:
 		game.player.velocity = Vector3.ZERO
 	if frame == 9 and probe_target != Vector3.INF:
 		var reached: bool = game.player.global_position.distance_to(probe_target) < 3.0
-		print("teleport probe: %s (at %s)" % ["ok" if reached else "FAILED", _fmt(game.player.global_position)])
+		_check("teleport pad probe (player placed on the pad) reaches its destination, arena %d" % game.arena_choice, reached)
 		game.player.global_position = game.get_player_spawn()
 		probe_target = Vector3.INF
-	if high and frame > 10 and frame % 30 == 0:
+	if keep_high and frame > 10 and frame % 30 == 0:
 		var best := Vector3.INF
 		for node_name in game.arena_info.get("nav_nodes", {}):
 			var at: Vector3 = game.arena_info.nav_nodes[node_name]
@@ -60,7 +74,10 @@ func _process(_delta: float) -> bool:
 		if current + 1 >= arenas.size():
 			for line in report:
 				print(line)
-			quit()
+			if OS.get_environment("FORCE_FAIL") == "1":
+				_check("FORCE_FAIL deliberate failure", false)
+			print("RESULT ut_play passed=%d failed=%d" % [passed, failed])
+			quit(1 if failed > 0 or passed == 0 else 0)
 			return true
 		current += 1
 		frame = 0
@@ -120,6 +137,11 @@ func _finish_arena() -> void:
 		worst_stuck = maxf(worst_stuck, float(s.get("max_stuck", 0)))
 		low = minf(low, s.min_y)
 		high = maxf(high, s.max_y)
+	_check("%s: bots were sampled" % name, not samples.is_empty())
+	if not keep_high:
+		for id in samples:
+			_check("%s: bot %s travelled at least 5 m" % [name, str(id)], float(samples[id].moved) >= 5.0)
+			_check("%s: bot %s never still for 20 s" % [name, str(id)], float(samples[id].get("max_stuck", 0)) / 60.0 < 20.0)
 	lines.append("bot travel total %.0fm   longest still %.2fs   y range %.1f..%.1f   peak shots in flight %d" % [total_moved, worst_stuck / 60.0, low, high, max_proj])
 	lines.append("kills %s   projectiles %d   player health %d (started 100)" % [str(game.mp.scores), game.projectiles.size(), int(game.player.get_meta("health", 100))])
 	max_proj = maxi(max_proj, game.projectiles.size() + game.bot_projectiles.size())

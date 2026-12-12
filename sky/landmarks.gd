@@ -71,6 +71,16 @@ func _weathered(color: Color) -> StandardMaterial3D:
 func _stem(at: Vector2, wide: float, deep: float, top: float) -> void:
 	world.block(world, Vector3(at.x, top * 0.5, at.y), Vector3(wide, top, deep), world.concrete_types[0], -1, 0.0, true)
 
+# What a landmark stands on: a floating island of sandstone, the full width of its base at the
+# top and stepping in below like an upturned stair, so it reads as ground and not as a tower.
+func _island(at: Vector2, wide: float, deep: float, top: float) -> void:
+	var thick := [6.0, 8.0, 9.0, 10.0, 11.0]
+	var shrink := [1.0, 0.82, 0.62, 0.42, 0.22]
+	var y := top
+	for i in thick.size():
+		y -= thick[i]
+		world.block(world, Vector3(at.x, y + thick[i] * 0.5, at.y), Vector3(wide * shrink[i], thick[i], deep * shrink[i]), sand, -1, 0.0, true)
+
 func _b(at: Vector3, size: Vector3, material: Material, rim: int = -1, turn: float = 0.0) -> StaticBody3D:
 	return world.block(world, at, size, material, rim, turn)
 
@@ -98,15 +108,15 @@ func _pyramid(foot: Vector3, wide: float, tall: float) -> Vector3:
 func _giza(at: Vector2) -> void:
 	var plinth := 560.0
 	# Three pyramids with their bases touching, so you can walk from one to the next, and the
-	# Sphinx in front. Each stands on a column exactly as wide as its base.
+	# Sphinx in front. Each stands on an island exactly as wide as its base.
 	var great_at := Vector2(at.x - 55.0, at.y)
 	var second_at := Vector2(at.x + 36.0, at.y + 18.0)
 	var third_at := Vector2(at.x + 93.0, at.y + 40.0)
 	var sphinx_at := Vector2(at.x - 55.0, at.y + 80.0)
-	_stem(great_at, 110.0, 110.0, plinth)
-	_stem(second_at, 74.0, 74.0, plinth)
-	_stem(third_at, 46.0, 46.0, plinth)
-	_stem(sphinx_at, 44.0, 24.0, plinth)
+	_island(great_at, 110.0, 110.0, plinth)
+	_island(second_at, 74.0, 74.0, plinth)
+	_island(third_at, 46.0, 46.0, plinth)
+	_island(sphinx_at, 44.0, 24.0, plinth)
 	var great := _pyramid(Vector3(great_at.x, plinth, great_at.y), 110.0, 66.0)
 	var second := _pyramid(Vector3(second_at.x, plinth, second_at.y), 74.0, 45.0)
 	var third := _pyramid(Vector3(third_at.x, plinth, third_at.y), 46.0, 28.0)

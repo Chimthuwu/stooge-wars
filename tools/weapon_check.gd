@@ -17,6 +17,22 @@ var spot := Vector3.ZERO
 var mine_at := Vector3.INF
 var kills_before := 0
 
+var passed := 0
+var failed := 0
+
+func _check(name: String, ok: bool) -> void:
+	if ok:
+		passed += 1
+	else:
+		failed += 1
+	print("CHECK %s %s" % ["PASS" if ok else "FAIL", name])
+
+func _finish(tool: String) -> void:
+	if OS.get_environment("FORCE_FAIL") == "1":
+		_check("FORCE_FAIL deliberate failure", false)
+	print("RESULT %s passed=%d failed=%d" % [tool, passed, failed])
+	quit(1 if failed > 0 or passed == 0 else 0)
+
 func _initialize() -> void:
 	game = load("res://Main.tscn").instantiate()
 	root.add_child(game)
@@ -28,6 +44,7 @@ func _process(_delta: float) -> bool:
 		return false
 	frame += 1
 	if frame == 2:
+		game.arena_choice = 0   # not whatever mode was played last (the settings file remembers it)
 		game.mp.bot_count = 1
 		game.mp.skill = 0
 		game._build_arena()
@@ -51,6 +68,7 @@ func _process(_delta: float) -> bool:
 		if frame - fired_at > 150:
 			var left: int = int(target.bot.get_meta("health", 100))
 			var killed: bool = int(game.mp.scores.get(game.mp.me(), 0)) > kills_before
+			_check("%s damages the bot" % game.WEAPON_NAMES[GUNS[gun_index]], killed or left < 100)
 			report.append("%s: %s, player health %d, player speed after %.1f" % [game.WEAPON_NAMES[GUNS[gun_index]], "KILLED the bot (100+ damage)" if killed else "bot health 100 -> %d (%d damage)" % [left, 100 - left], game.health, game.player.velocity.length()])
 			game.health = 100
 			gun_index += 1
@@ -59,8 +77,12 @@ func _process(_delta: float) -> bool:
 	elif gun_index >= GUNS.size():
 		_pickups()
 		for line in report:
-			print("CHECK ", line)
-		quit()
+			print("INFO ", line)
+		_finish("weapon_check")
+		return true
+	if frame > 20000:
+		_check("finished within 20000 frames (stuck at gun %d)" % gun_index, false)
+		_finish("weapon_check")
 		return true
 	return false
 
@@ -102,4 +124,5 @@ func _pickups() -> void:
 		game._place_pickups()
 		var kinds: Array = game.pickups.map(func(p): return p.kind).filter(func(k): return game.WEAPON_KINDS.has(k))
 		var fresh := kinds.filter(func(k): return k in ["saw", "sticky", "glaive", "thump"])
+		_check("arena %d puts out guns" % arena, kinds.size() > 0)
 		report.append("arena %d: %d guns, new ones: %s" % [arena, kinds.size(), ", ".join(fresh)])

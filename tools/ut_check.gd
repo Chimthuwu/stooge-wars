@@ -9,13 +9,18 @@ const UTLevels := preload("res://ut_levels.gd")
 var boxes: Array = []      # [transform, half_extents]
 var arena: Node3D
 var problems := 0
+var arenas := 0
 
 func _initialize() -> void:
 	for choice in [UTLevels.FACE, UTLevels.DECK, UTLevels.PHOBOS]:
 		_check(choice)
+		arenas += 1
+	if OS.get_environment("FORCE_FAIL") == "1":
+		_fail("FORCE_FAIL: deliberate failure to prove the exit code")
 	print("")
 	print("PROBLEMS: %d" % problems)
-	quit()
+	print("RESULT ut_check arenas=%d problems=%d" % [arenas, problems])
+	quit(1 if problems > 0 or arenas == 0 else 0)
 
 func _collect(node: Node) -> void:
 	for body in node.find_children("*", "StaticBody3D", true, false):

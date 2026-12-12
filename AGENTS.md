@@ -7,8 +7,7 @@ This is the source of truth for the current state. Where an older document disag
 
 ## Where the work is
 
-- **Branch:** `city-recovery`.
-  - `main` is still at `2099aec`, which has the old hand-built city (`sky/city_moon.gd`, now deleted). An audit of `main` describes a city that no longer exists.
+- **Branches:** `main` and `city-recovery` are at the same commit. The old hand-built city (`sky/city_moon.gd`) is gone from both.
   - Check `git status` before editing. Never reset, clean, stash or overwrite someone's uncommitted changes.
   - Don't merge, rebase, push to `main`, publish or deploy unless the owner asks.
 - **Engine:** Godot 4.7, GDScript, Compatibility renderer. Entry point: `Main.tscn` → `game.gd`.
@@ -64,12 +63,9 @@ This is the source of truth for the current state. Where an older document disag
 
 ## Tests: what they prove
 
-Every script prints `CHECK PASS` / `CHECK FAIL` lines, then `RESULT <name> passed=N failed=M`.
+Run them all with `bash tools/run_tests.sh`: it exits 1 if any strict test fails.
 
-- It exits **1** if any check fails, or if nothing ran.
-- A timeout counts as a failure.
-- A failed prerequisite stops the stages that depend on it.
-- `FORCE_FAIL=1` adds a deliberate failure, to prove the exit code works.
+**Strict tests.** Each prints `CHECK PASS` / `CHECK FAIL`, then `RESULT <name> passed=N failed=M`. Each exits **1** on a failed check, a failed prerequisite, a timeout or when nothing ran. `FORCE_FAIL=1` adds a deliberate failure, to prove the exit code (proved for all of them).
 
 | Script | Kind | What it proves |
 |---|---|---|
@@ -77,10 +73,15 @@ Every script prints `CHECK PASS` / `CHECK FAIL` lines, then `RESULT <name> passe
 | `tools/city_probe.gd` | system probe (teleports) | World composition, ring bounds, moon climb, landmarks, highway traffic. Bay car drive, hijack, train ride between stations, descent pad, moon. It does **not** prove a player can reach these things. |
 | `tools/highway_drive.gd` | probe (drives the car directly) | A full lap of each loop with and against the traffic, within 150 s. |
 | `tools/pickup_check.gd` | logic | Every pickup kind's effect. Ammo refill amount and cap for every limited gun. Unknown kinds. No ammo boxes in arenas. |
-| `tools/weapon_check.gd` | logic | Damage of every gun on a bot; new guns spread across the arenas. |
-| `tools/ut_check.gd` | static | UT-inspired arena geometry: support, headroom, nav graph. |
+| `tools/weapon_check.gd` | logic | Every gun damages a bot; every arena puts out guns. |
+| `tools/portal_gun_check.gd` | logic | Portal gun pickup, left and right placement, replacement, reset. |
+| `tools/fred_check.gd` | logic | Fred's launcher is offered somewhere, fires, and the grenade bounces past 90 times and goes off before 300 s. |
+| `tools/ut_check.gd` | static | UT-inspired arena geometry: support, headroom, nav graph. It only sees box collision shapes, and a connected nav graph doesn't prove every edge is walkable. |
+| `tools/ut_play.gd` | bots in arenas | Bots spawn, each moves at least 5 m and is never still for 20 s; the teleport pad reaches its target. The pad probe teleports the player. Pass `-- high` for a diagnostic run with no movement gates. |
 
-Run them headless: `godot --headless --path . --script res://tools/<name>.gd`.
+**Diagnostics (no pass/fail):** `city_perf` (start-area FPS only), `city_shot`, `gun_shot`, `ut_shot`, `map`, `city_map`, `train_probe` (teleports into a carriage).
+
+Run one: `godot --headless --path . --script res://tools/<name>.gd`. A test that builds an arena sets `arena_choice` itself: the settings file remembers the last mode played.
 
 **Car tests run in `_physics_process`.** Called from `_process`, `move_and_slide()` uses the frame time instead of the physics step, so distances depend on machine load. Never drive vehicles from `_process` in a test.
 
