@@ -13,6 +13,13 @@ var guardian_down := false
 var encounters: Array = []    # {id, center, radius, defs: [{kind, offset, entry, dead}], boss, elite, done}
 var wait := 0.0
 var rises := 0                # platforms raised so far
+var reached := 0              # the highest landing stood on: 0 the summit of the spiral, 1..20 the stages
+var raised_stage := 0         # the highest stage raised
+var checkpoint := Vector3.INF
+var region_said := ""
+var clock := 0.0
+var arrived := false
+var fall_returns := 0
 
 func setup(owner_world, built_level) -> void:
 	world = owner_world
@@ -49,6 +56,10 @@ func _creature_died(entry: Dictionary) -> void:
 func tick(delta: float) -> void:
 	if not world.critters or not is_instance_valid(world.game.player) or world.game.game_state != "playing":
 		return
+	clock += delta
+	_flicker()
+	if stage == "ascent":
+		_climb(world.game.player)
 	wait -= delta
 	if wait > 0.0:
 		return
@@ -89,11 +100,77 @@ func raise_ascent() -> void:
 			rises += 1)
 		tween.tween_property(node, "position:y", 0.0, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
-func unlock_grapple() -> void:
-	if grapple:
-		return
-	grapple = true
+# The lights in the opening rooms gutter. Cheap: a handful of nodes, one sum of sines each.
+func _flicker() -> void:
+	for i in level.lights.size():
+		var lamp: OmniLight3D = level.lights[i]
+		var wave := 0.75 + 0.25 * sin(clock * (5.0 + i) + i) * sin(clock * 2.3 + i * 1.7)
+		if fmod(clock * 0.37 + i * 0.29, 1.0) > 0.94:
+			wave *= 0.15   # now and then one almost goes out
+		lamp.light_energy = 1.5 * wave
+
+# Where the player is standing among the landings, if on one: -1 for none.
+func _landing_under(player: CharacterBody3D) -> int:
+	if not player.is_on_floor():
+		return -1
+	var p := player.global_position
+	var summit: Dictionary = level.ascent[-1]
+	if _over(p, summit.top, summit.size.x * 0.5 + 0.5):
+		return 0
+	for stage_entry in level.stages:
+		var half: float = stage_entry.size.x * 0.5 + 0.5 if stage_entry.size.x > 0.0 else 8.0
+		if _over(p, stage_entry.top, half):
+			return stage_entry.index
+	return -1
+
+func _over(p: Vector3, top: Vector3, half: float) -> bool:
+	return absf(p.x - top.x) < half and absf(p.z - top.z) < half and absf(p.y - top.y) < 1.6
+
+func _top_of(index: int) -> Vector3:
+	return level.ascent[-1].top if index == 0 else level.stages[index - 1].top
+
+func _climb(player: CharacterBody3D) -> void:
+	var here := _landing_under(player)
+	if here >= 0:
+		if here > reached or checkpoint == Vector3.INF:
+			reached = maxi(reached, here)
+		if here >= reached:
+			checkpoint = _top_of(here) + Vector3(0, 1.4, 0)
+			world.depths.hell_start = checkpoint
+			world.peak = player.global_position.y
+		# The next landing rises when you stand on this one.
+		if here + 1 > raised_stage and here + 1 <= level.STAGES:
+			_raise_stage(here + 1)
+		var name: String = level.region_of(here)
+		if name != "" and name != region_said:
+			region_said = name
+			world.game._narrate(name, 3.0, 3)
+		if here == level.STAGES and not arrived:
+			_arrive()
+	# Missed a landing and fell: back to the last one (no way to fall a kilometre and climb again).
+	if checkpoint != Vector3.INF and player.global_position.y < checkpoint.y - 90.0 and not arrived:
+		fall_returns += 1
+		player.global_position = checkpoint
+		player.velocity = Vector3.ZERO
+		world.peak = checkpoint.y
+		world.game._narrate("BACK TO THE LAST LEDGE", 2.0, 2)
+
+func _raise_stage(index: int) -> void:
+	raised_stage = index
+	var entry: Dictionary = level.stages[index - 1]
+	var node: Node3D = entry.node
+	node.visible = true
+	node.position.y = -10.0
+	level.depths._set_collisions_enabled(node, true)
+	var tween := node.create_tween()
+	tween.tween_property(node, "position:y", 0.0, 1.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	rises += 1
+
+# Landing on platform 0 itself is what gives the hook back: nothing else calls this.
+func _arrive() -> void:
+	arrived = true
 	stage = "zero"
-	if world and is_instance_valid(world.game):
-		world.game.grapple_unlocked = true
-		world.game._feedback("GRAPPLING HOOK", 2.5, 2)
+	grapple = true
+	world.game.grapple_unlocked = true
+	world.game._narrate("PLATFORM ZERO", 3.0, 3)
+	world.game._feedback("GRAPPLING HOOK", 3.0, 2)

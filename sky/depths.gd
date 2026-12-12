@@ -84,6 +84,16 @@ var echoes: Array[MeshInstance3D] = []
 var opened := false
 var hell_mode := false         # Crawling Out of Hell (sky/hell_world.gd): the fire sends you back to hell_start
 var hell_start := Vector3.INF
+var hell_axis := PackedVector3Array()   # the climb's line: from the throne to platform 0
+
+func _near_axis(at: Vector3, within: float) -> bool:
+	var a := Vector2(hell_axis[0].x, hell_axis[0].z)
+	var b := Vector2(hell_axis[1].x, hell_axis[1].z)
+	var p := Vector2(at.x, at.z)
+	var ab := b - a
+	var t := 0.0 if ab.length_squared() < 0.01 else clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+	return p.distance_to(a + ab * t) < within
+
 var reached := -1            # deepest station stood on
 var held := 0.0
 var burn_wait := 0.0
@@ -644,6 +654,8 @@ func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumber
 	# Crawling Out of Hell is built by hand (sky/hell_level.gd): no random scenery over it.
 	if hell_mode and hell_start != Vector3.INF and Vector2(centre.x - hell_start.x, centre.z - hell_start.z).length() < 340.0 and centre.y > -3060.0 and centre.y < -2880.0:
 		return
+	if hell_mode and hell_axis.size() == 2 and centre.y > -3060.0 and centre.y < 40.0 and _near_axis(centre, 125.0):
+		return   # the lane the climb's throws fly through stays clear of scenery
 	var zone := _zone(centre)
 	var hell: bool = centre.y < world.height_of(world.HELL_FROM)
 	var boxes: Array = []
@@ -901,11 +913,12 @@ func reverses(at: Vector3) -> bool:
 	return opened and level <= -400 and level > -600
 
 func rules(at: Vector3) -> Dictionary:
-	var gravity: float = 1.0 if at.y > -3.0 else _zone(at).gravity
+	# Crawling Out of Hell is a climb of authored throws: its physics are the same all the way.
+	var gravity: float = 1.0 if (at.y > -3.0 or hell_mode) else _zone(at).gravity
 	return {"gravity": gravity, "jump": 1.0, "air_jump": 1.0}
 
 func biome_at(at: Vector3) -> int:
-	return 0 if not opened or at.y > -3.0 else _zone(at).biome
+	return 0 if not opened or at.y > -3.0 or hell_mode else _zone(at).biome
 
 func air(at: Vector3) -> Dictionary:
 	var under := smoothstep(8.0, -30.0, at.y)

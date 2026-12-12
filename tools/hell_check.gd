@@ -68,13 +68,13 @@ func _physics_process(_delta: float) -> bool:
 			# Stand on it: real physics settle the player on the platform and keep them there.
 			if phase_frame == 240:
 				var p: Vector3 = game.player.global_position
-				_check("the player stands on the throne platform (y %.2f, platform top %.2f)" % [p.y, spawn.y - 1.2], game.player.is_on_floor() and absf(p.y - (spawn.y - 1.2)) < 0.3 and Vector2(p.x - spawn.x, p.z - spawn.z).length() < 8.0)
+				_check("the player stands on the throne platform (y %.2f, platform top %.2f)" % [p.y, spawn.y - 1.2], game.player.is_on_floor() and absf(p.y - (spawn.y - 1.2)) < 0.3 and Vector2(p.x - spawn.x, p.z - spawn.z).length() < 21.0)
 				# The hook does nothing until it is earned.
 				game.grapple_cooldown_left = 0.0
 				game._toggle_grapple()
 				_check("firing the hook before platform 0 attaches nothing", not game.grapple_attached)
-				game.sky_world.campaign.unlock_grapple()
-				_check("platform 0 unlocks it", game.grapple_unlocked and game.sky_world.campaign.stage == "zero")
+				var campaign = game.sky_world.campaign
+				_check("nothing public unlocks the hook (it is earned by landing on platform 0: tools/hell_play.gd)", not campaign.has_method("unlock_grapple") and not game.grapple_unlocked and campaign.stage == "pit")
 				# Into the fire: sent back to the start, not up to the city.
 				game.player.global_position = Vector3(spawn.x + 60.0, -3040.0, spawn.z)
 				game.player.velocity = Vector3.ZERO

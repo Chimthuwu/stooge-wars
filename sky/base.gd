@@ -392,6 +392,8 @@ func _apply_rules() -> void:
 
 # A plate always throws you the same height, whatever the gravity there.
 func _aim_pad(entry: Dictionary, gravity: float) -> void:
+	if entry.get("authored", false):   # a level that sets its own throw (Crawling Out of Hell)
+		return
 	var layer = layer_at(entry.pos)
 	if layer:
 		gravity = 30.0 * layer.rules(entry.pos).get("gravity", 1.0) * layer.gravity_scale(entry.pos)

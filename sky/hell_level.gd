@@ -29,6 +29,10 @@ var pickups: Array = []
 var encounters: Array = []         # {id, center, radius, defs: [[kind, offset]], boss, elite}
 var platforms: Array = []          # {name, top, size}: the walkable places, for tests and maps
 var routes: Dictionary = {}        # name -> Array of top-middle points to walk, in order
+var stages: Array = []             # the climb above the spiral: {node, top, size, region, pad}
+var stage_nodes: Array = []
+var pads: Array = []               # jump pads for arena_info
+var lights: Array = []
 var rock_material: StandardMaterial3D
 var bone_material: StandardMaterial3D
 var edge_material: StandardMaterial3D
@@ -52,7 +56,10 @@ func build(owner_world, throne_top: Vector3) -> void:
 	_drowned()
 	_domain()
 	_ascent()
-	world.Batch.merge(root, [ascent_root])
+	_stages()
+	_landmarks()
+	_storytelling()
+	world.Batch.merge(root, [ascent_root] + stage_nodes)
 
 # ---------------------------------------------------------------- pieces
 
@@ -223,3 +230,213 @@ func _ascent() -> void:
 	ascent.append({"node": node, "top": summit, "size": Vector2(14, 14)})
 	# A pale column up the middle of it, to see from the domain once it is raised.
 	world.decoration(ascent_root, centre + Vector3(0, 45, 0), world.box_mesh(Vector3(1.2, 90, 1.2)), world.glow(Color(0.5, 0.09, 0.05)))
+
+
+# ---------------------------------------------------------------- the climb to platform zero
+
+const PAD_RISE := 146.0     # metres between landings; a pad throws you PAD_RISE + 42 up
+const STAGES := 20
+const REGIONS := [[1, 6, "THE CHAINWORKS"], [7, 13, "THE BLOOD CITADEL"], [14, 20, "THE BONE HEIGHTS"]]
+
+func region_of(i: int) -> String:
+	for r in REGIONS:
+		if i >= r[0] and i <= r[1]:
+			return r[2]
+	return ""
+
+# A fixed small wobble from the stage number: the same for everyone.
+func _jitter(i: int, salt: int) -> float:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([i, salt, 5150])
+	return rng.randf_range(-1.0, 1.0)
+
+func _pad(top: Vector3, rise: float) -> void:
+	var v := sqrt(2.0 * 30.0 * (rise + 42.0))
+	pads.append({"pos": top + Vector3(0, 0.1, 0), "impulse": v, "radius": 2.6, "authored": true, "quiet": true})
+	var node := Node3D.new()
+	root.add_child(node)
+	world.decoration(node, top + Vector3(0, 0.12, 0), world._shared(["pad", 1], func():
+		var m := CylinderMesh.new()
+		m.top_radius = 2.4
+		m.bottom_radius = 2.4
+		m.height = 0.2
+		return m), world.glow(Color(1.0, 0.45, 0.08)))
+	world.decoration(node, top + Vector3(0, 0.3, 0), world._shared(["pad ring", 1], func():
+		var m := CylinderMesh.new()
+		m.top_radius = 1.2
+		m.bottom_radius = 1.6
+		m.height = 0.25
+		return m), world.glow(Color(1.0, 0.85, 0.5)))
+
+# Twenty landings, each 146 m above the last, ending on platform 0. Each rises when the one below
+# is reached (sky/hell_campaign.gd). A pad on every landing throws you 42 m above the next, which sits
+# to one side: rise clear of it, then fly across and come down on it.
+func _stages() -> void:
+	var from: Vector3 = ascent[-1].top
+	var goal: Vector3 = depths.zero
+	_pad(from, PAD_RISE)
+	var last := from
+	for i in range(1, STAGES + 1):
+		var t := float(i) / STAGES
+		# A ring of landings round the climb's line, each far enough from the last (36 m and more
+		# apart) that the throw rises beside it and not through its underside.
+		var ring := 20.0
+		var phase := 2.1
+		var top := from + (goal - from) * t + Vector3(cos(phase * i) - 1.0, 0, sin(phase * i)) * ring
+		top.y = from.y + PAD_RISE * i
+		if i == STAGES:
+			top = goal
+		var node := Node3D.new()
+		node.name = "Stage %d" % i
+		node.visible = false
+		root.add_child(node)
+		stage_nodes.append(node)
+		# The last is platform 0 itself: its own deck is 7 m wide, too little to land a throw on, so the
+		# way up ends on a stone dais laid over it, level with its top.
+		var size := Vector2(34, 34) if i < STAGES else Vector2(30, 30)
+		_slab(node, "stage %d" % i if i < STAGES else "platform 0 dais", top, size, 3.0)
+		_dress(node, top, i)
+		if i < STAGES:
+			_pad(top + Vector3(cos(_jitter(i, 3) * PI), 0, sin(_jitter(i, 3) * PI)) * 10.0, PAD_RISE)   # off the middle, where you land
+		depths._set_collisions_enabled(node, false)
+		var entry := {"node": node, "top": top, "size": size, "region": region_of(i), "index": i}
+		stages.append(entry)
+		last = top
+		# Each landing holds a fight and a reward.
+		if i < STAGES:
+			var defs: Array = _fight_for(i)
+			_encounter("stage %d" % i, top + Vector3(0, 2, 0), 55.0, defs, false, i % 5 == 0)
+			_loot(top + Vector3(-11, 0, 11), "health")
+			_loot(top + Vector3(11, 0, 11), "ammo" if i % 2 == 0 else "energy")
+			if i % 4 == 0:
+				_loot(top + Vector3(0, 0, 12), ["sniper", "laser", "shotgun", "launcher"][(i / 4) % 4])
+
+# What lives on each landing: lighter below, heavier and more mixed above. The test of movement is
+# the fight in the air, so most of them fly.
+func _fight_for(i: int) -> Array:
+	var table := [
+		[["lancer", Vector3(-8, 8, 4)], ["lancer", Vector3(8, 9, 4)]],
+		[["crow", Vector3(-6, 6, 0)], ["crow", Vector3(6, 7, 3)], ["crow", Vector3(0, 8, -6)], ["crow", Vector3(-3, 9, 6)]],
+		[["lanky", Vector3(-12, 1, -10)], ["lanky", Vector3(12, 1, -12)]],
+		[["bomber", Vector3(-10, 5, 0)], ["bomber", Vector3(10, 5, 0)], ["bomber", Vector3(0, 6, -10)]],
+		[["fiend", Vector3(0, 10, -14)], ["ember", Vector3(-6, 6, 2)], ["ember", Vector3(6, 6, 2)]],
+		[["tall_one", Vector3(0, 4, -8)], ["lancer", Vector3(-9, 9, 5)]],
+		[["doll", Vector3(-12, 2, -9)], ["doll", Vector3(12, 2, -9)], ["doll", Vector3(0, 2, -14)], ["lancer", Vector3(0, 10, 4)]],
+	]
+	var defs: Array = table[(i - 1) % table.size()].duplicate(true)
+	if i >= 8:
+		defs.append(["fiend", Vector3(10 * _jitter(i, 7), 11, -12)])
+	if i >= 14:
+		defs.append(["lancer", Vector3(-10, 10, 6)])
+	return defs
+
+# Medium-scale structure round a landing, by region: towers at the corners, a ring with lit slits,
+# chains hanging into the dark. None of it is on the flight line, and the towers are solid.
+func _dress(node: Node3D, top: Vector3, i: int) -> void:
+	var region := region_of(i)
+	var stone := rock_material
+	var trim := edge_material
+	if region == "THE BLOOD CITADEL":
+		stone = world.matte(Color(0.07, 0.05, 0.055))
+		trim = world.glow(Color(0.8, 0.05, 0.03))
+	elif region == "THE BONE HEIGHTS":
+		stone = bone_material
+		trim = world.glow(Color(0.75, 0.62, 0.3))
+	else:
+		stone = world.matte(Color(0.09, 0.085, 0.09))
+		trim = world.glow(Color(1.0, 0.4, 0.05))
+	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var h := 10.0 + 6.0 * absf(_jitter(i, 10 + int(corner.x * 2 + corner.y)))
+		var at := top + Vector3(corner.x * 19.5, h * 0.5 - 12.0, corner.y * 19.5)   # beyond the edge, never on the deck
+		var size := Vector3(3, h, 3)
+		depths._solid(node, at, size)
+		world.decoration(node, at, world.box_mesh(size), stone)
+		world.decoration(node, at + Vector3(0, h * 0.5, 0), world.box_mesh(Vector3(3.8, 0.5, 3.8)), trim)
+	# Chains: thin dark lines hanging below the platform, with a lit link now and then.
+	for k in 4:
+		var x := (k - 1.5) * 8.0
+		world.decoration(node, top + Vector3(x, -22, 16.5), world.box_mesh(Vector3(0.35, 40, 0.35)), world.matte(Color(0.05, 0.05, 0.05)))
+		world.decoration(node, top + Vector3(x, -6, 16.5), world.box_mesh(Vector3(0.6, 0.6, 0.6)), trim)
+
+# ---------------------------------------------------------------- landmarks
+
+# Far structures that say where you are: colossal, off the route, never solid. A ring of spires,
+# ribs and a fortress wall round the whole climb, at heights that put one always in view.
+func _landmarks() -> void:
+	var node := Node3D.new()
+	node.name = "Landmarks"
+	root.add_child(node)
+	var axis := Vector3(start.x, 0, start.z).lerp(Vector3(depths.zero.x, 0, depths.zero.z), 0.5)
+	var spire = world._shared(["spire", 1], func():
+		var m := CylinderMesh.new()
+		m.top_radius = 0.0
+		m.bottom_radius = 1.0
+		m.height = 1.0
+		m.radial_segments = 6
+		return m)
+	var dark = world.matte(Color(0.05, 0.04, 0.045))
+	var old_bone = world.matte(Color(0.34, 0.3, 0.24))
+	var ember = world.glow(Color(0.9, 0.22, 0.04))
+	for i in 56:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([i, 8128])
+		var angle := rng.randf() * TAU
+		var radius := rng.randf_range(160.0, 320.0)
+		var y := rng.randf_range(-3030.0, -60.0)
+		var height := rng.randf_range(120.0, 420.0)
+		var width := height * rng.randf_range(0.08, 0.16)
+		var at := Vector3(axis.x + cos(angle) * radius, y + height * 0.5, axis.z + sin(angle) * radius)
+		var visual = world.decoration(node, at, spire, old_bone if i % 3 == 0 else dark, rng.randf() * TAU)
+		visual.scale = Vector3(width, height, width)
+		if i % 4 == 0:
+			var lamp = world.decoration(node, at + Vector3(0, height * 0.5 + 6, 0), world.box_mesh(Vector3(3, 3, 3)), ember)
+	# A fortress wall: long slabs with a lit slit, one in the south and one in the west of the climb.
+	for k in 6:
+		var y := -2900.0 + k * 520.0
+		for side in [-1.0, 1.0]:
+			var at := Vector3(axis.x + side * 210.0, y, axis.z + 40.0 * _jitter(k, 21))
+			world.decoration(node, at, world.box_mesh(Vector3(14, 260, 150)), dark)
+			world.decoration(node, at - Vector3(side * 7.3, 0, 0), world.box_mesh(Vector3(0.6, 200, 3)), ember)
+
+# ---------------------------------------------------------------- the opening, told in what is left
+
+# Remains and marks in the first rooms, in the order they are met, from the ordinary to the wrong.
+func _storytelling() -> void:
+	var node := Node3D.new()
+	node.name = "Remains"
+	root.add_child(node)
+	var bone := bone_material
+	var dark = world.matte(Color(0.03, 0.025, 0.03))
+	var stain = world.matte(Color(0.22, 0.02, 0.02))
+	var mark = world.glow(Color(0.6, 0.1, 0.05))
+	# The tunnel: dropped crates and a broken cart (ordinary), then handprints and a trail up the wall.
+	for k in 6:
+		var z := -20.0 - k * 9.0
+		var side := -1.0 if k % 2 == 0 else 1.0
+		world.decoration(node, at(side * 5.0, 0.6, z), world.box_mesh(Vector3(1.6, 1.2, 1.2)), dark, 0.3 * k)
+	for k in 5:
+		world.decoration(node, at(-7.7, 2.5 + 0.4 * k, -50.0 - 3.0 * k), world.box_mesh(Vector3(0.1, 0.5, 0.4)), stain)
+	# Further in: bones in heaps, ribs arching over the floor, a symbol burned onto the north wall.
+	for k in 14:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([k, 77])
+		var p := at(rng.randf_range(-17, 17), 0.3, rng.randf_range(-155, -118))
+		world.decoration(node, p, world.box_mesh(Vector3(rng.randf_range(0.6, 2.2), 0.5, 0.5)), bone, rng.randf() * TAU)
+	for k in 5:
+		var z := -125.0 - k * 6.0
+		for side in [-1.0, 1.0]:
+			world.decoration(node, at(side * 10.0, 5.0, z), world.box_mesh(Vector3(0.5, 10, 0.7)), bone)
+		world.decoration(node, at(0, 10.2, z), world.box_mesh(Vector3(20.5, 0.5, 0.7)), bone)
+	world.decoration(node, at(0, 5.0, -156.8), world.box_mesh(Vector3(0.6, 7, 0.2)), mark)
+	world.decoration(node, at(0, 5.0, -156.8), world.box_mesh(Vector3(7, 0.6, 0.2)), mark)
+	world.decoration(node, at(0, 5.0, -156.8), world.box_mesh(Vector3(4.5, 4.5, 0.2)), mark, 0.785)
+	# Lights: a few, low and local, so the dark has edges. Each is flickered by the campaign.
+	for p in [at(0, 6, -35), at(0, 6, -85), at(-22, 5, -56), at(-17, 9, -140), at(17, 9, -140), at(0, 4, -150)]:
+		var lamp := OmniLight3D.new()
+		lamp.position = p
+		lamp.light_color = Color(1.0, 0.62, 0.32)
+		lamp.light_energy = 1.4
+		lamp.omni_range = 16.0
+		lamp.shadow_enabled = false
+		root.add_child(lamp)
+		lights.append(lamp)

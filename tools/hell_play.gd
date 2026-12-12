@@ -41,6 +41,10 @@ var best_ascent := 0
 var checks_done := {}
 var picks_max := 0
 var done := false
+var k := 0
+var summit_checked := false
+var locked_throughout := true
+var stage_cleared := 0
 
 func _initialize() -> void:
 	game = (load("res://Main.tscn") as PackedScene).instantiate()
@@ -63,8 +67,13 @@ func _finish() -> void:
 	print("RESULT hell_play passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed > 0 or passed == 0 else 0)
 
+# The Depths turns the controls round between platforms -400 and -600 (depths.reverses): there the
+# walker turns its back on where it wants to go, as a player would have to learn to.
+func _flip() -> float:
+	return PI if w.depths.reverses(_p().global_position) else 0.0
+
 func _release() -> void:
-	for action in ["move_forward", "sprint", "jump"]:
+	for action in ["move_forward", "move_back", "sprint", "jump"]:
 		Input.action_release(action)
 
 func _elapsed() -> float:
@@ -105,7 +114,7 @@ func _walk() -> bool:
 			_release()
 			return true
 		return false
-	p.rotation.y = atan2(-d.x, -d.z)
+	p.rotation.y = atan2(-d.x, -d.z) + _flip()
 	game.camera.rotation.x = 0.0
 	Input.action_press("move_forward")
 	Input.action_press("sprint")
@@ -201,6 +210,7 @@ func _physics_process(_delta: float) -> bool:
 		w = game.sky_world
 		game.game_state = "playing"
 		level = w.level
+		print("MOON ", w.moon, " home ", w.home, " zero ", w.depths.zero, " stage19 ", level.stages[18].top)
 		campaign = w.campaign
 		stage = "settle"
 		began = Engine.get_physics_frames()
@@ -209,8 +219,8 @@ func _physics_process(_delta: float) -> bool:
 	_keep_alive()
 	if OS.get_environment("TRACE") != "" and Engine.get_physics_frames() % 120 == 0:
 		print("T ", stage, " t=", snappedf(_elapsed(), 0.1), " pos ", _p().global_position - level.start, " alive ", w.critters.alive.map(func(e): return [e.name, snapped(e.hp, 0.1), e.node.global_position - level.start]))
-	if _elapsed() > 900.0:
-		_check(false, "the whole run finished in 15 minutes of game time (stage %s)" % stage)
+	if Engine.get_physics_frames() > 3000 * Engine.physics_ticks_per_second:
+		_check(false, "the whole run finished in time (stage %s)" % stage)
 		_finish()
 		return true
 	match stage:
@@ -221,7 +231,35 @@ func _physics_process(_delta: float) -> bool:
 				_check(absf(s.y - level.start.y) < 0.5, "at the start location (platform -1000)")
 				_check(not game.grapple_unlocked, "the grapple is locked")
 				picks_before = _picked()
+				if OS.get_environment("SKIP") != "":
+					# DEBUG ONLY (never in the suite): raise the ascent and stand on the summit.
+					campaign._guardian_falls()
+					stage = "skipwait"
+					began = Engine.get_physics_frames()
+					return false
 				_go([level.at(0, 0, -30), level.at(0, 0, -60), level.at(0, 0, -100), level.at(0, 0, -125)], "tunnel")
+		"skipwait":
+			if _elapsed() > 8.0:
+				_p().global_position = level.ascent[-1].top + Vector3(-6, 0.15, 0)
+				_p().velocity = Vector3.ZERO
+				stage = "skipwait2"
+				began = Engine.get_physics_frames()
+		"skipwait2":
+			if OS.get_environment("SKIPK") != "" and _elapsed() > 0.8:
+				# DEBUG ONLY: start on landing K, with the landings below raised.
+				var kk := int(OS.get_environment("SKIPK"))
+				for i in range(1, kk + 2):
+					if i < 20:
+						campaign._raise_stage(i)
+				campaign.reached = kk
+				_p().global_position = level.stages[kk - 1].top + Vector3(0, 0.3, 0)
+				_p().velocity = Vector3.ZERO
+				k = kk
+				stage = "sfight"
+				began = Engine.get_physics_frames() - 60 * 40
+				return false
+			if _elapsed() > 0.8:
+				_go([level.ascent[-1].top + Vector3(-5, 0, 0), level.ascent[-1].top], "climb")
 		"tunnel":
 			if _fight(28.0):
 				fought = "tunnel"
@@ -301,18 +339,124 @@ func _physics_process(_delta: float) -> bool:
 				var points: Array = []
 				for step in level.ascent:
 					points.append(step.top)
+				points.insert(points.size() - 1, level.ascent[-1].top + Vector3(-5.0, 0, 0))
 				_go(points, "climb")
 		"climb":
 			best_ascent = maxi(best_ascent, leg)
-			if _walk():
+			if OS.get_environment("TRACE") != "" and Engine.get_physics_frames() % 15 == 0:
+				print("C leg ", leg, " rel summit ", _p().global_position - level.ascent[-1].top, " vel ", _p().velocity, " floor ", _p().is_on_floor())
+			if _launched():
+				_begin_flight(1)
+				return false
+			if not summit_checked and campaign.reached >= 0 and _p().is_on_floor() and _p().global_position.distance_to(level.ascent[-1].top) < 7.0:
+				summit_checked = true
 				var top: float = level.ascent[-1].top.y
-				_check(_p().global_position.y > top - 2.0 and _p().is_on_floor(), "the player climbed the whole ascent and stands on its summit (y %.1f of %.1f)" % [_p().global_position.y, top])
-				_check(not game.grapple_unlocked, "the grapple is still locked at the top")
-				print("INFO damage taken along the way: %d (health was topped up; timing-dependent, not a check)" % damage_seen)
+				_check(_p().global_position.y > top - 2.0 and _p().is_on_floor(), "the player climbed the whole spiral and stands on its summit (y %.1f of %.1f)" % [_p().global_position.y, top])
+				_check(not game.grapple_unlocked, "the grapple is still locked at the top of the spiral")
+				print("INFO damage so far: %d" % damage_seen)
 				_check(picks_max > picks_before, "rewards were collected on the way (%d pickups used at once at most)" % picks_max)
+			if _walk():
+				_check(false, "the pad on the summit did not throw the player")
+				_finish()
+				return true
+		"flight":
+			if game.grapple_unlocked and k < 20:
+				locked_throughout = false
+			var target: Vector3 = level.stages[k - 1].top
+			var p := _p()
+			if OS.get_environment("TRACE") != "" and (OS.get_environment("TRACEK") == "" or int(OS.get_environment("TRACEK")) == k) and Engine.get_physics_frames() % 6 == 0 and p.global_position.y > target.y - 30.0:
+				print("F k=", k, " pad ", game.jump_pads.size(), " in ", Input.get_vector("move_left", "move_right", "move_forward", "move_back"), " rel ", p.global_position - target, " vel ", p.velocity, " floor ", p.is_on_floor(), " raised ", campaign.raised_stage, " fwd ", Input.is_action_pressed("move_forward"), " rot ", snappedf(p.rotation.y, 0.01), " exh ", game.exhausted)
+			var d := target - p.global_position
+			if false:
+				var q := PhysicsRayQueryParameters3D.create(p.global_position + Vector3.UP, p.global_position + Vector3.UP + d.normalized() * 4.0)
+				q.exclude = [p.get_rid()]
+				var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(q)
+				if not hit.is_empty():
+					print("HIT ", hit.collider.get_path(), " at ", hit.position - target, " body at ", hit.collider.global_position, " shape idx ", hit.shape, " box ", (hit.collider.shape_owner_get_shape(hit.collider.shape_find_owner(hit.shape), 0) as BoxShape3D).size if hit.collider.shape_owner_get_shape(hit.collider.shape_find_owner(hit.shape), 0) is BoxShape3D else "n/a", " axis ", w.depths.hell_axis, " target ", target)
+			if OS.get_environment("TRACE") != "" and p.velocity.y > 0.0 and Engine.get_physics_frames() % 6 == 0:
+				var up := PhysicsRayQueryParameters3D.create(p.global_position + Vector3.UP, p.global_position + Vector3.UP * 12.0)
+				up.exclude = [p.get_rid()]
+				var found: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(up)
+				if not found.is_empty():
+					var owner_id: int = found.collider.shape_find_owner(found.shape)
+					var cs: CollisionShape3D = found.collider.shape_owner_get_owner(owner_id)
+					print("CEIL at ", found.position - target, " absolute ", found.position, " parent ", found.collider.get_parent().get_script().resource_path if found.collider.get_parent().get_script() else found.collider.get_parent().name, " shape ", cs.global_position, " ", cs.shape, " size ", (cs.shape as BoxShape3D).size if cs.shape is BoxShape3D else "-", " children ", found.collider.get_child_count(), " parent ", found.collider.get_parent().name, " meta ", found.collider.get_meta_list())
+			game.camera.rotation.x = 0.0
+			var flat_speed := Vector2(p.velocity.x, p.velocity.z).length()
+			if p.global_position.y < target.y + 1.5:
+				# Still rising beside the landing: kill the run-up's sideways speed (face along it, pull back).
+				_release()
+				if flat_speed > 2.0:
+					p.rotation.y = atan2(-p.velocity.x, -p.velocity.z) + _flip()
+					Input.action_press("move_back")
+			else:
+				Input.action_release("move_back")
+				p.rotation.y = atan2(-d.x, -d.z) + _flip()
+				var near := Vector2(d.x, d.z).length()
+				if near < 14.0 and flat_speed > 5.0:
+					# Coming in fast: pull back against the run so it comes down on the middle.
+					_release()
+					p.rotation.y = atan2(-p.velocity.x, -p.velocity.z) + _flip()
+					Input.action_press("move_back")
+				elif near > 3.0:
+					Input.action_press("move_forward")
+					Input.action_press("sprint")
+				else:
+					_release()
+			if p.is_on_floor():
+				_release()
+				var landed: bool = campaign.reached >= k or (k == 20 and campaign.arrived)
+				if landed or _elapsed() > 4.0:
+					_check(landed, "the throw %d landed on the %s (reached %d, at %s)" % [k, "platform 0" if k == 20 else "next landing", campaign.reached, p.global_position - target])
+					if not landed or k == 20:
+						_finish_climb(landed)
+						return true
+					stage = "sfight"
+					began = Engine.get_physics_frames()
+			elif _elapsed() > 25.0:
+				_check(false, "flight %d did not come down on a landing in 25 s (at %s)" % [k, p.global_position - target])
+				_finish()
+				return true
+		"sfight":
+			var e: Dictionary = campaign.encounter("stage %d" % k)
+			if not e.done and _elapsed() < 100.0:
+				if not _fight(40.0):
+					_release()
+				return false
+			if e.done:
+				stage_cleared += 1
+			var pad: Vector3 = level.pads[k].pos
+			_go([pad], "pad")
+		"pad":
+			if _launched():
+				_begin_flight(k + 1)
+				return false
+			if _fight(14.0):
+				return false
+			if _walk():
+				_check(false, "the pad on landing %d did not throw the player" % k)
 				_finish()
 				return true
 	return false
+
+func _launched() -> bool:
+	return _p().velocity.y > 25.0 and not _p().is_on_floor()
+
+func _begin_flight(next: int) -> void:
+	k = next
+	stage = "flight"
+	began = Engine.get_physics_frames()
+	jump_phase = 0
+	Input.action_release("jump")
+
+func _finish_climb(landed: bool) -> void:
+	if landed:
+		_check(game.grapple_unlocked and campaign.stage == "zero", "landing on platform 0 unlocked the grapple")
+		_check(locked_throughout, "the grapple stayed locked on every landing before that")
+		_check(_p().global_position.y > -3.0 and Vector2(_p().global_position.x - w.depths.zero.x, _p().global_position.z - w.depths.zero.z).length() < 40.0, "the player is standing at platform 0 (y %.1f)" % _p().global_position.y)
+	print("INFO encounters cleared on landings: %d of 19; fall-backs to a checkpoint: %d; damage taken: %d (health topped up)" % [stage_cleared, campaign.fall_returns, damage_seen])
+	_check(campaign.fall_returns == 0, "the player never fell back to a checkpoint")
+	_finish()
 
 func _reverse(list: Array) -> Array:
 	var out: Array = list.duplicate()

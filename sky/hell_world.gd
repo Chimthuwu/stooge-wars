@@ -30,6 +30,9 @@ func region_name() -> String:
 	return depths.region_name(game.player.global_position) if is_instance_valid(game.player) else ""
 
 func setup(owner_game) -> Dictionary:
+	# The base leaves the moon at the origin, which here is platform 0: a bowl 140 m deep under it.
+	# Hang it where the city does, far above everything this mode uses.
+	moon = Vector3(home.x, 1480, home.z)
 	var info: Dictionary = super.setup(owner_game)
 	# The way down is not part of this mode: everything below ground is already open.
 	depths.opened = true
@@ -50,6 +53,17 @@ func setup(owner_game) -> Dictionary:
 	var throne: Vector3 = depths.route[-1].at
 	level = Level.new()
 	level.build(self, throne)
+	# The city's sky giants (an eye, whales, a serpent) roam the whole height of the world and are solid:
+	# one hung in the climb's lane. Not part of this mode.
+	if critters:
+		for giant in critters.get_children():
+			if giant is AnimatableBody3D:
+				giant.collision_layer = 0
+				giant.collision_mask = 0
+				giant.visible = false
+		if critters.serpent:
+			critters.serpent.visible = false
+	depths.hell_axis = PackedVector3Array([level.ascent[-1].top, depths.zero])
 	campaign = Campaign.new()
 	campaign.setup(self, level)
 	var spawn: Vector3 = throne + Vector3(0, 1.2, 0)
@@ -58,6 +72,7 @@ func setup(owner_game) -> Dictionary:
 	info.player_spawn = spawn
 	info.bot_spawn = spawn + Vector3(0, 0, -6)
 	info.pickups = level.pickups.duplicate()
+	info["jump_pads"] = level.pads
 	info["grapple"] = false
 	info["hell_start"] = spawn
 	return info
