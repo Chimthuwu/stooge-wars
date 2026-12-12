@@ -180,6 +180,12 @@ func _fight(reach: float) -> bool:
 	return true
 
 func _keep_alive() -> void:
+	if OS.get_environment("TRACE1") != "" and Engine.get_physics_frames() % 120 == 0:
+		var line := "TRACE1 %s pos %s" % [stage, str(_p().global_position - level.start)]
+		for e in w.critters.alive:
+			if is_instance_valid(e.node):
+				line += " | %s hp %s %s d%.0f" % [e.get("kind", "?"), str(e.get("hp", "?")), str(e.get("state", "")), e.node.global_position.distance_to(_p().global_position)]
+		print(line)
 	picks_max = maxi(picks_max, _picked())
 	if game.health < min_health:
 		min_health = game.health

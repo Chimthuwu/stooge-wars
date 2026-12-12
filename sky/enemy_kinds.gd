@@ -63,7 +63,18 @@ const KINDS := {
 	"lanky": {"rank": 2, "act": "stalk", "shape": "lanky", "size": 1.4, "hp": 9, "hurt": 11, "speed": 1.2, "one": Color(0.05, 0.04, 0.05), "two": Color(1.0, 1.0, 1.0)},
 	"tall_one": {"rank": 3, "act": "stalk", "shape": "lanky", "size": 2.8, "big": 2.8, "hp": 36, "hurt": 18, "speed": 1.2, "title": "THE TALL ONE", "one": Color(0.03, 0.02, 0.03), "two": Color(1.0, 0.1, 0.1)},
 	"lancer": {"rank": 2, "act": "dive", "shape": "lancer", "size": 1.2, "hp": 8, "hurt": 12, "one": Color(0.55, 0.57, 0.62), "two": Color(1.0, 0.7, 0.1)},
-	"bomber": {"rank": 1, "act": "ram", "shape": "bomber", "size": 1.0, "hp": 3, "shove": 20.0, "one": Color(0.12, 0.1, 0.1), "two": Color(1.0, 0.5, 0.05)},
+	"bomber": {"rank": 1, "act": "ram", "shape": "bomber", "size": 1.0, "hp": 3, "shove": 6.0, "one": Color(0.12, 0.1, 0.1), "two": Color(1.0, 0.5, 0.05)},
+	# ---- Crawling Out of Hell only (hand-built bodies, see hell_beasts.gd). Not in any zone pool.
+	"hell_imp": {"rank": 2, "act": "imp", "rig": "hell_imp", "size": 1.0, "hp": 9, "hurt": 10, "burst": 2, "speed": 1.0, "one": Color(0.24, 0.1, 0.08), "two": Color(1.0, 0.3, 0.05)},
+	"hell_crawler": {"rank": 2, "act": "crawl", "rig": "hell_crawler", "size": 0.85, "hp": 8, "hurt": 9, "speed": 1.0, "one": Color(0.13, 0.08, 0.08), "two": Color(1.0, 0.3, 0.05)},
+	"flayed": {"rank": 2, "act": "flay", "rig": "flayed", "size": 1.45, "hp": 10, "hurt": 12, "speed": 1.0, "title": "THE FLAYED", "one": Color(0.38, 0.24, 0.2), "two": Color(1.0, 0.3, 0.05)},
+	"abomination": {"rank": 3, "act": "stomp", "rig": "abomination", "size": 2.25, "hp": 40, "hurt": 16, "shove": 6.0, "speed": 1.0, "title": "THE ABOMINATION", "one": Color(0.24, 0.1, 0.08), "two": Color(1.0, 0.3, 0.05)},
+	"spitter": {"rank": 2, "act": "gob", "rig": "spitter", "size": 1.2, "hp": 8, "hurt": 9, "burst": 1, "speed": 1.0, "one": Color(0.24, 0.1, 0.08), "two": Color(0.55, 0.62, 0.18)},
+	"stalker": {"rank": 2, "act": "lurk", "rig": "stalker", "size": 1.2, "hp": 8, "hurt": 13, "speed": 1.0, "one": Color(0.07, 0.06, 0.07), "two": Color(0.55, 0.12, 0.05)},
+	"hound": {"rank": 2, "act": "crawl", "rig": "hound", "size": 1.1, "hp": 9, "hurt": 11, "speed": 1.2, "one": Color(0.1, 0.06, 0.06), "two": Color(1.0, 0.3, 0.05)},
+	"mourner": {"rank": 2, "act": "lurk", "rig": "mourner", "size": 1.3, "hp": 12, "hurt": 14, "speed": 0.8, "one": Color(0.06, 0.05, 0.07), "two": Color(0.8, 0.12, 0.05)},
+	"priest": {"rank": 3, "act": "gob", "rig": "priest", "size": 1.3, "hp": 14, "hurt": 10, "speed": 0.9, "one": Color(0.3, 0.04, 0.05), "two": Color(1.0, 0.4, 0.05)},
+	"archfiend": {"rank": 4, "act": "boss", "rig": "archfiend", "size": 5.5, "hp": 190, "hurt": 13, "brood": "hell_crawler", "title": "THE ARCHFIEND", "moves": ["rain", "charge", "ring", "summon", "slam"], "one": Color(0.25, 0.0, 0.0), "two": Color(1.0, 0.55, 0.0)},
 	"jester": {"rank": 2, "act": "ride", "shape": "jester", "size": 1.35, "hp": 7, "hurt": 6, "one": Color(0.31,0.16,0.18), "two": Color(0.55,0.46,0.27)},
 }
 

@@ -61,6 +61,7 @@ var ring := 35.0             # how far out platform 0 and the descent run
 var route: Array = []        # {at (top middle), half, station (index or -1), mover}
 var altars: Array = []       # where the way up stands
 var sections: Array = []     # [node, high, low]: only drawn when you are near
+var pillars_section: Array = []   # the ring of mountain-high columns round the fire; Crawling Out of Hell takes it down
 var throne_section: Array = []   # the head's entry in `sections`, so a mode can keep it out of sight
 var locked_chunks: Array[Node3D] = []
 var movers: Array = []
@@ -544,7 +545,8 @@ func _build_hell() -> void:
 				pillars.append(Far.item(spot, Vector3(2.2, 5.0, 2.2) if k % 2 else Vector3(5.0, 2.0, 2.0), Color(0.12, 0.1, 0.1), angle + k))
 	_shapes(node, Far.box(), pillars)
 	_shapes(node, Far.box(), seams)
-	sections.append([node, top, LAKE])
+	pillars_section = [node, top, LAKE]
+	sections.append(pillars_section)
 	_build_throne()
 	var sheet := PlaneMesh.new()
 	sheet.size = Vector2(1100, 1100)

@@ -12,9 +12,13 @@ extends "res://sky/base.gd"
 
 const Campaign = preload("res://sky/hell_campaign.gd")
 const Level = preload("res://sky/hell_level.gd")
+const Weather = preload("res://sky/hell_weather.gd")
+const Castles = preload("res://sky/hell_castles.gd")
 
 var campaign
 var level
+var weather
+var horizon
 
 # Only on your own: the enemies and pickups are not shared, so a room is not offered this.
 func hostile() -> bool:
@@ -53,6 +57,9 @@ func setup(owner_game) -> Dictionary:
 	var throne: Vector3 = depths.route[-1].at
 	level = Level.new()
 	level.build(self, throne)
+	# The ruined civilisation on the horizon, standing in the fire: far out, so the level is not in it.
+	horizon = Castles.build(throne, depths.LAKE)
+	add_child(horizon)
 	# The city's sky giants (an eye, whales, a serpent) roam the whole height of the world and are solid:
 	# one hung in the climb's lane. Not part of this mode.
 	if critters:
@@ -66,9 +73,16 @@ func setup(owner_game) -> Dictionary:
 	# The head is not seen until the guardian's side of the level: out of the draw list until then.
 	depths.sections.erase(depths.throne_section)
 	depths.throne_section[0].visible = false
+	# The ring of columns that walled the fire in is not part of this mode: the horizon is the ruined
+	# civilisation's (sky/hell_castles.gd), and the fire runs out to it.
+	depths.sections.erase(depths.pillars_section)
+	depths.pillars_section[0].visible = false
+	depths.lake.scale = Vector3(3.2, 1.0, 3.2)
 	depths.hell_axis = PackedVector3Array([level.ascent[-1].top, depths.zero])
 	campaign = Campaign.new()
 	campaign.setup(self, level)
+	weather = Weather.new()
+	weather.setup(self)
 	var spawn: Vector3 = throne + Vector3(0, 1.2, 0)
 	depths.hell_start = spawn + Vector3(0, 0.3, 0)
 	peak = spawn.y
@@ -84,3 +98,5 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if campaign:
 		campaign.tick(delta)
+	if weather:
+		weather.tick(delta)

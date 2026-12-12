@@ -20,6 +20,9 @@ const BONE := Color(0.3, 0.27, 0.22)           # dull bone
 const CONCRETE := Color(0.15, 0.145, 0.14)     # dirty concrete walls
 const RIM := Color(0.55, 0.07, 0.03)
 
+const Gore = preload("res://sky/hell_gore.gd")
+const Sculpt = preload("res://sky/sculpt.gd")
+
 var world
 var depths
 var start := Vector3.ZERO          # the middle of the top of the throne platform
@@ -63,6 +66,7 @@ func build(owner_world, throne_top: Vector3) -> void:
 	_stages()
 	_landmarks()
 	_storytelling()
+	_gore()
 	world.Batch.merge(root, [ascent_root] + stage_nodes)
 
 # ---------------------------------------------------------------- pieces
@@ -192,7 +196,7 @@ func _tunnel() -> void:
 	_loot(at(-24, 0, -56), "health")
 	_loot(at(-20, 0, -56), "ammo")
 	routes["north"] = [at(0, 0, -28), at(0, 0, -60), at(0, 0, -100), at(0, 0, -125)]
-	_encounter("tunnel", at(0, 0, -62), 40.0, [["doll", Vector3(-3, 1.5, -20)], ["doll", Vector3(3, 1.5, -26)]])
+	_encounter("tunnel", at(0, 0, -62), 40.0, [["hound", Vector3(-3, 1.5, -20)], ["hell_crawler", Vector3(3, 1.5, -26)]])
 
 func _ossuary() -> void:
 	var node := Node3D.new()
@@ -216,7 +220,7 @@ func _ossuary() -> void:
 	_loot(at(14, 5.4, -143), "ammo")
 	_loot(at(0, 0, -150), "health")
 	routes["ossuary_west_ledge"] = [at(-17, 1.8, -118), at(-17, 3.6, -126), at(-17, 5.4, -134), at(-17, 5.4, -145)]
-	_encounter("ossuary", at(0, 0, -135), 45.0, [["lanky", Vector3(-12, 3, -13)], ["lanky", Vector3(12, 3, -15)], ["bomber", Vector3(0, 5, -5)]])
+	_encounter("ossuary", at(0, 0, -135), 45.0, [["flayed", Vector3(-12, 3, -13)], ["mourner", Vector3(12, 3, -15)], ["spitter", Vector3(0, 5, -5)]])
 
 # ---------------------------------------------------------------- the east
 
@@ -234,7 +238,7 @@ func _chainworks() -> void:
 	_loot(island + Vector3(5, 0, 8), "ammo")
 	_loot(island + Vector3(-5, 0, 8), "health")
 	routes["east"] = tops + [island]
-	_encounter("chainworks", island, 55.0, [["tall_one", Vector3(0, 5, 0)], ["lancer", Vector3(-8, 8, 6)], ["lancer", Vector3(8, 8, 6)]], false, true)
+	_encounter("chainworks", island, 55.0, [["abomination", Vector3(0, 5, 0)], ["hell_imp", Vector3(-8, 4, 6)], ["hell_imp", Vector3(8, 4, 6)]], false, true)
 	# The long way down to the guardian: a second way into the domain.
 	var back := _chain(node, "chain to the domain", island + Vector3(0, 0, 17), at(46, 0.5, 150), 9.0)
 	routes["east_to_domain"] = [island] + back
@@ -254,7 +258,7 @@ func _drowned() -> void:
 	_loot(island + Vector3(-6, 0, 0), "energy")
 	_loot(island + Vector3(6, 0, 4), "ammo")
 	routes["west"] = tops + [island]
-	_encounter("drowned", island, 50.0, [["crow", Vector3(-6, 6, 0)], ["crow", Vector3(6, 7, 2)], ["crow", Vector3(0, 8, -6)], ["crow", Vector3(-4, 9, 6)], ["crow", Vector3(5, 6, -5)]])
+	_encounter("drowned", island, 50.0, [["stalker", Vector3(-6, 3, 0)], ["stalker", Vector3(6, 3, 2)], ["priest", Vector3(0, 3, -8)], ["hell_imp", Vector3(-4, 4, 6)], ["hell_imp", Vector3(5, 4, -5)]])
 
 # ---------------------------------------------------------------- the south
 
@@ -272,9 +276,8 @@ func _domain() -> void:
 	_loot(floor_top + Vector3(30, 0, -30), "ammo")
 	routes["south"] = tops + [floor_top]
 	routes["domain"] = floor_top
-	_encounter("guardian", floor_top, 48.0, [["boss_hell", Vector3(0, 14, 0)]], true)
+	_encounter("guardian", floor_top, 48.0, [["archfiend", Vector3(0, 14, 0)]], true)
 	# The first thing that finds you: two things in the dark near the start.
-	_encounter("waking", start, 70.0, [["mite", Vector3(-40, 5, 0)], ["mite", Vector3(38, 6, 6)]])
 
 # ---------------------------------------------------------------- the way up
 
@@ -385,24 +388,76 @@ func _stages() -> void:
 			if i % 4 == 0:
 				_loot(top + Vector3(0, 0, 12), ["sniper", "laser", "shotgun", "launcher"][(i / 4) % 4])
 
-# What lives on each landing: lighter below, heavier and more mixed above. The test of movement is
-# the fight in the air, so most of them fly.
+# What lives on each landing: lighter below, heavier and more mixed above. Imps, crawlers, the flayed,
+# spitters and stalkers walk and fight on the landing; an abomination comes from the Blood Citadel up.
 func _fight_for(i: int) -> Array:
 	var table := [
-		[["lancer", Vector3(-8, 8, 4)], ["lancer", Vector3(8, 9, 4)]],
-		[["crow", Vector3(-6, 6, 0)], ["crow", Vector3(6, 7, 3)], ["crow", Vector3(0, 8, -6)], ["crow", Vector3(-3, 9, 6)]],
-		[["lanky", Vector3(-12, 1, -10)], ["lanky", Vector3(12, 1, -12)]],
-		[["bomber", Vector3(-10, 5, 0)], ["bomber", Vector3(10, 5, 0)], ["bomber", Vector3(0, 6, -10)]],
-		[["fiend", Vector3(0, 10, -14)], ["ember", Vector3(-6, 6, 2)], ["ember", Vector3(6, 6, 2)]],
-		[["tall_one", Vector3(0, 4, -8)], ["lancer", Vector3(-9, 9, 5)]],
-		[["doll", Vector3(-12, 2, -9)], ["doll", Vector3(12, 2, -9)], ["doll", Vector3(0, 2, -14)], ["lancer", Vector3(0, 10, 4)]],
+		[["hell_imp", Vector3(-8, 4, 4)], ["hell_imp", Vector3(8, 4, 4)]],
+		[["hound", Vector3(-6, 2, 0)], ["hound", Vector3(6, 2, 3)], ["hell_crawler", Vector3(0, 2, -6)]],
+		[["flayed", Vector3(-12, 3, -10)], ["flayed", Vector3(12, 3, -12)]],
+		[["spitter", Vector3(-10, 5, 0)], ["spitter", Vector3(10, 5, 0)], ["hell_crawler", Vector3(0, 2, -10)]],
+		[["abomination", Vector3(0, 6, -14)], ["hell_imp", Vector3(-6, 4, 2)], ["hell_imp", Vector3(6, 4, 2)]],
+		[["stalker", Vector3(-9, 3, -8)], ["stalker", Vector3(9, 3, -8)], ["hell_imp", Vector3(0, 4, 5)]],
+		[["flayed", Vector3(-12, 3, -9)], ["hound", Vector3(12, 2, -9)], ["priest", Vector3(0, 5, -14)], ["hell_imp", Vector3(0, 4, 4)]],
 	]
 	var defs: Array = table[(i - 1) % table.size()].duplicate(true)
 	if i >= 8:
-		defs.append(["fiend", Vector3(10 * _jitter(i, 7), 11, -12)])
+		defs.append(["abomination", Vector3(10 * _jitter(i, 7), 6, -12)])
 	if i >= 14:
-		defs.append(["lancer", Vector3(-10, 10, 6)])
+		defs.append(["stalker", Vector3(-10, 3, 6)])
 	return defs
+
+# The marks of what happened here, set into the rooms (sky/hell_gore.gd): one mesh per room.
+func _gore() -> void:
+	var hall = Sculpt.new(3.0)
+	Gore.pool(hall, at(-11, 0.07, -11), 1.6)                       # at the foot of the stair
+	Gore.trail(hall, [at(-11, 0.07, -10), at(-13, 0.07, 0), at(-15, 0.07, 10), at(-16, 0.07, 20), at(-16, 0.07, 31)], 0.5)   # dragged into the alcove
+	Gore.pool(hall, at(-16, 0.07, 31), 1.4)
+	Gore.bones(hall, at(16, 0.07, -15), 2.2)
+	Gore.stake(hall, at(19.5, 0.07, 6), 3.2)
+	Gore.bleed(hall, at(1, 13.5, 22.3), Vector3(1, 0, 0), Vector3(0, 0, -1), 8, 6.0)
+	Gore.bleed(hall, at(-22.3, 13.5, -4), Vector3(0, 0, 1), Vector3(1, 0, 0), 6, 5.0)
+	Gore.growth(hall, at(22.2, 3.0, -8), Vector3(-1, 0, 0), 1.2)
+	Gore.growth(hall, at(-22.2, 6.0, 8), Vector3(1, 0, 0), 1.6)
+	Gore.cage(hall, at(8, 13.5, 8), 5.0)
+	Gore.cage(hall, at(-6, 13.5, -14), 7.0)
+	root.add_child(Gore.node_for(hall, "HallGore"))
+	var tunnel = Sculpt.new(4.0)
+	Gore.trail(tunnel, [at(2, 0.07, -26), at(-1, 0.07, -45), at(1.5, 0.07, -62), at(-1, 0.07, -80), at(0, 0.07, -100), at(0, 0.07, -112)], 0.7)
+	Gore.pool(tunnel, at(1, 0.07, -50), 1.2)
+	Gore.pool(tunnel, at(-2, 0.07, -92), 1.5)
+	for k in 5:
+		Gore.growth(tunnel, at(7.1, 2.5 + (k % 3) * 2.0, -34 - k * 15), Vector3(-1, 0, 0), 0.9 + 0.3 * (k % 2))
+		Gore.growth(tunnel, at(-7.1, 3.0 + (k % 2) * 3.0, -42 - k * 14), Vector3(1, 0, 0), 0.8)
+	for k in 4:
+		Gore.bleed(tunnel, at(7.0, 8.5, -30 - k * 22), Vector3(0, 0, 1), Vector3(-1, 0, 0), 5, 5.0)
+	Gore.cage(tunnel, at(0, 9.0, -48), 3.0)
+	Gore.cage(tunnel, at(1, 9.0, -78), 4.0)
+	Gore.stake(tunnel, at(5.5, 0.07, -66), 3.0)
+	Gore.bones(tunnel, at(-5.5, 0.07, -104), 1.6)
+	root.add_child(Gore.node_for(tunnel, "TunnelGore"))
+	var ossuary = Sculpt.new(5.0)
+	for p in [Vector2(-16, -125), Vector2(15, -127), Vector2(-14, -150), Vector2(12, -148), Vector2(0, -140)]:
+		Gore.bones(ossuary, at(p.x, 0.07, p.y), 3.0)
+	for p in [Vector2(-6, -126), Vector2(7, -147), Vector2(-20, -136)]:
+		Gore.stake(ossuary, at(p.x, 0.07, p.y), 3.6)
+	Gore.bleed(ossuary, at(0, 11.5, -156.9), Vector3(1, 0, 0), Vector3(0, 0, 1), 12, 8.0)
+	Gore.cage(ossuary, at(-3, 11.5, -135), 4.0)
+	Gore.cage(ossuary, at(5, 11.5, -140), 6.0)
+	root.add_child(Gore.node_for(ossuary, "OssuaryGore"))
+	var island = Sculpt.new(6.0)
+	Gore.bones(island, at(143, 9.07, 3), 2.4)
+	Gore.stake(island, at(156, 9.07, -5), 3.2)
+	Gore.pool(island, at(150, 9.07, 2), 2.0)
+	root.add_child(Gore.node_for(island, "IslandGore"))
+	var domain = Sculpt.new(7.0)
+	var floor_top := at(0, 0, 170)
+	Gore.altar(domain, floor_top + Vector3(0, 0.0, 18))
+	for k in 6:
+		var a := k * TAU / 6.0 + 0.3
+		Gore.stake(domain, floor_top + Vector3(cos(a) * 30.0, 0.0, sin(a) * 30.0), 4.0 + 0.5 * (k % 2))
+	Gore.pool(domain, floor_top + Vector3(0, 0.0, 22), 3.0)
+	root.add_child(Gore.node_for(domain, "DomainGore"))
 
 # Medium-scale structure round a landing, by region: towers at the corners, a ring with lit slits,
 # chains hanging into the dark. None of it is on the flight line, and the towers are solid.

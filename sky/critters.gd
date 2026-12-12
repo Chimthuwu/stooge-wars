@@ -9,6 +9,8 @@ const Biomes = preload("res://sky/biomes.gd")
 const Bar = preload("res://sky/enemy_bar.gd")
 const Kinds = preload("res://sky/enemy_kinds.gd")
 const Shared = preload("res://sky/shared.gd")
+const Beasts = preload("res://sky/hell_beasts.gd")
+const HellAI = preload("res://sky/hell_ai.gd")
 
 const ONLY_BOSSES := true    # every ordinary creature is gone for now: only the big flying bosses come
 # A world that places its creatures by hand (Crawling Out of Hell) sets this: any kind may be asked for
@@ -685,11 +687,19 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 	sphere.radius = kind.size
 	collision.shape = sphere
 	body.add_child(collision)
-	var visual := MeshInstance3D.new()
-	visual.mesh = shape(kind.shape)
-	var material := _hide(kind)
-	visual.material_override = material
-	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var parts := {}
+	var visual: MeshInstance3D
+	var material: Material
+	if kind.has("rig"):
+		# A hand-built creature of Hell: a tree of meshes on one shared material (hell_beasts.gd).
+		visual = Beasts.build(kind.rig, parts)
+		material = Beasts.material()
+	else:
+		visual = MeshInstance3D.new()
+		visual.mesh = shape(kind.shape)
+		material = _hide(kind)
+		visual.material_override = material
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var big: float = kind.get("big", 1.0)
 	visual.scale = Vector3.ONE * big
 	body.add_child(visual)
@@ -705,6 +715,9 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 	if rank >= 4:
 		entry.merge({"move": 0, "tell": 0.0, "met": false, "charge": 0.0})
 		entry.wait = 3.0
+	if not parts.is_empty():
+		entry.merge({"parts": parts, "state": "hunt", "timer": 0.0, "cool": randf_range(0.5, 2.5), "vy": 0.0, "wind": 0.0, "strike": 0.0,
+			"dir": Vector3.FORWARD, "mode": "", "gait": 0.0, "moving": 0.0, "last": at})
 	alive.append(entry)
 	return entry
 
@@ -891,7 +904,7 @@ func biome_shift(kind: int) -> void:
 
 # Fate changes the resident in place. Identity, wounds and network ownership survive.
 func _form(entry: Dictionary, fate: int) -> void:
-	if entry.rank >= 3 or entry.name == "jester":
+	if entry.rank >= 3 or entry.name == "jester" or entry.has("parts"):
 		return
 	var turned: bool = fate == Biomes.GLITCH and entry.name in GENTLE
 	var fish: bool = fate == Biomes.RAIN
@@ -936,6 +949,8 @@ func surprise_pack(at: Vector3, count: int) -> Array:
 
 # One big one at a time, well away from the start and never on the climb.
 func _call_boss(chest: Vector3) -> void:
+	if authored:
+		return   # Crawling Out of Hell: bosses come only where the level puts them
 	var here := zone(chest)
 	if (here == "sky" and tier(chest) < 3) or world.climb.near(chest):
 		return
@@ -1072,8 +1087,13 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 	if entry.flash > 0.0:
 		entry.flash -= delta
 		if entry.flash <= 0.0:
-			entry.look.material_override = entry.skin
-			entry.look.scale = Vector3.ONE * big
+			if entry.has("parts"):
+				Beasts.paint(entry.parts, false)
+			else:
+				entry.look.material_override = entry.skin
+				entry.look.scale = Vector3.ONE * big
+	if entry.has("parts"):
+		_pose(entry, delta)
 	# Staggered: for the length of the flash it neither moves nor bites.
 	if entry.flash > 0.0 and entry.rank <= 2:
 		return
@@ -1082,6 +1102,9 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 	match kind.act:
 		"boss":
 			_boss(entry, delta, chest, safe)
+			return
+		"imp", "crawl", "flay", "stomp", "gob", "lurk":
+			HellAI.step(self, entry, delta, chest)
 			return
 		"ride":
 			face = Vector3(toward.x, 0, toward.z)
@@ -1218,6 +1241,23 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 	if face.length_squared() > 0.01 and absf(face.normalized().y) < 0.98:
 		node.basis = Basis.looking_at(face)
 
+# A rigged creature's skeleton follows its movement and its attacks (hell_beasts.gd). Near ones only.
+func _pose(entry: Dictionary, delta: float) -> void:
+	var node: CharacterBody3D = entry.node
+	var at := node.position
+	var last: Vector3 = entry.last
+	var walked := Vector2(at.x - last.x, at.z - last.z).length()
+	entry.last = at
+	entry.moving = lerpf(entry.moving, clampf(walked / maxf(delta, 0.001) / 8.0, 0.0, 1.0), minf(1.0, delta * 8.0))
+	entry.gait += walked * 2.3
+	var wind: float = entry.wind
+	var strike: float = entry.strike
+	if entry.kind.act == "boss":
+		wind = clampf(1.0 - entry.wait / 0.9, 0.0, 1.0) if entry.tell > 0.0 else 0.0
+		strike = clampf(entry.charge, 0.0, 1.0)
+	if is_instance_valid(game.camera) and game.camera.global_position.distance_squared_to(at) < 90.0 * 90.0:
+		Beasts.animate(entry.kind.rig, entry.parts, entry.gait, entry.moving, wind, strike, age + entry.phase, 0.0)
+
 # Bites, shoves and words go to whoever is being hunted: you, or someone across the room.
 func _hurt(amount: int, from: Vector3, word: String) -> void:
 	if net.target != 0:
@@ -1337,7 +1377,7 @@ func _boss(entry: Dictionary, delta: float, chest: Vector3, safe: bool) -> void:
 				entry.move += 1
 				entry.wait = 1.8 if raging else 3.0
 				_attack(entry, move, at, toward, far, chest, raging)
-	if entry.flash <= 0.0:
+	if entry.flash <= 0.0 and not entry.has("parts"):
 		var swell: float = 1.0 + (0.9 - entry.wait) * 0.35 if entry.tell > 0.0 else 1.0
 		entry.look.scale = Vector3.ONE * big * swell
 	node.move_and_collide(at - node.position)
@@ -1450,8 +1490,11 @@ func _damage(entry: Dictionary, amount: float) -> void:
 # It flashes white and flinches.
 func _flinch(entry: Dictionary) -> void:
 	entry.flash = 0.09
-	entry.look.material_override = skin(Color(1.0, 0.95, 0.9), Color.WHITE, haze)
-	entry.look.scale = Vector3.ONE * entry.big * (1.06 if entry.rank >= 4 else 1.18)
+	if entry.has("parts"):
+		Beasts.paint(entry.parts, true)
+	else:
+		entry.look.material_override = skin(Color(1.0, 0.95, 0.9), Color.WHITE, haze)
+		entry.look.scale = Vector3.ONE * entry.big * (1.06 if entry.rank >= 4 else 1.18)
 	# Many pellets land at once: one splash of blood is enough for them.
 	if Time.get_ticks_msec() - gore_at > 70:
 		gore_at = Time.get_ticks_msec()
@@ -1491,9 +1534,15 @@ func _die(entry: Dictionary, rewarded: bool) -> void:
 	# The body bursts outwards for a moment.
 	var look: MeshInstance3D = entry.look
 	look.reparent(self)
-	look.material_override = skin(Color(1.0, 0.95, 0.9), Color.WHITE, haze)
-	var long := 0.9 if rank >= 4 else 0.22
-	dying.append([look, long, long, look.scale])
+	if entry.has("parts"):
+		# A creature of Hell does not burst: it drops, folds and goes dark.
+		Beasts.paint(entry.parts, false)
+		var slump := 2.6 if rank >= 4 else 1.3
+		dying.append([look, slump, slump, look.scale, entry.parts, entry.kind.rig])
+	else:
+		look.material_override = skin(Color(1.0, 0.95, 0.9), Color.WHITE, haze)
+		var long := 0.9 if rank >= 4 else 0.22
+		dying.append([look, long, long, look.scale])
 	node.collision_layer = 0
 	node.queue_free()
 	alive.erase(entry)
@@ -1516,6 +1565,10 @@ func _fade_dying(delta: float) -> void:
 			dying.remove_at(i)
 			continue
 		var gone: float = 1.0 - item[1] / item[2]
+		if item.size() > 4:
+			Beasts.collapse(item[5], item[4], gone)
+			node.scale = (item[3] as Vector3) * (1.0 if gone < 0.7 else maxf(0.02, 1.0 - (gone - 0.7) / 0.3))
+			continue
 		node.scale = (item[3] as Vector3) * (1.0 + gone * 0.7) * maxf(0.05, 1.0 - gone * gone)
 		node.rotate_y(delta * 14.0)
 
