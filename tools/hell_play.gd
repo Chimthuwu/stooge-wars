@@ -4,14 +4,8 @@ extends SceneTree
 # aiming and firing. Strict: exits 1 on a failed check, a timeout, a stuck walker or when nothing ran.
 #   godot --headless --path . --script res://tools/hell_play.gd
 #
-# What a run does, in order:
-#   1. north: walks the Meat Tunnel (two dolls wake and are shot), into the Ossuary (two stalkers and
-#      a bomber), climbs the west ledge by its three hops and takes the shotgun and the health there;
-#   2. back down and out, east: crosses the Chainworks chain to the island, beats the elite (the Tall
-#      One) and its lancers, takes the launcher;
-#   3. back, south: crosses the approach to the guardian's domain, fights the Archfiend;
-#   4. its death raises the ascent: checks the new platforms are solid by climbing all forty-one;
-#   5. the grapple is still locked at the top.
+# Walks the Undercrypt, fights through the Ossuary and crosses the threshold,
+# takes the viaduct to the elite, kills the Archfiend and climbs to platform zero.
 # HONEST LIMITS: health is topped up every frame so the fights can be finished (damage taken is
 # counted first), shots are fired with the game's own fire function rather than a mouse click, and the
 # walker follows the level's own waypoints. The player is never teleported. Headless: it says
@@ -104,6 +98,23 @@ func _ground_ahead(distance: float) -> bool:
 # One physics frame of walking toward the current waypoint. Returns true when the route is done.
 func _walk() -> bool:
 	var p := _p()
+	# A melee hit can throw the walker behind a previously rounded corner.
+	# Recover the route when the current waypoint is no longer in sight.
+	if stage == "tunnel" and leg > 1 and Engine.get_physics_frames() - stuck_since > 120:
+		var query := PhysicsRayQueryParameters3D.create(p.global_position + Vector3.UP, route[leg] + Vector3.UP)
+		query.exclude = [p.get_rid()]
+		var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty() and hit.collider is StaticBody3D:
+			var best: float = p.global_position.distance_to(route[leg])
+			var previous_leg := leg
+			for i in range(leg):
+				var distance: float = p.global_position.distance_to(route[i])
+				if distance + 2 < best:
+					best = distance
+					leg = i
+			if previous_leg != leg:
+				last_progress = 0
+				stuck_since = Engine.get_physics_frames()
 	var target: Vector3 = route[leg]
 	var d := target - p.global_position
 	var flat := Vector2(d.x, d.z).length()
@@ -145,7 +156,7 @@ func _walk() -> bool:
 	elif float(Engine.get_physics_frames() - stuck_since) / Engine.physics_ticks_per_second > 12.0:
 		_check(false, "walker stuck at waypoint %d of %s (at %s, wants %s, floor %s, vel %s, ground ahead %s)" % [leg, stage, _p().global_position, target, _p().is_on_floor(), _p().velocity, _ground_ahead(1.6)])
 		_finish()
-		return true
+		return false
 	return false
 
 # ---------------------------------------------------------------- fighting
@@ -158,6 +169,11 @@ func _nearest_creature(reach: float) -> Dictionary:
 			continue
 		var distance: float = entry.node.global_position.distance_to(_p().global_position)
 		if distance < near:
+			var sight := PhysicsRayQueryParameters3D.create(game.camera.global_position,entry.node.global_position + Vector3.UP * 0.1)
+			sight.exclude = [_p().get_rid()]
+			var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(sight)
+			if not hit.is_empty() and hit.collider is StaticBody3D:
+				continue
 			near = distance
 			best = entry
 	return best
@@ -195,6 +211,36 @@ func _keep_alive() -> void:
 
 # ---------------------------------------------------------------- the run
 
+# A windowed natural-input run can save first-person evidence. The camera and
+# character keep following the very same inputs used by the strict run.
+var capture_dir := OS.get_environment("HELL_CAPTURE")
+var captured := {}
+var crossed_sealed := false
+var reveal_flash := false
+var reveal_thunder := false
+
+func _record(label: String) -> void:
+	if capture_dir.is_empty() or captured.has(label): return
+	captured[label] = true
+	DirAccess.make_dir_recursive_absolute(capture_dir)
+	RenderingServer.force_draw(false)
+	var photo := root.get_texture().get_image()
+	_check(photo != null and photo.save_png(capture_dir.path_join(label+".png")) == OK,"saved player-camera frame "+label)
+
+func _observe() -> void:
+	if capture_dir.is_empty(): return
+	var rel: Vector3 = _p().global_position-level.start
+	if stage=="settle": _record("01-awakening")
+	if stage=="tunnel":
+		if rel.z < -18: _record("02-passage")
+		if w.psychosis.active=="watcher" and w.psychosis.remaining<1.4: _record("03-watcher")
+		if w.psychosis.active=="ceiling" and w.psychosis.remaining<1.35: _record("04-ceiling")
+		if fought=="tunnel" and fire_gap>1: _record("05-encounter")
+	if campaign.state == campaign.State.THRESHOLD: _record("06-sealed-gate")
+	if w.weather.profile==w.weather.Profile.HELL_REVEAL and w.weather.flash>0.22: _record("07-reveal-strike")
+	if stage=="east" and rel.x>38 and w.weather.flash<0.025: _record("08-overlook")
+	if campaign.arrived: _record("09-arrival")
+
 var started := false
 
 func _physics_process(_delta: float) -> bool:
@@ -231,6 +277,13 @@ func _physics_process(_delta: float) -> bool:
 	if OS.get_environment("TRACE0") != "" and Engine.get_physics_frames() < 140:
 		print("P0 ", Engine.get_physics_frames(), " ", _p().global_position, " floor ", _p().is_on_floor(), " vel ", _p().velocity)
 	_keep_alive()
+	_observe()
+	if campaign.state == campaign.State.THRESHOLD:
+		crossed_sealed = not w.horizon.visible and not w.weather.rain.emitting
+	if w.weather.profile == w.weather.Profile.HELL_REVEAL:
+		reveal_flash = reveal_flash or (w.weather.flash > 0.1 and w.weather.last_strike_kind == "rare")
+		reveal_thunder = reveal_thunder or w.weather.last_sound.begins_with("thunder")
+
 	if OS.get_environment("TRACE") != "" and Engine.get_physics_frames() % 120 == 0:
 		print("T ", stage, " t=", snappedf(_elapsed(), 0.1), " pos ", _p().global_position - level.start, " alive ", w.critters.alive.map(func(e): return [e.name, snapped(e.hp, 0.1), e.node.global_position - level.start]))
 	if Engine.get_physics_frames() > 3000 * Engine.physics_ticks_per_second:
@@ -244,6 +297,7 @@ func _physics_process(_delta: float) -> bool:
 				var s: Vector3 = _p().global_position
 				_check(absf(s.y - level.start.y) < 0.5, "at the start location (platform -1000)")
 				_check(not game.grapple_unlocked, "the grapple is locked")
+				_check(campaign.state == campaign.State.UNDERCRYPT and not w.horizon.visible and not w.weather.rain.emitting, "sealed Undercrypt at spawn")
 				picks_before = _picked()
 				if OS.get_environment("SKIP") != "":
 					# DEBUG ONLY (never in the suite): raise the ascent and stand on the summit.
@@ -251,7 +305,10 @@ func _physics_process(_delta: float) -> bool:
 					stage = "skipwait"
 					began = Engine.get_physics_frames()
 					return false
-				_go([level.at(0, 0, -30), level.at(0, 0, -60), level.at(0, 0, -100), level.at(0, 0, -125)], "tunnel")
+				var path: Array = level.routes.north.duplicate()
+				if "--sluice" in OS.get_cmdline_user_args():
+					path = path.slice(0,3) + [level.at(2,0,-50),level.at(14,0,-50),level.at(16,0,-72),level.at(24,0,-72),level.at(34,-3,-72),level.at(29,-2,-72),level.at(25,-0.6,-72),level.at(18,0,-72),level.at(15,0,-81),level.at(4,0,-81)] + path.slice(5)
+				_go(path, "tunnel")
 		"skipwait":
 			if _elapsed() > 8.0:
 				_p().global_position = level.ascent[-1].top + Vector3(-6, 0.15, 0)
@@ -281,8 +338,8 @@ func _physics_process(_delta: float) -> bool:
 			if _walk():
 				var tunnel: Dictionary = campaign.encounter("tunnel")
 				var killed: int = tunnel.defs.filter(func(d): return d.dead).size()
-				_check(killed == 2, "the two dolls of the Meat Tunnel woke, came, and were killed (%d)" % killed)
-				_go([level.at(0, 0, -140)], "ossuary")
+				_check(killed == 2, "the hound and crawler of the Meat Tunnel woke, came, and were killed (%d)" % killed)
+				_go([level.at(0, 0, -140),level.at(0,0,-152),level.at(-8,0,-151),level.at(-5,0,-137)], "ossuary")
 		"ossuary":
 			if _fight(28.0):
 				fought = "ossuary"
@@ -290,7 +347,7 @@ func _physics_process(_delta: float) -> bool:
 			if _walk():
 				var enc: Dictionary = campaign.encounter("ossuary")
 				var killed: int = enc.defs.filter(func(d): return d.dead).size()
-				_check(enc.done, "the Ossuary's two stalkers and its bomber were killed (%d of %d; entries %s)" % [killed, enc.defs.size(), enc.defs.map(func(d): return str(d.entry != null))])
+				_check(enc.done, "the Ossuary encounter was cleared (%d of %d; entries %s)" % [killed, enc.defs.size(), enc.defs.map(func(d): return str(d.entry != null))])
 				_go(level.routes["ossuary_west_ledge"], "ledge")
 		"ledge":
 			if _fight(30.0):
@@ -301,16 +358,21 @@ func _physics_process(_delta: float) -> bool:
 		"ledge_wait":
 			if _elapsed() > 1.5:
 				_check(game.owned[2], "the shotgun on the upper ledge was taken (the way up was by hops) at %s, pickups near: %s" % [_p().global_position - level.start, game.pickups.filter(func(q): return q.node.global_position.distance_to(_p().global_position) < 12.0).map(func(q): return [q.kind, q.timer])])
-				_go([level.at(-17, 3.6, -126), level.at(-17, 1.8, -118), level.at(0, 0, -120), level.at(0, 0, -100), level.at(0, 0, -60), level.at(0, 0, 0)], "back1")
-		"back1":
-			if _fight(30.0):
-				return false
-			if _walk():
-				_go(level.routes["east"], "east")
+				var crossing: Array = level.routes.viaduct.duplicate()
+				if "--sluice" in OS.get_cmdline_user_args():
+					crossing = crossing.slice(0,2) + [level.at(9,0,-136)] + crossing
+				_go([level.at(-17,3.6,-126),level.at(0,0,-120),level.at(0,0,-136)] + crossing,"east")
 		"east":
 			if _fight(28.0):
 				return false
 			if _walk():
+				_check(campaign.revelations == 1 and campaign.state == campaign.State.REVEALED and w.horizon.visible, "walking through the transept revealed the horizon once")
+				_check(w.weather.profile == w.weather.Profile.OPEN_HELL and w.weather.strikes > 0 and campaign.head_shown, "the reveal storm settled and the separate head reveal fired")
+				_check(crossed_sealed and reveal_flash and reveal_thunder,"gate approach, reveal lightning and spatial thunder observed in order")
+				_check(w.psychosis.seen.has("watcher") and w.psychosis.seen.has("bier"),"authored apparitions encountered on the route")
+				if "--threshold-only" in OS.get_cmdline_user_args():
+					_finish()
+					return true
 				var enc: Dictionary = campaign.encounter("chainworks")
 				var killed: int = enc.defs.filter(func(d): return d.dead).size()
 				_check(enc.done, "the elite (abomination) and its imps on the Chainworks island were killed (%d of %d)" % [killed, enc.defs.size()])
@@ -422,6 +484,8 @@ func _physics_process(_delta: float) -> bool:
 				var landed: bool = campaign.reached >= k or (k == 20 and campaign.arrived)
 				if landed or _elapsed() > 4.0:
 					_check(landed, "the throw %d landed on the %s (reached %d, at %s)" % [k, "platform 0" if k == 20 else "next landing", campaign.reached, p.global_position - target])
+					if landed:
+						_check(campaign.checkpoint.is_equal_approx(target+Vector3.UP*1.4) and w.depths.hell_start == campaign.checkpoint,"landing %d became the recovery point" % k)
 					if not landed or k == 20:
 						_finish_climb(landed)
 						return true

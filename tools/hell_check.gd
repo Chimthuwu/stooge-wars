@@ -4,7 +4,7 @@ extends SceneTree
 # Proves: the mode builds and is a selectable map, the player starts on the Furnace Throne platform
 # (platform -1000) and stands there under real physics, the descent is already open, the grapple is
 # locked until the campaign unlocks it, and City to Moon and the arenas still have it.
-# Not yet covered (not yet built): chambers, enemies, the guardian, rising platforms, platform 0.
+# tools/hell_play.gd traverses the encounters, guardian, spiral and pad ascent with player input.
 
 var game: Node
 var frame := 0
@@ -69,6 +69,47 @@ func _physics_process(_delta: float) -> bool:
 			if phase_frame == 240:
 				var p: Vector3 = game.player.global_position
 				_check("the player stands on the throne platform (y %.2f, platform top %.2f)" % [p.y, spawn.y - 1.2], game.player.is_on_floor() and absf(p.y - (spawn.y - 1.2)) < 0.3 and Vector2(p.x - spawn.x, p.z - spawn.z).length() < 21.0)
+				var w = game.sky_world
+				_check("Undercrypt profile, hidden horizon and quiet rain", w.campaign.state == w.campaign.State.UNDERCRYPT and not w.horizon.visible and w.weather.profile == w.weather.Profile.UNDERCRYPT and not w.weather.rain.emitting)
+				_check("giants stay out of the upper landing visibility update",w.critters.giants.is_empty() and not w.critters.is_physics_processing())
+				var director = w.psychosis
+				var initial: float = game.settings.hell_distortion
+				game.settings.hell_distortion = 0
+				director.scare("watcher")
+				director.tick(0.25)
+				_check("authored watcher has no physics and distortion can be suppressed",director.apparition != null and director.apparition.find_children("*","CollisionObject3D",true,false).is_empty() and director.apparition.find_children("*","CollisionShape3D",true,false).is_empty() and not director.overlay.visible)
+				director.tick(2.0)
+				director.scare("watcher")
+				_check("completed scare cleans up and cannot repeat",director.apparition == null and director.seen.size()==1)
+				game.settings.hell_distortion = initial
+				var storm = w.weather
+				var flashes: float = game.settings.hell_flashes
+				game.settings.hell_flashes = 0
+				var energy: float = game.arena_key_light.light_energy
+				storm.flash = 1.25
+				storm._apply_light()
+				_check("flash disabled preserves the key light",is_equal_approx(energy,game.arena_key_light.light_energy))
+				storm.flash = 0
+				game.settings.hell_flashes = flashes
+				var skins: Array = w.level.gore_spiral + w.level.gore_stages
+				_check("one visual mesh on all forty steps, summit and twenty stages",w.level.gore_spiral.size()==41 and w.level.gore_stages.size()==20 and skins.all(func(n): return n.mesh.get_surface_count()==1 and n.get_child_count()==0))
+				var sample: Dictionary = w.level.stages[7]
+				var rebuilt := preload("res://sky/hell_gore.gd").landing(sample.index,sample.size.x*0.5,3.0,true)
+				var vertices: PackedVector3Array = rebuilt.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+				_check("stage gore rebuilds with identical vertices and extends below the slab",vertices == w.level.gore_stages[7].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] and rebuilt.mesh.get_aabb().position.y < -3.0)
+				rebuilt.free()
+				_check("twenty authored pads retain radius and launch velocity", w.level.pads.size()==20 and w.level.pads.all(func(pad): return pad.radius == 2.6 and is_equal_approx(pad.impulse,sqrt(60.0*188))))
+				for origin in [Vector3(0,1.7,0),Vector3(0,1.7,-56),Vector3(0,2,-135),Vector3(-17,7,-145)]:
+					var enclosed := true
+					for elevation in [-0.12,0.0,0.28,1.35]:
+						for i in 48:
+							var direction := Vector3(cos(i*TAU/48),tan(elevation),sin(i*TAU/48)).normalized()
+							var eye: Vector3 = w.level.start + origin
+							var ray := PhysicsRayQueryParameters3D.create(eye, eye + direction * 180)
+							ray.exclude = [game.player.get_rid()]
+							if game.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+								enclosed = false
+					_check("enclosing architecture intercepts sightlines at %s" % origin,enclosed)
 				# The hook does nothing until it is earned.
 				game.grapple_cooldown_left = 0.0
 				game._toggle_grapple()

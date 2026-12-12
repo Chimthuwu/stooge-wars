@@ -16,6 +16,11 @@ extends Node
 
 const Audio = preload("res://sky/hell_audio.gd")
 
+enum Profile { UNDERCRYPT, HELL_REVEAL, OPEN_HELL, ASCENT }
+var last_sound := ""
+var crypt_cues := 0
+var profile := Profile.UNDERCRYPT
+
 var world
 var game
 var age := 0.0
@@ -63,6 +68,10 @@ func setup(owner_world) -> void:
 	embers = _emitter(36, Color(1.0, 0.4, 0.08, 0.9), 0.05, Vector3(0, 1.2, 0), 2.5, 6.0, 0.4)
 	embers.mesh.material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rain = _rain()
+	var dust := _emitter(24, Color(0.50,0.52,0.44,0.23),0.025,Vector3(0.06,-0.09,0),2.6,0.65,0.03)
+	dust.position = world.level.at(-4,2.9,-30)
+	dust.initial_velocity_min = 0.035
+	dust.initial_velocity_max = 0.16
 	drone = _loop("drone", -17.0)
 	wind = _loop("wind", -22.0)
 	for i in 6:
@@ -72,6 +81,18 @@ func setup(owner_world) -> void:
 		voice.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		add_child(voice)
 		voices.append(voice)
+	set_profile(Profile.UNDERCRYPT)
+
+func set_profile(next: Profile) -> void:
+	profile = next
+	var exposed := next != Profile.UNDERCRYPT
+	for emitter in [ash, embers, rain]:
+		emitter.visible = exposed
+		emitter.emitting = exposed
+	wind.volume_db = -24 if exposed else -65
+	next_strike = 12
+	next_event = 3.5
+
 
 func _emitter(amount: int, colour: Color, size: float, gravity: Vector3, life: float, spread: float, wobble: float) -> CPUParticles3D:
 	var node := CPUParticles3D.new()
@@ -132,7 +153,7 @@ func _loop(sound: String, db: float) -> AudioStreamPlayer:
 
 # kind: far, bolt, near, rare. `from` is a direction (horizontal) the bolt lies in; random when zero.
 func strike(kind: String, from: Vector3 = Vector3.ZERO) -> void:
-	if not is_instance_valid(game.player):
+	if profile == Profile.UNDERCRYPT or not is_instance_valid(game.player):
 		return
 	strikes += 1
 	var rng := RandomNumberGenerator.new()
@@ -152,7 +173,7 @@ func strike(kind: String, from: Vector3 = Vector3.ZERO) -> void:
 		pulses.append([t, peak * rng.randf_range(0.55, 1.0) * (1.0 if i == 0 else 0.7)])
 		t += rng.randf_range(0.05, 0.16)
 	pulse_clock = 0.0
-	if kind != "far":
+	if kind != "far" and game.settings.hell_flashes > 0:
 		_make_bolt(at, player_at, kind == "near", rng)
 		if kind == "rare":
 			_make_bolt(at + Vector3(rng.randf_range(-60, 60), 0, rng.randf_range(-60, 60)), player_at, false, rng)
@@ -217,6 +238,23 @@ func tick(delta: float) -> void:
 		return
 	age += delta
 	var player_at: Vector3 = game.player.global_position
+	var sheltered: bool = world.level.indoors(player_at)
+	if profile == Profile.UNDERCRYPT:
+		if not drone.playing:
+			drone.play()
+		next_event -= delta
+		if next_event <= 0:
+			var cue: String = ["water","drag","thunder_far","blood","footfall","breath","groan"][crypt_cues % 7]
+			var angle := crypt_cues * 2.39
+			sound_at(cue, player_at + Vector3(cos(angle)*8,3,sin(angle)*8), -22,crypt_cues%3)
+			crypt_cues += 1
+			next_event = 8 + (crypt_cues * 7 % 13)
+		return
+	ash.visible = not sheltered
+	embers.visible = not sheltered
+	rain.visible = not sheltered
+	ash.emitting = not sheltered
+	embers.emitting = not sheltered
 	_follow(player_at)
 	var fighting := 0.0
 	if world.critters and not world.critters.alive.is_empty():
@@ -233,11 +271,14 @@ func tick(delta: float) -> void:
 	_flicker(delta)
 	_thunder(delta, player_at)
 	_bolts(delta)
-	_apply_light()
-	_ambience(delta, player_at)
+	if not sheltered or profile == Profile.HELL_REVEAL:
+		_apply_light()
+	_ambience(delta, player_at, sheltered)
 	# Weather particles follow the storm.
 	# CPU particles have no density dial: the rain comes and goes with the storm, in whole spells.
-	if storm > 0.62 and not rain.emitting:
+	if sheltered:
+		rain.emitting = false
+	elif storm > 0.62 and not rain.emitting:
 		rain.emitting = true
 	elif storm < 0.45 and rain.emitting:
 		rain.emitting = false
@@ -269,6 +310,7 @@ func _thunder(delta: float, player_at: Vector3) -> void:
 			_play(item[1], item[2], item[3], item[4])
 
 func _play(sound: String, variant: int, db: float, at: Vector3) -> void:
+	last_sound = sound
 	var player := voices[voice_at]
 	voice_at = (voice_at + 1) % voices.size()
 	player.stop()
@@ -297,18 +339,18 @@ func _bolts(delta: float) -> void:
 			# Flickers with the strike, then fades.
 			var life: float = bolts[i][1]
 			bolt_material.albedo_color.a = 1.0
-			bolt_material.emission_energy_multiplier = 3.0 * clampf(life * 3.0, 0.0, 1.0) * (0.6 + 0.4 * sin(life * 90.0))
-			node.visible = true
+			bolt_material.emission_energy_multiplier = 3.0 * game.settings.hell_flashes * clampf(life * 3.0, 0.0, 1.0) * (0.6 + 0.4 * sin(life * 90.0))
+			node.visible = game.settings.hell_flashes > 0.0
 
 # The flash lights the world: the key light turns to the bolt's side, ambient and fog lift.
 func _apply_light() -> void:
 	var environment: Environment = game.world_environment.environment
 	var key: DirectionalLight3D = game.arena_key_light
-	if flash > 0.002:
+	if flash * game.settings.hell_flashes > 0.002:
 		if not has_base:
 			has_base = true
 			base_key_rotation = key.rotation
-		var f := flash
+		var f: float = flash * game.settings.hell_flashes * (0.62 if profile == Profile.ASCENT else 1.0)
 		key.light_color = flash_tint
 		key.light_energy = 0.9 + f * 3.4
 		key.global_basis = Basis.looking_at(flash_dir, Vector3.UP)
@@ -322,12 +364,13 @@ func _apply_light() -> void:
 
 # ---------------------------------------------------------------- the bed and the scattered sounds
 
-func _ambience(delta: float, player_at: Vector3) -> void:
+func _ambience(delta: float, player_at: Vector3, sheltered: bool) -> void:
 	if not drone.playing:
 		drone.play()
+	if not wind.playing:
 		wind.play()
 	drone.volume_db = lerpf(drone.volume_db, -19.0 + storm * 4.0 + combat * 5.0, minf(1.0, delta))
-	wind.volume_db = lerpf(wind.volume_db, -26.0 + storm * 12.0 - combat * 4.0, minf(1.0, delta))
+	wind.volume_db = lerpf(wind.volume_db, -54.0 if sheltered else -26.0 + storm * 12.0 - combat * 4.0, minf(1.0, delta))
 	next_event -= delta
 	if next_event > 0.0 or game.game_state != "playing":
 		return

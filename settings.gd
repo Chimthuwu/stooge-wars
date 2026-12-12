@@ -37,6 +37,8 @@ const ACTIONS := [
 
 var game
 var bindings := {}  # id -> [kind, code]
+var hell_flashes := 1.0
+var hell_distortion := 0.55
 var music_volume := 0.5
 var last_arena := 0      # the arena and the open world you picked last
 var last_world := -1
@@ -94,6 +96,8 @@ func load_file() -> void:
 				bindings[id] = [str(saved[0]), int(saved[1])]
 		game.master_volume = clampf(float(file.get_value("audio", "master", game.master_volume)), 0.0, 1.0)
 		music_volume = clampf(float(file.get_value("audio", "music", music_volume)), 0.0, 1.0)
+		hell_flashes = clampf(file.get_value("presentation","hell_flashes",hell_flashes),0,1)
+		hell_distortion = clampf(file.get_value("presentation","hell_distortion",hell_distortion),0,1)
 		game.mouse_sensitivity = clampf(float(file.get_value("mouse", "sensitivity", game.mouse_sensitivity)), 0.0005, 0.006)
 	apply_keys()
 
@@ -125,6 +129,8 @@ func save() -> void:
 		file.set_value("keys", id, bindings[id])
 	file.set_value("audio", "master", game.master_volume)
 	file.set_value("audio", "music", music_volume)
+	file.set_value("presentation","hell_flashes",hell_flashes)
+	file.set_value("presentation","hell_distortion",hell_distortion)
 	file.set_value("mouse", "sensitivity", game.mouse_sensitivity)
 	var mp = game.mp
 	# A room's settings belong to its host, not to your own saved match.

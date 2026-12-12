@@ -57,6 +57,8 @@ func _process(_delta: float) -> bool:
 		var l = w.level
 		# From the open places at the bottom: the guardian's domain and the island; free camera lifted 30 m
 		# to clear the pillars at the edge (a player on the floor sees less).
+		# Diagnostic cameras below can start outside. Stage the threshold sequence
+		# for the outdoor series; natural-input evidence is captured by hell_play.
 		var dom: Vector3 = l.at(0, 24, 175)
 		var isl: Vector3 = l.at(150, 30, 0)
 		shots = [
@@ -76,6 +78,9 @@ func _process(_delta: float) -> bool:
 			shots = shots.filter(func(s): return only in s.name)
 		_next()
 		return false
+	if "gore_domain" in shots[index].name or "storm_" in shots[index].name or "landmarks_" in shots[index].name:
+		if w.campaign.state == w.campaign.State.UNDERCRYPT:
+			w.campaign._threshold_entered(game.player)
 	camera.make_current()
 	settle += 1
 	var shot: Dictionary = shots[index]
@@ -84,8 +89,7 @@ func _process(_delta: float) -> bool:
 	game.camera.rotation.x = 0.0
 	game.health = 100
 	game.game_state = "playing"
-	for i in 3:
-		w._blend_air(0.5)
+
 	if shot.has("storm"):
 		w.weather.age = 0.0
 		w.weather.storm = shot.storm

@@ -737,6 +737,8 @@ func _options_page() -> void:
 	_title("OPTIONS", 40)
 	var settings = game.settings
 	_slider("MOUSE SENSITIVITY", 0.0005, 0.006, 0.0001, game.mouse_sensitivity, func(v): game.mouse_sensitivity = v)
+	_slider("HELL LIGHTNING FLASH",0,1,0.05,settings.hell_flashes,func(v): settings.hell_flashes = v)
+	_slider("HELL EDGE DISTORTION",0,1,0.05,settings.hell_distortion,func(v): settings.hell_distortion = v)
 	_slider("MASTER VOLUME", 0.0, 1.0, 0.05, game.master_volume, game._set_volume)
 	_slider("MUSIC VOLUME", 0.0, 1.0, 0.05, settings.music_volume, func(v):
 		settings.music_volume = v

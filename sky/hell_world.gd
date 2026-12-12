@@ -3,18 +3,13 @@ extends "res://sky/base.gd"
 # Furnace Throne). It reuses the Depths layer (sky/depths.gd) for its dark, its fire and the throne,
 # with the descent already open, and adds an authored level (sky/hell_level.gd), deliberate enemy
 # encounters and a guardian (sky/hell_campaign.gd). No grapple until platform zero.
-#
-# Built: the start, four ways out of it (a tunnel and bone chamber, a chain to an elite's island, a
-# drowned chamber, the guardian's domain), enemies, rewards, the guardian (the Archfiend), and the
-# ascent that rises when it dies (a 40-step spiral, 82 m).
-# Not built: the climb on from the top of that spiral, platform zero and the grapple unlock, the
-# rest of the campaign. See OPEN_WORLD_DESIGN.md.
-
 const Campaign = preload("res://sky/hell_campaign.gd")
 const Level = preload("res://sky/hell_level.gd")
 const Weather = preload("res://sky/hell_weather.gd")
 const Castles = preload("res://sky/hell_castles.gd")
 
+const Psychosis = preload("res://sky/hell_psychosis.gd")
+var psychosis
 var campaign
 var level
 var weather
@@ -27,10 +22,15 @@ func hostile() -> bool:
 func uses_space() -> bool:
 	return false
 
+func look_point() -> Vector3:
+	return level.at(-3,1.7,-27) if level else super.look_point()
+
 func uses_paths() -> bool:
 	return false
 
 func region_name() -> String:
+	if campaign and campaign.state < Campaign.State.REVEALED:
+		return "THE UNDERCRYPT"
 	return depths.region_name(game.player.global_position) if is_instance_valid(game.player) else ""
 
 func setup(owner_game) -> Dictionary:
@@ -39,8 +39,9 @@ func setup(owner_game) -> Dictionary:
 	moon = Vector3(home.x, 1480, home.z)
 	var info: Dictionary = super.setup(owner_game)
 	# The way down is not part of this mode: everything below ground is already open.
+	wonder.visible = false
 	depths.opened = true
-	depths.zero_altars.visible = true
+	depths.zero_altars.visible = false
 	depths.hell_mode = true
 	# Only the throne platform of the descent's last stretch exists; the rest stays hidden and solid-free.
 	var last: int = depths.batches.size() - 1
@@ -59,6 +60,7 @@ func setup(owner_game) -> Dictionary:
 	level.build(self, throne)
 	# The ruined civilisation on the horizon, standing in the fire: far out, so the level is not in it.
 	horizon = Castles.build(throne, depths.LAKE)
+	horizon.visible = false
 	add_child(horizon)
 	# The city's sky giants (an eye, whales, a serpent) roam the whole height of the world and are solid:
 	# one hung in the climb's lane. Not part of this mode.
@@ -70,6 +72,9 @@ func setup(owner_game) -> Dictionary:
 				giant.visible = false
 		if critters.serpent:
 			critters.serpent.visible = false
+		# The regular sky update shows this list again near platform zero.
+		critters.giants.clear()
+		critters.set_physics_process(false)
 	# The head is not seen until the guardian's side of the level: out of the draw list until then.
 	depths.sections.erase(depths.throne_section)
 	depths.throne_section[0].visible = false
@@ -83,6 +88,8 @@ func setup(owner_game) -> Dictionary:
 	campaign.setup(self, level)
 	weather = Weather.new()
 	weather.setup(self)
+	psychosis = Psychosis.new()
+	psychosis.setup(self)
 	var spawn: Vector3 = throne + Vector3(0, 1.2, 0)
 	depths.hell_start = spawn + Vector3(0, 0.3, 0)
 	peak = spawn.y
@@ -100,3 +107,25 @@ func _process(delta: float) -> void:
 		campaign.tick(delta)
 	if weather:
 		weather.tick(delta)
+	if psychosis:
+		psychosis.tick(delta)
+
+func _blend_air(delta: float) -> void:
+	super._blend_air(delta)
+	if not campaign or not game.camera:
+		return
+	var air: Environment = game.world_environment.environment
+	var crypt: bool = campaign.state < Campaign.State.REVEALED or level.indoors(game.camera.global_position)
+	if crypt:
+		air.ambient_light_color = Color(0.34,0.38,0.36)
+		air.ambient_light_energy = 1.02
+		air.fog_density = 0.012
+		air.fog_light_color = Color(0.018,0.023,0.021)
+		game.arena_key_light.light_energy = 0.18
+	else:
+		air.ambient_light_color = Color(0.48,0.36,0.38)
+		air.ambient_light_energy = 1.4
+		air.fog_density = 0.0012 if campaign.state == Campaign.State.REVEALED else 0.0023
+		air.fog_light_color = Color(0.16,0.084,0.105)
+		air.fog_sky_affect = 1.0
+		game.camera.far = 1800

@@ -1,10 +1,7 @@
 extends SceneTree
-# Crawling Out of Hell from eight inspection cameras, in a real window (diagnostic, no pass/fail):
-#   godot --path . --resolution 1280x720 --script res://tools/hell_shot.gd -- <output folder> [name filter]
-# The player is parked beside each viewpoint (the world and its creatures stream round the player),
-# a free camera takes the picture. Views 6 to 8 first put the campaign in the state they show
-# (guardian down, ascent raised): that is set directly, not played, so say so when quoting them.
-
+# Staged art inspection. Free camera and parked player in every image.
+# godot --path . --script res://tools/hell_shot.gd -- <output folder> [filter]
+# Ascent views explicitly raise the landings. hell_play records the playable transition.
 var game: Node
 var w
 var camera: Camera3D
@@ -55,27 +52,37 @@ func _process(_delta: float) -> bool:
 		root.add_child(camera)
 		var l = w.level
 		var c = w.campaign
+		var outdoor_state := func():
+			if c.state == c.State.UNDERCRYPT:
+				c._threshold_entered(game.player)
 		var ascent_state := func():
 			if not c.guardian_down:
+				if not w.horizon.visible:
+					c._threshold_entered(game.player)
+					c.reveal_hell()
+				c.state = c.State.ASCENT
+				w.weather.set_profile(w.weather.Profile.ASCENT)
 				c.guardian_down = true
 				c.stage = "ascent"
 				c.raise_ascent()
 		var all_stages := func():
 			ascent_state.call()
-			for i in range(1, l.STAGES + 1):
+			for i in range(c.raised_stage+1, l.STAGES + 1):
 				c._raise_stage(i)
 		shots = [
-			{"name": "0a_spawn_south", "pos": l.at(0, 1.7, -4), "look": l.at(0, 3, 40), "wait": 30},
-			{"name": "0b_spawn_gallery", "pos": l.at(2, 1.7, 8), "look": l.at(-18, 4, -16), "wait": 30},
-			{"name": "0c_spawn_north_door", "pos": l.at(0, 1.7, 14), "look": l.at(0, 4, -40), "wait": 30},
-			{"name": "1_opening", "pos": l.at(0, 1.7, -28), "look": l.at(0, 2.5, -75), "wait": 30},
-			{"name": "2_first_encounter", "pos": l.at(0, 1.7, -58), "look": l.at(0, 1.5, -88), "wait": 160},
-			{"name": "3_revelation", "pos": l.at(0, 6, 112), "look": l.at(0, 8, 175), "wait": 40},
-			{"name": "4_major_region_chainworks", "pos": l.at(92, 14, 0), "look": l.at(150, 12, 0), "wait": 120},
-			{"name": "5_boss_arena", "pos": l.at(0, 4, 140), "look": l.at(0, 12, 170), "wait": 200},
-			{"name": "6_boss_aftermath", "pos": l.at(0, 4, 150), "look": l.at(20, 50, 190), "wait": 420, "do": ascent_state},
-			{"name": "7_ascent_route", "pos": l.stages[1].top + Vector3(18, 5, 18), "look": l.stages[2].top + Vector3(0, -40, 0), "wait": 120, "do": all_stages},
-			{"name": "8_platform_zero", "pos": l.stages[-1].top + Vector3(16, 5, 16), "look": l.stages[-1].top + Vector3(0, 1, 0), "wait": 120, "do": all_stages},
+			{"name":"01_burial_vault","pos":l.at(1,1.7,3),"look":l.at(-3,2,-27)},
+			{"name":"02_corner","pos":l.at(-4,1.7,-32),"look":l.at(-4,1.5,-49),"wait":45},
+			{"name":"03_drain_remains","pos":l.at(-9,2,-55),"look":l.at(-24,0.5,-59)},
+			{"name":"04_gate","pos":l.at(9,2,-136),"look":l.at(23,3,-136)},
+			{"name":"05_open_gate","pos":l.at(33,2,-136),"look":l.at(480,75,-135),"wait":220,"do":outdoor_state},
+			{"name":"06_archfiend","pos":l.at(0,3,140),"look":l.at(0,8,170),"wait":100,"do":outdoor_state},
+			{"name":"07_spiral","pos":l.ascent[10].top+Vector3(4,3,5),"look":l.ascent[10].top,"do":ascent_state,"wait":420},
+			{"name":"08_underside","pos":l.ascent[10].top+Vector3(-6,-4,3),"look":l.ascent[10].top+Vector3(-3,-2,0),"do":ascent_state,"wait":150},
+			{"name":"09_pad","pos":l.pads[4].pos+Vector3(-4,3,5),"look":l.pads[4].pos,"do":all_stages,"wait":100},
+			{"name":"10_chainworks","do":all_stages,"wait":100,"pos":l.stages[3].top+Vector3(0,5,-15),"look":l.stages[3].top+Vector3(0,12,85)},
+			{"name":"11_blood_citadel","do":all_stages,"wait":100,"pos":l.stages[8].top+Vector3(1,6,18),"look":l.stages[8].top+Vector3(0,15,-100)},
+			{"name":"12_bone_heights","do":all_stages,"wait":100,"pos":l.stages[15].top+Vector3(-2,5,-18),"look":l.stages[15].top+Vector3(0,10,95)},
+			{"name":"13_zero","pos":l.stages[-1].top+Vector3(-19,7,-18),"look":l.stages[-1].top,"park":Vector3(19,-4,18),"do":all_stages,"wait":150}
 		]
 		if only != "":
 			shots = shots.filter(func(s): return only in s.name)
@@ -89,14 +96,16 @@ func _process(_delta: float) -> bool:
 	game.camera.rotation.x = 0.0
 	game.health = 100
 	game.game_state = "playing"
-	for i in 3:
-		w._blend_air(0.5)
+
 	if settle < int(shot.get("wait", 40)):
 		return false
 	RenderingServer.force_draw(false)
 	var image := root.get_texture().get_image()
 	var path: String = folder.path_join("%s.png" % shot.name)
-	image.save_png(path)
+	if image.save_png(path) != OK:
+		quit(1)
+		return true
+	print("rendered draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	print("%s  %s" % [shot.name, path])
 	if index + 1 >= shots.size():
 		quit()

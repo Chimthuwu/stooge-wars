@@ -36,6 +36,7 @@ static func get_sound(name: String, variant: int = 0) -> AudioStreamWAV:
 static func _make(name: String, rng: RandomNumberGenerator) -> AudioStreamWAV:
 	match name:
 		"drone": return _drone()
+		"water", "blood", "footfall", "breath", "groan": return _crypt_sound(name,rng)
 		"wind": return _wind(rng)
 		"thunder_far": return _thunder(rng, 4.5, 0.0)
 		"thunder_roll": return _thunder(rng, 6.5, 0.25)
@@ -241,3 +242,22 @@ static func _gurgle(rng: RandomNumberGenerator) -> AudioStreamWAV:
 		var env := smoothstep(0.0, 0.1, t) * pow(1.0 - t / seconds, 0.7)
 		out[i] = (wet[i] * 2.2 * bubble + sin(TAU * 110.0 * t) * 0.15) * env * 0.5
 	return _wav(out)
+
+static func _crypt_sound(kind: String, rng: RandomNumberGenerator) -> AudioStreamWAV:
+	var seconds := 2.6 if kind in ["breath","groan"] else 1.1
+	var data := _noise(rng,int(RATE * seconds),0.12)
+	var pitch := rng.randf_range(0.88,1.13)
+	for i in data.size():
+		var t := float(i)/RATE
+		match kind:
+			"water","blood":
+				var tone := 720.0 if kind == "water" else 270.0
+				data[i] = 0.31*sin(TAU*t*pitch*(tone+140*exp(-t*25)))*exp(-t*16)*minf(1,t*240)
+			"footfall":
+				var step := t if t<0.54 else t-0.54
+				data[i] = (sin(step*306)*0.28 + data[i]*1.4)*exp(-step*19)*minf(1,step*80)
+			"groan":
+				data[i] = sin(t*TAU*(52+1.6*t)*pitch + 0.6*sin(t*29))*0.26*pow(sin(PI*t/seconds),2)
+			"breath":
+				data[i] *= 2.4*pow(sin(PI*t/seconds),2)
+	return _wav(data)

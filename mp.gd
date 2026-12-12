@@ -211,6 +211,8 @@ func after_start() -> void:
 
 # The spot farthest from enemies, leaning towards your team's end.
 func spawn_point(id: int) -> Vector3:
+	if game.arena_info.has("hell_start") and not connected() and id == me():
+		return game.arena_info.hell_start
 	var home: Vector3 = game.get_player_spawn() if team_of(id) == my_team or not teams_mode else game.get_bot_spawn()
 	var points: Array = [game.get_player_spawn(), game.get_bot_spawn()]
 	for point in game.arena_info.get("spawn_points", []):

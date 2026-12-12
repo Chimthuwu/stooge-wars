@@ -16,7 +16,7 @@ const Sculpt = preload("res://sky/sculpt.gd")
 const Beasts = preload("res://sky/hell_beasts.gd")
 
 const OLD := Color(0.16, 0.04, 0.035, 1.0)
-const SETTLED := Color(0.30, 0.04, 0.045, 1.0)
+const SETTLED := Color(0.30, 0.04, 0.045, 0.88)
 const FRESH := Color(0.55, 0.05, 0.06, 0.6)
 const BONE := Color(0.50, 0.44, 0.33, 1.0)
 const IRON := Color(0.14, 0.13, 0.15, 0.8)
@@ -37,12 +37,12 @@ static func pool(sc, at: Vector3, radius: float) -> void:
 
 # A drag along `points` on the floor, narrowing as it goes, ending in a smear.
 static func trail(sc, points: Array, width: float) -> void:
-	var path: Array = []
-	for i in points.size():
-		var u := float(i) / maxf(1.0, points.size() - 1.0)
-		var w := width * (1.0 - 0.45 * u) * (0.8 + 0.4 * _r(sc, i, 3.0))
-		path.append([points[i] + v((_r(sc, i, 1.0) - 0.5) * width * 0.8, 0.02, 0), w, 0.015, OLD.lerp(SETTLED, 1.0 - u)])
-	sc.tube(path, OLD, 5, 0.2)
+	for i in range(1,points.size()):
+		var a: Vector3 = points[i-1] + Vector3.UP*0.025
+		var b: Vector3 = points[i] + Vector3.UP*0.025
+		var across := (b-a).cross(Vector3.UP).normalized()*width
+		var tip := across*(0.52+0.3*_r(sc,i,2))
+		sc.sheet(a-across,[a+across,b+tip,b-tip],OLD.lerp(SETTLED,_r(sc,i,3)),0.01)
 
 # Runs down a wall. `at` is the top of the first run, `along` runs across the wall, `out` away from it.
 static func bleed(sc, at: Vector3, along: Vector3, out: Vector3, runs: int, length: float) -> void:
@@ -125,10 +125,63 @@ static func altar(sc, at: Vector3) -> void:
 		sc.spike(at + v(s * 2.2, 0.0, -1.0), v(0, 3.4, 0), 0.12, BONE, Vector3.ZERO, 4)
 		sc.blob(at + v(s * 2.2, 3.5, -1.0), v(0.2, 0.2, 0.24), BONE, 0.15, 3, 6)
 
+# Alpha stores the surface finish. Opaque blood needs surface specular and
+# patchy pigment without the creatures' incandescent silhouette lighting.
+static var stain_material: ShaderMaterial
+static func material() -> ShaderMaterial:
+	if stain_material == null:
+		var shader := Shader.new()
+		shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+varying vec3 position;
+void vertex() { position = VERTEX; }
+void fragment() {
+	vec3 cell = floor(position*18.0);
+	float grit = fract(sin(dot(cell,vec3(7.1,37.3,19.7)))*1553.25);
+	float tide = sin(position.x*3.4+sin(position.z*5.2))*sin(position.z*4.8+position.y);
+	vec3 pigment = COLOR.rgb * (0.72 + 0.23*grit + 0.13*tide);
+	float wet = 1.0-smoothstep(0.66,0.99,COLOR.a);
+	ALBEDO = pigment;
+	ROUGHNESS = mix(0.97,0.24,wet);
+	SPECULAR = mix(0.18,0.66,wet);
+	EMISSION = pigment * (COLOR.a < 0.2 ? 1.2 : 0.22);
+}
+"""
+		stain_material = ShaderMaterial.new()
+		stain_material.shader = shader
+	return stain_material
+
 static func node_for(sc, name: String) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.name = name
 	node.mesh = sc.to_mesh()
-	node.material_override = Beasts.material()
+	node.material_override = material()
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return node
+
+# Local-space surfaces travel with the slab as it rises. Leave the centre and pad lane clear.
+static func landing(index: int, half: float, thickness: float, upper: bool) -> MeshInstance3D:
+	var sc = Sculpt.new(index + (841 if upper else 127))
+	var reach := Vector3.RIGHT.rotated(Vector3.UP, (index % 4) * PI / 2)
+	var along := reach.cross(Vector3.UP)
+	var lip := reach * half + along * ((_r(sc,1,7)-0.5) * half)
+	var stain := lip - reach * half * 0.39
+	pool(sc,stain + Vector3.UP * 0.04,half * 0.15)
+	trail(sc,[stain,lip - reach * 0.5 + along * 0.3,lip],half * 0.12)
+	bleed(sc,lip,along,reach,5 if upper else 3,thickness)
+	var underside := lip - Vector3.UP * (thickness + 0.03) - reach * 0.65
+	sc.blob(underside,Vector3(1.0,0.14,0.85),SETTLED,0.3)
+	for k in 4:
+		sc.spike(underside + along * k * 0.24,Vector3.DOWN * (0.3 + _r(sc,k,5)),0.11,FRESH)
+	if index % 3 == 0:
+		bones(sc,stain + along * 1.2,0.9 if not upper else 2.1)
+	elif index % 3 == 1:
+		growth(sc,lip - Vector3.UP * 0.8,reach,0.6 if not upper else 1.5)
+	if upper:
+		for j in 9:
+			var offset := reach * ((0.32 + 0.64*_r(sc,j,31))*half) + along * ((_r(sc,j,12)-0.5)*1.68*half)
+			sc.blob(offset + Vector3.UP*0.035,Vector3(0.8+_r(sc,j,32)*2,0.022,0.5+_r(sc,j,33)*2.1),OLD if j%3 else SETTLED,0.38,2,8)
+		trail(sc,[along*half*0.88,along*half*0.53-reach*1.1,along*half*0.3-reach*2.8],0.82)
+		cage(sc,underside + along*2,4 + index % 5)
+	return node_for(sc,"Landing remains")

@@ -5,6 +5,10 @@ extends RefCounted
 
 const Level = preload("res://sky/hell_level.gd")
 
+enum State { UNDERCRYPT, THRESHOLD, REVEALED, ASCENT }
+var state := State.UNDERCRYPT
+var revelations := 0
+
 var world
 var level
 var grapple := false
@@ -25,6 +29,7 @@ var head_shown := false
 func setup(owner_world, built_level) -> void:
 	world = owner_world
 	level = built_level
+	level.threshold.body_entered.connect(_threshold_entered)
 	grapple = false
 	stage = "pit"
 	guardian_down = false
@@ -37,6 +42,31 @@ func setup(owner_world, built_level) -> void:
 	if world.critters:
 		world.critters.authored = true
 		world.critters.died.connect(_creature_died)
+
+func _threshold_entered(body: Node3D) -> void:
+	if body == world.game.player and state == State.UNDERCRYPT:
+		state = State.THRESHOLD
+		world.weather.sound_at("collapse", level.threshold.global_position, -10)
+		world.weather.drone.volume_db = -45
+		var beat: Tween = level.gate.create_tween()
+		beat.tween_interval(0.55)
+		beat.tween_callback(reveal_hell)
+
+func reveal_hell() -> void:
+	if state != State.THRESHOLD:
+		return
+	state = State.REVEALED
+	revelations += 1
+	world.horizon.visible = true
+	level.seals.queue_free()
+	world.weather.set_profile(world.Weather.Profile.HELL_REVEAL)
+	var opening: Tween = level.gate.create_tween()
+	opening.tween_property(level.gate, "position:y", 9.0, 0.85)
+	opening.tween_callback(func(): world.weather.strike("rare", Vector3.RIGHT))
+	opening.tween_interval(2.1)
+	opening.tween_callback(func():
+		if state == State.REVEALED:
+			world.weather.set_profile(world.Weather.Profile.OPEN_HELL))
 
 func encounter(id: String) -> Dictionary:
 	for e in encounters:
@@ -84,6 +114,8 @@ func tick(delta: float) -> void:
 # The guardian's death raises the way up.
 func _guardian_falls() -> void:
 	guardian_down = true
+	state = State.ASCENT
+	world.weather.set_profile(world.Weather.Profile.ASCENT)
 	stage = "ascent"
 	world.game._narrate("THE WALLS ARE MOVING", 3.0, 3)
 	raise_ascent()
