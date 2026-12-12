@@ -641,6 +641,9 @@ func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumber
 	# Nothing in the way of a station, or of the face at the bottom.
 	if (centre.y < -2850.0 and out < 170.0) or route.any(func(s): return s.station >= 0 and centre.distance_to(_at(s)) < 50.0):
 		return
+	# Crawling Out of Hell is built by hand (sky/hell_level.gd): no random scenery over it.
+	if hell_mode and hell_start != Vector3.INF and Vector2(centre.x - hell_start.x, centre.z - hell_start.z).length() < 340.0 and centre.y > -3060.0 and centre.y < -2880.0:
+		return
 	var zone := _zone(centre)
 	var hell: bool = centre.y < world.height_of(world.HELL_FROM)
 	var boxes: Array = []
@@ -820,7 +823,7 @@ func update(delta: float, player_at: Vector3) -> void:
 					_arrive(step)
 				if step.station == unlocked - 1:
 					_unlock()
-	var standing := down and opened and _in_light(player_at)
+	var standing := down and opened and not hell_mode and _in_light(player_at)
 	if standing:
 		if held == 0.0:
 			game._narrate("STAY IN THE LIGHT", HOLD, 2)
@@ -912,6 +915,17 @@ func air(at: Vector3) -> Dictionary:
 	var hell: bool = at.y < world.height_of(world.HELL_FROM)
 	var found := {"fog": zone.fog, "ambient": zone.ambient, "energy": 2.7, "sky_cover": under, "trip": zone.trip,
 		"density": lerpf(0.0012, 0.0022 if hell else 0.0065, under), "space": 0.0, "open": 0.0}
+	if hell_mode and hell:
+		# Crawling Out of Hell: dark and close. You see the lit edges of the next platform, not the way.
+		# Out in the guardian's domain (south) or on the chain island (east) it opens up: the fire and the
+		# red sky of the Depths proper, which is what the dark was hiding.
+		var out := 0.0
+		if hell_start != Vector3.INF:
+			out = maxf(smoothstep(hell_start.z + 90.0, hell_start.z + 140.0, at.z), smoothstep(hell_start.x + 100.0, hell_start.x + 140.0, at.x))
+		found["fog"] = Color(0.012, 0.005, 0.007).lerp(found["fog"], out)
+		found["ambient"] = Color(0.3, 0.22, 0.22).lerp(found["ambient"], out)
+		found["energy"] = lerpf(1.5, found["energy"], out)
+		found["density"] = lerpf(0.0075, found["density"], out)
 	if under >= 1.0:
 		found["far"] = 1200.0 if hell else 700.0
 	return found

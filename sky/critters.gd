@@ -11,6 +11,10 @@ const Kinds = preload("res://sky/enemy_kinds.gd")
 const Shared = preload("res://sky/shared.gd")
 
 const ONLY_BOSSES := true    # every ordinary creature is gone for now: only the big flying bosses come
+# A world that places its creatures by hand (Crawling Out of Hell) sets this: any kind may be asked for
+# with request(), while the ambient populating, packs and trap waves stay off.
+var authored := false
+signal died(entry: Dictionary)
 const MOST := 30             # creatures alive at once
 const SCATTERED := 26        # strays in the open sky; the rest of the fights are the packs
 const PACKED := 46           # the most alive once packs are counted
@@ -706,7 +710,7 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 
 # One creature a layer asked for (world.request_creature). A few over MOST are allowed.
 func request(name: String, at: Vector3) -> Dictionary:
-	if not KINDS.has(name) or (ONLY_BOSSES and KINDS[name].rank < 4):
+	if not KINDS.has(name) or (ONLY_BOSSES and not authored and KINDS[name].rank < 4):
 		return {}
 	if not net.on():
 		if alive.size() >= MOST + 6:
@@ -1373,7 +1377,7 @@ func _attack(entry: Dictionary, move: String, at: Vector3, toward: Vector3, far:
 					_shove(((victim[1] as Vector3) - at).normalized(), 20.0)
 					_hurt(hurt + 4, at, "SLAMMED")
 		"summon":
-			for i in (0 if ONLY_BOSSES else 5):
+			for i in (0 if ONLY_BOSSES and not authored else 5):
 				if (net.count(at) if net.on() else alive.size()) < MOST + 6:
 					spawn(kind.brood, at + Vector3(randf_range(-4, 4), randf_range(-3, 3), randf_range(-4, 4)))
 			_cue("portal_open", at)
@@ -1493,6 +1497,7 @@ func _die(entry: Dictionary, rewarded: bool) -> void:
 	node.collision_layer = 0
 	node.queue_free()
 	alive.erase(entry)
+	died.emit(entry)
 	if rewarded:
 		_reward(at, rank)
 	if rank >= 4:

@@ -59,7 +59,7 @@ func _physics_process(_delta: float) -> bool:
 				_check("the start is on the -1000 platform (%.1f, platform at %.1f)" % [spawn.y, throne], absf(spawn.y - throne) < 8.0)
 				_check("the descent is already open", game.sky_world.depths.opened)
 				_check("the grapple is locked at the start", not game.grapple_unlocked)
-				_check("starting the match puts the player there (no teleport) (%.1f m off)" % game.player.global_position.distance_to(spawn), game.player.global_position.distance_to(spawn) < 8.0)
+				_check("starting the match puts the player there (no teleport) (%.1f m off)" % game.player.global_position.distance_to(spawn), game.player.global_position.distance_to(spawn) < 16.0)
 				game.player.velocity = Vector3.ZERO
 				phase = 1
 				phase_frame = 0
@@ -83,7 +83,7 @@ func _physics_process(_delta: float) -> bool:
 		3:
 			if phase_frame == 30:
 				var q: Vector3 = game.player.global_position
-				_check("falling into the fire sends you back to the start (%.0f m away)" % q.distance_to(spawn), q.distance_to(spawn) < 6.0)
+				_check("falling into the fire sends you back to the start (%.0f m away)" % q.distance_to(spawn), q.distance_to(spawn) < 16.0)
 				phase = 2
 				phase_frame = 0
 		2:

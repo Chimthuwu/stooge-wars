@@ -1,19 +1,24 @@
 extends "res://sky/base.gd"
 # Crawling Out of Hell: a separate mode that starts at the bottom of the Depths (platform -1000, the
-# Furnace Throne) with no way to look like the city above. It reuses the Depths layer (sky/depths.gd) for
-# its ground, its fire and its caverns, with the descent already open, and changes only what the mode
-# needs: where you start, no grapple until platform 0 (sky/hell_campaign.gd), nothing of the city.
+# Furnace Throne). It reuses the Depths layer (sky/depths.gd) for its dark, its fire and the throne,
+# with the descent already open, and adds an authored level (sky/hell_level.gd), deliberate enemy
+# encounters and a guardian (sky/hell_campaign.gd). No grapple until platform zero.
 #
-# This is the first slice. What is here: the mode, the spawn on the throne platform, the grapple lock.
-# What is not yet: authored chambers, enemies, the guardian, the rising platforms, the unlock at
-# platform 0. See OPEN_WORLD_DESIGN.md.
+# Built: the start, four ways out of it (a tunnel and bone chamber, a chain to an elite's island, a
+# drowned chamber, the guardian's domain), enemies, rewards, the guardian (the Archfiend), and the
+# ascent that rises when it dies (a 40-step spiral, 82 m).
+# Not built: the climb on from the top of that spiral, platform zero and the grapple unlock, the
+# rest of the campaign. See OPEN_WORLD_DESIGN.md.
 
 const Campaign = preload("res://sky/hell_campaign.gd")
+const Level = preload("res://sky/hell_level.gd")
 
 var campaign
+var level
 
+# Only on your own: the enemies and pickups are not shared, so a room is not offered this.
 func hostile() -> bool:
-	return false   # no enemies yet: they go in deliberate encounter spaces
+	return is_instance_valid(game) and not game.mp.connected()
 
 func uses_space() -> bool:
 	return false
@@ -29,8 +34,8 @@ func setup(owner_game) -> Dictionary:
 	# The way down is not part of this mode: everything below ground is already open.
 	depths.opened = true
 	depths.zero_altars.visible = true
-	# Only the throne platform exists at the start; the rest of the last stretch stays hidden and
-	# without collision until the campaign raises it.
+	depths.hell_mode = true
+	# Only the throne platform of the descent's last stretch exists; the rest stays hidden and solid-free.
 	var last: int = depths.batches.size() - 1
 	depths._build_batch(last)
 	var batch: Dictionary = depths.batches[last]
@@ -41,15 +46,23 @@ func setup(owner_game) -> Dictionary:
 			depths._set_collisions_enabled(step, true)
 		else:
 			step.visible = false
+	depths.altars.clear()   # "the way up" light would carry you out of hell
+	var throne: Vector3 = depths.route[-1].at
+	level = Level.new()
+	level.build(self, throne)
 	campaign = Campaign.new()
-	campaign.setup(self)
-	var spawn: Vector3 = depths.route[-1].at + Vector3(0, 1.2, 0)
-	depths.hell_mode = true
+	campaign.setup(self, level)
+	var spawn: Vector3 = throne + Vector3(0, 1.2, 0)
 	depths.hell_start = spawn + Vector3(0, 0.3, 0)
 	peak = spawn.y
 	info.player_spawn = spawn
 	info.bot_spawn = spawn + Vector3(0, 0, -6)
-	info.pickups = []
+	info.pickups = level.pickups.duplicate()
 	info["grapple"] = false
 	info["hell_start"] = spawn
 	return info
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if campaign:
+		campaign.tick(delta)
