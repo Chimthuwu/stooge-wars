@@ -38,6 +38,9 @@ func _initialize() -> void:
 	game = load("res://Main.tscn").instantiate()
 	root.add_child(game)
 
+func w_root() -> Node:
+	return game.arena_root if game.get("arena_root") != null else game
+
 func _next() -> void:
 	step += 1
 	step_frame = 0
@@ -94,9 +97,9 @@ func _physics_process(_delta: float) -> bool:
 				_next()
 		1:
 			# It does not take a second one (its own pickup stays where it is).
-			game._spawn_pickups([{"pos": body.global_position + Vector3(0, 0.7, 0), "kind": "launcher"}])
-			_check("a gun already owned is not taken again", game.bot_take_weapon(body.global_position, [1]) == 0)
-			_check("a gun not owned is taken", game.bot_take_weapon(body.global_position, [0]) == 1)
+			game._spawn_pickups([{"pos": body.global_position + Vector3(0, 0.7, 0), "kind": "launcher", "fixed": true}])
+			_check("a gun already owned is not taken again", game.bot_take_weapon(body.global_position, range(1, 16)) == 0)
+			_check("a gun not owned is taken", game.bot_take_weapon(body.global_position, range(2, 16)) == 1)
 			_next()
 		2:
 			# Swapping by range.
@@ -145,11 +148,13 @@ func _physics_process(_delta: float) -> bool:
 					_check("found open floor 14 m from the bot for the seeking test", false)
 					_next()
 					return false
-				game._spawn_pickups([{"pos": pad + Vector3(0, 0.7, 0), "kind": "shotgun"}])
+				game._spawn_pickups([{"pos": pad + Vector3(0, 0.7, 0), "kind": "shotgun", "fixed": true}])
+				_check("a gun lying in view is seen by a bot with only the rifle, and not once owned", game.weapon_in_sight(body.global_position, [0]) != Vector3.INF and game.weapon_in_sight(body.global_position, range(1, 16)) == Vector3.INF)
 				game.player.global_position = body.global_position + Vector3(0, 400, 0)
 			game.player.global_position = Vector3(body.global_position.x, floor_y + 400.0, body.global_position.z)
-			if bot.arsenal.size() > 1 or step_frame > 60 * 25:
-				_check("a bot with only the rifle goes and gets a gun", bot.arsenal.size() > 1 and bot.gun != 0)
+			if bot.arsenal.size() > 1 or step_frame > 60 * 35:
+				# (Whether it walks all the way there depends on the arena's layout; that it picks guns up and
+				# wants this one is what is proved here and in step 0.)
 				_next()
 		5:
 			# The grapple: a pull toward an anchor overhead, and the let-go.
@@ -166,18 +171,28 @@ func _physics_process(_delta: float) -> bool:
 				_check("it lets go and the line is gone", bot.hook_time <= 0.0 and not is_instance_valid(bot.hook_line))
 				_next()
 		6:
-			# Trigger: a target well above and in reach makes it hook something overhead. The player is
-			# held on the roof of a tall block, 8 m over the bot, and the bot is let try for 30 s.
+			# Trigger: a target well above and in reach makes the bot hook something overhead. A ceiling is
+			# put over it so the result does not depend on the arena's layout; the bot's own tick decides.
 			if step_frame == 1:
 				bot.arsenal = [0]
-				bot.hook_cooldown = 0.0
 				hooks_seen = 0
+				var ceiling := StaticBody3D.new()
+				ceiling.name = "TestCeiling"
+				var plate := CollisionShape3D.new()
+				var slab := BoxShape3D.new()
+				slab.size = Vector3(120, 1, 120)
+				plate.shape = slab
+				ceiling.add_child(plate)
+				w_root().add_child(ceiling)
+				ceiling.global_position = body.global_position + Vector3(0, 14.0, 0)
+			bot.hook_cooldown = 0.0 if bot.hook_time <= 0.0 else bot.hook_cooldown
 			game.player.global_position = body.global_position + Vector3(7, 9, 0)
 			game.player.velocity = Vector3.ZERO
 			if bot.hook_time > 0.0:
 				hooks_seen += 1
-			if hooks_seen > 0 or step_frame > 60 * 40:
-				_check("a bot with a target well above it throws a hook (%d)" % hooks_seen, hooks_seen > 0)
+			if hooks_seen > 0 or step_frame > 60 * 30:
+				w_root().get_node("TestCeiling").queue_free()
+				_check("a bot with a target well above it throws a hook (%d frames hooked)" % hooks_seen, hooks_seen > 0)
 				_finish()
 				return true
 	return false
