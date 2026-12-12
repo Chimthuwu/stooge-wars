@@ -4014,22 +4014,22 @@ func _take_pickup(i: int) -> void:
 	_play_cue_3d("pickup", pickup_nodes[i].global_position)
 
 # A bot standing on a gun takes it. 0 when there is none.
-func bot_take_weapon(at: Vector3) -> int:
+func bot_take_weapon(at: Vector3, owned: Array = []) -> int:
 	for i in range(pickups.size()):
-		if pickups[i].timer <= 0.0 and WEAPON_KINDS.has(pickups[i].kind) and at.distance_to(pickups[i].origin - Vector3.UP * 0.7) < 1.7:
+		if pickups[i].timer <= 0.0 and WEAPON_KINDS.has(pickups[i].kind) and not owned.has(WEAPON_KINDS[pickups[i].kind]) and at.distance_to(pickups[i].origin - Vector3.UP * 0.7) < 1.7:
 			var kind: int = WEAPON_KINDS[pickups[i].kind]
 			_take_pickup(i)
 			return kind
 	return 0
 
 # The nearest gun a bot can walk straight to, or Vector3.INF.
-func weapon_in_sight(from: Vector3) -> Vector3:
+func weapon_in_sight(from: Vector3, owned: Array = []) -> Vector3:
 	var best := Vector3.INF
-	var nearest := 45.0
+	var nearest := 70.0
 	var space := get_world_3d().direct_space_state
 	for data in pickups:
 		var at: Vector3 = data.origin
-		if data.timer > 0.0 or not WEAPON_KINDS.has(data.kind) or absf(at.y - 0.7 - from.y) > 1.2 or from.distance_to(at) > nearest:
+		if data.timer > 0.0 or not WEAPON_KINDS.has(data.kind) or owned.has(WEAPON_KINDS[data.kind]) or absf(at.y - 0.7 - from.y) > 2.2 or from.distance_to(at) > nearest:
 			continue
 		var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.8, at)
 		query.exclude = mp.bodies().map(func(body): return body.get_rid())

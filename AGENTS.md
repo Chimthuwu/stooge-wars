@@ -76,6 +76,7 @@ Run them all with `bash tools/run_tests.sh`: it exits 1 if any strict test fails
 | `tools/city_probe.gd` | system probe (teleports) | World composition, ring bounds, moon climb, landmarks, highway traffic. Bay car drive, hijack, train ride between stations, descent pad, moon. It does **not** prove a player can reach these things. |
 | `tools/highway_drive.gd` | probe (drives the car directly) | A full lap of each loop with and against the traffic, within 150 s. |
 | `tools/pickup_check.gd` | logic | Every pickup kind's effect. Ammo refill amount and cap for every limited gun. Unknown kinds. No ammo boxes in arenas. |
+| `tools/bot_check.gd` | logic + physics | Bots pick up guns (and skip ones they own), go and get one when holding only the rifle, swap by range (sniper far, shotgun near, launcher between), every gun they can hold fires, and a bot with a target well above hooks something overhead, is pulled up and lets go. Headless: says nothing about how they play. |
 | `tools/weapon_check.gd` | logic | Every gun damages a bot; every arena puts out guns. |
 | `tools/portal_gun_check.gd` | logic | Portal gun pickup, left and right placement, replacement, reset. |
 | `tools/fred_check.gd` | logic | Fred's launcher is offered somewhere, fires, and the grenade bounces past 90 times and goes off before 300 s. |

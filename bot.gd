@@ -45,7 +45,17 @@ var bot_strafe_timer := 1.6
 var bot_strafe_dir := 1.0
 var bot_evasion_cooldown := 0.0
 var bot_fire_wait := 0.0
-var gun := 0  # 0 rifle, 1 launcher, 2 flak cannon, 3 sniper, 4 laser; lost on death
+var gun := 0  # the gun in hand: an index into game.WEAPON_NAMES; 0 rifle
+var arsenal: Array = [0]   # every gun picked up since the last death
+var hook_time := 0.0       # seconds left on a grapple swing
+var hook_anchor := Vector3.ZERO
+var hook_cooldown := 3.0
+var hook_line: Node3D
+
+# Which guns suit which range, best first. A bot swaps to the best one it owns.
+const FAR_GUNS := [3, 5, 4, 9]
+const NEAR_GUNS := [2, 10, 7, 6, 12]
+const MID_GUNS := [1, 5, 8, 6, 7, 9, 11, 13, 4, 15]
 var lava_timer := 0.0
 var bot_route_mode := "direct"
 var bot_route_active := false
@@ -99,6 +109,9 @@ func respawn(at: Vector3) -> void:
 	bot.set_meta("health", 100)
 	bot_fire_wait = randf_range(0.6, 1.4)
 	seen_for = 0.0
+	arsenal = [0]
+	_end_hook()
+	hook_cooldown = randf_range(2.0, 5.0)
 	_hold(0)
 	_reset_bot_navigation()
 
@@ -406,6 +419,11 @@ func _update_bot(delta: float) -> void:
 	# Timers update
 	bot_jump_cooldown = maxf(0.0, bot_jump_cooldown - delta)
 	bot_route_repath = maxf(0.0, bot_route_repath - delta)
+	hook_cooldown = maxf(0.0, hook_cooldown - delta)
+	if hook_time > 0.0:
+		_swing(delta)
+		return
+	_try_hook()
 
 	# Watchdog timer for horizontal displacement progress
 	bot_watchdog_timer -= delta
@@ -578,15 +596,15 @@ func _update_bot(delta: float) -> void:
 
 	# With only a rifle, a gun lying in view is worth a detour.
 	var seeking := false
-	if gun == 0:
-		var found: int = game.bot_take_weapon(bot.global_position)
-		if found > 0:
-			_hold(found)
-		elif not bot_route_active and distance > 4.0:
-			var prize: Vector3 = game.weapon_in_sight(bot.global_position)
-			if prize != Vector3.INF:
-				pursuit_target = prize
-				seeking = true
+	var found: int = game.bot_take_weapon(bot.global_position, arsenal)
+	if found > 0:
+		arsenal.append(found)
+		_hold(found)
+	elif arsenal.size() < 5 and not bot_route_active and distance > 4.0:
+		var prize: Vector3 = game.weapon_in_sight(bot.global_position, arsenal)
+		if prize != Vector3.INF:
+			pursuit_target = prize
+			seeking = true
 
 	# Steering towards pursuit target
 	to_player = pursuit_target - bot.global_position
@@ -733,6 +751,7 @@ func _update_bot(delta: float) -> void:
 	seen_for = 0.0 if sight_blocked else seen_for + delta
 	if distance < (90.0 if gun == 3 else 36.0) and bot_fire_wait <= 0.0 and seen_for >= skill.react:
 		var pace := [1.0, 1.5, 1.35, 2.2, 0.4, 2.4, 1.2, 1.1, 1.7, 2.0, 1.3, 1.6, 1.2, 1.8]
+		_choose_gun(distance)
 		bot_fire_wait = randf_range(1.05, 1.35) * skill.rate * pace[clampi(gun, 0, pace.size() - 1)]
 		_bot_fire(distance)
 
@@ -873,8 +892,113 @@ func _bot_fire(distance: float) -> void:
 		3:
 			_bot_fire_plasma_bolt(mini(75, hit * 3), 160.0, skill.spread * 0.6, 1.0)
 			game._play_cue_3d("sniper", bot.global_position + Vector3.UP)
+		5:
+			# Railgun: one hard, very fast bolt.
+			_bot_fire_plasma_bolt(mini(80, hit * 4), 190.0, skill.spread * 0.5, 1.0)
+		6:
+			# Nailer: a quick, weak stream.
+			_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.4)), fast * 1.6, skill.spread * 1.3, 0.6)
+		7:
+			_bot_fire_plasma_bolt(roundi(hit * 1.3), fast * 1.2, skill.spread, 0.9)
+		8, 11, 13:
+			# Lobbed explosives: slow, fat, heavy.
+			_bot_fire_plasma_bolt(mini(60, hit * 3), fast * 0.55, skill.spread, 2.2)
+		9:
+			_bot_fire_plasma_bolt(mini(55, roundi(hit * 2.5)), fast * 0.75, skill.spread, 2.0)
+		10, 12:
+			for i in 2:
+				_bot_fire_plasma_bolt(roundi(hit * 1.1), fast * 1.1, skill.spread + distance * 0.04, 1.3)
 		_:
 			_bot_fire_plasma_bolt(hit, fast, skill.spread, 1.0)
+
+# Swap to the best gun it owns for the range, with a short delay for the swap.
+func _choose_gun(distance: float) -> void:
+	var wanted: Array = FAR_GUNS if distance > 45.0 else (NEAR_GUNS if distance < 10.0 else MID_GUNS)
+	var pick := 0
+	for kind in wanted:
+		if arsenal.has(kind):
+			pick = kind
+			break
+	if pick == 0 and gun != 0 and arsenal.has(gun) and not (distance > 45.0 or distance < 10.0):
+		return
+	if pick != gun:
+		_hold(pick)
+		bot_fire_wait = maxf(bot_fire_wait, 0.25)
+
+# The grapple: when its target is well above, it hooks something overhead and is pulled up,
+# as a player does (same pull, top speed and range).
+func _try_hook() -> void:
+	if hook_cooldown > 0.0 or not bot.is_on_floor() or orbital_bot_lift or not is_instance_valid(player) or player == bot:
+		return
+	var up: float = player.global_position.y - bot.global_position.y
+	var flat := Vector2(player.global_position.x - bot.global_position.x, player.global_position.z - bot.global_position.z).length()
+	if up < 5.0 or flat > 60.0 or randf() > 0.06:
+		return
+	var eye := bot.global_position + Vector3.UP * 1.4
+	var aim: Vector3 = player.global_position + Vector3.UP * 1.0
+	var query := PhysicsRayQueryParameters3D.create(eye, eye + (aim - eye).normalized() * game.GRAPPLE_RANGE)
+	query.exclude = [bot.get_rid(), player.get_rid()]
+	var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
+	hook_cooldown = randf_range(3.0, 6.0)
+	if hit.is_empty() or not (hit.collider is StaticBody3D) or hit.collider.has_meta("slick") or hit.collider.has_meta("knot"):
+		return
+	if hit.position.y < bot.global_position.y + 3.0:
+		return
+	hook_anchor = hit.position
+	hook_time = 1.8
+	_clear_bot_route()
+	_make_hook_line()
+	game._play_cue_3d("grapple_fire", bot.global_position + Vector3.UP)
+
+func _swing(delta: float) -> void:
+	hook_time -= delta
+	var toward: Vector3 = hook_anchor - (bot.global_position + Vector3.UP * 1.2)
+	if toward.length() < 2.6 or hook_time <= 0.0:
+		# Let go with a lift, as the player's hook does.
+		bot.velocity.y = maxf(bot.velocity.y, 5.0)
+		_end_hook()
+		return
+	bot.velocity += toward.normalized() * game.GRAPPLE_PULL * delta
+	bot.velocity.y -= game.arena_gravity * 0.15 * delta
+	bot.velocity = bot.velocity.limit_length(game.GRAPPLE_TOP_SPEED)
+	bot.move_and_slide()
+	_update_bot_chassis_rotation(delta)
+	_update_hook_line()
+	if hook_time < 1.5 and bot.is_on_floor():
+		_end_hook()
+
+func _end_hook() -> void:
+	hook_time = 0.0
+	hook_cooldown = maxf(hook_cooldown, randf_range(3.0, 6.0))
+	if is_instance_valid(hook_line):
+		hook_line.queue_free()
+	hook_line = null
+
+func _make_hook_line() -> void:
+	hook_line = Node3D.new()
+	hook_line.name = "BotGrappleLine"
+	game.add_child(hook_line)
+	var beam := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.07, 0.07, 1.0)
+	beam.mesh = box
+	var material := ArenaBuilder.palette_material("cyan")
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam.material_override = material
+	hook_line.add_child(beam)
+	_update_hook_line()
+
+func _update_hook_line() -> void:
+	if not is_instance_valid(hook_line):
+		return
+	var start: Vector3 = bot.global_position + Vector3.UP * 1.2
+	var span := start.distance_to(hook_anchor)
+	if span < 0.05:
+		return
+	hook_line.global_position = (start + hook_anchor) * 0.5
+	var dir := (hook_anchor - start).normalized()
+	hook_line.look_at(hook_anchor, Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT)
+	hook_line.scale = Vector3(1, 1, span)
 
 func _bot_fire_plasma_bolt(amount: int, speed: float, wild: float, bulk: float) -> void:
 	var muzzle_pos: Vector3
