@@ -301,25 +301,26 @@ func _build_park() -> void:
 	starter.append({"pos": steps[steps.size() / 2][1] + Vector3(0, 1.0, 0), "kind": "health"})
 
 # Past the city edge there is nothing to stand on but the landmarks, spires and paths, so the
-# skyline beyond is drawn: a ring of low-detail silhouettes, well back, framing the city.
+# skyline beyond is drawn: a wide band of low-detail silhouettes from just past the city edge
+# out to the haze, so the view carries a couple of kilometres.
 func build_far() -> void:
 	super.build_far()
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.mesh = box_mesh(Vector3.ONE)
-	many.instance_count = 120
+	many.instance_count = 360
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([SEED, "skyline"])
 	for i in many.instance_count:
 		var angle := rng.randf() * TAU
-		var out := rng.randf_range(820.0, 1500.0)
-		var tall := rng.randf_range(260.0, 720.0)
+		var out := rng.randf_range(330.0, 2400.0)
+		var tall := rng.randf_range(200.0, 760.0)
 		var wide := rng.randf_range(24.0, 70.0)
 		var at := Vector3(home.x + cos(angle) * out, tall * 0.5, home.z + sin(angle) * out)
 		many.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(wide, tall, wide)), at))
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
-	node.material_override = matte(Color(0.06, 0.045, 0.08))
+	node.material_override = matte(Color(0.13, 0.105, 0.14))
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 
