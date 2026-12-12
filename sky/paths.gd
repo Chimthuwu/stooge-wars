@@ -328,7 +328,7 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, _rng: RandomNumber
 					# Every way has something at its start, its middle and its end.
 					var pick := posmod(int(piece.seed), 4)
 					if piece.get("prize", false):
-						world.add_loot(piece.at + Vector3(0, 0.7, 0), ["shotgun", "launcher", "sniper", "laser"][pick])
+						world.add_loot(piece.at + Vector3(0, 0.7, 0), ["shotgun", "launcher", "sniper", "laser"][pick], true)
 					elif piece.get("first", false):
 						world.add_loot(piece.at + Vector3(0, 0.7, 0), ["health", "fury", "ammo", "leap"][pick])
 					elif piece.get("mid", false):

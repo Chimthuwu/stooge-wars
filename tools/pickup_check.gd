@@ -53,8 +53,12 @@ func _process(_d: float) -> bool:
 		_check(game.ammo[2] == 1 + ceili(game.WEAPON_AMMO[2] * 0.5), "the ammo box gave shotgun shells (now %d)" % game.ammo[2])
 		_check(game.boost_time == energy_before, "the ammo box did not give energy")
 		_check(game.ammo[0] == -1, "the rifle is still unlimited")
-		game.ammo[2] = game.WEAPON_AMMO_MAX[2]
-		_check(not _take("ammo"), "an ammo box is left where it is when every gun is full")
+		# Every limited gun held is filled: a swapped pickup earlier on can leave another one owned.
+		for gun in game.ammo.size():
+			if game.owned[gun] and game.WEAPON_AMMO_MAX[gun] > 0:
+				game.ammo[gun] = game.WEAPON_AMMO_MAX[gun]
+		var taken := _take("ammo")
+		_check(not taken, "an ammo box is left where it is when every gun is full")
 		# Every limited gun: one box adds half a pickup's worth, and never goes past the cap.
 		for kind in game.WEAPON_NAMES.size():
 			if game.WEAPON_AMMO[kind] < 0:
@@ -90,6 +94,40 @@ func _process(_d: float) -> bool:
 				level_kinds[m.get_string(1)] = true
 		var stray := level_kinds.keys().filter(func(k): return not known.has(k) and not ["rest", "hop", "sweeper", "strike", "pool", "gaze", "devil"].has(k))
 		_check(stray.is_empty(), "every pickup kind authored in a level has an effect " + str(stray))
+		# Fixed rewards (route-end prizes, curated pickups) keep their kind and survive thinning;
+		# ambient loot is still thinned and swapped.
+		game.arena_choice = 10
+		var world = game.sky_world
+		world.loot.clear()
+		var made := 0
+		var ambient := 0
+		for i in 120:
+			var spot := Vector3(3000 + i * 7, 900, 3000)
+			world.add_loot(spot, "launcher", true)
+			made += 1
+		var fixed_kept: int = world.loot.filter(func(l): return l.kind == "launcher" and l.get("fixed", false)).size()
+		_check(fixed_kept == made, "every fixed reward survives the ambient thinning (%d of %d)" % [fixed_kept, made])
+		world.add_loot(Vector3(3000, 900, 3000), "launcher", true)
+		_check(world.loot.size() == made, "a fixed reward at a place already holding one is not made twice")
+		world.loot.clear()
+		for i in 120:
+			world.add_loot(Vector3(5000 + i * 7, 910, 5000), "launcher")
+			ambient += 1
+		_check(world.loot.size() < ambient / 2, "ambient weapon loot is still thinned (%d of %d kept)" % [world.loot.size(), ambient])
+		world.loot.clear()
+		var swapped_at := Vector3.INF
+		for i in 400:
+			var spot := Vector3(7000 + i * 3, 920, 7000)
+			if game.extras.swap("launcher", spot) != "launcher":
+				swapped_at = spot
+				break
+		_check(swapped_at != Vector3.INF, "ambient launchers are sometimes swapped for another gun")
+		if swapped_at != Vector3.INF:
+			var count_before: int = game.pickups.size()
+			game._spawn_pickups([{"pos": swapped_at, "kind": "launcher", "fixed": true}])
+			_check(game.pickups.size() == count_before + 1 and game.pickups[-1].kind == "launcher", "a fixed launcher stays a launcher where an ambient one would be swapped")
+			game._spawn_pickups([{"pos": swapped_at + Vector3(0, 0, 40), "kind": "launcher"}])
+			_check(game.extras.swap("launcher", swapped_at + Vector3(0, 0, 40)) != "launcher" or game.pickups[-1].kind == "launcher", "an ambient pickup goes through the swap")
 		# Arena: guns never run dry, so no ammo boxes are put out.
 		game.arena_choice = 0
 		var before: int = game.pickups.size()

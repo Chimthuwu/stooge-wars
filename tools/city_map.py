@@ -25,10 +25,11 @@ for ring, colour, name in [(data["core"], "#3b6", "dense core"), (data["edge"], 
     ax.add_patch(Rectangle((-ring * B, -ring * B), (2 * ring + 1) * B, (2 * ring + 1) * B, fill=False, ec=colour, lw=1.4, ls="--"))
     ax.text(-ring * B + 4, (ring + 1) * B - 14, name, color=colour, fontsize=10)
 
-for x, z, top, width, hall, ring in data["towers"]:
+for x, z, top, width, hall, ring, trunk in data["towers"]:
     cx, cz = (x + 0.5) * B, (z + 0.5) * B
     shade = min(1.0, max(0.25, (top - 300) / 600))
     colour = (0.35 * shade, 0.75 * shade, 1.0 * shade) if hall else (0.6 * shade, 0.55 * shade, 0.5 * shade)
+    ax.add_patch(Circle((cx, cz), trunk, color="#4c4", alpha=0.22, lw=0))   # the jungle trunk
     ax.add_patch(Rectangle((cx - width / 2, cz - width / 2), width, width, color=colour, ec="#000", lw=0.3))
 
 for i, loop in enumerate(data["loops"]):
@@ -46,9 +47,9 @@ for key, x, z, foot in data["landmarks"]:
     ax.add_patch(Circle((x, z), foot, color="#e94", alpha=0.35))
     ax.text(x, z, key.upper(), color="#fc8", ha="center", va="center", fontsize=10, weight="bold")
 
-px, pz, reach = data["park"]
-ax.add_patch(Circle((px, pz), reach, color="#4c4", alpha=0.45))
-ax.text(px, pz, "TREE\nPARK", color="#bfb", ha="center", va="center", fontsize=9, weight="bold")
+for kind, rx, rz in data["rewards"]:
+    ax.plot([rx], [rz], marker="*" if kind == "rail" else "P", color="#6f6", ms=11)
+    ax.text(rx + 8, rz - 8, "RAILGUN" if kind == "rail" else "health", color="#9f9", fontsize=8)
 
 cx = [c[0] for c in data["climb"]]
 cz = [c[1] for c in data["climb"]]

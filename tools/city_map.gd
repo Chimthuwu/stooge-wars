@@ -14,12 +14,13 @@ func _process(_d) -> bool:
 		game._build_arena()
 	elif f == 10:
 		var w = game.sky_world
-		var out := {"block": w.BLOCK, "core": w.CORE, "edge": w.EDGE, "home": [w.home.x, w.home.z], "moon": [w.moon.x, w.moon.z], "towers": [], "loops": [], "landmarks": [], "park": [w.park_centre().x, w.park_centre().z, w.PARK_REACH], "rail": {"z": w.TRACK_Z, "reach": w.TRACK_REACH, "stations": w.train.line.stations}, "pad": [(w.DESCENT_BLOCK.x + 0.5) * w.BLOCK, (w.DESCENT_BLOCK.y + 0.5) * w.BLOCK], "bay": [w.bay_spot.x, w.bay_spot.z], "climb": []}
+		var out := {"block": w.BLOCK, "core": w.CORE, "edge": w.EDGE, "home": [w.home.x, w.home.z], "moon": [w.moon.x, w.moon.z], "towers": [], "loops": [], "landmarks": [], "rewards": w.starter.filter(func(s): return s.get("fixed", false)).map(func(s): return [s.kind, s.pos.x, s.pos.z]), "rail": {"z": w.TRACK_Z, "reach": w.TRACK_REACH, "stations": w.train.line.stations}, "pad": [(w.DESCENT_BLOCK.x + 0.5) * w.BLOCK, (w.DESCENT_BLOCK.y + 0.5) * w.BLOCK], "bay": [w.bay_spot.x, w.bay_spot.z], "climb": []}
 		for x in range(-14, 14):
 			for z in range(-14, 14):
 				var t: Dictionary = w.tower(x, z)
 				if t.top > 0.0:
-					out.towers.append([x, z, t.top, t.width, t.has("hall"), w._ring(x, z)])
+					# ... and the radius its jungle trunk stands at (half way up): the forest's footprint.
+					out.towers.append([x, z, t.top, t.width, t.has("hall"), w._ring(x, z), w._trunk_radius(t, t.top * 0.5, 0.0)])
 		for loop in w.Highways.loops:
 			out.loops.append({"y": loop.y, "pts": Array(loop.pts).map(func(p): return [p.x, p.y])})
 		for key in w.Landmarks.SITES:

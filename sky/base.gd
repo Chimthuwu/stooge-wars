@@ -120,6 +120,10 @@ func build_far() -> void:
 func update_far() -> void:
 	pass
 
+# The far layer swaps to its tree-shaped mesh while the world is jungle (and back).
+func far_look(_trees: bool) -> void:
+	pass
+
 # The way to this world's moon starts here: the top of its first platform.
 func climb_start() -> Vector3:
 	return home + Vector3(0, 2, -20)
@@ -243,13 +247,16 @@ func setup(owner_game) -> Dictionary:
 	return base_info
 
 # Something to find, once per place. The game collects `loot` each frame.
-func add_loot(at: Vector3, kind: String) -> void:
+# `fixed` is for a reward put there on purpose (the end of a route, a curated pickup): it keeps
+# its kind and is exempt from the 700-place cap, which only bounds ambient loot. Either way a
+# place holds one thing, once.
+func add_loot(at: Vector3, kind: String, fixed: bool = false) -> void:
 	var key := Vector3i(at.round())
-	if loot_made >= 700 or loot_positions.has(key):
+	if (loot_made >= 700 and not fixed) or loot_positions.has(key):
 		return
 	loot_positions[key] = true
 	loot_made += 1
-	loot.append({"pos": at, "kind": kind})
+	loot.append({"pos": at, "kind": kind, "fixed": true} if fixed else {"pos": at, "kind": kind})
 
 # The layer that rules a place: depths, space, or null for the open sky.
 func layer_at(at: Vector3):
@@ -462,6 +469,7 @@ func _blend_air(delta: float) -> void:
 		look_mix2 = Vector4.ZERO
 	var tint_vec := Vector3(tint_now.r, tint_now.g, tint_now.b)
 	Batch.set_look(look_mix, tint_vec, get_tree(), look_mix2)
+	far_look(look_mix.x > 0.001)
 	if far_material:
 		far_material.set_shader_parameter("tint", tint_vec)
 		far_material.set_shader_parameter("mixes", look_mix)

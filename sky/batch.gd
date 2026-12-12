@@ -335,6 +335,11 @@ void vertex() {
 void fragment() {
 	float speck = hash(floor(wpos.xz * 1.5) + floor(wpos.y * 1.5));
 	vec3 col = albedo * tint * mix(0.85, mix(0.6, 1.25, speck), leafy);
+	if (leafy < 0.5) {
+		// Bark: vertical furrows, and a darker band every few metres up the trunk.
+		float furrow = hash(vec2(floor((wpos.x + wpos.z) * 1.1), floor(wpos.y / 11.0)));
+		col *= mix(0.6, 1.25, furrow) * mix(0.8, 1.0, step(0.5, fract(wpos.y / 6.0)));
+	}
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
@@ -373,7 +378,7 @@ static func tree_material(kind: int) -> ShaderMaterial:
 		for i in 3:
 			var made := ShaderMaterial.new()
 			made.shader = grow_shader
-			made.set_shader_parameter("albedo", [Vector3(0.07, 0.2, 0.04), Vector3(0.2, 0.17, 0.05), Vector3(0.08, 0.05, 0.03)][i])
+			made.set_shader_parameter("albedo", [Vector3(0.12, 0.34, 0.07), Vector3(0.32, 0.27, 0.08), Vector3(0.34, 0.22, 0.13)][i])
 			made.set_shader_parameter("leafy", 0.0 if i == 2 else 1.0)
 			made.set_shader_parameter("grow", look_mixes.x)
 			made.set_shader_parameter("tint", look_tint)

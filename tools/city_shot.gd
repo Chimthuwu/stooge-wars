@@ -88,10 +88,19 @@ func _process(_delta: float) -> bool:
 		shots.append({"pos": home + Vector3(30, 6, 30), "look": home + Vector3(0, 300, 0), "name": "ascent_from_start"})
 		shots.append({"pos": Vector3(moon.x + 40, 1180, moon.z + 40), "look": Vector3(moon.x, 700, moon.z), "name": "ascent_looking_down"})
 		shots.append({"pos": Vector3(moon.x + 118, moon.y + 6, moon.z + 30), "look": Vector3(moon.x + 60, moon.y - 10, moon.z), "name": "moon_arrival"})
-		var park: Vector3 = w.park_centre()
-		shots.append({"pos": park + Vector3(-110, 640, 90), "look": park + Vector3(0, 560, 0), "name": "tree_park_from_roofs"})
-		shots.append({"pos": park + Vector3(14, 560, 14), "look": park + Vector3(-4, 590, -10), "name": "tree_park_spiral"})
-		shots.append({"pos": park + Vector3(6, 704, 6), "look": park + Vector3(-60, 672, -22), "name": "tree_park_crown_bridge"})
+		# The same views, plain and then jungle: the whole city should change, not one tree in it.
+		var views := [
+			["overview", home + Vector3(-260, 260, 380), home + Vector3(0, -40, 0)],
+			["core_close", home + Vector3(40, 90, 90), home + Vector3(-40, 60, -60)],
+			["street_up", home + Vector3(60, -20, 40), home + Vector3(-80, 160, -60)],
+			["far_forest", home + Vector3(0, 60, 0), home + Vector3(420, 140, -120)],
+		]
+		var rooms := _halls(1)
+		if not rooms.is_empty():
+			views.append(["hall", rooms[0].pos, rooms[0].look])
+		for view in views:
+			for jungle in [false, true]:
+				shots.append({"pos": view[1], "look": view[2], "name": ("jungle_" if jungle else "plain_") + view[0], "jungle": jungle})
 		var pad := Vector3((w.DESCENT_BLOCK.x + 0.5) * w.BLOCK, w.HOME_HEIGHT, (w.DESCENT_BLOCK.y + 0.5) * w.BLOCK)
 		shots.append({"pos": pad + Vector3(16, 8, 14), "look": pad, "name": "descent_pad"})
 		var zero: Vector3 = w.depths.zeros[0]
@@ -102,6 +111,14 @@ func _process(_delta: float) -> bool:
 		return false
 	camera.make_current()
 	settle += 1
+	# A jungle view holds the jungle look on (the biome blend would otherwise ease it back).
+	var jungle: bool = shots[index].get("jungle", false)
+	if jungle or settle == 1:
+		w.look_mix = Vector4(1, 0, 0, 0) if jungle else Vector4.ZERO
+		w.Batch.set_look(w.look_mix, Vector3.ONE, game.get_tree(), w.look_mix2)
+		if w.far_material:
+			w.far_material.set_shader_parameter("mixes", w.look_mix)
+		w.far_look(w.look_mix.x > 0.001)
 	if settle < 40:
 		return false
 	RenderingServer.force_draw(false)

@@ -20,6 +20,7 @@ varying vec3 size;
 varying float high;
 varying float flat_face;
 varying vec4 body;
+varying float leafy;   // 0 bark to 1 leaf: the crown of a jungle tower
 varying vec3 real_at;  // before the biome bends it: the cut follows the real thing
 varying float dist;    // metres from the camera (VERTEX alone is only the size of the unit box)
 
@@ -31,20 +32,38 @@ void vertex() {
 	vec3 point = VERTEX;
 	// Each look is a push away from the plain shape, scaled by its weight, so a change of
 	// biome slides from one skyline to the next instead of snapping.
+	leafy = 0.0;
 	if (mixes.x > 0.001) {
-		// Distant towers taper like giant trunks, while smaller silhouettes rise into crowns.
-		float height = clamp(VERTEX.y + 0.5, 0.0, 1.0);
-		vec3 trunk = VERTEX;
+		float tall = length(MODEL_MATRIX[1].xyz);
 		if (body.a > 0.5 && body.a < 1.5) {
-			trunk.xz *= mix(0.38, 1.38, height);
-			trunk.y *= 1.48;
+			// A tower becomes a tree, in the same proportions as the near one: a round trunk
+			// a half again as wide as the tower, flared at the foot, under a domed canopy.
+			// The subdivided mesh has its rings gathered at both ends, and they are spread in
+			// metres here: 60 m of flare at the foot (rings at 0, 6 and 12% of the mesh), 24 m of crown at the top (88 and 94%).
+			float hv = VERTEX.y + 0.5;
+			float up = hv;
+			float m = 1.45;
+			if (hv < 0.3) {
+				float d = hv / 0.12 * 60.0;
+				up = min(d / tall, 0.45);
+				m = 1.45 * (1.0 + 0.3 * exp(-d / 45.0));
+			} else if (hv > 0.7) {
+				float d = (1.0 - hv) / 0.12 * 24.0;
+				up = max(1.0 - d / tall, 0.55);
+				m = mix(1.5, 2.7, smoothstep(0.0, 8.0, d)) * mix(1.0, 0.54, smoothstep(14.0, 24.0, d)) ;
+				leafy = 1.0 - smoothstep(18.0, 26.0, d);
+			}
+			float edge = max(abs(VERTEX.x), abs(VERTEX.z));
+			vec2 round_xz = length(VERTEX.xz) > 0.0001 ? normalize(VERTEX.xz) * edge * m : vec2(0.0);
+			vec3 tree = vec3(round_xz.x, up - 0.5, round_xz.y);
+			point = mix(VERTEX, tree, mixes.x);
 		} else if (body.a < 0.5) {
+			vec3 trunk = VERTEX;
+			float height = clamp(VERTEX.y + 0.5, 0.0, 1.0);
 			trunk.xz *= mix(0.45, 1.32, height);
 			trunk.y *= 1.35;
-		} else {
-			trunk.y *= 1.12;
+			point += (trunk - VERTEX) * mixes.x;
 		}
-		point += (trunk - VERTEX) * mixes.x;
 	}
 	if (mixes.y > 0.001) {
 		// Rave skylines break into offset horizontal bands.
@@ -81,7 +100,8 @@ void fragment() {
 		discard;
 	}
 	vec3 silhouette = body.rgb;
-	silhouette = mix(silhouette, vec3(0.07, 0.11, 0.06), 0.6 * mixes.x);
+	silhouette = mix(silhouette, vec3(0.30, 0.20, 0.12), 0.85 * mixes.x);
+	silhouette = mix(silhouette, mix(vec3(0.12, 0.34, 0.07), vec3(0.32, 0.27, 0.08), step(0.7, hash(floor(at.xz * 0.07)))), leafy * mixes.x);
 	if (mixes.y > 0.001) {
 		float stripe = step(0.5, fract(at.y * 0.025 + body.b));
 		silhouette = mix(silhouette, mix(vec3(0.14, 0.07, 0.13), vec3(0.07, 0.06, 0.08), stripe), 0.6 * mixes.y);
@@ -116,7 +136,7 @@ void fragment() {
 			vec2 cell = vec2(floor((at.x + at.z) / 2.5), floor(at.y / 3.5));
 			if (fade >= 0.5) {
 				light += vec3(0.42, 0.28, 0.12) * 0.03;  // far off: a steady faint glow
-			} else if (hash(cell) > 0.985 && fract(at.y / 3.5) < 0.4) {
+			} else if (hash(cell) > 0.985 + 0.012 * mixes.x && fract(at.y / 3.5) < 0.4) {
 				light += vec3(0.42, 0.28, 0.12);
 			}
 		}
@@ -147,6 +167,52 @@ static func box() -> Mesh:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3.ONE
 	return mesh
+
+# A box with its rings gathered toward both ends (and two columns across every face), so a
+# tower in the far layer can be shaped into a trunk, a flared foot and a crown by the shader.
+# On its own it is exactly a unit box, so the far layer only uses it while the world is jungle
+# (the plain box has far fewer triangles). Cached: built once.
+static var _tower_mesh: Mesh
+
+static func tower_box() -> Mesh:
+	if _tower_mesh:
+		return _tower_mesh
+	var rings := [0.0, 0.06, 0.12, 0.5, 0.88, 0.94, 1.0]
+	var cols := 2
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var corners := [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]
+	for side in 4:
+		var a: Vector2 = corners[side]
+		var b: Vector2 = corners[(side + 1) % 4]
+		var normal := Vector3(b.y - a.y, 0, -(b.x - a.x)).normalized()
+		for r in rings.size() - 1:
+			for c in cols:
+				var p0: Vector2 = a.lerp(b, float(c) / cols)
+				var p1: Vector2 = a.lerp(b, float(c + 1) / cols)
+				var y0: float = rings[r] - 0.5
+				var y1: float = rings[r + 1] - 0.5
+				_quad(tool, Vector3(p0.x, y0, p0.y), Vector3(p1.x, y0, p1.y), Vector3(p1.x, y1, p1.y), Vector3(p0.x, y1, p0.y), normal)
+	for top in [true, false]:
+		var y := 0.5 if top else -0.5
+		var normal := Vector3.UP if top else Vector3.DOWN
+		for i in cols:
+			for j in cols:
+				var x0 := -0.5 + float(i) / cols
+				var x1 := -0.5 + float(i + 1) / cols
+				var z0 := -0.5 + float(j) / cols
+				var z1 := -0.5 + float(j + 1) / cols
+				if top:
+					_quad(tool, Vector3(x0, y, z0), Vector3(x0, y, z1), Vector3(x1, y, z1), Vector3(x1, y, z0), normal)
+				else:
+					_quad(tool, Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1), normal)
+	_tower_mesh = tool.commit()
+	return _tower_mesh
+
+static func _quad(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3) -> void:
+	for corner in [a, b, c, a, c, d]:
+		tool.set_normal(normal)
+		tool.add_vertex(corner)
 
 static func drum(sides: int = 9) -> Mesh:
 	var mesh := CylinderMesh.new()

@@ -34,11 +34,13 @@ This is the source of truth for the current state. Where an older document disag
   - A car bay on loop 1.
   - A two-station train at 492 m (`sky/city_train.gd`).
 - Five landmarks: Giza, Eiffel, Big Ben, Needle, Colosseum.
-- **Tree Park** (`park_*` in `city_world.gd`):
-  - 2×2 blocks at `PARK = (3, -1)`. The trunk rises from 380 m to 700 m.
-  - A 169-tread spiral, boughs and leaves.
-  - Radial bridges from neighbouring roofs onto landing rings, which are left open where the spiral passes through.
-  - Railgun on the crown, health halfway up.
+- **The Jungle city** (the owner's requirement; there is **no Tree Park**, and none is to come back):
+  - Landing on a Jungle-biome platform turns the whole city into a forest; leaving it restores the plain city. This is the existing biome flow (`enter()`, `_blend_air()`, `Batch.set_look()`), not a second trigger.
+  - Near: every tower chunk carries a round bark trunk, ribs, vines, boughs with leaf clusters, buttress roots under the lowest chunk and a layered canopy over the roof (`_forest_tower` in `sky/tower_city.gd`). Hall rooms and the railway slot are left open (no trunk there). Parts have no collision.
+  - They are built from three shared unit shapes in the shared tree materials, so each chunk merges them into a few batches; the `tree_grow` group hides them unless Jungle is on.
+  - Far: `sky/far.gd` shapes the far layer's towers into the same trunks and crowns (a subdivided `tower_box` mesh and a jungle vertex profile), and the outer skyline ring uses the same layer.
+  - Rewards: the Railgun and a health pack are `fixed` pickups on the two tallest roofs of the old park blocks (3..4, -1..0).
+  - Fixed rewards (`add_loot(..., fixed=true)`) bypass ambient thinning, the 700-place cap and `extras.swap()`. Paths' route-end prizes use it.
 - Paths are on at 16% (`path_chance() == 0.16`).
 - Not present:
   - No hostiles (`hostile() == false`); `sky/critters.gd` is kept for later.
@@ -69,7 +71,8 @@ Run them all with `bash tools/run_tests.sh`: it exits 1 if any strict test fails
 
 | Script | Kind | What it proves |
 |---|---|---|
-| `tools/park_climb.gd` | natural input | For every roof bridge: start on the roof and walk in onto the landing. Walk round the lowest landing, climb the spiral tread by tread to the crown, get onto the crown. Walk out from every landing onto its roof. The player is only ever placed on a roof (way in) or a landing (way out). |
+| `tools/city_walk.gd` | natural input | Picked skybridges (core and transition ring), walked end to end in both directions with the real controller, in plain and with the jungle forest on. Then a hall: from the balcony, walk in through the doorway. The player starts on the bridge's near end or the balcony, **not on the home roof**. Timeouts are game time. |
+| `tools/jungle_city_check.gd` | system + physics | Landing on a real Jungle-tagged platform enters Jungle and the blend rises, landing on a plain one takes it back (two round trips). Towers in the core, a hall, the transition ring and the lowest/middle/roof chunks have trunks, roots and canopies, merged into few batches; the same chunk builds identically twice and in reverse order; chunks streamed in while Jungle is on are drawn at once and stay hidden after leaving; three round trips leave no extra nodes; trees add no collision; the Tree Park is gone and its rewards are on roofs. Headless: says nothing about how it looks. |
 | `tools/city_probe.gd` | system probe (teleports) | World composition, ring bounds, moon climb, landmarks, highway traffic. Bay car drive, hijack, train ride between stations, descent pad, moon. It does **not** prove a player can reach these things. |
 | `tools/highway_drive.gd` | probe (drives the car directly) | A full lap of each loop with and against the traffic, within 150 s. |
 | `tools/pickup_check.gd` | logic | Every pickup kind's effect. Ammo refill amount and cap for every limited gun. Unknown kinds. No ammo boxes in arenas. |
@@ -87,14 +90,14 @@ Run one: `godot --headless --path . --script res://tools/<name>.gd`. A test that
 
 ### Not yet tested by natural input
 
-- Walking from the home roof to the Tree Park or a hall.
+- Walking from the home roof to a hall or a skybridge (`city_walk` starts on the bridge or balcony).
 - Going through a hall's floors.
 - Boarding the train through its doors.
 - Entering the car bay on foot.
 - Reaching the descent pad.
 - The moon climb.
 
-There's no multi-scene performance baseline yet. The only measurement is `tools/city_perf.gd`'s short start-area run: 42 fps on the desktop build, and the web build hasn't been measured.
+Jungle city cost (RX 6600, 1280x720, `tools/city_perf.gd`, build with the forest vs `c35581e`): start roof 36 fps plain / 37 jungle (was 41 / 43; draw calls 667 plain, 899 jungle, was 664); dense core and overview 60 fps both; hall interior 57 fps jungle (was 60), 910 draw calls. Triangles in the plain city are unchanged (the tree-shaped far mesh is used only while Jungle is on). The start-roof frame rate fell about 5 fps in both looks (more nodes: ~31.6k vs 27.5k, from the batched tree parts). There's no multi-scene performance baseline yet. The only measurement is `tools/city_perf.gd`'s short start-area run: 42 fps on the desktop build, and the web build hasn't been measured.
 
 ## Publishing (only when the owner asks)
 

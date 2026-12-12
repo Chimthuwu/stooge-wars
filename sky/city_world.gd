@@ -25,22 +25,6 @@ const RAIL_SPAN := 5         # and this many blocks each way along it
 const HIGHWAY_SCALE := 0.6
 const BAY := [0, 82]         # the car bay: loop 0, beside station 82, on the inner side
 const DESCENT_BLOCK := Vector2i(-1, 0)
-# The Tree Park: a 2x2-block gap in the transition ring holding a lesser Great Tree. A spiral
-# of steps winds up its trunk, boughs carry leaf platforms, and from each neighbouring roof
-# in reach a bridge runs straight in to a landing ring round the trunk at that roof's height
-# (left open where the spiral passes through), so the park is part of the rooftop routes.
-const PARK := Vector2i(3, -1)           # its north-west block; it covers PARK .. PARK + (1, 1)
-const PARK_TRUNK := 9.0                 # trunk radius
-const PARK_FOOT := 380.0                # where the trunk rises from (far below the roofs)
-const PARK_STEPS_FROM := 430.0          # the spiral starts here...
-const PARK_CROWN := 700.0               # ...and comes out on the crown
-const PARK_STEP_RISE := 1.6             # metres up per step: an easy hop
-const PARK_STEP_TURN := 0.38            # radians round per step (about 4.5 m at the step's middle)
-const PARK_BOUGH_EVERY := 14.0
-const PARK_REACH := 38.0              # nothing of the tree goes further from the trunk than this
-const PARK_LANDING_OUT := 13.5      # landing rings reach this far from the centre (over the treads)
-const PARK_LANDING_BELOW := 4.6     # open where a tread top is up to this far below a landing (you jump from it)
-const PARK_LANDING_ABOVE := 2.6     # or this far above it (you walk under it)
 const SITES := {
 	"giza": {"at": Vector2(560.0, -140.0), "foot": 135.0},
 	"eiffel": {"at": Vector2(-420.0, 300.0), "foot": 80.0},
@@ -110,7 +94,7 @@ func build_home() -> void:
 
 func _make_tower(x: int, z: int) -> Dictionary:
 	var empty := {"top": 0.0, "width": 0.0, "rim": 0}
-	if Vector2i(x, z) == DESCENT_BLOCK or _station_block(x, z) or _park_block(x, z):
+	if Vector2i(x, z) == DESCENT_BLOCK or _station_block(x, z):
 		return empty
 	var ring := _ring(x, z)
 	var here := super._make_tower(x, z)
@@ -129,200 +113,45 @@ func _make_tower(x: int, z: int) -> Dictionary:
 			here.setback = minf(float(here.get("setback", here.top)), floorf(here.top / CHUNK.y) * CHUNK.y)
 	return here
 
-func _park_block(x: int, z: int) -> bool:
-	return x >= PARK.x and x <= PARK.x + 1 and z >= PARK.y and z <= PARK.y + 1
-
-func park_centre() -> Vector3:
-	return Vector3((PARK.x + 1) * BLOCK, 0.0, (PARK.y + 1) * BLOCK)
-
-# Path platforms and the like keep out of the tree.
-func blocked(at: Vector3, half: float) -> bool:
-	var c := park_centre()
-	if Vector2(at.x - c.x, at.z - c.z).length() < PARK_REACH + half + 4.0 and at.y > PARK_FOOT - 10.0 and at.y < PARK_CROWN + 40.0:
-		return true
-	return super.blocked(at, half)
-
-# Everything of the tree that you can stand on, as [kind, centre, size, turn] specs (boxes),
-# so the probe can check the route the same way it is built.
-func park_route() -> Array:
-	var c := park_centre()
-	var specs: Array = []
-	# The spiral: a tread every PARK_STEP_RISE, stepping round the trunk.
-	var steps := int((PARK_CROWN - PARK_STEPS_FROM) / PARK_STEP_RISE)
-	for i in steps + 1:
-		var a := i * PARK_STEP_TURN
-		var out := Vector3(sin(a), 0, cos(a))
-		specs.append(["step", c + out * (PARK_TRUNK + 2.0) + Vector3(0, PARK_STEPS_FROM + i * PARK_STEP_RISE, 0), Vector3(4.6, 0.6, 4.0), a])
-	# Bridges to the neighbouring roofs, each arriving on a landing ring round the trunk.
-	var bridges := park_bridges()
-	var landing_tops: Array = bridges.map(func(b): return b[1].y + 0.7)
-	# Boughs out from the trunk, the golden angle apart, each with a leaf at its end; none near
-	# a landing's height, where it would cross a bridge or close over the ring.
-	var k := 0
-	var h := PARK_STEPS_FROM + 8.0
-	while h < PARK_CROWN - 6.0:
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash([SEED, "park bough", k])
-		var a := k * 2.39996 + rng.randf_range(-0.2, 0.2)
-		# Turned on round the trunk until it crosses the spiral's band clear of every tread, so
-		# no bough hangs over a tread (a head-bump on the climb) or cuts through one.
-		var turns := 0
-		while not _bough_clear(h, a) and turns < 24:
-			a += 0.26
-			turns += 1
-		var out := Vector3(sin(a), 0, cos(a))
-		var length := rng.randf_range(12.0, PARK_REACH - PARK_TRUNK - 8.0)
-		if landing_tops.any(func(top): return absf(top - h) < 4.0):
-			h += PARK_BOUGH_EVERY
-			k += 1
-			continue
-		specs.append(["bough", c + out * (PARK_TRUNK + length * 0.5) + Vector3(0, h, 0), Vector3(rng.randf_range(2.4, 3.6), 1.4, length), a])
-		specs.append(["leaf", c + out * (PARK_TRUNK + length + 3.0) + Vector3(0, h + 0.4, 0), Vector3(rng.randf_range(4.5, 6.5), 0.8, 0.0), a])
-		h += PARK_BOUGH_EVERY
-		k += 1
-	specs.append_array(bridges)
-	specs.append_array(park_landings(bridges))
-	# The crown: a landing on top of the trunk, one hop above the last tread (no wider than the
-	# trunk, so nothing hangs over the spiral), and leaves round it to jump out to.
-	specs.append(["leaf", c + Vector3(0, PARK_CROWN, 0), Vector3(PARK_TRUNK + 0.5, 0.8, 0.0), 0.0])
-	for i in 6:
-		var a := i * TAU / 6.0 + 0.4
-		specs.append(["leaf", c + Vector3(sin(a), 0, cos(a)) * 22.0 + Vector3(0, PARK_CROWN - 4.0 + (i % 3) * 3.0, 0), Vector3(7.0, 0.9, 0.0), a])
-	return specs
-
-func park_bridges() -> Array:
-	var c := park_centre()
-	var found: Array = []
-	for n in [Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(2, 0), Vector2i(2, 1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(0, 2), Vector2i(1, 2)]:
-		var bx: int = PARK.x + n.x
-		var bz: int = PARK.y + n.y
-		var t: Dictionary = tower(bx, bz)
-		if t.top < PARK_STEPS_FROM + 10.0 or t.top > PARK_CROWN - 4.0 or t.has("giant") or t.has("landmark"):
-			continue
-		var middle := Vector3((bx + 0.5) * BLOCK, 0, (bz + 0.5) * BLOCK)
-		var width: float = _width_at(t, t.top - 1.0)
-		# Straight at the trunk, from just inside the roof edge to the outside of the landing
-		# ring at the roof's height, so the bridge is level and meets the tree.
-		var u := Vector3(middle.x - c.x, 0, middle.z - c.z).normalized()
-		var to_edge := width * 0.5 / maxf(absf(u.x), absf(u.z))
-		var finish := Vector3(middle.x, 0, middle.z) - u * (to_edge - 1.5)
-		var start := c + u * PARK_LANDING_OUT
-		var length := Vector3(finish.x - start.x, 0, finish.z - start.z).length()
-		var y: float = t.top - 0.7
-		if Highways.hits(start.lerp(finish, 0.5) + Vector3(0, y, 0), Vector3(2.0, 1.0, length * 0.5)):
-			continue
-		# The landing is open where the spiral passes through its height; a bridge arriving
-		# there would end over a gap, so it is left out.
-		var arrive := atan2(u.x, u.z)
-		if _landing_cut(t.top, arrive, 0.2):
-			continue
-		found.append(["bridge", start.lerp(finish, 0.5) + Vector3(0, y, 0), Vector3(3.0, 1.4, length), arrive])
-	return found
-
-# Whether a bough at height `h` and angle `a` passes the spiral's band clear of the treads:
-# room to jump from the tread below it, and to stand under it on the tread above.
-func _bough_clear(h: float, a: float) -> bool:
-	var steps := int((PARK_CROWN - PARK_STEPS_FROM) / PARK_STEP_RISE)
-	for i in steps + 1:
-		var tread_top := PARK_STEPS_FROM + i * PARK_STEP_RISE + 0.3
-		if tread_top > h - 0.7 - PARK_LANDING_BELOW and tread_top < h + 0.7 + PARK_LANDING_ABOVE and absf(angle_difference(a, i * PARK_STEP_TURN)) < 0.22 + 0.25:
-			return false
-	return true
-
-# Whether a landing ring with its top at `top` is left open at angle `a` (within `pad` radians):
-# where a tread of the spiral is close to the ring's height, so the spiral runs through the
-# ring with headroom both ways (more below it, where you jump from the treads).
-func _landing_cut(top: float, a: float, pad: float) -> bool:
-	var steps := int((PARK_CROWN - PARK_STEPS_FROM) / PARK_STEP_RISE)
-	for i in steps + 1:
-		var tread_top := PARK_STEPS_FROM + i * PARK_STEP_RISE + 0.3
-		if tread_top > top - PARK_LANDING_BELOW and tread_top < top + PARK_LANDING_ABOVE and absf(angle_difference(a, i * PARK_STEP_TURN)) < 0.22 + pad:
-			return true
-	return false
-
-# The landing rings: one at the height of each bridge, round the trunk over the spiral's band.
-func park_landings(bridges: Array) -> Array:
-	var c := park_centre()
-	var found: Array = []
-	var pieces := 28
-	var mid := (PARK_TRUNK + PARK_LANDING_OUT) * 0.5
-	var along := TAU * PARK_LANDING_OUT / pieces + 0.3
-	for bridge in bridges:
-		var top: float = bridge[1].y + 0.7
-		for k in pieces:
-			var a := k * TAU / pieces
-			if _landing_cut(top, a, PI / pieces):
-				continue
-			found.append(["landing", c + Vector3(sin(a), 0, cos(a)) * mid + Vector3(0, top - 0.3, 0), Vector3(along, 0.6, PARK_LANDING_OUT - PARK_TRUNK), a])
-	return found
-
-func _build_park() -> void:
-	var c := park_centre()
-	var bark := matte(Color(0.34, 0.2, 0.12))
-	var leaf_mat := matte(Color(0.12, 0.32, 0.15))
-	var sap := glow(Color(1.0, 0.62, 0.16) * 0.8)
-	var root := Node3D.new()
-	root.name = "TreePark"
-	add_child(root)
-	var height := PARK_CROWN - PARK_FOOT
-	disc(root, c + Vector3(0, PARK_FOOT + height * 0.5, 0), PARK_TRUNK, height, bark)
-	for i in 5:
-		var a := i * TAU / 5.0
-		block(root, c + Vector3(sin(a), 0, cos(a)) * (PARK_TRUNK - 0.05) + Vector3(0, PARK_FOOT + height * 0.5, 0), Vector3(0.6, height, 0.6), sap, -1, a)
-		# Roots flaring out at the foot.
-		block(root, c + Vector3(sin(a), 0, cos(a)) * (PARK_TRUNK + 6.0) + Vector3(0, PARK_FOOT + 6.0, 0), Vector3(3.0, 14.0, 12.0), bark, -1, a)
-	var route := park_route()
-	for spec in route:
-		match spec[0]:
-			"step":
-				block(root, spec[1], spec[2], bark, -1, spec[3])
-			"bough", "bridge", "landing":
-				block(root, spec[1], spec[2], bark, -1, spec[3])
-			"leaf":
-				var crown: bool = spec[1].y >= PARK_CROWN - 0.1 and Vector2(spec[1].x - c.x, spec[1].z - c.z).length() < 1.0
-				var leaf_body := disc(root, spec[1], spec[2].x, spec[2].y, leaf_mat, 0 if crown else -1)
-				if crown:
-					number(leaf_body, spec[2].y * 0.5, NEON[1])
-	# Lamps hung under every few steps, so the spiral reads from across the city at night.
-	for i in range(0, route.size(), 9):
-		if route[i][0] == "step":
-			block(root, route[i][1] + Vector3(0, -1.2, 0), Vector3(0.8, 0.8, 0.8), sap)
-	var label := Label3D.new()
-	label.text = "THE TREE PARK"
-	label.modulate = Color(0.75, 1.0, 0.55)
-	label.font_size = 96
-	label.pixel_size = 0.03
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position = c + Vector3(0, PARK_CROWN + 14.0, 0)
-	add_child(label)
-	# Something worth the climb: health on the way up, a gun at the crown.
-	var steps: Array = route.filter(func(spec): return spec[0] == "step")
-	starter.append({"pos": c + Vector3(0, PARK_CROWN + 1.6, 0), "kind": "rail"})
-	starter.append({"pos": steps[steps.size() / 2][1] + Vector3(0, 1.0, 0), "kind": "health"})
+# The Railgun and a health pack, on the two tallest roofs of the four blocks east of the core
+# where the old Tree Park stood: a rooftop run to reach, with a view of the whole city.
+func _roof_rewards() -> void:
+	var roofs: Array = []
+	for x in range(3, 5):
+		for z in range(-1, 1):
+			var here := tower(x, z)
+			if here.top > 0.0 and not here.has("giant") and not here.has("landmark"):
+				roofs.append([float(here.top), Vector3((x + 0.5) * BLOCK, here.top + 1.6, (z + 0.5) * BLOCK)])
+	roofs.sort_custom(func(a, b): return a[0] > b[0])
+	for i in mini(2, roofs.size()):
+		starter.append({"pos": roofs[i][1], "kind": "rail" if i == 0 else "health", "fixed": true})
 
 # Past the city edge there is nothing to stand on but the landmarks, spires and paths, so the
 # skyline beyond is drawn: a wide band of low-detail silhouettes from just past the city edge
 # out to the haze, so the view carries a couple of kilometres.
 func build_far() -> void:
 	super.build_far()
-	var many := MultiMesh.new()
-	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.mesh = box_mesh(Vector3.ONE)
-	many.instance_count = 360
+	# In the far layer's own material, so the skyline turns to forest with the rest of the city.
+	var items: Array = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([SEED, "skyline"])
-	for i in many.instance_count:
+	for i in 360:
 		var angle := rng.randf() * TAU
 		var out := rng.randf_range(330.0, 2400.0)
 		var tall := rng.randf_range(200.0, 760.0)
 		var wide := rng.randf_range(24.0, 70.0)
 		var at := Vector3(home.x + cos(angle) * out, tall * 0.5, home.z + sin(angle) * out)
-		many.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(wide, tall, wide)), at))
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = many
-	node.material_override = matte(Color(0.13, 0.105, 0.14))
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+		items.append(Far.item(at, Vector3(wide, tall, wide), Color(0.2, 0.17, 0.21), 0.0, Color.TRANSPARENT, true))
+	skyline_walls = Far.batch(self, Far.box(), far_material)
+	Far.fill(skyline_walls, items)
+
+var skyline_walls: MultiMeshInstance3D
+
+func far_look(trees: bool) -> void:
+	var changed := trees != far_trees
+	super.far_look(trees)
+	if changed and skyline_walls and skyline_walls.multimesh:
+		skyline_walls.multimesh.mesh = Far.tower_box() if trees else Far.box()
 
 # ---------------------------------------------------------------- set pieces
 
@@ -338,7 +167,7 @@ func build_landmark() -> void:
 	train = CityTrain.new()
 	add_child(train)
 	train.setup(self, {"y": TRACK_Y + 0.8, "z": TRACK_Z, "stations": [-TRACK_REACH, TRACK_REACH], "lift_top": HOME_HEIGHT})
-	_build_park()
+	_roof_rewards()
 	# The starter set, on the home roof in plain sight.
 	for spec in [[Vector3(-6, 1.2, -6), "health"], [Vector3(6, 1.2, -6), "ammo"], [Vector3(-6, 1.2, 6), "launcher"], [Vector3(6, 1.2, 6), "shotgun"]]:
 		starter.append({"pos": home + spec[0], "kind": spec[1]})
@@ -458,9 +287,9 @@ func bay_parking() -> Array:
 #   guns: only some 88 x 56 x 88 m cells hold one at all, and then not every candidate spot;
 #   health and ammo: about half the spots;
 #   power-ups (mayhem, fury, leap): about a quarter.
-func add_loot(at: Vector3, kind: String) -> void:
-	if curated:
-		super.add_loot(at, kind)
+func add_loot(at: Vector3, kind: String, fixed: bool = false) -> void:
+	if curated or fixed:
+		super.add_loot(at, kind, fixed)
 		return
 	var roll := posmod(hash(Vector3i(at.round())), 100)
 	if game and game.WEAPON_KINDS.has(kind):

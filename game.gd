@@ -2158,7 +2158,8 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 		if spec.kind == "ammo" and arena_choice < SKY:
 			continue
 		# A share of the usual guns are the classic ones instead, the same at a place every time.
-		var swapped: String = extras.swap(spec.kind, spec.pos)
+		# A reward put there on purpose stays what it is.
+		var swapped: String = spec.kind if spec.get("fixed", false) else extras.swap(spec.kind, spec.pos)
 		if swapped != spec.kind:
 			spec = {"pos": spec.pos, "kind": swapped}
 		var item := Node3D.new()

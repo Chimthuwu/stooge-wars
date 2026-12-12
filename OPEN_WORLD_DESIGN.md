@@ -6,6 +6,14 @@
 **Working branch:** `city-recovery`  
 **Reference project:** `Chimthuwu/SkyJump3D`
 
+> **Owner requirement (supersedes anything below about a Tree Park).** The permanent Tree Park is removed.
+> Landing on a Jungle-biome platform transforms the whole existing city into a giant forest: every tower
+> becomes a tree (round bark trunk, buttress roots, boughs, collars of leaves, a layered canopy), the far
+> skyline turns into the same forest, and leaving Jungle restores the plain city. It is a reactive biome
+> transformation, not another world, menu option or landmark. Implemented in `sky/tower_city.gd`
+> (`_forest_tower`), `sky/far.gd` (`tower_box`, jungle profile) and `sky/batch.gd` (tree materials);
+> proved by `tools/jungle_city_check.gd`. `main` and `city-recovery` point at the same commit.
+
 ---
 
 ## 1. Direction: what we are actually building
@@ -19,7 +27,7 @@ Stooge Wars should preserve that **gameplay identity and progression structure**
 The correct direction is therefore:
 
 - Keep **City to Moon** as the main surface world and starting hub.
-- Keep Tower City's buildings, traversable roofs, skybridges, paths, highways, train, landmarks and Tree Park. These are valuable additions, not distractions to remove.
+- Keep Tower City's buildings, traversable roofs, skybridges, paths, highways, train and landmarks. These are valuable additions, not distractions to remove.
 - Make those spaces serve a broader SkyJump-style movement and exploration loop.
 - Restore challenge and progression through authored arenas/dungeons and carefully placed boss encounters, rather than flooding the ordinary city with random enemies.
 - Preserve the Depths/Hell journey and eventually reconnect the upper route to space/planet content.
@@ -34,11 +42,8 @@ The audit was performed against `city-recovery`, not the older `main` snapshot.
 - `city-recovery` is **seven commits ahead of `main` and zero behind** at the time of review.
 - `main` still points at `2099aec` (“City to Moon open world, four new guns, portal gun as its own weapon”).
 - `city-recovery` replaces the compact `sky/city_moon.gd` implementation with `sky/city_world.gd`, which extends `sky/tower_city.gd`.
-- The branch adds the Tree Park and associated screenshots/map, restores the Tower City building generator, adds the two highway loops and takeover traffic, adds the train on the Tower City rail corridor, and fixes real ammo-box behaviour.
-- Four committed visual references are in `docs/city/`:
-  - `00_tree_park_from_roofs.png`
-  - `01_tree_park_spiral.png`
-  - `02_tree_park_crown_bridge.png`
+- The branch restores the Tower City building generator, adds the two highway loops and takeover traffic, adds the train on the Tower City rail corridor, and fixes real ammo-box behaviour.
+- The committed visual references are in `docs/city/` (the city map, plus the plain and jungle city views once `tools/city_shot.gd` has been run):
   - `city_map_top_down.png`
 - The branch also contains the updated weapon/UT work and test tools. Do not overwrite those changes with an old `main` implementation.
 
@@ -50,7 +55,7 @@ The audit was performed against `city-recovery`, not the older `main` snapshot.
 2. Keep the current ten-map arena mode and its UT map work separate from open-world progression.
 3. Preserve the current weapon set, portal gun, open-world limited-ammo model, and arena unlimited-ammo decision.
 4. Preserve the corrected `ammo` pickup / separate `energy` pickup behaviour.
-5. Preserve the direct Moon climb, Depths/platform-0 route, Black Gate/Hell progression, highway loops, traffic hijacking, two-station train and Tree Park.
+5. Preserve the direct Moon climb, Depths/platform-0 route, Black Gate/Hell progression, highway loops, traffic hijacking, and the two-station train.
 6. Preserve deterministic procedural generation. Do not introduce unseeded randomness into generated world layouts or route placement.
 7. Do not globally re-enable ordinary enemy swarms just to make the world resemble SkyJump3D. Put combat in deliberate challenge spaces first.
 8. Do not blindly raise path density from `0.16` to the old `0.82`; measure traversal and route readability first.
@@ -109,9 +114,9 @@ The old SkyJump archive contains superseded level plans. Agents must use the cur
 - Railway at y=492, with two stations at x=±210 and lifts to roof height.
 - Direct climb to the Moon, Depths/platform 0 below, and Hell at the lower end.
 - Sparse procedural floating routes (`path_chance() == 0.16`).
-- Tree Park at `PARK = Vector2i(3, -1)`, occupying a 2×2-block gap in the transition ring. Its trunk rises from y=380 to y=700, with 169 spiral treads, boughs, leaf landings, roof bridges, a mid-climb health reward and a Railgun at the crown.
+- The Tree Park that once stood in a 2×2-block gap east of the core has been removed (owner decision, see the Jungle requirement below). Its blocks are ordinary towers again; the Railgun and a health pack now sit on the two tallest roofs of those blocks.
 
-The Tree Park is an effective new landmark. The committed screenshots show that it reads from rooftop height, has a climbable spiral and offers a reward at the crown. It needs refinement and better route testing, not replacement.
+
 
 ### Buildings
 
@@ -153,11 +158,11 @@ The CityWorld policy does not know that a path-end weapon is the route's guarant
 Confirmed in the current branch:
 
 - `tools/pickup_check.gd` increments `fails` and prints `CHECK FAIL`, but finishes with `quit()` and no non-zero exit code. A failing check therefore does not reliably fail an automated run.
-- `tools/park_climb.gd` logs a climb failure and then continues to the bridge test. It selects only the first bridge. On a bridge timeout, it still emits a message worded as if the bridge was walked onto the roof. The test also teleports the player directly to the first tread and later directly to the bridge start.
+- (History) `tools/park_climb.gd` was replaced by `tools/city_walk.gd`, which walks skybridges and a hall doorway with real input and times out in game time.
 - `tools/highway_drive.gd` teleports the vehicle onto the highway and uses scripted steering/drive calls, rather than testing access from the bay with normal player input. Its “with/against traffic” labels are reversed for the selected lane: it selects `Highways.LANES[1]` (-2.8), whose traffic runs opposite the positive station-index direction, but labels `way > 0` as “with traffic”. It logs a stopped lap but does not fail the process.
 - `tools/city_probe.gd` teleports the player to the vehicle, hijack target, train carriage, descent pad and Moon. It is a useful system probe, not evidence of a complete natural player journey.
 - `tools/city_shot.gd` deliberately parks the player and uses a free inspection camera. It is a screenshot harness, not a traversal test.
-- `tools/city_perf.gd` measures a short fixed start-area run. It does not independently profile the dense core, a multistorey interior, Tree Park, vehicle driving, train movement, falling/streaming or Depths.
+- `tools/city_perf.gd` measures a short fixed start-area run. It does not independently profile the dense core, a multistorey interior, vehicle driving, train movement, falling/streaming or Depths.
 
 **Fix:** every test script needs a failure counter or explicit assertions, a non-zero exit code on failure, unambiguous `PASS`/`FAIL` output and a final summary. Failed stages must abort dependent stages. A timeout must never be reported as success. Keep teleport-based probes as unit/integration tests, but add separate natural-input acceptance tests.
 
@@ -178,7 +183,7 @@ These are not all equally urgent. The best next traversal work is:
 1. Hoverboard/surf mode as a real movement state, with visible board, momentum, turn banking and glide interaction.
 2. Wall-climb/wall-jump with stamina and a clear release/jump contract, reusing the current collision/mantle helpers without breaking grapple.
 3. Ground pound as a readable dive/landing move that can interact with selected platform fates or combat encounters.
-4. Rail grinding on authored rails, highway-side rails and selected Tree Park boughs. Treat this as a new attachment/traversal system, not as a cosmetic train-rail effect.
+4. Rail grinding on authored rails, and highway-side rails. Treat this as a new attachment/traversal system, not as a cosmetic train-rail effect.
 
 Do not implement all four in one large `game.gd` rewrite. Each mechanic needs a separate testable slice.
 
@@ -189,7 +194,7 @@ Do not implement all four in one large `game.gd` rewrite. Each mechanic needs a 
 There is already useful infrastructure to build on:
 
 - `sky/critters.gd` and the creature/boss resources remain in the project. `Critters.ONLY_BOSSES` is currently true, reflecting the previous decision to remove ordinary swarms.
-- The five landmarks and Tree Park provide six obvious macro destinations.
+- The five landmarks are the obvious macro destinations (a sixth still has to be chosen).
 - Tower City halls can already contain multistorey interiors.
 - The arena builder and existing weapons can support combat rooms, but Arena Match should remain a separate mode.
 
@@ -203,14 +208,14 @@ Do not enable Space as a quick toggle before the city/challenge loop is tested. 
 
 ### P1 — reported performance needs a better baseline
 
-The current `PLAN-SKYWORLD.md` reports 42 fps average / 28 fps minimum and 789 draw calls at 1280×720 on an RX 6600, compared with 58 fps for the compact city and 18.6 fps for plain Tower City. This is useful reported evidence, but `city_perf.gd` only measures a fixed start-area run; it does not represent the worst-case route, interior, Tree Park, traffic or streaming costs.
+The current `PLAN-SKYWORLD.md` reports 42 fps average / 28 fps minimum and 789 draw calls at 1280×720 on an RX 6600, compared with 58 fps for the compact city and 18.6 fps for plain Tower City. This is useful reported evidence, but `city_perf.gd` only measures a fixed start-area run; it does not represent the worst-case route, interior, traffic or streaming costs.
 
 Before optimising, create a repeatable 4–5 scene baseline on the same device and build:
 
 1. Start roof / initial city view.
 2. Dense core at street/roof height.
 3. Inside a tall hall, with the player moving between floors.
-4. Tree Park climb and crown/roof bridges.
+4. The jungle forest: plain and jungle views from the same cameras.
 5. Highway driving or train ride, plus one falling/streaming test.
 
 Record average/minimum frame time, draw calls, node count, active physics objects, chunk-build time and visible chunk count. Do not remove detail or flatten geometry until a measured hotspot justifies it.
@@ -224,7 +229,7 @@ The world should read as one connected climbable place, not a list of disconnect
 **Opening: Home roof**
 
 - Spawn on the current home roof at y=600.
-- Put the player within clear view of the city, Tree Park, highway loops and Moon route.
+- Put the player within clear view of the city, highway loops and Moon route.
 - Teach the current verbs organically: move, jump, air-jump, glide, grapple and pick up the starter guns.
 - Keep the initial area calm. Starter items should be easy to read and not compete with a wall of HUD/tutorial copy.
 
@@ -235,17 +240,16 @@ The world should read as one connected climbable place, not a list of disconnect
 - Put reliable small rewards at the end of deliberately signposted routes.
 - Keep ambient procedural loot scarce; make route-end prizes and landmark rewards reliable.
 
-**Mid-world traversal: Tree Park, highways, train and landmarks**
+**Mid-world traversal: highways, train and landmarks**
 
-- Tree Park should be a signature route with a main spiral and optional branch routes. The current 169-tread climb can remain as the long route, but should gain meaningful intermediate landings, visual wayfinding and optional shortcuts. The player should be able to choose between a careful climb, a grapple-assisted route and branch/leaves that reward exploration.
-- Make at least one branch-bough visibly reach each valid neighbouring roof. The number of bridges is currently conditional; expose the actual generated count and test every generated bridge rather than assuming four exist.
+- The jungle forest (owner requirement above) is decoration over the existing towers: it adds no routes and takes none away. Walking routes stay the roofs, skybridges, ledges and halls.
 - Keep the highway loops as optional high-speed routes, not the only way across the map. Add grindable rail sections later only after the rail mechanic is stable.
 - Keep the train as a useful long-distance transport route, with natural station access and clear door/platform relationships.
 - Give the five landmarks distinct approaches and rewards; avoid making them merely skyline silhouettes with generic pickups.
 
 **Challenge progression: six distinct destinations**
 
-Use the five landmarks plus Tree Park as an initial set of six macro challenge anchors, subject to checking that each structure can support an interesting entrance and interior. If one site is unsuitable, keep it as a traversal landmark and move the dungeon entrance to a nearby dedicated structure.
+Use the five landmarks as the initial macro challenge anchors (a sixth is still to be chosen), subject to checking that each structure can support an interesting entrance and interior. If one site is unsuitable, keep it as a traversal landmark and move the dungeon entrance to a nearby dedicated structure.
 
 Suggested identities:
 
@@ -256,7 +260,6 @@ Suggested identities:
 | Big Ben | Timed rotating/stepping route, clock-face platforms | Rhythm/timing challenge with a boss room at the top; reward a checkpoint or movement resource. |
 | Needle | Thin external ledges, lift/zip/grapple route | A risk-heavy vertical route with a secret side pocket; reward a long-range weapon. |
 | Colosseum | Wide approach, multiple entry levels, ring routes | A clear combat arena with a Guardian; reward a weapon/ammo/health cache. |
-| Tree Park | 169-step main spiral, boughs, leaves and roof bridges | A movement-focused challenge with an optional branch/crown secret; retain the Railgun crown reward and add intermediate discoveries. |
 
 Each challenge needs a distinct silhouette, route topology and vertical rhythm. Do not simply reuse the same room and swap the palette. This follows the reference project's rule that mechanics can be shared while architecture must not become a clone.
 
@@ -278,7 +281,6 @@ Keep `sky/journey.gd` as the colour authority. Current `ART_DIRECTION.md` says c
 - Use biome colours as readable signatures and use them on platform underside/rim, environmental props and selected lighting.
 - Every intended biome should be discoverable in the city/depth route and have an actual gameplay modifier or interaction (not just a background colour change).
 - Keep pickups and hostile boss telegraphs clearer/brighter than scenery.
-- Review Tree Park's hard-coded label/sap colours against the current journey palette. Keep the natural bark/leaf materials, but route strong accent/glow choices through `Journey` where practical.
 
 ### 6.3 Loot and reward tiers
 
@@ -290,7 +292,7 @@ Adopt a clear reward hierarchy:
 4. **Roof/bridge:** a meaningful but not guaranteed ambient pickup; routes should be legible.
 5. **Procedural path endpoint:** guaranteed route prize. Never let generic loot thinning delete this.
 6. **Landmark/dungeon:** curated fixed reward with explicit weapon identity; avoid random substitution on key rewards.
-7. **Tree Park mid-route/crown:** retain health and Railgun reward; add one or two optional branch discoveries, not piles of filler.
+7. **Roof rewards:** the Railgun and health pack stay on the roofs of the old park blocks; add no filler.
 8. **Moon/Depths:** sparse, high-value rewards tied to the difficulty and risk.
 
 The current ammo policy is sensible: one box tops up all limited weapons the player owns, while an unusable box remains available. Add a HUD hint when an ammo pickup cannot yet be used or the relevant weapons are full, so the player understands why it remains.
@@ -312,10 +314,10 @@ The sequence below deliberately separates validation, core loop, traversal mecha
 3. Reconcile `README.md`, `PLAN-SKYWORLD.md`, `to-do.md`, `ART_DIRECTION.md` and `GAME_DESIGN.md`. Keep `GAME_DESIGN.md` arena-specific if that is its purpose; link to the new open-world design doc rather than mixing the two modes.
 4. Repair test harness contracts:
    - `tools/pickup_check.gd`: `quit(1)` when `fails > 0`; test all ammo-cap edge cases and each authored pickup kind.
-   - `tools/park_climb.gd`: stop immediately on failed tread/crown/bridge stage; use a failure counter; do not run downstream tests after a failed prerequisite; do not claim bridge success on timeout; test every generated bridge.
+   - `tools/city_walk.gd` replaced the Tree Park test: it times out in game time and walks every picked skybridge both ways, with and without the jungle forest.
    - `tools/highway_drive.gd`: correct direction labels; assert a full lap within a bounded time/distance; non-zero exit on stop, wall-lock or missed lap.
    - `tools/city_probe.gd`: separate its teleport-based system probes from natural-input acceptance tests and emit a clear summary.
-5. Create a natural-input route test from the home roof to one hall roof and one Tree Park access point. Teleports may position the player for isolated subsystem probes, but must not be used to prove end-to-end access.
+5. Create a natural-input route test from the home roof to one hall roof. Teleports may position the player for isolated subsystem probes, but must not be used to prove end-to-end access.
 6. Expand `city_perf.gd` or add `city_perf_scenes.gd` for the baseline scenes in §5's performance section.
 7. Reconcile layout documentation: either correct “every tower stands” and the hall percentage description or change the generator only after deciding the intended density. Remove the stale `city_crowd.gd` reference.
 
@@ -323,14 +325,14 @@ The sequence below deliberately separates validation, core loop, traversal mecha
 
 - New: `AGENTS.md`, `OPEN_WORLD_DESIGN.md`.
 - Existing docs: `README.md`, `PLAN-SKYWORLD.md`, `to-do.md`.
-- Tests: `tools/pickup_check.gd`, `tools/park_climb.gd`, `tools/highway_drive.gd`, `tools/city_probe.gd`, `tools/city_perf.gd` (or a new scene-perf script).
+- Tests: `tools/pickup_check.gd`, `tools/city_walk.gd`, `tools/jungle_city_check.gd`, `tools/highway_drive.gd`, `tools/city_probe.gd`, `tools/city_perf.gd` (or a new scene-perf script).
 - Only touch `sky/city_world.gd` for documentation/diagnostic hooks if needed; avoid gameplay changes in this phase.
 
 **Acceptance**
 
 - Every test exits non-zero on any failed assertion.
 - A deliberately forced failure in each test harness is proven to fail the process.
-- `park_climb` does not proceed after a failed climb and tests all valid generated bridges.
+- `city_walk` tests skybridges and a hall doorway and fails on timeout.
 - Highway lap output correctly distinguishes both traffic directions and fails when the lap does not complete.
 - A natural-input route from home to a real destination succeeds without teleporting the player during the route.
 - Baseline perf output covers all selected scenes on the same build/device and can be compared to future runs.
@@ -344,13 +346,13 @@ The sequence below deliberately separates validation, core loop, traversal mecha
 
 1. Implement the guaranteed route-prize contract between `sky/paths.gd` and `sky/city_world.gd`.
 2. Add tests for route start/mid/prize placement, world streaming, duplicate suppression and reward identity.
-3. Use `city_map_top_down.png` and `city_map.gd` as the structural map baseline. Add a side/elevation map or route graph view showing tower tops, hall entrances, roof bridges, park bridges, railway, highways, Moon climb and Depths gate.
+3. Use `city_map_top_down.png` and `city_map.gd` as the structural map baseline. Add a side/elevation map or route graph view showing tower tops, hall entrances, roof bridges, railway, highways, Moon climb and Depths gate.
 4. Make the six main exploration destinations readable from the start roof using restrained signage/beacons/landmark silhouettes. Do not add bright signage to every building.
 5. Add a natural traversal test from home to:
    - one hall entrance and through two interior floors;
    - one roof and its connecting bridge;
-   - the Tree Park entrance and its main climb;
-   - at least one Tree Park branch-to-roof bridge;
+   - one hall's doorway and lobby;
+   - at least one skybridge, in plain and jungle;
    - the station platform and train carriage;
    - the highway car bay and road surface.
 6. Add explicit loot tests for curated rewards vs ambient thinning. Major rewards must remain fixed; ambient drops can remain deterministic/randomized.
@@ -369,7 +371,7 @@ The sequence below deliberately separates validation, core loop, traversal mecha
 
 **Goal:** prove the intended game loop with one memorable challenge before building six.
 
-**Recommended slice:** Tree Park → neighbouring roof → a dedicated entrance → short dungeon/traversal course → one Guardian/boss → a fixed reward → an unlocked route/gate.
+**Recommended slice:** a landmark or tall hall → a dedicated entrance → short dungeon/traversal course → one Guardian/boss → a fixed reward → an unlocked route/gate.
 
 **Work**
 
@@ -403,7 +405,7 @@ The sequence below deliberately separates validation, core loop, traversal mecha
 **Work**
 
 1. Convert the successful vertical slice into reusable *systems* (challenge state, entrance/exit, reward, boss completion, unlock event), not a fixed room layout.
-2. Build six distinct layouts at the five existing landmarks plus Tree Park, or move any unsuitable site to a nearby dedicated structure.
+2. Build six distinct layouts at the five existing landmarks and one more site, or move any unsuitable site to a nearby dedicated structure.
 3. Give each challenge a different route topology, vertical rhythm, encounter setup, secret and reward. The table in §6.1 is the suggested starting brief.
 4. Use biome identity to change both presentation and mechanics where appropriate (e.g. low gravity, wind, slippery ice, weaker jumps, hazard/heat zones). Keep all gameplay modifiers in a shared rule contract, not per-dungeon duplicates.
 5. Tie rewards into the current weapon/pickup/ammo economy. Use explicit curated reward entries for the six major rewards.
@@ -429,7 +431,7 @@ Implement in this order:
 1. **Hoverboard/surf mode.** Double-jump can enter a board state (or an explicitly bound alternate action if that is more readable). Build a real board mesh/model, attach it to the player/viewmodel, tune momentum and steering, add visual banking/trail, and define how it interacts with glide. Do not change the existing air-jump behaviour until the board state is tested.
 2. **Wall climb/wall-jump.** Add a clear latch condition, valid-surface filtering, grip/stamina drain and recovery, upward movement and a wall-jump release. Ensure it does not latch to pickups, thin decorative meshes, moving vehicles or invalid surfaces. Preserve grapple and mantle priority.
 3. **Ground pound.** Add an intentional dive state, controllable descent, landing impact and recovery window. Only selected breakable/fate platforms or enemies should respond. Do not make every landing destroy geometry.
-4. **Rail grind.** Define rails as authored spline/path data with attach, velocity projection, steering, detach and collision rules. Add one test rail in a safe area, then one highway/Tree Park rail. Keep train track collision and rail grinding separate concepts.
+4. **Rail grind.** Define rails as authored spline/path data with attach, velocity projection, steering, detach and collision rules. Add one test rail in a safe area, then one highway rail. Keep train track collision and rail grinding separate concepts.
 
 Each mechanic gets its own implementation branch/commit, tests and manual playtest notes.
 
@@ -448,11 +450,11 @@ Each mechanic gets its own implementation branch/commit, tests and manual playte
 
 **Work**
 
-1. Audit all `Biomes.DATA` entries against accessible positions in City World, Tree Park, landmarks, Moon and Depths.
+1. Audit all `Biomes.DATA` entries against accessible positions in City World, landmarks, Moon and Depths.
 2. Add a generated biome coverage report/map showing which biomes appear, at what height/distance, and what movement rule each applies.
 3. Ensure each intended biome has one signature look, one meaningful gameplay rule or interaction, readable platform underside/rim identity and a restrained amount of scenery.
 4. Ensure fire/Hell stays in the intended lower band. Keep the platform-0 / Black Gate / Hell progression consistent with current `HELL_FROM = -800` unless explicitly revised.
-5. Review `sky/journey.gd` and hard-coded scenery accent colours, particularly Tree Park signage and glow. Do not undo the colour-earned direction.
+5. Review `sky/journey.gd` and hard-coded scenery accent colours. Do not undo the colour-earned direction.
 6. Review platform shape families: boxes, round discs, beams, pads, ledges, moving/decaying platforms and themed surfaces should form a readable weighted mix. Avoid arbitrary randomness that makes jumps unfair.
 
 **Acceptance**
@@ -488,7 +490,7 @@ Each mechanic gets its own implementation branch/commit, tests and manual playte
 **Work**
 
 - Use the Phase 0 baseline after every substantive world-generation change.
-- Profile dense core, interiors, Tree Park and vehicles separately. Identify whether cost is draw calls, physics bodies, chunk generation, shader work or node traversal before changing architecture.
+- Profile dense core, interiors, the jungle forest and vehicles separately. Identify whether cost is draw calls, physics bodies, chunk generation, shader work or node traversal before changing architecture.
 - Reuse existing batch/instancing patterns for static city/route geometry where measured; do not merge surfaces that need separate visibility/collision or per-instance animation.
 - Consider LOD for distant skyline/landmark detail and distance budgets for moving traffic.
 - Keep the route map and screenshot harness up to date. Add screenshots of actual gameplay routes, not only static views.
@@ -521,7 +523,7 @@ At minimum, the player must be able to:
 1. Leave the home roof and reach a normal hall entrance without teleporting.
 2. Enter a hall, move through multiple floors via stairs/lifts and reach the roof.
 3. Traverse a skybridge/step route to another roof.
-4. Reach the Tree Park from the city, climb a meaningful section with actual inputs, reach the crown and walk at least one real bridge onto a neighbouring roof.
+4. Reach a hall from the city, walk in through its doorway and cross at least one skybridge, with actual inputs.
 5. Board the train from a station platform while stopped, ride it, and disembark naturally.
 6. Enter the car bay, take a parked vehicle, exit safely and drive a real section of highway; hijack a traffic vehicle using normal proximity/input.
 7. Reach a challenge entrance, complete the traversal and boss encounter and collect the reward.
@@ -533,7 +535,7 @@ A teleport may be used to isolate a subsystem (for example, place a car on a kno
 
 - One gameplay recording or screenshot sequence for each accepted natural route.
 - One map/elevation image for the city and the six challenge anchors.
-- One side-by-side visual comparison for any major Tree Park, biome, building or dungeon art pass.
+- One side-by-side visual comparison for any major biome, building or dungeon art pass.
 - A perf table with device, resolution, build SHA, average/min FPS/frame-time, draw calls and active physics objects.
 - Explicit list of tests not run, including any limitation on the agent's machine.
 
@@ -571,13 +573,13 @@ Use agents as separate specialists with clear interfaces. Do not let three agent
 
 > Work from `city-recovery`. This is a test-infrastructure task, not a gameplay task. Do not change game design, weapon balance, world geometry or art.
 >
-> Repair `tools/pickup_check.gd`, `tools/park_climb.gd`, `tools/highway_drive.gd` and `tools/city_probe.gd` so every failure is machine-detectable and the output cannot claim success after a timeout.
+> Repair `tools/pickup_check.gd`, `tools/city_walk.gd`, `tools/highway_drive.gd` and `tools/city_probe.gd` so every failure is machine-detectable and the output cannot claim success after a timeout.
 >
 > Requirements:
 > - Every check contributes to a final failure count; exit non-zero when any check fails.
 > - A failed prerequisite aborts dependent test stages.
-> - `park_climb` must not continue to bridge tests after a failed tread/crown stage; its bridge test must fail on timeout and must not teleport from the crown to the bridge start while claiming natural end-to-end traversal.
-> - Test every generated Tree Park bridge, not only the first.
+> - `city_walk` must fail on timeout and must not teleport across gaps while claiming natural traversal.
+> - Test every generated skybridge picked, not only the first.
 > - Correct the highway traffic-direction labels for the selected lane; a completed lap is an assertion, not just a log line.
 > - Keep teleport probes for isolated tests, but label them as such. Add a separate normal-input route acceptance test where the player is not teleported over the route being tested.
 > - Do not alter runtime code except for a small diagnostic hook proven necessary for the tests.
@@ -598,11 +600,11 @@ Use agents as separate specialists with clear interfaces. Do not let three agent
 
 > Work from `city-recovery` and the approved `OPEN_WORLD_DESIGN.md` brief. Implement one vertical slice only; do not build all six challenges yet.
 >
-> Recommended location: Tree Park and an adjacent roof, unless the source audit finds a safer existing anchor. The slice must be discoverable from the normal city route and must not require the player to be teleported into it.
+> Recommended location: a landmark or a tall hall, unless the source audit finds a safer existing anchor. The slice must be discoverable from the normal city route and must not require the player to be teleported into it.
 >
 > Build: a readable entrance → movement/traversal challenge → short distinct interior/set-piece → one controlled Guardian/boss encounter → guaranteed fixed reward → visible world unlock/return route. Keep ordinary streets calm; do not globally enable random hostiles. Do not merge this with Arena Match.
 >
-> Use a small progression state model with clear IDs/states rather than scattered booleans. Keep the reward explicit and bypass ambient weapon substitution. Preserve CityWorld, Tower City, Tree Park, vehicle/train and Depths/Moon functionality.
+> Use a small progression state model with clear IDs/states rather than scattered booleans. Keep the reward explicit and bypass ambient weapon substitution. Preserve CityWorld, Tower City, vehicle/train and Depths/Moon functionality.
 >
 > First provide a plan with exact files and acceptance tests; wait for review before implementation. After approval, implement the slice in its own commit. Include a natural-input test, a boss completion test, a reward test, screenshots and a list of limitations.
 
@@ -635,7 +637,7 @@ The open-world work should not be called “SkyJump3D-inspired and playable” u
 
 - A player can discover and traverse the city naturally without teleporting through missing route connections.
 - Tower City halls, roofs and bridges are genuinely usable with normal controls.
-- Tree Park is a worthwhile route with a clear entrance, climb, optional branches and verified roof connections.
+- The jungle city turns the whole skyline into a forest when you land in Jungle, and back when you leave.
 - Highway vehicles and the train are accessible and controllable by normal player input.
 - Procedural route ends reliably reward the player; major curated rewards remain fixed.
 - A complete challenge/dungeon/Guardian loop exists and advances visible world progression.
@@ -664,7 +666,7 @@ The open-world work should not be called “SkyJump3D-inspired and playable” u
 - [sky/critters.gd](https://github.com/Chimthuwu/stooge-wars/blob/city-recovery/sky/critters.gd)
 - [sky/wonder.gd](https://github.com/Chimthuwu/stooge-wars/blob/city-recovery/sky/wonder.gd)
 - [sky/biomes.gd](https://github.com/Chimthuwu/stooge-wars/blob/city-recovery/sky/biomes.gd)
-- [Tree Park climb test](https://github.com/Chimthuwu/stooge-wars/blob/city-recovery/tools/park_climb.gd)
+- [City walk test](https://github.com/Chimthuwu/stooge-wars/blob/main/tools/city_walk.gd)
 - [Highway lap test](https://github.com/Chimthuwu/stooge-wars/blob/city-recovery/tools/highway_drive.gd)
 - [Pickup check](https://github.com/Chimthuwu/stooge-wars/blob/city-recovery/tools/pickup_check.gd)
 - [City probe](https://github.com/Chimthuwu/stooge-wars/blob/city-recovery/tools/city_probe.gd)
