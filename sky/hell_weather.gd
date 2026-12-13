@@ -65,7 +65,7 @@ func setup(owner_world) -> void:
 	bolt_material.disable_fog = true
 	bolt_material.no_depth_test = false
 	ash = _emitter(260, Color(0.32, 0.3, 0.3, 0.7), 0.05, Vector3(0, -0.6, 0), 3.0, 9.0, 0.6)
-	embers = _emitter(36, Color(1.0, 0.4, 0.08, 0.9), 0.05, Vector3(0, 1.2, 0), 2.5, 6.0, 0.4)
+	embers = _emitter(70, Color(0.4, 1.0, 0.8, 0.8), 0.05, Vector3(0, 1.2, 0), 2.5, 6.0, 0.4)
 	embers.mesh.material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rain = _rain()
 	var dust := _emitter(24, Color(0.50,0.52,0.44,0.23),0.025,Vector3(0.06,-0.09,0),2.6,0.65,0.03)
@@ -126,13 +126,13 @@ func _emitter(amount: int, colour: Color, size: float, gravity: Vector3, life: f
 	return node
 
 func _rain() -> CPUParticles3D:
-	var node := _emitter(420, Color(0.34, 0.07, 0.08, 0.5), 0.02, Vector3(1.5, -32.0, 0.6), 0.8, 12.0, 0.0)
+	var node := _emitter(420, Color(0.3, 0.34, 0.5, 0.45), 0.02, Vector3(1.5, -32.0, 0.6), 0.8, 12.0, 0.0)
 	var streak := BoxMesh.new()
 	streak.size = Vector3(0.012, 0.55, 0.012)
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color = Color(0.42, 0.1, 0.1, 0.45)
+	material.albedo_color = Color(0.4, 0.44, 0.62, 0.4)
 	streak.material = material
 	node.mesh = streak
 	node.initial_velocity_min = 0.0
@@ -166,7 +166,7 @@ func strike(kind: String, from: Vector3 = Vector3.ZERO) -> void:
 	last_strike_kind = kind
 	# The light comes from the bolt's side, from above.
 	flash_dir = (player_at - at - Vector3(0, 200.0, 0)).normalized() if kind != "far" else Vector3(cos(angle + PI), -0.5, sin(angle + PI)).normalized()
-	flash_tint = Color(0.7, 0.78, 1.0).lerp(Color(1.0, 0.86, 0.9), rng.randf() * 0.35)
+	flash_tint = Color(0.66, 0.74, 1.0).lerp(Color(0.72, 0.55, 1.0), rng.randf() * 0.6)
 	var peak: float = {"far": 0.35, "bolt": 0.7, "near": 1.0, "rare": 1.5}[kind]
 	pulses.clear()
 	var t := 0.0
@@ -245,11 +245,11 @@ func tick(delta: float) -> void:
 			drone.play()
 		next_event -= delta
 		if next_event <= 0:
-			var cue: String = ["water","drag","thunder_far","blood","footfall","breath","groan"][crypt_cues % 7]
+			var cue: String = ["water","whisper","skitter","drag","footfall","whisper","breath","heartbeat","skitter","groan"][crypt_cues % 10]
 			var angle := crypt_cues * 2.39
 			sound_at(cue, player_at + Vector3(cos(angle)*8,3,sin(angle)*8), -22,crypt_cues%3)
 			crypt_cues += 1
-			next_event = 8 + (crypt_cues * 7 % 13)
+			next_event = 4 + (crypt_cues * 7 % 9)
 		return
 	ash.visible = not sheltered
 	embers.visible = not sheltered
@@ -381,13 +381,14 @@ func _ambience(delta: float, player_at: Vector3, sheltered: bool) -> void:
 	var far := randf_range(60.0, 240.0)
 	var at := player_at + Vector3(cos(angle) * far, randf_range(-20.0, 40.0), sin(angle) * far)
 	if roll < 0.28:
-		_play("scream", randi() % 3, -11.0 + randf_range(-3.0, 2.0), at)
+		# A whisper, right behind your ear.
+		_play("whisper", randi() % 3, -8.0, player_at - game.camera.global_basis.z * -2.5 + Vector3(randf_range(-1.5, 1.5), 1.0, 0))
 	elif roll < 0.52:
 		_play("chain", randi() % 3, -9.0, at)
 	elif roll < 0.66:
 		_play("collapse", randi() % 2, -7.0, player_at + Vector3(cos(angle) * 400.0, 0, sin(angle) * 400.0))
 	elif roll < 0.84:
-		_play("call", randi() % 3, -10.0, at)
+		_play("skitter", randi() % 3, -9.0, player_at + Vector3(cos(angle) * 9.0, -1.0, sin(angle) * 9.0))
 	else:
 		# Something dragged, close: where you cannot see it.
 		_play("drag", randi() % 2, -13.0, player_at + Vector3(cos(angle) * 14.0, -1.0, sin(angle) * 14.0))

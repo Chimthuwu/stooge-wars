@@ -10,6 +10,7 @@ const Multiplayer := preload("res://mp.gd")
 const Hud := preload("res://hud.gd")
 const SkyWorld := preload("res://sky/base.gd")
 const SkyAir := preload("res://sky/air.gd")
+const Watchers := preload("res://watchers.gd")
 const SKY_WORLDS := [preload("res://sky/city_world.gd"), preload("res://sky/hell_world.gd")]   # City to Moon, on the Tower City generator; Crawling Out of Hell
 const SKY := 10  # the open world comes after the ten arenas
 const LAST_ARENA := 11
@@ -110,6 +111,7 @@ var grapple_attached := false
 var grapple_anchor := Vector3.ZERO
 var grapple_line: Node3D
 var grapple_requested := false
+var weapon_power := 1.0            # Journey: raised by each eye you give your weapon
 var grapple_unlocked := true   # open worlds can hold it back (Crawling Out of Hell, until platform 0)
 var glide_hold_time := 0.0
 var glide_used := 0.0
@@ -2008,6 +2010,7 @@ func _build_arena() -> void:
 			player.collision_layer = 1
 			player.collision_mask = 1
 	sky_world = null
+	weapon_power = 1.0
 	sky_portal_spot = Vector3.INF
 	portals.clear_all()
 	_set_portal_module(false)
@@ -2055,6 +2058,9 @@ func _build_arena() -> void:
 		ArenaBuilder.add_landmarks(arena_root, arena_choice)
 	Lava.dress(arena_root, arena_choice, ArenaBuilder.quake_material("lava"))
 	
+	# Journey has its own watchers; every other map gets these.
+	if not (sky_world and sky_world.has_method("open_the_eye")):
+		Watchers.haunt(self, arena_root, arena_choice, arena_choice >= SKY)
 	grapple_unlocked = bool(arena_info.get("grapple", true))
 	arena_gravity = float(arena_info.get("gravity", GRAVITY))
 	arena_jump = float(arena_info.get("jump", JUMP))
@@ -2288,7 +2294,7 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 
 		if spec.kind != "health" and spec.kind != "portal" and not WEAPON_KINDS.has(spec.kind):
 			var tag := Label3D.new()
-			tag.text = {"flak": "MAYHEM", "fury": "FURY", "leap": "LEAP", "ammo": "AMMO"}.get(spec.kind, "ENERGY")
+			tag.text = {"flak": "MAYHEM", "fury": "FURY", "leap": "LEAP", "ammo": "AMMO", "sigil": "SHARPEN", "hook": "HOOK"}.get(spec.kind, "ENERGY")
 			tag.modulate = Hud.MAYHEM if spec.kind == "flak" else Hud.ENERGY
 			tag.position = Vector3(0, 0.85, 0)
 			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -4025,6 +4031,13 @@ func _update_pickups(delta: float) -> void:
 				_set_portal_module(true)
 				_request_weapon_switch(PORTAL_GUN)
 				_feedback("PORTAL GUN [V]: LEFT CLICK ONE PORTAL, RIGHT CLICK THE OTHER", 4.0, 3)
+			elif data.kind == "sigil":
+				weapon_power += 0.25
+				give_ammo()
+				_feedback("AN EYE OPENS ON YOUR WEAPON: DAMAGE +%d%%" % roundi((weapon_power - 1.0) * 100.0), 3.0, 3)
+			elif data.kind == "hook":
+				grapple_unlocked = true
+				_feedback("THE GRAPPLING HOOK", 4.0, 3)
 			elif data.kind == "health":
 				health = mini(100, health + 40)
 				_feedback("HEALTH +40", 2.0, 2)
@@ -4051,7 +4064,7 @@ func _update_pickups(delta: float) -> void:
 
 func _take_pickup(i: int) -> void:
 	var data: Dictionary = pickups[i]
-	data.timer = WEAPON_RESPAWN if WEAPON_KINDS.has(data.kind) else (PORTAL_RESPAWN if data.kind == "portal" else 8.0)
+	data.timer = WEAPON_RESPAWN if WEAPON_KINDS.has(data.kind) else (PORTAL_RESPAWN if data.kind == "portal" else (INF if data.kind in ["sigil", "hook"] else 8.0))
 	pickup_nodes[i].visible = false
 	pickups[i] = data
 	_play_cue_3d("pickup", pickup_nodes[i].global_position)

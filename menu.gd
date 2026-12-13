@@ -1,6 +1,8 @@
 extends Control
 # Every menu: a column down the left with the arena showing behind it.
 
+const Fighter := preload("res://fighter.gd")
+const Watchers := preload("res://watchers.gd")
 const BONE := Color(0.9, 0.93, 0.88)
 const DIM := Color(0.56, 0.56, 0.6)
 const ACID := Color(0.72, 1.0, 0.25)    # whatever you are about to press
@@ -43,6 +45,7 @@ var capturing_pad := ""
 var pending := {}         # a rebind waiting on what to do with the action that already held it
 const JOURNEY := 11       # Crawling Out of Hell: its own entry, never in a room
 var last_rooms = null
+var turntable: Node3D      # the character preview, while that page is open
 var column: VBoxContainer
 var scroller: ScrollContainer
 var heavy: FontVariation
@@ -87,7 +90,9 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		child.queue_free()
 	_backdrop()
 	match page:
-		"main": _main_page()
+		"main":
+			_main_page()
+			_watching_eye()
 		"play": _play_page()
 		"multiplayer": _multiplayer_page()
 		"options_sound": _sound_page()
@@ -95,6 +100,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		"options_controls": _controls_page()
 		"loading": _loading_page()
 		"exit": _exit_page()
+		"character": _character_page()
 		"pause": _pause_page()
 		"finished": _finished_page()
 	if not focused.is_empty():
@@ -569,9 +575,96 @@ func _main_page() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gap(2)
+	var last := HBoxContainer.new()
+	last.add_theme_constant_override("separation", 6)
+	column.add_child(last)
+	var character := _button(last, "CHARACTER", func(): open("character"), 36, 17)
+	character.name = "CHARACTER"
+	character.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not OS.has_feature("web"):
-		_button(column, "EXIT", func(): open("exit"), 36, 17).name = "EXIT"
+		var leave := _button(last, "EXIT", func(): open("exit"), 36, 17)
+		leave.name = "EXIT"
+		leave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	journey.grab_focus()
+
+# Something over the city, looking at whoever is at the menu.
+func _watching_eye() -> void:
+	var side := 620.0
+	var lid := Watchers.ScreenEye.new(side, Color(0.55, 0.95, 0.8), 0.82)
+	lid.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	lid.offset_left = -side - 90.0
+	lid.offset_right = -90.0
+	lid.offset_top = -side * 0.62
+	lid.offset_bottom = side * 0.38
+	lid.wait = 1.2
+	add_child(lid)
+
+# Six rows of choices on the left, the fighter turning on the right. Saved as you go.
+func _character_page() -> void:
+	_title("CHARACTER", 46, "How others see you. It changes nothing about how you play.", ARENA)
+	var settings = game.settings
+	var labels := ["BODY", "HEAD", "BACK", "SUIT", "ARMOUR", "GLOW"]
+	var limits: Array = Fighter.counts()
+	for slot in labels.size():
+		var color: Color = BONE
+		if slot == 3 or slot == 4:
+			color = (Fighter.COLOURS[settings.look[slot]][1] as Color).lightened(0.35)
+		elif slot == 5:
+			color = Fighter.glow_of(settings.look)
+		var key: String = Fighter.KEYS[slot]
+		_choice(key, labels[slot], Fighter.option_name(slot, settings.look[slot]), func(step):
+			settings.look[slot] = posmod(settings.look[slot] + step, limits[slot])
+			settings.save()
+			open("character"), true, color)
+	_label(column, "In team matches your glow shows your team's colour.", 13, DIM)
+	_gap(6)
+	_button(column, "SURPRISE ME", func():
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		settings.look = Fighter.random_look(rng)
+		settings.save()
+		open("character"), 38, 17).name = "RANDOM"
+	var done := _primary("DONE", func(): open("main"))
+	done.name = "DONE"
+	find_child("body_forward", true, false).grab_focus()
+	_preview()
+
+func _preview() -> void:
+	var holder := SubViewportContainer.new()
+	holder.stretch = true
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.offset_left = 620
+	add_child(holder)
+	var view := SubViewport.new()
+	view.own_world_3d = true
+	view.transparent_bg = true
+	view.msaa_3d = Viewport.MSAA_4X
+	holder.add_child(view)
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_CLEAR_COLOR
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.5, 0.5, 0.52)
+	environment.ambient_light_energy = 0.8
+	var holder_world := WorldEnvironment.new()
+	holder_world.environment = environment
+	view.add_child(holder_world)
+	for spec in [[Vector3(-0.7, -0.5, 0), 1.3, Color(1.0, 0.95, 0.88)], [Vector3(-0.2, 2.6, 0), 1.1, Color(0.8, 0.82, 0.95)]]:
+		var light := DirectionalLight3D.new()
+		light.rotation = spec[0]
+		light.light_energy = spec[1]
+		light.light_color = spec[2]
+		view.add_child(light)
+	var camera := Camera3D.new()
+	camera.fov = 34.0
+	camera.position = Vector3(0, 1.15, -3.9)
+	camera.rotation = Vector3(-0.04, PI, 0)
+	view.add_child(camera)
+	var turned := turntable.rotation.y if is_instance_valid(turntable) else 0.45
+	turntable = Node3D.new()
+	view.add_child(turntable)
+	turntable.rotation.y = turned
+	Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look)))
 
 func _exit_page() -> void:
 	_title("LEAVE\nSTOOGE WARS?", 48, "", ARENA)
@@ -841,6 +934,8 @@ func _room_row(entry: Dictionary) -> void:
 	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 func _process(delta: float) -> void:
+	if page == "character" and visible and is_instance_valid(turntable):
+		turntable.rotation.y += delta * 0.7
 	if visible and page == "multiplayer" and not game.mp.connected():
 		list_wait -= delta
 		if list_wait <= 0.0:

@@ -8,21 +8,22 @@ extends RefCounted
 # metres. A part is [name, parent, pivot (model space), Sculpt]; the first is the root.
 
 const Sculpt = preload("res://sky/sculpt.gd")
+const Bugs = preload("res://sky/hell_bugs.gd")
 
-const HIDE := Color(0.32, 0.14, 0.11, 1.0)       # burnt flesh
-const HIDE_DARK := Color(0.19, 0.10, 0.10, 1.0)  # cracked hide
-const HIDE_PALE := Color(0.50, 0.40, 0.36, 1.0)  # necrotic, bruised, stretched skin
-const BONE := Color(0.46, 0.38, 0.28, 1.0)       # aged bone
-const TOOTH := Color(0.62, 0.54, 0.38, 1.0)
-const WET := Color(0.46, 0.05, 0.07, 0.7)        # exposed tissue, glistening
-const BLOOD := Color(0.42, 0.02, 0.035, 0.7)     # fresh, dripping
+const HIDE := Color(0.19, 0.17, 0.27, 1.0)       # bruised flesh
+const HIDE_DARK := Color(0.105, 0.095, 0.17, 1.0)  # cracked hide
+const HIDE_PALE := Color(0.48, 0.47, 0.56, 1.0)  # necrotic, bruised, stretched skin
+const BONE := Color(0.52, 0.52, 0.48, 1.0)       # aged bone
+const TOOTH := Color(0.64, 0.64, 0.56, 1.0)
+const WET := Color(0.17, 0.04, 0.28, 0.7)        # exposed tissue, glistening
+const BLOOD := Color(0.11, 0.02, 0.2, 0.7)      # ink, dripping
 const VOID := Color(0.015, 0.008, 0.012, 0.95)  # a mouth, a socket
-const SINEW := Color(0.36, 0.10, 0.10, 0.7)
+const SINEW := Color(0.2, 0.08, 0.3, 0.7)
 const METAL := Color(0.17, 0.16, 0.19, 0.8)      # dark metallic growth
-const EMBER := Color(1.0, 0.30, 0.05, 0.0)       # internal light
-const SICK := Color(0.55, 0.62, 0.18, 0.0)       # diseased light
+const EMBER := Color(0.34, 0.85, 0.66, 0.0)     # cold light from inside
+const SICK := Color(0.55, 0.3, 0.9, 0.0)        # violet light
 
-const LOOKS := ["hell_imp", "hell_crawler", "flayed", "abomination", "spitter", "stalker", "archfiend", "hound", "mourner", "priest"]
+const LOOKS := ["hell_imp", "hell_crawler", "flayed", "abomination", "spitter", "stalker", "archfiend", "hound", "mourner", "priest", "skitter", "harvestman", "mantis", "centipede", "deathmoth"]
 
 static var rigs: Dictionary = {}
 static var materials: Dictionary = {}
@@ -32,7 +33,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 uniform float flash = 0.0;
-uniform vec3 rim_colour = vec3(0.55, 0.12, 0.05);
+uniform vec3 rim_colour = vec3(0.22, 0.15, 0.6);
 varying vec3 spot;
 
 void vertex() {
@@ -58,7 +59,7 @@ void fragment() {
 	float edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.6);
 	vec3 light = rim_colour * edge * 0.6 + vec3(0.25, 0.3, 0.38) * edge * 0.25 + base * 0.34;   // a little of its own, or it is a hole in the dark
 	if (wet) {
-		light += vec3(0.5, 0.1, 0.1) * edge * 0.5;
+		light += vec3(0.24, 0.1, 0.5) * edge * 0.5;
 	}
 	if (id < 0.5) {
 		float pulse = 0.75 + 0.25 * sin(TIME * 2.3 + spot.x * 5.0 + spot.y * 3.0);
@@ -515,8 +516,8 @@ static func _mourner() -> Array:
 	var head = Sculpt.new(92.0)
 	head.blob(v(0, 1.72, -0.55), v(0.28, 0.4, 0.3), robe, 0.12, 3, 7, v(0.7, 0, 0))   # the hood, hung forward over nothing
 	head.blob(v(0.0, 1.52, -0.76), v(0.19, 0.2, 0.08), Color(0.02, 0.015, 0.02, 1.0), 0.05, 3, 6)
-	head.blob(v(0.06, 1.55, -0.8), v(0.02, 0.016, 0.016), Color(0.8, 0.12, 0.05, 0.0), 0.0, 2, 4)
-	head.blob(v(-0.07, 1.54, -0.8), v(0.014, 0.012, 0.012), Color(0.8, 0.12, 0.05, 0.0), 0.0, 2, 4)
+	head.blob(v(0.06, 1.55, -0.8), v(0.02, 0.016, 0.016), EMBER, 0.0, 2, 4)
+	head.blob(v(-0.07, 1.54, -0.8), v(0.014, 0.012, 0.012), EMBER, 0.0, 2, 4)
 	head.spike(v(0.1, 1.95, -0.5), v(0.1, 0.3, 0.4), 0.03, BONE, v(0, 0.05, 0.3), 3)
 	var jaw = Sculpt.new(93.0)
 	jaw.tube([[v(0, 1.42, -0.6), 0.05, 0.03], [v(0, 1.2, -0.7), 0.05, 0.03], [v(0, 1.0, -0.78), 0.02, 0.02]], BONE, 4, 0.05)   # a long jaw hanging below the hood
@@ -539,8 +540,8 @@ static func _r(i: int) -> float:
 
 static func _priest() -> Array:
 	var body = Sculpt.new(101.0)
-	var cloth := Color(0.30, 0.04, 0.05, 1.0)
-	var gold := Color(0.36, 0.26, 0.1, 0.85)
+	var cloth := Color(0.08, 0.07, 0.24, 1.0)
+	var gold := Color(0.42, 0.44, 0.5, 0.85)
 	# A man gone wrong in ceremonial armour: a cracked breastplate, a high collar of bone, a robe stained to the knee.
 	body.tube([[v(0, -1.0, 0), 0.5, 0.4], [v(0, -0.3, 0.0), 0.36, 0.28], [v(0, 0.4, -0.05), 0.34, 0.26], [v(0, 0.85, -0.1), 0.3, 0.24], [v(0, 1.05, -0.12), 0.14, 0.13]], cloth, 8, 0.1)
 	body.plate(v(0, 0.45, -0.3), v(0.6, 0.7, 0.14), METAL, 0.1)
@@ -577,86 +578,6 @@ static func _priest() -> Array:
 	return [["body", "", Vector3.ZERO, body], ["head", "body", v(0, 1.05, -0.1), head], ["jaw", "head", v(0, 1.2, -0.06), jaw],
 		["arm_l", "body", v(-0.55, 0.9, -0.05), arm_l], ["arm_r", "body", v(0.55, 0.9, -0.05), arm_r]]
 
-# ---------------------------------------------------------------- the archfiend
-
-static func _archfiend() -> Array:
-	var body = Sculpt.new(71.0)
-	# It hangs, huge and armoured, over a ribcage that is a furnace; no legs, only a spine that goes on.
-	body.tube([[v(0, -5.0, 1.4), 0.5, 0.45], [v(0, -3.6, 0.9), 1.1, 0.9], [v(0, -2.0, 0.4), 2.2, 1.7], [v(0, 0.0, 0.0), 3.4, 2.3], [v(0, 2.0, -0.3), 3.6, 2.2], [v(0, 3.2, -0.6), 2.0, 1.5]], HIDE_DARK, 8, 0.1)
-	for i in 6:
-		var y := -1.6 + i * 0.8
-		var w := 3.0 - 0.15 * i
-		body.spike(v(w * 0.85, y, -1.4), v(0.9, -0.35, -1.5), 0.2, BONE, v(0.3, -0.9, -0.2), 5)
-		body.spike(v(-w * 0.85, y, -1.4), v(-0.9, -0.35, -1.5), 0.2, BONE, v(-0.3, -0.9, -0.2), 5)
-	body.blob(v(0, 0.3, -1.5), v(1.7, 1.9, 0.5), EMBER, 0.0, 3, 7)     # the furnace behind the ribs
-	body.blob(v(-0.9, 0.8, -1.8), v(0.5, 0.7, 0.3), WET, 0.2, 3, 6)
-	for i in 8:
-		body.spike(v(-2.4 + i * 0.7, 3.3, 0.7), v(0, 1.3 + 1.2 * fposmod(sin(i * 4.1), 1.0), 0.9), 0.24, BONE, v(0, 0.2, 0.9), 5)
-	for s in [-1.0, 1.0]:
-		body.blob(v(s * 4.0, 2.2, -0.1), v(1.7, 1.2, 1.5), HIDE, 0.18, 3, 7)
-		body.plate(v(s * 4.3, 3.2, -0.1), v(3.0, 0.5, 2.2), METAL, 0.18, v(0, 0, s * -0.4))
-		body.plate(v(s * 5.3, 2.3, -0.3), v(1.6, 0.4, 1.8), METAL, 0.2, v(0, 0.2 * s, s * -0.9))
-		for i in 3:
-			body.spike(v(s * (3.4 + i * 1.1), 3.5 + 0.1 * i, -0.2), v(s * 0.6, 1.5 + i * 0.6, -0.3), 0.3, BONE, v(0, 0.5, 0.5), 5)
-	body.blob(v(0, -0.6, -1.9), v(1.0, 1.4, 0.3), EMBER, 0.0, 3, 6)     # the heart, bare
-	body.tube([[v(0, -5.0, 1.4), 0.35, 0.3], [v(0.5, -7.0, 2.4), 0.25, 0.22], [v(-0.5, -9.0, 3.6), 0.15, 0.14], [v(0.8, -11.0, 4.0), 0.0, 0.0]], HIDE_DARK, 6, 0.1)
-	for i in 5:
-		body.spike(v(0.2 * i, -5.5 - i * 0.9, 1.6 + 0.3 * i), v(0.0, -0.2, 0.8), 0.14, BONE, v(0, 0, 0.3), 4)
-	var head = Sculpt.new(72.0)
-	# A crowned skull, long in the jaw, three eyes of ember on each side of a ridge.
-	head.blob(v(0, 5.3, -1.4), v(1.5, 1.7, 1.4), HIDE_DARK, 0.1, 4, 8, v(0.3, 0, 0))
-	head.plate(v(0, 6.6, -0.9), v(2.4, 0.4, 2.0), BONE, 0.16, v(0.3, 0, 0))
-	for s in [-1.0, 1.0]:
-		head.blob(v(s * 0.75, 5.5, -2.55), v(0.34, 0.2, 0.2), EMBER, 0.0, 2, 6)
-		head.blob(v(s * 0.55, 5.0, -2.7), v(0.2, 0.14, 0.14), EMBER, 0.0, 2, 5)
-		head.blob(v(s * 1.05, 5.0, -2.35), v(0.16, 0.12, 0.12), EMBER, 0.0, 2, 5)
-		head.spike(v(s * 1.1, 6.4, -0.9), v(s * 1.4, 2.4, 0.6), 0.34, BONE, v(s * 1.2, 1.5, 0.4), 5)
-		head.spike(v(s * 1.3, 6.1, -1.0), v(s * 2.6, 0.8, 0.3), 0.26, BONE, v(s * 0.8, -1.0, 0.0), 5)
-		head.spike(v(s * 0.5, 6.7, -1.0), v(s * 0.3, 2.8, 1.2), 0.22, BONE, v(0, 1.0, 1.0), 5)
-		head.spike(v(s * 1.4, 5.4, -1.6), v(s * 0.8, -0.2, 1.4), 0.24, BONE, v(s * 0.5, -0.4, 0.4), 4)
-	head.spike(v(0.0, 6.7, -1.1), v(0, 3.4, 0.8), 0.3, BONE, v(0, 1.2, 1.2), 5)
-	head.spike(v(0.0, 5.0, -2.5), v(0, -0.6, -1.6), 0.18, BONE, Vector3.ZERO, 4)   # the snout ridge
-	var jaw = Sculpt.new(73.0)
-	jaw.tube([[v(0, 4.5, -1.0), 1.0, 0.4], [v(0, 3.7, -2.0), 1.3, 0.5], [v(0, 3.1, -3.4), 0.8, 0.35]], HIDE_DARK, 6, 0.1)
-	_row_of_teeth(jaw, v(-0.9, 3.7, -2.4), v(0.9, 3.4, -3.2), 8, 0.9, v(0, 1, 0), TOOTH)
-	jaw.spike(v(1.0, 3.5, -2.8), v(0.5, 1.8, -0.3), 0.2, TOOTH, v(0, 0.5, 0), 4)
-	jaw.spike(v(-1.0, 3.5, -2.8), v(-0.5, 1.8, -0.3), 0.2, TOOTH, v(0, 0.5, 0), 4)
-	_row_of_teeth(head, v(-0.9, 4.4, -2.6), v(0.9, 4.3, -3.0), 7, 0.8, v(0, -1, 0), TOOTH)
-	# The arms: a vast pair, forearms like towers, and a lesser pair folded at the chest.
-	var arms: Array = []
-	for s in [-1.0, 1.0]:
-		var arm = Sculpt.new(74.0 + s)
-		arm.tube([[v(s * 4.3, 2.0, -0.1), 1.1, 1.0], [v(s * 6.4, -0.8, -0.8), 0.95, 0.9], [v(s * 6.0, -3.6, -2.2), 1.2, 1.1], [v(s * 5.2, -5.2, -3.0), 1.6, 1.4]], HIDE, 7, 0.14)
-		arm.plate(v(s * 6.9, -0.3, -0.6), v(0.6, 2.4, 1.6), METAL, 0.16, v(0, 0, s * 0.2))
-		arm.plate(v(s * 6.6, -3.4, -1.9), v(0.6, 2.2, 1.8), METAL, 0.16)
-		arm.blob(v(s * 5.0, -5.6, -3.2), v(1.8, 1.5, 1.7), BONE, 0.2, 3, 7)
-		for i in 5:
-			arm.spike(v(s * (4.0 + i * 0.6), -6.3, -3.8), v(s * 0.1, -2.0 - 0.2 * i, -1.4), 0.26, BONE, v(0, -0.4, -0.5), 4)
-		arm.spike(v(s * 6.6, -1.6, -1.2), v(s * 1.4, 0.2, -0.4), 0.3, BONE, v(0, 0.5, 0), 5)
-		arms.append(arm)
-	var small: Array = []
-	for s in [-1.0, 1.0]:
-		var arm = Sculpt.new(76.0 + s)
-		arm.tube([[v(s * 1.8, 1.0, -1.4), 0.5, 0.45], [v(s * 2.4, -0.4, -2.3), 0.4, 0.38], [v(s * 1.0, -1.4, -3.0), 0.32, 0.3]], HIDE_PALE, 6, 0.12)
-		for i in 4:
-			arm.spike(v(s * (0.6 + i * 0.28), -1.5, -3.1), v(0, -0.5, -0.8), 0.1, BONE, Vector3.ZERO, 3)
-		small.append(arm)
-	var wings: Array = []
-	for s in [-1.0, 1.0]:
-		var wing = Sculpt.new(78.0 + s)
-		var root := v(s * 2.0, 2.4, 1.6)
-		var tips: Array = [v(s * 7.0, 7.5, 3.4), v(s * 11.0, 6.0, 4.4), v(s * 13.0, 3.0, 4.8), v(s * 12.0, -1.0, 4.2), v(s * 8.0, -3.0, 3.0)]
-		for i in tips.size():
-			wing.tube([[root, 0.36, 0.3], [root.lerp(tips[i], 0.5) + v(0, 0.8, 0.4), 0.28, 0.24], [tips[i], 0.0, 0.0]], BONE, 5, 0.08)
-		for i in tips.size() - 1:
-			wing.sheet(root + v(0, 0, 0.2), [tips[i].lerp(root, 0.12), tips[i + 1].lerp(root, 0.12)], HIDE_DARK, 0.05)
-			wing.sheet(root + v(0, 0, 0.2), [tips[i].lerp(root, 0.45), tips[i + 1].lerp(root, 0.45)], HIDE_DARK, 0.05)
-		wings.append(wing)
-	return [["body", "", Vector3.ZERO, body], ["head", "body", v(0, 4.3, -0.8), head], ["jaw", "head", v(0, 4.5, -1.0), jaw],
-		["arm_l", "body", v(-4.3, 2.0, -0.1), arms[0]], ["arm_r", "body", v(4.3, 2.0, -0.1), arms[1]],
-		["small_l", "body", v(-1.8, 1.0, -1.4), small[0]], ["small_r", "body", v(1.8, 1.0, -1.4), small[1]],
-		["wing_l", "body", v(-2.0, 2.4, 1.6), wings[0]], ["wing_r", "body", v(2.0, 2.4, 1.6), wings[1]]]
-
 # ---------------------------------------------------------------- building and moving
 
 static func _spec(look: String) -> Array:
@@ -667,11 +588,10 @@ static func _spec(look: String) -> Array:
 		"abomination": return _abomination()
 		"spitter": return _spitter()
 		"stalker": return _stalker()
-		"archfiend": return _archfiend()
 		"hound": return _hound()
 		"mourner": return _mourner()
 		"priest": return _priest()
-	return []
+	return Bugs.spec(look)
 
 # The part list for a look, built once: [name, parent, local pivot, mesh].
 static func rig(look: String) -> Array:
@@ -720,6 +640,9 @@ static func animate(look: String, parts: Dictionary, gait: float, speed: float, 
 	var body: Node3D = parts.body
 	var breath := sin(t * 2.2) * 0.02
 	var twitch := maxf(0.0, sin(t * 3.1 + sin(t * 0.7) * 4.0) - 0.82) * 5.0
+	if Bugs.LOOKS.has(look):
+		Bugs.animate(look, parts, gait, speed, wind, strike, t)
+		return
 	match look:
 		"hell_imp":
 			var s := sin(gait)
@@ -817,6 +740,9 @@ static func animate(look: String, parts: Dictionary, gait: float, speed: float, 
 
 # Death: the creature drops, folds and goes dark over `done` (0..1); the limbs go slack.
 static func collapse(look: String, parts: Dictionary, done: float) -> void:
+	if Bugs.LOOKS.has(look):
+		Bugs.collapse(look, parts, done)
+		return
 	var body: Node3D = parts.body
 	var fall := minf(1.0, done * 1.8)
 	body.rotation = Vector3(-fall * 0.5, 0, fall * 0.9)

@@ -61,10 +61,12 @@ func _process(_delta: float) -> bool:
 		game.arena_choice = 11
 		game._build_arena()
 		game._start_match()
+		game.sky_world.woke = true   # before its first frame, or the wake-up fade hides the shots
 		built = true
 		return false
 	if camera == null:
 		w = game.sky_world
+		w.woke = true   # no wake-up fade over the pictures
 		camera = Camera3D.new()
 		camera.fov = 74.0
 		camera.near = 0.06
@@ -74,7 +76,8 @@ func _process(_delta: float) -> bool:
 		var hall: Vector3 = l.at(0, 0.06, -6)     # lit hall floor, south of the middle
 		var dark: Vector3 = l.at(0, 0.0, -62)     # the meat tunnel
 		var looks := [["imp", "hell_imp", 6.0, 0.0], ["crawler", "hell_crawler", 9.0, 0.0], ["flayed", "flayed", 10.0, 0.0],
-			["abomination", "abomination", 13.0, 0.0], ["spitter", "spitter", 11.0, 0.0], ["stalker", "stalker", 9.0, 0.0]]
+			["abomination", "abomination", 13.0, 0.0], ["spitter", "spitter", 11.0, 0.0], ["stalker", "stalker", 9.0, 0.0],
+			["skitter", "skitter", 3.5, 0.0], ["harvestman", "harvestman", 7.0, 0.0], ["mantis", "mantis", 6.0, 0.0], ["centipede", "centipede", 8.0, 0.0], ["deathmoth", "deathmoth", 5.0, 0.0]]
 		shots = []
 		for item in looks:
 			var name: String = item[0]

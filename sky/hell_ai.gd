@@ -8,6 +8,11 @@ extends RefCounted
 #   abomination plods; winds up a charge or, up close, a ground slam; recovers slowly
 #   spitter     keeps its distance, swells its throat and spits heavy globs; backs away if you close in
 #   stalker     frozen while you watch it; creeps when you do not; crouches, strikes, then melts away
+#   skitter     stops dead and shivers under your eye, pours in behind you, then goes for your face
+#   harvestman  hangs over you on a thread and drops when you look elsewhere; climbs back up
+#   mantis      does not move at all while watched; runs when you look away; lowers its head sideways
+#   centipede   spirals round you, rears, lunges and goes back to circling
+#   moth        jerks about in the air, comes when your back is turned, dives at the light of your eyes
 # entry.state / entry.timer / entry.cool carry the machine; entry.vy the fall.
 
 const SIGHT := 44.0
@@ -278,14 +283,203 @@ static func step(c, entry: Dictionary, delta: float, chest: Vector3) -> void:
 						_enter(entry, "crouch", 0.7)
 				else:
 					want = Vector3.ZERO
+		"skitter":
+			var watched: bool = gaze > 0.8 and far > 2.6
+			entry.stare = minf(3.0, float(entry.get("stare", 0.0)) + delta) if watched else 0.0
+			if not awake:
+				pass
+			elif state == "crouch":
+				wind = 1.0 - entry.timer / 0.35
+				if entry.timer <= 0.0:
+					entry.vy = 7.5
+					entry.dir = toward
+					entry.strike = 1.0
+					c._cue("impact", at)
+					_enter(entry, "leap", 0.55)
+			elif state == "leap":
+				want = (entry.dir as Vector3) * 9.0
+				if (chest - at).length() < size + 1.0 and not entry.get("hit", false):
+					entry.hit = true
+					c._hurt(entry.hurt, at, "ON YOUR FACE")
+					c.world.on_your_face()
+				if entry.timer <= 0.0:
+					entry.hit = false
+					entry.cool = randf_range(1.4, 2.6)
+					_enter(entry, "scatter", 0.7)
+			elif state == "scatter":
+				want = -toward.rotated(up, 0.8 * signf(sin(entry.phase * 7.0))) * 6.5
+				if entry.timer <= 0.0:
+					_enter(entry, "hunt", 0.0)
+			elif watched and entry.stare < 2.2:
+				wind = 0.12 + 0.1 * sin(t * 37.0)   # it only shivers
+			elif far_h < 3.6 and entry.cool <= 0.0:
+				_enter(entry, "crouch", 0.35)
+			else:
+				# Dash, stop, dash: and round to the side you are not looking at.
+				if fposmod(t * 1.7 + entry.phase, 1.0) < 0.62:
+					var side := 1.0 if sin(entry.phase * 3.0) > 0.0 else -1.0
+					want = toward.rotated(up, side * (1.15 if far_h > 5.0 and gaze > 0.3 else 0.25)) * 6.8
+				if far_h < 1.6:
+					want = -toward * 3.0
+				if want.length_squared() > 0.1:
+					face = want.normalized()
+		"hang":
+			var watched: bool = gaze > 0.72
+			var high: float = entry.home.y + 5.5
+			if state == "drop":
+				wind = 1.0
+				if (chest - at).length() < size + 1.4 and not entry.get("hit", false):
+					entry.hit = true
+					c._hurt(entry.hurt, at, "IT WAS ABOVE YOU")
+				if _ground(node) and entry.vy <= 0.0:
+					entry.hit = false
+					entry.strike = 1.0
+					entry.cool = 0.8
+					_enter(entry, "ground", 7.0)
+			elif state == "ground":
+				if entry.cool > 0.0 and entry.cool < 0.55 and far_h < 3.4:
+					wind = 1.0 - entry.cool / 0.55
+				if awake and far_h > 2.2:
+					want = toward * (2.0 if watched else 5.2)
+				if awake and far < size + 1.9 and entry.cool <= 0.0:
+					c._hurt(entry.hurt, at, "PIERCED")
+					entry.strike = 1.0
+					entry.cool = 2.0
+				if entry.timer <= 0.0 and not watched:
+					_enter(entry, "rise", 2.0)
+			else:
+				# Up on its thread. "rise" climbs; "hunt" hangs and drifts to be over you.
+				var up_speed := clampf((high - at.y) * 2.0, -2.0, 6.0)
+				if state == "rise" and (entry.timer <= 0.0 or at.y >= high - 0.3):
+					_enter(entry, "hunt", 0.0)
+				var drift := Vector3.ZERO
+				if awake and not watched and far_h > 0.8:
+					drift = toward * 4.0
+				node.move_and_collide(Vector3(drift.x, up_speed + sin(t * 1.3) * 0.4, drift.z) * delta)
+				entry.vy = 0.0
+				if awake and state == "hunt" and entry.cool <= 0.0 and far_h < 3.2 and (not watched or far < 5.0):
+					c._cue("mantle", at)
+					entry.vy = -6.0
+					_enter(entry, "drop", 0.0)
+				_face(node, toward, delta)
+				entry.wind = lerpf(entry.wind, 0.0, minf(1.0, delta * 14.0))
+				return
+		"still":
+			var watched: bool = gaze > 0.62 and far < 46.0
+			entry.near = float(entry.get("near", 0.0)) + delta if watched and far_h < 4.0 else 0.0
+			if not awake:
+				face = Vector3.ZERO
+			elif state == "rear":
+				wind = 1.0 - entry.timer / 0.5
+				if entry.timer <= 0.0:
+					entry.dir = toward
+					entry.strike = 1.0
+					c._cue("growl", at)
+					_enter(entry, "lash", 0.3)
+			elif state == "lash":
+				want = (entry.dir as Vector3) * 13.0
+				if far < size + 1.8:
+					c._hurt(entry.hurt, at, "CUT")
+					entry.cool = 2.6
+					_enter(entry, "back", 0.7)
+				elif entry.timer <= 0.0:
+					entry.cool = 1.8
+					_enter(entry, "back", 0.4)
+			elif state == "back":
+				want = -toward * 7.0
+				if entry.timer <= 0.0:
+					_enter(entry, "hunt", 0.0)
+			elif watched:
+				face = Vector3.ZERO   # not a muscle
+				if entry.cool <= 0.0 and entry.near > 0.9:
+					face = toward
+					_enter(entry, "rear", 0.5)
+			elif far_h < 3.6 and entry.cool <= 0.0:
+				_enter(entry, "rear", 0.5)
+			elif far_h > 2.4:
+				want = toward * 9.5
+		"coil":
+			var turn := 1.0 if sin(entry.phase * 5.0) > 0.0 else -1.0
+			if not awake:
+				pass
+			elif state == "rear":
+				wind = 1.0 - entry.timer / 0.6
+				if entry.timer <= 0.0:
+					entry.dir = toward
+					entry.strike = 0.9
+					c._cue("growl", at)
+					_enter(entry, "lunge", 0.6)
+			elif state == "lunge":
+				want = (entry.dir as Vector3) * 12.0
+				face = entry.dir
+				if far < size + 1.3:
+					c._hurt(entry.hurt, at, "COILED")
+					entry.strike = 1.0
+					entry.cool = 3.0
+					_enter(entry, "off", 1.0)
+				elif entry.timer <= 0.0:
+					entry.cool = 2.0
+					_enter(entry, "off", 0.5)
+			elif state == "off":
+				want = toward.rotated(up, turn * 2.3) * 6.5
+				face = want.normalized()
+				if entry.timer <= 0.0:
+					_enter(entry, "hunt", 0.0)
+			else:
+				# Round and round, each lap closer.
+				var ring := 8.0 + 2.0 * sin(t * 0.5)
+				var inward := clampf((far_h - ring) / 4.0, -0.8, 1.0)
+				want = (toward.rotated(up, turn * 1.5) + toward * inward).normalized() * 6.0
+				want = want.rotated(up, sin(t * 6.0) * 0.35)
+				face = want.normalized()
+				if entry.cool <= 0.0 and far_h < 10.0:
+					face = toward
+					_enter(entry, "rear", 0.6)
+		"flit":
+			if not awake:
+				return
+			var goal: Vector3
+			if state == "dive":
+				goal = entry.to
+				if (chest - at).length() < size + 0.9:
+					c._hurt(entry.hurt, at, "SMOTHERED")
+					c.world.on_your_face()
+					entry.cool = 3.0
+					_enter(entry, "flee", 1.0)
+				elif entry.timer <= 0.0:
+					entry.cool = 1.8
+					_enter(entry, "flee", 0.8)
+			elif state == "flee":
+				goal = at - toward * 6.0 + Vector3.UP * 4.0
+				if entry.timer <= 0.0:
+					_enter(entry, "hunt", 0.0)
+			else:
+				# Never where it just was: a new place to hang every so often.
+				var k := floorf(t * 1.6)
+				goal = chest + Vector3(sin(k * 2.7 + entry.phase) * 6.0, 1.6 + sin(k * 1.3) * 1.4, cos(k * 2.7 + entry.phase) * 6.0)
+				if entry.cool <= 0.0 and far < 14.0 and gaze < 0.75:
+					entry.to = chest + toward * 1.2
+					entry.strike = 0.8
+					_enter(entry, "dive", 0.9)
+				elif entry.cool <= -0.0 and far < 9.0 and entry.timer <= 0.0 and fposmod(t * 0.23, 1.0) < 0.04:
+					entry.to = chest + toward * 1.2
+					_enter(entry, "dive", 0.9)
+			var go := (goal - at).limit_length(1.0) * (12.0 if state == "dive" else 7.0)
+			go += Vector3(sin(t * 23.0), sin(t * 17.0), sin(t * 29.0)) * 1.4
+			node.move_and_collide(go * delta)
+			_face(node, toward, delta)
+			return
 		_:
 			pass
 	_walk(entry, delta, want, state == "leap")
 	if absf(face.y) < 0.98 and face.length_squared() > 0.01:
-		var flat_face := Vector3(face.x, 0, face.z)
-		if flat_face.length_squared() > 0.0001:
-			node.basis = node.basis.slerp(Basis.looking_at(flat_face.normalized()), minf(1.0, delta * 9.0))
+		_face(node, face, delta)
 	entry.wind = lerpf(entry.wind, wind, minf(1.0, delta * 14.0))
+
+static func _face(node: Node3D, way: Vector3, delta: float) -> void:
+	var flat := Vector3(way.x, 0, way.z)
+	if flat.length_squared() > 0.0001:
+		node.basis = node.basis.orthonormalized().slerp(Basis.looking_at(flat.normalized()), minf(1.0, delta * 9.0))
 
 # 1 when the player's view points straight at the creature, falling away to 0 at the edge of view.
 static func _gaze(c, at: Vector3) -> float:

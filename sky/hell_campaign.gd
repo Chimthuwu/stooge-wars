@@ -109,7 +109,7 @@ func tick(delta: float) -> void:
 			if not made.is_empty():
 				def.entry = made
 				if e.boss:
-					world.game._narrate("THE ARCHFIEND", 3.0, 3)
+					world.game._narrate("THE MOTHER OF EYES", 3.0, 3)
 
 # The guardian's death raises the way up.
 func _guardian_falls() -> void:
@@ -117,7 +117,7 @@ func _guardian_falls() -> void:
 	state = State.ASCENT
 	world.weather.set_profile(world.Weather.Profile.ASCENT)
 	stage = "ascent"
-	world.game._narrate("THE WALLS ARE MOVING", 3.0, 3)
+	world.game._narrate("SHE WAS ONLY THE FIRST TO SEE YOU", 3.0, 3)
 	raise_ascent()
 
 func raise_ascent() -> void:
@@ -134,7 +134,7 @@ func raise_ascent() -> void:
 			rises += 1)
 		tween.tween_property(node, "position:y", 0.0, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
-# The Furnace Throne's head comes into view once you are past the bone chamber's side of the level:
+# A great eye opens over the fire-that-is-water once you are past the bone chamber's side of the level:
 # in the guardian's approach or out on the chain island. Not before.
 func _reveal_head() -> void:
 	if head_shown:
@@ -143,8 +143,7 @@ func _reveal_head() -> void:
 	var rel: Vector3 = at - level.start
 	if rel.z > 85.0 or rel.x > 85.0:
 		head_shown = true
-		world.depths.throne_section[0].visible = true
-		world.depths.sections.append(world.depths.throne_section)
+		world.open_the_eye()
 
 # The lights in the opening rooms gutter. Cheap: a handful of nodes, one sum of sines each.
 func _flicker() -> void:
@@ -193,6 +192,11 @@ func _climb(player: CharacterBody3D) -> void:
 			world.game._narrate(name, 3.0, 3)
 		if here == level.STAGES and not arrived:
 			_arrive()
+	if player.is_on_floor():
+		for rest in level.rests:
+			if _over(player.global_position, rest.top, rest.half):
+				checkpoint = rest.top + Vector3(0, 1.4, 0)
+				world.depths.hell_start = checkpoint
 	# Missed a landing and fell: back to the last one (no way to fall a kilometre and climb again).
 	if checkpoint != Vector3.INF and player.global_position.y < checkpoint.y - 90.0 and not arrived:
 		fall_returns += 1

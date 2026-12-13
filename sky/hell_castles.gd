@@ -17,13 +17,13 @@ const Beasts = preload("res://sky/hell_beasts.gd")
 const STONE := Color(0.13, 0.11, 0.13, 1.0)
 const STONE_LIGHT := Color(0.2, 0.16, 0.17, 1.0)
 const STONE_BLACK := Color(0.06, 0.055, 0.07, 1.0)
-const DRIED := Color(0.2, 0.035, 0.035, 1.0)      # old blood: dark, matte
-const FRESH := Color(0.5, 0.05, 0.06, 0.7)        # fresh: wet and red
+const DRIED := Color(0.07, 0.035, 0.15, 0.9)      # old blood: dark, matte
+const FRESH := Color(0.2, 0.08, 0.38, 0.6)        # fresh: wet and red
 const BONE := Color(0.4, 0.34, 0.26, 1.0)
 const METAL := Color(0.14, 0.13, 0.15, 0.8)
-const WINDOW := Color(1.0, 0.36, 0.08, 0.0)
-const SICK := Color(0.45, 0.6, 0.2, 0.0)
-const GROWTH := Color(0.4, 0.14, 0.13, 0.7)
+const WINDOW := Color(0.45, 0.8, 0.85, 0.0)
+const SICK := Color(0.5, 0.3, 0.9, 0.0)
+const GROWTH := Color(0.17, 0.09, 0.3, 0.7)
 
 static var meshes: Dictionary = {}
 

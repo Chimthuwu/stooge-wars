@@ -46,6 +46,9 @@ static func _make(name: String, rng: RandomNumberGenerator) -> AudioStreamWAV:
 		"collapse": return _collapse(rng)
 		"call": return _call(rng)
 		"drag": return _drag(rng)
+		"whisper": return _whisper(rng)
+		"skitter": return _skitter(rng)
+		"heartbeat": return _heartbeat()
 		"imp_screech": return _voice(rng, 0.7, 520.0, 1500.0, 0.55, 0.5)
 		"imp_death": return _voice(rng, 0.9, 700.0, 160.0, 0.6, 0.4)
 		"crawler_hiss": return _voice(rng, 0.5, 2800.0, 1900.0, 0.9, 0.2)
@@ -194,6 +197,58 @@ static func _collapse(rng: RandomNumberGenerator) -> AudioStreamWAV:
 # A creature's call, far off: wavers, drops, ends in a gasp.
 static func _call(rng: RandomNumberGenerator) -> AudioStreamWAV:
 	return _voice(rng, 1.8, rng.randf_range(120.0, 260.0), rng.randf_range(70.0, 140.0), 0.45, 0.8)
+
+# Breath shaped into syllables that are nearly words.
+static func _whisper(rng: RandomNumberGenerator) -> AudioStreamWAV:
+	var n := int(RATE * 2.0)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var low := 0.0
+	var band := 0.0
+	var tone := 1800.0
+	var level := 0.0
+	var want := 0.0
+	var left := 0
+	for i in n:
+		if left <= 0:
+			left = int(RATE * rng.randf_range(0.07, 0.2))
+			want = rng.randf_range(0.15, 0.8) if rng.randf() > 0.25 else 0.0
+			tone = rng.randf_range(900.0, 3200.0)
+		left -= 1
+		level = lerpf(level, want, 0.004)
+		var f := 2.0 * sin(PI * tone / RATE)
+		low += f * band
+		band += f * (rng.randf_range(-1.0, 1.0) - low - band * 0.35)
+		out[i] = band * level * 0.55 * sin(PI * i / n)
+	return _wav(out)
+
+# Many small dry feet, in bursts.
+static func _skitter(rng: RandomNumberGenerator) -> AudioStreamWAV:
+	var n := int(RATE * 0.9)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var at := 0
+	while at < n - 200:
+		var loud := rng.randf_range(0.25, 0.8) * sin(PI * float(at) / n)
+		var pitch := rng.randf_range(0.5, 1.0)
+		for i in 160:
+			out[at + i] += rng.randf_range(-1.0, 1.0) * loud * exp(-i * 0.035 * pitch)
+		at += rng.randi_range(int(RATE * 0.012), int(RATE * 0.045))
+	return _wav(out)
+
+static func _heartbeat() -> AudioStreamWAV:
+	var n := int(RATE * 2.4)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var t := fposmod(float(i) / RATE, 1.2)
+		var beat := 0.0
+		for start in [0.0, 0.24]:
+			var u: float = t - start
+			if u >= 0.0:
+				beat += sin(TAU * 52.0 * u) * exp(-u * 18.0)
+		out[i] = beat * 0.8
+	return _wav(out)
 
 static func _drag(rng: RandomNumberGenerator) -> AudioStreamWAV:
 	var seconds := 2.2

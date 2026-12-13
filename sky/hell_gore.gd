@@ -15,13 +15,13 @@ extends RefCounted
 const Sculpt = preload("res://sky/sculpt.gd")
 const Beasts = preload("res://sky/hell_beasts.gd")
 
-const OLD := Color(0.16, 0.04, 0.035, 1.0)
-const SETTLED := Color(0.30, 0.04, 0.045, 0.88)
-const FRESH := Color(0.55, 0.05, 0.06, 0.6)
+const OLD := Color(0.055, 0.035, 0.11, 1.0)
+const SETTLED := Color(0.09, 0.035, 0.19, 0.88)
+const FRESH := Color(0.19, 0.05, 0.36, 0.6)
 const BONE := Color(0.50, 0.44, 0.33, 1.0)
 const IRON := Color(0.14, 0.13, 0.15, 0.8)
-const FLESH := Color(0.42, 0.14, 0.13, 0.7)
-const SICK := Color(0.45, 0.62, 0.2, 0.0)
+const FLESH := Color(0.2, 0.13, 0.3, 0.7)
+const SICK := Color(0.4, 0.85, 0.7, 0.0)
 const SLAB := Color(0.12, 0.10, 0.11, 1.0)
 
 static func v(x: float, y: float, z: float) -> Vector3:

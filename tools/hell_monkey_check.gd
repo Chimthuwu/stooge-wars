@@ -11,6 +11,11 @@ var failed := 0
 var step := 0
 var wait := 0
 var ape
+var shoved_vx := 0.0
+var polls := 0
+var grace_seen_shove := false
+var shots := 0
+var hp_before := 0.0
 var w
 
 func _check(name: String, ok: bool) -> void:
@@ -77,6 +82,7 @@ func _physics_process(_d: float) -> bool:
 			_check("it has horns and spines (more mesh than the plain ape)", mesh.get_surface_count() >= 1 and mesh.surface_get_array_len(0) > plain.surface_get_array_len(0))
 			var skin: StandardMaterial3D = ape.rig.get_child(0).material_override
 			_check("its skin is lit from inside", skin.emission_enabled)
+			_check("the player cannot stand on one (layer 8 only, shots still find it)", ape.collision_layer == 8)
 			# Put the player on the first landing, near its +x edge, and the ape beside them.
 			var top: Vector3 = level.stages[0].top
 			level.stages[0].node.visible = true
@@ -91,9 +97,19 @@ func _physics_process(_d: float) -> bool:
 			ape.position = Vector3(11.2, 0, 0)   # on the inward side of the player
 			ape.wait = 0.0
 			step = 2
-			wait = 4
+			wait = 0
+			shoved_vx = 0.0
+			polls = 0
+			grace_seen_shove = false
 		2:
-			var vx: float = game.player.velocity.x
+			polls += 1
+			if polls < 12 and game.player.velocity.x > 8.0 and ape.grace < 0.7:
+				grace_seen_shove = true   # shoved before the breath it owes a landing
+			shoved_vx = maxf(shoved_vx, game.player.velocity.x)
+			if shoved_vx < 8.0 and polls < 240:
+				return false
+			var vx: float = shoved_vx
+			_check("a monkey leaves a landing its breath, then shoves", not grace_seen_shove)
 			_check("the monkey shoves the player towards the landing's edge (vx %.1f)" % vx, vx > 8.0)
 			_check("and the shove hurts", game.health < 100)
 			var inside: bool = absf(ape.position.x) <= ape.half.x + 0.01 and absf(ape.position.z) <= ape.half.y + 0.01
@@ -104,7 +120,31 @@ func _physics_process(_d: float) -> bool:
 			wait = 2
 		3:
 			_check("a hit kills a wounded one", not is_instance_valid(ape) or ape.is_queued_for_deletion() or ape.hp <= 0.0)
-			_finish()
+			# Now with the gun: stand off at 7 m, look at a fresh one and fire.
+			var top: Vector3 = w.level.stages[0].top
+			var troop: Node = w.level.stages[0].node.get_node("Troop 1")
+			for a in troop.get_children():
+				if is_instance_valid(a) and not a.is_queued_for_deletion():
+					ape = a
+					break
+			ape.wait = 99.0
+			ape.position = Vector3(0, 0, -7)
+			game.player.global_position = top + Vector3(0, 0.2, 0)
+			game.player.velocity = Vector3.ZERO
+			game.player.rotation.y = 0.0
+			game.camera.rotation.x = 0.0
+			var d: Vector3 = ape.global_position + Vector3.UP * 1.0 - game.camera.global_position
+			game.camera.rotation.x = asin(clampf(d.y / d.length(), -1.0, 1.0))
+			shots = 0
+			hp_before = ape.hp
+			step = 4
+		4:
+			shots += 1
+			game.fire_wait = 0.0
+			game._fire_selected()
+			if not is_instance_valid(ape) or ape.is_queued_for_deletion() or ape.hp <= 0.0 or shots > 90:
+				_check("rifle fire kills a hell monkey (%d shots, hp %.1f -> %s)" % [shots, hp_before, str(ape.hp) if is_instance_valid(ape) else "dead"], not is_instance_valid(ape) or ape.is_queued_for_deletion() or ape.hp <= 0.0)
+				_finish()
 	return false
 
 func plain_look() -> Array:

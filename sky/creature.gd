@@ -10,8 +10,9 @@ const SIGHT := 11.0
 # Crawling up from below, the climb's landings hold a troop of these: the same ape, scorched, horned and
 # lit from inside, and it does not shove you at random: it shoves you off the edge.
 const HELL := 99
-const HELL_LOOK := [Color(0.16, 0.04, 0.03), Color(0.5, 0.17, 0.08), Color(1.0, 0.5, 0.06), true]
+const HELL_LOOK := [Color(0.035, 0.03, 0.055), Color(0.11, 0.09, 0.17), Color(0.75, 1.0, 0.9), true]
 var hell := false
+var grace := 0.0   # how long the player has stood on a floor near it: a landing gets a breath before the shoving
 
 var game
 var biome := Biomes.JUNGLE
@@ -52,6 +53,8 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2, member: int
 	half = (reach - Vector2(0.5, 0.5)).max(Vector2(0.2, 0.2))
 	position = Vector3(0, top, 0)
 	collision_mask = 0
+	# Shots hit them (the aim ray reads layer 8) but you never stand on one or get wedged behind one.
+	collision_layer = 8
 	add_to_group("sky_creatures")
 	# Which are alphas comes from where they stand, so everyone agrees.
 	var spot: Vector3 = (get_parent() as Node3D).position
@@ -179,7 +182,9 @@ func _process(delta: float) -> void:
 				game.mp.send({"t": "mm", "k": key, "x": snappedf(position.x, 0.01), "z": snappedf(position.z, 0.01)})
 		away = mine
 		flat = Vector3(away.x, 0, away.z)
-	if game.game_state == "playing" and wait <= 0.0 and flat.length() < 1.35 * bulk and absf(away.y) < 1.6:
+	if hell:
+		grace = grace + delta if player.is_on_floor() else 0.0
+	if game.game_state == "playing" and wait <= 0.0 and (not hell or grace > 0.7) and flat.length() < 1.35 * bulk and absf(away.y) < 1.6:
 		_shove(flat)
 
 # Where to head: a point on a ring round the prey, so a troop closes in from every side.
@@ -240,7 +245,7 @@ func die() -> void:
 func take(damage: float, by_you: bool) -> void:
 	if hp <= 0.0:
 		return
-	hp -= damage
+	hp -= damage * game.weapon_power
 	if hp > 0.0:
 		flinch = 0.12
 		return
@@ -265,7 +270,7 @@ static func _hell_material() -> StandardMaterial3D:
 	if not hell_skin:
 		var made := _fur_material().duplicate() as StandardMaterial3D
 		made.emission_enabled = true
-		made.emission = Color(0.55, 0.12, 0.02)
+		made.emission = Color(0.09, 0.04, 0.2)
 		made.emission_energy_multiplier = 0.55
 		made.rim_tint = 0.0
 		hell_skin = made

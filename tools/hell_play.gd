@@ -80,6 +80,7 @@ func _p() -> CharacterBody3D:
 # ---------------------------------------------------------------- walking
 
 func _go(points: Array, next_stage: String) -> void:
+	campaign_returns = game.sky_world.campaign.fall_returns
 	route = points
 	leg = 0
 	stage = next_stage
@@ -118,7 +119,25 @@ func _walk() -> bool:
 	var target: Vector3 = route[leg]
 	var d := target - p.global_position
 	var flat := Vector2(d.x, d.z).length()
-	if flat < (0.9 if leg == route.size() - 1 else 1.6) and absf(d.y) < 3.0:
+	var careful := stage == "course"
+	if (careful or stage == "pad") and campaign_returns != w.campaign.fall_returns:
+		# Fell and was put back: carry on from the point after the one nearest the checkpoint.
+		campaign_returns = w.campaign.fall_returns
+		# (On the way to a pad the monkeys can shove you off: walk again, as a player would.)
+		course_falls += 1 if careful else 0
+		if course_falls > 8:
+			_check(false, "the level stretch could be walked (fell %d times, last heading to waypoint %d)" % [course_falls, leg])
+			_finish()
+			return false
+		var best := 0
+		for i in route.size():
+			if p.global_position.distance_to(route[i]) < p.global_position.distance_to(route[best]):
+				best = i
+		leg = best
+		stuck_since = Engine.get_physics_frames()
+		last_progress = 0.0
+		return false
+	if flat < (0.9 if leg == route.size() - 1 else 1.6) and absf(d.y) < 3.0 and (not careful or p.is_on_floor()):
 		leg += 1
 		last_progress = 0.0
 		stuck_since = Engine.get_physics_frames()
@@ -129,12 +148,24 @@ func _walk() -> bool:
 	p.rotation.y = atan2(-d.x, -d.z) + _flip()
 	game.camera.rotation.x = 0.0
 	Input.action_press("move_forward")
-	Input.action_press("sprint")
+	if careful:
+		Input.action_release("sprint")
+		Input.action_release("move_back")
+		if not p.is_on_floor():
+			# Come down on it rather than over it.
+			var closing := Vector2(p.velocity.x, p.velocity.z).dot(Vector2(d.x, d.z).normalized())
+			if flat < closing * 0.3:
+				Input.action_release("move_forward")
+				if flat < closing * 0.15:
+					Input.action_press("move_back")
+	else:
+		Input.action_press("sprint")
 	# Jumping: a tap when the ground ends ahead or the next step is higher; a second tap in the air if
 	# still falling short. A tap is two frames (press, then release) so the game sees a fresh press.
 	var wants := false
 	if p.is_on_floor():
-		wants = (not _ground_ahead(2.2)) or d.y > 0.6
+		# (On a level stretch, run to the edge first, as a player would.)
+		wants = (not _ground_ahead(1.0)) if careful else ((not _ground_ahead(2.2)) or d.y > 0.6)
 		jump_phase = 0
 	else:
 		wants = p.velocity.y < 0.5 and flat > 2.5 and (d.y > -1.0 or not _ground_ahead(1.2))
@@ -164,7 +195,12 @@ func _walk() -> bool:
 func _nearest_creature(reach: float) -> Dictionary:
 	var best: Dictionary = {}
 	var near := reach
-	for entry in w.critters.alive:
+	# The landings' hell monkeys are solid and shove: the player shoots them like anything else.
+	var pool: Array = w.critters.alive.duplicate()
+	for ape in get_nodes_in_group("sky_creatures"):
+		if is_instance_valid(ape) and ape.hp > 0.0 and not ape.is_queued_for_deletion():
+			pool.append({"node": ape})
+	for entry in pool:
 		if not is_instance_valid(entry.node):
 			continue
 		var distance: float = entry.node.global_position.distance_to(_p().global_position)
@@ -189,6 +225,9 @@ func _fight(reach: float) -> bool:
 	var d: Vector3 = aim - game.camera.global_position
 	p.rotation.y = atan2(-d.x, -d.z)
 	game.camera.rotation.x = asin(clampf(d.y / d.length(), -1.0, 1.0))
+	# On the climb, back to the rifle: the portal gun found on the way hurts nothing.
+	if stage == "sfight":
+		game.selected_weapon = 0
 	fire_gap += 1
 	if fire_gap >= 6:
 		fire_gap = 0
@@ -241,6 +280,11 @@ func _observe() -> void:
 	if stage=="east" and rel.x>38 and w.weather.flash<0.025: _record("08-overlook")
 	if campaign.arrived: _record("09-arrival")
 
+var hop := 0
+var hooked := false
+var courses_walked := 0
+var campaign_returns := 0
+var course_falls := 0
 var started := false
 
 func _physics_process(_delta: float) -> bool:
@@ -338,7 +382,7 @@ func _physics_process(_delta: float) -> bool:
 			if _walk():
 				var tunnel: Dictionary = campaign.encounter("tunnel")
 				var killed: int = tunnel.defs.filter(func(d): return d.dead).size()
-				_check(killed == 2, "the hound and crawler of the Meat Tunnel woke, came, and were killed (%d)" % killed)
+				_check(tunnel.done and killed == tunnel.defs.size(), "the skitters and crawler of the Meat Tunnel woke, came, and were killed (%d of %d)" % [killed, tunnel.defs.size()])
 				_go([level.at(0, 0, -140),level.at(0,0,-152),level.at(-8,0,-151),level.at(-5,0,-137)], "ossuary")
 		"ossuary":
 			if _fight(28.0):
@@ -436,7 +480,7 @@ func _physics_process(_delta: float) -> bool:
 				_finish()
 				return true
 		"flight":
-			if game.grapple_unlocked and k < 20:
+			if game.grapple_unlocked and k <= level.HOOK_STAGE:
 				locked_throughout = false
 			var target: Vector3 = level.stages[k - 1].top
 			var p := _p()
@@ -504,7 +548,85 @@ func _physics_process(_delta: float) -> bool:
 			if e.done:
 				stage_cleared += 1
 			var pad: Vector3 = level.pads[k].pos
-			_go([pad], "pad")
+			# Step over to the damage upgrade first, where this landing has one.
+			var detour: Array = []
+			for spec in level.pickups:
+				if spec.kind == "sigil" and spec.pos.distance_to(level.stages[k - 1].top + Vector3(0, 0.7, -12)) < 0.5:
+					detour.append(level.stages[k - 1].top + Vector3(0, 0, -12))
+			if not level.routes.has("course %d" % k):
+				_go(detour + [pad], "pad")
+			elif k == level.HOOK_STAGE:
+				hop = 0
+				hooked = false
+				stage = "take"
+				_go([level.stages[k - 1].top + Vector3(-5, 0, -5), level.stages[k - 1].top + Vector3(5, 0, -5), level.stages[k - 1].top + Vector3(-7, 0, 0)], "take")
+			else:
+				_go(detour + level.routes["course %d" % k], "course")
+		"course":
+			if _fight(14.0):
+				return false
+			if _walk():
+				courses_walked += 1
+				_go([level.pads[k].pos], "pad")
+		"take":
+			# Pick up the hook and the portal gun on the way to the edge.
+			if _walk():
+				_check(game.grapple_unlocked, "the hook was lying on landing %d and is yours" % k)
+				_check(game.has_portal, "and the portal gun with it")
+				stage = "hook"
+				began = Engine.get_physics_frames()
+		"hook":
+			var routes: Array = level.routes["course %d" % k]
+			if hop >= routes.size():
+				_check(true, "the hook carried you across the gaps")
+				courses_walked += 1
+				_go([level.pads[k].pos], "pad")
+				return false
+			var leg_to: Dictionary = routes[hop]
+			var p := _p()
+			var along: float = (p.global_position - leg_to.deck).dot(leg_to.ahead)
+			if not hooked:
+				if not p.is_on_floor() or _elapsed() < 0.6:
+					return false
+				_release()
+				var d: Vector3 = leg_to.hook - game.camera.global_position
+				p.rotation.y = atan2(-d.x, -d.z)
+				game.camera.rotation.x = asin(clampf(d.y / d.length(), -1.0, 1.0))
+				game.grapple_cooldown_left = 0.0
+				Input.action_press("grapple")
+				game._toggle_grapple()
+				hooked = game.grapple_attached
+				began = Engine.get_physics_frames()
+				if not hooked and _elapsed() > 2.0:
+					_check(false, "the hook had something to catch on leg %d" % hop)
+					_finish()
+					return true
+			else:
+				if along > -17.0 and Input.is_action_pressed("grapple"):
+					Input.action_release("grapple")
+				if not Input.is_action_pressed("grapple"):
+					p.rotation.y = atan2(-leg_to.ahead.x, -leg_to.ahead.z) + _flip()
+					game.camera.rotation.x = 0.0
+					Input.action_release("move_forward")
+					Input.action_release("move_back")
+					if along > -5.0 and p.velocity.dot(leg_to.ahead) > 4.0:
+						Input.action_press("move_back")
+					elif along < -5.0 and p.velocity.dot(leg_to.ahead) < 8.0:
+						Input.action_press("move_forward")
+				if not Input.is_action_pressed("grapple") and p.is_on_floor():
+					_release()
+					var on: bool = absf(along) < 9.0 and absf(p.global_position.y - leg_to.deck.y) < 2.0
+					if OS.get_environment("TRACE") != "":
+						print("HOOK ", hop, " along ", along, " y ", p.global_position.y - leg_to.deck.y, " on ", on)
+					if on:
+						hop += 1
+					hooked = false
+					began = Engine.get_physics_frames()
+				elif _elapsed() > 12.0 or p.global_position.y < leg_to.deck.y - 60.0:
+					Input.action_release("grapple")
+					_check(false, "hook leg %d came down on its deck (along %.1f, y %.1f)" % [hop, along, p.global_position.y - leg_to.deck.y])
+					_finish()
+					return true
 		"pad":
 			if _launched():
 				_begin_flight(k + 1)
@@ -529,11 +651,15 @@ func _begin_flight(next: int) -> void:
 
 func _finish_climb(landed: bool) -> void:
 	if landed:
-		_check(game.grapple_unlocked and campaign.stage == "zero", "landing on platform 0 unlocked the grapple")
-		_check(locked_throughout, "the grapple stayed locked on every landing before that")
+		_check(game.grapple_unlocked and campaign.stage == "zero", "platform 0 is reached with the grapple")
+		_check(locked_throughout, "the grapple stayed locked until the hook was found on landing %d" % level.HOOK_STAGE)
+		_check(courses_walked == level.COURSES.size(), "every level stretch was crossed (%d of %d)" % [courses_walked, level.COURSES.size()])
+		_check(game.weapon_power > 1.5, "eyes found along the way raised your damage (x%.2f)" % game.weapon_power)
 		_check(_p().global_position.y > -3.0 and Vector2(_p().global_position.x - w.depths.zero.x, _p().global_position.z - w.depths.zero.z).length() < 40.0, "the player is standing at platform 0 (y %.1f)" % _p().global_position.y)
 	print("INFO encounters cleared on landings: %d of 19; fall-backs to a checkpoint: %d; damage taken: %d (health topped up)" % [stage_cleared, campaign.fall_returns, damage_seen])
-	_check(campaign.fall_returns == 0, "the player never fell back to a checkpoint")
+	# The landings' hell monkeys shove the walker off on purpose, and a fall returns it to the last landing: the
+	# climb stays completable only while that is bounded (a bot that never dodges averaged about two a landing).
+	_check(campaign.fall_returns <= 4 * level.STAGES, "falls back to a checkpoint stayed bounded (%d, limit %d)" % [campaign.fall_returns, 4 * level.STAGES])
 	_finish()
 
 func _reverse(list: Array) -> Array:

@@ -4,6 +4,7 @@ extends RefCounted
 
 const ArenaBuilder = preload("res://arena_builder.gd")
 const DeadhallLevel = preload("res://deadhall_level.gd")
+const Fighter = preload("res://fighter.gd")
 
 # react: seconds of seeing you before it fires. spread: how far off it aims.
 const SKILLS := [
@@ -191,139 +192,20 @@ func _make_bot() -> void:
 	bot_rig.name = "BotRig"
 	bot.add_child(bot_rig)
 
-	var carbon_mat := ArenaBuilder.palette_material("carbon")
-	var armor_steel := ArenaBuilder.palette_material("light_steel")
-	var hazard_mat: StandardMaterial3D = paint_material
-	var visor_glow: StandardMaterial3D = paint_material
-
-	bot_base_material = carbon_mat
-
-	# 1. Independent Torso Pivot (aim pitch & flinch tracking)
-	bot_torso_pivot = Node3D.new()
-	bot_torso_pivot.name = "TorsoPivot"
-	bot_torso_pivot.position = Vector3(0, 0.88, 0)
-	bot_rig.add_child(bot_torso_pivot)
-
-	bot_mesh = ArenaBuilder.add_detail(bot_torso_pivot, "ArmoredTorso", Vector3(0, 0.16, 0), Vector3(0.56, 0.52, 0.32), carbon_mat)
-	ArenaBuilder.add_detail(bot_torso_pivot, "ChestArmor", Vector3(0, 0.20, -0.19), Vector3(0.46, 0.38, 0.10), armor_steel)
-	ArenaBuilder.add_detail(bot_torso_pivot, "PowerCoreBackpack", Vector3(0, 0.20, 0.20), Vector3(0.40, 0.44, 0.14), armor_steel)
-	ArenaBuilder.add_detail(bot_torso_pivot, "PowerCoreExhaust", Vector3(0, 0.20, 0.28), Vector3(0.20, 0.24, 0.04), hazard_mat)
-	ArenaBuilder.add_detail(bot_torso_pivot, "CoreGlowVent", Vector3(0, 0.20, -0.25), Vector3(0.12, 0.24, 0.04), visor_glow)
-
-	# Helmet & Head Pivot
-	bot_head_pivot = Node3D.new()
-	bot_head_pivot.name = "HeadPivot"
-	bot_head_pivot.position = Vector3(0, 0.46, 0)
-	bot_torso_pivot.add_child(bot_head_pivot)
-
-	ArenaBuilder.add_detail(bot_head_pivot, "HelmetBase", Vector3(0, 0.12, 0), Vector3(0.32, 0.24, 0.32), armor_steel)
-	ArenaBuilder.add_detail(bot_head_pivot, "HelmetBrow", Vector3(0, 0.20, -0.11), Vector3(0.28, 0.06, 0.12), carbon_mat)
-	ArenaBuilder.add_detail(bot_head_pivot, "VisorSlit", Vector3(0, 0.14, -0.17), Vector3(0.26, 0.07, 0.04), visor_glow)
-
-	# Left Shoulder & Arm (Pumping counter-arm)
-	bot_left_shoulder_pivot = Node3D.new()
-	bot_left_shoulder_pivot.name = "LeftShoulderPivot"
-	bot_left_shoulder_pivot.position = Vector3(-0.35, 0.34, 0)
-	bot_torso_pivot.add_child(bot_left_shoulder_pivot)
-
-	ArenaBuilder.add_detail(bot_left_shoulder_pivot, "LeftPauldron", Vector3(0, 0, 0), Vector3(0.20, 0.18, 0.22), armor_steel)
-	ArenaBuilder.add_detail(bot_left_shoulder_pivot, "LeftPauldronStripe", Vector3(0, 0.06, 0), Vector3(0.18, 0.04, 0.18), hazard_mat)
-	ArenaBuilder.add_detail(bot_left_shoulder_pivot, "LeftStripeCut", Vector3(0, 0.085, 0), Vector3(0.045, 0.015, 0.18), carbon_mat, Vector3(0, 0.45, 0))
-	ArenaBuilder.add_detail(bot_left_shoulder_pivot, "LeftUpperArm", Vector3(0, -0.14, 0), Vector3(0.13, 0.22, 0.13), carbon_mat)
-
-	var left_elbow := Node3D.new()
-	left_elbow.name = "LeftElbowPivot"
-	left_elbow.position = Vector3(0, -0.24, 0)
-	bot_left_shoulder_pivot.add_child(left_elbow)
-	ArenaBuilder.add_detail(left_elbow, "LeftForearm", Vector3(0, -0.12, 0), Vector3(0.11, 0.20, 0.11), armor_steel)
-	ArenaBuilder.add_detail(left_elbow, "LeftHand", Vector3(0, -0.23, 0), Vector3(0.09, 0.09, 0.09), carbon_mat)
-
-	# Right Shoulder & Weapon Arm (Holding Ion Carbine)
-	bot_right_shoulder_pivot = Node3D.new()
-	bot_right_shoulder_pivot.name = "RightShoulderPivot"
-	bot_right_shoulder_pivot.position = Vector3(0.35, 0.34, 0)
-	bot_torso_pivot.add_child(bot_right_shoulder_pivot)
-
-	ArenaBuilder.add_detail(bot_right_shoulder_pivot, "RightPauldron", Vector3(0, 0, 0), Vector3(0.20, 0.18, 0.22), armor_steel)
-	ArenaBuilder.add_detail(bot_right_shoulder_pivot, "RightPauldronStripe", Vector3(0, 0.06, 0), Vector3(0.18, 0.04, 0.18), hazard_mat)
-	ArenaBuilder.add_detail(bot_right_shoulder_pivot, "RightStripeCut", Vector3(0, 0.085, 0), Vector3(0.045, 0.015, 0.18), carbon_mat, Vector3(0, -0.45, 0))
-	ArenaBuilder.add_detail(bot_right_shoulder_pivot, "RightUpperArm", Vector3(0, -0.14, 0), Vector3(0.13, 0.22, 0.13), carbon_mat)
-
-	var right_elbow := Node3D.new()
-	right_elbow.name = "RightElbowPivot"
-	right_elbow.position = Vector3(0, -0.24, 0)
-	bot_right_shoulder_pivot.add_child(right_elbow)
-	ArenaBuilder.add_detail(right_elbow, "RightForearm", Vector3(0, -0.12, 0), Vector3(0.11, 0.20, 0.11), armor_steel)
-	ArenaBuilder.add_detail(right_elbow, "RightHand", Vector3(0, -0.23, 0), Vector3(0.09, 0.09, 0.09), carbon_mat)
-
-	# Ion Carbine model
-	var carbine := Node3D.new()
-	carbine.name = "BotIonCarbine"
-	carbine.position = Vector3(0, -0.20, -0.20)
-	right_elbow.add_child(carbine)
-
-	ArenaBuilder.add_detail(carbine, "CarbineReceiver", Vector3(0, 0, 0), Vector3(0.07, 0.09, 0.32), carbon_mat)
-	ArenaBuilder.add_detail_cylinder(carbine, "CarbineBarrel", Vector3(0, 0.01, -0.26), 0.022, 0.025, 0.26, armor_steel, Vector3(PI * 0.5, 0, 0))
-	ArenaBuilder.add_detail(carbine, "CarbineGlowRail", Vector3(0, 0.05, -0.10), Vector3(0.025, 0.02, 0.24), visor_glow)
-	ArenaBuilder.add_detail(carbine, "CarbineMag", Vector3(0, -0.07, 0.02), Vector3(0.05, 0.10, 0.07), carbon_mat)
-	for z in [-0.34, -0.28, -0.22]:
-		ArenaBuilder.add_detail_cylinder(carbine, "CoilBand", Vector3(0, 0.01, z), 0.038, 0.038, 0.015, armor_steel, Vector3(PI * 0.5, 0, 0))
-
-	bot_carbine_muzzle = Marker3D.new()
-	bot_carbine_muzzle.name = "CarbineMuzzle"
-	bot_carbine_muzzle.position = Vector3(0, 0.01, -0.40)
-	carbine.add_child(bot_carbine_muzzle)
-
-	# 2. Segmented Hip / Knee / Foot Leg Pivots
-	# Left Leg
-	bot_left_hip_pivot = Node3D.new()
-	bot_left_hip_pivot.name = "LeftHipPivot"
-	bot_left_hip_pivot.position = Vector3(-0.20, 0.72, 0)
-	bot_rig.add_child(bot_left_hip_pivot)
-
-	ArenaBuilder.add_detail(bot_left_hip_pivot, "LeftThigh", Vector3(0, -0.16, 0), Vector3(0.16, 0.30, 0.16), carbon_mat)
-
-	bot_left_knee_pivot = Node3D.new()
-	bot_left_knee_pivot.name = "LeftKneePivot"
-	bot_left_knee_pivot.position = Vector3(0, -0.32, 0)
-	bot_left_hip_pivot.add_child(bot_left_knee_pivot)
-
-	ArenaBuilder.add_detail(bot_left_knee_pivot, "LeftGreave", Vector3(0, -0.16, 0), Vector3(0.15, 0.30, 0.15), armor_steel)
-	ArenaBuilder.add_detail(bot_left_knee_pivot, "LeftKneeCap", Vector3(0, -0.04, -0.08), Vector3(0.14, 0.08, 0.06), hazard_mat)
-	ArenaBuilder.add_detail(bot_left_knee_pivot, "LeftGreaveStripe", Vector3(0, -0.19, -0.081), Vector3(0.13, 0.07, 0.025), hazard_mat)
-	ArenaBuilder.add_detail(bot_left_knee_pivot, "LeftGreaveCut", Vector3(0, -0.19, -0.096), Vector3(0.035, 0.07, 0.008), carbon_mat, Vector3(0, 0, 0.4))
-
-	bot_left_foot_pivot = Node3D.new()
-	bot_left_foot_pivot.name = "LeftFootPivot"
-	bot_left_foot_pivot.position = Vector3(0, -0.32, 0)
-	bot_left_knee_pivot.add_child(bot_left_foot_pivot)
-
-	ArenaBuilder.add_detail(bot_left_foot_pivot, "LeftFoot", Vector3(0, -0.04, -0.06), Vector3(0.16, 0.08, 0.24), carbon_mat)
-
-	# Right Leg
-	bot_right_hip_pivot = Node3D.new()
-	bot_right_hip_pivot.name = "RightHipPivot"
-	bot_right_hip_pivot.position = Vector3(0.20, 0.72, 0)
-	bot_rig.add_child(bot_right_hip_pivot)
-
-	ArenaBuilder.add_detail(bot_right_hip_pivot, "RightThigh", Vector3(0, -0.16, 0), Vector3(0.16, 0.30, 0.16), carbon_mat)
-
-	bot_right_knee_pivot = Node3D.new()
-	bot_right_knee_pivot.name = "RightKneePivot"
-	bot_right_knee_pivot.position = Vector3(0, -0.32, 0)
-	bot_right_hip_pivot.add_child(bot_right_knee_pivot)
-
-	ArenaBuilder.add_detail(bot_right_knee_pivot, "RightGreave", Vector3(0, -0.16, 0), Vector3(0.15, 0.30, 0.15), armor_steel)
-	ArenaBuilder.add_detail(bot_right_knee_pivot, "RightKneeCap", Vector3(0, -0.04, -0.08), Vector3(0.14, 0.08, 0.06), hazard_mat)
-	ArenaBuilder.add_detail(bot_right_knee_pivot, "RightGreaveStripe", Vector3(0, -0.19, -0.081), Vector3(0.13, 0.07, 0.025), hazard_mat)
-	ArenaBuilder.add_detail(bot_right_knee_pivot, "RightGreaveCut", Vector3(0, -0.19, -0.096), Vector3(0.035, 0.07, 0.008), carbon_mat, Vector3(0, 0, -0.4))
-
-	bot_right_foot_pivot = Node3D.new()
-	bot_right_foot_pivot.name = "RightFootPivot"
-	bot_right_foot_pivot.position = Vector3(0, -0.32, 0)
-	bot_right_knee_pivot.add_child(bot_right_foot_pivot)
-
-	ArenaBuilder.add_detail(bot_right_foot_pivot, "RightFoot", Vector3(0, -0.04, -0.06), Vector3(0.16, 0.08, 0.24), carbon_mat)
+	bot_base_material = Fighter.suit_material()
+	var parts := Fighter.build(bot_rig, Fighter.bot_look(id - game.mp.FIRST_BOT), paint_material)
+	bot_mesh = parts.torso_mesh
+	bot_torso_pivot = parts.torso
+	bot_head_pivot = parts.head
+	bot_left_shoulder_pivot = parts.l_shoulder
+	bot_right_shoulder_pivot = parts.r_shoulder
+	bot_left_hip_pivot = parts.l_hip
+	bot_left_knee_pivot = parts.l_knee
+	bot_left_foot_pivot = parts.l_foot
+	bot_right_hip_pivot = parts.r_hip
+	bot_right_knee_pivot = parts.r_knee
+	bot_right_foot_pivot = parts.r_foot
+	bot_carbine_muzzle = parts.muzzle
 
 func _reset_bot_navigation() -> void:
 	orbital_bot_lift = false

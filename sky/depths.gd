@@ -662,6 +662,8 @@ func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumber
 		return   # the lane the climb's throws fly through stays clear of scenery
 	var zone := _zone(centre)
 	var hell: bool = centre.y < world.height_of(world.HELL_FROM)
+	if hell_mode and hell:
+		return   # Journey has its own scenery: the Depths' red spires are not part of it
 	var boxes: Array = []
 	var drums: Array = []
 	var lights: Array = []
@@ -819,7 +821,7 @@ func update(delta: float, player_at: Vector3) -> void:
 	burn_wait = maxf(0.0, burn_wait - delta)
 	if player_at.y < LAKE + 1.5 and burn_wait <= 0.0:
 		burn_wait = 1.0
-		game._narrate("HELLFIRE — BACK TO THE TOP", 2.5, 3)
+		game._narrate("YOU WOKE AGAIN" if hell_mode else "HELLFIRE — BACK TO THE TOP", 2.5, 3)
 		game._player_damage(100)
 		return
 	var down := player.is_on_floor()
@@ -939,8 +941,8 @@ func air(at: Vector3) -> Dictionary:
 		var out := 0.0
 		if hell_start != Vector3.INF:
 			out = maxf(smoothstep(hell_start.z + 90.0, hell_start.z + 140.0, at.z), smoothstep(hell_start.x + 100.0, hell_start.x + 140.0, at.x))
-		found["fog"] = Color(0.012, 0.005, 0.007).lerp(found["fog"], out)
-		found["ambient"] = Color(0.3, 0.22, 0.22).lerp(found["ambient"], out)
+		found["fog"] = Color(0.006, 0.006, 0.016).lerp(Color(0.04, 0.028, 0.08), out)
+		found["ambient"] = Color(0.23, 0.24, 0.33).lerp(Color(0.32, 0.3, 0.46), out)
 		found["energy"] = lerpf(1.5, found["energy"], out)
 		found["density"] = lerpf(0.0075, found["density"], out)
 	if under >= 1.0:

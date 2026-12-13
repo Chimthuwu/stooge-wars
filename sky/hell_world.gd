@@ -9,6 +9,9 @@ const Weather = preload("res://sky/hell_weather.gd")
 const Castles = preload("res://sky/hell_castles.gd")
 
 const Psychosis = preload("res://sky/hell_psychosis.gd")
+const Eyes = preload("res://sky/hell_eyes.gd")
+const Watchers = preload("res://watchers.gd")
+var great_eye: MeshInstance3D
 var psychosis
 var campaign
 var level
@@ -83,6 +86,15 @@ func setup(owner_game) -> Dictionary:
 	depths.sections.erase(depths.pillars_section)
 	depths.pillars_section[0].visible = false
 	depths.lake.scale = Vector3(3.2, 1.0, 3.2)
+	# Not fire down there: black water, and eyes opening in it.
+	depths.lake.material_override = Eyes.mire()
+	for spark in depths.embers.find_children("*", "GeometryInstance3D", true, false):
+		spark.transparency = 1.0
+	# What looks down on the climb, once it is seen.
+	great_eye = Eyes.eye(150.0, Color(0.45, 0.95, 0.78), 0.0)
+	great_eye.position = Vector3(throne.x - 260.0, throne.y + 190.0, throne.z + 560.0)
+	great_eye.visible = false
+	add_child(great_eye)
 	depths.hell_axis = PackedVector3Array([level.ascent[-1].top, depths.zero])
 	campaign = Campaign.new()
 	campaign.setup(self, level)
@@ -101,8 +113,50 @@ func setup(owner_game) -> Dictionary:
 	info["hell_start"] = spawn
 	return info
 
+func open_the_eye() -> void:
+	great_eye.visible = true
+	var material: ShaderMaterial = great_eye.material_override
+	great_eye.create_tween().tween_method(func(value: float): material.set_shader_parameter("open", value), 0.0, 1.0, 4.0).set_trans(Tween.TRANS_SINE)
+	weather.sound_at("heartbeat", great_eye.position, 6.0)
+
+# Something got onto your face: the director shows it.
+func on_your_face() -> void:
+	psychosis.on_your_face()
+
+var woke := false
+
+# The first seconds: you come to out of the dark, not into a lit room.
+func _wake() -> void:
+	woke = true
+	var layer := CanvasLayer.new()
+	layer.layer = 80
+	var black := ColorRect.new()
+	black.color = Color(0, 0, 0, 1)
+	black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(black)
+	add_child(layer)
+	# Before you can see anything, you can see that you are seen.
+	var area := get_viewport().get_visible_rect().size
+	var spots := [[0.18, 0.3, 0.07], [0.78, 0.22, 0.05], [0.86, 0.66, 0.09], [0.1, 0.72, 0.06], [0.33, 0.14, 0.035], [0.66, 0.8, 0.045], [0.27, 0.55, 0.03], [0.7, 0.45, 0.03], [0.5, 0.45, 0.34]]
+	for i in spots.size():
+		var side: float = area.x * spots[i][2]
+		var lid := Watchers.ScreenEye.new(side, Color(0.55, 0.95, 0.8) if i % 2 else Color(0.72, 0.45, 1.0))
+		lid.follow = false
+		lid.position = Vector2(spots[i][0], spots[i][1]) * area - Vector2(side, side) * 0.5
+		lid.wait = 0.3 + i * 0.22
+		lid.shut_at = 2.9
+		layer.add_child(lid)
+	weather.sound_at("heartbeat", game.player.global_position, 4.0)
+	var fade := black.create_tween()
+	fade.tween_interval(3.1)
+	fade.tween_property(black, "color:a", 0.0, 2.4).set_trans(Tween.TRANS_SINE)
+	fade.tween_callback(layer.queue_free)
+
 func _process(delta: float) -> void:
 	super._process(delta)
+	if not woke and game.game_state == "playing":
+		_wake()
 	if campaign:
 		campaign.tick(delta)
 	if weather:
@@ -117,15 +171,18 @@ func _blend_air(delta: float) -> void:
 	var air: Environment = game.world_environment.environment
 	var crypt: bool = campaign.state < Campaign.State.REVEALED or level.indoors(game.camera.global_position)
 	if crypt:
-		air.ambient_light_color = Color(0.34,0.38,0.36)
-		air.ambient_light_energy = 1.02
-		air.fog_density = 0.012
-		air.fog_light_color = Color(0.018,0.023,0.021)
-		game.arena_key_light.light_energy = 0.18
+		air.ambient_light_color = Color(0.42,0.44,0.62)
+		air.ambient_light_energy = 1.5
+		air.fog_density = 0.009
+		air.fog_light_color = Color(0.014,0.013,0.03)
+		game.arena_key_light.light_energy = 0.34
 	else:
-		air.ambient_light_color = Color(0.48,0.36,0.38)
+		air.ambient_light_color = Color(0.37,0.38,0.56)
 		air.ambient_light_energy = 1.4
 		air.fog_density = 0.0012 if campaign.state == Campaign.State.REVEALED else 0.0023
-		air.fog_light_color = Color(0.16,0.084,0.105)
+		air.fog_light_color = Color(0.07,0.05,0.14)
+		# The Depths' sky is a furnace; here it is a starless violet.
+		air.background_mode = Environment.BG_COLOR
+		air.background_color = Color(0.022, 0.014, 0.05)
 		air.fog_sky_affect = 1.0
 		game.camera.far = 1800

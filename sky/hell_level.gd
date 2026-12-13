@@ -18,7 +18,13 @@ extends RefCounted
 const ROCK := Color(0.075, 0.075, 0.08)       # charcoal stone
 const BONE := Color(0.3, 0.27, 0.22)           # dull bone
 const CONCRETE := Color(0.082, 0.08, 0.083)     # dirty concrete walls
-const RIM := Color(0.55, 0.07, 0.03)
+const RIM := Color(0.2, 0.11, 0.5)
+const WITCH := Color(0.25, 1.0, 0.72)      # witch-fire
+const VIOLET := Color(0.55, 0.28, 1.0)
+const Eyes = preload("res://sky/hell_eyes.gd")
+const Bugs = preload("res://sky/hell_bugs.gd")
+var sleepers: Array = []            # {node, phase}: hung in wrappings, they turn to face you
+var roof_eye: MeshInstance3D       # over the bier: opens after you wake
 
 const Gore = preload("res://sky/hell_gore.gd")
 const Sculpt = preload("res://sky/sculpt.gd")
@@ -35,6 +41,7 @@ var platforms: Array = []          # {name, top, size}: the walkable places, for
 var routes: Dictionary = {}        # name -> Array of top-middle points to walk, in order
 var stages: Array = []             # the climb above the spiral: {node, top, size, region, pad}
 var stage_nodes: Array = []
+var rests: Array = []              # decks out on the level stretches: {top, half}, each a place to come back to
 var pads: Array = []               # jump pads for arena_info
 var seals := Node3D.new()
 var threshold := Area3D.new()
@@ -42,6 +49,9 @@ var gate := Node3D.new()
 var gore_spiral: Array[MeshInstance3D] = []
 var gore_stages: Array[MeshInstance3D] = []
 var lights: Array = []
+var watch := Node3D.new()          # eyes and circles: not merged, they move
+var eyes: Array = []               # {node, at, open}: the ones in the walls, which shut when stared at
+var swarm_spots: Array = []        # floors where beetles sit until you come near
 var climb_stone: ShaderMaterial
 var rock_material: StandardMaterial3D
 var bone_material: StandardMaterial3D
@@ -81,7 +91,10 @@ func build(owner_world, throne_top: Vector3) -> void:
 	_landmarks()
 	_storytelling()
 	_gore()
-	world.Batch.merge(root, [ascent_root, seals, gate] + stage_nodes)
+	_witchery()
+	_watchers()
+	_horrors()
+	world.Batch.merge(root, [ascent_root, seals, gate, watch] + stage_nodes)
 
 # ---------------------------------------------------------------- pieces
 
@@ -106,7 +119,7 @@ void fragment() {
 	float mortar = smoothstep(0.012,0.035,min(edge.x,edge.y)+grain*0.014);
 	float mineral = 0.78+0.21*hash2(brick)+0.11*grain;
 	float veins = smoothstep(0.55,0.93,sin(q.x*2.8+sin(q.y*1.6))*cos(q.y*3.2+q.x));
-	vec3 stone = mix(vec3(0.123,0.114,0.119),vec3(0.128,0.052,0.048),veins*0.68)*mineral;
+	vec3 stone = mix(vec3(0.105,0.108,0.135),vec3(0.085,0.055,0.155),veins*0.68)*mineral;
 	ALBEDO = stone*mix(0.42,1.0,mortar);
 	ROUGHNESS = 0.91-veins*0.14;
 	EMISSION = stone*0.16;
@@ -191,6 +204,7 @@ func _awakening() -> void:
 	for i in 5:
 		_block(node,at(4+i*0.9,3.7+i*0.45,-3),Vector3(1,1.2,9))
 	_loot(at(14,0,-17),"energy")
+	_sigil_prize(at(-11, 0.9, -6))   # on the bier you woke on
 	# A stair up the west wall to a gallery: six steps, 0.75 m each, then a 6 m ledge.
 	for i in 6:
 		_block(node, at(-9.0 - i * 1.0, 0.375 * (i + 1), -16.0), Vector3(1.0, 0.75 * (i + 1), 4.0), rock_material)
@@ -213,13 +227,44 @@ func _awakening() -> void:
 	for p in [at(-17, 4, 17), at(17, 4, 17), at(17, 4, -17), at(-17, 8, 0)]:
 		var lamp := OmniLight3D.new()
 		lamp.position = p
-		lamp.light_color = Color(0.63, 0.76, 0.64)
+		lamp.light_color = Color(0.62, 0.66, 0.95)   # moonlight with no moon to come from
 		lamp.light_energy = 1.2
 		lamp.omni_range = 20.0
 		root.add_child(lamp)
 		lights.append(lamp)
+	_waking(node)
 	routes["awakening_gallery"] = [at(-7, 0, -16), at(-18.5, 4.5, -16)]
 	routes["awakening_alcove"] = [at(-16, 0, 15), at(-16, 0, 31)]
+
+# What you wake to: the bier you were laid on, to your left, four braziers that light the floor and the
+# way north, a smear of blood from the bier to the door, and the crushed vault's low roof standing on
+# piers instead of hanging in the air.
+func _waking(node: Node3D) -> void:
+	var stone = world.matte(Color(0.1, 0.095, 0.1))
+	_block(node, at(-11, 0.3, -6), Vector3(3.4, 0.6, 1.6), stone)
+	_block(node, at(-11, 0.75, -6), Vector3(3.8, 0.3, 2.0), wall_material)
+	for p in [[-8.5, -4.0], [10.5, -4.0], [-8.5, 12.0], [10.5, 12.0]]:
+		_block(node, at(p[0], 2.2, p[1]), Vector3(1.8, 4.4, 1.8), wall_material)
+	for spot in [Vector2(-3.2, -4.5), Vector2(3.0, -4.5), Vector2(-5.2, -20.6), Vector2(5.2, -20.6)]:
+		_block(node, at(spot.x, 0.45, spot.y), Vector3(1.3, 0.9, 1.3), stone)
+		_block(node, at(spot.x, 1.0, spot.y), Vector3(1.7, 0.25, 1.7), wall_material)
+		var flames = Sculpt.new(spot.x * 7.0 + spot.y)
+		for k in 11:
+			var a := k * 2.4
+			var off := Vector3(cos(a), 0, sin(a)) * (0.1 + 0.11 * (k % 4))
+			flames.spike(at(spot.x, 1.12, spot.y) + off, Vector3(-off.x * 0.4, 0.2 + 0.13 * (k % 3), -off.z * 0.4), 0.055, Color(0.18, 0.75, 0.6, 0.0) if k % 2 else Color(0.5, 0.3, 1.0, 0.0))
+		node.add_child(Gore.node_for(flames, "Witch-fire"))
+		var fire := OmniLight3D.new()
+		fire.position = at(spot.x, 2.3, spot.y)
+		fire.light_color = Color(0.3, 1.0, 0.78) if spot.x < 0.0 else Color(0.62, 0.36, 1.0)
+		fire.light_energy = 1.5
+		fire.omni_range = 17.0
+		node.add_child(fire)
+		lights.append(fire)
+	var marks = Sculpt.new(77)
+	Gore.trail(marks, [at(-10.5, 0.075, -4.8), at(-8.5, 0.075, -1.5), at(-3, 0.075, 0.5), at(0, 0.075, -4), at(-0.8, 0.075, -12), at(-1.2, 0.075, -22)], 0.85)
+	Gore.pool(marks, at(-11, 0.075, -4.2), 1.3)
+	node.add_child(Gore.node_for(marks, "What woke"))
 
 # ---------------------------------------------------------------- the north
 
@@ -245,6 +290,7 @@ func _tunnel() -> void:
 		_block(node,at(-11,4.5,z),Vector3(7,9,1))
 	_loot(at(-24, 0, -56), "health")
 	_loot(at(-20, 0, -56), "ammo")
+	_loot(at(-22, 0, -61), "nailer")
 	# Two rock falls on opposite sides force a switchback. At the third fall,
 	# the excavated pocket splits round a central pier and rejoins the drain.
 	_block(node, at(3.5,4.5,-37), Vector3(8,9,9))
@@ -255,7 +301,9 @@ func _tunnel() -> void:
 	for i in 5:
 		_block(node,at(6.8-i*0.65,0.55+i*0.45,-43),Vector3(1,1+i*0.8,3))
 	routes["north"] = [at(0,0,-19),at(-4,0,-29),at(-4,0,-44),at(3.8,0,-56),at(4,0,-76),at(4.5,0,-98),at(0,0,-109),at(0,0,-125)]
-	_encounter("tunnel", at(-2,0,-46), 19.0, [["hound", Vector3(-2,1.5,-1)], ["hell_crawler",Vector3(5,1.5,-12)]])
+	_encounter("tunnel", at(-2,0,-46), 19.0, [["skitter", Vector3(-3,1.5,-2)], ["skitter", Vector3(0,1.5,-4)], ["skitter", Vector3(3,1.5,-7)], ["hell_crawler",Vector3(5,1.5,-12)]])
+	_encounter("nest", at(-21,0,-56), 13.0, [["skitter", Vector3(-2,1,-4)], ["skitter", Vector3(-4,1,3)], ["skitter", Vector3(1,1,4)], ["skitter", Vector3(-6,1,0)]])
+	_encounter("gallery", at(2,0,-92), 18.0, [["harvestman", Vector3(-4,6,-6)], ["skitter", Vector3(4,1,-10)], ["skitter", Vector3(-3,1,-14)]])
 
 # A lower drain skirts the blocked gallery. Two openings feed a tall blind
 # ventilation shaft. Its sump is reachable by broken steps and holds a cache.
@@ -280,6 +328,7 @@ func _drain_loop() -> void:
 	_block(node,at(31,20,-72),Vector3(17,1,13))
 	_block(node,at(23,13,-72),Vector3(1,15,12))
 	_loot(at(35,-3,-72),"energy")
+	_sigil_prize(at(33,-3,-69))
 	var masonry = Sculpt.new(871)
 	# Arch voussoirs are individual wedges in a single mesh. A shared static
 	# trimesh gives their irregular stone faces the same collision silhouette.
@@ -312,11 +361,11 @@ func _drain_loop() -> void:
 	for p in [at(2,2.6,-11),at(-4.7,3.2,-31),at(14,3,-57),at(34,8,-72),at(2.7,3.1,-90),at(20,4.1,-137)]:
 		var lamp := OmniLight3D.new()
 		lamp.position = p
-		lamp.light_color = Color(0.68,0.78,0.66)
+		lamp.light_color = Color(0.55,0.62,0.9)
 		lamp.omni_range = 12
 		node.add_child(lamp)
 		lights.append(lamp)
-		world.decoration(node,p,world.box_mesh(Vector3(0.16,0.38,0.14)),world.glow(Color(0.47,0.57,0.41)))
+		world.decoration(node,p,world.box_mesh(Vector3(0.16,0.38,0.14)),world.glow(Color(0.42,0.48,0.82)))
 
 func _ossuary() -> void:
 	var node := Node3D.new()
@@ -345,8 +394,10 @@ func _ossuary() -> void:
 	_loot(at(17, 5.4, -145), "energy")
 	_loot(at(14, 5.4, -143), "ammo")
 	_loot(at(0, 0, -150), "health")
+	_loot(at(0, 0, -154), "grenade")
 	routes["ossuary_west_ledge"] = [at(-17, 1.8, -118), at(-17, 3.6, -126), at(-17, 5.4, -134), at(-17, 5.4, -145)]
-	_encounter("ossuary", at(0, 0, -135), 45.0, [["flayed", Vector3(-12, 3, -13)], ["mourner", Vector3(12, 3, -15)], ["spitter", Vector3(0, 5, -5)]])
+	_encounter("ossuary", at(0, 0, -135), 45.0, [["mantis", Vector3(0, 2, -16)], ["harvestman", Vector3(-6, 6, -4)], ["mourner", Vector3(12, 3, -15)], ["skitter", Vector3(-12, 1, -13)], ["skitter", Vector3(-14, 1, -9)], ["skitter", Vector3(14, 1, 6)]])
+	_encounter("sump", at(33,-3,-72), 8.0, [["skitter", Vector3(1,1,-2)], ["skitter", Vector3(2,1,2)], ["skitter", Vector3(-1,1,3)], ["skitter", Vector3(3,1,0)]])
 
 # A portcullis in the eastern transept opens onto a broken viaduct.
 func _threshold() -> void:
@@ -418,8 +469,9 @@ func _chainworks() -> void:
 	_loot(island + Vector3(0, 0, -8), "launcher")
 	_loot(island + Vector3(5, 0, 8), "ammo")
 	_loot(island + Vector3(-5, 0, 8), "health")
+	_sigil_prize(island + Vector3(0, 0, 4))
 	routes["east"] = tops + [island]
-	_encounter("chainworks", island, 55.0, [["abomination", Vector3(0, 5, 0)], ["hell_imp", Vector3(-8, 4, 6)], ["hell_imp", Vector3(8, 4, 6)]], false, true)
+	_encounter("chainworks", island, 55.0, [["centipede", Vector3(0, 2, -4)], ["deathmoth", Vector3(-8, 5, 6)], ["deathmoth", Vector3(8, 5, 6)], ["skitter", Vector3(-10, 1, -8)], ["skitter", Vector3(10, 1, -8)]], false, true)
 	# The long way down to the guardian: a second way into the domain.
 	var back := _chain(node, "chain to the domain", island + Vector3(0, 0, 17), at(46, 0.5, 150), 9.0)
 	routes["east_to_domain"] = [island] + back
@@ -438,8 +490,10 @@ func _drowned() -> void:
 	_loot(island + Vector3(0, 0, -8), "health")
 	_loot(island + Vector3(-6, 0, 0), "energy")
 	_loot(island + Vector3(6, 0, 4), "ammo")
+	_loot(island + Vector3(0, 0, -12), "sniper")
+	_sigil_prize(island)
 	routes["west"] = tops + [island]
-	_encounter("drowned", island, 50.0, [["stalker", Vector3(-6, 3, 0)], ["stalker", Vector3(6, 3, 2)], ["priest", Vector3(0, 3, -8)], ["hell_imp", Vector3(-4, 4, 6)], ["hell_imp", Vector3(5, 4, -5)]])
+	_encounter("drowned", island, 50.0, [["harvestman", Vector3(-6, 6, 0)], ["harvestman", Vector3(6, 6, 2)], ["priest", Vector3(0, 3, -8)], ["mantis", Vector3(-4, 2, 9)], ["deathmoth", Vector3(5, 5, -5)], ["deathmoth", Vector3(-8, 5, -8)]])
 
 # ---------------------------------------------------------------- the south
 
@@ -455,6 +509,7 @@ func _domain() -> void:
 		_block(node, floor_top + Vector3(corner.x, 8, corner.y), Vector3(5, 16, 5), bone_material)
 	_loot(floor_top + Vector3(-30, 0, -30), "health")
 	_loot(floor_top + Vector3(30, 0, -30), "ammo")
+	_loot(floor_top + Vector3(0, 0, -34), "rail")
 	routes["south"] = tops + [floor_top]
 	routes["domain"] = floor_top
 	_encounter("guardian", floor_top, 48.0, [["archfiend", Vector3(0, 14, 0)]], true)
@@ -486,14 +541,14 @@ func _ascent() -> void:
 	depths._set_collisions_enabled(node, false)
 	ascent.append({"node": node, "top": summit, "size": Vector2(14, 14)})
 	# A pale column up the middle of it, to see from the domain once it is raised.
-	world.decoration(ascent_root, centre + Vector3(0, 45, 0), world.box_mesh(Vector3(1.2, 90, 1.2)), world.glow(Color(0.5, 0.09, 0.05)))
+	world.decoration(ascent_root, centre + Vector3(0, 45, 0), world.box_mesh(Vector3(1.2, 90, 1.2)), world.glow(Color(0.3, 0.16, 0.7)))
 
 
 # ---------------------------------------------------------------- the climb to platform zero
 
 const PAD_RISE := 146.0     # metres between landings; a pad throws you PAD_RISE + 42 up
 const STAGES := 20
-const REGIONS := [[1, 6, "THE CHAINWORKS"], [7, 13, "THE BLOOD CITADEL"], [14, 20, "THE BONE HEIGHTS"]]
+const REGIONS := [[1, 6, "THE HANGING THREADS"], [7, 13, "THE SLEEPLESS CHOIR"], [14, 20, "THE PALE REACH"]]
 
 func region_of(i: int) -> String:
 	for r in REGIONS:
@@ -520,18 +575,92 @@ func _pad(parent: Node3D, top: Vector3, rise: float) -> void:
 	var surround := Gore.node_for(channels,"Carved pad surround")
 	surround.position = top + Vector3.UP*0.04
 	node.add_child(surround)
+	var circle := Eyes.sigil(7.4, Color(0.3, 0.95, 0.8), 0.95)
+	circle.position = top + Vector3(0, 0.36, 0)
+	node.add_child(circle)
 	world.decoration(node, top + Vector3(0, 0.12, 0), world._shared(["pad", 1], func():
 		var m := CylinderMesh.new()
 		m.top_radius = 2.4
 		m.bottom_radius = 2.4
 		m.height = 0.2
-		return m), world.glow(Color(1.0, 0.45, 0.08)))
+		return m), world.glow(Color(0.16, 0.08, 0.36)))
 	world.decoration(node, top + Vector3(0, 0.3, 0), world._shared(["pad ring", 1], func():
 		var m := CylinderMesh.new()
 		m.top_radius = 1.2
 		m.bottom_radius = 1.6
 		m.height = 0.25
-		return m), world.glow(Color(1.0, 0.85, 0.5)))
+		return m), world.glow(Color(0.55, 0.95, 0.85)))
+
+# The level stretches: the landing each leaves from, and which way. They cancel out, so the climb
+# still ends over platform 0. The pad to the next landing is at the far end of the stretch.
+const COURSES := {2: Vector3(1, 0, 0), 5: Vector3(0, 0, 1), 8: Vector3(-1, 0, 0), 11: Vector3(0, 0, -1), 14: Vector3(1, 0, 0), 17: Vector3(-1, 0, 0)}
+const COURSE_LENGTH := 112.0
+const HOOK_STAGE := 17             # the hook and the portal gun lie here; the stretch beyond needs the hook
+
+# Guns in the order you come to them on the climb.
+const CLIMB_GUNS := {1: "shotgun", 3: "grenade", 4: "sniper", 6: "nailer", 7: "arc", 9: "rail", 10: "plasma", 12: "launcher", 13: "sticky", 15: "thump", 16: "glaive", 18: "laser", 19: "fred"}
+
+# An eye for your weapon: one-off, and every one of them makes you hit harder.
+func _sigil_prize(top: Vector3) -> void:
+	_loot(top, "sigil")
+
+# Stones, a beam, a deck to hold, more stones, and the far deck. `ahead` runs away from the landing.
+func _course(node: Node3D, i: int, top: Vector3, ahead: Vector3) -> Vector3:
+	var side := ahead.cross(Vector3.UP)
+	var spot := func(along: float, across: float, high: float) -> Vector3:
+		return top + ahead * along + side * across + Vector3.UP * high
+	var piece := func(label: String, p: Vector3, long: float, wide: float):
+		var size := Vector2(long, wide) if absf(ahead.x) > 0.5 else Vector2(wide, long)
+		_slab(node, "course %d %s" % [i, label], p, size, 1.2, climb_stone)
+	var path: Array = [spot.call(14.0, 0.0, 0.0)]
+	if i == HOOK_STAGE:
+		# Too far to jump. Past each deck stands a stone with an eye in it, high up, to hook and ride.
+		var from := 17.0
+		for k in 3:
+			var long := 16.0 if k == 2 else 14.0
+			var along := from + 22.0 + long * 0.5
+			var centre: Vector3 = spot.call(along, 0.0, 0.0)
+			var post: Vector3 = spot.call(from + 22.0 + long + 2.0, 0.0, 9.0)
+			var tall := 24.0 if k == 2 else 6.0
+			_block(node, post, Vector3(3, tall, 8) if absf(ahead.x) > 0.5 else Vector3(8, tall, 3), wall_material)
+			var lidded := Eyes.eye(3.2, WITCH)
+			lidded.position = post - ahead * 2.2
+			node.add_child(lidded)
+			path.append(centre)
+			if k < 2:
+				piece.call("hook deck %d" % k, centre, long, 14.0)
+				rests.append({"top": centre, "half": 7.0})
+			from += 22.0 + long
+		return path[-1]   # the last is the far deck, which the caller lays
+	var steps := [[23.0, 0.0, 0.0], [31.5, 3.0, 1.2], [40.0, -2.0, 2.0]]
+	for k in steps.size():
+		var p: Vector3 = spot.call(steps[k][0], steps[k][1], steps[k][2])
+		piece.call("stone %d" % k, p, 5.0, 5.0)
+		path.append(p)
+	piece.call("beam", spot.call(54.5, -2.0, 2.0), 18.0, 2.2)
+	path.append(spot.call(48.0, -2.0, 2.0))
+	path.append(spot.call(62.0, -2.0, 2.0))
+	var deck: Vector3 = spot.call(71.5, 0.0, 1.0)
+	piece.call("rest", deck, 10.0, 10.0)
+	path.append(deck)
+	rests.append({"top": deck, "half": 5.0})
+	_loot(deck + side * 3.0, "health")
+	_loot(deck - side * 3.0, "ammo")
+	var zig := [[82.0, 3.0, 2.5], [90.0, -2.0, 1.0], [98.0, 2.0, 0.0]]
+	for k in zig.size():
+		var p: Vector3 = spot.call(zig[k][0], zig[k][1], zig[k][2])
+		piece.call("zig %d" % k, p, 4.0, 4.0)
+		path.append(p)
+	var things = Sculpt.new(1700.0 + i)
+	_tree(things, deck + side * 4.2 - ahead * 3.0 - Vector3.UP * 0.1, 6.0, i + 40)
+	node.add_child(Gore.node_for(things, "Craft"))
+	for k in 3:
+		var lidded := Eyes.eye(2.4 + k, VIOLET if k % 2 else WITCH)
+		lidded.position = spot.call(34.0 + k * 30.0, (13.0 + 3.0 * k) * (1.0 if k % 2 else -1.0), 5.0 + 2.0 * k)
+		node.add_child(lidded)
+	_encounter("course %d" % i, deck + Vector3.UP * 2.0, 24.0, [["deathmoth", Vector3(0, 4, 0)], ["skitter", Vector3(-3, 0, 3)], ["skitter", Vector3(3, 0, -3)]] if i < 8 else
+		[["harvestman", Vector3(0, 4, 0)], ["deathmoth", Vector3(4, 4, 3)], ["skitter", Vector3(-3, 0, 3)], ["skitter", Vector3(3, 0, -3)]])
+	return spot.call(COURSE_LENGTH, 0.0, 0.0)
 
 # Twenty landings, each 146 m above the last, ending on platform 0. Each rises when the one below
 # is reached (sky/hell_campaign.gd). A pad on every landing throws you 42 m above the next, which sits
@@ -541,6 +670,7 @@ func _stages() -> void:
 	var goal: Vector3 = depths.zero
 	_pad(ascent[-1].node, from, PAD_RISE)
 	var last := from
+	var drift := Vector3.ZERO      # how far the level stretches so far have carried the climb
 	for i in range(1, STAGES + 1):
 		var t := float(i) / STAGES
 		# A ring of landings round the climb's line, each far enough from the last (36 m and more
@@ -549,6 +679,7 @@ func _stages() -> void:
 		var phase := 2.1
 		var top := from + (goal - from) * t + Vector3(cos(phase * i) - 1.0, 0, sin(phase * i)) * ring
 		top.y = from.y + PAD_RISE * i
+		top += drift
 		if i == STAGES:
 			top = goal
 		var node := Node3D.new()
@@ -563,7 +694,19 @@ func _stages() -> void:
 		_dress(node, top, i)
 		if i < STAGES:
 			_troop(node, top, i, size)
-			_pad(node, top + Vector3(cos(_jitter(i, 3) * PI), 0, sin(_jitter(i, 3) * PI)) * 10.0, PAD_RISE)   # off the middle, where you land
+			var offset := Vector3(cos(_jitter(i, 3) * PI), 0, sin(_jitter(i, 3) * PI))
+			if COURSES.has(i):
+				# The throw is at the far end of the level stretch.
+				var ahead: Vector3 = COURSES[i]
+				var far: Vector3 = _course(node, i, top, ahead)
+				_slab(node, "course %d far deck" % i, far, Vector2(16, 16), 2.0, climb_stone)
+				rests.append({"top": far, "half": 8.0})
+				# Off to the side where the hook drops you, or you would be thrown before you had landed.
+				_pad(node, far + (ahead.cross(Vector3.UP) * 5.5 if i == HOOK_STAGE else offset * 5.0), PAD_RISE)
+				routes["course %d" % i] = _course_route(i, top, ahead, far)
+				drift += far - top
+			else:
+				_pad(node, top + offset * 10.0, PAD_RISE)   # off the middle, where you land
 		depths._set_collisions_enabled(node, false)
 		var entry := {"node": node, "top": top, "size": size, "region": region_of(i), "index": i}
 		stages.append(entry)
@@ -574,8 +717,33 @@ func _stages() -> void:
 			_encounter("stage %d" % i, top + Vector3(0, 2, 0), 55.0, defs, false, i % 5 == 0)
 			_loot(top + Vector3(-11, 0, 11), "health")
 			_loot(top + Vector3(11, 0, 11), "ammo" if i % 2 == 0 else "energy")
-			if i % 4 == 0:
-				_loot(top + Vector3(0, 0, 12), ["sniper", "laser", "shotgun", "launcher"][(i / 4) % 4])
+			if CLIMB_GUNS.has(i):
+				_loot(top + Vector3(0, 0, 12), CLIMB_GUNS[i])
+			if i % 4 == 0 or i == 19:
+				_sigil_prize(top + Vector3(0, 0, -12))
+			if i == HOOK_STAGE:
+				_loot(top + Vector3(-5, 0, -5), "hook")
+				_loot(top + Vector3(5, 0, -5), "portal")
+				var mark := Eyes.sigil(9.0, VIOLET)
+				mark.position = top + Vector3(0, 0.1, -5)
+				node.add_child(mark)
+
+# The places to walk, in order, from the landing to the far deck (tests use this).
+func _course_route(i: int, top: Vector3, ahead: Vector3, far: Vector3) -> Array:
+	var side := ahead.cross(Vector3.UP)
+	var out: Array = []
+	if i == HOOK_STAGE:
+		# Deck centres, and what to aim the hook at from the one before.
+		var from := 17.0
+		for k in 3:
+			var long := 16.0 if k == 2 else 14.0
+			out.append({"deck": top + ahead * (from + 22.0 + long * 0.5), "hook": top + ahead * (from + 22.0 + long + 0.6) + Vector3.UP * 9.0, "ahead": ahead})
+			from += 22.0 + long
+		return out
+	for s in [[14.0, 0.0, 0.0], [23.0, 0.0, 0.0], [31.5, 3.0, 1.2], [40.0, -2.0, 2.0], [48.0, -2.0, 2.0], [62.0, -2.0, 2.0], [71.5, 0.0, 1.0], [82.0, 3.0, 2.5], [90.0, -2.0, 1.0], [98.0, 2.0, 0.0]]:
+		out.append(top + ahead * s[0] + side * s[1] + Vector3.UP * s[2])
+	out.append(far)
+	return out
 
 # The climb's own shovers: a troop of hell monkeys on every landing, more of them the higher you
 # go. They keep to the landing and go for you from every side, to push you off it.
@@ -596,19 +764,20 @@ func _troop(node: Node3D, top: Vector3, i: int, size: Vector2) -> void:
 # spitters and stalkers walk and fight on the landing; an abomination comes from the Blood Citadel up.
 func _fight_for(i: int) -> Array:
 	var table := [
-		[["hell_imp", Vector3(-8, 4, 4)], ["hell_imp", Vector3(8, 4, 4)]],
-		[["hound", Vector3(-6, 2, 0)], ["hound", Vector3(6, 2, 3)], ["hell_crawler", Vector3(0, 2, -6)]],
-		[["flayed", Vector3(-12, 3, -10)], ["flayed", Vector3(12, 3, -12)]],
-		[["spitter", Vector3(-10, 5, 0)], ["spitter", Vector3(10, 5, 0)], ["hell_crawler", Vector3(0, 2, -10)]],
-		[["abomination", Vector3(0, 6, -14)], ["hell_imp", Vector3(-6, 4, 2)], ["hell_imp", Vector3(6, 4, 2)]],
-		[["stalker", Vector3(-9, 3, -8)], ["stalker", Vector3(9, 3, -8)], ["hell_imp", Vector3(0, 4, 5)]],
-		[["flayed", Vector3(-12, 3, -9)], ["hound", Vector3(12, 2, -9)], ["priest", Vector3(0, 5, -14)], ["hell_imp", Vector3(0, 4, 4)]],
+		[["skitter", Vector3(-8, 1, 4)], ["skitter", Vector3(8, 1, 4)], ["skitter", Vector3(0, 1, -9)], ["deathmoth", Vector3(0, 5, -12)]],
+		[["harvestman", Vector3(0, 6, -8)], ["skitter", Vector3(-7, 1, 2)], ["skitter", Vector3(7, 1, 2)]],
+		[["centipede", Vector3(-9, 1, -10)], ["deathmoth", Vector3(10, 5, -8)], ["deathmoth", Vector3(-10, 5, 8)]],
+		[["mantis", Vector3(0, 2, -13)], ["hell_crawler", Vector3(-9, 2, -6)], ["hell_crawler", Vector3(9, 2, -6)]],
+		[["harvestman", Vector3(-10, 6, -10)], ["harvestman", Vector3(10, 6, -10)], ["spitter", Vector3(0, 5, -13)]],
+		[["stalker", Vector3(-9, 3, -8)], ["mantis", Vector3(9, 2, -8)], ["skitter", Vector3(0, 1, 9)], ["skitter", Vector3(-9, 1, 9)]],
+		[["priest", Vector3(0, 5, -14)], ["centipede", Vector3(10, 1, 6)], ["deathmoth", Vector3(-8, 5, -4)], ["hound", Vector3(12, 2, -9)]],
 	]
 	var defs: Array = table[(i - 1) % table.size()].duplicate(true)
 	if i >= 8:
-		defs.append(["abomination", Vector3(10 * _jitter(i, 7), 6, -12)])
+		defs.append(["abomination" if i % 3 == 0 else "harvestman", Vector3(10 * _jitter(i, 7), 6, -12)])
 	if i >= 14:
-		defs.append(["stalker", Vector3(-10, 3, 6)])
+		defs.append(["skitter", Vector3(-12, 1, 6)])
+		defs.append(["mantis", Vector3(-10, 2, -6)])
 	return defs
 
 # The marks of what happened here, set into the rooms (sky/hell_gore.gd): one mesh per room.
@@ -714,6 +883,184 @@ func _dress(node: Node3D, top: Vector3, i: int) -> void:
 	fittings.position = top
 	node.add_child(fittings)
 
+# ---------------------------------------------------------------- the craft, and what watches
+
+# A ring of candles: wax, and a cold flame on each.
+func _candles(sc, centre: Vector3, radius: float, count: int) -> void:
+	for i in count:
+		var a := i * TAU / count
+		var p := centre + Vector3(cos(a), 0, sin(a)) * radius
+		var high := 0.18 + 0.3 * fposmod(sin(i * 12.9 + radius), 1.0)
+		sc.tube([[p, 0.07, 0.07], [p + Vector3(0, high, 0), 0.055, 0.055]], Gore.BONE, 6, 0.1)
+		sc.spike(p + Vector3(0, high, 0), Vector3(0, 0.2, 0), 0.045, Color(0.55, 0.95, 0.8, 0.0))
+
+# A figure of bound sticks, hung or planted.
+func _effigy(sc, base: Vector3, high: float) -> void:
+	var wood := Color(0.1, 0.075, 0.07, 1.0)
+	var hip := base + Vector3(0, high * 0.45, 0)
+	var neck := base + Vector3(0, high * 0.8, 0)
+	for side in [-1.0, 1.0]:
+		sc.tube([[base + Vector3(side * high * 0.2, 0, 0), 0.05, 0.05], [hip, 0.06, 0.06]], wood, 4, 0.25)
+		sc.tube([[neck, 0.05, 0.05], [neck + Vector3(side * high * 0.36, -high * 0.14, 0), 0.03, 0.03]], wood, 4, 0.25)
+	sc.tube([[hip, 0.08, 0.08], [neck, 0.06, 0.06]], wood, 4, 0.2)
+	var loop: Array = []
+	for i in 9:
+		var a := i * TAU / 8.0
+		loop.append([neck + Vector3(cos(a) * high * 0.13, high * 0.15 + sin(a) * high * 0.13, 0), 0.028, 0.028])
+	sc.tube(loop, wood, 4, 0.2)
+	sc.blob(neck + Vector3(0, high * 0.15, 0), Vector3.ONE * high * 0.035, Color(0.3, 1.0, 0.75, 0.0), 0.0, 3, 6)
+
+# A bare tree, twisted, with charms hanging from it.
+func _tree(sc, base: Vector3, high: float, seed_of: int) -> void:
+	var bark := Color(0.06, 0.05, 0.085, 1.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_of, 4021])
+	var top := base + Vector3(rng.randf_range(-1, 1), high, rng.randf_range(-1, 1))
+	sc.tube([[base, high * 0.075, high * 0.075], [base.lerp(top, 0.5) + Vector3(0.7, 0, -0.4), high * 0.045, high * 0.045], [top, 0.04, 0.04]], bark, 7, 0.2)
+	for i in 7:
+		var from := base.lerp(top, rng.randf_range(0.45, 0.9))
+		var a := rng.randf() * TAU
+		var out := from + Vector3(cos(a) * high * 0.3, rng.randf_range(0.0, high * 0.25), sin(a) * high * 0.3)
+		var bend := from.lerp(out, 0.5) + Vector3(0, high * 0.12, 0)
+		sc.tube([[from, high * 0.028, high * 0.028], [bend, high * 0.018, high * 0.018], [out, 0.0, 0.0]], bark, 5, 0.2)
+		if i % 2 == 0:
+			var charm := bend + Vector3(0, -rng.randf_range(1.0, 2.4), 0)
+			sc.tube([[bend, 0.012, 0.012], [charm, 0.012, 0.012]], Gore.BONE, 3)
+			_effigy(sc, charm + Vector3(0, -0.6, 0), 0.7)
+
+func _stone(sc, base: Vector3, high: float, turn: float) -> void:
+	sc.plate(base + Vector3(0, high * 0.5, 0), Vector3(high * 0.32, high, high * 0.18), Color(0.13, 0.13, 0.18, 1.0), 0.14, Vector3(0, turn, 0.07 * sin(turn * 3.0)))
+	var face := Basis(Vector3.UP, turn) * Vector3(0, 0, high * 0.11)
+	for side in [-1.0, 1.0]:   # an open eye cut into it, both sides
+		var mid: Vector3 = base + Vector3(0, high * 0.66, 0) + face * side
+		var across := Basis(Vector3.UP, turn) * Vector3(high * 0.11, 0, 0)
+		for lid in [-1.0, 1.0]:
+			sc.tube([[mid - across, 0.02, 0.02], [mid + Vector3(0, lid * high * 0.055, 0), 0.035, 0.035], [mid + across, 0.02, 0.02]], Color(0.35, 0.85, 0.75, 0.0), 4)
+		sc.blob(mid, Vector3.ONE * high * 0.025, Color(0.6, 0.35, 1.0, 0.0), 0.0, 3, 6)
+
+func _witchery() -> void:
+	root.add_child(watch)
+	# Circles on the floors: where you woke, where the bones are, where she waits.
+	for spot in [[at(-11, 0.1, -6), 7.0, VIOLET], [at(1.5, 0.1, -18), 6.0, WITCH], [at(-22, 0.1, -56), 9.0, VIOLET], [at(0, 0.1, -135), 17.0, VIOLET],
+			[at(150, 9.1, 0), 20.0, WITCH], [at(-150, -4.9, 0), 18.0, VIOLET], [at(0, 0.1, 170), 56.0, VIOLET], [at(34, -2.9, -72), 7.0, WITCH]]:
+		var circle := Eyes.sigil(spot[1], spot[2], 0.75)
+		circle.position = spot[0]
+		watch.add_child(circle)
+	var things = Sculpt.new(909)
+	_candles(things, at(-11, 0.07, -6), 3.1, 13)
+	_candles(things, at(0, 0.07, -135), 7.4, 17)
+	_candles(things, at(-22, 0.07, -56), 3.9, 11)
+	_candles(things, at(150, 9.07, 0), 8.8, 21)
+	for spot in [at(-3, 0.07, -26), at(5, 0.07, -79), at(-20, 0.07, -126), at(20, 0.07, -150)]:
+		_effigy(things, spot, 1.7)
+	for k in 6:
+		_effigy(things, at(sin(k * 2.2) * 3.0, 5.6 + sin(k * 3.7), -30.0 - k * 13.0), 0.9)
+		things.tube([[at(sin(k * 2.2) * 3.0, 6.3 + sin(k * 3.7), -30.0 - k * 13.0), 0.012, 0.012], [at(sin(k * 2.2) * 3.0, 9.0, -30.0 - k * 13.0), 0.012, 0.012]], Gore.BONE, 3)
+	for k in 9:
+		var a := k * TAU / 9.0 + 0.2
+		_stone(things, at(cos(a) * 33.0, 0.0, 170 + sin(a) * 33.0), 5.0 + 1.6 * (k % 3), -a + PI / 2)
+	for k in 5:
+		var a := k * TAU / 5.0
+		_tree(things, at(150 + cos(a) * 13.0, 9.0, sin(a) * 13.0), 9.0, k)
+		_tree(things, at(-150 + cos(a + 0.6) * 13.0, -5.0, sin(a + 0.6) * 13.0), 8.0, k + 20)
+	root.add_child(Gore.node_for(things, "Craft"))
+	for entry in stages:
+		if entry.index < STAGES:
+			var made = Sculpt.new(1200.0 + entry.index)
+			_tree(made, entry.top + Vector3(-13, 0, -13), 8.0, entry.index)
+			_stone(made, entry.top + Vector3(13, 0, -13), 4.0, _jitter(entry.index, 50) * PI)
+			_candles(made, entry.top, 4.2, 9)
+			entry.node.add_child(Gore.node_for(made, "Craft"))
+			var circle := Eyes.sigil(11.0, WITCH if entry.index % 2 else VIOLET, 0.7)
+			circle.position = entry.top + Vector3(0, 0.09, 0)
+			entry.node.add_child(circle)
+
+# Eyes. In the walls of the first rooms (psychosis closes the ones you stare at) and huge ones far off.
+func _watchers() -> void:
+	for spot in [[-22.3, 7.5, -9, 2.6], [22.3, 9.0, 11, 3.2], [-9, 10.5, -22.3, 2.0], [12, 7.0, 22.3, 2.4],
+			[6.8, 5.4, -30, 1.2], [-6.8, 3.6, -52, 0.8], [6.8, 6.2, -63, 1.5], [-6.8, 5.8, -84, 1.3], [-6.8, 2.4, -96, 0.7], [6.8, 4.4, -108, 1.1],
+			[-29.8, 3.5, -56, 2.2], [0, 9.4, -156.6, 3.4], [-12, 7.5, -156.6, 1.4], [13, 4.0, -156.6, 1.1], [-21.8, 6.0, -130, 1.8], [-21.8, 8.5, -148, 1.0],
+			[38.3, 13.0, -72, 3.4], [38.3, 4.0, -69, 1.2]]:
+		var lidded := Eyes.eye(spot[3], WITCH if eyes.size() % 3 else VIOLET, 1.0)
+		lidded.position = at(spot[0], spot[1], spot[2])
+		watch.add_child(lidded)
+		eyes.append({"node": lidded, "open": 1.0})
+	# Over the domain and beside the climb, too large to be anything.
+	for spot in [[at(-130, 60, 250), 46.0], [at(120, 34, 290), 30.0]]:
+		var far := Eyes.eye(spot[1], VIOLET)
+		far.position = spot[0]
+		watch.add_child(far)
+	for entry in stages:
+		if entry.index % 2 == 0:
+			var far := Eyes.eye(18.0 + entry.index, WITCH if entry.index % 4 == 0 else VIOLET)
+			far.position = entry.top + Vector3(_jitter(entry.index, 60) * 40.0, 24.0, (70.0 + 30.0 * _jitter(entry.index, 61)) * (1.0 if entry.index % 4 else -1.0))
+			entry.node.add_child(far)
+	swarm_spots = [at(0, 0.08, -15), at(-3, 0.08, -34), at(2, 0.08, -60), at(-22, 0.08, -58), at(0, 0.08, -102), at(-8, 0.08, -133), at(9, 0.08, -146),
+		at(34, -2.92, -72), at(31, 0.08, 0), at(150, 9.08, 6), at(0, 0.08, 126), at(12, 0.08, 165), at(-31, 0.08, 0)]
+
+# ---------------------------------------------------------------- the horrors of the first rooms
+
+# A swelling of flesh out of a surface, crowded with eyes. `out` points away from the surface.
+func _eye_growth(sc, centre: Vector3, out: Vector3, size: float, seed_of: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_of, 909090])
+	var side := out.cross(Vector3.UP).normalized()
+	var up := side.cross(out).normalized()
+	sc.blob(centre, side.abs() * size + up.abs() * size * 0.85 + out.abs() * size * 0.4, Gore.FLESH, 0.3, 6, 10)
+	for i in 9:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(0.0, 0.85) * size
+		var p := centre + side * cos(a) * r + up * sin(a) * r * 0.8 + out * size * (0.42 - 0.2 * r / size)
+		var looks := (out + side * rng.randf_range(-0.5, 0.5) + up * rng.randf_range(-0.5, 0.5)).normalized()
+		Bugs._eye(sc, p, size * rng.randf_range(0.11, 0.26), looks, Bugs.IRIS if i % 3 else Bugs.VIOLET)
+	for i in 7:
+		var a := i * TAU / 7.0 + rng.randf()
+		var from := centre + (side * cos(a) + up * sin(a)) * size * 0.8
+		var to := from + (side * cos(a) + up * sin(a)) * size * rng.randf_range(0.6, 1.4) - out * size * 0.12
+		sc.tube([[from, size * 0.1, size * 0.1], [from.lerp(to, 0.5) + out * size * 0.1, size * 0.06, size * 0.06], [to, 0.0, 0.0]], Gore.FLESH, 5, 0.25)
+
+# Somebody, wrapped and hung by the feet of the roof, with one eye left open in the wrapping.
+func _sleeper(top: Vector3, drop: float, seed_of: int) -> void:
+	var sc = Sculpt.new(1500.0 + seed_of)
+	var silk := Color(0.33, 0.33, 0.42, 1.0)
+	var head := Vector3(0, -drop - 1.9, 0)
+	sc.tube([[Vector3.ZERO, 0.02, 0.02], [Vector3(0, -drop, 0), 0.03, 0.03]], silk, 4)
+	sc.tube([[Vector3(0, -drop, 0), 0.08, 0.08], [Vector3(0, -drop - 0.5, 0), 0.24, 0.2], [Vector3(0.05, -drop - 1.05, 0), 0.34, 0.27], [Vector3(-0.04, -drop - 1.6, 0), 0.2, 0.17], [head, 0.26, 0.24], [head - Vector3(0, 0.3, 0), 0.06, 0.06]], silk, 9, 0.2)
+	for i in 6:
+		var y := -drop - 0.35 - i * 0.27
+		var loop: Array = []
+		for k in 11:
+			var a := k * TAU / 10.0
+			loop.append([Vector3(cos(a) * 0.31, y + sin(a + i) * 0.09, sin(a) * 0.25), 0.018, 0.018])
+		sc.tube(loop, silk.lightened(0.15), 3, 0.3)
+	Bugs._eye(sc, head + Vector3(0.06, -0.02, -0.2), 0.085, Vector3(0, 0, -1), Bugs.IRIS)
+	var node := Gore.node_for(sc, "Sleeper")
+	node.position = top
+	watch.add_child(node)
+	sleepers.append({"node": node, "phase": seed_of * 1.7})
+
+func _horrors() -> void:
+	var sc = Sculpt.new(6161)
+	var n := 0
+	for spot in [
+			[at(-22.3, 3.2, -12), Vector3.RIGHT, 1.5], [at(22.3, 5.0, -15), Vector3.LEFT, 1.9], [at(-13, 8.0, -22.3), Vector3.BACK, 1.6], [at(14, 3.0, -22.3), Vector3.BACK, 1.0],
+			[at(6.9, 3.0, -38), Vector3.LEFT, 0.8], [at(-6.9, 5.0, -47), Vector3.RIGHT, 1.2], [at(6.9, 2.2, -58), Vector3.LEFT, 0.7], [at(-6.9, 3.4, -78), Vector3.RIGHT, 1.3],
+			[at(6.9, 5.4, -92), Vector3.LEFT, 1.1], [at(-6.9, 2.0, -104), Vector3.RIGHT, 0.9], [at(-30, 5.0, -52), Vector3.RIGHT, 1.4],
+			[at(-21.9, 3.0, -124), Vector3.RIGHT, 1.5], [at(-10, 8.0, -156.9), Vector3.BACK, 2.0], [at(11, 6.5, -156.9), Vector3.BACK, 1.4]]:
+		n += 1
+		_eye_growth(sc, spot[0], spot[1], spot[2], n)
+	root.add_child(Gore.node_for(sc, "Watching growths"))
+	var k := 0
+	for spot in [[at(-17, 14, -14), 7.5], [at(18, 14, -17), 6.5], [at(4.8, 9, -31), 3.4], [at(-5.2, 9, -53), 3.8], [at(5.6, 9, -64), 3.2], [at(-5.0, 9, -74), 3.6],
+			[at(5.0, 9, -83), 3.0], [at(-5.6, 9, -101), 3.3], [at(-18, 12, -132), 5.0], [at(17, 12, -125), 4.2], [at(6, 12, -152), 5.6]]:
+		k += 1
+		_sleeper(spot[0], spot[1], k)
+	# Right over where you woke, under the crushed vault, something that has been waiting for you to open yours.
+	roof_eye = Eyes.mounted(4.6, VIOLET, 0.0)
+	roof_eye.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2), at(0, 4.17, -2.2)).scaled_local(Vector3.ONE * 4.6)
+	watch.add_child(roof_eye)
+	eyes.append({"node": roof_eye, "open": 0.0, "mounted": true})
+
 # ---------------------------------------------------------------- landmarks
 
 # Far structures that say where you are: colossal, off the route, never solid. A ring of spires,
@@ -732,7 +1079,6 @@ func _landmarks() -> void:
 		return m)
 	var dark = world.matte(Color(0.05, 0.04, 0.045))
 	var old_bone = world.matte(Color(0.34, 0.3, 0.24))
-	var ember = world.glow(Color(0.9, 0.22, 0.04))
 	for i in 56:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([i, 8128])
@@ -745,7 +1091,10 @@ func _landmarks() -> void:
 		var visual = world.decoration(node, at, spire, old_bone if i % 3 == 0 else dark, rng.randf() * TAU)
 		visual.scale = Vector3(width, height, width)
 		if i % 4 == 0:
-			var lamp = world.decoration(node, at + Vector3(0, height * 0.5 + 6, 0), world.box_mesh(Vector3(3, 3, 3)), ember)
+			# Something on top of the spire, looking at the climb.
+			var lidded := Eyes.eye(rng.randf_range(14.0, 30.0), WITCH if i % 8 == 0 else VIOLET)
+			lidded.position = at + Vector3(0, height * 0.5 + 8, 0)
+			watch.add_child(lidded)
 # ---------------------------------------------------------------- the opening, told in what is left
 
 # Remains and marks in the first rooms, in the order they are met, from the ordinary to the wrong.
@@ -755,8 +1104,7 @@ func _storytelling() -> void:
 	root.add_child(node)
 	var bone := bone_material
 	var dark = world.matte(Color(0.03, 0.025, 0.03))
-	var stain = world.matte(Color(0.22, 0.02, 0.02))
-	var mark = world.glow(Color(0.6, 0.1, 0.05))
+	var stain = world.matte(Color(0.09, 0.02, 0.2))
 	# The tunnel: dropped crates and a broken cart (ordinary), then handprints and a trail up the wall.
 	for k in 6:
 		var z := -20.0 - k * 9.0
@@ -775,14 +1123,15 @@ func _storytelling() -> void:
 		for side in [-1.0, 1.0]:
 			world.decoration(node, at(side * 10.0, 5.0, z), world.box_mesh(Vector3(0.5, 10, 0.7)), bone)
 		world.decoration(node, at(0, 10.2, z), world.box_mesh(Vector3(20.5, 0.5, 0.7)), bone)
-	world.decoration(node, at(0, 5.0, -156.8), world.box_mesh(Vector3(0.6, 7, 0.2)), mark)
-	world.decoration(node, at(0, 5.0, -156.8), world.box_mesh(Vector3(7, 0.6, 0.2)), mark)
-	world.decoration(node, at(0, 5.0, -156.8), world.box_mesh(Vector3(4.5, 4.5, 0.2)), mark, 0.785)
+	var circle := Eyes.sigil(10.0, VIOLET)
+	circle.position = at(0, 5.6, -156.8)
+	circle.rotation.x = PI / 2
+	watch.add_child(circle)
 	# Lights: a few, low and local, so the dark has edges. Each is flickered by the campaign.
 	for p in [at(0, 6, -35), at(0, 6, -85), at(-22, 5, -56), at(-17, 9, -140), at(17, 9, -140), at(0, 4, -150)]:
 		var lamp := OmniLight3D.new()
 		lamp.position = p
-		lamp.light_color = Color(0.67, 0.76, 0.64)
+		lamp.light_color = Color(0.5, 0.58, 0.92)
 		lamp.light_energy = 1.4
 		lamp.omni_range = 16.0
 		lamp.shadow_enabled = false
