@@ -9,10 +9,21 @@ const Weather = preload("res://sky/hell_weather.gd")
 const Castles = preload("res://sky/hell_castles.gd")
 
 const Psychosis = preload("res://sky/hell_psychosis.gd")
-const Eyes = preload("res://sky/eyes.gd")
+const Shapes = preload("res://sky/eyes.gd")
 const Watchers = preload("res://watchers.gd")
 var great_eye: MeshInstance3D
+var region_air: Array = []
+# Ambient, fog and sky for each region of the climb (HellLevel.REGIONS); any other keeps the violet.
+const REGION_AIR := {
+	"THE HANGING THREADS": [Color(0.3, 0.46, 0.4), Color(0.025, 0.1, 0.075), Color(0.006, 0.03, 0.022)],
+	"THE SLEEPLESS CHOIR": [Color(0.46, 0.32, 0.55), Color(0.11, 0.035, 0.13), Color(0.035, 0.008, 0.045)],
+	"THE PALE REACH": [Color(0.55, 0.57, 0.6), Color(0.13, 0.14, 0.16), Color(0.055, 0.06, 0.075)],
+}
+const Visions = preload("res://sky/hell_visions.gd")
+const Eyes = preload("res://sky/hell_eyes.gd")
 var psychosis
+var visions
+var eyes                      # the eye that runs through all of it (sky/hell_eyes.gd)
 var campaign
 var level
 var weather
@@ -87,11 +98,11 @@ func setup(owner_game) -> Dictionary:
 	depths.pillars_section[0].visible = false
 	depths.lake.scale = Vector3(3.2, 1.0, 3.2)
 	# Not fire down there: black water, and eyes opening in it.
-	depths.lake.material_override = Eyes.mire()
+	depths.lake.material_override = Shapes.mire()
 	for spark in depths.embers.find_children("*", "GeometryInstance3D", true, false):
 		spark.transparency = 1.0
 	# What looks down on the climb, once it is seen.
-	great_eye = Eyes.eye(150.0, Color(0.45, 0.95, 0.78), 0.0)
+	great_eye = Shapes.eye(150.0, Color(0.45, 0.95, 0.78), 0.0)
 	great_eye.position = Vector3(throne.x - 260.0, throne.y + 190.0, throne.z + 560.0)
 	great_eye.visible = false
 	add_child(great_eye)
@@ -102,6 +113,11 @@ func setup(owner_game) -> Dictionary:
 	weather.setup(self)
 	psychosis = Psychosis.new()
 	psychosis.setup(self)
+	visions = Visions.new()
+	visions.setup(self)
+	Eyes.place(level, level.root)
+	eyes = Eyes.new()
+	eyes.setup(self)
 	var spawn: Vector3 = throne + Vector3(0, 1.2, 0)
 	depths.hell_start = spawn + Vector3(0, 0.3, 0)
 	peak = spawn.y
@@ -163,6 +179,10 @@ func _process(delta: float) -> void:
 		weather.tick(delta)
 	if psychosis:
 		psychosis.tick(delta)
+	if visions:
+		visions.tick(delta)
+	if eyes:
+		eyes.tick(delta)
 
 func _blend_air(delta: float) -> void:
 	super._blend_air(delta)
@@ -171,18 +191,27 @@ func _blend_air(delta: float) -> void:
 	var air: Environment = game.world_environment.environment
 	var crypt: bool = campaign.state < Campaign.State.REVEALED or level.indoors(game.camera.global_position)
 	if crypt:
-		air.ambient_light_color = Color(0.42,0.44,0.62)
-		air.ambient_light_energy = 1.5
-		air.fog_density = 0.009
-		air.fog_light_color = Color(0.014,0.013,0.03)
-		game.arena_key_light.light_energy = 0.34
+		air.ambient_light_color = Color(0.34,0.38,0.36)
+		air.ambient_light_energy = 1.35
+		air.fog_density = 0.012
+		air.fog_light_color = Color(0.018,0.023,0.021)
+		game.arena_key_light.light_energy = 0.18
 	else:
 		air.ambient_light_color = Color(0.37,0.38,0.56)
 		air.ambient_light_energy = 1.4
 		air.fog_density = 0.0012 if campaign.state == Campaign.State.REVEALED else 0.0023
 		air.fog_light_color = Color(0.07,0.05,0.14)
+		# Each stretch of the climb is another world: the air turns as you land in it.
+		var look: Array = REGION_AIR.get(level.region_of(maxi(campaign.reached, 0)), [air.ambient_light_color, air.fog_light_color, Color(0.022, 0.014, 0.05)])
+		var turn := 1.0 - exp(-delta * 0.6)
+		if region_air.is_empty():
+			region_air = look.duplicate()
+		for k in 3:
+			region_air[k] = (region_air[k] as Color).lerp(look[k], turn)
+		air.ambient_light_color = region_air[0]
+		air.fog_light_color = region_air[1]
 		# The Depths' sky is a furnace; here it is a starless violet.
 		air.background_mode = Environment.BG_COLOR
-		air.background_color = Color(0.022, 0.014, 0.05)
+		air.background_color = region_air[2]
 		air.fog_sky_affect = 1.0
 		game.camera.far = 1800

@@ -49,6 +49,11 @@ static func _make(name: String, rng: RandomNumberGenerator) -> AudioStreamWAV:
 		"whisper": return _whisper(rng)
 		"skitter": return _skitter(rng)
 		"heartbeat": return _heartbeat()
+		"heart": return _heart()
+		"cymbal": return _cymbal(rng)
+		"clockwork": return _clockwork(rng)
+		"chitter": return _chitter(rng)
+		"chant": return _chant(rng)
 		"imp_screech": return _voice(rng, 0.7, 520.0, 1500.0, 0.55, 0.5)
 		"imp_death": return _voice(rng, 0.9, 700.0, 160.0, 0.6, 0.4)
 		"crawler_hiss": return _voice(rng, 0.5, 2800.0, 1900.0, 0.9, 0.2)
@@ -199,30 +204,6 @@ static func _call(rng: RandomNumberGenerator) -> AudioStreamWAV:
 	return _voice(rng, 1.8, rng.randf_range(120.0, 260.0), rng.randf_range(70.0, 140.0), 0.45, 0.8)
 
 # Breath shaped into syllables that are nearly words.
-static func _whisper(rng: RandomNumberGenerator) -> AudioStreamWAV:
-	var n := int(RATE * 2.0)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var low := 0.0
-	var band := 0.0
-	var tone := 1800.0
-	var level := 0.0
-	var want := 0.0
-	var left := 0
-	for i in n:
-		if left <= 0:
-			left = int(RATE * rng.randf_range(0.07, 0.2))
-			want = rng.randf_range(0.15, 0.8) if rng.randf() > 0.25 else 0.0
-			tone = rng.randf_range(900.0, 3200.0)
-		left -= 1
-		level = lerpf(level, want, 0.004)
-		var f := 2.0 * sin(PI * tone / RATE)
-		low += f * band
-		band += f * (rng.randf_range(-1.0, 1.0) - low - band * 0.35)
-		out[i] = band * level * 0.55 * sin(PI * i / n)
-	return _wav(out)
-
-# Many small dry feet, in bursts.
 static func _skitter(rng: RandomNumberGenerator) -> AudioStreamWAV:
 	var n := int(RATE * 0.9)
 	var out := PackedFloat32Array()
@@ -316,3 +297,122 @@ static func _crypt_sound(kind: String, rng: RandomNumberGenerator) -> AudioStrea
 			"breath":
 				data[i] *= 2.4*pow(sin(PI*t/seconds),2)
 	return _wav(data)
+
+# ---------------------------------------------------------------- what is only in your head
+
+# Words with no words in them: breath through a moving mouth, in syllables.
+# Two cheap brass plates: a handful of partials that do not agree, under a splash of noise.
+static func _cymbal(rng: RandomNumberGenerator) -> AudioStreamWAV:
+	var out := PackedFloat32Array()
+	out.resize(int(RATE * 0.55))
+	var tones: Array = []
+	for k in 9:
+		tones.append([rng.randf_range(900.0, 6400.0), rng.randf_range(0.4, 1.0), rng.randf_range(5.0, 13.0)])
+	var last := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		var hiss := n - last
+		last = n
+		var s := hiss * 0.5 * exp(-t * 16.0)
+		for tone in tones:
+			s += sin(TAU * tone[0] * t) * tone[1] * 0.11 * exp(-t * tone[2])
+		out[i] = clampf(s * 0.8 * minf(1.0, t * 900.0), -1.0, 1.0)
+	return _wav(out)
+
+# The spring and the ratchet, running unevenly.
+static func _clockwork(rng: RandomNumberGenerator) -> AudioStreamWAV:
+	var out := PackedFloat32Array()
+	out.resize(int(RATE * 1.6))
+	var at := 0.02
+	while at < 1.5:
+		var start := int(at * RATE)
+		var pitch := rng.randf_range(1700.0, 2600.0)
+		for i in mini(int(RATE * 0.03), out.size() - start):
+			var t := float(i) / RATE
+			out[start + i] += (sin(TAU * pitch * t) * 0.35 + rng.randf_range(-0.4, 0.4)) * exp(-t * 180.0)
+		at += rng.randf_range(0.04, 0.075) * (1.0 + at * 0.5)
+	return _wav(out)
+
+# A monkey's laugh, from something with no breath in it: short rising barks, too even.
+static func _chitter(rng: RandomNumberGenerator) -> AudioStreamWAV:
+	var out := PackedFloat32Array()
+	out.resize(int(RATE * 1.0))
+	var base := rng.randf_range(520.0, 760.0)
+	var phase := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		var bark := fposmod(t * 9.0, 1.0)
+		var f := base * (1.0 + 0.7 * bark + 0.35 * t)
+		phase += f / RATE
+		var throat := 2.0 * fposmod(phase, 1.0) - 1.0
+		var env := exp(-bark * 4.5) * minf(1.0, bark * 30.0) * minf(1.0, (1.0 - t) * 6.0)
+		out[i] = clampf((throat * 0.5 + sin(TAU * phase * 2.0) * 0.3 + rng.randf_range(-0.25, 0.25)) * env, -1.0, 1.0)
+	return _wav(out)
+
+static func _whisper(rng: RandomNumberGenerator) -> AudioStreamWAV:
+	var seconds := 2.8
+	var n := int(RATE * seconds)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var beats: Array = []
+	var t0 := 0.1
+	while t0 < seconds - 0.4:
+		var l := rng.randf_range(0.09, 0.24)
+		beats.append([t0, l, rng.randf_range(900.0, 2900.0), rng.randf_range(0.4, 1.0)])
+		t0 += l + (rng.randf_range(0.16, 0.4) if rng.randf() < 0.22 else 0.02)
+	var low := 0.0
+	var band := 0.0
+	var at := 0
+	var tone := 1500.0
+	for i in n:
+		var t := float(i) / RATE
+		while at < beats.size() - 1 and t > beats[at + 1][0]:
+			at += 1
+		var b: Array = beats[at]
+		var u := clampf((t - b[0]) / b[1], 0.0, 1.0)
+		tone += (b[2] - tone) * 0.003
+		# A two-pole band, its middle sliding from vowel to vowel.
+		var f := 2.0 * sin(PI * tone / RATE)
+		var high := rng.randf_range(-1.0, 1.0) - low - 0.28 * band
+		band += f * high
+		low += f * band
+		out[i] = band * sin(PI * u) * b[3] * 0.42
+	return _wav(out)
+
+static func _heart() -> AudioStreamWAV:
+	var n := int(RATE * 0.75)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var s := 0.0
+		for beat in [[0.02, 1.0], [0.27, 0.7]]:
+			var u: float = t - beat[0]
+			if u > 0.0:
+				s += sin(TAU * (54.0 * u + 1.1 * (1.0 - exp(-u * 30.0)))) * exp(-u * 17.0) * beat[1] * minf(1.0, u * 200.0)
+		out[i] = s * 0.85
+	return _wav(out)
+
+# Men's voices, low, several rooms away, on one note and the one a devil's fifth above it.
+static func _chant(rng: RandomNumberGenerator) -> AudioStreamWAV:
+	var seconds := 7.0
+	var n := int(RATE * seconds)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var voices: Array = []
+	for k in 7:
+		voices.append([[73.4, 73.4, 103.8, 73.4, 69.3, 103.8, 36.7][k] * rng.randf_range(0.992, 1.008), rng.randf() * TAU, rng.randf_range(4.2, 5.6)])
+	var smooth := 0.0
+	var second := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var s := 0.0
+		for v in voices:
+			v[1] += TAU * v[0] * (1.0 + 0.006 * sin(TAU * v[2] * t)) / RATE
+			s += sin(v[1]) + 0.55 * sin(v[1] * 2.0) + 0.5 * sin(v[1] * 5.0) + 0.3 * sin(v[1] * 6.0) + 0.12 * sin(v[1] * 9.0)
+		var mouth := 0.14 + 0.07 * sin(TAU * 0.43 * t)
+		smooth += (s / 7.0 - smooth) * mouth
+		second += (smooth - second) * 0.4
+		out[i] = second * smoothstep(0.0, 1.2, t) * smoothstep(seconds, seconds - 2.0, t) * (0.75 + 0.25 * sin(TAU * 0.57 * t)) * 0.8
+	return _wav(out)

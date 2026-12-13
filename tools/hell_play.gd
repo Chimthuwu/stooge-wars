@@ -252,6 +252,8 @@ func _keep_alive() -> void:
 
 # A windowed natural-input run can save first-person evidence. The camera and
 # character keep following the very same inputs used by the strict run.
+var pad_misses := 0
+var touched := -1              # physics frame the flight first touched down, for the campaign's tick
 var capture_dir := OS.get_environment("HELL_CAPTURE")
 var captured := {}
 var crossed_sealed := false
@@ -525,7 +527,13 @@ func _physics_process(_delta: float) -> bool:
 					_release()
 			if p.is_on_floor():
 				_release()
+				if touched < 0:
+					touched = Engine.get_physics_frames()
 				var landed: bool = campaign.reached >= k or (k == 20 and campaign.arrived)
+				# The campaign runs after this script, so a landing is counted on the next tick: give it a
+				# beat before calling a throw that came down on its deck a miss.
+				if not landed and float(Engine.get_physics_frames() - touched) / Engine.physics_ticks_per_second < 0.5:
+					return false
 				if landed or _elapsed() > 4.0:
 					_check(landed, "the throw %d landed on the %s (reached %d, at %s)" % [k, "platform 0" if k == 20 else "next landing", campaign.reached, p.global_position - target])
 					if landed:
@@ -548,6 +556,7 @@ func _physics_process(_delta: float) -> bool:
 			if e.done:
 				stage_cleared += 1
 			var pad: Vector3 = level.pads[k].pos
+			pad_misses = 0
 			# Step over to the damage upgrade first, where this landing has one.
 			var detour: Array = []
 			for spec in level.pickups:
@@ -634,10 +643,19 @@ func _physics_process(_delta: float) -> bool:
 			if _fight(14.0):
 				return false
 			if _walk():
-				_check(false, "the pad on landing %d did not throw the player" % k)
-				_finish()
-				return true
+				# The walker counts as there up to 3 m over the pad, and the pad takes you at 1.4 m: a shove can
+				# carry it across in the air. It may come down and try again, but the pad has to throw in the end.
+				pad_misses += 1
+				print("INFO landing %d: over the pad but not thrown, %s from it, velocity %s" % [k, p_off(level.pads[k].pos), _p().velocity])
+				if pad_misses >= 6:
+					_check(false, "the pad on landing %d did not throw the player in %d tries" % [k, pad_misses])
+					_finish()
+					return true
+				_go([level.pads[k].pos], "pad")
 	return false
+
+func p_off(from: Vector3) -> Vector3:
+	return _p().global_position - from
 
 func _launched() -> bool:
 	return _p().velocity.y > 25.0 and not _p().is_on_floor()
@@ -646,6 +664,7 @@ func _begin_flight(next: int) -> void:
 	k = next
 	stage = "flight"
 	began = Engine.get_physics_frames()
+	touched = -1
 	jump_phase = 0
 	Input.action_release("jump")
 

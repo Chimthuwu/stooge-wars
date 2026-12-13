@@ -518,7 +518,7 @@ func splash(at: Vector3, radius: float) -> void:
 	if critters:
 		critters.splash(at, radius)
 	for creature in get_tree().get_nodes_in_group("sky_creatures"):
-		if creature.global_position.distance_to(at - Vector3.UP * 0.6) < radius:
+		if creature.global_position.distance_to(at - Vector3.UP * 0.6) < radius or (creature.get("hell") and creature.struck(at, radius)):
 			creature.die()
 
 func _process(_delta: float) -> void:

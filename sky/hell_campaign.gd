@@ -25,6 +25,7 @@ var clock := 0.0
 var arrived := false
 var fall_returns := 0
 var head_shown := false
+var troops := {}              # landing -> {left: [alpha, ...] still alive, deck: Node3D or null, on: seconds you have stood there}
 
 func setup(owner_world, built_level) -> void:
 	world = owner_world
@@ -92,6 +93,7 @@ func tick(delta: float) -> void:
 	_reveal_head()
 	if stage == "ascent":
 		_climb(world.game.player)
+		_troops(delta)
 	wait -= delta
 	if wait > 0.0:
 		return
@@ -147,12 +149,15 @@ func _reveal_head() -> void:
 
 # The lights in the opening rooms gutter. Cheap: a handful of nodes, one sum of sines each.
 func _flicker() -> void:
+	var held: float = world.visions.lamps if world.visions else 1.0
 	for i in level.lights.size():
 		var lamp: OmniLight3D = level.lights[i]
 		var wave := 0.75 + 0.25 * sin(clock * (5.0 + i) + i) * sin(clock * 2.3 + i * 1.7)
-		if fmod(clock * 0.37 + i * 0.29, 1.0) > 0.94:
+		if lamp.get_meta("steady", false):
+			wave = 0.88 + 0.12 * wave   # a fire big enough not to gutter
+		elif fmod(clock * 0.37 + i * 0.29, 1.0) > 0.94:
 			wave *= 0.15   # now and then one almost goes out
-		lamp.light_energy = 1.5 * wave
+		lamp.light_energy = float(lamp.get_meta("energy", 1.5)) * wave * held
 
 # Where the player is standing among the landings, if on one: -1 for none.
 func _landing_under(player: CharacterBody3D) -> int:
@@ -204,6 +209,58 @@ func _climb(player: CharacterBody3D) -> void:
 		player.velocity = Vector3.ZERO
 		world.peak = checkpoint.y
 		world.game._narrate("BACK TO THE LAST LEDGE", 2.0, 2)
+
+# ---------------------------------------------------------------- the monkeys
+
+const GRACE := 1.1            # seconds on a landing before the first one is over the rim
+
+# Only the landing you are on has its troop out. They come over its edges shortly after you land, stay
+# as long as you are near (a shove and a fall do not reset them) and are put away once you are gone.
+# The dead are struck off `left`, so going back meets only whoever is still alive.
+func _troops(delta: float) -> void:
+	var player: CharacterBody3D = world.game.player
+	var here := _landing_under(player)
+	for i in troops.keys():
+		var troop: Dictionary = troops[i]
+		if troop.deck != null and player.global_position.distance_to(level.stages[i - 1].top) > 120.0 and here != i:
+			troop.deck.queue_free()
+			troop.deck = null
+			troop.on = 0.0
+	if here < 1 or here >= level.STAGES or here > raised_stage:
+		return
+	if not troops.has(here):
+		troops[here] = {"left": level.troop_for(here), "deck": null, "on": 0.0}
+	var troop: Dictionary = troops[here]
+	if troop.deck != null or troop.left.is_empty():
+		return
+	troop.on += delta
+	if troop.on >= GRACE:
+		_call_troop(here)
+
+func _call_troop(i: int) -> void:
+	var troop: Dictionary = troops[i]
+	var entry: Dictionary = level.stages[i - 1]
+	var deck := Node3D.new()
+	deck.name = "Troop %d" % i
+	entry.node.add_child(deck)
+	deck.position = entry.top
+	troop.deck = deck
+	var half: Vector2 = entry.size * 0.5 - Vector2(0.5, 0.5)
+	var prey: Vector3 = world.game.player.global_position - entry.top
+	# Over all four sides, the far ones first: never out of the ground at your feet.
+	var sides := [Vector3(half.x, 0, 0), Vector3(-half.x, 0, 0), Vector3(0, 0, half.y), Vector3(0, 0, -half.y)]
+	sides.sort_custom(func(a, b): return a.distance_to(prey) > b.distance_to(prey))
+	var most := 1 if i <= 6 else 2
+	for k in troop.left.size():
+		var big: bool = troop.left[k]
+		var ape = world.Creature.new()
+		deck.add_child(ape)
+		ape.setup(world.game, world, ape.HELL, 0.0, entry.size * 0.5, k, big)
+		var side: Vector3 = sides[k % 3]
+		var along: Vector3 = Vector3.UP.cross(side).normalized() * level._jitter(i, 40 + k) * half.x * 0.6
+		ape.climb_in(side + along, 0.3 * k, most)
+		ape.fallen.connect(func(): troop.left.erase(big))
+	world.weather.sound_at("imp_screech", entry.top + sides[0], -2.0)
 
 func _raise_stage(index: int) -> void:
 	raised_stage = index
