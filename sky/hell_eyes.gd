@@ -143,7 +143,7 @@ static func place(level, root: Node3D) -> void:
 	for c in [Vector2(-34, -34), Vector2(34, -34), Vector2(-34, 34), Vector2(34, 34)]:
 		# Set the eyes into the inward-facing vertical faces of the corner pillars, not flat on top.
 		var inward := Vector3(-signf(c.x), 0, -signf(c.y)).normalized()
-		var face := level.at(c.x, 8.5, 170 + c.y) + inward * 2.55
+		var face: Vector3 = level.at(c.x, 8.5, 170 + c.y) + inward * 2.55
 		cluster(root, face, inward, 0.1, 3, 1.25, c.x + c.y * 2.0)
 	# Every landing: grown over its rim, more of them each time, on the sides the ruins leave free.
 	for entry in level.stages:
