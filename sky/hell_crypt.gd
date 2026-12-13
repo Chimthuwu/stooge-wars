@@ -570,14 +570,12 @@ func _shelf(foot: Vector3, along: Vector3, out: Vector3, wide: float, rows: int,
 					sc.tube([[cell + along * -0.2 + Vector3.UP * 0.05, 0.03, 0.03], [cell + along * 0.25 + Vector3.UP * 0.05 + out * 0.1, 0.04, 0.04]], BONE, 4, 0.2)
 
 func _bones_in_the_walls() -> void:
+	# Three on the east wall, one on the west, one in the north: enough to say what the place is for,
+	# paced so each is met on its own rather than as a run of shelving.
 	for z in [-18.25, -9.75, 9.75]:
-		_shelf(Vector3(WALL, 0, z), Vector3.BACK, Vector3.LEFT, 5.8, 2, 3, z)
-	for z in [9.75, 18.25]:
-		_shelf(Vector3(-WALL, 0, z), Vector3.BACK, Vector3.RIGHT, 5.8, 2, 3, z + 40.0)
-	_shelf(Vector3(-WALL, 0, -9.75), Vector3.BACK, Vector3.RIGHT, 5.8, 2, 3, 71.0)
-	_shelf(Vector3(18.25, 0, -WALL), Vector3.RIGHT, Vector3.BACK, 5.8, 2, 3, 12.0)
-	_shelf(Vector3(11.2, 0, -WALL), Vector3.RIGHT, Vector3.BACK, 4.0, 2, 2, 15.0)
-	_shelf(Vector3(-9.75, 0, WALL), Vector3.RIGHT, Vector3.FORWARD, 5.8, 2, 3, 18.0)
+		_shelf(Vector3(WALL, 0, z), Vector3.BACK, Vector3.LEFT, 5.8, 2, 2, z)
+	_shelf(Vector3(-WALL, 0, 18.25), Vector3.BACK, Vector3.RIGHT, 5.8, 2, 2, 58.25)
+	_shelf(Vector3(18.25, 0, -WALL), Vector3.RIGHT, Vector3.BACK, 5.8, 2, 2, 12.0)
 	level._loot(_at(17.2, 0, -18), "energy")
 
 # ---------------------------------------------------------------- the shaft
@@ -675,24 +673,22 @@ func _remains() -> void:
 	Profane.seal(sc, _at(0, FLOOR + 0.012, 0), 2.75, Vector3.BACK, Profane.FRESH, 0.13)
 	for i in 5:
 		var a := PI / 2.0 + i * TAU / 5.0
-		_candles(cos(a) * 3.55, FLOOR - 0.02, sin(a) * 3.55, 4)
-	# Nailed head down to the piers of the nave, facing you; and to the two behind.
+		_candles(cos(a) * 3.55, FLOOR - 0.02, sin(a) * 3.55, 3)
+	# Nailed head down to the piers of the nave, facing you, and no second pair: one image, seen once.
 	for s in [-1.0, 1.0]:
 		Profane.crucified(sc, _at(s * 5.1, FLOOR, -12.75), Vector3(-s * 0.35, 0, 1).normalized(), 3.0, s)
-		Profane.crucified(sc, _at(s * 5.2, FLOOR, 6.75), Vector3(-s * 0.3, 0, 1).normalized(), 3.0, s + 4.0)
-	# The goat in its own bay, and the one it was given last.
+	# The goat in its own bay. It was given one thing there, and that is all that is said about it.
 	var look := Vector3(-1, 0, -0.9).normalized()
 	Profane.idol(sc, _at(10.9, FLOOR, 10.4), look)
 	_solid(_at(10.9, 1.5, 10.4), Vector3(2.4, 3.0, 2.3), atan2(look.x, look.z))
-	Profane.sacrifice(sc, _at(8.3, FLOOR, 8.0), look.cross(Vector3.UP).normalized())
-	_solid(_at(8.3, 0.5, 8.0), Vector3(2.4, 1.1, 1.2), atan2(look.x, look.z))
-	Profane.seal(sc, _at(8.9, FLOOR + 0.02, 8.6), 2.6, look, Profane.SETTLED, 0.14)
-	# Hung in the aisles at all heights, so that the dark between the piers is never empty.
-	for h in [[-10.2, 5.2, -5.0, 1.3, 0.4], [-9.3, 5.2, 4.1, 0.9, 2.0], [10.4, 5.2, -4.2, 1.1, -1.2], [17.6, 5.2, 2.6, 1.6, 1.9], [-17.6, 5.2, 4.0, 0.8, 0.9], [2.0, 5.1, 14.6, 1.2, 2.8], [-18.0, 5.2, 13.6, 1.1, 3.9], [18.1, 5.2, -13.6, 1.0, 5.0]]:
+	# Hung in the aisles: four, with the floor marked under two of them. The dark between the piers does
+	# the rest, and does it better than more of the same would.
+	for h in [[-10.2, 5.2, -5.0, 1.3, 0.4], [10.4, 5.2, -4.2, 1.1, -1.2], [17.6, 5.2, 2.6, 1.6, 1.9], [-17.6, 5.2, 4.0, 0.8, 0.9]]:
 		Profane.hanged(sc, _at(h[0], h[1], h[2]), h[3], h[4], h[0])
-		Gore.pool(sc, _at(h[0], FLOOR, h[2]), 0.55 + 0.1 * absf(sin(h[0])))
+	Gore.pool(sc, _at(-10.2, FLOOR, -5.0), 0.6)
+	Gore.pool(sc, _at(10.4, FLOOR, -4.2), 0.55)
+	# One from the roof, over the crossing: what the daylight in the shaft is falling through.
 	Profane.hanged(sc, _at(-2.1, ROOF - 0.3, 1.2), 5.6, 0.6, 9.0)
-	Profane.hanged(sc, _at(1.5, ROOF - 0.3, -2.2), 7.2, 2.4, 8.0)
 	# On the walls of the shaft, over every arch: the only prayers said here.
 	Profane.words(sc, "NON SERVIAM", _at(0, 7.1, -5.06), Vector3.RIGHT, Vector3.BACK, 1.25, Profane.SETTLED)
 	Profane.words(sc, "HE IS RISEN", _at(0, 7.1, 5.06), Vector3.LEFT, Vector3.FORWARD, 1.25, Profane.SETTLED)

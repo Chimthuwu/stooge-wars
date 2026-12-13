@@ -135,6 +135,8 @@ func raise_ascent() -> void:
 			level.depths._set_collisions_enabled(node, true)
 			rises += 1)
 		tween.tween_property(node, "position:y", 0.0, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		# Only now may the wave (sky/hell_ascent.gd) start moving it.
+		tween.tween_callback(func(): node.set_meta("risen", true))
 
 # A great eye opens over the fire-that-is-water once you are past the bone chamber's side of the level:
 # in the guardian's approach or out on the chain island. Not before.

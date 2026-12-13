@@ -25,6 +25,7 @@ const Bugs = preload("res://sky/hell_bugs.gd")
 var sleepers: Array = []            # {node, phase}: hung in wrappings, they turn to face you
 const RIM := Color(0.55, 0.07, 0.03)
 
+const Ascent = preload("res://sky/hell_ascent.gd")
 const Gore = preload("res://sky/hell_gore.gd")
 const Sculpt = preload("res://sky/sculpt.gd")
 const Profane = preload("res://sky/hell_profane.gd")
@@ -134,6 +135,28 @@ func _slab(parent: Node3D, label: String, top: Vector3, size: Vector2, thick: fl
 	var middle := top - Vector3(0, thick * 0.5, 0)
 	var box := Vector3(size.x, thick, size.y)
 	depths._solid(node, middle, box)
+	world.decoration(node, middle, world.box_mesh(box), surface if surface else rock_material)
+	world.decoration(node, middle, world._edge_mesh(box), edge_material)
+	platforms.append({"name": label, "top": top, "size": size})
+	return node
+
+# A step that moves: the same stone as the others, on a body that carries whoever is standing on it.
+# Its origin stays at the level's own, its children are placed where the stone is, so the campaign's
+# rise tween and the wave (sky/hell_ascent.gd) can both move it by moving the node.
+func _drifting_slab(parent: Node3D, label: String, top: Vector3, size: Vector2, thick: float, surface: Material) -> AnimatableBody3D:
+	var node := AnimatableBody3D.new()
+	node.name = label
+	node.sync_to_physics = true
+	parent.add_child(node)
+	var middle := top - Vector3(0, thick * 0.5, 0)
+	var box := Vector3(size.x, thick, size.y)
+	var shape := CollisionShape3D.new()
+	shape.position = middle
+	shape.shape = world._shared(["box_shape", box], func():
+		var made := BoxShape3D.new()
+		made.size = box
+		return made)
+	node.add_child(shape)
 	world.decoration(node, middle, world.box_mesh(box), surface if surface else rock_material)
 	world.decoration(node, middle, world._edge_mesh(box), edge_material)
 	platforms.append({"name": label, "top": top, "size": size})
@@ -414,22 +437,38 @@ func _domain() -> void:
 	
 # ---------------------------------------------------------------- the way up
 
-# A spiral of platforms round the domain, one step 2 m above the last, a rest every tenth.
+# The wave of the spiral, repeated every eight steps: a sinking step, a still one to land on, a
+# drifting one, then the same again with a step that lets go. Rests are always still.
+const SPIRAL := [Ascent.SINK, Ascent.STILL, Ascent.DRIFT, Ascent.STILL, Ascent.SINK, Ascent.GATE, Ascent.DRIFT, Ascent.STILL]
+
+# A spiral of platforms round the domain, one step 2 m above the last, a rest every tenth. The first
+# four steps are still, so the first jump teaches the rest; after that the spiral breathes, drifts and
+# (once every eight) lets go, and the player reads the pattern instead of repeating a jump.
 func _ascent() -> void:
 	ascent_root = Node3D.new()
 	ascent_root.name = "Ascent"
 	ascent_root.visible = false
 	root.add_child(ascent_root)
+	var beat := Ascent.new()
+	beat.name = "Steps"
+	ascent_root.add_child(beat)
 	var centre := at(0, 0, 170)
 	for i in 40:
 		var angle := i * 0.5
 		var rest := i % 10 == 9
+		var kind: int = Ascent.STILL if rest or i < 4 else SPIRAL[i % 8]
 		var top := centre + Vector3(cos(angle) * 20.0, 2.0 * (i + 1), sin(angle) * 20.0)
 		var size := Vector2(10, 10) if rest else Vector2(7, 7)
-		var node := _slab(ascent_root, "ascent %d" % i, top, size, 2.0, climb_stone)
+		var node: Node3D
+		if kind == Ascent.STILL:
+			node = _slab(ascent_root, "ascent %d" % i, top, size, 2.0, climb_stone)
+		else:
+			node = _drifting_slab(ascent_root, "ascent %d" % i, top, size, 2.0, climb_stone)
+			beat.add_step(node, Vector3(cos(angle), 0, sin(angle)), kind, i)
 		node.visible = false
+		node.set_meta("open", true)
 		depths._set_collisions_enabled(node, false)
-		ascent.append({"node": node, "top": top, "size": size})
+		ascent.append({"node": node, "top": top, "size": size, "kind": kind})
 		if rest:
 			_loot(top, "health")
 	var angle_end := 40 * 0.5 + 0.35
@@ -692,11 +731,11 @@ func _gore() -> void:
 	Profane.smear(tunnel, [at(2, 0.07, -26), at(-1, 0.07, -45), at(1.5, 0.07, -62), at(-1, 0.07, -80), at(0, 0.07, -100), at(0, 0.07, -112)], 0.7)
 	Gore.pool(tunnel, at(1, 0.07, -50), 1.2)
 	Gore.pool(tunnel, at(-2, 0.07, -92), 1.5)
-	for k in 5:
-		Gore.growth(tunnel, at(7.1, 2.5 + (k % 3) * 2.0, -34 - k * 15), Vector3(-1, 0, 0), 0.9 + 0.3 * (k % 2))
-		Gore.growth(tunnel, at(-7.1, 3.0 + (k % 2) * 3.0, -42 - k * 14), Vector3(1, 0, 0), 0.8)
-	for k in 4:
-		Gore.bleed(tunnel, at(7.0, 8.5, -30 - k * 22), Vector3(0, 0, 1), Vector3(-1, 0, 0), 5, 5.0)
+	for k in 3:
+		Gore.growth(tunnel, at(7.1, 2.5 + (k % 3) * 2.0, -34 - k * 20), Vector3(-1, 0, 0), 0.9 + 0.3 * (k % 2))
+		Gore.growth(tunnel, at(-7.1, 3.0 + (k % 2) * 3.0, -42 - k * 20), Vector3(1, 0, 0), 0.8)
+	for k in 2:
+		Gore.bleed(tunnel, at(7.0, 8.5, -34 - k * 40), Vector3(0, 0, 1), Vector3(-1, 0, 0), 5, 5.0)
 	Gore.cage(tunnel, at(0, 9.0, -48), 3.0)
 	Gore.cage(tunnel, at(1, 9.0, -78), 4.0)
 	Gore.stake(tunnel, at(5.5, 0.07, -66), 3.0)
@@ -708,10 +747,11 @@ func _gore() -> void:
 	# along it, so the strokes sit on the brick instead of hanging across the passage.
 	Profane.words(tunnel, "LIE DOWN", at(7.0, 3.0, -27.6), Vector3.BACK, Vector3.LEFT, 0.8, Profane.FRESH)
 	Profane.words(tunnel, "HE IS IN YOU", at(7.0, 3.2, -61.5), Vector3.BACK, Vector3.LEFT, 0.8, Profane.SETTLED)
-	for h in [[5.2, -30.5, 3.4, 1.0], [-5.4, -50.5, 4.0, 2.4], [5.6, -76.5, 3.8, 0.2], [-5.0, -95.0, 4.2, 4.0], [4.6, -107.0, 3.2, 5.2]]:
+	# Three hanging over the whole passage, not one over every arch: the writing and the growths carry
+	# the walls, and the space between them is what makes either read.
+	for h in [[5.2, -30.5, 3.4, 1.0], [-5.4, -50.5, 4.0, 2.4], [4.6, -107.0, 3.2, 5.2]]:
 		Profane.hanged(tunnel, at(h[0], 8.9, h[1]), h[2], h[3], h[0])
-	for c in [[-6.4, -38.0, 1.0], [6.4, -52.0, -1.0], [-6.4, -84.0, 1.0]]:
-		Profane.crucified(tunnel, at(c[0], 0.02, c[1]), Vector3(c[2], 0, 0.25).normalized(), 3.0, c[1])
+	Profane.crucified(tunnel, at(-6.4, 0.02, -38.0), Vector3(1, 0, 0.25).normalized(), 3.0, -38.0)
 	root.add_child(Gore.node_for(tunnel, "TunnelGore"))
 	var ossuary = Sculpt.new(5.0)
 	for p in [Vector2(-16, -125), Vector2(15, -127), Vector2(-14, -150), Vector2(12, -148), Vector2(0, -140)]:
@@ -730,8 +770,8 @@ func _gore() -> void:
 	var domain = Sculpt.new(7.0)
 	var floor_top := at(0, 0, 170)
 	Gore.altar(domain, floor_top + Vector3(0, 0.0, 18))
-	for k in 6:
-		var a := k * TAU / 6.0 + 0.3
+	for k in 3:
+		var a := k * TAU / 3.0 + 0.3
 		Gore.stake(domain, floor_top + Vector3(cos(a) * 30.0, 0.0, sin(a) * 30.0), 4.0 + 0.5 * (k % 2))
 	Gore.pool(domain, floor_top + Vector3(0, 0.0, 22), 3.0)
 	root.add_child(Gore.node_for(domain, "DomainGore"))

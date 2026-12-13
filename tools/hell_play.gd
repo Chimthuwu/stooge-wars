@@ -116,7 +116,23 @@ func _walk() -> bool:
 			if previous_leg != leg:
 				last_progress = 0
 				stuck_since = Engine.get_physics_frames()
+	# On the spiral, always head for the next step above the feet: a fall is then climbed again from
+	# whatever it landed on, and a step that has let go is waited out from the step below it (never from
+	# underneath it, where waiting would only keep the walker on the floor forever).
 	var target: Vector3 = route[leg]
+	# On the spiral: a step that has let go cannot be jumped to, so a player waits on the step below it;
+	# and a walker that has ended up directly under the waypoint (the step let go while it stood there)
+	# goes back one waypoint and climbs again rather than standing under it forever.
+	if stage == "climb" and p.is_on_floor():
+		var d_here := target - p.global_position
+		if Vector2(d_here.x, d_here.z).length() < 2.0 and d_here.y > 3.0 and leg > 0:
+			leg -= 1
+			jump_phase = 0
+			return false
+		if absf(target.y - p.global_position.y) < 2.6 and _gate_shut(target):
+			_release()
+			jump_phase = 0
+			return false
 	var d := target - p.global_position
 	var flat := Vector2(d.x, d.z).length()
 	var careful := stage == "course"
@@ -184,7 +200,7 @@ func _walk() -> bool:
 	if score > last_progress + 0.5 or last_progress == 0.0:
 		last_progress = score
 		stuck_since = Engine.get_physics_frames()
-	elif float(Engine.get_physics_frames() - stuck_since) / Engine.physics_ticks_per_second > 12.0:
+	elif float(Engine.get_physics_frames() - stuck_since) / Engine.physics_ticks_per_second > (20.0 if stage == "climb" else 12.0):
 		_check(false, "walker stuck at waypoint %d of %s (at %s, wants %s, floor %s, vel %s, ground ahead %s)" % [leg, stage, _p().global_position, target, _p().is_on_floor(), _p().velocity, _ground_ahead(1.6)])
 		_finish()
 		return false
@@ -447,7 +463,7 @@ func _physics_process(_delta: float) -> bool:
 				began = Engine.get_physics_frames()
 		"raising":
 			# Wait for the platforms to rise.
-			if campaign.rises >= level.ascent.size() and _elapsed() > 2.0:
+			if campaign.rises >= level.ascent.size() and _gates_back() and _elapsed() > 2.0:
 				_check(level.ascent_root.visible, "the ascent platforms appeared")
 				var solid := 0
 				for step in level.ascent:
@@ -656,6 +672,21 @@ func _physics_process(_delta: float) -> bool:
 
 func p_off(from: Vector3) -> Vector3:
 	return _p().global_position - from
+
+# A step that has let go of the world is not solid by design (sky/hell_ascent.gd is the wave): a step
+# that is gone cannot be counted as solid, so the check below waits until the whole spiral is back.
+func _gates_back() -> bool:
+	for step in level.ascent:
+		if not step.node.get_meta("open", true):
+			return false
+	return true
+
+# Is the waypoint ahead a step that is currently gone?
+func _gate_shut(target: Vector3) -> bool:
+	for step in level.ascent:
+		if step.top.distance_to(target) < 0.5:
+			return not step.node.get_meta("open", true)
+	return false
 
 func _launched() -> bool:
 	return _p().velocity.y > 25.0 and not _p().is_on_floor()
