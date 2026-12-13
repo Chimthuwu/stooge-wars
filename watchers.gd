@@ -3,7 +3,7 @@ extends Node3D
 # wherever you are, in any map, and one very large one high in the sky. Looks only: no collision.
 # Which wall has an eye depends on the cell and the map, never on chance, so it is there again.
 
-const Eyes = preload("res://sky/hell_eyes.gd")
+const Eyes = preload("res://sky/eyes.gd")
 
 # A 2D eye for menus and screens. `follow` makes it look at the pointer.
 class ScreenEye extends ColorRect:

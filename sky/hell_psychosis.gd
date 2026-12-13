@@ -8,7 +8,7 @@ extends Node
 #   the screen             colour drains, the edges breathe, and things crawl across the glass
 # The Graphics options' "hell distortion" at 0 turns the screen effects off.
 const Beasts = preload("res://sky/hell_beasts.gd")
-const Eyes = preload("res://sky/hell_eyes.gd")
+const Eyes = preload("res://sky/eyes.gd")
 const Tricks = preload("res://sky/hell_tricks.gd")
 var tricks
 var staring := 0.0               # while above 0 no eye will shut

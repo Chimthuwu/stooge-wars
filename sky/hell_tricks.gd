@@ -12,7 +12,7 @@ extends Node3D
 
 const Sculpt = preload("res://sky/sculpt.gd")
 const Gore = preload("res://sky/hell_gore.gd")
-const Eyes = preload("res://sky/hell_eyes.gd")
+const Eyes = preload("res://sky/eyes.gd")
 const Watchers = preload("res://watchers.gd")
 
 var world

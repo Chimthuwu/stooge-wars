@@ -9,7 +9,7 @@ const Weather = preload("res://sky/hell_weather.gd")
 const Castles = preload("res://sky/hell_castles.gd")
 
 const Psychosis = preload("res://sky/hell_psychosis.gd")
-const Eyes = preload("res://sky/hell_eyes.gd")
+const Eyes = preload("res://sky/eyes.gd")
 const Watchers = preload("res://watchers.gd")
 var great_eye: MeshInstance3D
 var psychosis

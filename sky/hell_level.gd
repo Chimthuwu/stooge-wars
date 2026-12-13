@@ -21,7 +21,7 @@ const CONCRETE := Color(0.082, 0.08, 0.083)     # dirty concrete walls
 const RIM := Color(0.2, 0.11, 0.5)
 const WITCH := Color(0.25, 1.0, 0.72)      # witch-fire
 const VIOLET := Color(0.55, 0.28, 1.0)
-const Eyes = preload("res://sky/hell_eyes.gd")
+const Eyes = preload("res://sky/eyes.gd")
 const Bugs = preload("res://sky/hell_bugs.gd")
 var sleepers: Array = []            # {node, phase}: hung in wrappings, they turn to face you
 var roof_eye: MeshInstance3D       # over the bier: opens after you wake
