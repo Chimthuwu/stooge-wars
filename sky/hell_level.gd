@@ -925,8 +925,10 @@ func _watchers() -> void:
 			var far := Eyes.eye(18.0 + entry.index, WITCH if entry.index % 4 == 0 else VIOLET)
 			far.position = entry.top + Vector3(_jitter(entry.index, 60) * 40.0, 24.0, (70.0 + 30.0 * _jitter(entry.index, 61)) * (1.0 if entry.index % 4 else -1.0))
 			entry.node.add_child(far)
+	# None in the guardian's domain: two swarms of beetles on an 80 m open floor only read as a scatter
+	# of eyes on the ground, and she is the eyes there. The arena's watching is on its piers.
 	swarm_spots = [at(0, 0.08, -15), at(-3, 0.08, -34), at(2, 0.08, -60), at(-22, 0.08, -58), at(0, 0.08, -102), at(-8, 0.08, -133), at(9, 0.08, -146),
-		at(34, -2.92, -72), at(31, 0.08, 0), at(150, 9.08, 6), at(0, 0.08, 126), at(12, 0.08, 165), at(-31, 0.08, 0)]
+		at(34, -2.92, -72), at(31, 0.08, 0), at(150, 9.08, 6), at(-31, 0.08, 0)]
 
 # ---------------------------------------------------------------- the horrors of the first rooms
 
