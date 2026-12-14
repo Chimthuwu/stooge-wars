@@ -202,7 +202,7 @@ func _blend_air(delta: float) -> void:
 		air.fog_density = 0.0012 if campaign.state == Campaign.State.REVEALED else 0.0023
 		air.fog_light_color = Color(0.07,0.05,0.14)
 		# Each stretch of the climb is another world: the air turns as you land in it.
-		var look: Array = REGION_AIR.get(level.region_of(maxi(campaign.reached, 0)), [air.ambient_light_color, air.fog_light_color, Color(0.022, 0.014, 0.05)])
+		var look: Array = REGION_AIR.get(level.region_of(maxi(campaign.current_landing, 0)), [air.ambient_light_color, air.fog_light_color, Color(0.022, 0.014, 0.05)])
 		var turn := 1.0 - exp(-delta * 0.6)
 		if region_air.is_empty():
 			region_air = look.duplicate()

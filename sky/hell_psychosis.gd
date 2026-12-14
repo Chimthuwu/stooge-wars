@@ -17,19 +17,31 @@ shader_type canvas_item;
 uniform sampler2D scene : hint_screen_texture, repeat_disable, filter_linear;
 uniform float strength;
 uniform float pulse;
+float hash12(vec2 q) { return fract(sin(dot(q, vec2(41.31, 289.17))) * 43758.5453); }
 void fragment() {
 	vec2 p = SCREEN_UV - vec2(0.5);
 	float edge = smoothstep(0.2,0.68,length(p));
 	// The walls breathe, the colour leaves, the edges split.
 	vec2 wobble = vec2(sin(SCREEN_UV.y*11.0+TIME*1.3), cos(SCREEN_UV.x*9.0-TIME*1.1))*0.004*strength*edge;
 	vec2 uv = SCREEN_UV + wobble - p*0.012*pulse*strength;
+	// Now and then the picture slips sideways for a frame or two, as a badly printed film does.
+	float slip = step(0.986, hash12(vec2(floor(TIME*3.0), 7.0))) * strength;
+	uv.x += slip * 0.008 * sin(TIME*41.0);
 	vec2 offset = p * edge * strength * 0.014;
 	vec3 base = texture(scene,uv).rgb;
 	base.r = texture(scene,uv+offset).r;
 	base.b = texture(scene,uv-offset).b;
 	float grey = dot(base, vec3(0.3,0.5,0.2));
 	base = mix(base, vec3(grey)*vec3(0.85,0.82,1.1), clamp(strength*0.7,0.0,0.7));
-	COLOR = vec4(base*(1.0-0.45*edge*strength),1.0);
+	// Grain, so nothing is ever quite still or quite clean.
+	float grain = hash12(floor(SCREEN_UV*vec2(640.0,400.0)) + vec2(floor(TIME*24.0), fract(TIME*24.0)*37.0));
+	base += (grain - 0.5) * 0.06 * strength;
+	// The edges close in and go violet, and the whole picture darkens on the pulse.
+	float breath = 1.0 + 0.06 * sin(TIME*0.8);
+	float vig = smoothstep(0.3, 0.85, length(p) * breath);
+	base *= 1.0 - vig * (0.28 + 0.22 * pulse) * strength;
+	base += vec3(0.05, 0.015, 0.09) * vig * strength;
+	COLOR = vec4(base,1.0);
 }
 """
 const SCREEN_EYES := """

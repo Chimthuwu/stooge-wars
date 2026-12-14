@@ -35,7 +35,7 @@ func _physics_process(delta: float) -> void:
 		return
 	clock += delta
 	for s in steps:
-		var node: Node3D = s.node
+		var node: AnimatableBody3D = s.node
 		# Not until the campaign has finished raising it: the rise is its own little tween.
 		if node == null or not is_instance_valid(node) or not node.get_meta("risen", false):
 			continue
@@ -44,13 +44,29 @@ func _physics_process(delta: float) -> void:
 			SINK:
 				node.position = Vector3(0, -SINK_DEPTH * (0.5 - 0.5 * cos(TAU * t)), 0)
 			DRIFT:
-				node.position = s.radial * (DRIFT_REACH * sin(TAU * t))
+				var tangent: Vector3 = s.radial.cross(Vector3.UP)
+				node.position = s.radial * (DRIFT_REACH * sin(TAU * t)) + tangent * (1.3 * sin(2.0 * TAU * t))
 			GATE:
 				var turn := fposmod(t, 1.0)
-				# Away and back again, eased at both ends, once every cycle.
+				# A sustained tremor telegraphs the drop for the final 1.4 seconds.
+				var seam: MeshInstance3D = node.get_meta("seam")
+				seam.visible = turn >= 0.78
+				var warning := smoothstep(0.78, 0.9, turn) * sin(TAU * turn * 16.0) * 0.22
 				var away := smoothstep(0.0, 0.05, turn) * (1.0 - smoothstep(GATE_AWAY - 0.05, GATE_AWAY, turn))
-				node.position = Vector3(0, -GATE_DROP * away, 0)
-				var open := away < 0.5
+				node.position = Vector3(0, -GATE_DROP * away + warning, 0)
+				var restoring := not bool(s.open)
+				var open := away < (0.001 if restoring else 0.5)
+				if restoring and open:
+					# A falling player can cross the slab while its shape is
+					# disabled. Restore only once its final volume is clear.
+					var shape: CollisionShape3D = node.get_child(0)
+					var query := PhysicsShapeQueryParameters3D.new()
+					query.shape = shape.shape
+					query.transform = shape.global_transform
+					query.collision_mask = 0xffffffff
+					query.exclude = [node.get_rid()]
+					var hits := node.get_world_3d().direct_space_state.intersect_shape(query, 8)
+					open = hits.all(func(hit): return not hit.collider is CharacterBody3D)
 				if open != s.open:
 					s.open = open
 					node.set_meta("open", open)

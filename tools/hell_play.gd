@@ -59,7 +59,7 @@ func _finish() -> void:
 	_release()
 	if OS.get_environment("FORCE_FAIL") == "1":
 		_check(false, "FORCE_FAIL=1: a deliberate failure, to prove the exit code")
-	print("RESULT hell_play passed=%d failed=%d" % [passed, failed])
+	print("RESULT %s passed=%d failed=%d" % [get_script().resource_path.get_file().get_basename(), passed, failed])
 	quit(1 if failed > 0 or passed == 0 else 0)
 
 # The Depths turns the controls round between platforms -400 and -600 (depths.reverses): there the
@@ -80,7 +80,6 @@ func _p() -> CharacterBody3D:
 # ---------------------------------------------------------------- walking
 
 func _go(points: Array, next_stage: String) -> void:
-	campaign_returns = game.sky_world.campaign.fall_returns
 	route = points
 	leg = 0
 	stage = next_stage
@@ -91,7 +90,7 @@ func _go(points: Array, next_stage: String) -> void:
 # Floor under a point a little ahead of the feet?
 func _ground_ahead(distance: float) -> bool:
 	var p := _p()
-	var ahead := p.global_position + (-p.global_transform.basis.z) * distance
+	var ahead := p.global_position + (-p.global_transform.basis.z).rotated(Vector3.UP,_flip()) * distance
 	var query := PhysicsRayQueryParameters3D.create(ahead + Vector3.UP * 0.5, ahead - Vector3.UP * 2.2)
 	query.exclude = [p.get_rid()]
 	return not game.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
@@ -120,6 +119,22 @@ func _walk() -> bool:
 	# whatever it landed on, and a step that has let go is waited out from the step below it (never from
 	# underneath it, where waiting would only keep the walker on the floor forever).
 	var target: Vector3 = route[leg]
+	if stage == "climb" and leg < level.ascent.size()-1:
+		var step: Dictionary = level.ascent[leg]
+		target += step.node.position
+		if p.is_on_floor() and target.y - p.global_position.y > 4.2:
+			# A missed jump can land several turns down. Read the solid ledge
+			# beneath the feet before choosing the next jump.
+			var nearest := 0
+			var distance := INF
+			for j in range(leg):
+				var lower: Dictionary = level.ascent[j]
+				var offset: Vector3 = lower.top + lower.node.position - p.global_position
+				if absf(offset.y) < 1.8 and offset.length() < distance:
+					distance = offset.length()
+					nearest = j + 1
+			leg = nearest
+			return false
 	# On the spiral: a step that has let go cannot be jumped to, so a player waits on the step below it;
 	# and a walker that has ended up directly under the waypoint (the step let go while it stood there)
 	# goes back one waypoint and climbs again rather than standing under it forever.
@@ -129,30 +144,13 @@ func _walk() -> bool:
 			leg -= 1
 			jump_phase = 0
 			return false
-		if absf(target.y - p.global_position.y) < 2.6 and _gate_shut(target):
+		if _gate_shut(route[leg]):
 			_release()
 			jump_phase = 0
 			return false
 	var d := target - p.global_position
 	var flat := Vector2(d.x, d.z).length()
-	var careful := stage == "course"
-	if (careful or stage == "pad") and campaign_returns != w.campaign.fall_returns:
-		# Fell and was put back: carry on from the point after the one nearest the checkpoint.
-		campaign_returns = w.campaign.fall_returns
-		# (On the way to a pad the monkeys can shove you off: walk again, as a player would.)
-		course_falls += 1 if careful else 0
-		if course_falls > 8:
-			_check(false, "the level stretch could be walked (fell %d times, last heading to waypoint %d)" % [course_falls, leg])
-			_finish()
-			return false
-		var best := 0
-		for i in route.size():
-			if p.global_position.distance_to(route[i]) < p.global_position.distance_to(route[best]):
-				best = i
-		leg = best
-		stuck_since = Engine.get_physics_frames()
-		last_progress = 0.0
-		return false
+	var careful := stage in ["course", "climb","pad","take"]
 	if flat < (0.9 if leg == route.size() - 1 else 1.6) and absf(d.y) < 3.0 and (not careful or p.is_on_floor()):
 		leg += 1
 		last_progress = 0.0
@@ -181,7 +179,7 @@ func _walk() -> bool:
 	var wants := false
 	if p.is_on_floor():
 		# (On a level stretch, run to the edge first, as a player would.)
-		wants = (not _ground_ahead(1.0)) if careful else ((not _ground_ahead(2.2)) or d.y > 0.6)
+		wants = (not _ground_ahead(1.0) or (d.y > 0.6 and flat < (8.5 if stage == "climb" else 6.0))) if careful else ((not _ground_ahead(2.2)) or d.y > 0.6)
 		jump_phase = 0
 	else:
 		wants = p.velocity.y < 0.5 and flat > 2.5 and (d.y > -1.0 or not _ground_ahead(1.2))
@@ -237,17 +235,82 @@ func _fight(reach: float) -> bool:
 		return false
 	_release()
 	var p := _p()
-	var aim: Vector3 = target.node.global_position + Vector3.UP * 0.1
+	var aim: Vector3 = target.node.global_position + Vector3.UP * (1.2 if target.node.is_in_group("sky_creatures") else 0.1)
 	var d: Vector3 = aim - game.camera.global_position
 	p.rotation.y = atan2(-d.x, -d.z)
 	game.camera.rotation.x = asin(clampf(d.y / d.length(), -1.0, 1.0))
 	# On the climb, back to the rifle: the portal gun found on the way hurts nothing.
-	if stage == "sfight":
+	if stage in ["sfight","course","pad"]:
 		game.selected_weapon = 0
 	fire_gap += 1
 	if fire_gap >= 6:
 		fire_gap = 0
 		game._fire_selected()
+	return true
+
+# A shove is a traversal event. Countersteer on takeoff, then use the
+# physical lift beneath the nearer rim if the deck has already been lost.
+var recovery_lift := Vector3.INF
+var recovery_ascending := false
+var recovery_ticks := 0
+
+func _steer(at: Vector3) -> void:
+	var player := _p()
+	var d := at-player.global_position
+	_release()
+	if Vector2(d.x,d.z).length() > 1.0:
+		player.rotation.y = atan2(-d.x,-d.z)+_flip()
+		Input.action_press("move_forward")
+
+func _recover_deck() -> bool:
+	if k < 1 or stage not in ["sfight","course","pad","take"]:
+		return false
+	var player := _p()
+	var deck: Vector3 = level.stages[k-1].top
+	var height := player.global_position.y-deck.y
+	# A miss through the launch opening can carry the player all the
+	# way to the preceding deck. Resume its pad/course with real input.
+	if height < -112 and campaign.current_landing > 0 and campaign.current_landing < k and player.is_on_floor():
+		k = campaign.current_landing
+		recovery_lift = Vector3.INF
+		recovery_ascending = false
+		recovery_ticks = 0
+		stage = "sfight"
+		began = Engine.get_physics_frames()
+		_release()
+		return true
+	if recovery_lift == Vector3.INF and height >= -3.0:
+		if stage == "sfight" and not player.is_on_floor() and player.velocity.y > 0:
+			_steer(deck)
+			return true
+		return false
+	recovery_ticks += 1
+	if recovery_ticks > 3600:
+		_check(false,"could not regain landing %d from %s" % [k,player.global_position-deck])
+		_finish()
+		return true
+	var tier := 1 if height < -49.0 else 0
+	var gallery: Dictionary = level.recovery[k-1][tier]
+	if recovery_lift == Vector3.INF or (not recovery_ascending and recovery_lift.y > player.global_position.y+3):
+		recovery_lift = gallery.lift
+		for candidate: Vector3 in gallery.lifts:
+			if candidate.distance_squared_to(player.global_position)<recovery_lift.distance_squared_to(player.global_position):
+				recovery_lift = candidate
+	if player.velocity.y > 30:
+		recovery_ascending = true
+	if recovery_ascending:
+		var upper: Vector3 = level.recovery[k-1][0].lift
+		var goal := upper if recovery_lift.y < upper.y-5 else deck
+		_steer(goal if player.global_position.y > goal.y+1 or player.velocity.y < 0 else recovery_lift)
+		if player.is_on_floor():
+			recovery_ascending = false
+			recovery_lift = Vector3.INF
+			if height > -2:
+				recovery_ticks = 0
+				stage = "sfight"
+				began = Engine.get_physics_frames()
+	else:
+		_steer(recovery_lift)
 	return true
 
 func _keep_alive() -> void:
@@ -300,9 +363,7 @@ func _observe() -> void:
 
 var hop := 0
 var hooked := false
-var courses_walked := 0
-var campaign_returns := 0
-var course_falls := 0
+var courses_walked := {}
 var started := false
 
 func _physics_process(_delta: float) -> bool:
@@ -352,6 +413,8 @@ func _physics_process(_delta: float) -> bool:
 		_check(false, "the whole run finished in time (stage %s)" % stage)
 		_finish()
 		return true
+	if _recover_deck():
+		return done
 	match stage:
 		"settle":
 			if _elapsed() > 1.0:
@@ -545,7 +608,7 @@ func _physics_process(_delta: float) -> bool:
 				_release()
 				if touched < 0:
 					touched = Engine.get_physics_frames()
-				var landed: bool = campaign.reached >= k or (k == 20 and campaign.arrived)
+				var landed: bool = campaign.current_landing == k and absf(p.global_position.y-target.y) < 1.6
 				# The campaign runs after this script, so a landing is counted on the next tick: give it a
 				# beat before calling a throw that came down on its deck a miss.
 				if not landed and float(Engine.get_physics_frames() - touched) / Engine.physics_ticks_per_second < 0.5:
@@ -553,7 +616,7 @@ func _physics_process(_delta: float) -> bool:
 				if landed or _elapsed() > 4.0:
 					_check(landed, "the throw %d landed on the %s (reached %d, at %s)" % [k, "platform 0" if k == 20 else "next landing", campaign.reached, p.global_position - target])
 					if landed:
-						_check(campaign.checkpoint.is_equal_approx(target+Vector3.UP*1.4) and w.depths.hell_start == campaign.checkpoint,"landing %d became the recovery point" % k)
+						_check(campaign.checkpoint.is_equal_approx(target+Vector3.UP*1.4) and campaign.current_landing == k,"landing %d became the recovery point" % k)
 					if not landed or k == 20:
 						_finish_climb(landed)
 						return true
@@ -565,7 +628,7 @@ func _physics_process(_delta: float) -> bool:
 				return true
 		"sfight":
 			var e: Dictionary = campaign.encounter("stage %d" % k)
-			if not e.done and _elapsed() < 100.0:
+			if _elapsed() < 100.0 and (not e.done or not _nearest_creature(24.0).is_empty()):
 				if not _fight(40.0):
 					_release()
 				return false
@@ -591,7 +654,7 @@ func _physics_process(_delta: float) -> bool:
 			if _fight(14.0):
 				return false
 			if _walk():
-				courses_walked += 1
+				courses_walked[k] = true
 				_go([level.pads[k].pos], "pad")
 		"take":
 			# Pick up the hook and the portal gun on the way to the edge.
@@ -604,7 +667,7 @@ func _physics_process(_delta: float) -> bool:
 			var routes: Array = level.routes["course %d" % k]
 			if hop >= routes.size():
 				_check(true, "the hook carried you across the gaps")
-				courses_walked += 1
+				courses_walked[k] = true
 				_go([level.pads[k].pos], "pad")
 				return false
 			var leg_to: Dictionary = routes[hop]
@@ -703,13 +766,9 @@ func _finish_climb(landed: bool) -> void:
 	if landed:
 		_check(game.grapple_unlocked and campaign.stage == "zero", "platform 0 is reached with the grapple")
 		_check(locked_throughout, "the grapple stayed locked until the hook was found on landing %d" % level.HOOK_STAGE)
-		_check(courses_walked == level.COURSES.size(), "every level stretch was crossed (%d of %d)" % [courses_walked, level.COURSES.size()])
+		_check(courses_walked.size() == level.COURSES.size(), "every level stretch was crossed (%d of %d)" % [courses_walked.size(), level.COURSES.size()])
 		_check(game.weapon_power > 1.5, "eyes found along the way raised your damage (x%.2f)" % game.weapon_power)
 		_check(_p().global_position.y > -3.0 and Vector2(_p().global_position.x - w.depths.zero.x, _p().global_position.z - w.depths.zero.z).length() < 40.0, "the player is standing at platform 0 (y %.1f)" % _p().global_position.y)
-	print("INFO encounters cleared on landings: %d of 19; fall-backs to a checkpoint: %d; damage taken: %d (health topped up)" % [stage_cleared, campaign.fall_returns, damage_seen])
-	# The landings' hell monkeys shove the walker off on purpose, and a fall returns it to the last landing: the
-	# climb stays completable only while that is bounded (a bot that never dodges averaged about two a landing).
-	_check(campaign.fall_returns <= 4 * level.STAGES, "falls back to a checkpoint stayed bounded (%d, limit %d)" % [campaign.fall_returns, 4 * level.STAGES])
 	_finish()
 
 func _reverse(list: Array) -> Array:

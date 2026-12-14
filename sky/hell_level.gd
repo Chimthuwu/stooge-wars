@@ -25,6 +25,7 @@ const Bugs = preload("res://sky/hell_bugs.gd")
 var sleepers: Array = []            # {node, phase}: hung in wrappings, they turn to face you
 const RIM := Color(0.55, 0.07, 0.03)
 
+const Places = preload("res://sky/hell_climb_places.gd")
 const Ascent = preload("res://sky/hell_ascent.gd")
 const Gore = preload("res://sky/hell_gore.gd")
 const Sculpt = preload("res://sky/sculpt.gd")
@@ -105,6 +106,10 @@ shader_type spatial;
 varying vec3 p;
 void vertex() { p = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz; }
 float hash2(vec2 q) { return fract(sin(dot(q,vec2(21.71,81.37)))*4713.27); }
+float noise2(vec2 q) {
+	vec2 i = floor(q); vec2 f = fract(q); f = f*f*(3.0-2.0*f);
+	return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y);
+}
 void fragment() {
 	// Select a projection from world derivatives, so blocks
 	// keep their bedding as the player turns.
@@ -115,13 +120,22 @@ void fragment() {
 	vec2 brick = floor(q);
 	vec2 edge = 0.5-abs(fract(q)-0.5);
 	float grain = hash2(floor(p.xz*9.0)+floor(p.y*9.0));
+	float grit = noise2(q*13.0+vec2(p.y*7.0,0.0));
 	float mortar = smoothstep(0.012,0.035,min(edge.x,edge.y)+grain*0.014);
-	float mineral = 0.78+0.21*hash2(brick)+0.11*grain;
+	float mineral = 0.76+0.23*hash2(brick)+0.11*grain;
 	float veins = smoothstep(0.55,0.93,sin(q.x*2.8+sin(q.y*1.6))*cos(q.y*3.2+q.x));
 	vec3 stone = mix(vec3(0.105,0.108,0.135),vec3(0.085,0.055,0.155),veins*0.68)*mineral;
-	ALBEDO = stone*mix(0.42,1.0,mortar);
-	ROUGHNESS = 0.91-veins*0.14;
-	EMISSION = stone*0.16;
+	// Courses were laid in damp, and the damp is still in them: wide beds of unlike stone.
+	stone *= 0.8+0.32*noise2(vec2(q.x*0.55,q.y*2.6));
+	// Mould creeps out of the joints, and water has stood in the low places long enough to stay.
+	float damp = smoothstep(0.06,0.0,min(edge.x,edge.y))*smoothstep(0.25,0.72,noise2(p.xz*0.6+p.y*0.35));
+	stone = mix(stone,vec3(0.05,0.066,0.055),damp*0.75);
+	stone *= 1.0-0.3*smoothstep(0.58,0.9,noise2(p.xz*0.16+vec2(p.y*0.04,0.0)));
+	// Salt bloom, and a speckle fine enough to hold up close.
+	stone += vec3(0.022,0.024,0.028)*smoothstep(0.7,0.96,grit);
+	ALBEDO = stone*mix(0.38,1.0,mortar);
+	ROUGHNESS = mix(0.58,0.95,mortar)-veins*0.05;
+	EMISSION = stone*0.14;
 }
 """
 	var mat := ShaderMaterial.new()
@@ -136,7 +150,7 @@ func _slab(parent: Node3D, label: String, top: Vector3, size: Vector2, thick: fl
 	var box := Vector3(size.x, thick, size.y)
 	depths._solid(node, middle, box)
 	world.decoration(node, middle, world.box_mesh(box), surface if surface else rock_material)
-	world.decoration(node, middle, world._edge_mesh(box), edge_material)
+	world.decoration(node, middle, world._edge_mesh(box), world.glow(Color(0.32,0.57,0.51)) if surface == climb_stone else edge_material)
 	platforms.append({"name": label, "top": top, "size": size})
 	return node
 
@@ -158,7 +172,7 @@ func _drifting_slab(parent: Node3D, label: String, top: Vector3, size: Vector2, 
 		return made)
 	node.add_child(shape)
 	world.decoration(node, middle, world.box_mesh(box), surface if surface else rock_material)
-	world.decoration(node, middle, world._edge_mesh(box), edge_material)
+	world.decoration(node, middle, world._edge_mesh(box), world.glow(Color(0.32,0.57,0.51)) if surface == climb_stone else edge_material)
 	platforms.append({"name": label, "top": top, "size": size})
 	return node
 
@@ -230,8 +244,10 @@ func _tunnel() -> void:
 	for i in 5:
 		_block(node,at(6.8-i*0.65,0.55+i*0.45,-43),Vector3(1,1+i*0.8,3),wall_material)
 	routes["north"] = [at(0,0,-19),at(-4,0,-29),at(-4,0,-44),at(3.8,0,-56),at(4,0,-76),at(4.5,0,-98),at(0,0,-109),at(0,0,-125)]
-	_encounter("tunnel", at(-2,0,-46), 19.0, [["skitter", Vector3(-3,1.5,-2)], ["skitter", Vector3(0,1.5,-4)], ["skitter", Vector3(3,1.5,-7)], ["hell_crawler",Vector3(5,1.5,-12)]])
-	_encounter("nest", at(-21,0,-56), 13.0, [["skitter", Vector3(-2,1,-4)], ["skitter", Vector3(-4,1,3)], ["skitter", Vector3(1,1,4)], ["skitter", Vector3(-6,1,0)]])
+	# One of each sits on the wall (the third entry is "wall": it is put on the brick, holding it, and comes
+	# down at you across it).
+	_encounter("tunnel", at(-2,0,-46), 19.0, [["skitter", Vector3(-3,1.5,-2)], ["skitter", Vector3(8.3,3.2,2.0), "wall"], ["skitter", Vector3(3,1.5,-7)], ["hell_crawler",Vector3(5,1.5,-12)]])
+	_encounter("nest", at(-21,0,-56), 13.0, [["skitter", Vector3(-2,1,-4)], ["skitter", Vector3(-8.6,3.0,1.0), "wall"], ["skitter", Vector3(1,1,4)], ["skitter", Vector3(-6,1,0)]])
 	_encounter("gallery", at(2,0,-92), 18.0, [["harvestman", Vector3(-4,6,-6)], ["skitter", Vector3(4,1,-10)], ["skitter", Vector3(-3,1,-14)]])
 
 # A lower drain skirts the blocked gallery. Two openings feed a tall blind
@@ -392,7 +408,9 @@ func _chainworks() -> void:
 	_loot(island + Vector3(-5, 0, 8), "health")
 	_sigil_prize(island + Vector3(0, 0, 4))
 	routes["east"] = tops + [island]
-	_encounter("chainworks", island, 55.0, [["centipede", Vector3(0, 2, -4)], ["deathmoth", Vector3(-8, 5, 6)], ["deathmoth", Vector3(8, 5, 6)], ["skitter", Vector3(-10, 1, -8)], ["skitter", Vector3(10, 1, -8)]], false, true)
+	# One skitter waits on a corner pillar (a wall to come down from) and a harvestman hangs over the middle
+	# of the island, out of the dark, to drop when you look away.
+	_encounter("chainworks", island, 55.0, [["centipede", Vector3(0, 2, -4)], ["deathmoth", Vector3(-8, 5, 6)], ["deathmoth", Vector3(8, 5, 6)], ["skitter", Vector3(-10, 1, -8)], ["skitter", Vector3(13.5, 6, 15), "wall"], ["harvestman", Vector3(2, 5, -4)]], false, true)
 	# The long way down to the guardian: a second way into the domain.
 	var back := _chain(node, "chain to the domain", island + Vector3(0, 0, 17), at(46, 0.5, 150), 9.0)
 	routes["east_to_domain"] = [island] + back
@@ -407,6 +425,11 @@ func _drowned() -> void:
 	var tops := [at(-31, 0, 0)] + _chain(node, "drowned step", at(-31, 0, 0), at(-116, -5, 0), 10.0)
 	var island := at(-150, -5, 0)
 	_slab(node, "drowned island", island, Vector2(34, 34))
+	# A drowned gate at the far edge: two pillars, the far one broken, and the lintel across them. Real stone,
+	# so it is a wall for a skitter to wait on and a ceiling for a harvestman to hang under.
+	_block(node, island + Vector3(-11, 3.0, -4), Vector3(2.2, 6.0, 2.2), wall_material)
+	_block(node, island + Vector3(-11, 2.0, 5), Vector3(2.2, 4.0, 2.2), wall_material)
+	_block(node, island + Vector3(-11, 6.4, 0.5), Vector3(2.0, 0.8, 8.0), wall_material)
 	_loot(island + Vector3(0, 0, 8), "health")
 	_loot(island + Vector3(0, 0, -8), "health")
 	_loot(island + Vector3(-6, 0, 0), "energy")
@@ -414,7 +437,7 @@ func _drowned() -> void:
 	_loot(island + Vector3(0, 0, -12), "sniper")
 	_sigil_prize(island)
 	routes["west"] = tops + [island]
-	_encounter("drowned", island, 50.0, [["harvestman", Vector3(-6, 6, 0)], ["harvestman", Vector3(6, 6, 2)], ["priest", Vector3(0, 3, -8)], ["mantis", Vector3(-4, 2, 9)], ["deathmoth", Vector3(5, 5, -5)], ["deathmoth", Vector3(-8, 5, -8)]])
+	_encounter("drowned", island, 50.0, [["harvestman", Vector3(-11, 1, 0.5)], ["harvestman", Vector3(6, 6, 2)], ["priest", Vector3(0, 3, -8)], ["mantis", Vector3(-4, 2, 9)], ["skitter", Vector3(-9.2, 3, -4), "wall"], ["deathmoth", Vector3(5, 5, -5)], ["deathmoth", Vector3(-8, 5, -8)]])
 
 # ---------------------------------------------------------------- the south
 
@@ -464,6 +487,10 @@ func _ascent() -> void:
 			node = _slab(ascent_root, "ascent %d" % i, top, size, 2.0, climb_stone)
 		else:
 			node = _drifting_slab(ascent_root, "ascent %d" % i, top, size, 2.0, climb_stone)
+			if kind == Ascent.GATE:
+				var seam: MeshInstance3D = world.decoration(node,top+Vector3.UP*0.035,world.box_mesh(Vector3(size.x,0.045,0.22)),world.glow(Color(0.84,0.66,1.0)))
+				seam.visible = false
+				node.set_meta("seam",seam)
 			beat.add_step(node, Vector3(cos(angle), 0, sin(angle)), kind, i)
 		node.visible = false
 		node.set_meta("open", true)
@@ -471,6 +498,16 @@ func _ascent() -> void:
 		ascent.append({"node": node, "top": top, "size": size, "kind": kind})
 		if rest:
 			_loot(top, "health")
+			if i < 30:
+				# Cut inside the next four outer steps, gaining height in three jumps.
+				var inner_route: Array = [top]
+				for k in range(1,4):
+					var theta := angle + k * 0.5
+					var inner := centre + Vector3(cos(theta)*12, top.y-centre.y+k*2.65, sin(theta)*12)
+					inner_route.append(inner)
+					_slab(node, "inward rib %d" % k, inner, Vector2(5,5), 1.4, climb_stone)
+				routes["rib %d" % i] = inner_route
+				depths._set_collisions_enabled(node, false)
 	var angle_end := 40 * 0.5 + 0.35
 	var summit := centre + Vector3(cos(angle_end) * 20.0, 82.0, sin(angle_end) * 20.0)
 	var node := _slab(ascent_root, "ascent summit", summit, Vector2(14, 14), 2.0, climb_stone)
@@ -541,7 +578,15 @@ const CLIMB_GUNS := {1: "shotgun", 3: "grenade", 4: "sniper", 6: "nailer", 7: "a
 func _sigil_prize(top: Vector3) -> void:
 	_loot(top, "sigil")
 
-# Stones, a beam, a deck to hold, more stones, and the far deck. `ahead` runs away from the landing.
+const COURSE_FLOORS := {
+	2: [[27,0,0,20,4],[48,0,0,18,3],[68,0,0,18,14],[88,0,0,18,2.6],[101,0,0,8,4]],
+	5: [[27,0,0,22,8],[47,0,0,16,8],[64,0,0,18,14],[83,0,0,18,7],[99,0,0,12,6]],
+	8: [[24,-3,1,9,7],[36,-7,2,10,5],[49,-9,3,10,4],[63,-8,3,14,14],[78,-6,2,10,4],[90,-3,1,9,4],[101,0,0,8,6]],
+	11: [[25,5,0,16,7],[40,9,1,11,8],[52,5,2,9,7],[65,0,1,13,14],[79,-5,0,10,6],[91,-9,0,10,7],[101,-5,0,8,7]],
+	14: [[26,-3,0,12,7],[40,-7,1,8,5],[53,-9,2,8,5],[67,-9,2,13,14],[82,-7,1,8,5],[95,-4,0,10,5],[103,0,0,5,5]]
+}
+const LOWER_GALLERY := [[25,13,-3,18,9],[43,18,-5,18,10],[61,21,-5,18,11],[78,19,-4,14,10],[90,14,-3,9,9],[99,9,-1.5,8,8],[105,5,0,6,7]]
+
 func _course(node: Node3D, i: int, top: Vector3, ahead: Vector3) -> Vector3:
 	var side := ahead.cross(Vector3.UP)
 	var spot := func(along: float, across: float, high: float) -> Vector3:
@@ -569,35 +614,144 @@ func _course(node: Node3D, i: int, top: Vector3, ahead: Vector3) -> Vector3:
 				rests.append({"top": centre, "half": 7.0})
 			from += 22.0 + long
 		return path[-1]   # the last is the far deck, which the caller lays
-	var steps := [[23.0, 0.0, 0.0], [31.5, 3.0, 1.2], [40.0, -2.0, 2.0]]
-	for k in steps.size():
-		var p: Vector3 = spot.call(steps[k][0], steps[k][1], steps[k][2])
-		piece.call("stone %d" % k, p, 5.0, 5.0)
-		path.append(p)
-	piece.call("beam", spot.call(54.5, -2.0, 2.0), 18.0, 2.2)
-	path.append(spot.call(48.0, -2.0, 2.0))
-	path.append(spot.call(62.0, -2.0, 2.0))
-	var deck: Vector3 = spot.call(71.5, 0.0, 1.0)
-	piece.call("rest", deck, 10.0, 10.0)
-	path.append(deck)
-	rests.append({"top": deck, "half": 5.0})
-	_loot(deck + side * 3.0, "health")
-	_loot(deck - side * 3.0, "ammo")
-	var zig := [[82.0, 3.0, 2.5], [90.0, -2.0, 1.0], [98.0, 2.0, 0.0]]
-	for k in zig.size():
-		var p: Vector3 = spot.call(zig[k][0], zig[k][1], zig[k][2])
-		piece.call("zig %d" % k, p, 4.0, 4.0)
-		path.append(p)
-	var things = Sculpt.new(1700.0 + i)
-	_tree(things, deck + side * 4.2 - ahead * 3.0 - Vector3.UP * 0.1, 6.0, i + 40)
-	node.add_child(Gore.node_for(things, "Craft"))
-	for k in 3:
-		var lidded := Eyes.eye(2.4 + k, VIOLET if k % 2 else WITCH)
-		lidded.position = spot.call(34.0 + k * 30.0, (13.0 + 3.0 * k) * (1.0 if k % 2 else -1.0), 5.0 + 2.0 * k)
-		node.add_child(lidded)
+	# Each tuple describes a floor by longitudinal and transverse centre, elevation,
+	# length and width. Route waypoints come from the same authored centres.
+	var deck: Vector3
+	for row in COURSE_FLOORS[i]:
+		var centre: Vector3 = spot.call(row[0], row[1], row[2])
+		if i == 11 and int(row[0]) in [40, 52, 79, 91]:
+			var extent: Vector3 = ahead.abs()*row[3] + side.abs()*row[4]
+			var ferry := _drifting_slab(node, "Choir shuttle", centre, Vector2(extent.x, extent.z), 1.4, climb_stone)
+			var wall_side: Vector3 = side * (row[4]*0.5+0.4)
+			var shoulder: Vector3 = centre + wall_side + Vector3.UP*2.4
+			var panel: Vector3 = ahead.abs()*(row[3]-3.5)+side.abs()*0.8+Vector3.UP*4.8
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = panel
+			shape.shape = box
+			shape.position = shoulder
+			ferry.add_child(shape)
+			world.decoration(ferry,shoulder,world.box_mesh(panel),wall_material)
+			var beat := Ascent.new()
+			node.add_child(beat)
+			beat.add_step(ferry, side, Ascent.DRIFT, path.size()*4)
+			ferry.set_meta("risen", true)
+		elif i in [8,14]:
+			Places.crown(self,node,centre,ahead,row[3],row[4],i == 8)
+		else:
+			piece.call("span %d" % path.size(), centre, row[3], row[4])
+		path.append(centre)
+		if row[4] >= 12:
+			deck = centre
+			rests.append({"top": deck, "half": 5.0})
+			_loot(deck + side * 4.0, "health")
+			_loot(deck - side * 4.0, "ammo")
+		if i == 5 and row[4] < 12:
+			# Three sides enclose the suspended passage. Openings frame the next bay.
+			for flank in [-1, 1]:
+				if flank == 1 and row[0] in [27,83]:
+					continue
+				var wall: Vector3 = centre + side * flank * (row[4] * 0.5 + 0.4) + Vector3.UP * 3.0
+				_block(node, wall, ahead.abs() * (row[3]-3.0) + side.abs() * 0.8 + Vector3.UP * 6, wall_material)
+			_block(node, centre + Vector3.UP * 6.4, ahead.abs()*row[3] + side.abs()*(row[4]+1.6) + Vector3.UP*0.8, wall_material)
+	if i in [5,8,14]:
+		var lower: Array = [top + ahead * 14.0 + side * 10.0]
+		var gallery := LOWER_GALLERY
+		if i == 5:
+			gallery = [[25,12,-1.5,19,6],[43,15,-2,16,5],[61,16,-2,17,5],[80,15,-2,17,6],[97,12,-1,14,6],[105,6,0,7,7]]
+		for row in gallery:
+			var centre: Vector3 = spot.call(row[0], row[1], row[2])
+			piece.call("lower gallery %d" % lower.size(), centre, row[3], row[4])
+			lower.append(centre)
+		_loot(lower[3], "energy")
+		lower.append(spot.call(COURSE_LENGTH, 0, 0))
+		routes["lower %d" % i] = lower
+	var eye := Eyes.eye(4.0, WITCH)
+	eye.position = deck + side * 7 + Vector3.UP * 3
+	node.add_child(eye)
 	_encounter("course %d" % i, deck + Vector3.UP * 2.0, 24.0, [["deathmoth", Vector3(0, 4, 0)], ["skitter", Vector3(-3, 0, 3)], ["skitter", Vector3(3, 0, -3)]] if i < 8 else
 		[["harvestman", Vector3(0, 4, 0)], ["deathmoth", Vector3(4, 4, 3)], ["skitter", Vector3(-3, 0, 3)], ["skitter", Vector3(3, 0, -3)]])
 	return spot.call(COURSE_LENGTH, 0.0, 0.0)
+
+# The recovery galleries run along the outside of the flight lane. The low
+# gallery projects past the upper one so its lift has clear space overhead.
+var recovery: Array = []
+
+# Cut a real opening wherever a gallery crosses the incoming flight shaft.
+func _gallery_span(parent: Node3D, centre: Vector3, size: Vector3, launch: Vector3) -> void:
+	var near := Vector2(centre.x-size.x*0.5, centre.z-size.z*0.5)
+	var footprint := Rect2(near,Vector2(size.x,size.z))
+	var shaft := Rect2(Vector2(launch.x,launch.z)-Vector2(12,12),Vector2(24,24))
+	var hole := footprint.intersection(shaft)
+	var pieces: Array[Rect2] = [footprint]
+	if hole.has_area():
+		pieces = [
+			Rect2(near,Vector2(hole.position.x-near.x,size.z)),
+			Rect2(Vector2(hole.end.x,near.y),Vector2(footprint.end.x-hole.end.x,size.z)),
+			Rect2(Vector2(hole.position.x,near.y),Vector2(hole.size.x,hole.position.y-near.y)),
+			Rect2(Vector2(hole.position.x,hole.end.y),Vector2(hole.size.x,footprint.end.y-hole.end.y))]
+	for piece in pieces:
+		if minf(piece.size.x,piece.size.y) < 1.5:
+			continue
+		var at := piece.get_center()
+		_slab(parent,"return arcade",Vector3(at.x,centre.y,at.y),piece.size,2.4,climb_stone)
+
+func _galleries(stage_entry: Dictionary, approach: Vector3) -> void:
+	var i: int = stage_entry.index
+	var top: Vector3 = stage_entry.top
+	var along: Vector3 = COURSES.get(i, Vector3.FORWARD if absf(top.x-approach.x) > absf(top.z-approach.z) else Vector3.RIGHT)
+	var side := along.cross(Vector3.UP)
+	if side.dot(top-approach) < 0:
+		side = -side
+	var length := COURSE_LENGTH + 32.0 if COURSES.has(i) else 60.0
+	var mid := top + along * (COURSE_LENGTH * 0.5 if COURSES.has(i) else 0.0)
+	var levels: Array = []
+	stage_entry.recovery_pads = []
+	for tier in 2:
+		var width := 31.0 if tier == 0 else 42.0
+		var offset := 24.0 if tier == 0 else 42.0
+		var centre := mid + side * offset - Vector3.UP * (45.0 if tier == 0 else 99.0)
+		var box := along.abs() * length + side.abs() * width
+		_slab(stage_entry.node, "underside gallery %d" % tier, centre, Vector2(box.x,box.z), 2.4, climb_stone)
+		# Cross galleries extend under the gaps. Leave the launch shaft from the
+		# preceding landing open, even where a course doubles back across it.
+		var bays := [34.0, 69.0, 100.0] if COURSES.has(i) else [-19.0, 19.0]
+		if tier == 0:
+			for bay: float in bays:
+				var reach := 32.0 if i <= 6 else 41.0
+				var sill := top + along*bay - Vector3.UP*45.0 - side*(reach*0.5-9.0)
+				var span := along.abs()*(9.0 if i < 14 else 13.0) + side.abs()*reach
+				var delta := (approach-sill).abs() - span*0.5
+				if maxf(delta.x,delta.z) > 10.0:
+					_slab(stage_entry.node, "cross gallery", sill, Vector2(span.x,span.z), 2.4, climb_stone)
+			# A second arcade picks up shoves off the opposite rim. Two end
+			# walks connect it to the lift gallery around the incoming shaft.
+			var outer := mid - side*34.0 - Vector3.UP*45.0
+			_gallery_span(stage_entry.node,outer,along.abs()*length + side.abs()*26.0,approach)
+			for end: int in [-1,1]:
+				var walk := mid + along*(length*0.5-4)*end - side*5 - Vector3.UP*45
+				_gallery_span(stage_entry.node,walk,along.abs()*8.0 + side.abs()*70.0,approach)
+		var lift := top + side * (26.0 if tier == 0 else 46.0) + Vector3.UP * (centre.y-top.y)
+		_pad(stage_entry.node, lift, 45.0 if tier == 0 else 54.0)
+		stage_entry.recovery_pads.append(pads.pop_back())
+		var lifts: Array[Vector3] = [lift]
+		if tier == 0:
+			# The opposing arcade has its own lift, clear of both the incoming
+			# launch shaft and the upper deck. It returns to the near landing.
+			for distance: float in [0.0, -10.0, 10.0, 18.0]:
+				var mirror := top - side*32.0 + along*distance - Vector3.UP*45.0
+				var shaft_delta := (mirror-approach).abs()
+				if maxf(shaft_delta.x,shaft_delta.z) < 16.0:
+					continue
+				_pad(stage_entry.node, mirror, 45.0)
+				stage_entry.recovery_pads.append(pads.pop_back())
+				lifts.append(mirror)
+				break
+		levels.append({"top":centre,"lift":lift,"size":Vector2(box.x,box.z),"lifts":lifts})
+	Places.new().lower_storey(self,stage_entry.node,i,top,along,side,COURSES.has(i))
+	if i in [4,10,16]:
+		Places.new().shaft(self,stage_entry.node,i,stages[i-2].top,levels[1].top,along,pads[i-2].pos)
+	recovery.append(levels)
 
 # Twenty landings, each 146 m above the last, ending on platform 0. Each rises when the one below
 # is reached (sky/hell_campaign.gd). A pad on every landing throws you 42 m above the next, which sits
@@ -606,7 +760,6 @@ func _stages() -> void:
 	var from: Vector3 = ascent[-1].top
 	var goal: Vector3 = depths.zero
 	_pad(ascent[-1].node, from, PAD_RISE)
-	var last := from
 	var drift := Vector3.ZERO      # how far the level stretches so far have carried the climb
 	for i in range(1, STAGES + 1):
 		var t := float(i) / STAGES
@@ -627,7 +780,18 @@ func _stages() -> void:
 		# The last is platform 0 itself: its own deck is 7 m wide, too little to land a throw on, so the
 		# way up ends on a stone dais laid over it, level with its top.
 		var size := Vector2(34, 34) if i < STAGES else Vector2(30, 30)
+		if i in [3,6,10,13,16,19]:
+			size = Vector2(34,42)
+		elif i in [4,7,9,12,15,18]:
+			size = Vector2(30,42) if i in [9,15] else Vector2(42,30)
 		_slab(node, "stage %d" % i if i < STAGES else "platform 0 dais", top, size, 3.0, climb_stone)
+		if i in [3, 6, 10, 13, 16, 19]:
+			# Offset side chambers leave the central troop arena and its four entries clear.
+			var wing := top + Vector3(-21, 1.6, 0)
+			_slab(node, "side balcony", wing, Vector2(8,18), 3.6, climb_stone)
+			for z in [-7,7]:
+				_block(node, wing + Vector3(-3,2.5,z), Vector3(2,5,3), wall_material)
+			_loot(wing, "health")
 		_dress(node, top, i)
 		if i < STAGES:
 			var offset := Vector3(cos(_jitter(i, 3) * PI), 0, sin(_jitter(i, 3) * PI))
@@ -635,6 +799,7 @@ func _stages() -> void:
 				# The throw is at the far end of the level stretch.
 				var ahead: Vector3 = COURSES[i]
 				var far: Vector3 = _course(node, i, top, ahead)
+				Places.new().build(self,root,i,top,ahead)
 				_slab(node, "course %d far deck" % i, far, Vector2(16, 16), 2.0, climb_stone)
 				rests.append({"top": far, "half": 8.0})
 				# Off to the side where the hook drops you, or you would be thrown before you had landed.
@@ -642,11 +807,10 @@ func _stages() -> void:
 				routes["course %d" % i] = _course_route(i, top, ahead, far)
 				drift += far - top
 			else:
-				_pad(node, top + offset * 10.0, PAD_RISE)   # off the middle, where you land
+				_pad(node, top + (Vector3.RIGHT*15.0 if i == 4 else offset*10.0), PAD_RISE)   # off the middle, where you land
 		depths._set_collisions_enabled(node, false)
 		var entry := {"node": node, "top": top, "size": size, "region": region_of(i), "index": i}
 		stages.append(entry)
-		last = top
 		# Each landing holds a fight and a reward.
 		if i < STAGES:
 			var defs: Array = _fight_for(i)
@@ -664,6 +828,11 @@ func _stages() -> void:
 				mark.position = top + Vector3(0, 0.1, -5)
 				node.add_child(mark)
 
+	# Build galleries after all approach positions are known.
+	for idx in stages.size():
+		_galleries(stages[idx], pads[idx].pos)
+		depths._set_collisions_enabled(stages[idx].node, false)
+
 # The places to walk, in order, from the landing to the far deck (tests use this).
 func _course_route(i: int, top: Vector3, ahead: Vector3, far: Vector3) -> Array:
 	var side := ahead.cross(Vector3.UP)
@@ -676,7 +845,8 @@ func _course_route(i: int, top: Vector3, ahead: Vector3, far: Vector3) -> Array:
 			out.append({"deck": top + ahead * (from + 22.0 + long * 0.5), "hook": top + ahead * (from + 22.0 + long + 0.6) + Vector3.UP * 9.0, "ahead": ahead})
 			from += 22.0 + long
 		return out
-	for s in [[14.0, 0.0, 0.0], [23.0, 0.0, 0.0], [31.5, 3.0, 1.2], [40.0, -2.0, 2.0], [48.0, -2.0, 2.0], [62.0, -2.0, 2.0], [71.5, 0.0, 1.0], [82.0, 3.0, 2.5], [90.0, -2.0, 1.0], [98.0, 2.0, 0.0]]:
+	out.append(top + ahead * 14.0)
+	for s in COURSE_FLOORS[i]:
 		out.append(top + ahead * s[0] + side * s[1] + Vector3.UP * s[2])
 	out.append(far)
 	return out
@@ -699,12 +869,12 @@ static func troop_for(i: int) -> Array:
 func _fight_for(i: int) -> Array:
 	var table := [
 		[["skitter", Vector3(-8, 1, 4)], ["skitter", Vector3(8, 1, 4)], ["skitter", Vector3(0, 1, -9)], ["deathmoth", Vector3(0, 5, -12)]],
-		[["harvestman", Vector3(0, 6, -8)], ["skitter", Vector3(-7, 1, 2)], ["skitter", Vector3(7, 1, 2)]],
+		[["harvestman", Vector3(0, 6, -8)], ["skitter", Vector3(-7, 1, 2)], ["skitter", Vector3(7, 1, 2)], ["deathmoth", Vector3(4, 5, 6)]],
 		[["centipede", Vector3(-9, 1, -10)], ["deathmoth", Vector3(10, 5, -8)], ["deathmoth", Vector3(-10, 5, 8)]],
-		[["mantis", Vector3(0, 2, -13)], ["hell_crawler", Vector3(-9, 2, -6)], ["hell_crawler", Vector3(9, 2, -6)]],
-		[["harvestman", Vector3(-10, 6, -10)], ["harvestman", Vector3(10, 6, -10)], ["spitter", Vector3(0, 5, -13)]],
-		[["stalker", Vector3(-9, 3, -8)], ["mantis", Vector3(9, 2, -8)], ["skitter", Vector3(0, 1, 9)], ["skitter", Vector3(-9, 1, 9)]],
-		[["priest", Vector3(0, 5, -14)], ["centipede", Vector3(10, 1, 6)], ["deathmoth", Vector3(-8, 5, -4)], ["hound", Vector3(12, 2, -9)]],
+		[["mantis", Vector3(0, 2, -13)], ["centipede", Vector3(-9, 2, -6)], ["skitter", Vector3(9, 1, -6)]],
+		[["harvestman", Vector3(-10, 6, -10)], ["harvestman", Vector3(10, 6, -10)], ["mantis", Vector3(0, 2, -16)]],
+		[["centipede", Vector3(-9, 3, -8)], ["mantis", Vector3(9, 2, -8)], ["skitter", Vector3(0, 1, 9)], ["skitter", Vector3(-9, 1, 9)]],
+		[["priest", Vector3(0, 5, -14)], ["centipede", Vector3(10, 1, 6)], ["deathmoth", Vector3(-8, 5, -4)], ["harvestman", Vector3(12, 6, -9)]],
 	]
 	var defs: Array = table[(i - 1) % table.size()].duplicate(true)
 	if i >= 8:
@@ -801,6 +971,8 @@ func _dress(node: Node3D, top: Vector3, i: int) -> void:
 		design = "ribs"
 		for k in 5:
 			var p := Vector3(side*15.5,-4,-12+k*5)
+			if COURSES.has(i) and p.normalized().dot(COURSES[i]) > 0.5:
+				continue
 			detail.tube([[p,1.5,1.2],[p+Vector3(side*5,2,1),1.1,0.9],[p+Vector3(side*8,8+k,1.6),0.7,0.5],[p+Vector3(side*5,13+k,2),0.04,0.04]],Gore.BONE,6,0.15)
 	var ruin := MeshInstance3D.new()
 	ruin.mesh = preload("res://sky/hell_castles.gd").mesh_for(design)
@@ -809,9 +981,64 @@ func _dress(node: Node3D, top: Vector3, i: int) -> void:
 	ruin.scale = Vector3.ONE*(0.26 + absf(_jitter(i,9))*0.13)
 	ruin.rotation.y = _jitter(i,14)*PI
 	node.add_child(ruin)
+	_rim(detail, i, 400 + i)
 	var fittings := Gore.node_for(detail,"Deck supports")
 	fittings.position = top
 	node.add_child(fittings)
+
+# The rim of a landing: what is left of a parapet, and what hangs from it into the dark. Everything
+# sits within two metres of the edge (and the hangings under it), so the middle of the deck and the
+# pad's throw stay clear, and none of it is solid.
+func _rim(sc, i: int, seed_of: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_of, 8817])
+	var metal: Color = Gore.BONE if i >= 14 else Gore.IRON
+	var standing: Array = []
+	for k in 12:
+		var a := TAU * k / 12.0 + rng.randf_range(-0.12, 0.12)
+		var out := Vector3(cos(a), 0, sin(a))
+		if rng.randf() > 0.74:
+			continue
+		var tall := rng.randf_range(0.5, 1.55)
+		# A post, leaning out over the drop, its foot still in the stone.
+		sc.tube([[out*15.3-Vector3.UP*0.9,0.1,0.1],[out*15.3+out*0.26+Vector3.UP*tall*0.45,0.062,0.062],[out*15.3+out*0.42+Vector3.UP*tall,0.042,0.042]],metal,5,0.14)
+		standing.append([out*15.6+Vector3.UP*tall,k])
+		# Somebody has grown an eye on one since it was put up.
+		if rng.randf() < 0.26:
+			_eye_growth(sc, out*15.6+Vector3.UP*(0.3+tall*0.45), (out+Vector3.UP*0.8).normalized(), 0.5+0.3*rng.randf(), seed_of+k)
+	# A rail of links strung between the posts that still stand, sagging in the middle.
+	for j in maxi(0, standing.size()-1):
+		if standing[j+1][1]-standing[j][1] != 1 or rng.randf() < 0.3:
+			continue
+		var from: Vector3 = standing[j][0]
+		var to: Vector3 = standing[j+1][0]
+		for link in 7:
+			var t := (link+0.5)/7.0
+			var p := from.lerp(to,t) + Vector3.DOWN*sin(t*PI)*0.38
+			var side := Vector3(0.075,0,0) if link % 2 else Vector3(0,0,0.075)
+			sc.tube([[p+Vector3.UP*0.08,0.02,0.02],[p+side,0.02,0.02],[p-Vector3.UP*0.08,0.02,0.02],[p-side,0.02,0.02],[p+Vector3.UP*0.08,0.02,0.02]],metal,3,0.0)
+	# What hangs off the edge: threads with something on the end of them, chains with a cage, or ribs
+	# where the reach has gone pale.
+	var roots: Array = []
+	for k in standing.size():
+		roots.append(standing[k][0])
+	for k in 2:
+		var root: Vector3 = roots[(k*4) % roots.size()] if not roots.is_empty() else Vector3(cos(k*2.4),0,sin(k*2.4))*15.5
+		if i <= 6:
+			# THE HANGING THREADS: a strand from the rail down into the dark, and a knot of eyes on it.
+			var drop := 24.0+26.0*rng.randf()
+			var sway := Vector3(rng.randf_range(-3.5,3.5),0,rng.randf_range(-3.5,3.5))
+			sc.tube([[root,0.018,0.018],[root+Vector3.DOWN*drop*0.5+sway*0.4,0.011,0.011],[root+Vector3.DOWN*drop+sway,0.007,0.007]],Bugs.WEB,3)
+			_eye_growth(sc, root+Vector3.DOWN*drop+sway, Vector3.DOWN, 0.85, seed_of*3+k)
+		elif i <= 13:
+			# THE SLEEPLESS CHOIR: iron, and a cage that has been hanging there since before you came.
+			Gore.cage(sc, root+Vector3.UP*0.4, 20.0+16.0*rng.randf())
+		else:
+			# THE PALE REACH: ribs, rising out of the edge with nothing left inside them.
+			var out := Vector3(root.x,0,root.z).normalized()
+			if COURSES.has(i) and out.dot(COURSES[i]) > 0.65:
+				continue
+			sc.tube([[root-Vector3.UP*0.5,1.0,0.85],[root+out*1.9+Vector3.UP*3.6,0.72,0.6],[root+out*2.7+Vector3.UP*8.2,0.4,0.32],[root+out*1.5+Vector3.UP*12.0,0.0,0.0]],Gore.BONE,5,0.2)
 
 # ---------------------------------------------------------------- the craft, and what watches
 

@@ -43,27 +43,38 @@ void vertex() {
 void fragment() {
 	float id = COLOR.a;
 	vec3 base = COLOR.rgb;
+	// Two scales of grain: the mottle you read across a room, and the pores you read up close.
 	float grain = fract(sin(dot(floor(spot * 16.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+	float pore = fract(sin(dot(floor(spot * 74.0), vec3(4.71, 9.13, 2.37))) * 21937.71);
 	// Bruising and mottle: slow patches of violet and jaundice across anything that is not wound or bone.
 	float patch = sin(spot.x * 5.3 + spot.y * 3.1) * sin(spot.z * 4.7 - spot.y * 2.3);
 	if (id > 0.5) {
 		base = mix(base, base * vec3(0.8, 0.62, 0.95) + vec3(0.02, 0.0, 0.05), clamp(patch * 1.6, 0.0, 1.0));
 		base = mix(base, base * vec3(1.1, 1.05, 0.7), clamp(-patch * 1.4, 0.0, 0.6));
+		// Hair-thin vessels under the hide, running the way the thing grew.
+		float vein = smoothstep(0.06, 0.0, abs(fract(spot.y * 9.0 + sin(spot.x * 7.0 + spot.z * 5.0) * 0.8) - 0.5));
+		base = mix(base, base * vec3(0.55, 0.3, 0.7), vein * 0.3 * smoothstep(0.5, 0.9, id));
 	}
-	base *= 0.88 + 0.2 * grain;
+	base *= 0.86 + 0.22 * grain;
+	base *= 0.93 + 0.15 * pore;
 	ALBEDO = base;
 	// Wound tissue (alpha 0.7) is wet and glassy; bone and hide are dry and dull.
 	bool wet = id > 0.6 && id < 0.8;
-	ROUGHNESS = wet ? 0.12 : (id > 0.9 ? 0.9 : 0.55);
+	ROUGHNESS = wet ? 0.1 : (id > 0.9 ? 0.92 : 0.58);
 	SPECULAR = wet ? 0.95 : (id > 0.9 ? 0.15 : 0.45);
 	float edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.6);
-	vec3 light = rim_colour * edge * 0.6 + vec3(0.25, 0.3, 0.38) * edge * 0.25 + base * 0.34;   // a little of its own, or it is a hole in the dark
+	// It breathes even when it is still: the rim swells and falls, out of step with its neighbours.
+	float breath = 0.82 + 0.18 * sin(TIME * 1.7 + spot.y * 2.4 + spot.x * 1.3);
+	vec3 light = rim_colour * edge * 0.6 * breath + vec3(0.25, 0.3, 0.38) * edge * 0.25 + base * 0.34;   // a little of its own, or it is a hole in the dark
 	if (wet) {
 		light += vec3(0.24, 0.1, 0.5) * edge * 0.5;
+		// A wet glint where the surface turns away, so a wound reads as wet and not only as dark.
+		vec3 half_way = normalize(VIEW + vec3(0.0, 0.9, 0.35));
+		light += vec3(1.0, 0.55, 0.7) * pow(max(0.0, dot(NORMAL, half_way)), 26.0) * 0.5;
 	}
 	if (id < 0.5) {
-		float pulse = 0.75 + 0.25 * sin(TIME * 2.3 + spot.x * 5.0 + spot.y * 3.0);
-		light += base * (1.9 * pulse);
+		float pulse = 0.7 + 0.3 * sin(TIME * 2.3 + spot.x * 5.0 + spot.y * 3.0);
+		light += base * (2.1 * pulse);
 		ALBEDO = base * 0.15;
 	}
 	light += vec3(1.0, 0.9, 0.8) * flash * 1.4;

@@ -11,6 +11,7 @@ var only := ""
 var shots: Array = []
 var index := -1
 var settle := 0
+var wake_seconds := 0.0
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -63,6 +64,13 @@ func _plan() -> void:
 	for e in [["eye_great_02", 2], ["eye_great_09", 9], ["eye_great_17", 17], ["sky_04", 4], ["sky_12", 12], ["sky_18", 18]]:
 		_climb(e[0], e[1], 70)
 		shots[-1]["great" if e[0].begins_with("eye") else "sky"] = true
+	_climb("route_spiral", 1, 440)
+	shots[-1]["spiral"] = true
+	for i in w.level.COURSES:
+		_climb("route_%02d" % i, i, 100)
+		shots[-1]["course"] = true
+	_climb("route_gallery", 17, 100)
+	shots[-1]["gallery"] = true
 	if only != "":
 		shots = shots.filter(func(s): return only in s.name)
 
@@ -85,7 +93,13 @@ func _next() -> void:
 		for i in range(c.raised_stage + 1, shot.stage + 1):
 			c._raise_stage(i)
 		c.reached = shot.stage
+		if shot.has("spiral"):
+			c.raise_ascent()
 		p.global_position = w.level.stages[shot.stage - 1].top + Vector3(0, 0.3, 14)
+		if shot.has("course"):
+			p.global_position = w.level.stages[shot.stage-1].top + w.level.COURSES[shot.stage]*12 + Vector3.UP*0.3
+		elif shot.has("gallery"):
+			p.global_position = w.level.recovery[shot.stage-1][0].top + Vector3.UP*0.3
 		p.rotation.y = 0.0
 	else:
 		p.global_position = shot.pos
@@ -130,7 +144,8 @@ func _process(_delta: float) -> bool:
 	game.health = 100
 	settle += 1
 	if index < 0:
-		if settle > 260:   # past the waking fade
+		wake_seconds += _delta
+		if wake_seconds > 6.0:   # past the waking fade
 			_plan()
 			if shots.is_empty():
 				quit(1)
@@ -138,10 +153,28 @@ func _process(_delta: float) -> bool:
 			_next()
 		return false
 	var shot: Dictionary = shots[index]
+	if shot.has("spiral") and settle == 422:
+		game.player.global_position = w.level.ascent[9].top + Vector3.UP*0.1
+		game.player.velocity = Vector3.ZERO
+	if (shot.has("course") or shot.has("gallery")) and settle == 82:
+		var top: Vector3 = w.level.stages[shot.stage-1].top
+		var direction: Vector3 = w.level.COURSES[shot.stage]
+		game.player.global_position = top + direction*16.2 + Vector3.UP*0.3 if shot.has("course") else w.level.recovery[shot.stage-1][0].top + Vector3.UP*0.3
+		game.player.velocity = Vector3.ZERO
 	if shot.has("great"):
 		var d: Vector3 = w.eyes.global_position - game.camera.global_position
 		game.player.rotation.y = atan2(-d.x, -d.z)
 		game.camera.rotation.x = asin(clampf(d.y / d.length(), -1.0, 1.0))
+	elif shot.has("spiral"):
+		var d: Vector3 = w.level.ascent[11].top - game.camera.global_position
+		game.player.rotation.y = atan2(-d.x,-d.z)
+		game.camera.rotation.x = asin(clampf(d.normalized().y,-1.0,1.0))
+	elif shot.has("course") or shot.has("gallery"):
+		var dir: Vector3 = w.level.COURSES[shot.stage]
+		if shot.has("gallery"):
+			dir = w.level.recovery[shot.stage-1][0].lift - game.camera.global_position
+		game.player.rotation.y = atan2(-dir.x,-dir.z)
+		game.camera.rotation.x = -0.12
 	elif shot.has("sky"):
 		game.player.rotation.y = shot.stage * 1.1
 		game.camera.rotation.x = 0.42

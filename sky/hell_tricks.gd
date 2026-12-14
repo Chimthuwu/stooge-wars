@@ -65,7 +65,7 @@ func setup(owner_world, owner_director) -> void:
 	layer.add_child(black)
 
 # A tall robed shape with no face, only one eye where the face would be.
-func _hooded(seed_of: float) -> Node3D:
+static func _hooded(seed_of: float) -> Node3D:
 	var sc = Sculpt.new(seed_of)
 	var cloth := Color(0.035, 0.03, 0.06, 1.0)
 	sc.tube([[Vector3(0, 0, 0), 0.52, 0.42], [Vector3(0, 0.6, 0), 0.34, 0.27], [Vector3(0, 1.35, 0), 0.3, 0.2], [Vector3(0, 1.75, 0), 0.33, 0.2], [Vector3(0, 1.95, 0), 0.1, 0.1]], cloth, 10, 0.14)

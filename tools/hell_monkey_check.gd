@@ -180,12 +180,10 @@ func _physics_process(_d: float) -> bool:
 				_check("and throws a player near the edge off the landing", local.y < -2.0 and local.x > level.stages[0].size.x * 0.5)
 				_to(5)
 		5:
-			# Caught by the landing again, and the same monkeys, not new ones.
-			if t < 60 * 8 and p.global_position.y < top.y - 1.0:
+			# The shove costs height. The dedicated gallery test plays the way back.
+			if p.global_position.y > top.y - 12.0 and t < 180:
 				return false
-			if t < 60:
-				return false
-			_check("the fall returns the player to landing 1 (%.1f m)" % p.global_position.distance_to(top), p.global_position.distance_to(top) < 14.0)
+			_check("the shove costs real height", p.global_position.y < top.y - 12 and camp.reached == 1)
 			_check("the same two are there", camp.troops[1].deck == deck and _apes().size() == 2)
 			# A charge, dodged.
 			watched = _apes()[0]

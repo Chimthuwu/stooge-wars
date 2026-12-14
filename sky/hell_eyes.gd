@@ -80,6 +80,24 @@ void fragment() {
 }
 """
 
+# What the cage is seen against: a haze of its own light, wide enough to read from the far end of the
+# climb. Additive, behind the eye, so it never washes the eye itself out.
+const HALO := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never, blend_add;
+uniform float glow = 1.0;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r = length(p);
+	float halo = pow(max(0.0, 1.0 - r), 2.8);
+	// Faint rings in the haze: light has been going round this thing a long time.
+	float ring = smoothstep(0.025, 0.0, abs(r - 0.34)) + smoothstep(0.025, 0.0, abs(r - 0.62)) * 0.55 + smoothstep(0.025, 0.0, abs(r - 0.86)) * 0.3;
+	vec3 tint = mix(vec3(0.55, 0.14, 0.05), vec3(0.32, 0.1, 0.42), smoothstep(0.1, 0.9, r));
+	ALBEDO = tint * (halo * 0.42 + ring * 0.18 * (1.0 - r)) * glow;
+	ALPHA = clamp(halo + ring * 0.45 * (1.0 - r), 0.0, 1.0) * glow;
+}
+"""
+
 static var shader: Shader
 static var small: ShaderMaterial
 static var ball: SphereMesh
@@ -164,6 +182,7 @@ const RADIUS := 34.0
 var world
 var rings: Array = []          # [node, axis, speed]
 var great: MeshInstance3D
+var halo: MeshInstance3D
 var stare: ShaderMaterial
 var bearing := 2.0
 var moves := 0
@@ -190,6 +209,17 @@ func setup(owner_world) -> void:
 	great.material_override = stare
 	great.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(great)
+	halo = MeshInstance3D.new()
+	var wide := QuadMesh.new()
+	wide.size = Vector2(RADIUS * 7.0, RADIUS * 7.0)
+	halo.mesh = wide
+	var haze := ShaderMaterial.new()
+	var haze_code := Shader.new()
+	haze_code.code = HALO
+	haze.shader = haze_code
+	halo.material_override = haze
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(halo)
 	var cage := ShaderMaterial.new()
 	var code := Shader.new()
 	code.code = CAGE
@@ -238,8 +268,13 @@ func tick(delta: float) -> void:
 	var c = world.campaign
 	var up: bool = c.state >= c.State.REVEALED and not world.level.indoors(camera.global_position)
 	visible = up
+	halo.visible = up
 	if not up:
 		return
+	# The haze faces you from just behind the cage, wherever you have got to by now.
+	var away: Vector3 = (global_position - camera.global_position).normalized()
+	halo.global_basis = camera.global_basis
+	halo.global_position = global_position + away * RADIUS * 2.4
 	for r in rings:
 		r[0].rotate(r[1], r[2] * delta)
 	var eye := camera.global_position

@@ -98,7 +98,7 @@ func _physics_process(_delta: float) -> bool:
 				var vertices: PackedVector3Array = rebuilt.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 				_check("stage gore rebuilds with identical vertices and extends below the slab",vertices == w.level.gore_stages[7].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] and rebuilt.mesh.get_aabb().position.y < -3.0)
 				rebuilt.free()
-				_check("twenty authored pads retain radius and launch velocity", w.level.pads.size()==20 and w.level.pads.all(func(pad): return pad.radius == 2.6 and is_equal_approx(pad.impulse,sqrt(60.0*188))))
+				_check("twenty authored pads retain radius and launch velocity", w.level.stages.all(func(entry): return entry.recovery_pads.size() in [2,3]) and w.level.pads.size()==20 and w.level.pads.all(func(pad): return pad.radius == 2.6 and is_equal_approx(pad.impulse,sqrt(60.0*188))))
 				for origin in [Vector3(0,1.7,0),Vector3(0,1.7,-56),Vector3(0,2,-135),Vector3(-17,7,-145)]:
 					var enclosed := true
 					for elevation in [-0.12,0.0,0.28,1.35]:

@@ -19,11 +19,11 @@ var wait := 0.0
 var rises := 0                # platforms raised so far
 var reached := 0              # the highest landing stood on: 0 the summit of the spiral, 1..20 the stages
 var raised_stage := 0         # the highest stage raised
+var current_landing := -1
 var checkpoint := Vector3.INF
 var region_said := ""
 var clock := 0.0
 var arrived := false
-var fall_returns := 0
 var head_shown := false
 var troops := {}              # landing -> {left: [alpha, ...] still alive, deck: Node3D or null, on: seconds you have stood there}
 
@@ -37,7 +37,7 @@ func setup(owner_world, built_level) -> void:
 	for spec in level.encounters:
 		var defs: Array = []
 		for def in spec.defs:
-			defs.append({"kind": def[0], "offset": def[1], "entry": null, "dead": false})
+			defs.append({"kind": def[0], "offset": def[1], "wall": def.size() > 2 and def[2] == "wall", "entry": null, "dead": false})
 		encounters.append({"id": spec.id, "center": spec.center, "radius": spec.radius, "defs": defs,
 			"boss": spec.boss, "elite": spec.elite, "done": false})
 	if world.critters:
@@ -91,7 +91,7 @@ func tick(delta: float) -> void:
 	clock += delta
 	_flicker()
 	_reveal_head()
-	if stage == "ascent":
+	if stage in ["ascent","zero"]:
 		_climb(world.game.player)
 		_troops(delta)
 	wait -= delta
@@ -107,7 +107,7 @@ func tick(delta: float) -> void:
 				continue
 			if def.entry != null and world.critters.alive.has(def.entry):
 				continue
-			var made: Dictionary = world.critters.request(def.kind, e.center + def.offset)
+			var made: Dictionary = world.critters.request(def.kind, e.center + def.offset, def.get("wall", false))
 			if not made.is_empty():
 				def.entry = made
 				if e.boss:
@@ -170,8 +170,9 @@ func _landing_under(player: CharacterBody3D) -> int:
 	if _over(p, summit.top, summit.size.x * 0.5 + 0.5):
 		return 0
 	for stage_entry in level.stages:
-		var half: float = stage_entry.size.x * 0.5 + 0.5 if stage_entry.size.x > 0.0 else 8.0
-		if _over(p, stage_entry.top, half):
+		var half: Vector2 = stage_entry.size * 0.5 + Vector2(0.5,0.5)
+		var delta: Vector3 = (p-stage_entry.top).abs()
+		if delta.x < half.x and delta.z < half.y and delta.y < 1.6:
 			return stage_entry.index
 	return -1
 
@@ -184,12 +185,11 @@ func _top_of(index: int) -> Vector3:
 func _climb(player: CharacterBody3D) -> void:
 	var here := _landing_under(player)
 	if here >= 0:
-		if here > reached or checkpoint == Vector3.INF:
-			reached = maxi(reached, here)
-		if here >= reached:
-			checkpoint = _top_of(here) + Vector3(0, 1.4, 0)
-			world.depths.hell_start = checkpoint
-			world.peak = player.global_position.y
+		reached = maxi(reached, here)
+		current_landing = here
+		checkpoint = _top_of(here) + Vector3.UP * 1.4
+		world.depths.hell_start = checkpoint
+		world.peak = player.global_position.y
 		# The next landing rises when you stand on this one.
 		if here + 1 > raised_stage and here + 1 <= level.STAGES:
 			_raise_stage(here + 1)
@@ -204,14 +204,6 @@ func _climb(player: CharacterBody3D) -> void:
 			if _over(player.global_position, rest.top, rest.half):
 				checkpoint = rest.top + Vector3(0, 1.4, 0)
 				world.depths.hell_start = checkpoint
-	# Missed a landing and fell: back to the last one (no way to fall a kilometre and climb again).
-	if checkpoint != Vector3.INF and player.global_position.y < checkpoint.y - 90.0 and not arrived:
-		fall_returns += 1
-		player.global_position = checkpoint
-		player.velocity = Vector3.ZERO
-		world.peak = checkpoint.y
-		world.game._narrate("BACK TO THE LAST LEDGE", 2.0, 2)
-
 # ---------------------------------------------------------------- the monkeys
 
 const GRACE := 1.1            # seconds on a landing before the first one is over the rim
@@ -265,12 +257,15 @@ func _call_troop(i: int) -> void:
 	world.weather.sound_at("imp_screech", entry.top + sides[0], -2.0)
 
 func _raise_stage(index: int) -> void:
+	if index <= raised_stage:
+		return
 	raised_stage = index
 	var entry: Dictionary = level.stages[index - 1]
 	var node: Node3D = entry.node
 	node.visible = true
 	node.position.y = -10.0
 	level.depths._set_collisions_enabled(node, true)
+	world.game.jump_pads.append_array(entry.recovery_pads)
 	var tween := node.create_tween()
 	tween.tween_property(node, "position:y", 0.0, 1.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	rises += 1

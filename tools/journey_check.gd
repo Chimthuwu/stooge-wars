@@ -6,6 +6,8 @@ extends SceneTree
 # with no jumping and no teleport; the three other doors are shut; every hallucination starts, has no physics, does no
 # damage, moves nobody and cleans up; distortion at zero leaves the picture and the walls alone.
 # Headless: says nothing about how any of it looks.
+const Eyes = preload("res://sky/eyes.gd")
+
 var game: Node
 var w
 var frame := 0
@@ -40,6 +42,17 @@ func _finish() -> void:
 func _initialize() -> void:
 	game = load("res://Main.tscn").instantiate()
 	root.add_child(game)
+	# A mounted eye has its shader swapped on after the material is made. Any colour left to the shader's
+	# default came back white there, which is what put a blank white plate where a hooded face should be.
+	var loose: Array = []
+	for pair in [["billboard", Eyes.eye(0.3)], ["mounted", Eyes.mounted(0.3)]]:
+		var mat: ShaderMaterial = pair[1].material_override
+		for key in ["iris", "lid", "glow", "dilate", "gaze", "open"]:
+			if mat.get_shader_parameter(key) == null:
+				loose.append("%s.%s" % [pair[0], key])
+	var skin: Color = (Eyes.mounted(0.3).material_override as ShaderMaterial).get_shader_parameter("lid")
+	_check("every eye colour is set on the material, not left to the shader's default (loose: %s)" % str(loose), loose.is_empty())
+	_check("the lid round the iris is dark, not white (%.2f)" % skin.get_luminance(), skin.get_luminance() < 0.2)
 
 func _physics_process(_d: float) -> bool:
 	if game.warming:

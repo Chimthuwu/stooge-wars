@@ -5,20 +5,24 @@ extends RefCounted
 
 const Sculpt = preload("res://sky/sculpt.gd")
 
-const SHELL := Color(0.075, 0.06, 0.12, 1.0)
-const SHELL_LIT := Color(0.17, 0.12, 0.27, 1.0)
-const PALE := Color(0.58, 0.55, 0.66, 1.0)
-const SCLERA := Color(0.82, 0.8, 0.72, 0.9)
-const IRIS := Color(0.2, 0.62, 0.48, 0.0)
+# Alpha is what a surface is (see sculpt.gd): 1 dry, ~0.7 wet. Chitin is always wet: a carapace should
+# catch the lamp the way a beetle's does, and the eyes are glassy enough to be read from across a room.
+const SHELL := Color(0.075, 0.06, 0.12, 0.72)
+const SHELL_LIT := Color(0.19, 0.13, 0.3, 0.72)
+const PALE := Color(0.58, 0.55, 0.66, 0.72)
+const SCLERA := Color(0.7, 0.67, 0.59, 0.74)
+const IRIS := Color(0.045, 0.11, 0.08, 0.0)   # lit, but only just: a dead wet eye, not a lamp
 const VIOLET := Color(0.42, 0.2, 0.75, 0.0)
 const PUPIL := Color(0.008, 0.0, 0.015, 0.95)
 const BONE := Color(0.55, 0.53, 0.46, 1.0)
 const INK := Color(0.12, 0.025, 0.22, 0.7)
 const WEB := Color(0.5, 0.52, 0.62, 0.0)
+const HAIR := Color(0.52, 0.49, 0.45, 1.0)     # dry bristles, pale against the shell
+const DROOL := Color(0.6, 0.68, 0.6, 0.7)
 
 const LOOKS := ["skitter", "harvestman", "mantis", "centipede", "deathmoth"]
-const SEGMENTS := 10
-const SEGMENT_GAP := 0.42
+const SEGMENTS := 12
+const SEGMENT_GAP := 0.45
 
 static func v(x: float, y: float, z: float) -> Vector3:
 	return Vector3(x, y, z)
@@ -47,6 +51,27 @@ static func _leg(sc, hip: Vector3, knee: Vector3, foot: Vector3, thick: float, c
 	sc.tube([[knee, thick * 0.85, thick * 0.85], [knee.lerp(foot, 0.6), thick * 0.55, thick * 0.55], [foot, 0.0, 0.0]], colour, 5, 0.1)
 	sc.spike(knee, (knee - hip).normalized().lerp(Vector3.UP, 0.7) * thick * 3.5, thick * 0.6, BONE, Vector3.ZERO, 3)
 
+# A fringe of fine hairs along a line, standing along `out`. It is the fur on a spider's legs and back:
+# the thing that makes a shell read as an animal and not a model.
+static func _bristle(sc, from: Vector3, to: Vector3, count: int, out: Vector3, length: float, colour: Color) -> void:
+	var side := out.cross(Vector3.UP)
+	if side.length_squared() < 0.0001:
+		side = out.cross(Vector3.RIGHT)
+	side = side.normalized()
+	for i in count:
+		var u := (i + 0.5) / count
+		var at: Vector3 = from.lerp(to, u)
+		var wild := fposmod(sin(i * 7.7 + length * 31.0) * 437.5, 1.0)
+		var reach: Vector3 = (out * (0.65 + 0.7 * wild) + side * (wild - 0.5) * 0.5 + Vector3.DOWN * 0.18) * length
+		sc.spike(at, reach, 0.011, colour, Vector3.ZERO, 3)
+
+# What hangs off a mouth that is never quite closed.
+static func _drool(sc, at: Vector3, count: int, length: float) -> void:
+	for i in count:
+		var side := (i - (count - 1) * 0.5) * 0.03
+		var l := length * (0.55 + 0.55 * fposmod(sin(i * 5.3) * 91.7, 1.0))
+		sc.tube([[at + v(side, 0, 0), 0.009, 0.009], [at + v(side * 1.5, -l * 0.6, 0.01), 0.006, 0.006], [at + v(side * 0.8, -l, 0.02), 0.0, 0.0]], DROOL, 3)
+
 static func spec(look: String) -> Array:
 	match look:
 		"skitter": return _skitter()
@@ -68,6 +93,12 @@ static func _skitter() -> Array:
 		body.spike(v(side * 0.06, -0.09, -0.2), v(-side * 0.03, -0.14, -0.1), 0.025, BONE, v(0, 0, 0.04), 4)
 	for i in 3:
 		_eye(body, v((i - 1) * 0.09, 0.1, 0.22 + i % 2 * 0.09), 0.028, v((i - 1) * 0.4, 1, 0), VIOLET)
+	# Fur over the abdomen and down the flanks; palps under the eye, feeling the air; and it drools.
+	_bristle(body, v(-0.15, 0.09, 0.12), v(0.15, 0.09, 0.12), 9, v(0, 1, 0), 0.1, HAIR)
+	for side2 in [-1.0, 1.0]:
+		_bristle(body, v(side2 * 0.19, -0.02, 0.05), v(side2 * 0.15, 0.02, 0.4), 6, v(side2, 0.45, 0), 0.08, HAIR)
+		_leg(body, v(side2 * 0.1, -0.07, -0.16), v(side2 * 0.21, -0.16, -0.34), v(side2 * 0.08, -0.11, -0.47), 0.024, SHELL_LIT)
+	_drool(body, v(0, -0.14, -0.28), 3, 0.17)
 	var parts: Array = [["body", "", Vector3.ZERO, body]]
 	for group in 4:
 		var side := -1.0 if group < 2 else 1.0
@@ -80,6 +111,8 @@ static func _skitter() -> Array:
 			var knee := v(side * 0.42, 0.25 + 0.03 * (i % 2), z + spread * 0.35)
 			var foot := v(side * 0.64, -0.37, z + spread * 0.75)
 			_leg(legs, hip, knee, foot, 0.033, SHELL)
+			_bristle(legs, hip.lerp(knee, 0.2), knee, 5, (knee - hip).normalized().lerp(Vector3.UP, 0.5), 0.085, HAIR)
+			_bristle(legs, knee, foot, 4, (foot - knee).normalized(), 0.06, HAIR)
 		parts.append(["leg%d" % group, "body", v(side * 0.12, -0.04, 0.0), legs])
 	return parts
 
@@ -101,6 +134,12 @@ static func _harvestman() -> Array:
 		var a := -1.2 + i * 0.4
 		upper.sheet(v(0, 0.31, -0.06), [v(sin(a) * 0.31, 0.15 + 0.05 * absf(a), -0.1 - cos(a) * 0.27), v(sin(a + 0.4) * 0.31, 0.15 + 0.05 * absf(a + 0.4), -0.1 - cos(a + 0.4) * 0.27)], SHELL_LIT, 0.012)
 		lower.sheet(v(0, -0.31, -0.06), [v(sin(a) * 0.3, -0.17 - 0.04 * absf(a), -0.1 - cos(a) * 0.26), v(sin(a + 0.4) * 0.3, -0.17 - 0.04 * absf(a + 0.4), -0.1 - cos(a + 0.4) * 0.26)], SHELL_LIT, 0.012)
+	# Lashes on both lids, and it weeps: the eye is the whole animal, and it is wet.
+	for i in 7:
+		var a := -1.15 + i * 0.38
+		upper.spike(v(sin(a) * 0.3, 0.16 + 0.05 * absf(a), -0.1 - cos(a) * 0.26), v(sin(a) * 0.09, 0.13, -cos(a) * 0.09), 0.01, HAIR, v(0, 0.04, 0), 3)
+		lower.spike(v(sin(a) * 0.29, -0.16 - 0.04 * absf(a), -0.1 - cos(a) * 0.25), v(sin(a) * 0.07, -0.12, -cos(a) * 0.08), 0.009, HAIR, v(0, -0.03, 0), 3)
+	_drool(body, v(0, -0.3, -0.16), 4, 0.34)
 	var thread = Sculpt.new(224.0)
 	thread.tube([[v(0, 0.35, 0.16), 0.014, 0.014], [v(0, 14.0, 0.16), 0.006, 0.006]], WEB, 3)
 	var parts: Array = [["body", "", Vector3.ZERO, body], ["lid_u", "body", v(0, 0.02, -0.1), upper], ["lid_d", "body", v(0, -0.02, -0.1), lower], ["thread", "body", Vector3.ZERO, thread]]
@@ -113,6 +152,8 @@ static func _harvestman() -> Array:
 		var foot := v(side * (1.35 + 0.08 * row), -0.9, (row - 1) * 1.35 - 0.15)
 		_leg(leg, hip, knee, foot, 0.05, SHELL)
 		leg.spike(knee.lerp(foot, 0.4), v(side * 0.14, 0.08, 0), 0.02, BONE)
+		_bristle(leg, hip.lerp(knee, 0.3), knee, 7, (knee - hip).normalized().lerp(Vector3.UP, 0.3), 0.09, HAIR)
+		_bristle(leg, knee, foot, 6, (foot - knee).normalized(), 0.07, HAIR)
 		parts.append(["leg%d" % i, "body", hip, leg])
 	return parts
 
@@ -124,6 +165,9 @@ static func _mantis() -> Array:
 	body.tube([[v(0, -0.28, 0.16), 0.14, 0.12], [v(0, -0.36, 0.62), 0.26, 0.2], [v(0, -0.3, 1.12), 0.2, 0.15], [v(0, -0.12, 1.56), 0.0, 0.0]], SHELL, 8, 0.1)
 	for i in 5:
 		body.sheet(v(0, -0.14, 0.3 + i * 0.22), [v(-0.24 - 0.02 * i, -0.3, 0.55 + i * 0.22), v(0.0, -0.16, 0.7 + i * 0.22), v(0.24 + 0.02 * i, -0.3, 0.55 + i * 0.22)], SHELL_LIT, 0.01)
+	# A downward fringe on the hanging abdomen, and a mouth of needle teeth where a mantis has mandibles.
+	for i in 6:
+		_bristle(body, v(-0.11, -0.11, 0.34 + i * 0.2), v(0.11, -0.11, 0.34 + i * 0.2), 5, v(0, -1, 0.2), 0.075, HAIR)
 	for i in 4:
 		_eye(body, v(0, 0.1 + i * 0.2, -0.085 - i * 0.075), 0.045, v(0.25 * (i % 2 * 2 - 1), 0.1, -1), VIOLET)
 	var head = Sculpt.new(242.0)
@@ -134,7 +178,13 @@ static func _mantis() -> Array:
 		head.tube([[v(side * 0.06, 1.2, -0.34), 0.012, 0.012], [v(side * 0.28, 1.6, -0.26), 0.008, 0.008], [v(side * 0.52, 1.72, -0.02), 0.0, 0.0]], SHELL, 4)
 		head.spike(v(side * 0.04, 0.9, -0.45), v(-side * 0.02, -0.15, -0.05), 0.02, BONE, v(-side * 0.04, 0, 0), 4)
 	_eye(head, v(0, 1.17, -0.43), 0.042, v(0, 0.35, -1), VIOLET)
-	var parts: Array = [["body", "", Vector3.ZERO, body], ["head", "body", v(0, 0.93, -0.3), head]]
+	# The mouth under the head: a ring of needle teeth, and something wet behind them.
+	var jaw = Sculpt.new(244.0)
+	for i in 10:
+		var a := i * TAU / 10.0
+		jaw.spike(v(cos(a) * 0.075, 0.0, sin(a) * 0.05), v(cos(a) * 0.02, -0.1 - 0.035 * absf(sin(a * 2.0)), sin(a) * 0.016), 0.013, BONE)
+	jaw.tube([[v(0, 0.01, 0.03), 0.06, 0.05], [v(0, -0.05, 0.04), 0.028, 0.024]], INK, 6)
+	var parts: Array = [["body", "", Vector3.ZERO, body], ["head", "body", v(0, 0.93, -0.3), head], ["jaw", "head", v(0, 0.86, -0.44), jaw]]
 	for side in [-1.0, 1.0]:
 		var key := "l" if side < 0.0 else "r"
 		var arm = Sculpt.new(243.0 + side)
@@ -179,7 +229,13 @@ static func _centipede() -> Array:
 		seg.sheet(v(0, -0.03, z - 0.2), [v(-0.3 * fat, -0.2, z + 0.12), v(0, -0.04, z + 0.2), v(0.3 * fat, -0.2, z + 0.12)], SHELL_LIT, 0.012)
 		_eye(seg, v(0, -0.05, z), 0.055 * fat, v(0.2 * (i % 3 - 1), 1, -0.25), IRIS if i % 2 else VIOLET)
 		for side in [-1.0, 1.0]:
-			_leg(seg, v(side * 0.18 * fat, -0.2, z), v(side * 0.46 * fat, -0.02, z + 0.06), v(side * 0.6 * fat, -0.55, z + 0.16), 0.027, SHELL)
+			var hip := v(side * 0.18 * fat, -0.2, z)
+			var knee := v(side * 0.46 * fat, -0.02, z + 0.06)
+			var foot := v(side * 0.6 * fat, -0.55, z + 0.16)
+			_leg(seg, hip, knee, foot, 0.027, SHELL)
+			# Bristles proud of each flank, so the whole length reads as crawling even when it is still.
+			_bristle(seg, hip, knee, 3, v(side * 0.5, 0.6, 0), 0.07, HAIR)
+			_bristle(seg, knee, foot, 3, v(side * 0.3, -0.8, 0), 0.055, HAIR)
 		if i == SEGMENTS - 1:
 			for side in [-1.0, 1.0]:
 				seg.tube([[v(side * 0.07, -0.18, z + 0.2), 0.03, 0.03], [v(side * 0.3, -0.05, z + 0.7), 0.0, 0.0]], SHELL, 4)
@@ -203,6 +259,12 @@ static func _deathmoth() -> Array:
 	var body = Sculpt.new(281.0)
 	body.blob(v(0, 0, -0.08), v(0.13, 0.13, 0.19), PALE, 0.35, 5, 10)
 	body.tube([[v(0, -0.03, 0.08), 0.13, 0.12], [v(0, -0.14, 0.38), 0.1, 0.09], [v(0, -0.3, 0.6), 0.0, 0.0]], SHELL, 8, 0.1)
+	# Fur, thicker than a moth's should be; and the proboscis, curled under it and dripping.
+	for i in 14:
+		var a := i * TAU / 14.0
+		body.spike(v(cos(a) * 0.1, 0.03 + sin(a * 2.0) * 0.012, -0.14), v(cos(a) * 0.05, 0.07, sin(a) * 0.03), 0.012, PALE, v(0, 0.02, 0), 3)
+	body.tube([[v(0, -0.04, -0.24), 0.012, 0.012], [v(0, -0.24, -0.4), 0.01, 0.01], [v(0.02, -0.42, -0.34), 0.008, 0.008], [v(0, -0.46, -0.2), 0.0, 0.0]], BONE, 4)
+	_drool(body, v(0, -0.46, -0.2), 2, 0.1)
 	for side in [-1.0, 1.0]:
 		_eye(body, v(side * 0.09, 0.03, -0.25), 0.085, v(side * 0.35, 0, -1))
 		body.tube([[v(side * 0.04, 0.1, -0.22), 0.014, 0.014], [v(side * 0.2, 0.34, -0.36), 0.03, 0.006], [v(side * 0.36, 0.42, -0.3), 0.0, 0.0]], BONE, 4)
@@ -317,6 +379,8 @@ static func animate(look: String, parts: Dictionary, gait: float, speed: float, 
 				parts["fore_" + side].rotation = Vector3(wind * 0.6 - strike * 1.9, 0, s * wind * 0.3)
 			body.rotation = Vector3(sway - wind * 0.15 + strike * 0.35 - speed * 0.25, 0, sway)
 			parts.head.rotation = Vector3(0.12 * snap, sin(tick * 0.7) * 0.15, snap * 0.85)   # the head goes over sideways, and stays
+			if parts.has("jaw"):
+				parts.jaw.rotation = Vector3(wind * 0.8 - strike * 0.5, 0, sin(tick * 2.0) * 0.06)   # it opens as the scythes come down
 		"centipede":
 			for side in ["l", "r"]:
 				var s := -1.0 if side == "l" else 1.0
