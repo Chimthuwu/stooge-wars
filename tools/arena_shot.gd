@@ -31,6 +31,12 @@ const SHOTS := {
 	MapCatalog.FOUNDRY: [
 		["foundry_core", Vector3(-22, 6, -22), Vector3(0, 5, 0), "the reactor floor"],
 	],
+	MapCatalog.DECK16: [
+		["deck16_overview", Vector3(34, 28, -34), Vector3(-6, 8, 22), "the whole Deck 16 footprint"],
+		["deck16_lifts", Vector3(-28, 15, 20), Vector3(-44, 4, 21), "the twin lifts and slime vats"],
+		["deck16_floor", Vector3(24, 3.5, -6), Vector3(-16, 2, 22), "the main floor"],
+		["deck16_ledge", Vector3(35, 25, 20), Vector3(-6, 10, 2), "from the high sniper spawn"],
+	],
 }
 
 var game: Node

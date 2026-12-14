@@ -19,6 +19,7 @@ const MAPS := [
 	{"name": "HELIX STATION", "about": "An underground atrium: masonry, a black pit you can fight out of, a catwalk ring and a gallery."},
 	{"name": "SALVAGE YARD", "about": "Container lanes, a crane deck and a night scrapyard, with a few decks hanging over the lanes."},
 	{"name": "PSYCHOSIS BASIN", "about": "A violet lake under an ancient platform complex, watched."},
+	{"name": "DECK 16", "about": "Classic UT99 industrial arena: slime vats, twin lifts, sniper ledges and tight combat."},
 	{"name": "CITY TO MOON", "about": "Tower City's dense core, highways, landmarks and train, with a direct climb to the moon."},
 	{"name": "JOURNEY", "about": "You wake at the bottom. Nothing is explained."},
 ]

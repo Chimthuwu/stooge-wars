@@ -19,6 +19,7 @@ const FOUNDRY := MapCatalog.FOUNDRY
 const HELIX := MapCatalog.HELIX
 const YARD := MapCatalog.YARD
 const BASIN := MapCatalog.PSYCHOSIS_BASIN
+const DECK16 := MapCatalog.DECK16
 const CITY := MapCatalog.CITY_TO_MOON
 const JOURNEY := MapCatalog.JOURNEY
 const SKY := MapCatalog.SKY
@@ -26,6 +27,7 @@ const LAST_ARENA := MapCatalog.LAST
 const ARENA_COUNT := MapCatalog.ARENA_COUNT
 const WarmUp := preload("res://warm_up.gd")
 const Lava := preload("res://lava.gd")
+const Ut99Arena := preload("res://ut99_arena.gd")
 const Menu := preload("res://menu.gd")
 const Settings := preload("res://settings.gd")
 const Flyover := preload("res://menu_flyover.gd")
@@ -919,13 +921,14 @@ func _physics_process(delta: float) -> void:
 	player.move_and_slide()
 	left_speed = Vector2(player.velocity.x, player.velocity.z).length()
 	_check_teleports(delta)
-	if Lava.contains(arena_choice, player.global_position):
+	var hazard := Ut99Arena.hazard_at(arena_info, player.global_position)
+	if Lava.contains(arena_choice, player.global_position) or not hazard.is_empty():
 		lava_timer -= delta
 		if lava_timer <= 0.0:
-			_player_damage(Lava.DAMAGE)
+			_player_damage(int(hazard.get("damage", Lava.DAMAGE)))
 			lava_timer = Lava.TICK
 			_play_cue_3d("impact", player.global_position)
-			_feedback("LAVA — GET OUT", 1.0, 2)
+			_feedback("SLIME — GET OUT" if not hazard.is_empty() else "LAVA — GET OUT", 1.0, 2)
 	else:
 		lava_timer = Lava.FIRST_DELAY
 	if player.global_position.y < void_y and arena_choice < SKY:
@@ -1449,7 +1452,7 @@ func _apply_arena_grade(choice: int) -> void:
 		arena_key_light.light_energy = 1.55
 		arena_key_light.light_color = Color(1.0, 0.62, 0.38)
 	elif choice >= HELIX and choice < SKY:
-		var grade: Dictionary = PsychosisBasin.grade() if choice == BASIN else ExtraLevels.grade(choice)
+		var grade: Dictionary = Ut99Arena.grade() if choice == DECK16 else (PsychosisBasin.grade() if choice == BASIN else ExtraLevels.grade(choice))
 		arena_sky_material.energy_multiplier = grade.get("sky_energy", 0.7)
 		environment.ambient_light_color = grade.get("ambient", Color(0.424, 0.408, 0.379))
 		environment.fog_light_color = grade.get("fog", Color(0.037, 0.036, 0.033))
@@ -2038,6 +2041,8 @@ func _build_arena() -> void:
 		arena_info = ExtraLevels.build_yard(arena_root)
 	elif arena_choice == BASIN:
 		arena_info = PsychosisBasin.build(arena_root)
+	elif arena_choice == DECK16:
+		arena_info = Ut99Arena.build_deck16(arena_root)
 	else:
 		# An index no map owns builds nothing rather than quietly building a deleted arena.
 		push_error("No arena for map index %d" % arena_choice)
@@ -2175,7 +2180,8 @@ func _spare_spots(specs: Array, taken: Array, count: int) -> Array:
 				at.y = floor_hit.position.y + 0.7
 				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, at)).is_empty():
 					continue
-				if used.any(func(p): return p.distance_to(at) < 2.3) or jump_pads.any(func(pad): return pad.pos.distance_to(at) < 2.8) 						or Lava.contains(arena_choice, floor_hit.position):
+				if used.any(func(p): return p.distance_to(at) < 2.3) or jump_pads.any(func(pad): return pad.pos.distance_to(at) < 2.8) \
+						or Lava.contains(arena_choice, floor_hit.position) or not Ut99Arena.hazard_at(arena_info, floor_hit.position).is_empty():
 					continue
 				used.append(at)
 				found.append(at)

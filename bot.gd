@@ -5,6 +5,7 @@ extends RefCounted
 const ArenaBuilder = preload("res://arena_builder.gd")
 const Navigation = preload("res://arena_navigation.gd")
 const Fighter = preload("res://fighter.gd")
+const Ut99Arena = preload("res://ut99_arena.gd")
 
 # react: seconds of seeing you before it fires. spread: how far off it aims.
 const SKILLS := [
@@ -268,13 +269,21 @@ func _update_bot(delta: float) -> void:
 	if bot.global_position.y < game.void_y:
 		damage(1000)
 		return
-	if game.Lava.contains(game.arena_choice, bot.global_position):
+	var bot_hazard := Ut99Arena.hazard_at(game.arena_info, bot.global_position)
+	if game.Lava.contains(game.arena_choice, bot.global_position) or not bot_hazard.is_empty():
 		lava_timer -= delta
 		if lava_timer <= 0.0:
-			damage(game.Lava.DAMAGE)
+			damage(int(bot_hazard.get("damage", game.Lava.DAMAGE)))
 			lava_timer = game.Lava.TICK
+		if not bot_hazard.is_empty() and bot.is_on_floor():
+			bot.velocity.y = game.arena_jump
 	else:
 		lava_timer = game.Lava.FIRST_DELAY
+	for pad in game.teleports:
+		if pad.has("target") and bot.global_position.distance_to(pad.pos + Vector3.UP * 1.0) < float(pad.get("radius", 1.7)):
+			bot.global_position = pad.target + Vector3.UP * 0.2
+			bot.velocity = Vector3.ZERO
+			break
 	# Timers update
 	bot_jump_cooldown = maxf(0.0, bot_jump_cooldown - delta)
 	bot_route_repath = maxf(0.0, bot_route_repath - delta)
@@ -317,9 +326,10 @@ func _update_bot(delta: float) -> void:
 	var by := bot.global_position.y
 	var to_player := player.global_position - bot.global_position
 	var distance := to_player.length()
+	var strict_graph := bool(game.arena_info.get("strict_nav_graph", false))
 
 	# Drop-Down Re-engagement: When player drops back to ground floor (y < 2.2)
-	if py < 2.2 and by >= 2.2:
+	if not strict_graph and py < 2.2 and by >= 2.2:
 		_abort_bot_route("player_dropped")
 		# Step off ledge directly toward player
 		var drop_dir := Vector3(to_player.x, 0, to_player.z).normalized()
@@ -334,22 +344,59 @@ func _update_bot(delta: float) -> void:
 		return
 
 	var pursuit_target := player.global_position
+	var lift_wait := false
 	# Any map that publishes a navigation graph is navigated. No map index is involved: a map that
 	# has no graph (or no graph to reach the player) falls back to walking straight at them.
 	var nodes: Dictionary = game.arena_info.get("nav_nodes", {})
 	var edges: Array = game.arena_info.get("nav_edges", [])
-	if not nodes.is_empty() and not edges.is_empty():
+	var directed_edges: Array = game.arena_info.get("nav_directed_edges", [])
+	if not nodes.is_empty() and (not edges.is_empty() or not directed_edges.is_empty()):
 		var start_id := Navigation.nearest_node(nodes, bot.global_position)
 		var goal_id := Navigation.nearest_node(nodes, player.global_position)
-		var route_ids := Navigation.route(nodes, edges, start_id, goal_id)
+		var route_ids := Navigation.route_directed(nodes, directed_edges, start_id, goal_id) if (strict_graph and not directed_edges.is_empty()) else Navigation.route(nodes, edges, start_id, goal_id)
+		if route_ids.is_empty() and strict_graph:
+			# The nearest node can be a directed dead end (a one-way drop landed the bot beside a
+			# ledge node it cannot climb back to). Fall back to the undirected graph rather than
+			# giving up and standing under the ledge.
+			route_ids = Navigation.route(nodes, edges, start_id, goal_id)
 		if route_ids.size() > 1:
-			var waypoint: Vector3 = nodes[route_ids[1]]
+			var next_id: String = str(route_ids[1])
+			var waypoint: Vector3 = nodes[next_id]
 			if bot.global_position.distance_to(waypoint) < float(game.arena_info.get("nav_reach", 1.0)) and route_ids.size() > 2:
-				waypoint = nodes[route_ids[2]]
+				next_id = str(route_ids[2])
+				waypoint = nodes[next_id]
 			pursuit_target = waypoint
+			if strict_graph:
+				var nav_lifts: Dictionary = game.arena_info.get("nav_lifts", {})
+				if nav_lifts.has(next_id):
+					var mv: Dictionary = nav_lifts[next_id]
+					var mnode: Node3D = mv.node
+					var deck_y: float = mnode.position.y + float(mv.top_local_y)
+					var on_lift := Vector2(bot.global_position.x - mnode.position.x, bot.global_position.z - mnode.position.z).length() < float(mv.half_xz.x) + 0.25 and absf(bot.global_position.y - deck_y) < 1.3
+					if on_lift and route_ids.size() > 2:
+						var exit_pos: Vector3 = nodes[str(route_ids[2])]
+						if absf(deck_y - exit_pos.y) < 1.8:
+							pursuit_target = exit_pos
+						else:
+							pursuit_target = Vector3(mnode.position.x, deck_y, mnode.position.z)
+							lift_wait = true
+					elif absf(by - deck_y) > 2.2:
+						# Lift is not at our floor yet; wait safely at current exit node.
+						pursuit_target = nodes[str(route_ids[0])]
+						if bot.global_position.distance_to(pursuit_target) < 1.5:
+							lift_wait = true
+				elif nav_lifts.has(start_id) and route_ids.size() > 1:
+					var mv_cur: Dictionary = nav_lifts[start_id]
+					var mnode_cur: Node3D = mv_cur.node
+					var deck_cur_y: float = mnode_cur.position.y + float(mv_cur.top_local_y)
+					if absf(deck_cur_y - waypoint.y) > 1.8:
+						pursuit_target = Vector3(mnode_cur.position.x, deck_cur_y, mnode_cur.position.z)
+						lift_wait = true
 
-	# Tier traversal state machine:
-	if py >= 6.5 and by < 2.4: # Player is on elevated bridge deck or reactor platform
+	# Tier traversal state machine (legacy ramp/pad arenas only):
+	if strict_graph:
+		pass
+	elif py >= 6.5 and by < 2.4: # Player is on elevated bridge deck or reactor platform
 		if not bot_route_active:
 			if bot_jump_cooldown <= 0.0:
 				# Route to nearest jump pad
@@ -532,7 +579,17 @@ func _update_bot(delta: float) -> void:
 				break
 
 	if not evading:
-		if distance > 6.0 or sight_blocked or bot_route_active or seeking:
+		if lift_wait:
+			var wait_delta := pursuit_target - bot.global_position
+			wait_delta.y = 0.0
+			if wait_delta.length() > 0.4:
+				var wd := wait_delta.normalized()
+				bot.velocity.x = wd.x * 4.0 * skill.speed
+				bot.velocity.z = wd.z * 4.0 * skill.speed
+			else:
+				bot.velocity.x = 0.0
+				bot.velocity.z = 0.0
+		elif distance > 6.0 or sight_blocked or bot_route_active or seeking:
 			var direction := to_player.normalized()
 			var probe := PhysicsRayQueryParameters3D.create(eye, eye + direction * minf(distance, 4.0))
 			probe.exclude = [bot.get_rid(), player.get_rid()]
@@ -596,7 +653,9 @@ func _update_bot(delta: float) -> void:
 		bot.velocity.y -= game.arena_gravity * game.gravity_scale(bot.global_position) * delta
 	else:
 		bot.velocity.y = 0.0
-		if distance > 4.0 and (randf() < 0.008 or (bot.get_slide_collision_count() > 0 and randf() < 0.025)):
+		if strict_graph and not lift_wait and pursuit_target.y - by > 0.35 and pursuit_target.y - by < 2.3 and bot.global_position.distance_to(pursuit_target) < 4.5:
+			bot.velocity.y = game.arena_jump
+		elif distance > 4.0 and (randf() < 0.008 or (bot.get_slide_collision_count() > 0 and randf() < 0.025)):
 			bot.velocity.y = game.arena_jump * 0.85
 
 	bot.move_and_slide()
