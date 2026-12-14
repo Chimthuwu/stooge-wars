@@ -121,6 +121,11 @@ void fragment() {
 	// Fine detail fades with distance so it does not crawl and shimmer.
 	float fade = smoothstep(60.0, 260.0, dist);
 	float seam = mix(step(0.07, fract(at.y / 3.5)), 0.85, fade);
+	// Coarse soiling and a dark foot, which survive past the distance where the fine seams fade: a
+	// tower a kilometre off is still two or three tones, never one flat slab.
+	float grain = hash(floor(vec2(at.x + at.z, at.y) / vec2(9.0, 26.0)) + vec2(0.37, 0.61)) * 0.62;
+	grain += hash(floor(vec2(at.x + at.z, at.y) / vec2(3.0, 7.0)) + vec2(2.1, 0.0)) * 0.38;
+	silhouette *= mix(0.82, 1.1, grain) * mix(0.78, 1.0, smoothstep(0.0, 70.0, at.y));
 	ALBEDO = silhouette * tint * mix(0.72, 1.12, stain) * mix(0.62, 1.0, seam);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

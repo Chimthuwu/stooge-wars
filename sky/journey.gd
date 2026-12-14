@@ -25,6 +25,10 @@ const SIGNATURE := [Color(0.72, 0.46, 0.16), Color(0.4, 0.6, 0.14), Color(0.68, 
 const SKY_MOST := 0.45       # the most colour the open sky ever gets
 const FAR_OUT := 800.0       # metres from home, sideways, to the end of the road
 const FAR_UP := 600.0        # or this far above it
+# The picture's own range. The start is grey, but grey enough to see the stone: at 0.68 the whole
+# city read as pale lavender and the concrete lost what little colour it had.
+const DRAINED := 0.86
+const EARNED := 1.12
 
 static var best := 0.0       # the furthest you have been this visit
 
@@ -69,4 +73,4 @@ static func vivid(at: Vector3, home: Vector3, earned: bool) -> float:
 	return SKY_MOST * maxf(here, best * 0.6)
 
 static func saturation(v: float) -> float:
-	return lerpf(0.68, 1.12, v)
+	return lerpf(DRAINED, EARNED, v)

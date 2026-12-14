@@ -234,9 +234,16 @@ void fragment() {
 	}
 	vec3 weather = texture(grain, p.zy).rgb * n.x + texture(grain, p.xz).rgb * n.y + texture(grain, p.xy).rgb * n.z;
 	vec3 col = max(COLOR.rgb * weather * tint * 1.75, vec3(0.04));  // COLOR is linear already; the lift keeps shaded faces from going black
+	// Concrete is not one flat tone: soiling at the scale of a whole face, grime gathering at the foot,
+	// a warm deposit where it has run and a cold cast where it has dried. This is what a tower face
+	// needs to read as weather-beaten stone instead of painted board.
+	float soil = vnoise(wpos.xz * 0.05 + vec2(wpos.y * 0.06, 0.0)) * 0.72 + weather.r * 0.28;
+	col *= mix(0.78, 1.13, soil) * mix(0.72, 1.0, smoothstep(0.0, 62.0, wpos.y));
+	col = mix(col, col * vec3(1.08, 0.99, 0.87), smoothstep(0.62, 0.98, soil) * side * 0.55);
+	col = mix(col, col * vec3(0.86, 0.92, 1.02), (1.0 - smoothstep(0.0, 0.35, soil)) * side * 0.5);
 	vec3 glow = vec3(0.0);
-	float rough = 1.0;
-	float spec = 0.5;
+	float rough = mix(0.8, 1.0, clamp(weather.r * 1.15, 0.0, 1.0));
+	float spec = mix(0.4, 0.6, soil);
 	if (jungle > 0.001) {
 		// Bark: long fissures up the wall, moss gathering on ledges and in the wet.
 		float cut = along * 1.6;
@@ -310,6 +317,10 @@ void fragment() {
 		glow += vec3(0.4, 0.015, 0.03) * vein * dtl * (0.55 + 0.45 * sin(TIME * 1.1 + wpos.y * 0.07)) * mixes2.w * side;
 		rough = mix(rough, 0.4, mixes2.w);
 	}
+	// Relief: the grain and the soiling read as a height field, so a big face catches the light
+	// unevenly. Screen-space and only near enough to see, so it cannot crawl at a distance.
+	float hgt = weather.r * 0.5 + soil * 0.5;
+	NORMAL = normalize(NORMAL - vec3(dFdx(hgt), dFdy(hgt), 0.0) * (1.0 - smoothstep(45.0, 220.0, length(VERTEX))) * side * 11.0);
 	ALBEDO = col;
 	EMISSION = glow;
 	ROUGHNESS = rough;

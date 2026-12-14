@@ -1,5 +1,6 @@
 extends Control
-# Every menu: a column down the left with the arena showing behind it.
+# Every menu: a column down the left with the arena showing behind it. The arena and multiplayer pages
+# put the player's own fighter down the right, with the way into the creator under it.
 
 const Fighter := preload("res://fighter.gd")
 const Watchers := preload("res://watchers.gd")
@@ -30,6 +31,9 @@ var page := ""
 var note := ""
 var heading := ""
 var came_from := "main"
+var creator_from := "main"  # the page the creator was opened from, to go back to
+var keep_rooms := false      # coming back from the creator: the room browser is left as it was
+var last_view := Vector2.ZERO
 var capturing := ""
 var room_input: LineEdit
 var password_input: LineEdit
@@ -69,8 +73,13 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 	if next_page.begins_with("options") and not page.begins_with("options"):
 		came_from = page
 	if next_page == "multiplayer" and page != "multiplayer":
-		new_map = -1
-		last_rooms = null
+		# Coming back from the creator keeps whatever the player had already typed and chosen.
+		if not keep_rooms:
+			new_map = -1
+			last_rooms = null
+		keep_rooms = false
+	elif next_page != "character":
+		keep_rooms = false
 	# The main menu sits over the city; coming back from an arena preview builds it again.
 	if next_page == "main" and game.menu_city and game.arena_choice != 10 and not game.mp.connected():
 		game._set_arena(10)
@@ -132,12 +141,21 @@ func open_named(name: String) -> void:
 
 # ---------------------------------------------------------------- pieces
 
+# How wide the left column is. Pages that show the fighter on the right take a little less room, and
+# everything narrows together in a small window so the two never overlap.
+func _left_width() -> float:
+	if page.begins_with("options"):
+		return 880.0
+	if page in ["play", "multiplayer", "character"]:
+		return clampf(size.x * 0.56, 400.0, 620.0)
+	return 600.0
+
 func _backdrop() -> void:
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color = Color(0, 0, 0, 0.22 if page == "main" else (0.38 if is_instance_valid(game.flyover) and game.flyover.active else 0.62))
 	add_child(shade)
-	var width := 880.0 if page.begins_with("options") else 600.0
+	var width := _left_width()
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.72, 1.0])
 	gradient.colors = PackedColorArray([Color(INK, 0.97), Color(INK, 0.9), Color(INK, 0.0)])
@@ -578,7 +596,9 @@ func _main_page() -> void:
 	var last := HBoxContainer.new()
 	last.add_theme_constant_override("separation", 6)
 	column.add_child(last)
-	var character := _button(last, "CHARACTER", func(): open("character"), 36, 17)
+	var character := _button(last, "CHARACTER", func():
+		creator_from = "main"
+		open("character"), 36, 17)
 	character.name = "CHARACTER"
 	character.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not OS.has_feature("web"):
@@ -599,48 +619,77 @@ func _watching_eye() -> void:
 	lid.wait = 1.2
 	add_child(lid)
 
-# Six rows of choices on the left, the fighter turning on the right. Saved as you go.
+# The creator: every choice on the left, the fighter turning on the right, saved as you go. DONE goes
+# back to whichever page opened it, so a player who came from a room browser is put back in it.
 func _character_page() -> void:
 	_title("CHARACTER", 46, "How others see you. It changes nothing about how you play.", ARENA)
 	var settings = game.settings
-	var labels := ["BODY", "HEAD", "BACK", "SUIT", "ARMOUR", "GLOW"]
-	var limits: Array = Fighter.counts()
-	for slot in labels.size():
+	var labels := {"body": "BODY", "figure": "FIGURE", "head": "HEAD", "back": "BACK", "suit": "SUIT", "trim": "ARMOUR", "glow": "GLOW"}
+	# In the order they shape the silhouette, not the order they are stored in.
+	for slot in [0, 6, 1, 2, 3, 4, 5]:
 		var color: Color = BONE
 		if slot == 3 or slot == 4:
 			color = (Fighter.COLOURS[settings.look[slot]][1] as Color).lightened(0.35)
 		elif slot == 5:
 			color = Fighter.glow_of(settings.look)
 		var key: String = Fighter.KEYS[slot]
-		_choice(key, labels[slot], Fighter.option_name(slot, settings.look[slot]), func(step):
+		var shown := Fighter.option_name(slot, settings.look[slot])
+		var enabled := true
+		if slot == 6:
+			# Only the five feminine bodies have a figure to change.
+			enabled = Fighter.is_feminine(settings.look[0])
+			if not enabled:
+				shown = "—"
+		_choice(key, labels[key], shown, func(step):
+			var limits: Array = Fighter.counts()
 			settings.look[slot] = posmod(settings.look[slot] + step, limits[slot])
 			settings.save()
-			open("character"), true, color)
+			open("character"), enabled, color)
+	_label(column, "FIGURE shapes the five feminine bodies: bust, waist and hips.", 13, DIM)
 	_label(column, "In team matches your glow shows your team's colour.", 13, DIM)
 	_gap(6)
-	_button(column, "SURPRISE ME", func():
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	column.add_child(row)
+	var surprise := _button(row, "SURPRISE ME", func():
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
 		settings.look = Fighter.random_look(rng)
 		settings.save()
-		open("character"), 38, 17).name = "RANDOM"
-	var done := _primary("DONE", func(): open("main"))
+		open("character"), 42, 17)
+	surprise.name = "RANDOM"
+	surprise.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	surprise.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var done := _primary("DONE", func(): open(creator_from))
 	done.name = "DONE"
 	find_child("body_forward", true, false).grab_focus()
-	_preview()
+	_fighter_panel(false)
 
-func _preview() -> void:
-	var holder := SubViewportContainer.new()
-	holder.stretch = true
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	holder.offset_left = 620
-	add_child(holder)
+# The turning fighter, mounted into whatever holder a page gives it. One builder for both the creator and
+# the panels on the match pages, so nobody is ever shown a second, different version of themselves.
+func _mount_preview(holder: Control) -> void:
+	# A plain control with a screen on it, not a SubViewportContainer: that one reports its viewport's size
+	# as its own minimum, so in a column that expands it grows a little every layout pass and pushes the
+	# last row of the panel out of the window.
 	var view := SubViewport.new()
 	view.own_world_3d = true
 	view.transparent_bg = true
 	view.msaa_3d = Viewport.MSAA_4X
 	holder.add_child(view)
+	var screen := TextureRect.new()
+	screen.name = "fighter_screen"
+	screen.texture = view.get_texture()
+	screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	screen.stretch_mode = TextureRect.STRETCH_SCALE
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(screen)
+	var fit := func() -> void:
+		var want := Vector2i(maxi(2, int(holder.size.x)), maxi(2, int(holder.size.y)))
+		if view.size != want:
+			view.size = want
+	fit.call()
+	holder.resized.connect(fit)
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_CLEAR_COLOR
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -649,7 +698,7 @@ func _preview() -> void:
 	var holder_world := WorldEnvironment.new()
 	holder_world.environment = environment
 	view.add_child(holder_world)
-	for spec in [[Vector3(-0.7, -0.5, 0), 1.3, Color(1.0, 0.95, 0.88)], [Vector3(-0.2, 2.6, 0), 1.1, Color(0.8, 0.82, 0.95)]]:
+	for spec in [[Vector3(-0.7, -0.5, 0), 1.3, Color(1.0, 0.95, 0.88)], [Vector3(-0.2, 2.6, 0), 1.1, Color(0.8, 0.82, 0.95)], [Vector3(0.1, -0.4, 2.4), 0.7, Color(1.0, 0.35, 0.6)]]:
 		var light := DirectionalLight3D.new()
 		light.rotation = spec[0]
 		light.light_energy = spec[1]
@@ -657,14 +706,90 @@ func _preview() -> void:
 		view.add_child(light)
 	var camera := Camera3D.new()
 	camera.fov = 34.0
-	camera.position = Vector3(0, 1.15, -3.9)
-	camera.rotation = Vector3(-0.04, PI, 0)
+	camera.position = Vector3(0, 1.02, -3.55)
+	camera.rotation = Vector3(-0.03, PI, 0)
 	view.add_child(camera)
 	var turned := turntable.rotation.y if is_instance_valid(turntable) else 0.45
 	turntable = Node3D.new()
 	view.add_child(turntable)
 	turntable.rotation.y = turned
 	Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look)))
+
+# The right-hand column of the arena and multiplayer pages: the player's own fighter, and the way in.
+func _fighter_panel(with_actions: bool = true) -> void:
+	var accent := ARENA if not is_world(game.arena_choice) else WORLD
+	# A plate of shade behind it, fading out at the bottom, so the fighter reads against the lit city
+	# instead of into it.
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.72, 1.0])
+	fade.colors = PackedColorArray([Color(INK, 0.62), Color(INK, 0.42), Color(INK, 0.0)])
+	var shade := GradientTexture2D.new()
+	shade.gradient = fade
+	shade.fill_from = Vector2(0, 0)
+	shade.fill_to = Vector2(0, 1)
+	var plate := TextureRect.new()
+	plate.texture = shade
+	plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	plate.offset_left = _left_width() + 2.0
+	plate.offset_right = -8.0
+	plate.offset_top = 0.0
+	plate.offset_bottom = 0.0
+	add_child(plate)
+	var panel := VBoxContainer.new()
+	panel.name = "fighter_panel"
+	# Full-rect anchors, then absolute offsets: a right-edge anchor would make these negative offsets.
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left = _left_width() + 10.0
+	panel.offset_right = -20.0
+	panel.offset_top = 26.0
+	panel.offset_bottom = -22.0
+	panel.add_theme_constant_override("separation", 6)
+	add_child(panel)
+	var heading := _label(panel, "YOUR FIGHTER", 22, BONE)
+	heading.add_theme_font_override("font", slanted)
+	heading.add_theme_color_override("font_shadow_color", Color(accent, 0.7))
+	heading.add_theme_constant_override("shadow_offset_x", 2)
+	heading.add_theme_constant_override("shadow_offset_y", 2)
+	var bar := ColorRect.new()
+	bar.color = accent
+	bar.custom_minimum_size = Vector2(120, 2)
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	panel.add_child(bar)
+	var holder := Control.new()
+	holder.name = "fighter_view"
+	holder.clip_contents = true
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	holder.custom_minimum_size = Vector2(0, 200 if with_actions else 280)
+	var look: Array = game.settings.look
+	_label(panel, "%s  •  %s" % [Fighter.option_name(0, look[0]), Fighter.option_name(1, look[1])], 14, DIM.lightened(0.2), true)
+	panel.add_child(holder)
+	_mount_preview(holder)
+	if not with_actions:
+		return
+	var customize := _button(panel, "CUSTOMIZE CHARACTER", func():
+		creator_from = page
+		keep_rooms = true
+		open("character"), 48, 18)
+	customize.name = "CUSTOMIZE"
+	customize.add_theme_font_override("font", slanted)
+	customize.add_theme_stylebox_override("normal", _style(Color(accent, 0.3), accent, 8))
+	customize.add_theme_stylebox_override("hover", _lit(Color(accent, 0.55), Color.WHITE))
+	customize.add_theme_stylebox_override("focus", _lit(Color(accent, 0.45), Color.WHITE))
+	customize.add_theme_stylebox_override("pressed", _lit(Color(accent, 0.65), Color.WHITE))
+	var surprise := _button(panel, "SURPRISE ME", func():
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		game.settings.look = Fighter.random_look(rng)
+		game.settings.save()
+		keep_rooms = true
+		open(page), 36, 16)
+	surprise.name = "SURPRISE"
+	surprise.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	surprise.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.05), Color(DIM, 0.5), 6))
+	_label(panel, "Make them yours. Nothing about it changes how they play.", 12, DIM)
 
 func _exit_page() -> void:
 	_title("LEAVE\nSTOOGE WARS?", 48, "", ARENA)
@@ -779,6 +904,7 @@ func _play_page() -> void:
 	var go := _primary(("ENTER WORLD" if world else "START MATCH"), game._start_match, accent)
 	go.name = "start"
 	go.grab_focus()
+	_fighter_panel()
 	_button(column, "LEAVE ROOM" if mp.connected() else "BACK", func():
 		if mp.connected():
 			mp.leave()
@@ -830,6 +956,7 @@ func _multiplayer_page() -> void:
 		open("main"), 36, 17)
 	room_input.grab_focus()
 	_ask_for_rooms()
+	_fighter_panel()
 
 func _field(parent: Control, id: String, hint: String, longest: int) -> LineEdit:
 	var field := LineEdit.new()
@@ -934,8 +1061,15 @@ func _room_row(entry: Dictionary) -> void:
 	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 func _process(delta: float) -> void:
-	if page == "character" and visible and is_instance_valid(turntable):
+	# The fighter turns on every page that shows one.
+	if page in ["character", "play", "multiplayer"] and visible and is_instance_valid(turntable):
 		turntable.rotation.y += delta * 0.7
+	# The right-hand panel is laid out from the window's width; a resized window gets the page rebuilt.
+	if not last_view.is_equal_approx(size) and size.x > 1.0:
+		var reflow: bool = last_view != Vector2.ZERO and absf(size.x - last_view.x) > 24.0 and page in ["character", "play", "multiplayer"]
+		last_view = size
+		if reflow:
+			open(page)
 	if visible and page == "multiplayer" and not game.mp.connected():
 		list_wait -= delta
 		if list_wait <= 0.0:

@@ -80,6 +80,7 @@ var zero_label: Label3D      # one sign, moved to the nearest of them
 var label_wait := 0.0
 var _dressed_from: Dictionary = {}  # dressing node -> where it stood before the descent moved
 var gate: Node3D
+var shaft: Node3D           # the far scenery under the decks: what looking down finds
 var lake: MeshInstance3D
 var embers: Node3D
 var echoes: Array[MeshInstance3D] = []
@@ -119,6 +120,7 @@ func setup(owner_world) -> void:
 	_build_route()
 	_build_gate()
 	_build_hell()
+	_build_shaft()
 	# Each stretch of the way down is batched by itself, so it can still be hidden.
 	var kept: Array = [lake, zero_altars]
 	for batch in batches:
@@ -557,6 +559,61 @@ func _build_hell() -> void:
 	Lava._embers(embers, Vector3.ZERO, Vector3(24, 8, 24), 90)
 	embers.visible = false
 
+# ---------------------------------------------------------------- the shaft under the decks
+
+# What lies under the decks before any of the way down is made: a field of far, unsolid shapes
+# hanging in the dark, lit only at their rims, and a distant echo of the way down through it. It
+# is two batches (the far layer's material and the lights no haze hides), so looking down from a
+# platform 0 finds a shaft with something in it instead of empty cloud. Nothing here is solid,
+# nothing moves, and none of it is the route: the fall still ends where it always did.
+func _build_shaft() -> void:
+	shaft = Node3D.new()
+	add_child(shaft)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([ROUTE_SEED, "shaft", world.look_index])
+	var shapes: Array = []
+	var lights: Array = []
+	# Rough walls of rock, thinning out with distance, from under the decks far down. Nothing
+	# crowds the drop itself: the first of them stands well out, so looking over the edge reads
+	# as a fall.
+	for i in 150:
+		var angle := rng.randf() * TAU
+		var out := 200.0 + pow(rng.randf(), 0.7) * 1300.0
+		var low := -rng.randf_range(40.0, 1180.0)
+		var tall := rng.randf_range(60.0, 240.0) * (1.0 + out / 1100.0)
+		var wide := rng.randf_range(20.0, 70.0) * (1.0 + out / 1100.0)
+		var zone := _zone_of(world.number_at(low))
+		shapes.append(Far.item(_spot(angle, out, low + tall * 0.5), Vector3(wide, tall, wide), zone.rock * 0.75, angle + rng.randf(), zone.rim * 0.7))
+	# Ledges, and the decks a long fall has to pass.
+	for i in 80:
+		var angle := rng.randf() * TAU
+		var out := 220.0 + pow(rng.randf(), 0.8) * 1180.0
+		var low := -rng.randf_range(50.0, 1150.0)
+		var zone := _zone_of(world.number_at(low))
+		var wide := rng.randf_range(20.0, 60.0) * (1.0 + out / 1200.0)
+		var at := _spot(angle, out, low)
+		shapes.append(Far.item(at, Vector3(wide, 1.6, wide * rng.randf_range(0.55, 1.0)), zone.rock * 1.1, angle, zone.rim))
+		if i % 4 == 0:
+			lights.append([at + Vector3(0, 0.5, 0), Vector3.ONE * 0.8, zone.rim * 0.8])
+	# A far echo of the way down: a spiral of small lit decks, so the shaft reads as a way rather
+	# than a pit, and the eye follows the lights into the dark.
+	var angle := START + 0.9
+	for i in 90:
+		var height := -28.0 - pow(i, 1.5) * 2.2
+		angle += 0.34
+		var zone := _zone_of(world.number_at(height))
+		var spot := _spot(angle, 165.0 + sin(i * 0.31) * 45.0, height)
+		var wide := rng.randf_range(4.5, 9.0)
+		shapes.append(Far.item(spot, Vector3(wide * 2.0, 1.2, wide * 2.0), zone.rock * 1.2, angle, zone.rim))
+		lights.append([spot + Vector3(0, 0.5, 0), Vector3.ONE * 0.9, zone.rim])
+	# A broken floor far under everything, so even the bottom of the view has something to end at.
+	for i in 60:
+		var way := TAU * i / 60.0
+		var spot := _spot(way, rng.randf_range(120.0, 900.0), -1120.0 - rng.randf() * 60.0)
+		shapes.append(Far.item(spot, Vector3(rng.randf_range(40.0, 110.0), 8.0, rng.randf_range(40.0, 110.0)), Color(0.07, 0.06, 0.06), way, Color(0.36, 0.04, 0.03)))
+	Far.fill(Far.batch(shaft, Far.box(), rock_material), shapes)
+	_lights(shaft, lights)
+
 func _spike(bottom: float, top: float, height: float, sides: int) -> CylinderMesh:
 	var mesh := CylinderMesh.new()
 	mesh.bottom_radius = bottom
@@ -789,6 +846,9 @@ func _unlock() -> void:
 
 func update(delta: float, player_at: Vector3) -> void:
 	var eye: float = game.camera.global_position.y
+	# The sections used to stop 320 m below the camera whichever way you faced, so looking down the shaft
+	# cut the descent off and left its platforms hanging in the dark.
+	var under: float = 320.0 + down_look() * 760.0
 	for echo in echoes:
 		if echo.global_position.distance_squared_to(player_at) < 10000:
 			# As the false ledge passes out of sight it moves to the other side.
@@ -799,10 +859,12 @@ func update(delta: float, player_at: Vector3) -> void:
 				echo.position.x += 6.0 if int(Time.get_ticks_msec()/2400) % 2 else 0.0
 			echo.visible = echo.global_position.distance_to(player_at) > 4.0
 	for part in sections:
-		part[0].visible = (opened or part[2] >= 0.0) and eye < part[1] + 320.0 and eye > part[2] - 320.0
+		part[0].visible = (opened or part[2] >= 0.0) and eye < part[1] + 320.0 and eye > part[2] - under
 	gate.visible = gate.visible and unlocked > 5
+	# The shaft under the decks is City to Moon's; Crawling Out of Hell has its own dark.
+	shaft.visible = not hell_mode
 	for k in batches.size():
-		var near: bool = k < unlocked and eye < batches[k].high + 320.0 and eye > batches[k].low - 320.0
+		var near: bool = k < unlocked and eye < batches[k].high + 320.0 and eye > batches[k].low - under
 		batches[k].node.visible = near
 		for dressed: Node3D in dressing.get(k, []):
 			dressed.visible = near
@@ -926,10 +988,22 @@ func rules(at: Vector3) -> Dictionary:
 func biome_at(at: Vector3) -> int:
 	return 0 if not opened or at.y > -3.0 or hell_mode else _zone(at).biome
 
+# How hard you are looking down, 0 level .. 1 straight down, held with hysteresis so tilting past the
+# edge does not pump the fog.
+var looking_down := false
+
+func down_look() -> float:
+	if not game or not is_instance_valid(game.camera):
+		return 0.0
+	var pitch: float = -game.camera.global_transform.basis.z.y
+	looking_down = pitch < (-0.35 if looking_down else -0.6)
+	return clampf((-pitch - 0.35) / 0.5, 0.0, 1.0) if looking_down else 0.0
+
 func air(at: Vector3) -> Dictionary:
 	var under := smoothstep(8.0, -30.0, at.y)
 	if under <= 0.0:
 		return {}
+	var down := down_look()
 	var zone := _zone(at)
 	var hell: bool = at.y < world.height_of(world.HELL_FROM)
 	var found := {"fog": zone.fog, "ambient": zone.ambient, "energy": 2.7, "sky_cover": under, "trip": zone.trip,
@@ -946,7 +1020,10 @@ func air(at: Vector3) -> Dictionary:
 		found["energy"] = lerpf(1.5, found["energy"], out)
 		found["density"] = lerpf(0.0075, found["density"], out)
 	if under >= 1.0:
-		found["far"] = 1200.0 if hell else 700.0
+		# Looking down, the shaft opens: the dark is meant to hide the way ahead, not to be a wall a few
+		# hundred metres under your feet.
+		found["far"] = lerpf(1200.0 if hell else 700.0, 2600.0 if hell else 1800.0, down)
+		found["density"] *= lerpf(1.0, 0.45, down)
 	return found
 
 func region_name(at: Vector3) -> String:

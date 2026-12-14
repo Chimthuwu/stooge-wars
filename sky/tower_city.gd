@@ -21,8 +21,10 @@ var concrete_types: Array[StandardMaterial3D] = []
 var window_light: StandardMaterial3D
 
 func build_home() -> void:
-	concrete = matte(Color(0.22, 0.205, 0.19))
-	for shade in [Color(0.26,0.23,0.19), Color(0.19,0.20,0.205), Color(0.25,0.19,0.16)]:
+	# Three pours, well apart in tone: a warm pale one, a cold dark one and a rusted one. A skyline of
+	# one grey reads as cardboard; these, under the grain, read as separate buildings.
+	concrete = matte(Color(0.21, 0.195, 0.178))
+	for shade in [Color(0.275,0.242,0.196), Color(0.145,0.162,0.182), Color(0.247,0.181,0.142)]:
 		concrete_types.append(matte(shade))
 	window_light = glow(Color(0.55, 0.36, 0.14))
 	home = Vector3(22, HOME_HEIGHT, 22)

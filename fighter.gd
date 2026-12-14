@@ -1,7 +1,11 @@
 extends RefCounted
 # The body of every fighter that is not the first-person view: bots, other people and the preview in
-# the menu. A "look" is six small numbers [body, head, back, suit, trim, glow]; nothing about it changes
-# how anyone plays, and everyone's hit capsule stays the same.
+# the menu. A "look" is seven small numbers [body, head, back, suit, trim, glow, figure]; nothing about
+# it changes how anyone plays, and everyone's hit capsule stays the same.
+#
+# The first six slots are the original schema and keep their meaning. `figure` was added after it: it
+# changes the bust, waist and hips of the five feminine bodies (indices 5-9) and is ignored by the
+# first five, so a look saved before it existed loads unchanged as NATURAL.
 #
 # Each joint carries at most two meshes: "suit" (vertex colours on one shared material) and "glow" (the
 # team or chosen colour, on a material the owner can swap). Meshes are built once per look and shared.
@@ -9,19 +13,24 @@ extends RefCounted
 
 const Sculpt = preload("res://sky/sculpt.gd")
 
-const KEYS := ["body", "head", "back", "suit", "trim", "glow"]
-const BODIES := ["TROOPER", "HEAVY", "SCOUT", "COVEN COAT", "BONES"]
-const HEADS := ["VISOR HELM", "GAS MASK", "HOOD", "SKULL", "HORNED HELM", "MOHAWK", "LANTERN", "BUCKET", "WATCHER"]
-const BACKS := ["POWER PACK", "NOTHING", "CAPE", "MOTH WINGS", "BLADES", "ANTENNA", "CANDLE FRAME"]
+const KEYS := ["body", "head", "back", "suit", "trim", "glow", "figure"]
+const BODIES := ["TROOPER", "HEAVY", "SCOUT", "COVEN COAT", "BONES", "VALKYRIE", "AMAZON", "SIREN", "VENUS", "BOMBSHELL"]
+const HEADS := ["VISOR HELM", "GAS MASK", "HOOD", "SKULL", "HORNED HELM", "MOHAWK", "LANTERN", "BUCKET", "WATCHER", "PLAITS", "SHORN", "MASQUE", "VEIL"]
+const BACKS := ["POWER PACK", "NOTHING", "CAPE", "MOTH WINGS", "BLADES", "ANTENNA", "CANDLE FRAME", "BONE WINGS", "BANNER", "JET VANES"]
+const FIGURES := ["NATURAL", "SLIM", "ATHLETIC", "CURVY", "AMPLE"]
 const COLOURS := [["GRAPHITE", Color(0.19, 0.2, 0.24)], ["BONE", Color(0.74, 0.7, 0.6)], ["SOOT", Color(0.07, 0.065, 0.08)],
 	["OLIVE", Color(0.29, 0.34, 0.16)], ["RUST", Color(0.46, 0.19, 0.09)], ["NAVY", Color(0.1, 0.17, 0.42)],
 	["PLUM", Color(0.3, 0.1, 0.38)], ["CRIMSON", Color(0.5, 0.06, 0.1)], ["TEAL", Color(0.06, 0.33, 0.35)],
 	["MUSTARD", Color(0.66, 0.5, 0.08)], ["ROSE", Color(0.75, 0.28, 0.48)], ["SNOW", Color(0.86, 0.88, 0.92)],
-	["STEEL", Color(0.46, 0.5, 0.56)]]
+	["STEEL", Color(0.46, 0.5, 0.56)], ["CHAMPAGNE", Color(0.82, 0.72, 0.5)], ["ULTRAVIOLET", Color(0.36, 0.12, 0.62)],
+	["JADE", Color(0.16, 0.5, 0.38)]]
 const GLOWS := [["LIME", Color(0.45, 1.0, 0.12)], ["CYAN", Color(0.1, 0.85, 1.0)], ["MAGENTA", Color(1.0, 0.15, 0.75)],
 	["AMBER", Color(1.0, 0.6, 0.05)], ["RED", Color(1.0, 0.1, 0.08)], ["VIOLET", Color(0.6, 0.25, 1.0)],
-	["WHITE", Color(0.92, 0.96, 1.0)], ["SEAFOAM", Color(0.25, 1.0, 0.7)]]
+	["WHITE", Color(0.92, 0.96, 1.0)], ["SEAFOAM", Color(0.25, 1.0, 0.7)], ["GOLD", Color(1.0, 0.78, 0.2)],
+	["ICE", Color(0.6, 0.9, 1.0)]]
 const SKIN := Color(0.56, 0.38, 0.28)
+const HAIR := Color(0.13, 0.09, 0.075)
+const LIP := Color(0.52, 0.12, 0.16)
 const BLACK := Color(0.035, 0.032, 0.04)
 const IVORY := Color(0.78, 0.73, 0.6)
 
@@ -45,7 +54,7 @@ static func suit_material() -> StandardMaterial3D:
 	return suit_material_shared
 
 static func counts() -> Array:
-	return [BODIES.size(), HEADS.size(), BACKS.size(), COLOURS.size(), COLOURS.size(), GLOWS.size()]
+	return [BODIES.size(), HEADS.size(), BACKS.size(), COLOURS.size(), COLOURS.size(), GLOWS.size(), FIGURES.size()]
 
 static func option_name(slot: int, value: int) -> String:
 	match slot:
@@ -53,31 +62,53 @@ static func option_name(slot: int, value: int) -> String:
 		1: return HEADS[value]
 		2: return BACKS[value]
 		3, 4: return COLOURS[value][0]
+		6: return FIGURES[value]
 	return GLOWS[value][0]
 
 static func glow_of(look: Array) -> Color:
 	return GLOWS[clean(look)[5]][1]
 
-static func default_look() -> Array:
-	return [0, 0, 0, 0, 12, 0]
+# The five feminine silhouettes take a figure; the rest are what they were.
+static func is_feminine(body: int) -> bool:
+	return body >= 5 and body <= 9
 
-# Anything from a file or another machine is brought into range.
+static func default_look() -> Array:
+	return [0, 0, 0, 0, 12, 0, 0]
+
+# Anything from a file or another machine is brought into range. Six values is a look saved before the
+# figure slot existed: it loads exactly as it was, with NATURAL.
 static func clean(look) -> Array:
 	var out := default_look()
-	if look is Array and look.size() == out.size():
+	if look is Array and look.size() >= 6:
 		var limits := counts()
 		for i in out.size():
-			if look[i] is int or look[i] is float:
+			if i < look.size() and (look[i] is int or look[i] is float):
 				out[i] = posmod(int(look[i]), limits[i])
 	return out
 
+# What arrives over the network: `lk` is always the six original values, so a client that predates the
+# figure slot still reads it correctly; `lf` rides beside it and is ignored by one that does not know it.
+static func from_wire(lk, lf = 0) -> Array:
+	var out := clean(lk)
+	if lf is int or lf is float:
+		out[6] = posmod(int(lf), FIGURES.size())
+	return out
+
+# Coherent rather than merely varied: a head that suits the silhouette, a free back, and two unlike colours.
 static func random_look(rng: RandomNumberGenerator) -> Array:
-	var limits := counts()
-	var look := []
-	for limit in limits:
-		look.append(rng.randi() % limit)
-	if look[4] == look[3]:
-		look[4] = (look[4] + 5) % COLOURS.size()
+	var look := default_look()
+	look[0] = rng.randi() % BODIES.size()
+	if is_feminine(look[0]):
+		look[1] = [9, 10, 11, 12, 5, 7][rng.randi() % 6] if rng.randf() < 0.8 else [1, 2, 8][rng.randi() % 3]
+		look[6] = rng.randi() % FIGURES.size()
+	else:
+		look[1] = [0, 1, 4][rng.randi() % 3] if look[0] <= 1 else [2, 3, 4, 5, 6][rng.randi() % 5]
+	look[2] = rng.randi() % BACKS.size()
+	look[3] = rng.randi() % COLOURS.size()
+	look[4] = rng.randi() % COLOURS.size()
+	while look[4] == look[3]:
+		look[4] = rng.randi() % COLOURS.size()
+	look[5] = rng.randi() % GLOWS.size()
 	return look
 
 # A bot's look comes from its place in the list, so every machine in a room sees the same one.
@@ -85,9 +116,31 @@ static func bot_look(index: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([index, 4177])
 	var look := random_look(rng)
-	look[0] = [0, 1, 2, 3, 4, 2, 1, 0, 3, 4][posmod(index, 10)]
-	look[1] = [1, 0, 2, 3, 4, 5, 6, 7, 2, 3][posmod(index, 10)]
+	look[0] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9][posmod(index, 10)]
+	look[1] = [1, 0, 2, 3, 4, 5, 6, 7, 9, 12][posmod(index, 10)]
+	look[6] = posmod(index * 3, FIGURES.size()) if is_feminine(look[0]) else 0
 	return look
+
+# How a body is put together. Feminine bodies take the figure; the first five ignore it.
+static func profile(body: int, figure: int) -> Dictionary:
+	match body:
+		0: return {"wide": 1.0, "thick": 1.0, "hip": 1.0, "waist": 1.0, "bust": 0.0}
+		1: return {"wide": 1.22, "thick": 1.38, "hip": 1.05, "waist": 1.0, "bust": 0.0}
+		2: return {"wide": 0.86, "thick": 0.8, "hip": 0.94, "waist": 0.95, "bust": 0.0}
+		3: return {"wide": 0.95, "thick": 0.95, "hip": 1.0, "waist": 1.0, "bust": 0.0}
+		4: return {"wide": 0.9, "thick": 0.55, "hip": 0.85, "waist": 0.9, "bust": 0.0}
+	# VALKYRIE, AMAZON, SIREN, VENUS, BOMBSHELL: wide, thick, hip, waist, bust.
+	# The bust is a size, not a hint: at 0.6 it is slight, at 2.2 it is deliberately over the top.
+	var base: Array = [[1.0, 0.92, 1.1, 0.88, 0.6], [1.08, 1.14, 1.04, 0.92, 0.75],
+		[0.97, 0.9, 1.24, 0.8, 0.95], [0.94, 0.88, 1.3, 0.72, 1.2],
+		[1.0, 0.93, 1.26, 0.76, 1.5]][clampi(body - 5, 0, 4)]
+	var shape: Array = [[1.0, 1.0, 1.0], [0.92, 0.88, 0.86], [0.98, 1.0, 1.05], [1.06, 1.08, 1.3], [1.15, 1.2, 1.75]][clampi(figure, 0, 4)]
+	var out := {"wide": base[0], "thick": base[1], "hip": base[2], "waist": base[3], "bust": base[4]}
+	if figure > 0:
+		out.hip *= shape[0]
+		out.waist *= shape[1]
+		out.bust *= shape[2]
+	return out
 
 # ---------------------------------------------------------------- assembly
 
@@ -126,20 +179,22 @@ static func _dress(parent: Node3D, key: String, look: Array, paint: Material, bu
 static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 	var look := clean(look_in)
 	var body: int = look[0]
+	var figure: int = look[6]
 	var suit: Color = COLOURS[look[3]][1]
 	var trim: Color = COLOURS[look[4]][1]
-	var thick: float = [1.0, 1.38, 0.8, 0.95, 0.55][body]
-	var wide: float = [1.0, 1.22, 0.86, 0.95, 0.9][body]
+	var shape := profile(body, figure)
+	var thick: float = shape.thick
+	var wide: float = shape.wide
 	var parts := {}
 
 	var torso := _joint(rig, "TorsoPivot", Vector3(0, 0.88, 0))
 	parts.torso = torso
-	parts.torso_mesh = _dress(torso, "torso", look, paint, func(s, g): _torso(s, g, body, suit, trim, wide))
+	parts.torso_mesh = _dress(torso, "torso", look, paint, func(s, g): _torso(s, g, body, figure, suit, trim))
 	_dress(torso, "back", look, paint, func(s, g): _back(s, g, look[2], suit, trim))
 	var head := _joint(torso, "HeadPivot", Vector3(0, 0.46, 0))
 	parts.head = head
 	_dress(head, "head", look, paint, func(s, g): _head(s, g, look[1], suit, trim))
-	_dress(rig, "hips", look, paint, func(s, g): _hips(s, g, body, suit, trim, wide))
+	_dress(rig, "hips", look, paint, func(s, g): _hips(s, g, body, figure, suit, trim))
 
 	for side in [-1.0, 1.0]:
 		var key := "l" if side < 0.0 else "r"
@@ -147,20 +202,20 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 		parts[key + "_shoulder"] = shoulder
 		# A fixed bend under the joint the animation turns: the gun arm carries, the other hangs loose.
 		var hold := _joint(shoulder, "Hold", Vector3.ZERO, Vector3(0.14, 0, -0.13) if side < 0.0 else Vector3(0.3, 0, 0.02))
-		_dress(hold, key + "_upper", look, paint, func(s, g): _upper_arm(s, g, body, side, suit, trim, thick))
+		_dress(hold, key + "_upper", look, paint, func(s, g): _upper_arm(s, g, body, figure, side, suit, trim))
 		var elbow := _joint(hold, "ElbowPivot", Vector3(0, -0.24, 0), Vector3(0.45, 0, 0.05) if side < 0.0 else Vector3(1.25, 0, 0))
 		parts[key + "_elbow"] = elbow
-		_dress(elbow, key + "_fore", look, paint, func(s, g): _forearm(s, g, body, suit, trim, thick))
+		_dress(elbow, key + "_fore", look, paint, func(s, g): _forearm(s, g, body, figure, suit, trim))
 
-		var hip := _joint(rig, ("Left" if side < 0.0 else "Right") + "HipPivot", Vector3(side * 0.17 * wide, 0.72, 0))
+		var hip := _joint(rig, ("Left" if side < 0.0 else "Right") + "HipPivot", Vector3(side * 0.17 * shape.hip, 0.72, 0))
 		parts[key + "_hip"] = hip
-		_dress(hip, key + "_thigh", look, paint, func(s, g): _thigh(s, g, body, suit, trim, thick))
+		_dress(hip, key + "_thigh", look, paint, func(s, g): _thigh(s, g, body, figure, suit, trim))
 		var knee := _joint(hip, "KneePivot", Vector3(0, -0.32, 0))
 		parts[key + "_knee"] = knee
-		_dress(knee, key + "_shin", look, paint, func(s, g): _shin(s, g, body, side, suit, trim, thick))
+		_dress(knee, key + "_shin", look, paint, func(s, g): _shin(s, g, body, figure, side, suit, trim))
 		var foot := _joint(knee, "FootPivot", Vector3(0, -0.32, 0))
 		parts[key + "_foot"] = foot
-		_dress(foot, key + "_boot", look, paint, func(s, g): _boot(s, g, body, trim, thick))
+		_dress(foot, key + "_boot", look, paint, func(s, g): _boot(s, g, body, figure, trim))
 
 	# The gun, held level: it undoes the bend of the arm it hangs from.
 	var gun := _joint(parts.r_elbow, "BotIonCarbine", Vector3(-0.04, -0.24, 0.0), Vector3(-1.55, 0, 0))
@@ -195,8 +250,13 @@ static func v(x: float, y: float, z: float) -> Vector3:
 static func _limb(s, from: Vector3, to: Vector3, a: float, b: float, colour: Color) -> void:
 	s.tube([[from, a, a], [from.lerp(to, 0.45), (a + b) * 0.55, (a + b) * 0.55], [to, b, b]], colour, 7)
 
-static func _torso(s, g, body: int, suit: Color, trim: Color, w: float) -> void:
+static func _torso(s, g, body: int, figure: int, suit: Color, trim: Color) -> void:
+	var shape := profile(body, figure)
+	var w: float = shape.wide
 	var dark := suit.darkened(0.45)
+	if is_feminine(body):
+		_fem_torso(s, g, body, figure, suit, trim)
+		return
 	if body == 4:   # bones: a spine, ribs and a heart that shines
 		s.tube([[v(0, -0.14, 0.04), 0.05, 0.05], [v(0, 0.2, 0.08), 0.045, 0.045], [v(0, 0.48, 0.02), 0.04, 0.04]], IVORY, 6)
 		for i in 5:
@@ -239,10 +299,70 @@ static func _torso(s, g, body: int, suit: Color, trim: Color, w: float) -> void:
 			for i in 4:
 				g.blob(v(0, 0.3 - i * 0.085, -0.17 + i * 0.008), v(0.018, 0.018, 0.012), Color.WHITE, 0.0, 2, 6)
 
-static func _hips(s, g, body: int, suit: Color, trim: Color, w: float) -> void:
+# The five feminine silhouettes. Between them: a pinched waist, a bust that the figure slot changes, and
+# five different ways of wearing it. The shapes are deliberately stylised, arcade-poster proportions.
+static func _fem_torso(s, g, body: int, figure: int, suit: Color, trim: Color) -> void:
+	var p := profile(body, figure)
+	var w: float = p.wide
+	var waist: float = p.waist
+	var bust: float = p.bust
+	var dark := suit.darkened(0.4)
+	# Hips to ribs to shoulders, pinched in the middle.
+	s.tube([[v(0, -0.14, 0.01), 0.16 * w * p.hip, 0.112 * w], [v(0, 0.02, 0.0), 0.152 * w * waist, 0.105 * w],
+		[v(0, 0.2, -0.005), 0.195 * w, 0.13 * w], [v(0, 0.36, -0.01), 0.25 * w, 0.15 * w],
+		[v(0, 0.46, 0.0), 0.15 * w, 0.1 * w], [v(0, 0.5, 0.0), 0.07, 0.06]], suit, 12, 0.03)
+	# The bust: two masses set apart on the chest, flattened top and bottom, turned out a little. Sized so
+	# the difference is unmistakable at fight range: NATURAL can be slight, AMPLE on the last body is not.
+	var r: float = (0.04 + 0.038 * bust) * w
+	for side in [-1.0, 1.0]:
+		s.blob(v(side * (0.088 + 0.028 * bust) * w, 0.235, -0.07 - 0.062 * bust), v(r, r * 0.98, r * 0.88), suit.lightened(0.06), 0.012, 7, 14)
+	# The crease under them, so the shelf reads from the front and not only in profile.
+	s.tube([[v(-0.16 * w, 0.135, -0.08), 0.026, 0.016], [v(0, 0.118, -0.12), 0.024, 0.014], [v(0.16 * w, 0.135, -0.08), 0.026, 0.016]], dark, 5)
+	# A collar bone, and the line between.
+	s.tube([[v(-0.12 * w, 0.35, -0.145), 0.016, 0.016], [v(0, 0.33, -0.175 - 0.02 * bust), 0.012, 0.012], [v(0.12 * w, 0.35, -0.145), 0.016, 0.016]], SKIN, 5)
+	# A belt, low on the ribs.
+	s.tube([[v(0, -0.1, 0.01), 0.166 * w * p.hip, 0.12 * w], [v(0, -0.03, 0.01), 0.17 * w, 0.123 * w]], dark, 10)
+	match body:
+		5:   # VALKYRIE: a light chestplate and a shoulder harness
+			s.plate(v(0, 0.3, -0.185 - 0.02 * bust), v(0.2 * w, 0.2, 0.06), trim, 0.05, v(-0.08, 0, 0))
+			for side in [-1.0, 1.0]:
+				s.tube([[v(side * 0.02, 0.4, -0.14), 0.03, 0.02], [v(side * 0.16 * w, 0.34, -0.15), 0.026, 0.018], [v(side * 0.22 * w, 0.22, -0.11), 0.024, 0.016]], trim, 4)
+			g.plate(v(0, 0.36, -0.16), v(0.05, 0.085, 0.012), Color.WHITE, 0.0)
+		6:   # AMAZON: armour over all of it, and a skirt of plates
+			s.plate(v(0, 0.3, -0.19), v(0.3 * w, 0.26, 0.09), trim, 0.07, v(-0.06, 0, 0))
+			s.tube([[v(0, 0.43, 0.02), 0.155 * w, 0.1], [v(0, 0.52, 0.01), 0.125 * w, 0.09]], trim.darkened(0.15), 10)
+			for i in 4:
+				s.plate(v(-0.09 * w + i * 0.06 * w, 0.1, -0.155), v(0.05, 0.09, 0.03), trim.darkened(0.3), 0.04, v(0, 0, -0.5))
+			g.plate(v(0, 0.31, -0.245), v(0.04, 0.1, 0.012), Color.WHITE, 0.0)
+		7:   # SIREN: off one shoulder, and a stone at the throat
+			s.tube([[v(-0.14 * w, 0.42, -0.09), 0.05, 0.02], [v(0, 0.33, -0.155), 0.06, 0.02], [v(0.15 * w, 0.44, -0.07), 0.045, 0.02]], trim, 4)
+			g.blob(v(0, 0.2, -0.2 - 0.02 * bust), v(0.018, 0.018, 0.012), Color.WHITE, 0.0, 2, 6)
+		8:   # VENUS: laced, with every crossing lit
+			for i in 5:
+				var y := 0.0 + i * 0.062
+				s.tube([[v(-0.105 * w, y, -0.15), 0.011, 0.011], [v(0.105 * w, y + 0.024, -0.15), 0.011, 0.011]], dark, 3)
+				g.blob(v(0, y + 0.012, -0.165), v(0.012, 0.012, 0.008), Color.WHITE, 0.0, 2, 6)
+			s.plate(v(0, 0.285, -0.175 - 0.02 * bust), v(0.26 * w, 0.11, 0.05), trim.darkened(0.1), 0.05)
+		9:   # BOMBSHELL: a halter, and a belt worn low
+			s.tube([[v(0, 0.4, -0.13), 0.05, 0.02], [v(0, 0.33, -0.19), 0.06, 0.02], [v(0, 0.22, -0.215 - 0.03 * bust), 0.075, 0.02]], trim, 4)
+			s.plate(v(0, 0.0, -0.135), v(0.22 * w, 0.07, 0.06), trim.darkened(0.35), 0.05)
+			g.plate(v(0, 0.0, -0.17), v(0.05, 0.025, 0.012), Color.WHITE, 0.0)
+
+static func _hips(s, g, body: int, figure: int, suit: Color, trim: Color) -> void:
+	var p := profile(body, figure)
+	var w: float = p.wide
 	var dark := suit.darkened(0.45)
 	if body == 4:
 		s.tube([[v(0, 0.68, 0.02), 0.11, 0.06], [v(0, 0.76, 0.02), 0.19, 0.08], [v(0, 0.82, 0.03), 0.07, 0.05]], IVORY, 8)
+		return
+	if is_feminine(body):
+		# Hips wider than the waist, a high-cut line round them, and a short panel at the back.
+		s.tube([[v(0, 0.64, 0.01), 0.115 * w, 0.095 * w], [v(0, 0.71, 0.01), 0.16 * w * p.hip, 0.112 * w * p.hip], [v(0, 0.79, 0.01), 0.128 * w, 0.1 * w]], dark, 12)
+		for side in [-1.0, 1.0]:
+			s.plate(v(side * 0.155 * w * p.hip, 0.72, -0.01), v(0.075, 0.16, 0.16), trim.darkened(0.2), 0.07, v(0, 0, side * 0.22))
+			g.tube([[v(side * 0.09 * w, 0.68, -0.085), 0.011, 0.011], [v(side * 0.14 * w, 0.76, -0.055), 0.011, 0.011]], Color.WHITE, 4)
+		if body == 7 or body == 8:
+			s.tube([[v(0, 0.75, 0.12), 0.1, 0.02], [v(0, 0.56, 0.115), 0.11, 0.015], [v(0, 0.42, 0.1), 0.07, 0.012]], suit.darkened(0.1), 4)
 		return
 	s.tube([[v(0, 0.66, 0.01), 0.13 * w, 0.1 * w], [v(0, 0.74, 0.01), 0.18 * w, 0.125 * w], [v(0, 0.8, 0.01), 0.17 * w, 0.12 * w]], dark, 10)
 	if body == 3:   # the coat's skirt, open at the front
@@ -259,10 +379,18 @@ static func _hips(s, g, body: int, suit: Color, trim: Color, w: float) -> void:
 	elif body == 2:
 		s.plate(v(0.2, 0.7, 0.02), v(0.07, 0.12, 0.13), trim.darkened(0.3), 0.08)
 
-static func _upper_arm(s, g, body: int, side: float, suit: Color, trim: Color, t: float) -> void:
+static func _upper_arm(s, g, body: int, figure: int, side: float, suit: Color, trim: Color) -> void:
+	var t: float = profile(body, figure).thick
 	if body == 4:
 		_limb(s, v(0, 0, 0), v(0, -0.24, 0), 0.035, 0.028, IVORY)
 		s.blob(v(0, 0, 0), v(0.055, 0.055, 0.055), IVORY, 0.1, 3, 6)
+		return
+	if is_feminine(body):
+		_limb(s, v(0, 0.02, 0), v(0, -0.25, 0), 0.066 * t, 0.048 * t, suit)
+		s.blob(v(0, 0.015, 0), v(0.082, 0.078, 0.086), suit.lightened(0.08), 0.05, 3, 8)
+		if body == 5 or body == 6:
+			s.blob(v(side * 0.03, 0.03, 0), v(0.1, 0.075, 0.105), trim, 0.06, 3, 8)
+		g.tube([[v(0, -0.12, 0), 0.06 * t, 0.06 * t], [v(0, -0.15, 0), 0.059 * t, 0.059 * t]], Color.WHITE, 8)
 		return
 	_limb(s, v(0, 0.02, 0), v(0, -0.25, 0), 0.075 * t, 0.055 * t, suit)
 	if body == 0 or body == 1:
@@ -276,11 +404,18 @@ static func _upper_arm(s, g, body: int, side: float, suit: Color, trim: Color, t
 		s.blob(v(0, 0.01, 0), v(0.085, 0.085, 0.085), suit.lightened(0.08), 0.06, 3, 8)
 		g.tube([[v(0, -0.1, 0), 0.068 * t, 0.068 * t], [v(0, -0.13, 0), 0.067 * t, 0.067 * t]], Color.WHITE, 8)
 
-static func _forearm(s, g, body: int, suit: Color, trim: Color, t: float) -> void:
+static func _forearm(s, g, body: int, figure: int, suit: Color, trim: Color) -> void:
+	var t: float = profile(body, figure).thick
 	if body == 4:
 		_limb(s, v(0.02, 0, 0), v(0.01, -0.22, 0), 0.02, 0.018, IVORY)
 		_limb(s, v(-0.02, 0, 0), v(-0.01, -0.22, 0), 0.018, 0.016, IVORY)
 		s.blob(v(0, -0.25, 0), v(0.04, 0.045, 0.035), IVORY, 0.2, 3, 6)
+		return
+	if is_feminine(body):
+		_limb(s, v(0, 0.01, 0), v(0, -0.2, 0), 0.049 * t, 0.037 * t, suit.darkened(0.2))
+		s.tube([[v(0, -0.06, 0), 0.056 * t, 0.056 * t], [v(0, -0.19, 0), 0.049 * t, 0.049 * t]], trim, 8)
+		s.blob(v(0, -0.245, 0), v(0.042, 0.055, 0.042), BLACK, 0.1, 3, 7)
+		g.plate(v(0, -0.12, -0.054 * t), v(0.02, 0.06, 0.01), Color.WHITE, 0.0)
 		return
 	_limb(s, v(0, 0.01, 0), v(0, -0.2, 0), 0.056 * t, 0.042 * t, suit.darkened(0.2))
 	if body == 3:
@@ -290,9 +425,15 @@ static func _forearm(s, g, body: int, suit: Color, trim: Color, t: float) -> voi
 		g.plate(v(0, -0.12, -0.064 * t), v(0.025, 0.07, 0.012), Color.WHITE, 0.0)
 	s.blob(v(0, -0.245, 0), v(0.047, 0.058, 0.047), BLACK, 0.1, 3, 7)   # glove
 
-static func _thigh(s, _g, body: int, suit: Color, trim: Color, t: float) -> void:
+static func _thigh(s, _g, body: int, figure: int, suit: Color, trim: Color) -> void:
+	var p := profile(body, figure)
+	var t: float = p.thick
 	if body == 4:
 		_limb(s, v(0, 0, 0), v(0, -0.32, 0), 0.042, 0.032, IVORY)
+		return
+	if is_feminine(body):
+		_limb(s, v(0, 0.03, 0), v(0, -0.33, 0), 0.092 * t * (0.9 + 0.1 * p.hip), 0.06 * t, suit.darkened(0.12))
+		s.tube([[v(0, -0.09, 0), 0.086 * t, 0.086 * t], [v(0, -0.13, 0), 0.084 * t, 0.084 * t]], trim, 8)
 		return
 	_limb(s, v(0, 0.03, 0), v(0, -0.33, 0), 0.105 * t, 0.07 * t, suit.darkened(0.12))
 	if body == 1:
@@ -300,10 +441,16 @@ static func _thigh(s, _g, body: int, suit: Color, trim: Color, t: float) -> void
 	elif body == 2:
 		s.tube([[v(0, -0.17, 0), 0.09 * t, 0.09 * t], [v(0, -0.21, 0), 0.088 * t, 0.088 * t]], trim.darkened(0.3), 8)
 
-static func _shin(s, g, body: int, side: float, suit: Color, trim: Color, t: float) -> void:
+static func _shin(s, g, body: int, figure: int, side: float, suit: Color, trim: Color) -> void:
+	var t: float = profile(body, figure).thick
 	if body == 4:
 		_limb(s, v(0, 0, 0), v(0, -0.32, 0), 0.034, 0.024, IVORY)
 		s.blob(v(0, 0, -0.01), v(0.05, 0.05, 0.05), IVORY, 0.15, 3, 6)
+		return
+	if is_feminine(body):
+		_limb(s, v(0, 0.01, 0), v(0, -0.31, 0), 0.063 * t, 0.043 * t, suit.darkened(0.25))
+		s.tube([[v(0, -0.05, -0.008), 0.069 * t, 0.073 * t], [v(0, -0.2, -0.006), 0.067 * t, 0.075 * t], [v(0, -0.31, 0), 0.048 * t, 0.05 * t]], trim, 8)
+		g.plate(v(side * 0.02, -0.17, -0.077 * t), v(0.018, 0.1, 0.01), Color.WHITE, 0.0, v(0, 0, side * 0.18))
 		return
 	_limb(s, v(0, 0.01, 0), v(0, -0.31, 0), 0.072 * t, 0.052 * t, suit.darkened(0.25))
 	if body == 0 or body == 1:
@@ -314,10 +461,17 @@ static func _shin(s, g, body: int, side: float, suit: Color, trim: Color, t: flo
 		for i in 3:
 			s.tube([[v(0, -0.12 - i * 0.065, 0), 0.066 * t + 0.008, 0.066 * t + 0.008], [v(0, -0.14 - i * 0.065, 0), 0.064 * t + 0.008, 0.064 * t + 0.008]], trim, 8)
 
-static func _boot(s, g, body: int, trim: Color, t: float) -> void:
+static func _boot(s, g, body: int, figure: int, trim: Color) -> void:
+	var t: float = profile(body, figure).thick
 	if body == 4:
 		for i in 3:
 			s.tube([[v(0, -0.01, 0.02), 0.022, 0.022], [v((i - 1) * 0.05, -0.06, -0.16), 0.012, 0.012]], IVORY, 5)
+		return
+	if is_feminine(body):
+		s.tube([[v(0, -0.035, 0.07), 0.054 * t, 0.04], [v(0, -0.025, -0.01), 0.064 * t, 0.052], [v(0, -0.043, -0.12), 0.06 * t, 0.036], [v(0, -0.06, -0.175), 0.03, 0.02]], BLACK, 8)
+		s.plate(v(0, -0.088, -0.045), v(0.12 * t, 0.02, 0.25), trim.darkened(0.55), 0.03)
+		s.tube([[v(0, -0.05, 0.05), 0.032, 0.028], [v(0, -0.13, 0.065), 0.038, 0.028]], BLACK, 6)   # a heel
+		g.plate(v(0, -0.02, 0.076), v(0.045, 0.016, 0.01), Color.WHITE, 0.0)
 		return
 	s.tube([[v(0, -0.035, 0.07), 0.062 * t, 0.042], [v(0, -0.025, -0.01), 0.074 * t, 0.056], [v(0, -0.043, -0.12), 0.07 * t, 0.038], [v(0, -0.055, -0.175), 0.035, 0.022]], BLACK, 8)
 	s.plate(v(0, -0.078, -0.045), v(0.14 * t, 0.022, 0.26), trim.darkened(0.55), 0.03)
@@ -399,6 +553,49 @@ static func _head(s, g, kind: int, suit: Color, trim: Color) -> void:
 			for i in 5:
 				var a := -0.9 + i * 0.45
 				s.spike(v(sin(a) * 0.13, 0.18 + cos(a) * 0.14, -0.03), v(sin(a) * 0.09, cos(a) * 0.09, 0.0), 0.016, BLACK)
+		9:   # plaits: a heavy fringe, a face, and a braid down either side of it
+			s.blob(v(0, 0.18, 0.0), v(0.13, 0.155, 0.135), SKIN, 0.04, 5, 10)
+			s.blob(v(0, 0.29, 0.03), v(0.145, 0.1, 0.14), HAIR, 0.08, 4, 9)
+			s.plate(v(0, 0.255, -0.115), v(0.24, 0.075, 0.07), HAIR, 0.05, v(-0.2, 0, 0))
+			for side in [-1.0, 1.0]:
+				s.blob(v(side * 0.127, 0.17, 0.0), v(0.022, 0.033, 0.024), SKIN, 0.05, 3, 6)
+				s.blob(v(side * 0.046, 0.19, -0.118), v(0.021, 0.013, 0.012), BLACK, 0.0, 2, 6)
+				s.tube([[v(side * 0.048, 0.134, -0.118), 0.02, 0.008], [v(side * 0.088, 0.13, -0.108), 0.012, 0.006]], LIP, 4)
+				# The braid, banded with the trim colour.
+				s.tube([[v(side * 0.115, 0.23, 0.04), 0.045, 0.03], [v(side * 0.165, 0.05, 0.02), 0.05, 0.035], [v(side * 0.145, -0.15, -0.02), 0.042, 0.03], [v(side * 0.12, -0.27, -0.04), 0.02, 0.015]], HAIR, 6, 0.1)
+				for k in 3:
+					s.tube([[v(side * 0.157, 0.13 - k * 0.09, 0.012), 0.05, 0.034], [v(side * 0.154, 0.12 - k * 0.09, 0.012), 0.048, 0.033]], trim, 6)
+				g.blob(v(side * 0.046, 0.19, -0.126), v(0.008, 0.008, 0.004), Color.WHITE, 0.0, 2, 5)
+		10:   # shorn: close-cropped, the scalp showing through, one lit ring in an ear
+			s.blob(v(0, 0.18, 0.0), v(0.128, 0.152, 0.132), SKIN, 0.04, 5, 10)
+			s.blob(v(0, 0.245, 0.03), v(0.132, 0.085, 0.13), HAIR, 0.12, 4, 9)
+			for i in 9:
+				var a := -1.25 + i * 0.31
+				s.spike(v(sin(a) * 0.115, 0.3, cos(a) * 0.115 + 0.02), v(sin(a) * 0.025, 0.055, cos(a) * 0.025), 0.017, HAIR.darkened(0.2))
+			for side in [-1.0, 1.0]:
+				s.blob(v(side * 0.045, 0.19, -0.116), v(0.021, 0.012, 0.011), BLACK, 0.0, 2, 6)
+				s.tube([[v(side * 0.048, 0.132, -0.116), 0.018, 0.007], [v(side * 0.084, 0.13, -0.106), 0.011, 0.006]], LIP, 4)
+				g.blob(v(side * 0.125, 0.135, -0.01), v(0.016, 0.016, 0.006), Color.WHITE, 0.0, 2, 6)
+			g.blob(v(-0.045, 0.19, -0.124), v(0.007, 0.007, 0.004), Color.WHITE, 0.0, 2, 5)
+		11:   # masque: a bare face behind a band of black, and painted lips
+			s.blob(v(0, 0.18, 0.0), v(0.13, 0.155, 0.138), SKIN, 0.04, 5, 10)
+			s.blob(v(0, 0.28, 0.04), v(0.14, 0.1, 0.135), HAIR, 0.09, 4, 9)   # hair drawn up
+			s.tube([[v(-0.125, 0.2, -0.06), 0.048, 0.032], [v(0, 0.2, -0.135), 0.058, 0.03], [v(0.125, 0.2, -0.06), 0.048, 0.032]], BLACK, 6)
+			for side in [-1.0, 1.0]:
+				g.blob(v(side * 0.052, 0.202, -0.142), v(0.026, 0.014, 0.008), Color.WHITE, 0.0, 3, 7)
+				s.blob(v(side * 0.052, 0.202, -0.15), v(0.006, 0.011, 0.004), BLACK, 0.0, 2, 5)
+				s.spike(v(side * 0.03, 0.14, -0.12), v(side * 0.028, -0.004, -0.01), 0.012, LIP, Vector3.ZERO, 4)   # a painted point at each corner
+			s.tube([[v(-0.035, 0.132, -0.127), 0.017, 0.008], [v(0.035, 0.132, -0.127), 0.017, 0.008]], LIP, 5)
+		12:   # veil: a circlet, and a fall of cloth at either side of the face
+			s.blob(v(0, 0.18, 0.0), v(0.126, 0.152, 0.132), SKIN, 0.04, 5, 10)
+			s.blob(v(0, 0.27, 0.03), v(0.14, 0.1, 0.135), HAIR, 0.08, 4, 9)
+			s.tube([[v(-0.14, 0.31, 0.02), 0.018, 0.018], [v(0, 0.35, -0.05), 0.018, 0.018], [v(0.14, 0.31, 0.02), 0.018, 0.018]], trim, 5)
+			g.blob(v(0, 0.35, -0.05), v(0.017, 0.017, 0.012), Color.WHITE, 0.0, 2, 6)
+			for side in [-1.0, 1.0]:
+				s.sheet(v(side * 0.125, 0.3, 0.0), [v(side * 0.17, 0.14, -0.06), v(side * 0.2, 0.0, 0.04), v(side * 0.15, -0.12, 0.08)], suit.lightened(0.08), 0.008)
+				s.blob(v(side * 0.045, 0.19, -0.116), v(0.02, 0.012, 0.011), BLACK, 0.0, 2, 6)
+				s.tube([[v(side * 0.048, 0.132, -0.116), 0.017, 0.007], [v(side * 0.082, 0.13, -0.106), 0.011, 0.006]], LIP, 4)
+				g.blob(v(side * 0.045, 0.19, -0.124), v(0.007, 0.007, 0.004), Color.WHITE, 0.0, 2, 5)
 
 static func _back(s, g, kind: int, suit: Color, trim: Color) -> void:
 	match kind:
@@ -448,6 +645,25 @@ static func _back(s, g, kind: int, suit: Color, trim: Color) -> void:
 				var high := 0.09 + 0.07 * fposmod(sin(i * 8.1), 1.0)
 				s.tube([[v(x, 0.47, 0.22), 0.024, 0.024], [v(x, 0.47 + high, 0.22), 0.021, 0.021]], IVORY, 7)
 				g.spike(v(x, 0.485 + high, 0.22), v(0, 0.07, 0), 0.019, Color.WHITE)
+		7:   # bone wings: fans of spars, with nothing stretched over them
+			for side in [-1.0, 1.0]:
+				var root := v(side * 0.1, 0.34, 0.16)
+				for k in 4:
+					var a := 0.3 + k * 0.3
+					var tip := v(side * (0.34 + 0.3 * sin(a)), 0.52 + 0.5 * cos(a), 0.3 + 0.09 * k)
+					s.tube([[root, 0.032, 0.024], [root.lerp(tip, 0.55) + v(0, 0.05, 0), 0.022, 0.016], [tip, 0.0, 0.0]], IVORY, 5)
+					s.spike(tip, (tip - root).normalized() * 0.12, 0.014, IVORY)
+				g.blob(root, v(0.026, 0.026, 0.026), Color.WHITE, 0.0, 3, 6)
+		8:   # banner: a standard, and the rag of it
+			s.tube([[v(0, -0.15, 0.2), 0.022, 0.022], [v(0, 1.15, 0.24), 0.018, 0.018]], trim.darkened(0.4), 6)
+			for i in 5:
+				var y := 0.42 + i * 0.15
+				s.sheet(v(0, y, 0.235), [v(0.03, y + 0.02, 0.235), v(0.23 - 0.02 * i, y - 0.02, 0.28), v(0.12, y - 0.11, 0.25)], suit.darkened(0.05 * (i % 3)), 0.008)
+			g.plate(v(0, 1.16, 0.24), v(0.05, 0.03, 0.02), Color.WHITE, 0.0)
+		9:   # jet vanes: two slanted blocks, lit at the bottom
+			for side in [-1.0, 1.0]:
+				s.plate(v(side * 0.16, 0.3, 0.24), v(0.11, 0.34, 0.09), trim.darkened(0.3), 0.06, v(0.12, 0, side * 0.18))
+				g.plate(v(side * 0.16, 0.13, 0.235), v(0.07, 0.03, 0.02), Color.WHITE, 0.0)
 
 static func _gun(s, g) -> void:
 	var steel := Color(0.17, 0.18, 0.21)

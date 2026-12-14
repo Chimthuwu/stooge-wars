@@ -5,6 +5,8 @@ extends SceneTree
 
 const Fighter = preload("res://fighter.gd")
 
+const NAMES := ["bots_a", "bots_b", "bodies_male", "bodies_feminine", "figures", "figures_near", "heads", "backs", "menu_main", "menu_character", "menu_play"]
+
 var game: Node
 var folder := "user://fightershots"
 var step := -1
@@ -19,14 +21,14 @@ func _initialize() -> void:
 	game = (load("res://Main.tscn") as PackedScene).instantiate()
 	root.add_child(game)
 
-func _line(looks: Array, gap: float) -> void:
+func _line(looks: Array, gap: float, turn := 0.35) -> void:
 	for child in stage.get_children():
 		stage.remove_child(child)
 		child.queue_free()
 	for i in looks.size():
 		var at := Node3D.new()
 		at.position = Vector3((i - (looks.size() - 1) * 0.5) * gap, 0, 0)
-		at.rotation.y = 0.35
+		at.rotation.y = turn
 		stage.add_child(at)
 		var paint := StandardMaterial3D.new()
 		paint.albedo_color = Fighter.glow_of(looks[i])
@@ -38,6 +40,8 @@ func _line(looks: Array, gap: float) -> void:
 func _setup() -> void:
 	settle = 0
 	step += 1
+	if is_instance_valid(camera):
+		camera.position = Vector3(0, 501.2, -4.2 if step == 5 else (-11.0 if step == 6 else -7.0))
 	match step:
 		0, 1:
 			var looks := []
@@ -45,23 +49,35 @@ func _setup() -> void:
 				looks.append(Fighter.bot_look(i + step * 5))
 			_line(looks, 1.25)
 		2:
-			var looks := []
-			for i in 8:
-				looks.append([i % 5, i, 1, i % 5 + 1, 12, i % 8])
-			_line(looks, 1.0)
+			# The five original bodies.
+			_line([[0, 0, 1, 6, 12, 0, 0], [1, 4, 0, 4, 13, 3, 0], [2, 7, 5, 3, 11, 1, 0], [3, 2, 6, 14, 13, 5, 0], [4, 3, 2, 1, 4, 9, 0]], 1.5)
 		3:
-			var looks := []
-			for i in 7:
-				looks.append([0, 0, i, 6, 12, i % 8])
-			_line(looks, 1.15)
-			for child in stage.get_children():
-				child.rotation.y = PI - 0.45
+			# The five feminine bodies, at their natural figure.
+			_line([[5, 10, 3, 5, 14, 0, 0], [6, 9, 5, 4, 12, 3, 0], [7, 12, 2, 8, 14, 1, 0], [8, 11, 1, 7, 13, 2, 0], [9, 9, 6, 10, 14, 0, 0]], 1.5)
 		4:
+			# One body through every figure.
+			_line([[8, 11, 1, 7, 13, 2, 0], [8, 11, 1, 7, 13, 2, 1], [8, 11, 1, 7, 13, 2, 2], [8, 11, 1, 7, 13, 2, 3], [8, 11, 1, 7, 13, 2, 4]], 1.5)
+		5:
+			# Near enough to judge the proportions: natural, curvy, ample.
+			_line([[9, 11, 1, 5, 14, 0, 0], [9, 11, 1, 5, 14, 0, 3], [9, 11, 1, 5, 14, 0, 4]], 1.1, 0.0)
+		6:
+			var looks := []
+			for i in Fighter.HEADS.size():
+				looks.append([7, i, 1, 6, 14, i % 8, 3])
+			_line(looks, 1.05)
+		7:
+			var looks := []
+			for i in Fighter.BACKS.size():
+				looks.append([6, 9, i, 6, 14, 3, 2])
+			_line(looks, 1.05, PI - 0.45)
+		8:
 			camera.queue_free()
 			stage.queue_free()
 			game.screen.open("main")
-		5:
+		9:
 			game.screen.open("character")
+		10:
+			game.screen.open_named("singleplayer_arena")
 
 func _process(_delta: float) -> bool:
 	if game.warming:
@@ -84,17 +100,17 @@ func _process(_delta: float) -> bool:
 		room.add_child(light)
 		_setup()
 		return false
-	if step < 4:
+	if step < 8:
 		camera.make_current()
 		game.screen.visible = false
 	settle += 1
 	if settle < 40:
 		return false
 	RenderingServer.force_draw(false)
-	var path := folder.path_join(["bots_a", "bots_b", "heads", "backs", "menu_main", "menu_character"][step] + ".png")
+	var path := folder.path_join(NAMES[step] + ".png")
 	root.get_texture().get_image().save_png(path)
 	print(path)
-	if step >= 5:
+	if step >= NAMES.size() - 1:
 		quit()
 		return true
 	_setup()

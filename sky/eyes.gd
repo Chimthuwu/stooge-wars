@@ -156,6 +156,13 @@ static func eye(wide: float, iris: Color = Color(0.55, 0.9, 0.75), open: float =
 	material.shader = _shader("eye", BILLBOARD % EYE_CODE)
 	material.set_shader_parameter("iris", iris)
 	material.set_shader_parameter("open", open)
+	# Every colour is set here rather than left to the shader's defaults: a mounted eye gets its shader
+	# swapped on an existing material, and an unset `lid` came through white, so the hooded ones wore a
+	# blank white plate where the face should be.
+	material.set_shader_parameter("lid", Color(0.055, 0.03, 0.07))
+	material.set_shader_parameter("glow", 1.0)
+	material.set_shader_parameter("dilate", 0.4)
+	material.set_shader_parameter("gaze", Vector2.ZERO)
 	var node := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE

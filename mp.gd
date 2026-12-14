@@ -413,7 +413,7 @@ func _process(delta: float) -> void:
 	send({"t": "s", "p": _packed(at), "y": snappedf(game.player.rotation.y, 0.001),
 		"c": game.crouching, "i": _in_match(), "tm": my_team, "ms": stamp, "a": game.arena_choice,
 		"fate": game.sky_world.biome if game.sky_world else 0, "depth": game.sky_world.depths.unlocked if game.sky_world else 0,
-		"lk": game.settings.look})
+		"lk": game.settings.look.slice(0, 6), "lf": game.settings.look[6]})
 	if authority():
 		var list := []
 		if _in_match():
@@ -587,7 +587,9 @@ func _receive(m: Dictionary) -> void:
 				_move_peer(from, _vector(m.get("p")), float(m.get("y", 0.0)), bool(m.get("i", false)), float(m.get("ms", Time.get_ticks_msec())))
 				p.crouch = bool(m.get("c", false))
 				if m.has("lk") and not p.bot:
-					_dress_peer(from, Fighter.clean(m.get("lk")))
+					# `lk` is still the six original values; `lf` is the figure added after them, so a
+					# client that predates it reads the look it always did.
+					_dress_peer(from, Fighter.from_wire(m.get("lk"), m.get("lf", 0)))
 				if game.sky_world and p.playing and int(m.get("a", -1)) == game.arena_choice:
 					p.fate = clampi(int(m.get("fate", 0)), 0, 4)
 					var depths = game.sky_world.depths

@@ -87,6 +87,7 @@ func _process(_delta: float) -> bool:
 		shots.append({"pos": Vector3(-60, w.TRACK_Y + 3, w.TRACK_Z + 10), "look": Vector3(40, w.TRACK_Y + 1, w.TRACK_Z), "name": "rail_through_towers"})
 		shots.append({"pos": home + Vector3(30, 6, 30), "look": home + Vector3(0, 300, 0), "name": "ascent_from_start"})
 		shots.append({"pos": home + Vector3(60, 2, 60), "look": home + Vector3(30, -200, 20), "name": "look_down_from_home"})
+		shots.append({"pos": home + Vector3(150, 60, 150), "look": home + Vector3(0, -520, 0), "name": "city_look_down_far"})
 		shots.append({"pos": Vector3(moon.x + 40, 1180, moon.z + 40), "look": Vector3(moon.x, 700, moon.z), "name": "ascent_looking_down"})
 		shots.append({"pos": Vector3(moon.x + 118, moon.y + 6, moon.z + 30), "look": Vector3(moon.x + 60, moon.y - 10, moon.z), "name": "moon_arrival"})
 		# The same views, plain and then jungle: the whole city should change, not one tree in it.
@@ -106,6 +107,7 @@ func _process(_delta: float) -> bool:
 		shots.append({"pos": pad + Vector3(16, 8, 14), "look": pad, "name": "descent_pad"})
 		var zero: Vector3 = w.depths.zeros[0]
 		shots.append({"pos": zero + Vector3(0, 3, 0), "look": zero + Vector3(30, -4, 0), "name": "depths_platform_0"})
+		shots.append({"pos": zero + Vector3(0, 8, 0), "look": zero + Vector3(24, -300, 0), "name": "depths_shaft_look_down"})
 		if only != "":
 			shots = shots.filter(func(s): return only in s.name)
 		_next()

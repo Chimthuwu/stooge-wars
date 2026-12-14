@@ -24,6 +24,7 @@ const AROUND := 3        # chunks built each side
 const UP_DOWN := 3       # chunks kept above; the fall direction gets extra lead
 const FALL_AHEAD := 10   # chunks kept below while falling quickly (140 m)
 const LOOK_DOWN := 6     # chunks kept below while looking steeply down (84 m)
+const LOOK_DOWN_HIGH := 14  # and, looking down from high up, enough rows to reach the floor (616 m)
 const PER_FRAME := 8     # normal chunk-build budget
 const FALL_FRAME_BUDGET := 16 # extra build budget when a fast fall needs ground sooner
 const CAMERA_FAR := 10000.0
@@ -427,7 +428,12 @@ func _blend_air(delta: float) -> void:
 	air.ambient_light_energy = over.get("energy", float(data.get("energy", 1.35)) + sin(pulse * 0.4) * 0.08)
 	var open := smoothstep(690.0, 900.0, eye.y)
 	open = over.get("open", open)
-	air.fog_density = lerpf(air.fog_density, over.get("density", lerpf(Air.FOG, Air.FOG * 0.2, maxf(black, open * 0.7))), step)
+	var want: float = over.get("density", lerpf(Air.FOG, Air.FOG * 0.2, maxf(black, open * 0.7)))
+	# Looking down, the haze comes off the view. From a roof the night fog used to close over the descent
+	# below and leave the shaft a wall of murk. From the climb the city is a kilometre off, so it comes
+	# further off still with height.
+	want *= lerpf(1.0, lerpf(0.4, 0.2, smoothstep(240.0, 1080.0, eye.y)), _look_down())
+	air.fog_density = lerpf(air.fog_density, want, step)
 	# 1 buries the sky in the fog colour, for caverns.
 	air.fog_sky_affect = lerpf(air.fog_sky_affect, over.get("sky_cover", 0.0), step)
 	game.camera.far = over.get("far", CAMERA_FAR)
@@ -497,16 +503,28 @@ func _cut_far() -> void:
 	far_material.set_shader_parameter("near_min", low)
 	far_material.set_shader_parameter("near_max", high)
 
+# How hard you are looking down, 0 level .. 1 straight down. Smooth, so the fog follows the tilt.
+func _look_down() -> float:
+	if not is_instance_valid(game.camera) or not game.camera.is_inside_tree():
+		return 0.0
+	# basis.z points backwards, and its y is positive when the camera is tipped down.
+	return clampf((game.camera.global_transform.basis.z.y - 0.35) / 0.5, 0.0, 1.0)
+
 func _down_lookahead() -> int:
 	if game and is_instance_valid(game.player) and game.player.velocity.y < -8.0:
 		return FALL_AHEAD
 	# Looking steeply down, the real city is kept further below you (about 100 m instead of
-	# 42 m), so the plain far silhouettes start well past the first thing you see.
+	# 42 m), so the plain far silhouettes start well past the first thing you see. From high up
+	# the rows follow the height: a roof or the climb has the ground hundreds of metres below,
+	# and without them the far layer is cut in a hole right under you.
 	if game and is_instance_valid(game.camera) and game.camera.is_inside_tree():
 		var pitch: float = -game.camera.global_transform.basis.z.y
 		# Held until you look well back up, so a wobble at the edge does not rebuild chunks.
 		looking_down = pitch < (-0.3 if looking_down else -0.5)
-	return LOOK_DOWN if looking_down else UP_DOWN
+		if looking_down:
+			var eye: float = game.camera.global_position.y
+			return clampi(ceili((eye - SURFACE_FROM) / CHUNK.y), LOOK_DOWN, LOOK_DOWN_HIGH)
+	return UP_DOWN
 
 var looking_down := false
 var last_down := UP_DOWN
