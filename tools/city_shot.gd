@@ -103,6 +103,19 @@ func _process(_delta: float) -> bool:
 		var rooms := _halls(1)
 		if not rooms.is_empty():
 			views.append(["hall", rooms[0].pos, rooms[0].look])
+		# A tower's top against the sky, where a leaning crown should show: the dark cities bend the
+		# whole body of a tower, not just its facade.
+		var tall := Vector2i.ZERO
+		var peak_height := 0.0
+		for x in range(-3, 4):
+			for z in range(-3, 4):
+				var here: Dictionary = w.tower(x, z)
+				if here.top > peak_height and not here.has("hall") and not here.has("giant") and not here.has("landmark"):
+					peak_height = here.top
+					tall = Vector2i(x, z)
+		if peak_height > 240.0:
+			var peak := Vector3((tall.x + 0.5) * w.BLOCK, peak_height, (tall.y + 0.5) * w.BLOCK)
+			views.append(["tops", peak + Vector3(110, 40, 110), peak + Vector3(0, -35, 0)])
 		# The same views in every look the city has: a transformation has to be comparable, not a
 		# different set of camera angles per biome.
 		var looks := {"plain": 0, "jungle": 1, "psych": 6, "hell": 8}

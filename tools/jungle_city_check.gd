@@ -66,7 +66,7 @@ func _build(key: Vector3i, forest := true) -> Node3D:
 
 # Instances per shape, over the merged tree parts in a chunk.
 func _parts(chunk: Node3D) -> Dictionary:
-	var count := {"cylinder": 0, "taper": 0, "box": 0, "ball": 0, "batches": 0}
+	var count := {"cylinder": 0, "taper": 0, "box": 0, "ball": 0, "card": 0, "batches": 0}
 	for node in chunk.get_children():
 		if node is MultiMeshInstance3D and node.is_in_group("tree_grow"):
 			count.batches += 1
@@ -77,6 +77,9 @@ func _parts(chunk: Node3D) -> Dictionary:
 				kind = "taper" if not is_equal_approx((mesh as CylinderMesh).top_radius, (mesh as CylinderMesh).bottom_radius) else "cylinder"
 			elif mesh is SphereMesh:
 				kind = "ball"
+			elif mesh is ArrayMesh:
+				# The crossed quads of the leaf cards.
+				kind = "card"
 			count[kind] += node.multimesh.instance_count
 	return count
 
@@ -149,18 +152,18 @@ func _static_checks() -> void:
 				saw_trunk = true
 			if key.y == 1 and parts.taper >= 8:
 				saw_roots = true
-			if here.top <= corner.y + w.CHUNK.y and parts.ball >= 18:
+			if here.top <= corner.y + w.CHUNK.y and parts.card >= 18:
 				saw_canopy = true
 			if opened:
 				_check(parts.cylinder + parts.taper == 0, "%s %s row %d: the rooms and the railway are not walled in by a trunk" % [kind, at, key.y])
-			# Leaf cards cost two batches (two greens) on top of the balls and the bark, so the ceiling is
-			# twelve now; city_perf measures what that actually costs.
-			batches_ok = batches_ok and parts.batches <= 12
+			# Bark and leaf card, one material each: a chunk's whole tree is two draw calls, and the
+			# ceiling is three so a second shape cannot creep in unnoticed. city_perf measures the cost.
+			batches_ok = batches_ok and parts.batches <= 3
 			_free(chunk)
 		_check(saw_trunk, "%s %s: a trunk in the chunks that are not rooms" % [kind, at])
 		_check(saw_roots, "%s %s: buttress roots under the lowest chunk" % [kind, at])
 		_check(saw_canopy, "%s %s: a layered canopy over the roof" % [kind, at])
-		_check(batches_ok, "%s %s: its tree parts are merged into 12 batches or fewer per chunk" % [kind, at])
+		_check(batches_ok, "%s %s: its tree parts are merged into 3 batches or fewer per chunk" % [kind, at])
 	# Determinism: twice, and in another order.
 	var at: Vector2i = towers.get("core", Vector2i(1, 1))
 	var keys: Array = []

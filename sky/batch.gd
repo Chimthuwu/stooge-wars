@@ -458,7 +458,9 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	float n = vnoise(wpos.xz * 0.7 + wpos.y * 0.31) * 0.6 + vnoise(wpos.yz * 1.9) * 0.4;
+	// Fine, stony grain rather than big blobs: this skin is laid over the tower's own walls, so it has
+	// to read as the same stone bent out of true, not as a growth stuck to it.
+	float n = vnoise(wpos.xz * 2.1 + wpos.y * 0.9) * 0.55 + vnoise(wpos.yz * 3.4) * 0.3 + hash(floor(wpos.xy * 2.0)) * 0.15;
 	if (ember > 0.5) {
 		// A crack inside charred stone, with the fire only in the crack.
 		float line = smoothstep(0.42, 0.56, abs(fract(wpos.y * 0.42 + n * 0.35) - 0.5));
@@ -467,7 +469,7 @@ void fragment() {
 		EMISSION = hot * line * line * 1.6 * grow;
 		ROUGHNESS = 1.0;
 	} else {
-		vec3 col = mix(albedo, albedo2, smoothstep(0.32, 0.74, n));
+		vec3 col = mix(albedo, albedo2, smoothstep(0.35, 0.8, n)) * (0.88 + 0.24 * hash(floor(wpos.xz * 3.0 + wpos.y * 2.0)));
 		ALBEDO = col * tint;
 		ROUGHNESS = 0.96;
 		SPECULAR = 0.08;
@@ -484,7 +486,7 @@ static func gear_material(slot: int) -> ShaderMaterial:
 	if gear.is_empty():
 		var shader := Shader.new()
 		shader.code = GEAR_CODE
-		var skins := [[Vector3(0.115, 0.10, 0.145), Vector3(0.36, 0.28, 0.40), 0.0],
+		var skins := [[Vector3(0.105, 0.095, 0.135), Vector3(0.235, 0.205, 0.275), 0.0],
 			[Vector3(0.045, 0.042, 0.043), Vector3(0.14, 0.115, 0.105), 0.0],
 			[Vector3(0.05, 0.03, 0.025), Vector3(0.09, 0.06, 0.05), 1.0]]
 		for i in skins.size():

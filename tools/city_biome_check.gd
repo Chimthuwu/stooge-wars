@@ -53,6 +53,104 @@ func _land(pad: Vector3) -> void:
 	game.game_state = "playing"
 	w._stream(game.player.global_position, 10000)
 
+# One chunk built the way the world streams it in, before it is merged: the dark cities' parts are
+# still plain pieces here, so their places can be read (a merged multimesh keeps no buffer headless).
+func _chunk(key: Vector3i) -> Node3D:
+	var chunk := Node3D.new()
+	w.add_child(chunk)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([w.SEED, key.x, key.y, key.z])
+	w.fill_chunk(chunk, Vector3(key) * w.CHUNK, key, rng)
+	return chunk
+
+func _drop(chunk: Node3D) -> void:
+	chunk.get_parent().remove_child(chunk)
+	chunk.free()
+
+# The two dark cities' own parts in a chunk: how many, how many of those are inside the walls (a
+# room's marks) and how far the furthest one sits from the tower's middle (a body leaning off true).
+func _gear(chunk: Node3D, middle: Vector3, width: float) -> Dictionary:
+	var count := 0
+	var inside := 0
+	var out := 0.0
+	for node in chunk.find_children("*", "MeshInstance3D", true, false):
+		if not node.material_override in w.Batch.gear:
+			continue
+		var flat := Vector2(node.position.x - middle.x, node.position.z - middle.z).length()
+		count += 1
+		if flat < width * 0.5:
+			inside += 1
+		out = maxf(out, flat)
+	return {"count": count, "inside": inside, "out": out}
+
+func _tall_blocks(most: int) -> Array:
+	var found: Array = []
+	for x in range(-w.EDGE, w.EDGE + 1):
+		for z in range(-w.EDGE, w.EDGE + 1):
+			var here: Dictionary = w.tower(x, z)
+			if here.top <= 400.0 or here.has("hall") or here.has("giant") or here.has("landmark") or (x == 0 and z == 0):
+				continue
+			found.append(Vector2i(x, z))
+	found.sort_custom(func(a, b): return float(w.tower(a.x, a.y).top) > float(w.tower(b.x, b.y).top))
+	return found.slice(0, most)
+
+# Psychosis and Hellscape reach inside the halls and bend whole towers, not just their facades and
+# roofs: a tower's top mass hangs far out from its own middle while its lower floors are true, and
+# every room of a hall is marked inside its walls.
+func _marks() -> void:
+	var tall := _tall_blocks(8)
+	_check("found tall towers to bend (%d)" % tall.size(), tall.size() > 0)
+	var bent := 0
+	var true_low := 0
+	for block in tall:
+		var here: Dictionary = w.tower(block.x, block.y)
+		var middle := Vector3((block.x + 0.5) * w.BLOCK, 0, (block.y + 0.5) * w.BLOCK)
+		var width := float(here.width)
+		var roof_row := int(ceil(here.top / w.CHUNK.y)) - 1
+		var top := _chunk(Vector3i(block.x, roof_row, block.y))
+		var crown := _gear(top, middle, width)
+		if crown.count > 0 and crown.out > width:
+			bent += 1
+		_drop(top)
+		var low := _chunk(Vector3i(block.x, maxi(1, roof_row / 5), block.y))
+		var foot := _gear(low, middle, width)
+		if foot.out <= width * 0.9:
+			true_low += 1
+		_drop(low)
+	_check("the dark cities bend whole towers: %d of %d tops lean more than a width off true" % [bent, tall.size()], bent > 0)
+	_check("and their lower floors stay true (%d of %d)" % [true_low, tall.size()], true_low == tall.size())
+	# A hall: every room of it carries marks inside the walls.
+	var hall := Vector2i.ZERO
+	for x in range(-w.EDGE, w.EDGE + 1):
+		if hall != Vector2i.ZERO:
+			break
+		for z in range(-w.EDGE, w.EDGE + 1):
+			var here: Dictionary = w.tower(x, z)
+			if here.has("hall") and not (x == 0 and z == 0):
+				hall = Vector2i(x, z)
+				break
+	_check("found a hall to look inside", hall != Vector2i.ZERO)
+	if hall == Vector2i.ZERO:
+		return
+	var here: Dictionary = w.tower(hall.x, hall.y)
+	var middle := Vector3((hall.x + 0.5) * w.BLOCK, 0, (hall.y + 0.5) * w.BLOCK)
+	var rooms := 0
+	var marked := 0
+	for row in range(int(w.ROOM_FROM / w.CHUNK.y), int(here.top / w.CHUNK.y)):
+		var key := Vector3i(hall.x, row, hall.y)
+		var corner: Vector3 = Vector3(key) * w.CHUNK
+		var upper := minf(corner.y + w.CHUNK.y, float(here.top) - 1.0)
+		if w._room_slot(here, key, corner.y, upper, corner.y + w.CHUNK.y, float(here.width)) < 0:
+			continue
+		var chunk := _chunk(key)
+		rooms += 1
+		var marks := _gear(chunk, middle, float(here.width))
+		if marks.inside > 0:
+			marked += 1
+		_drop(chunk)
+	_check("the hall has rooms to look inside (%d)" % rooms, rooms > 0)
+	_check("every room of it is marked inside the walls (%d of %d)" % [marked, rooms], rooms > 0 and marked == rooms)
+
 func _physics_process(_delta: float) -> bool:
 	frame += 1
 	stage_frame += 1
@@ -99,6 +197,7 @@ func _physics_process(_delta: float) -> bool:
 		_check("on a plain tower roof, not a hall or a landmark", on_roof)
 		_check("no two on the same block (%s)" % str(seen), distinct)
 		_check("the seeded tower grid gives the same tower twice", stable)
+		_marks()
 		_land(_pad(Biomes.PSYCH))
 		_next()
 	elif stage == 1 and stage_frame >= 45:

@@ -25,7 +25,7 @@ trigger system.
 |---|---|
 | Near walls (`sky/tower_city.gd` → `Batch` `CITY_CODE`) | `mixes`/`mixes2` branches recolor every batched box: bark, neon panels, torn blocks, wet stone, ash joints, charred cracks |
 | Trees (`GROW_CODE`, leaf cards) | scale up from nothing on `mixes.x`; hidden and skipped entirely in other biomes |
-| Psychosis / Hellscape parts (`GEAR_CODE`) | scale up on `mixes2.y` and `mixes2.w` |
+| Psychosis / Hellscape parts (`GEAR_CODE`) | scale up on `mixes2.y` and `mixes2.w`: the whole tower's body bends (`_bend_skin`) and the hall interiors are marked (`_room_marks`) |
 | Distant skyline (`sky/far.gd`) | the far material's own `mixes`/`mixes2`, trunk-shaped tower mesh, crown profiles, ember specks |
 | Platform decks (`sky/biomes.gd` `SKIN_SHADER`) | one batched plane per deck, shaped and colored by biome id |
 | Sky, fog, light, grade (`sky/base.gd::_blend_air`) | lerped every frame from `Biomes.DATA[biome]` |
@@ -81,9 +81,18 @@ city, not because they talk about the biome.
 Each biome has to answer all of these, and each is checked in the code or in the tests named here.
 
 - **Platform appearance** — a rim, a ring and a beam in `Journey.SIGNATURE[id]`; see above.
-- **Near geometry** — the walls' shader branch, plus (Jungle) trunks, boughs, collars, herbarium of
-  leaf cards and vines, and (Psychosis/Hellscape) `_biome_gear` parts. All of it decoration: no
+- **Near geometry** — the walls' shader branch, plus (Jungle) trunks, boughs, collars and vines of
+  leaf cards, and (Psychosis/Hellscape) `_biome_gear` parts, the leaning body of every tower
+  (`_bend_skin`) and the marks inside every hall room (`_room_marks`). All of it decoration: no
   collision is ever added for a biome.
+- **Whole towers, not facades** — a dark city owns a tower, not a chunk of it (`mood` in
+  `_biome_gear`). From a little under half its height the tower carries a sleeve of its own stone
+  that steps sideways as it rises and a crown that leans with it, so the outline of the building
+  bends; the plates skip the face a hall's way in is on, so the door stays visible and reachable.
+- **Inside the halls** — every room of a hall is marked by both dark looks, built in every look and
+  scaled on their own numbers: eyes in the walls, a doorway hung on nothing, a slab out of the
+  ceiling and pieces left hanging (Psychosis); charred spurs from the floor and ceiling, fire only
+  in wall cracks and a chain (Hellscape). No part of it is solid, so the rooms play the same.
 - **Far geometry and skyline** — `sky/far.gd`, same numbers; the far towers are the same trunks and
   crowns in the jungle, and ember specked silhouettes in the Hellscape.
 - **Highways and railway** — the wall shader does it; the railway's walls and the highways' walls are
@@ -105,8 +114,10 @@ Each biome has to answer all of these, and each is checked in the code or in the
 
 The transformations are built to cost draws, not nodes:
 
-- One merged mesh and material per tree part kind per chunk (bark, leaf card, leaf ball), merged into
-  the chunk's batches; no per-leaf node, no per-bird node.
+- **Two materials for a chunk's whole tree** (bark, and one of four greens of leaf card chosen per
+  chunk), so all its parts merge into two batches whatever the shape. Leaf clumps, the dark core of
+  a clump and the vines are all cards; a ball or a second green would be a draw call of its own in
+  every chunk, and the jungle is hundreds of chunks. `jungle_city_check` fails above three batches.
 - Trees, gear and life scale out of existence rather than being spawned and freed at
   transformation time, so a transition never stalls on allocation.
 - Far scenery is one batched layer.
@@ -114,15 +125,18 @@ The transformations are built to cost draws, not nodes:
 
 | View | Plain | Jungle | Psychosis | Hellscape |
 |---|---|---|---|---|
-| Start roof (fps / draws) | 68 / 592 | 65 / 676 | - | - |
-| Dense core (fps / draws) | 112 / 487 | 120 / 491 | 98 / 504 | 104 / 504 |
-| Hall interior (fps / draws) | 65 / 567 | 74 / 1118 | - | - |
-| Looking down (fps / draws) | 39 / 960 | 34 / 2291 | - | - |
+| Start roof (fps / draws) | 74 / 592 | 84 / 572 | - | - |
+| Dense core (fps / draws) | 108 / 487 | 115 / 415 | 98 / 515 | 106 / 515 |
+| Hall interior (fps / draws) | 71 / 565 | 83 / 646 | - | - |
+| Looking down (fps / draws) | 41 / 1088 | 41 / 1607 | - | - |
 
-Looking straight down over the whole forest is the one view that costs real frame time (about 15%
-of it) and three times the draw calls: it is the view where every chunk's trunks and crowns are on
-screen at once. The other views are level with the plain city. The numbers move by a few fps
-between runs on the same machine, so treat them as ranges.
+Looking straight down over the whole forest is the one view where the trees are all on screen at
+once: 658 tree batches, about two per chunk. It was 2291 draw calls against the plain city's 960 in
+the run recorded in `f367688`, when a chunk could carry six: merging the tree onto two materials cut
+it to 1607 against 1088, and the frame rate in that view is now level with the plain city. A chunk
+count that moves between runs moves the plain figure with it, so compare the two columns of one run.
+The other views are level with or above the plain city. Dark-city draws barely move: the sleeve and
+the room marks are a batch per chunk beside the existing gear.
 
 ## Tests
 
@@ -130,9 +144,11 @@ between runs on the same machine, so treat them as ranges.
   chunk, batch counts, deterministic rebuild, chunks streamed in while it is on, no extra nodes over
   three round trips, no collision on any tree part, the Tree Park gone.
 - `tools/city_biome_check.gd` — this document, as tests: the six platforms exist on plain roofs
-  inside the bounds, deterministically; landing on a Psychosis platform turns the city to Psychosis
-  and the far skyline with it; Hellscape takes over from it; Jungle grows the forest, its life and
-  its herds; landing back on an ordinary roof restores the plain city and clears the life and herds.
+  inside the bounds, deterministically; the dark cities bend whole towers (a tower's top hangs more
+  than a width off its own middle while its lower floors stay true) and mark every room inside a
+  hall's walls; landing on a Psychosis platform turns the city to Psychosis and the far skyline with
+  it; Hellscape takes over from it; Jungle grows the forest, its life and its herds; landing back on
+  an ordinary roof restores the plain city and clears the life and herds.
 - `tools/city_walk.gd`, `tools/highway_drive.gd`, `tools/city_probe.gd` — traversal, driving and the
   world's contents, which the extra geometry must not have broken.
 - `tools/city_shot.gd` takes the same camera positions in plain, jungle, psychosis and hellscape, so
