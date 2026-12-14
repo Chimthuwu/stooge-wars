@@ -675,7 +675,7 @@ static func hostile(kind: Dictionary) -> bool:
 func _hide(kind: Dictionary) -> ShaderMaterial:
 	return skin(kind.one, kind.two, haze, kind.get("flap", 0.0), kind.get("breathe", 0.04), 4.0, 0.0015, 1 if hostile(kind) else 2)
 
-func spawn(name: String, at: Vector3) -> Dictionary:
+func spawn(name: String, at: Vector3, on_wall: bool = false) -> Dictionary:
 	var kind: Dictionary = KINDS[name]
 	var rank: int = kind.rank
 	var level := tier(at)
@@ -705,6 +705,15 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 	body.add_child(visual)
 	body.position = at
 	add_child(body)
+	# A climber asked for against a wall: it is put on the nearest steep face, holding it.
+	var grip := Vector3.ZERO
+	# Only the ones that can hold a wall are put on one; any other kind asked for against a wall stands up.
+	if on_wall and kind.get("act", "") in ["skitter", "coil"]:
+		var face := _face_near(body, body.global_position, kind.size + 1.6)
+		if not face.is_empty():
+			grip = (face.normal as Vector3).normalized()
+			at = (face.position as Vector3) + grip * (kind.size + 0.06)
+			body.position = at
 	# Further out they are tougher and hit harder.
 	var further := maxi(0, level - 1)
 	var tough := 1.0 if rank <= 2 else (0.6 if rank == 3 else 0.5)  # elites and bosses were walls of health
@@ -717,12 +726,30 @@ func spawn(name: String, at: Vector3) -> Dictionary:
 		entry.wait = 3.0
 	if not parts.is_empty():
 		entry.merge({"parts": parts, "state": "hunt", "timer": 0.0, "cool": randf_range(0.5, 2.5), "vy": 0.0, "wind": 0.0, "strike": 0.0,
-			"dir": Vector3.FORWARD, "mode": "", "gait": 0.0, "moving": 0.0, "last": at})
+			"dir": Vector3.FORWARD, "mode": "", "gait": 0.0, "moving": 0.0, "last": at, "grip": grip, "let_go": 0.0})
 	alive.append(entry)
 	return entry
 
+# The wall a clinging insect is set against: the nearest steep face within reach of its spawn.
+func _face_near(body: CharacterBody3D, at: Vector3, reach: float) -> Dictionary:
+	var space := body.get_world_3d().direct_space_state
+	if space == null:
+		return {}
+	var best := {}
+	var nearest := reach
+	for i in 8:
+		var a := i * TAU / 8.0
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + Vector3(cos(a), 0.0, sin(a)) * reach, 1, [body.get_rid()]))
+		if hit.is_empty() or absf((hit.normal as Vector3).y) > 0.55:
+			continue
+		var d: float = (hit.position as Vector3).distance_to(at)
+		if d < nearest:
+			nearest = d
+			best = hit
+	return best
+
 # One creature a layer asked for (world.request_creature). A few over MOST are allowed.
-func request(name: String, at: Vector3) -> Dictionary:
+func request(name: String, at: Vector3, on_wall: bool = false) -> Dictionary:
 	if not KINDS.has(name) or (ONLY_BOSSES and not authored and KINDS[name].rank < 4):
 		return {}
 	if not net.on():
@@ -734,7 +761,7 @@ func request(name: String, at: Vector3) -> Dictionary:
 	# Two people arriving together get one welcome.
 	elif net.count(at) >= MOST + 6 or (KINDS[name].rank >= 4 and alive.any(func(e): return e.name == name and e.node.position.distance_to(at) < GONE)):
 		return {}
-	var entry := spawn(name, at)
+	var entry := spawn(name, at, on_wall)
 	if entry.rank >= 4 and boss.is_empty():
 		boss = entry
 	return entry
@@ -855,10 +882,10 @@ func _gore(at: Vector3, away: Vector3, amount: int, speed: float) -> void:
 		gore_mesh = BoxMesh.new()
 		gore_mesh.size = Vector3(0.11, 0.08, 0.16)
 		var blood := StandardMaterial3D.new()
-		blood.albedo_color = Color(0.2, 0.006, 0.004)
+		blood.albedo_color = Color(0.07, 0.01, 0.15) if authored else Color(0.2, 0.006, 0.004)
 		blood.roughness = 0.35
 		blood.emission_enabled = true
-		blood.emission = Color(0.09, 0.0, 0.0)
+		blood.emission = Color(0.03, 0.0, 0.09) if authored else Color(0.09, 0.0, 0.0)
 		gore_mesh.material = blood
 	var bits := CPUParticles3D.new()
 	bits.position = at
@@ -1105,7 +1132,7 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 		"boss":
 			_boss(entry, delta, chest, safe)
 			return
-		"imp", "crawl", "flay", "stomp", "gob", "lurk":
+		"imp", "crawl", "flay", "stomp", "gob", "lurk", "skitter", "hang", "still", "coil", "flit":
 			HellAI.step(self, entry, delta, chest)
 			return
 		"ride":
@@ -1248,7 +1275,7 @@ func _pose(entry: Dictionary, delta: float) -> void:
 	var node: CharacterBody3D = entry.node
 	var at := node.position
 	var last: Vector3 = entry.last
-	var walked := Vector2(at.x - last.x, at.z - last.z).length()
+	var walked := (at - last).length()   # all of it: a wall is a floor to these
 	entry.last = at
 	entry.moving = lerpf(entry.moving, clampf(walked / maxf(delta, 0.001) / 8.0, 0.0, 1.0), minf(1.0, delta * 8.0))
 	entry.gait += walked * 2.3
@@ -1259,6 +1286,47 @@ func _pose(entry: Dictionary, delta: float) -> void:
 		strike = clampf(entry.charge, 0.0, 1.0)
 	if is_instance_valid(game.camera) and game.camera.global_position.distance_squared_to(at) < 90.0 * 90.0:
 		Beasts.animate(entry.kind.rig, entry.parts, entry.gait, entry.moving, wind, strike, age + entry.phase, 0.0)
+		if entry.kind.act == "hang":
+			entry.parts.thread.visible = entry.state != "ground" and entry.state != "drop"
+		elif entry.kind.act == "coil":
+			_trail(entry)
+
+# A centipede's plates go where its head has been, not where it points.
+func _trail(entry: Dictionary) -> void:
+	var node: CharacterBody3D = entry.node
+	var path: Array = entry.get("path", [])
+	if path.is_empty():
+		for i in 80:
+			path.append(node.position + node.basis.z * i * 0.12)
+		entry.path = path
+	if node.position.distance_to(path[0]) > 0.12:
+		path.push_front(node.position)
+		path.resize(80)
+	var bugs := Beasts.Bugs
+	var ahead: Vector3 = node.position
+	var index := 0
+	var run := 0.0
+	var spots: Array = []
+	for i in bugs.SEGMENTS:
+		var back: float = 0.3 + i * bugs.SEGMENT_GAP
+		while index < path.size() - 1 and run + (path[index] as Vector3).distance_to(ahead) < back:
+			run += (path[index] as Vector3).distance_to(ahead)
+			ahead = path[index]
+			index += 1
+		var to: Vector3 = path[index]
+		var left := back - run
+		var span := ahead.distance_to(to)
+		var spot: Vector3 = ahead.lerp(to, clampf(left / span, 0.0, 1.0)) if span > 0.001 else to
+		var before: Vector3 = spots[-1] if not spots.is_empty() else node.position
+		spots.append(spot)
+		var local: Vector3 = node.to_local(spot)
+		var way: Vector3 = node.basis.inverse() * (before - spot)
+		var seg: Node3D = entry.parts["seg%d" % i]
+		# On a wall its own up is the wall's normal, so the plates would sink into it: they sit flat instead.
+		var drop := 0.18 if entry.get("grip", Vector3.ZERO) == Vector3.ZERO else 0.0
+		seg.position = local + Vector3(0, -drop + sin(age * 9.0 - i * 0.9) * 0.04, 0) - (entry.parts.body as Node3D).position
+		seg.rotation = Vector3(0, atan2(-way.x, -way.z) if way.length_squared() > 0.0001 else 0.0, sin(age * 11.0 - i * 1.1) * 0.12)
+	entry.spots = spots
 
 # Bites, shoves and words go to whoever is being hunted: you, or someone across the room.
 func _hurt(amount: int, from: Vector3, word: String) -> void:
@@ -1316,7 +1384,7 @@ func _orb(from: Vector3, toward: Vector3, hurt: int, speed: float, size: float, 
 		return
 	var node := MeshInstance3D.new()
 	node.mesh = shape("orb")
-	node.material_override = skin(Color(1.0, 0.08, 0.02), Color(1.0, 0.45, 0.25), haze)
+	node.material_override = skin(Color(0.35, 0.1, 0.9), Color(0.5, 1.0, 0.8), haze) if authored else skin(Color(1.0, 0.08, 0.02), Color(1.0, 0.45, 0.25), haze)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = from
 	node.scale = Vector3.ONE * size
@@ -1467,6 +1535,8 @@ func splash(at: Vector3, radius: float) -> void:
 	var reach := radius if rocket else 0.35
 	for entry in alive.duplicate():
 		var gap: float = entry.node.position.distance_to(at) - entry.kind.size
+		for spot in entry.get("spots", []):
+			gap = minf(gap, (spot as Vector3).distance_to(at) - 0.3)   # any plate of a centipede counts
 		if gap < reach:
 			var damage: float = (6.0 if gap < 1.5 else 3.0) if rocket else [1.25, 1.0, 1.0, 7.0, 0.9, 9.0, 0.7, 3.0, 8.0, 14.0][game.selected_weapon]
 			_damage(entry, damage)
@@ -1476,6 +1546,7 @@ func _damage(entry: Dictionary, amount: float) -> void:
 		return
 	if game.fury_time > 0.0:
 		amount *= 2.0
+	amount *= game.weapon_power
 	if marker_wait <= 0.0:
 		marker_wait = 0.1
 		game._trigger_hitmarker()

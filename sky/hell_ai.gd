@@ -8,10 +8,19 @@ extends RefCounted
 #   abomination plods; winds up a charge or, up close, a ground slam; recovers slowly
 #   spitter     keeps its distance, swells its throat and spits heavy globs; backs away if you close in
 #   stalker     frozen while you watch it; creeps when you do not; crouches, strikes, then melts away
-# entry.state / entry.timer / entry.cool carry the machine; entry.vy the fall.
+#   skitter     stops dead and shivers under your eye, pours in behind you, then goes for your face;
+#               a wall between you and it is a floor, and it comes across the wall at you
+#   harvestman  hangs over you on a thread and drops when you look elsewhere; climbs back up
+#   mantis      does not move at all while watched; runs when you look away; lowers its head sideways
+#   centipede   spirals round you, rears, lunges and goes back to circling; climbs like the skitter
+#   moth        jerks about in the air, comes when your back is turned, dives at the light of your eyes
+# entry.state / entry.timer / entry.cool carry the machine; entry.vy the fall. entry.grip is the normal
+# of the wall the thing is holding (zero when it is on its feet), entry.let_go a pause before it takes
+# another one.
 
 const SIGHT := 44.0
 const LEASH := 70.0
+const CLIMBERS := ["skitter", "coil"]   # the acts that can hold a wall
 
 static func _ground(node: CharacterBody3D) -> bool:
 	return node.test_move(node.global_transform, Vector3.DOWN * 0.14)
@@ -43,6 +52,62 @@ static func _enter(entry: Dictionary, state: String, seconds: float) -> void:
 	entry.state = state
 	entry.timer = seconds
 
+# A steep face in `way` from `from`: {} when there is none within reach, or it is a floor.
+static func _wall(node: CharacterBody3D, from: Vector3, way: Vector3, reach: float) -> Dictionary:
+	var space := node.get_world_3d().direct_space_state
+	if space == null or way.length_squared() < 0.0001:
+		return {}
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way.normalized() * reach, 1, [node.get_rid()]))
+	if hit.is_empty() or absf((hit.normal as Vector3).y) > 0.55:
+		return {}
+	return hit
+
+static func _let_go(entry: Dictionary) -> void:
+	entry.grip = Vector3.ZERO
+	entry.let_go = 1.4
+
+# Crawling over a surface: the wall is its floor and its back is to you. It keeps its hold, presses into
+# the surface and goes along it after `goal`. False when it has let go (the lip, or you are straight out
+# from the wall, which is where it drops off and comes at you on its feet).
+static func _crawl(entry: Dictionary, delta: float, goal: Vector3, size: float, awake: bool) -> bool:
+	var node: CharacterBody3D = entry.node
+	var normal: Vector3 = entry.grip
+	var at := node.position
+	if _wall(node, at, -normal, size + 0.9).is_empty():
+		_let_go(entry)        # nothing left behind it to hold
+		return false
+	var to := goal - at
+	var along := to - normal * to.dot(normal)
+	# Level with you, or higher up the wall than it is worth going: it lets go and falls on you.
+	if along.length() < 1.3:
+		if to.dot(normal) < -0.2:
+			along = Vector3.UP      # you are on the far side of it: up and over
+		else:
+			_let_go(entry)          # you are straight out from the wall: it drops off and comes on its feet
+			return false
+	elif at.y > float(entry.home.y) + 6.0:
+		_let_go(entry)
+		return false
+	along = along.normalized()
+	# Along the surface first, then a press into it: a single step that both slides and presses is stopped by
+	# the wall and goes nowhere.
+	var step := along * (5.4 if awake else 0.0) * delta
+	if awake:
+		step += Vector3.UP * 0.4 * delta
+	var contact := node.move_and_collide(step)
+	if contact:
+		if contact.get_normal().y > 0.45:
+			_let_go(entry)    # over the lip: it is standing on top of the wall now
+			return false
+		var slide := contact.get_remainder().slide(contact.get_normal())
+		if slide.length_squared() > 0.000001:
+			node.move_and_collide(slide)
+	if awake:
+		node.move_and_collide(-normal * 0.8 * delta)
+	node.basis = Basis.looking_at(along, normal)
+	entry.vy = 0.0
+	return true
+
 static func step(c, entry: Dictionary, delta: float, chest: Vector3) -> void:
 	var node: CharacterBody3D = entry.node
 	var kind: Dictionary = entry.kind
@@ -58,6 +123,7 @@ static func step(c, entry: Dictionary, delta: float, chest: Vector3) -> void:
 	entry.timer = maxf(0.0, entry.timer - delta)
 	entry.cool = maxf(0.0, entry.cool - delta)
 	entry.strike = maxf(0.0, entry.strike - delta * 3.0)
+	entry.let_go = maxf(0.0, float(entry.get("let_go", 0.0)) - delta)
 	var wind := 0.0
 	var want := Vector3.ZERO
 	var face := toward
@@ -68,6 +134,17 @@ static func step(c, entry: Dictionary, delta: float, chest: Vector3) -> void:
 	if at.y < entry.home.y - 60.0:
 		node.position = entry.home
 		entry.vy = 0.0
+		entry.grip = Vector3.ZERO
+	# Holding a wall: it goes across the surface after you, and bites when it is level with your head.
+	if entry.get("grip", Vector3.ZERO) != Vector3.ZERO:
+		if _crawl(entry, delta, chest, size, awake):
+			entry.wind = lerpf(entry.wind, clampf(1.0 - (far - 3.0) / 6.0, 0.0, 1.0) * 0.5, minf(1.0, delta * 6.0))
+			if far < size + 1.3 and entry.cool <= 0.0:
+				entry.strike = 1.0
+				entry.cool = 2.2
+				c._hurt(entry.hurt, at, "IT CAME DOWN THE WALL")
+			return
+		entry.wind = 0.0
 	match kind.act:
 		"imp":
 			if not awake:
@@ -278,14 +355,211 @@ static func step(c, entry: Dictionary, delta: float, chest: Vector3) -> void:
 						_enter(entry, "crouch", 0.7)
 				else:
 					want = Vector3.ZERO
+		"skitter":
+			var watched: bool = gaze > 0.8 and far > 2.6
+			entry.stare = minf(3.0, float(entry.get("stare", 0.0)) + delta) if watched else 0.0
+			if not awake:
+				pass
+			elif state == "crouch":
+				wind = 1.0 - entry.timer / 0.35
+				if entry.timer <= 0.0:
+					entry.vy = 7.5
+					entry.dir = toward
+					entry.strike = 1.0
+					c._cue("impact", at)
+					_enter(entry, "leap", 0.55)
+			elif state == "leap":
+				want = (entry.dir as Vector3) * 9.0
+				if (chest - at).length() < size + 1.0 and not entry.get("hit", false):
+					entry.hit = true
+					c._hurt(entry.hurt, at, "ON YOUR FACE")
+					c.world.on_your_face()
+				if entry.timer <= 0.0:
+					entry.hit = false
+					entry.cool = randf_range(1.4, 2.6)
+					_enter(entry, "scatter", 0.7)
+			elif state == "scatter":
+				want = -toward.rotated(up, 0.8 * signf(sin(entry.phase * 7.0))) * 6.5
+				if entry.timer <= 0.0:
+					_enter(entry, "hunt", 0.0)
+			elif watched and entry.stare < 2.2:
+				wind = 0.12 + 0.1 * sin(t * 37.0)   # it only shivers
+			elif far_h < 3.6 and entry.cool <= 0.0:
+				_enter(entry, "crouch", 0.35)
+			else:
+				# Dash, stop, dash: and round to the side you are not looking at.
+				if fposmod(t * 1.7 + entry.phase, 1.0) < 0.62:
+					var side := 1.0 if sin(entry.phase * 3.0) > 0.0 else -1.0
+					want = toward.rotated(up, side * (1.15 if far_h > 5.0 and gaze > 0.3 else 0.25)) * 6.8
+				if far_h < 1.6:
+					want = -toward * 3.0
+				if want.length_squared() > 0.1:
+					face = want.normalized()
+		"hang":
+			var watched: bool = gaze > 0.72
+			var high: float = entry.home.y + 5.5
+			if state == "drop":
+				wind = 1.0
+				if (chest - at).length() < size + 1.4 and not entry.get("hit", false):
+					entry.hit = true
+					c._hurt(entry.hurt, at, "IT WAS ABOVE YOU")
+				if _ground(node) and entry.vy <= 0.0:
+					entry.hit = false
+					entry.strike = 1.0
+					entry.cool = 0.8
+					_enter(entry, "ground", 7.0)
+			elif state == "ground":
+				if entry.cool > 0.0 and entry.cool < 0.55 and far_h < 3.4:
+					wind = 1.0 - entry.cool / 0.55
+				if awake and far_h > 2.2:
+					want = toward * (2.0 if watched else 5.2)
+				if awake and far < size + 1.9 and entry.cool <= 0.0:
+					c._hurt(entry.hurt, at, "PIERCED")
+					entry.strike = 1.0
+					entry.cool = 2.0
+				if entry.timer <= 0.0 and not watched:
+					_enter(entry, "rise", 2.0)
+			else:
+				# Up on its thread. "rise" climbs; "hunt" hangs and drifts to be over you.
+				var up_speed := clampf((high - at.y) * 2.0, -2.0, 6.0)
+				if state == "rise" and (entry.timer <= 0.0 or at.y >= high - 0.3):
+					_enter(entry, "hunt", 0.0)
+				var drift := Vector3.ZERO
+				if awake and not watched and far_h > 0.8:
+					drift = toward * 4.0
+				node.move_and_collide(Vector3(drift.x, up_speed + sin(t * 1.3) * 0.4, drift.z) * delta)
+				entry.vy = 0.0
+				if awake and state == "hunt" and entry.cool <= 0.0 and far_h < 3.2 and (not watched or far < 5.0):
+					c._cue("mantle", at)
+					entry.vy = -6.0
+					_enter(entry, "drop", 0.0)
+				_face(node, toward, delta)
+				entry.wind = lerpf(entry.wind, 0.0, minf(1.0, delta * 14.0))
+				return
+		"still":
+			var watched: bool = gaze > 0.62 and far < 46.0
+			entry.near = float(entry.get("near", 0.0)) + delta if watched and far_h < 4.0 else 0.0
+			if not awake:
+				face = Vector3.ZERO
+			elif state == "rear":
+				wind = 1.0 - entry.timer / 0.5
+				if entry.timer <= 0.0:
+					entry.dir = toward
+					entry.strike = 1.0
+					c._cue("growl", at)
+					_enter(entry, "lash", 0.3)
+			elif state == "lash":
+				want = (entry.dir as Vector3) * 13.0
+				if far < size + 1.8:
+					c._hurt(entry.hurt, at, "CUT")
+					entry.cool = 2.6
+					_enter(entry, "back", 0.7)
+				elif entry.timer <= 0.0:
+					entry.cool = 1.8
+					_enter(entry, "back", 0.4)
+			elif state == "back":
+				want = -toward * 7.0
+				if entry.timer <= 0.0:
+					_enter(entry, "hunt", 0.0)
+			elif watched:
+				face = Vector3.ZERO   # not a muscle
+				if entry.cool <= 0.0 and entry.near > 0.9:
+					face = toward
+					_enter(entry, "rear", 0.5)
+			elif far_h < 3.6 and entry.cool <= 0.0:
+				_enter(entry, "rear", 0.5)
+			elif far_h > 2.4:
+				want = toward * 9.5
+		"coil":
+			var turn := 1.0 if sin(entry.phase * 5.0) > 0.0 else -1.0
+			if not awake:
+				pass
+			elif state == "rear":
+				wind = 1.0 - entry.timer / 0.6
+				if entry.timer <= 0.0:
+					entry.dir = toward
+					entry.strike = 0.9
+					c._cue("growl", at)
+					_enter(entry, "lunge", 0.6)
+			elif state == "lunge":
+				want = (entry.dir as Vector3) * 12.0
+				face = entry.dir
+				if far < size + 1.3:
+					c._hurt(entry.hurt, at, "COILED")
+					entry.strike = 1.0
+					entry.cool = 3.0
+					_enter(entry, "off", 1.0)
+				elif entry.timer <= 0.0:
+					entry.cool = 2.0
+					_enter(entry, "off", 0.5)
+			elif state == "off":
+				want = toward.rotated(up, turn * 2.3) * 6.5
+				face = want.normalized()
+				if entry.timer <= 0.0:
+					_enter(entry, "hunt", 0.0)
+			else:
+				# Round and round, each lap closer.
+				var ring := 8.0 + 2.0 * sin(t * 0.5)
+				var inward := clampf((far_h - ring) / 4.0, -0.8, 1.0)
+				want = (toward.rotated(up, turn * 1.5) + toward * inward).normalized() * 6.0
+				want = want.rotated(up, sin(t * 6.0) * 0.35)
+				face = want.normalized()
+				if entry.cool <= 0.0 and far_h < 10.0:
+					face = toward
+					_enter(entry, "rear", 0.6)
+		"flit":
+			if not awake:
+				return
+			var goal: Vector3
+			if state == "dive":
+				goal = entry.to
+				if (chest - at).length() < size + 0.9:
+					c._hurt(entry.hurt, at, "SMOTHERED")
+					c.world.on_your_face()
+					entry.cool = 3.0
+					_enter(entry, "flee", 1.0)
+				elif entry.timer <= 0.0:
+					entry.cool = 1.8
+					_enter(entry, "flee", 0.8)
+			elif state == "flee":
+				goal = at - toward * 6.0 + Vector3.UP * 4.0
+				if entry.timer <= 0.0:
+					_enter(entry, "hunt", 0.0)
+			else:
+				# Never where it just was: a new place to hang every so often.
+				var k := floorf(t * 1.6)
+				goal = chest + Vector3(sin(k * 2.7 + entry.phase) * 6.0, 1.6 + sin(k * 1.3) * 1.4, cos(k * 2.7 + entry.phase) * 6.0)
+				if entry.cool <= 0.0 and far < 14.0 and gaze < 0.75:
+					entry.to = chest + toward * 1.2
+					entry.strike = 0.8
+					_enter(entry, "dive", 0.9)
+				elif entry.cool <= -0.0 and far < 9.0 and entry.timer <= 0.0 and fposmod(t * 0.23, 1.0) < 0.04:
+					entry.to = chest + toward * 1.2
+					_enter(entry, "dive", 0.9)
+			var go := (goal - at).limit_length(1.0) * (12.0 if state == "dive" else 7.0)
+			go += Vector3(sin(t * 23.0), sin(t * 17.0), sin(t * 29.0)) * 1.4
+			node.move_and_collide(go * delta)
+			_face(node, toward, delta)
+			return
 		_:
 			pass
+	# A wall between you and it: it goes over the wall rather than standing at the foot of it.
+	if awake and far_h > 2.2 and (state == "hunt" or state == "creep") and kind.act in CLIMBERS and want.length_squared() > 1.0 and entry.get("grip", Vector3.ZERO) == Vector3.ZERO and float(entry.get("let_go", 0.0)) <= 0.0 and _ground(node):
+		var face_wall := _wall(node, at, toward, size + 1.3)
+		if not face_wall.is_empty():
+			entry.grip = (face_wall.normal as Vector3).normalized()
+			entry.vy = 0.0
+			entry.wind = 0.0
+			return
 	_walk(entry, delta, want, state == "leap")
 	if absf(face.y) < 0.98 and face.length_squared() > 0.01:
-		var flat_face := Vector3(face.x, 0, face.z)
-		if flat_face.length_squared() > 0.0001:
-			node.basis = node.basis.slerp(Basis.looking_at(flat_face.normalized()), minf(1.0, delta * 9.0))
+		_face(node, face, delta)
 	entry.wind = lerpf(entry.wind, wind, minf(1.0, delta * 14.0))
+
+static func _face(node: Node3D, way: Vector3, delta: float) -> void:
+	var flat := Vector3(way.x, 0, way.z)
+	if flat.length_squared() > 0.0001:
+		node.basis = node.basis.orthonormalized().slerp(Basis.looking_at(flat.normalized()), minf(1.0, delta * 9.0))
 
 # 1 when the player's view points straight at the creature, falling away to 0 at the edge of view.
 static func _gaze(c, at: Vector3) -> float:

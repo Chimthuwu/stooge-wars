@@ -141,16 +141,25 @@ func add(other: RefCounted) -> void:
 	colours.append_array(other.colours)
 
 # The mesh, with the origin moved to `pivot`.
-func to_mesh(pivot: Vector3 = Vector3.ZERO) -> ArrayMesh:
+func to_mesh(pivot: Vector3 = Vector3.ZERO, smooth: bool = false) -> ArrayMesh:
 	var out_points := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var accumulated := {}
+	var keys: Array[String] = []
 	for i in range(0, points.size(), 3):
 		var a := points[i] - pivot
 		var b := points[i + 1] - pivot
 		var c := points[i + 2] - pivot
 		var normal := -(b - a).cross(c - a).normalized()
 		out_points.append_array([a, b, c])
-		normals.append_array([normal, normal, normal])
+		for point in [a, b, c]:
+			var key := "%d:%d:%d" % [roundi(point.x * 100000.0), roundi(point.y * 100000.0), roundi(point.z * 100000.0)]
+			keys.append(key)
+			accumulated[key] = accumulated.get(key, Vector3.ZERO) + normal
+			normals.append(normal)
+	if smooth:
+		for i in normals.size():
+			normals[i] = accumulated[keys[i]].normalized()
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)
 	data[Mesh.ARRAY_VERTEX] = out_points

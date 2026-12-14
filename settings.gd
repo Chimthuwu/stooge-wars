@@ -2,6 +2,7 @@ extends RefCounted
 # Keys, sound, mouse and match choices, remembered between sessions.
 
 const PATH := "user://settings.cfg"
+const Fighter := preload("res://fighter.gd")
 # id, name shown in Options, default ("k" key or "m" mouse button)
 const ACTIONS := [
 	["move_forward", "FORWARD", "k", KEY_W],
@@ -84,6 +85,7 @@ var hell_distortion := 0.55
 var music_volume := 0.5
 var last_arena := 0      # the arena and the open world you picked last
 var last_world := -1
+var look: Array = Fighter.default_look()   # your character, see fighter.gd
 
 func _init(owner_game) -> void:
 	game = owner_game
@@ -315,6 +317,7 @@ func load_file() -> void:
 		controller_sensitivity = clampf(float(file.get_value("controller", "sensitivity", controller_sensitivity)), 0.5, 6.0)
 		deadzone = clampf(float(file.get_value("controller", "deadzone", deadzone)), 0.05, 0.6)
 		vibration = bool(file.get_value("controller", "vibration", vibration))
+		look = Fighter.clean(file.get_value("look", "fighter", look))
 		for id in pad:
 			var saved = file.get_value("pad", id, 0)
 			if saved is Array and saved.size() == 3:
@@ -331,10 +334,24 @@ func load_match() -> void:
 	mp.bot_count = clampi(int(file.get_value("match", "bots", mp.bot_count)), 0, mp.MAX_BOTS)
 	mp.skill = clampi(int(file.get_value("match", "skill", mp.skill)), 0, mp.Bot.SKILLS.size() - 1)
 	mp._take_bot_teams(file.get_value("match", "bot_teams", []))
-	game.arena_choice = clampi(int(file.get_value("match", "arena", 0)), 0, game.LAST_ARENA)
-	last_arena = int(file.get_value("match", "last_arena", last_arena))
-	last_world = int(file.get_value("match", "last_world", last_world))
+	# A saved index is only meaningful with the map list it was written against. A file from before
+	# the catalog (or from any older numbering) is migrated by name, never clamped into whatever
+	# now sits at that number: the arenas that were removed fall back to Bridgeworks.
+	var schema := int(file.get_value("match", "map_catalog", 1))
+	var saved_map := int(file.get_value("match", "arena", 0))
+	var saved_last_arena := int(file.get_value("match", "last_arena", last_arena))
+	var saved_last_world := int(file.get_value("match", "last_world", last_world))
+	if schema < MapCatalog.VERSION:
+		saved_map = MapCatalog.migrate(saved_map)
+		saved_last_arena = MapCatalog.migrate(saved_last_arena)
+		saved_last_world = MapCatalog.migrate(saved_last_world)
+	game.arena_choice = saved_map if MapCatalog.valid(saved_map) else MapCatalog.BRIDGEWORKS
+	last_arena = saved_last_arena if MapCatalog.is_arena(saved_last_arena) else MapCatalog.BRIDGEWORKS
+	last_world = saved_last_world if (saved_last_world == -1 or MapCatalog.is_open_world(saved_last_world)) else MapCatalog.CITY_TO_MOON
 	_note_arena()
+	# Write the migrated values straight back, so a second run has nothing to migrate.
+	if schema < MapCatalog.VERSION:
+		save()
 
 func _note_arena() -> void:
 	if game.arena_choice >= game.SKY:
@@ -362,11 +379,16 @@ func save() -> void:
 	file.set_value("graphics", "textures", textures)
 	file.set_value("graphics", "msaa", msaa)
 	file.set_value("graphics", "render_scale", render_scale)
+	file.set_value("match", "arena", game.arena_choice)
+	file.set_value("match", "last_arena", last_arena)
+	file.set_value("match", "last_world", last_world)
+	file.set_value("match", "map_catalog", MapCatalog.VERSION)
 	file.set_value("controller", "sensitivity", controller_sensitivity)
 	file.set_value("controller", "deadzone", deadzone)
 	file.set_value("controller", "vibration", vibration)
 	for id in pad:
 		file.set_value("pad", id, pad[id])
+	file.set_value("look", "fighter", look)
 	file.set_value("presentation","hell_flashes",hell_flashes)
 	file.set_value("presentation","hell_distortion",hell_distortion)
 	file.set_value("mouse", "sensitivity", game.mouse_sensitivity)

@@ -10,7 +10,7 @@ func _process(_d) -> bool:
 	f += 1
 	if f == 3:
 		game.mp.bot_count = 0
-		game.arena_choice = 10
+		game.arena_choice = game.CITY
 		game._build_arena()
 	elif f == 10:
 		var w = game.sky_world

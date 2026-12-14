@@ -1,6 +1,9 @@
 extends Control
-# Every menu: a column down the left with the arena showing behind it.
+# Every menu: a column down the left with the arena showing behind it. The arena and multiplayer pages
+# put the player's own fighter down the right, with the way into the creator under it.
 
+const Fighter := preload("res://fighter.gd")
+const Watchers := preload("res://watchers.gd")
 const BONE := Color(0.9, 0.93, 0.88)
 const DIM := Color(0.56, 0.56, 0.6)
 const ACID := Color(0.72, 1.0, 0.25)    # whatever you are about to press
@@ -8,17 +11,14 @@ const ARENA := Color(1.0, 0.16, 0.38)   # arenas and their pages
 const INK := Color(0.018, 0.012, 0.024)
 const WORLD := Color(0.72, 0.28, 1.0)   # open worlds
 # In game.gd's order: the arenas first, then the open worlds from game.SKY on.
+# The map menu, in MapCatalog order. Names and descriptions are the catalog's: this array is the
+# menu's copy of it, and `tools/arena_check.gd` fails if the two ever disagree.
 const MAPS := [
 	{"name": "BRIDGEWORKS", "about": "Bridges and decks between two ends, with jump pads."},
 	{"name": "REACTOR FOUNDRY", "about": "A foundry floor fought over round the reactor."},
-	{"name": "ORBITAL SCAFFOLD", "about": "Low gravity decks and ramps out in orbit."},
-	{"name": "SKYRIG", "about": "A low gravity rig. Long jumps, long drops."},
-	{"name": "DEADHALL", "about": "Tight brick halls, stairs and a lava pit."},
-	{"name": "HELIX STATION", "about": "An industrial atrium: pit, catwalk ring, gallery and corner rooms."},
-	{"name": "SALVAGE YARD", "about": "Container lanes, a crane deck and a night scrapyard."},
-	{"name": "FACING WORLDS", "about": "Two asteroid towers, a two-lane bridge and a flag dais. Deathmatch adaptation."},
-	{"name": "DECK 16", "about": "Three-tier industrial hall: slime pools, catwalk ring, rocket chamber."},
-	{"name": "PHOBOS", "about": "Low-gravity station: three-level core, sniper tower, outer-space roof."},
+	{"name": "HELIX STATION", "about": "An underground atrium: masonry, a black pit you can fight out of, a catwalk ring and a gallery."},
+	{"name": "SALVAGE YARD", "about": "Container lanes, a crane deck and a night scrapyard, with a few decks hanging over the lanes."},
+	{"name": "PSYCHOSIS BASIN", "about": "A violet lake under an ancient platform complex, watched."},
 	{"name": "CITY TO MOON", "about": "Tower City's dense core, highways, landmarks and train, with a direct climb to the moon."},
 	{"name": "JOURNEY", "about": "You wake at the bottom. Nothing is explained."},
 ]
@@ -28,6 +28,9 @@ var page := ""
 var note := ""
 var heading := ""
 var came_from := "main"
+var creator_from := "main"  # the page the creator was opened from, to go back to
+var keep_rooms := false      # coming back from the creator: the room browser is left as it was
+var last_view := Vector2.ZERO
 var capturing := ""
 var room_input: LineEdit
 var password_input: LineEdit
@@ -41,8 +44,25 @@ var mp_kind := "arena"    # "arena" or "roam": which of the two multiplayer entr
 var controls_tab := "keys"   # "keys" or "pad"
 var capturing_pad := ""
 var pending := {}         # a rebind waiting on what to do with the action that already held it
-const JOURNEY := 11       # Crawling Out of Hell: its own entry, never in a room
+const JOURNEY := MapCatalog.JOURNEY   # Crawling Out of Hell: its own entry, never in a room
 var last_rooms = null
+var turntable: Node3D      # the character preview, while that page is open
+var preview_parts := {}    # its joints, so the preview can breathe and wobble
+var preview_walk := {}
+var preview_camera: Camera3D
+var preview_yaw := 0.45
+var preview_zoom := 1.0
+var preview_bounds := AABB(Vector3(-0.35, 0, -0.2), Vector3(0.7, 1.9, 0.4))
+var preview_points := PackedVector2Array()   # each vertex as (out from the turn axis, from the model's middle)
+var preview_fit_size := Vector2.ZERO          # the panel shape the framing distance was worked out for
+var preview_fit_distance := 4.0
+var preview_view_size := Vector2.ZERO
+var preview_mouse_mode_before_drag := Input.MOUSE_MODE_VISIBLE
+var preview_drag := false
+var preview_manual := false   # the player has taken the turn by hand; stop the idle spin
+var preview_light := 0
+var preview_lights: Array = []
+var creator_tab := "body"
 var column: VBoxContainer
 var scroller: ScrollContainer
 var heavy: FontVariation
@@ -66,10 +86,15 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 	if next_page.begins_with("options") and not page.begins_with("options"):
 		came_from = page
 	if next_page == "multiplayer" and page != "multiplayer":
-		new_map = -1
-		last_rooms = null
+		# Coming back from the creator keeps whatever the player had already typed and chosen.
+		if not keep_rooms:
+			new_map = -1
+			last_rooms = null
+		keep_rooms = false
+	elif next_page != "character":
+		keep_rooms = false
 	# The main menu sits over the city; coming back from an arena preview builds it again.
-	if next_page == "main" and game.menu_city and game.arena_choice != 10 and not game.mp.connected():
+	if next_page == "main" and game.menu_city and game.arena_choice != game.CITY and not game.mp.connected():
 		game._set_arena(10)
 	var scrolled := scroller.scroll_vertical if next_page == page and is_instance_valid(scroller) else 0
 	page = next_page
@@ -87,7 +112,9 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		child.queue_free()
 	_backdrop()
 	match page:
-		"main": _main_page()
+		"main":
+			_main_page()
+			_watching_eye()
 		"play": _play_page()
 		"multiplayer": _multiplayer_page()
 		"options_sound": _sound_page()
@@ -95,6 +122,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		"options_controls": _controls_page()
 		"loading": _loading_page()
 		"exit": _exit_page()
+		"character": _character_page()
 		"pause": _pause_page()
 		"finished": _finished_page()
 	if not focused.is_empty():
@@ -105,7 +133,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		scroller.set_deferred("scroll_vertical", scrolled)
 	# The city flight shows behind every page of the front end, not behind the pause menu.
 	if is_instance_valid(game.flyover):
-		game.flyover.set_active(game.game_state == "title" and game.arena_choice == 10 and not page in ["pause", "finished"])
+		game.flyover.set_active(game.game_state == "title" and game.arena_choice == game.CITY and not page in ["pause", "finished"])
 
 # For tests and screenshots: a page by name, with the choices that lead to it.
 func open_named(name: String) -> void:
@@ -126,12 +154,21 @@ func open_named(name: String) -> void:
 
 # ---------------------------------------------------------------- pieces
 
+# How wide the left column is. Pages that show the fighter on the right take a little less room, and
+# everything narrows together in a small window so the two never overlap.
+func _left_width() -> float:
+	if page.begins_with("options"):
+		return 880.0
+	if page in ["play", "multiplayer", "character"]:
+		return clampf(size.x * 0.56, 400.0, 620.0)
+	return 600.0
+
 func _backdrop() -> void:
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color = Color(0, 0, 0, 0.22 if page == "main" else (0.38 if is_instance_valid(game.flyover) and game.flyover.active else 0.62))
 	add_child(shade)
-	var width := 880.0 if page.begins_with("options") else 600.0
+	var width := _left_width()
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.72, 1.0])
 	gradient.colors = PackedColorArray([Color(INK, 0.97), Color(INK, 0.9), Color(INK, 0.0)])
@@ -175,6 +212,10 @@ func _label(parent: Control, text: String, font_size: int, color: Color, bold: b
 	label.add_theme_color_override("font_color", color)
 	if bold:
 		label.add_theme_font_override("font", heavy)
+	# A hint that runs the width of the page wraps instead of pushing the column wider than the panel
+	# it scrolls in. A label inside a row keeps its one line: its row has its own columns to share.
+	if parent == column:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(label)
 	return label
 
@@ -569,9 +610,616 @@ func _main_page() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gap(2)
+	var last := HBoxContainer.new()
+	last.add_theme_constant_override("separation", 6)
+	column.add_child(last)
+	var character := _button(last, "CHARACTER", func():
+		creator_from = "main"
+		open("character"), 36, 17)
+	character.name = "CHARACTER"
+	character.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not OS.has_feature("web"):
-		_button(column, "EXIT", func(): open("exit"), 36, 17).name = "EXIT"
+		var leave := _button(last, "EXIT", func(): open("exit"), 36, 17)
+		leave.name = "EXIT"
+		leave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	journey.grab_focus()
+
+# Something over the city, looking at whoever is at the menu.
+func _watching_eye() -> void:
+	var side := 620.0
+	var lid := Watchers.ScreenEye.new(side, Color(0.55, 0.95, 0.8), 0.82)
+	lid.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	lid.offset_left = -side - 90.0
+	lid.offset_right = -90.0
+	lid.offset_top = -side * 0.62
+	lid.offset_bottom = side * 0.38
+	lid.wait = 1.2
+	add_child(lid)
+
+# The creator: gender first, then a tab per part of the character, with the fighter turning on the
+# right and saved as you go. DONE goes back to whichever page opened it.
+func _character_page() -> void:
+	_title("CHARACTER", 46, "Build them. Nothing here changes how they play.", ARENA)
+	# A look loaded from an older save, or set by a test, may still be six or seven values.
+	game.settings.look = Fighter.clean(game.settings.look)
+	var look: Array = game.settings.look
+	# GENDER is the first decision, and it keeps everything else so a player can compare.
+	_label(column, "GENDER", 13, DIM, true)
+	var gender_row := HBoxContainer.new()
+	gender_row.add_theme_constant_override("separation", 6)
+	column.add_child(gender_row)
+	for entry in [[true, "FEMALE"], [false, "MALE"]]:
+		var want_female: bool = entry[0]
+		var label: String = entry[1]
+		var button := _button(gender_row, label, func():
+			game.settings.look = Fighter.with_gender(game.settings.look, want_female)
+			game.settings.save()
+			open("character"), 38, 17)
+		button.name = "gender_" + label.to_lower()
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if Fighter.is_female(look) == want_female:
+			for state in ["normal", "hover", "focus", "pressed"]:
+				button.add_theme_stylebox_override(state, _style(Color(ARENA, 0.42), Color.WHITE, 8))
+	_label(column, "%s  •  %s" % [Fighter.gender_name(look), Fighter.option_name(0, look[0])], 14, DIM)
+	_creator_tabs()
+	_gap(4)
+	match creator_tab:
+		"body": _creator_body(look)
+		"species": _creator_species(look)
+		"hair": _creator_hair(look)
+		"face": _creator_face(look)
+		"wardrobe": _creator_wardrobe(look)
+		"physics": _creator_physics(look)
+	_gap(6)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	column.add_child(row)
+	var surprise := _button(row, "SURPRISE ME", func():
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		var made: Array = Fighter.random_look(rng)
+		made = Fighter.with_gender(made, Fighter.is_female(game.settings.look))
+		game.settings.look = made
+		game.settings.save()
+		open("character"), 42, 17)
+	surprise.name = "RANDOM"
+	surprise.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	surprise.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var done := _primary("DONE", func(): open(creator_from))
+	done.name = "DONE"
+	var first: Button = find_child("body_forward", true, false)
+	if first != null:
+		first.grab_focus()
+	_fighter_panel(false, true)
+
+func _creator_tabs() -> void:
+	var row := GridContainer.new()
+	row.columns = 3
+	row.add_theme_constant_override("h_separation", 4)
+	row.add_theme_constant_override("v_separation", 4)
+	column.add_child(row)
+	for entry in [["BODY", "body"], ["SPECIES", "species"], ["HAIR", "hair"], ["FACE", "face"], ["WARDROBE", "wardrobe"], ["PHYSICS", "physics"]]:
+		var tab_id: String = entry[1]
+		var button := _button(row, entry[0], func():
+			creator_tab = tab_id
+			open("character"), 30, 12)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.clip_text = true
+		if creator_tab == tab_id:
+			for state in ["normal", "hover", "focus", "pressed"]:
+				button.add_theme_stylebox_override(state, _style(Color(ACID, 0.36), Color.WHITE, 6))
+
+# One row for a slot that steps one option at a time.
+func _creator_choice(slot: int, label: String, colour: Color = BONE, enabled: bool = true) -> void:
+	var shown := Fighter.option_name(slot, game.settings.look[slot])
+	_choice(Fighter.KEYS[slot], label, shown, func(step):
+		var limits: Array = Fighter.counts()
+		game.settings.look[slot] = posmod(game.settings.look[slot] + step, limits[slot])
+		game.settings.save()
+		open("character"), enabled, colour)
+
+# A body or face choice that also makes sure the rest of the look can draw it.
+func _creator_body(look: Array) -> void:
+	var female: bool = Fighter.is_female(look)
+	_choice("body", "BODY", Fighter.option_name(0, look[0]), func(step):
+		var wanted: bool = Fighter.is_female(game.settings.look)
+		var list: Array = [5, 6, 7, 8, 9] if wanted else [0, 1, 2, 3, 4]
+		var at: int = list.find(game.settings.look[0])
+		at = 0 if at < 0 else at
+		game.settings.look[0] = list[posmod(at + step, list.size())]
+		game.settings.save()
+		open("character"))
+	_creator_choice(6, "FIGURE", BONE, female)
+	_label(column, "SILHOUETTE", 13, DIM, true)
+	var silhouettes := GridContainer.new()
+	silhouettes.columns = 4
+	silhouettes.add_theme_constant_override("h_separation", 4)
+	silhouettes.add_theme_constant_override("v_separation", 4)
+	column.add_child(silhouettes)
+	for i in Fighter.FIGURES.size():
+		var figure_index: int = i
+		var button := _button(silhouettes, Fighter.FIGURES[i], func():
+			game.settings.look[6] = figure_index
+			for slot in range(24, 32):
+				game.settings.look[slot] = 4
+			game.settings.save()
+			open("character"), 27, 11)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.clip_text = true
+		button.disabled = not female
+		if look[6] == i:
+			button.add_theme_stylebox_override("normal", _style(Color(ACID, 0.36), ACID, 5))
+	_label(column, "PROPORTIONS", 13, DIM, true)
+	_creator_proportion(24, "BUST", female)
+	_creator_proportion(25, "WAIST", female)
+	_creator_proportion(26, "HIPS", female)
+	_creator_proportion(27, "GLUTES", female)
+	_creator_proportion(28, "THIGHS", female)
+	_creator_proportion(29, "HEIGHT")
+	_creator_proportion(30, "SHOULDERS")
+	_creator_proportion(31, "MUSCLE")
+	_label(column, "The figure is a preset; the sliders then shape it. TINY to MAX.", 13, DIM)
+	_label(column, "Height stays inside the walk cycle; the hit capsule never changes.", 13, DIM)
+
+func _creator_proportion(slot: int, label: String, enabled: bool = true) -> void:
+	if not enabled:
+		_label(column, label + "  —", 14, Color(DIM, 0.6))
+		return
+	var slider := _slider(label, 0, 8, 1, game.settings.look[slot], func(value: float):
+		game.settings.look[slot] = int(value)
+		_refresh_preview())
+	slider.editable = true
+
+func _creator_species(look: Array) -> void:
+	var options := Fighter.SPECIES if Fighter.is_female(look) else [Fighter.SPECIES[0]]
+	_choice("species", "SPECIES", Fighter.option_name(7, look[7]), func(step):
+		var s: Array = game.settings.look
+		var current := options.find(Fighter.SPECIES[s[7]])
+		s[7] = 0 if options.size() == 1 else posmod(current + step, options.size())
+		s[7] = Fighter.SPECIES.find(options[s[7]])
+		if s[7] == 1:
+			if s[33] == 0:
+				s[33] = 1
+			if s[34] == 0:
+				s[34] = 1
+			s[35] = 0
+			s[36] = 1
+		game.settings.save()
+		open("character"))
+	_creator_choice(22, "SKIN", Fighter.SKINS[look[22]][1].lightened(0.15))
+	_creator_choice(23, "MARKINGS", Fighter.SKINS[look[22]][1].lightened(0.15))
+	_label(column, "Ears, tails, horns and whiskers remain available as individual features.", 13, DIM)
+	_creator_choice(33, "EARS", Fighter.SKINS[look[22]][1].lightened(0.15))
+	_creator_choice(34, "TAIL", Fighter.HAIR_COLOURS[look[9]][1].lightened(0.15))
+	_creator_choice(35, "HORNS", Color(0.86, 0.8, 0.68))
+	_creator_choice(36, "WHISKERS")
+
+func _creator_hair(look: Array) -> void:
+	_creator_choice(1, "HEAD")
+	_choice("hair", "HAIR", Fighter.option_name(8, look[8]), func(step):
+		var s: Array = game.settings.look
+		s[8] = posmod(s[8] + step, Fighter.HAIRS.size())
+		# A separate hairstyle replaces the hair a face head already carries.
+		if s[8] != 0 and s[1] in [9, 10, 11, 12]:
+			s[1] = 13
+		game.settings.save()
+		open("character"))
+	_creator_choice(9, "HAIR COLOUR", Fighter.HAIR_COLOURS[look[9]][1].lightened(0.15))
+	_creator_choice(10, "HIGHLIGHT", Fighter.HAIR_COLOURS[look[10]][1].lightened(0.15))
+	_creator_choice(20, "HEAD ACCESSORY")
+	_label(column, "The FACE head shows a bare face; the helmets keep their own look.", 13, DIM)
+
+func _creator_face(look: Array) -> void:
+	_creator_choice(1, "HEAD")
+	_creator_choice(11, "EYE COLOUR", Fighter.EYE_COLOURS[look[11]][1].lightened(0.15))
+	_creator_choice(12, "EYE SHAPE")
+	_creator_choice(13, "EXPRESSION", Color(1.0, 0.55, 0.7))
+	_creator_choice(14, "MAKEUP", Color(0.9, 0.5, 0.8))
+	_creator_choice(15, "LIP COLOUR", Fighter.LIP_COLOURS[look[15]][1].lightened(0.15))
+	if look[1] not in [5, 9, 10, 11, 12, 13]:
+		_label(column, "This head hides the face. Choose FACE under HEAD to see these.", 13, Color(1.0, 0.6, 0.35))
+	else:
+		_label(column, "Expressions are real geometry: closed eyes, heart eyes, smirks, winks.", 13, DIM)
+
+func _creator_wardrobe(look: Array) -> void:
+	if not Fighter.is_female(look):
+		_label(column, "The wardrobe shapes the feminine bodies. Masculine bodies keep their built-in kit; hats, collars, ears and tails still apply.", 13, Color(1.0, 0.6, 0.35))
+	_label(column, "OUTFIT", 13, DIM, true)
+	var presets := [
+		["GLAMOUR", {16: 3, 17: 2, 18: 2, 19: 2, 20: 0, 21: 3}],
+		["CYBERPUNK", {16: 5, 17: 3, 18: 4, 19: 3, 20: 5, 21: 1}],
+		["FANTASY", {16: 3, 17: 7, 18: 3, 19: 0, 20: 6, 21: 3}],
+		["CASUAL", {16: 4, 17: 3, 18: 4, 19: 4, 20: 7, 21: 4}],
+		["FELINE", {16: 9, 17: 1, 18: 3, 19: 0, 20: 1, 21: 2}],
+		["LINGERIE", {16: 10, 17: 1, 18: 2, 19: 1, 20: 0, 21: 1}],
+		["NAKED", {16: 11, 17: 8, 18: 5, 19: 0, 20: 0, 21: 0}],
+	]
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	column.add_child(grid)
+	for entry in presets:
+		var preset: Dictionary = entry[1]
+		var button := _button(grid, entry[0], func():
+			var s: Array = game.settings.look
+			for k in preset:
+				s[int(k)] = preset[k]
+			game.settings.save()
+			open("character"), 28, 12)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.clip_text = true
+	_label(column, "PIECES", 13, DIM, true)
+	_creator_choice(16, "TOP", Fighter.COLOURS[look[3]][1].lightened(0.2))
+	_creator_choice(17, "BOTTOM", Fighter.COLOURS[look[3]][1].lightened(0.2))
+	_creator_choice(18, "FOOTWEAR", Fighter.COLOURS[look[4]][1].lightened(0.2))
+	_creator_choice(19, "LEGWEAR", Fighter.COLOURS[look[4]][1].lightened(0.2))
+	_creator_choice(20, "HEAD ACCESSORY")
+	_creator_choice(21, "NECK ACCESSORY")
+	_label(column, "SUIT and ARMOUR set the cloth colours; GLOW is the lit trim and the team colour.", 13, DIM)
+	_creator_choice(2, "BACK")
+	_creator_choice(3, "SUIT", Fighter.COLOURS[look[3]][1].lightened(0.2))
+	_creator_choice(4, "ARMOUR", Fighter.COLOURS[look[4]][1].lightened(0.2))
+	_creator_choice(5, "GLOW", Fighter.glow_of(look))
+	_label(column, "BARE on top and bottom is the naked option. Every piece is separate.", 13, DIM)
+
+func _creator_physics(look: Array) -> void:
+	_label(column, "SECONDARY MOTION", 13, DIM, true)
+	var slider := _slider("BOUNCE", 0, 8, 1, look[32], func(value: float):
+		game.settings.look[32] = int(value)
+		_refresh_preview())
+	slider.editable = true
+	_label(column, "0 is still; 4 is natural; 8 is deliberately exaggerated.", 13, DIM)
+	_label(column, "The bust, glutes, long hair and cat tails follow running, jumping and landing.", 13, DIM)
+	_label(column, "It is simulated locally and settles in about a second. Distant bodies run it cheaper.", 13, DIM)
+	_gap(4)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	column.add_child(row)
+	var turn := func() -> void:
+		preview_yaw += PI * 0.5
+		preview_manual = true
+	var turn_button := _button(row, "TURN 90°", turn, 34, 15)
+	turn_button.name = "spin_preview"
+	turn_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var spin := func() -> void:
+		preview_manual = false
+	var spin_button := _button(row, "SPIN", spin, 34, 15)
+	spin_button.name = "auto_spin"
+	spin_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+# Rebuilds only the fighter in the preview, so a slider can move without losing the drag.
+func _refresh_preview() -> void:
+	if not is_instance_valid(turntable):
+		return
+	for child in turntable.get_children():
+		turntable.remove_child(child)
+		child.queue_free()
+	preview_walk = {}
+	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look)))
+
+
+# The turning fighter, mounted into whatever holder a page gives it. One builder for both the creator and
+# the panels on the match pages, so nobody is ever shown a second, different version of themselves.
+func _mount_preview(holder: Control, interactive: bool = false) -> void:
+	# A plain control with a screen on it, not a SubViewportContainer: that one reports its viewport's size
+	# as its own minimum, so in a column that expands it grows a little every layout pass and pushes the
+	# last row of the panel out of the window.
+	var view := SubViewport.new()
+	view.own_world_3d = true
+	view.transparent_bg = true
+	view.msaa_3d = Viewport.MSAA_4X
+	holder.add_child(view)
+	var screen := TextureRect.new()
+	screen.name = "fighter_screen"
+	screen.texture = view.get_texture()
+	screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	screen.stretch_mode = TextureRect.STRETCH_SCALE
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(screen)
+	var fit := func() -> void:
+		var want := Vector2i(maxi(2, int(holder.size.x)), maxi(2, int(holder.size.y)))
+		if view.size != want:
+			view.size = want
+			_place_preview_camera()
+	fit.call()
+	holder.resized.connect(fit)
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_CLEAR_COLOR
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.52, 0.52, 0.55)
+	environment.ambient_light_energy = 0.95
+	var holder_world := WorldEnvironment.new()
+	holder_world.environment = environment
+	view.add_child(holder_world)
+	# A neutral studio backdrop, so a dark outfit and a pale skin tone both read against the page.
+	var back_mesh := QuadMesh.new()
+	back_mesh.size = Vector2(4.4, 4.4)
+	var back_material := StandardMaterial3D.new()
+	back_material.albedo_color = Color(0.115, 0.12, 0.145)
+	back_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var backdrop := MeshInstance3D.new()
+	backdrop.mesh = back_mesh
+	backdrop.material_override = back_material
+	backdrop.position = Vector3(0, 1.15, 1.4)
+	backdrop.rotation.y = PI
+	view.add_child(backdrop)
+	preview_lights = []
+	for spec in [[Vector3(-0.7, -0.5, 0), 1.3, Color(1.0, 0.95, 0.88)],
+		[Vector3(-0.2, 2.6, 0), 1.1, Color(0.8, 0.82, 0.95)],
+		[Vector3(0.1, -0.4, 2.4), 0.7, Color(1.0, 0.35, 0.6)],
+		[Vector3(0.1, -0.15, 0), 0.65, Color(1.0, 0.94, 0.9)]]:
+		var light := DirectionalLight3D.new()
+		light.rotation = spec[0]
+		light.light_energy = spec[1]
+		light.light_color = spec[2]
+		view.add_child(light)
+		preview_lights.append(light)
+	_preview_lighting()
+	var camera := Camera3D.new()
+	camera.fov = 34.0
+	view.add_child(camera)
+	preview_camera = camera
+	_place_preview_camera()
+	turntable = Node3D.new()
+	view.add_child(turntable)
+	turntable.rotation.y = preview_yaw
+	preview_walk = {}
+	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look)))
+	# Measure the finished fighter once. It is rebuilt whenever the look changes (the page reopens), so
+	# the camera can frame the real model rather than the standing default.
+	_measure_preview()
+	_place_preview_camera()
+	if not interactive:
+		return
+	# A showroom: drag to turn it, wheel to zoom, and buttons for the three views that matter.
+	holder.mouse_filter = Control.MOUSE_FILTER_STOP
+	holder.gui_input.connect(_preview_input)
+	var hint := _label(holder, "DRAG TO TURN   •   WHEEL TO ZOOM", 11, Color(BONE, 0.72), true)
+	hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	hint.offset_top = 6
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var controls := HBoxContainer.new()
+	controls.add_theme_constant_override("separation", 3)
+	controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	controls.offset_left = 6
+	controls.offset_right = -6
+	controls.offset_top = -34
+	controls.offset_bottom = -4
+	holder.add_child(controls)
+	for entry in [["FRONT", 0.0], ["SIDE", PI * 0.5], ["REAR", PI]]:
+		var angle: float = entry[1]
+		var choose := func() -> void:
+			preview_yaw = angle
+			preview_manual = true
+		var b := _button(controls, entry[0], choose, 28, 11)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.clip_text = true
+	_zoom_button(controls, "−", 0.12)
+	_zoom_button(controls, "+", -0.12)
+	var relight := func() -> void:
+		preview_light = (preview_light + 1) % 3
+		_preview_lighting()
+	var light_button := _button(controls, "LIGHT", relight, 28, 11)
+	light_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	light_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _zoom_button(parent: Control, text: String, amount: float) -> void:
+	var zoom := func() -> void:
+		preview_zoom = clampf(preview_zoom + amount, 0.62, 1.55)
+		preview_manual = true
+		_place_preview_camera()
+	var b := _button(parent, text, zoom, 28, 13)
+	b.custom_minimum_size.x = 34
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _place_preview_camera() -> void:
+	# A page being rebuilt can resize the new holder while the previous page's camera is still the
+	# only one on this menu, so the camera must be in the tree and have its own viewport before use.
+	if not is_instance_valid(preview_camera) or not preview_camera.is_inside_tree():
+		return
+	var viewport := preview_camera.get_viewport()
+	if viewport == null:
+		return
+	var center := preview_bounds.get_center()
+	# The model spins around the turntable's vertical axis, so the camera frames that axis: the figure
+	# stays the same size and in the same place at every angle, and nothing pokes out as it turns.
+	center.x = 0.0
+	center.z = 0.0
+	var viewport_size := Vector2(viewport.get_visible_rect().size)
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		viewport_size = Vector2(1, 1)
+	preview_view_size = viewport_size
+	# A holder being laid out can be a pixel or two wide for a moment; frame for the first real size.
+	if viewport_size.x >= 32.0 and viewport_size.y >= 32.0 and preview_fit_size != viewport_size:
+		preview_fit_size = viewport_size
+		preview_fit_distance = _preview_fit_distance(viewport_size)
+	var distance := maxf(preview_fit_distance, 0.6) * preview_zoom
+	preview_camera.position = center + Vector3(0, 0, -distance)
+	preview_camera.look_at(center, Vector3.UP)
+
+# The nearest distance at which every vertex of the fighter, turned to any angle, stays inside the part
+# of the panel the hint line and the button row do not cover. Worked out once per panel shape.
+func _preview_fit_distance(viewport_size: Vector2) -> float:
+	var framed := Vector2(maxf(viewport_size.x - 24.0, 80.0), maxf(viewport_size.y - 88.0, 80.0))
+	var vertical_fov := deg_to_rad(preview_camera.fov)
+	var horizontal_fov := 2.0 * atan(tan(vertical_fov * 0.5) * viewport_size.x / viewport_size.y)
+	var tan_v: float = maxf(tan(vertical_fov * 0.5) * framed.y / viewport_size.y, 0.01)
+	var tan_h: float = maxf(tan(horizontal_fov * 0.5) * framed.x / viewport_size.x, 0.01)
+	var clearance := 1.06   # a little air around the model, so the outline never touches the edge
+	var need := 0.6
+	for point in preview_points:
+		# `point.x` is the vertex's distance out from the turn axis and `point.y` its distance above or
+		# below the model's middle. Turned toward the camera the vertex is `x` closer, so the frame has
+		# to start that much further back; turned sideways it is `x` off the axis.
+		need = maxf(need, maxf(point.y * clearance / tan_v + point.x, point.x * clearance / tan_h))
+	return need
+
+func _measure_preview() -> void:
+	# Every vertex of the built fighter, in the turntable's own space, as (distance out from the turn
+	# axis, distance from the model's middle). The bounds and the framing both come from this one walk,
+	# which only runs when the look is rebuilt, never per frame.
+	preview_points = PackedVector2Array()
+	preview_fit_size = Vector2.ZERO
+	var bounds := AABB(Vector3(-0.35, 0.0, -0.2), Vector3(0.7, 1.9, 0.4))
+	if not is_instance_valid(turntable):
+		preview_bounds = bounds
+		return
+	var found := false
+	var root_scale := turntable.scale
+	var points := PackedVector2Array()
+	for node in turntable.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh == null:
+			continue
+		var relative := mesh_node.transform
+		var ancestor := mesh_node.get_parent()
+		while ancestor != null and ancestor != turntable:
+			relative = ancestor.transform * relative
+			ancestor = ancestor.get_parent()
+		for surface in mesh_node.mesh.get_surface_count():
+			var arrays := mesh_node.mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var count := vertices.size()
+			for i in range(0, count, maxi(1, count / 400)):
+				var point: Vector3 = relative * vertices[i]
+				point *= root_scale
+				points.append(Vector2(sqrt(point.x * point.x + point.z * point.z), point.y))
+				if not found:
+					bounds = AABB(point, Vector3.ZERO)
+					found = true
+				else:
+					bounds = bounds.expand(point)
+	if found:
+		preview_bounds = bounds
+		var middle := bounds.get_center().y
+		for point in points:
+			preview_points.append(Vector2(point.x, absf(point.y - middle)))
+	else:
+		preview_bounds = AABB(Vector3(-0.35, 0.0, -0.2), Vector3(0.7, 1.9, 0.4))
+
+func _preview_model_bounds() -> AABB:
+	_measure_preview()
+	return preview_bounds
+
+func _stop_preview_drag() -> void:
+	if not preview_drag:
+		return
+	preview_drag = false
+	Input.mouse_mode = preview_mouse_mode_before_drag
+
+func _preview_lighting() -> void:
+	var moods := [[1.3, 1.1, 0.7, 0.65], [1.7, 0.7, 0.45, 0.4], [0.85, 0.95, 1.35, 0.8]]
+	var energies: Array = moods[preview_light % moods.size()]
+	for i in preview_lights.size():
+		if is_instance_valid(preview_lights[i]):
+			preview_lights[i].light_energy = energies[i] if i < energies.size() else 0.5
+
+func _preview_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed and not preview_drag:
+				preview_mouse_mode_before_drag = Input.mouse_mode
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				preview_drag = true
+				preview_manual = true
+			elif not event.pressed:
+				_stop_preview_drag()
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			preview_zoom = clampf(preview_zoom - 0.12, 0.62, 1.55)
+			preview_manual = true
+			_place_preview_camera()
+			get_viewport().set_input_as_handled()
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			preview_zoom = clampf(preview_zoom + 0.12, 0.62, 1.55)
+			preview_manual = true
+			_place_preview_camera()
+			get_viewport().set_input_as_handled()
+	# Captured motion is handled by _input so it continues outside the preview Control.
+
+
+# The right-hand column of the arena and multiplayer pages: the player's own fighter, and the way in.
+func _fighter_panel(with_actions: bool = true, interactive_preview: bool = false) -> void:
+	var accent := ARENA if not is_world(game.arena_choice) else WORLD
+	# A plate of shade behind it, fading out at the bottom, so the fighter reads against the lit city
+	# instead of into it.
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.72, 1.0])
+	fade.colors = PackedColorArray([Color(INK, 0.62), Color(INK, 0.42), Color(INK, 0.0)])
+	var shade := GradientTexture2D.new()
+	shade.gradient = fade
+	shade.fill_from = Vector2(0, 0)
+	shade.fill_to = Vector2(0, 1)
+	var plate := TextureRect.new()
+	plate.texture = shade
+	plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	plate.offset_left = _left_width() + 2.0
+	plate.offset_right = -8.0
+	plate.offset_top = 0.0
+	plate.offset_bottom = 0.0
+	add_child(plate)
+	var panel := VBoxContainer.new()
+	panel.name = "fighter_panel"
+	# Full-rect anchors, then absolute offsets: a right-edge anchor would make these negative offsets.
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left = _left_width() + 10.0
+	panel.offset_right = -20.0
+	panel.offset_top = 26.0
+	panel.offset_bottom = -22.0
+	panel.add_theme_constant_override("separation", 6)
+	add_child(panel)
+	var heading := _label(panel, "YOUR FIGHTER", 22, BONE)
+	heading.add_theme_font_override("font", slanted)
+	heading.add_theme_color_override("font_shadow_color", Color(accent, 0.7))
+	heading.add_theme_constant_override("shadow_offset_x", 2)
+	heading.add_theme_constant_override("shadow_offset_y", 2)
+	var bar := ColorRect.new()
+	bar.color = accent
+	bar.custom_minimum_size = Vector2(120, 2)
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	panel.add_child(bar)
+	var holder := Control.new()
+	holder.name = "fighter_view"
+	holder.clip_contents = true
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	holder.custom_minimum_size = Vector2(0, 200 if with_actions else 280)
+	var look: Array = game.settings.look
+	_label(panel, "%s  •  %s" % [Fighter.option_name(0, look[0]), Fighter.option_name(1, look[1])], 14, DIM.lightened(0.2), true)
+	panel.add_child(holder)
+	_mount_preview(holder, interactive_preview)
+	if not with_actions:
+		return
+	var customize := _button(panel, "CUSTOMIZE CHARACTER", func():
+		creator_from = page
+		keep_rooms = true
+		open("character"), 48, 18)
+	customize.name = "CUSTOMIZE"
+	customize.add_theme_font_override("font", slanted)
+	customize.add_theme_stylebox_override("normal", _style(Color(accent, 0.3), accent, 8))
+	customize.add_theme_stylebox_override("hover", _lit(Color(accent, 0.55), Color.WHITE))
+	customize.add_theme_stylebox_override("focus", _lit(Color(accent, 0.45), Color.WHITE))
+	customize.add_theme_stylebox_override("pressed", _lit(Color(accent, 0.65), Color.WHITE))
+	var surprise := _button(panel, "SURPRISE ME", func():
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		game.settings.look = Fighter.random_look(rng)
+		game.settings.save()
+		keep_rooms = true
+		open(page), 36, 16)
+	surprise.name = "SURPRISE"
+	surprise.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	surprise.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.05), Color(DIM, 0.5), 6))
+	_label(panel, "Make them yours. Nothing about it changes how they play.", 12, DIM)
 
 func _exit_page() -> void:
 	_title("LEAVE\nSTOOGE WARS?", 48, "", ARENA)
@@ -605,7 +1253,7 @@ func _singleplayer_arena() -> void:
 		game.mp.leave()
 	if game.mp.bot_count < 1:
 		game.mp.configure(game.mp.teams_mode, 3, game.mp.skill)
-	if is_world(game.arena_choice) or game.arena_choice == 10:
+	if is_world(game.arena_choice):
 		game._choose_arena(_remembered(false))
 	else:
 		open("play")
@@ -686,6 +1334,7 @@ func _play_page() -> void:
 	var go := _primary(("ENTER WORLD" if world else "START MATCH"), game._start_match, accent)
 	go.name = "start"
 	go.grab_focus()
+	_fighter_panel()
 	_button(column, "LEAVE ROOM" if mp.connected() else "BACK", func():
 		if mp.connected():
 			mp.leave()
@@ -737,6 +1386,7 @@ func _multiplayer_page() -> void:
 		open("main"), 36, 17)
 	room_input.grab_focus()
 	_ask_for_rooms()
+	_fighter_panel()
 
 func _field(parent: Control, id: String, hint: String, longest: int) -> LineEdit:
 	var field := LineEdit.new()
@@ -841,6 +1491,25 @@ func _room_row(entry: Dictionary) -> void:
 	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 func _process(delta: float) -> void:
+	# The fighter turns on every page that shows one. In the creator it can be dragged, and it breathes
+	# and wobbles a little so the secondary motion can be judged before a match.
+	if page in ["character", "play", "multiplayer"] and visible and is_instance_valid(turntable):
+		if page == "character":
+			if not preview_drag and not preview_manual:
+				preview_yaw += delta * 0.35
+			turntable.rotation.y = preview_yaw
+			_place_preview_camera()
+			if not preview_parts.is_empty():
+				var t := Time.get_ticks_msec() * 0.001
+				Fighter.secondary(preview_parts, preview_walk, Vector3(sin(t * 2.2) * 0.7, 0.0, cos(t * 1.7) * 0.4), delta, 0.8)
+		else:
+			turntable.rotation.y += delta * 0.7
+	# The right-hand panel is laid out from the window's width; a resized window gets the page rebuilt.
+	if not last_view.is_equal_approx(size) and size.x > 1.0:
+		var reflow: bool = last_view != Vector2.ZERO and absf(size.x - last_view.x) > 24.0 and page in ["character", "play", "multiplayer"]
+		last_view = size
+		if reflow:
+			open(page)
 	if visible and page == "multiplayer" and not game.mp.connected():
 		list_wait -= delta
 		if list_wait <= 0.0:
@@ -1088,6 +1757,10 @@ func _finished_page() -> void:
 	_primary("PLAY AGAIN", game._play_again).grab_focus()
 	_button(column, "MAIN MENU", game._go_to_menu)
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_stop_preview_drag()
+
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -1110,6 +1783,13 @@ func _input(event: InputEvent) -> void:
 		open("options_controls")
 		return
 	var pressed: bool = (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed() and not event.is_echo()
+	if preview_drag and event is InputEventMouseMotion:
+		preview_yaw += event.relative.x * 0.012
+		if is_instance_valid(turntable):
+			turntable.rotation.y = preview_yaw
+		get_viewport().set_input_as_handled()
+	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_stop_preview_drag()
 	if not pressed:
 		return
 	var escape: bool = event is InputEventKey and event.keycode == KEY_ESCAPE

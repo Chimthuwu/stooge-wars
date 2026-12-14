@@ -1,7 +1,6 @@
 extends RefCounted
 # Molten rock: how it looks, where it is, and what it costs to stand in it.
 
-const DeadhallLevel = preload("res://deadhall_level.gd")
 const Builder = preload("res://arena_builder.gd")
 
 const DAMAGE := 12
@@ -137,18 +136,7 @@ void fragment() {
 """
 
 static func contains(arena: int, pos: Vector3) -> bool:
-	if arena == 4:
-		return DeadhallLevel.in_lava(pos)
-	# Deck 16: the main slime pool, the northwest flak pool and the southeast pool.
-	if arena == 8:
-		if pos.y >= -1.0:
-			return false
-		if absf(pos.x) < 12.0 and absf(pos.z) < 7.0:
-			return true
-		if pos.x > 28.0 and pos.x < 36.0 and pos.z > 16.0 and pos.z < 24.0:
-			return true
-		return pos.x < -30.0 and pos.x > -36.0 and pos.z < -22.0 and pos.z > -26.0
-	# Phobos has no hazard floor: falling off the station is handled by the void kill.
+	# Only Reactor Foundry has a hazard floor. Falling off any other arena is the void's business.
 	if arena != 1 or pos.y > BURN_Y:
 		return false
 	var across_x := absf(absf(pos.x) - FOUNDRY_LINES) < BURN_HALF_WIDTH and absf(pos.z) < FOUNDRY_HALF_LENGTH
@@ -219,16 +207,13 @@ static func _plate_texture() -> ImageTexture:
 
 # Replaces the flat lava in a freshly built arena, and cuts the foundry's troughs.
 static func dress(root: Node3D, arena: int, flat: Material) -> void:
-	if arena != 1 and arena != 4:
+	if arena != 1:
 		return
 	var molten := material()
 	for mesh in root.find_children("*", "MeshInstance3D", true, false):
 		if mesh.material_override == flat:
 			mesh.material_override = molten
-	if arena == 1:
-		_foundry(root)
-	else:
-		_pit(root)
+	_foundry(root)
 
 # --- Reactor Foundry: troughs cut into the floor ---
 
@@ -337,33 +322,6 @@ static func _foundry(root: Node3D) -> void:
 		for along in [-15.0, 15.0]:
 			_lamp(root, Vector3(side, 0.7, along), 10.0, 2.2)
 			_lamp(root, Vector3(along, 0.7, side), 10.0, 2.2)
-
-# --- Deadhall: the pit ---
-
-static func _pit(root: Node3D) -> void:
-	var rect: Rect2 = DeadhallLevel.LAVA_RECT
-	var surface: float = DeadhallLevel.LAVA_SURFACE_Y
-	var melt := _surface_tool()
-	_sheet(melt, rect, surface, func(_p: Vector2) -> Color: return Color(0.5, 0, 0))
-	_add_mesh(root, melt, material())
-	var rock := _surface_tool()
-	var corners := [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
-	for i in 4:
-		var a: Vector2 = corners[i]
-		var b: Vector2 = corners[(i + 1) % 4]
-		var out := (a + b) * 0.5 - rect.get_center()
-		var out3 := Vector3(signf(out.x) if absf(a.x - b.x) < 0.1 else 0.0, 0, signf(out.y) if absf(a.y - b.y) < 0.1 else 0.0)
-		var from := Vector3(a.x, 0, a.y) - out3 * 0.02
-		var to := Vector3(b.x, 0, b.y) - out3 * 0.02
-		var length := from.distance_to(to)
-		var low := Vector3(0, surface - 0.15, 0)
-		_quad(rock, [from + low, to + low, to, from], [Vector2(0, -0.15), Vector2(length, -0.15), Vector2(length, -surface), Vector2(0, -surface)], BANK)
-		_rim(rock, Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y), out3)
-	_add_mesh(root, rock, material())
-	var middle := rect.get_center()
-	_embers(root, Vector3(middle.x, surface, middle.y), Vector3(rect.size.x * 0.46, 0.05, rect.size.y * 0.46), 90)
-	for offset in [-3.5, 3.5]:
-		_lamp(root, Vector3(middle.x, surface + 1.1, middle.y + offset), 9.0, 1.8)
 
 # --- Shared pieces ---
 

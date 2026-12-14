@@ -298,6 +298,33 @@ static func add_ramp(parent: Node3D, label: String, entry: Vector3, landing: Vec
 				add_detail(parent, label + "Stripe", center + normal * 0.31 + along + Vector3(side * (width * 0.5 - 0.25), 0, 0), Vector3(0.48, 0.03, 0.28), stripe_mat, rotation)
 
 # Visual-only detail box (no collision)
+# Overhead metal that is meant to be hooked, not walked into. It lives on a layer of its own: the
+# grapple ray looks at it, players, bots, bullets and pickups never collide with it. The visible
+# beam and the collider are the same box, so there is no target floating beside the geometry.
+const GRAPPLE_LAYER := 1 << 9
+
+static func add_grapple_box(parent: Node3D, label: String, pos: Vector3, size: Vector3, mat: StandardMaterial3D, rot: Vector3 = Vector3.ZERO) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = label
+	body.collision_layer = GRAPPLE_LAYER
+	body.collision_mask = 0
+	body.set_meta("grapple", true)
+	body.position = pos
+	body.rotation_degrees = rot
+	var node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	node.mesh = mesh
+	node.material_override = mat
+	body.add_child(node)
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collider.shape = shape
+	body.add_child(collider)
+	parent.add_child(body)
+	return body
+
 static func add_detail(parent: Node3D, label: String, pos: Vector3, size: Vector3, mat: StandardMaterial3D, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mesh_inst := MeshInstance3D.new()
 	mesh_inst.name = label
@@ -474,9 +501,12 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 		for side in [-1.0, 1.0]:
 			add_detail(root, "PerchLip", Vector3(side * 4.8, 9.08, z), Vector3(0.4, 0.16, 8), brushed_steel)
 
-	# 5. Overhead Trusses & Arch Girders
+	# 5. Overhead trusses, hookable. They were drawn with add_detail() and so had no collider at all:
+	# from underneath they looked like the strongest steel in the map and the hook went straight
+	# through them. Each beam is now a grapple-only body on its own layer, so the thing you see is
+	# the thing you hook, and nothing new blocks a jump, a shot or a player.
 	for z in [-22.0, -11.0, 0.0, 11.0, 22.0]:
-		add_detail(root, "OverheadTruss", Vector3(0, 12.5, z), Vector3(64.0, 0.8, 0.8), dark_carbon)
+		add_grapple_box(root, "OverheadTruss", Vector3(0, 12.5, z), Vector3(64.0, 0.8, 0.8), dark_carbon)
 		add_detail(root, "TrussGlow", Vector3(0, 12.1, z), Vector3(48.0, 0.15, 0.25), cyan_conduit)
 
 	# 6. Tactical Ground Cover
@@ -529,8 +559,8 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 	return {
 		"dodge_speed": 10.0, "dodge_time": 0.20, "dodge_cooldown": 0.8,
 		"jump_pads": [
-			{"pos": Vector3(-32.0, 0.1, 0.0), "target_deck": Vector3(-8.0, 7.0, 0.0), "impulse": 16.0},
-			{"pos": Vector3(32.0, 0.1, 0.0), "target_deck": Vector3(8.0, 7.0, 0.0), "impulse": 16.0}
+			{"pos": Vector3(-32.0, 0.1, 0.0), "target_deck": Vector3(-5.0, 7.0, 0.0), "impulse": 16.0},
+			{"pos": Vector3(32.0, 0.1, 0.0), "target_deck": Vector3(5.0, 7.0, 0.0), "impulse": 16.0}
 		],
 		"ramps": [
 			{"entry": Vector3(-22, 0, -29), "landing": Vector3(-22, 3.5, -18)},
@@ -551,6 +581,26 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 		"weapon_spots": [Vector3(18, 21.7, 0), Vector3(34, 15.7, 30), Vector3(0, 9.7, -24), Vector3(0, 0.7, -10), Vector3(-44, 0.7, -40), Vector3(44, 0.7, 40), Vector3(-44, 0.7, 40), Vector3(44, 0.7, -40), Vector3(-22, 4.2, -10), Vector3(22, 4.2, 10)],
 		"player_spawn": Vector3(-38, 1, 0),
 		"bot_spawn": Vector3(38, 1, 0),
+		"spawn_points": [Vector3(-38, 1, 0), Vector3(38, 1, 0), Vector3(0, 1, -38), Vector3(0, 1, 38),
+			Vector3(-30, 1, -30), Vector3(30, 1, 30), Vector3(-30, 1, 30), Vector3(30, 1, -30)],
+		# The floor and the two flank catwalks. The floating decks and the transit bridge are not in
+		# here on purpose: there is no ramp to them, so they are a grapple's business, not a walk.
+		"nav_reach": 1.2, "nav_replan": 0.5,
+		"nav_nodes": {
+			"fc": Vector3(0, 0, 0), "fn": Vector3(0, 0, -32), "fs": Vector3(0, 0, 32),
+			"fw": Vector3(-32, 0, 0), "fe": Vector3(32, 0, 0),
+			"fwn": Vector3(-32, 0, -32), "fws": Vector3(-32, 0, 32),
+			"fen": Vector3(32, 0, -32), "fes": Vector3(32, 0, 32),
+			"wc0": Vector3(-22, 0, -29), "wc1": Vector3(-22, 3.5, -18), "wc2": Vector3(-22, 3.5, 0),
+			"wc3": Vector3(-22, 3.5, 18), "wc4": Vector3(-22, 0, 29),
+			"ec0": Vector3(22, 0, 29), "ec1": Vector3(22, 3.5, 18), "ec2": Vector3(22, 3.5, 0),
+			"ec3": Vector3(22, 3.5, -18), "ec4": Vector3(22, 0, -29)
+		},
+		"nav_edges": [["fc", "fn"], ["fc", "fs"], ["fc", "fw"], ["fc", "fe"],
+			["fw", "fwn"], ["fw", "fws"], ["fe", "fen"], ["fe", "fes"],
+			["fwn", "fn"], ["fws", "fs"], ["fen", "fn"], ["fes", "fs"],
+			["fw", "wc0"], ["wc0", "wc1"], ["wc1", "wc2"], ["wc2", "wc3"], ["wc3", "wc4"], ["wc4", "fw"],
+			["fe", "ec0"], ["ec0", "ec1"], ["ec1", "ec2"], ["ec2", "ec3"], ["ec3", "ec4"], ["ec4", "fe"]],
 		"bridge_deck_center": Vector3(0, 7.0, 0)
 	}
 
@@ -722,181 +772,21 @@ static func build_foundry(root: Node3D) -> Dictionary:
 		"weapon_spots": [Vector3(-17, 21.7, 0), Vector3(30, 15.7, -30), Vector3(6, 8.7, -6), Vector3(23, 0.7, -10), Vector3(-44, 0.7, -44), Vector3(44, 0.7, 44), Vector3(-44, 0.7, 44), Vector3(44, 0.7, -44), Vector3(10, 4.7, -18), Vector3(-10, 4.7, 18)],
 		"player_spawn": Vector3(0, 1, -36),
 		"bot_spawn": Vector3(0, 1, 36),
+		"spawn_points": [Vector3(0, 1, -36), Vector3(0, 1, 36), Vector3(-36, 1, 0), Vector3(36, 1, 0),
+			Vector3(-26, 1, -26), Vector3(26, 1, 26), Vector3(-26, 1, 26), Vector3(26, 1, -26)],
+		"nav_reach": 1.2, "nav_replan": 0.5,
+		"nav_nodes": {
+			"cn": Vector3(0, 0, -32), "cs": Vector3(0, 0, 32), "cw": Vector3(-32, 0, 0), "ce": Vector3(32, 0, 0),
+			"nw": Vector3(-32, 0, -32), "ne": Vector3(32, 0, -32), "sw": Vector3(-32, 0, 32), "se": Vector3(32, 0, 32),
+			"in_n": Vector3(0, 0, -16), "in_s": Vector3(0, 0, 16), "in_w": Vector3(-16, 0, 0), "in_e": Vector3(16, 0, 0)
+		},
+		"nav_edges": [["cn", "in_n"], ["in_n", "in_w"], ["in_n", "in_e"],
+			["cs", "in_s"], ["in_s", "in_w"], ["in_s", "in_e"],
+			["cw", "in_w"], ["ce", "in_e"],
+			["cn", "nw"], ["cn", "ne"], ["cs", "sw"], ["cs", "se"],
+			["cw", "nw"], ["cw", "sw"], ["ce", "ne"], ["ce", "se"]],
 		"reactor_deck_center": Vector3(0, 8.0, 0)
 	}
-
-# Orbital Scaffold: collision is limited to decks and ramps; the backdrop is visual only.
-static func build_orbital_scaffold(root: Node3D) -> Dictionary:
-	var carbon := palette_material("carbon")
-	var steel := palette_material("steel")
-	var cyan := palette_material("cyan")
-	var amber := palette_material("hazard")
-	# Low ring and the two broad spawn decks provide continuous ground pursuit.
-	for z in [-30.0, 30.0]:
-		_orbital_deck(root, Vector3(0, 1, z), Vector2(20, 16), carbon, steel, cyan, amber)
-	for x in [-16.0, 16.0]:
-		_orbital_deck(root, Vector3(x, 1, 0), Vector2(12, 44), carbon, steel, cyan, amber)
-	for z in [-18.0, 18.0]:
-		_orbital_deck(root, Vector3(0, 1, z), Vector2(36, 12), carbon, steel, cyan, amber)
-	# Pad approaches extend toward the central landing deck without a ground plane.
-	for z in [-10.0, 10.0]:
-		_orbital_deck(root, Vector3(0, 1, z), Vector2(10, 10), carbon, steel, cyan, amber)
-	# Ramps rise 2 m over 8 m, with ends overlapping both adjoining decks.
-	var ramp_specs: Array = []
-	for side in [-1.0, 1.0]:
-		var entry := Vector3(side * 12, 1, side * 24)
-		var landing := Vector3(side * 12, 3, side * 16)
-		add_ramp(root, "OrbitalRamp", entry, landing, 5.0, steel, amber)
-		ramp_specs.append({"entry": entry, "landing": landing})
-		_orbital_deck(root, Vector3(side * 12, 3, side * 13), Vector2(8, 8), carbon, steel, cyan, amber)
-		_orbital_deck(root, Vector3(side * 8, 5, side * 9), Vector2(8, 8), carbon, steel, cyan, amber)
-	# Central deck top y=5; upper steps rise by 2 m with overlapping footprints.
-	_orbital_deck(root, Vector3(0, 5, 0), Vector2(16, 16), carbon, steel, cyan, amber)
-	_orbital_deck(root, Vector3(-5, 7, 0), Vector2(6, 6), carbon, steel, cyan, amber)
-	_orbital_deck(root, Vector3(-1, 9, 0), Vector2(6, 6), carbon, steel, cyan, amber)
-	_orbital_deck(root, Vector3(3, 11, 0), Vector2(6, 6), carbon, steel, cyan, amber)
-	_orbital_deck(root, Vector3(7, 13, 0), Vector2(6, 6), carbon, steel, cyan, amber)
-	# 6.2²/(2*7)=2.75 m: each 2 m rise leaves 0.75 m ideal
-	# clearance; overlapping steps need no edge-to-edge horizontal gap.
-	# Pad rise 9²/(2*7)=5.79 m, above the 4 m central-deck rise.
-	var pads: Array = []
-	for z in [-12.0, 12.0]:
-		var pos := Vector3(0, 1.1, z)
-		_build_jump_pad_mesh(root, pos, cyan, steel, CYAN)
-		pads.append({"pos": pos, "target_deck": Vector3(0, 5, sign(z) * 4.5), "impulse": 9.0})
-	for x in [-16.0, 16.0]:
-		add_detail(root, "SuspensionRib", Vector3(x, -0.3, 0), Vector3(0.6, 0.7, 45), steel)
-		add_arena_fill(root, Vector3(x, 8, 0), Color(0.68, 0.2, 0.09), 25.0)
-		add_fixture(root, Vector3(x, 7, 0), "cyan")
-	add_arena_fill(root, Vector3(0, 16, 0), Color(0.68, 0.2, 0.09), 25.0)
-	# Distant planet and structural silhouettes never participate in collision.
-	var planet := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 23.0
-	sphere.height = 46.0
-	planet.mesh = sphere
-	planet.material_override = create_material(Color(0.084, 0.081, 0.076), 0.1, 0.9, Color(0.082, 0.079, 0.073), 1.1)
-	planet.position = Vector3(70, -18, -115)
-	root.add_child(planet)
-	for side in [-1.0, 1.0]:
-		add_detail(root, "DistantHull", Vector3(side * 65, -8, -35), Vector3(22, 3, 48), carbon, Vector3(0.1, side * 0.3, 0.12))
-		add_detail(root, "DistantGantry", Vector3(side * 57, 20, -55), Vector3(1, 22, 1), steel, Vector3(0, 0, side * 0.25))
-
-	# High ground: floating decks to hook up to.
-	_add_float(root, Vector3(-18, 11, -27), Vector2(7, 7))
-	_add_float(root, Vector3(18, 11, 27), Vector2(7, 7))
-	_add_float(root, Vector3(18, 17, -14), Vector2(7, 7))
-	_add_float(root, Vector3(-18, 17, 14), Vector2(7, 7))
-	_add_float(root, Vector3(0, 25, 0), Vector2(6, 6))
-	_add_fence(root, Vector2(25.0, 40.0), [1.0, 14.0, 28.0], 7.0, true)
-	_dress_sky(root, 2)
-
-	return {
-		"gravity": 7.0, "jump": 6.2, "air_jump": 5.4,
-		"dodge_speed": 9.0, "dodge_time": 0.24, "dodge_cooldown": 0.9,
-		"jump_pads": pads, "ramps": ramp_specs,
-		"pickups": [
-			{"pos": Vector3(-16, 1.7, 0), "kind": "health", "color": Color(0.626, 0.184, 0.083)},
-			{"pos": Vector3(16, 1.7, 0), "kind": "health", "color": Color(0.626, 0.184, 0.083)},
-			{"pos": Vector3(-8, 5.7, -9), "kind": "ammo", "color": Color(1, 0.68, 0.18)},
-			{"pos": Vector3(8, 5.7, 9), "kind": "ammo", "color": Color(1, 0.68, 0.18)},
-			{"pos": Vector3(7, 13.7, 0), "kind": "ammo", "color": Color(1, 0.68, 0.18)},
-			{"pos": Vector3(-16, 1.7, -10), "kind": "flak"},
-			{"pos": Vector3(16, 1.7, 10), "kind": "flak"}
-		] + _guns("sniper", [Vector3(0, 25.7, 0), Vector3(18, 17.7, -14)]) + _guns("launcher", [Vector3(0, 5.7, 0), Vector3(-18, 11.7, -27)]) + _guns("shotgun", [Vector3(0, 1.7, 18), Vector3(18, 11.7, 27)]),
-		"portal_spot": Vector3(-18, 17.7, 14),
-		"weapon_spots": [Vector3(0, 1.7, -18), Vector3(-7, 1.7, 30), Vector3(7, 1.7, -30), Vector3(-16, 1.7, 14), Vector3(16, 1.7, -14), Vector3(-14, 3.7, -15), Vector3(14, 3.7, 15), Vector3(-5, 7.7, 0), Vector3(5, 5.7, -5), Vector3(-5, 5.7, 5)],
-		"player_spawn": Vector3(0, 1.2, -30),
-		"bot_spawn": Vector3(0, 1.2, 30)
-	}
-
-static func build_sky_rig(root: Node3D) -> Dictionary:
-	var carbon := palette_material("carbon")
-	var steel := palette_material("steel")
-	var cyan := palette_material("cyan")
-	var hazard := palette_material("hazard")
-	# Spawn and flank lanes connect the bot's ground routes without filling
-	# the void gaps down the middle of the arena.
-	for z in [-38.0, 38.0]:
-		_orbital_deck(root, Vector3(0, 1, z), Vector2(20, 16), carbon, steel, cyan, hazard)
-	for x in [-10.0, 10.0]:
-		_orbital_deck(root, Vector3(x, 1, 0), Vector2(12, 64), carbon, steel, cyan, hazard)
-	for z in [-22.0, 0.0, 22.0]:
-		_orbital_deck(root, Vector3(0, 1, z), Vector2(12, 14), carbon, steel, cyan, hazard)
-	# The crown stops short of both pad centers, leaving clear launch shafts.
-	_orbital_deck(root, Vector3(0, 8, 0), Vector2(18, 14), carbon, steel, cyan, hazard)
-	add_box(root, "CrownMantleStep", Vector3(0, 8.5, 0), Vector3(5, 1, 4), steel)
-	var ramp_specs: Array = []
-	var pads: Array = []
-	for side in [-1.0, 1.0]:
-		for end in [-1.0, 1.0]:
-			# Each landing is beside, rather than above, the pad shaft.
-			_orbital_deck(root, Vector3(side * 10, 4.5, end * 9), Vector2(7, 8), carbon, steel, cyan, hazard)
-			var entry := Vector3(side * 10, 1, end * 20)
-			var landing := Vector3(side * 10, 4.5, end * 12)
-			add_ramp(root, "SkyRigRamp", entry, landing, 4.5, steel, hazard)
-			ramp_specs.append({"entry": entry, "landing": landing})
-			# A 1 m lip offers a mantle target at each ramp landing.
-			add_box(root, "MantleBump", Vector3(side * 12.5, 5.0, end * 9), Vector3(1.5, 1, 3), steel)
-			# The outer upper perch is a 3 m rise from the mid-deck; its
-			# low landing is 6.5 m below, encouraging a glide back out.
-			# Its inner edge is 7 m from the crown, over open air.
-			_orbital_deck(root, Vector3(side * 20, 7.5, end * 9), Vector2(8, 6), carbon, steel, cyan, hazard)
-			_orbital_deck(root, Vector3(side * 19, 1, end * 18), Vector2(8, 10), carbon, steel, cyan, hazard)
-		var pos := Vector3(side * 10, 1.1, 0)
-		_build_jump_pad_mesh(root, pos, cyan, steel, CYAN)
-		# 10²/(2*6)=8.33 m: 1.33 m of ideal clearance over the
-		# 7 m rise, allowing time for the existing inward lift steering.
-		pads.append({"pos": pos, "target_deck": Vector3(side * 7, 8, 0), "impulse": 10.0})
-		for end in [-1.0, 1.0]:
-			var tower := Vector3(side * 24, 7, end * 24)
-			add_box(root, "AnchorTower", tower, Vector3(2, 14, 2), carbon)
-			add_detail(root, "TowerBeacon", tower + Vector3(0, 6.9, 0), Vector3(2.2, 0.2, 2.2), cyan)
-			# Collidable gantry is a long-range hook target, not a floor.
-			add_box(root, "AnchorGantry", Vector3(side * 20, 14, end * 24), Vector3(8, 0.7, 1.2), steel)
-			add_arena_fill(root, Vector3(tower.x, 9, tower.z), Color(0.578, 0.17, 0.076), 18.0)
-		add_detail(root, "SkylineHull", Vector3(side * 52, -10, 0), Vector3(14, 9, 80), carbon)
-		add_detail(root, "SkylineGantry", Vector3(side * 40, -4, -30), Vector3(1, 5, 28), steel)
-		add_arena_fill(root, Vector3(side * 12, 9, 0), Color(0.68, 0.2, 0.09), 23.0)
-		add_fixture(root, Vector3(side * 20, 13.5, 24), "cyan")
-	add_arena_fill(root, Vector3(0, 15, 0), Color(0.544, 0.16, 0.072), 26.0)
-
-	# High ground: floating decks to hook up to.
-	_add_float(root, Vector3(-20, 15, 0), Vector2(6, 7))
-	_add_float(root, Vector3(20, 15, 0), Vector2(6, 7))
-	_add_float(root, Vector3(0, 19, -26), Vector2(7, 6))
-	_add_float(root, Vector3(0, 19, 26), Vector2(7, 6))
-	_add_float(root, Vector3(0, 26, 0), Vector2(6, 6))
-	_add_fence(root, Vector2(27.5, 48.0), [1.0, 14.0, 28.0], 6.0, true)
-	_dress_sky(root, 3)
-
-	return {
-		"gravity": 6.0, "jump": 6.2, "air_jump": 5.4,
-		"dodge_speed": 11.0, "dodge_time": 0.30, "dodge_cooldown": 0.7,
-		"jump_pads": pads, "ramps": ramp_specs,
-		"pickups": [
-			{"pos": Vector3(-10, 1.7, 16), "kind": "health"},
-			{"pos": Vector3(10, 1.7, -16), "kind": "health"},
-			{"pos": Vector3(-10, 5.2, -10), "kind": "ammo"},
-			{"pos": Vector3(10, 5.2, 10), "kind": "ammo"},
-			{"pos": Vector3(0, 9.7, 0), "kind": "ammo"},
-			{"pos": Vector3(-10, 5.2, 9), "kind": "flak"},
-			{"pos": Vector3(10, 5.2, -9), "kind": "flak"}
-		] + _guns("sniper", [Vector3(0, 26.7, 0), Vector3(0, 19.7, 26)]) + _guns("launcher", [Vector3(-5, 8.7, 4), Vector3(-20, 15.7, 0)]) + _guns("shotgun", [Vector3(0, 1.7, 22), Vector3(20, 15.7, 0)]),
-		"portal_spot": Vector3(0, 19.7, -26),
-		"weapon_spots": [Vector3(0, 1.7, -22), Vector3(-20, 8.2, -9), Vector3(20, 8.2, 9), Vector3(-20, 8.2, 9), Vector3(20, 8.2, -9), Vector3(-19, 1.7, 18), Vector3(19, 1.7, -18), Vector3(-7, 1.7, 38), Vector3(7, 1.7, -38), Vector3(5, 8.7, -4)],
-		"player_spawn": Vector3(0, 1.2, -38),
-		"bot_spawn": Vector3(0, 1.2, 38)
-	}
-
-static func _orbital_deck(root: Node3D, top: Vector3, size: Vector2, carbon: StandardMaterial3D, steel: StandardMaterial3D, cyan: StandardMaterial3D, amber: StandardMaterial3D) -> void:
-	_note_deck(root, top, size)
-	add_box(root, "OrbitalDeck", top - Vector3(0, 0.4, 0), Vector3(size.x, 0.8, size.y), carbon)
-	add_detail(root, "DeckPanel", top + Vector3(0, 0.01, 0), Vector3(size.x - 1, 0.02, size.y - 1), steel)
-	for side in [-1.0, 1.0]:
-		add_detail(root, "HazardEdge", top + Vector3(side * (size.x * 0.5 - 0.15), 0.04, 0), Vector3(0.3, 0.08, size.y), amber)
-		add_detail(root, "RouteEdge", top + Vector3(0, 0.04, side * (size.y * 0.5 - 0.15)), Vector3(size.x, 0.08, 0.3), cyan)
-		add_detail(root, "DeckBevel", top + Vector3(side * (size.x * 0.5 - 0.12), -0.35, 0), Vector3(0.24, 0.18, size.y), steel)
 
 # Helper to construct a stylized sci-fi jump pad
 static func _build_jump_pad_mesh(parent: Node3D, pos: Vector3, glow_mat: StandardMaterial3D, base_mat: StandardMaterial3D, light_color: Color) -> void:

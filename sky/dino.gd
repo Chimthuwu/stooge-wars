@@ -40,7 +40,7 @@ const COLOURS := [
 	[Color(0.12, 0.05, 0.05), Color(0.4, 0.35, 0.3), Color(1.0, 0.1, 0.05)],
 ]
 
-func setup(owner_game, world, kind: int, top: float, reach: Vector2, _member: int = 0) -> void:
+func setup(owner_game, world, kind: int, top: float, reach: Vector2, _member: int = 0, _big: bool = false) -> void:
 	game = owner_game
 	world_ref = world
 	biome = kind

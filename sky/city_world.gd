@@ -16,6 +16,7 @@ extends "res://sky/tower_city.gd"
 #   - one loot policy for everything streamed in (see add_loot).
 
 const CityVehicles = preload("res://sky/city_vehicles.gd")
+const CityLife = preload("res://sky/city_life.gd")
 const CityTrain = preload("res://sky/city_train.gd")
 
 const CORE := 3              # blocks from the home block, each way: the dense district
@@ -35,6 +36,7 @@ const SITES := {
 
 var vehicles
 var train
+var life
 var curated := false          # loot placed on purpose (landmarks, spires): not thinned
 var bay_lift: AnimatableBody3D
 var bay_clock := 0.0
@@ -167,10 +169,74 @@ func build_landmark() -> void:
 	train = CityTrain.new()
 	add_child(train)
 	train.setup(self, {"y": TRACK_Y + 0.8, "z": TRACK_Z, "stations": [-TRACK_REACH, TRACK_REACH], "lift_top": HOME_HEIGHT})
+	# Life in the forest (sky/city_life.gd): birds, their nests on the roofs and a troop of monkeys.
+	# It draws nothing and moves nothing unless the city is in its Jungle look.
+	life = CityLife.new()
+	life.world = self
+	add_child(life)
 	_roof_rewards()
+	_special_platforms()
 	# The starter set, on the home roof in plain sight.
 	for spec in [[Vector3(-6, 1.2, -6), "health"], [Vector3(6, 1.2, -6), "ammo"], [Vector3(-6, 1.2, 6), "launcher"], [Vector3(6, 1.2, 6), "shotgun"]]:
 		starter.append({"pos": home + spec[0], "kind": spec[1]})
+
+# ---------------------------------------------------------------- the special platforms
+
+# The platforms that turn the whole city. Placed on purpose, never rolled: a fixed list of blocks,
+# in a fixed order, each put on a rooftop high enough to be seen from the next roof, so every client
+# gets the same city and every player can go and find them. Sky/CityWorld keeps them out of the
+# random roll (sky/biomes.gd::at) which is what makes them worth discovering.
+const SPECIAL_SITES := [[Biomes.PSYCH, Vector2i(-3, 3)], [Biomes.PSYCH, Vector2i(4, -2)],
+	[Biomes.HORROR, Vector2i(2, 5)], [Biomes.HORROR, Vector2i(-5, -4)],
+	[Biomes.JUNGLE, Vector2i(5, 1)], [Biomes.JUNGLE, Vector2i(-2, -5)]]
+const SPECIAL_TOP := Vector2(150.0, 520.0)   # low enough to reach from the roofs, high enough to see
+
+var special_platforms: Array = []            # [biome, the spot you land on] for tests and the map
+
+func _special_platforms() -> void:
+	for site in SPECIAL_SITES:
+		var at: Vector2i = site[1]
+		var here := tower(at.x, at.y)
+		if not _fit_for_a_special(here):
+			# A hall's roof is a room and a landmark's is its own; step to a plain neighbour.
+			var found := false
+			for step in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1)]:
+				var near: Vector2i = at + step
+				var try_here := tower(near.x, near.y)
+				if _fit_for_a_special(try_here):
+					at = near
+					here = try_here
+					found = true
+					break
+			if not found:
+				continue
+		_special_platform(site[0], at, here)
+
+func _fit_for_a_special(here: Dictionary) -> bool:
+	return here.top >= SPECIAL_TOP.x and here.top <= SPECIAL_TOP.y and not here.has("hall") and not here.has("giant") and not here.has("landmark")
+
+func _special_platform(kind: int, at: Vector2i, here: Dictionary) -> void:
+	var middle := Vector3((at.x + 0.5) * BLOCK, here.top, (at.y + 0.5) * BLOCK)
+	var sig: Color = Journey.SIGNATURE[kind]
+	var lit := glow(sig)
+	# The deck: the thing the world reads when you stand on it (sky/base.gd::_physics_process).
+	var deck := block(self, middle + Vector3(0, 0.6, 0), Vector3(20.0, 1.2, 20.0), dark, -1, 0.0, true)
+	deck.set_meta("fate", kind)
+	# A step up onto it, a rim of its colour, a ring in the middle and a beam you can see from the
+	# next roof over.
+	block(self, middle + Vector3(0, 0.2, 11.0), Vector3(9.0, 0.4, 3.0), concrete, 1, 0.0, true)
+	for side in [-1.0, 1.0]:
+		block(self, middle + Vector3(side * 10.0, 0.9, 0), Vector3(0.5, 0.6, 20.0), concrete, 1, 0.0, true)
+		block(self, middle + Vector3(0, 0.9, side * 10.0), Vector3(20.0, 0.6, 0.5), concrete, 1, 0.0, true)
+		decoration(self, middle + Vector3(side * 8.0, 1.25, 0), box_mesh(Vector3(0.4, 0.1, 18.0)), lit)
+		decoration(self, middle + Vector3(0, 1.25, side * 8.0), box_mesh(Vector3(18.0, 0.1, 0.4)), lit)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 4.6
+	ring.outer_radius = 5.2
+	decoration(self, middle + Vector3(0, 1.3, 0), ring, lit)
+	decoration(self, middle + Vector3(0, 62.0, 0), box_mesh(Vector3(1.2, 124.0, 1.2)), lit)
+	_label(middle + Vector3(0, 7.0, 0), Biomes.DATA[kind].get("name", ""), sig)
+	special_platforms.append([kind, middle + Vector3(0, 1.3, 0)])
 
 # The way down: a lit pad on the block west of home, a bridge to it from the home roof, and a
 # gate in the middle that hands you to platform 0. The Depths do the rest.

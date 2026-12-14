@@ -7,11 +7,20 @@ extends CharacterBody3D
 
 const Biomes = preload("res://sky/biomes.gd")
 const SIGHT := 11.0
-# Crawling up from below, the climb's landings hold a troop of these: the same ape, scorched, horned and
-# lit from inside, and it does not shove you at random: it shoves you off the edge.
+# Journey's climb holds troops of these (sky/hell_campaign.gd calls them up). The same animal with the
+# same charge and shove, but it means it: it gets on the inside of you, rears up, and throws itself at
+# you towards the nearest edge. The look is sky/hell_ape.gd.
 const HELL := 99
-const HELL_LOOK := [Color(0.16, 0.04, 0.03), Color(0.5, 0.17, 0.08), Color(1.0, 0.5, 0.06), true]
+const Ape = preload("res://sky/hell_ape.gd")
+const HELL_SIGHT := 30.0
+signal fallen                 # it died (not: it was put away)
 var hell := false
+var mood := "climb"       # hell only: climb (over the rim), stalk, wind, rush, spent
+var mood_left := 0.0
+var aim := Vector3.ZERO   # the way it has committed to
+var keep := 1             # how many of its troop may go for you at once
+var rim_from := Vector3.ZERO
+var parts := {}
 
 var game
 var biome := Biomes.JUNGLE
@@ -44,7 +53,7 @@ const LOOKS := [
 	[Color(0.1, 0.06, 0.06), Color(0.6, 0.5, 0.45), Color(1.0, 0.1, 0.05)],
 ]
 
-func setup(owner_game, world, kind: int, top: float, reach: Vector2, member: int = 0) -> void:
+func setup(owner_game, world, kind: int, top: float, reach: Vector2, member: int = 0, big: bool = false) -> void:
 	game = owner_game
 	biome = kind
 	floor_y = top
@@ -52,6 +61,9 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2, member: int
 	half = (reach - Vector2(0.5, 0.5)).max(Vector2(0.2, 0.2))
 	position = Vector3(0, top, 0)
 	collision_mask = 0
+	if kind == HELL:
+		# Shots hit them (the aim ray reads layer 8) but you never stand on one or get wedged behind one.
+		collision_layer = 8
 	add_to_group("sky_creatures")
 	# Which are alphas comes from where they stand, so everyone agrees.
 	var spot: Vector3 = (get_parent() as Node3D).position
@@ -60,9 +72,9 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2, member: int
 	hp = 14.0 if alpha else (4.0 if kind == Biomes.JUNGLE else 3.0)
 	if kind == HELL:
 		hell = true
-		alpha = false
-		bulk = 1.9
-		hp = 6.0
+		alpha = big
+		bulk = 2.6 if alpha else 1.75
+		hp = 18.0 if alpha else 5.0
 	full = hp
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
@@ -73,12 +85,15 @@ func setup(owner_game, world, kind: int, top: float, reach: Vector2, member: int
 	add_child(shape)
 	rig = Node3D.new()
 	add_child(rig)
-	# Not a threat: they shove you and sap a little, so they are furred, not black with red eyes.
-	var model := MeshInstance3D.new()
-	model.mesh = _model(HELL_LOOK if hell else LOOKS[clampi(kind, 0, LOOKS.size() - 1)], alpha)
-	model.material_override = _hell_material() if hell else _fur_material()
-	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rig.add_child(model)
+	if hell:
+		parts = Ape.build(rig, alpha)
+	else:
+		# Not a threat: they shove you and sap a little, so they are furred, not black with red eyes.
+		var model := MeshInstance3D.new()
+		model.mesh = _model(LOOKS[clampi(kind, 0, LOOKS.size() - 1)], alpha)
+		model.material_override = _fur_material()
+		model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rig.add_child(model)
 	rig.scale = Vector3.ONE * bulk
 	key = "%s:%s" % [game.get("arena_choice"), Vector3i(spot.round())] + (":%d" % member if member > 0 else "")
 	# Hurt or killed by someone before this platform was built here.
@@ -102,6 +117,9 @@ func _process(delta: float) -> void:
 		flinch -= delta
 		rig.scale = Vector3.ONE * bulk * (1.0 + maxf(0.0, flinch) * 2.0)
 	wait = maxf(0.0, wait - delta)
+	if hell:
+		_hunt(delta, away)
+		return
 	var mine := away
 	var prey: Vector3 = player.global_position
 	var leads := true
@@ -121,16 +139,11 @@ func _process(delta: float) -> void:
 		leads = lowest == game.mp.my_id
 		away = prey - global_position
 	var flat := Vector3(away.x, 0, away.z)
-	var near := flat.length() < (SIGHT * 1.6 if hell else SIGHT) and away.y > -1.5 and away.y < 3.0
+	var near := flat.length() < SIGHT and away.y > -1.5 and away.y < 3.0
 	if near and flat.length_squared() > 0.01:
 		look_at(Vector3(prey.x, global_position.y, prey.z))
 		_apart(delta)
 	match biome:
-		HELL:
-			# Quick and low, in from every side at once; each hop it lands closer.
-			if leads and near and wait <= 0.3:
-				_walk(_goal(flat), 8.5 * delta)
-			rig.position.y = absf(sin(age * 11.0 + lane)) * 0.3 if near else 0.0
 		Biomes.JUNGLE:
 			if leads and near and wait <= 0.4:
 				_walk(_goal(flat), 6.5 * delta)
@@ -210,19 +223,143 @@ func _shove(toward: Vector3) -> void:
 	wait = 1.6
 	var push := toward.normalized() if toward.length() > 0.05 else Vector3.FORWARD
 	var force := 8.0 if biome == Biomes.RAVE else 15.0
-	var lift := 8.0
-	if hell:
-		# Towards the nearest edge of the landing, not just away from the ape: that is the point of it.
-		wait = 1.15
-		var rim: Vector3 = game.player.global_position - get_parent().global_position
-		rim.y = 0.0
-		push = (push + (rim.normalized() if rim.length() > 0.5 else push)).normalized()
-		force = 17.0
-		lift = 6.0
-	game.player.velocity = push * force + Vector3.UP * lift
+	game.player.velocity = push * force + Vector3.UP * 8.0
 	game._play_cue_3d("mantle", global_position)
-	game._narrate("ALPHA MONKEY!" if alpha else ("HELL MONKEY!" if hell else "MONKEY!"), 0.9, 2)
-	game._player_damage(5 if alpha else (3 if hell else 2), global_position, true)
+	game._narrate("ALPHA MONKEY!" if alpha else "MONKEY!", 0.9, 2)
+	game._player_damage(5 if alpha else 2, global_position, true)
+
+# ---------------------------------------------------------------- the hell monkeys' hunt
+
+# Puts one over the rim: `from` is a point on the landing's edge, in the landing's own space. It hauls
+# itself up and over, then joins in. `most` is how many of the troop may attack at the same time.
+func climb_in(from: Vector3, delay: float, most: int) -> void:
+	rim_from = from
+	keep = most
+	mood = "climb"
+	mood_left = delay + 0.9
+	position = from + Vector3.DOWN * 2.6
+	visible = false
+
+# The way off the landing from a point on it: straight out over the nearest side, easing to the corner
+# when two sides are near. In the landing's own space (landings are never turned).
+func edge_from(at: Vector3) -> Vector3:
+	var gap := Vector2(half.x - absf(at.x), half.y - absf(at.z))
+	var pull := Vector3(signf(at.x) / maxf(0.6, gap.x), 0, signf(at.z) / maxf(0.6, gap.y))
+	if absf(gap.x - gap.y) > 3.0:
+		pull = Vector3(signf(at.x), 0, 0) if gap.x < gap.y else Vector3(0, 0, signf(at.z))
+	return pull.normalized() if pull.length() > 0.01 else Vector3.RIGHT.rotated(Vector3.UP, lane)
+
+func _mates() -> Array:
+	return get_parent().get_children().filter(func(o): return o != self and o is CharacterBody3D and o.get("hell") and o.hp > 0.0)
+
+func _on_deck(p: Vector3) -> Vector3:
+	return Vector3(clampf(p.x, -half.x, half.x), floor_y, clampf(p.z, -half.y, half.y))
+
+func _hunt(delta: float, away: Vector3) -> void:
+	mood_left = maxf(0.0, mood_left - delta)
+	var flat := Vector3(away.x, 0, away.z)
+	var gap := flat.length()
+	var deck: Node3D = get_parent()
+	var prey := deck.to_local(game.player.global_position)
+	# On the landing with it: not sailing over on a pad's throw, and not already gone over the side.
+	var here: bool = absf(prey.x) < half.x + 2.0 and absf(prey.z) < half.y + 2.0 and away.y > -1.2 and away.y < 3.2
+	var wind := 0.0
+	var rush := 0.0
+	var moving := 0.0
+	match mood:
+		"climb":
+			var u := 1.0 - mood_left / 0.9
+			visible = u > 0.0
+			if u > 0.0:
+				# Up the side, then a hop in over the lip.
+				var inward := -Vector3(signf(rim_from.x) if absf(rim_from.x) >= half.x - 0.1 else 0.0, 0, signf(rim_from.z) if absf(rim_from.z) >= half.y - 0.1 else 0.0)
+				position = rim_from + inward * maxf(0.0, u - 0.6) * 4.0 + Vector3.UP * (lerpf(-2.6, 0.5, minf(1.0, u / 0.7)) if u < 0.7 else lerpf(0.5, 0.0, (u - 0.7) / 0.3))
+				wind = 0.5 * (1.0 - u)
+			if mood_left <= 0.0:
+				position = _on_deck(position)
+				_set_mood("stalk", 0.35 + 0.3 * absf(sin(lane * 3.0)))
+		"stalk":
+			if here:
+				_stalk(delta, prey, gap)
+				moving = 1.0
+				var busy := _mates().filter(func(o): return o.mood in ["wind", "rush"]).size()
+				if mood_left <= 0.0 and busy < keep and gap < 8.5 and gap > 1.6 and away.y < 1.6 and game.player.is_on_floor():
+					_set_mood("wind", 0.8 if alpha else 0.6)
+					game._play_cue_3d("growl", global_position)
+		"wind":
+			wind = 1.0 - mood_left / (0.8 if alpha else 0.6)
+			# It follows you for the first part; then it has chosen, and you can step out of the way.
+			if wind < 0.6 and gap > 0.1:
+				aim = (flat / gap).lerp(edge_from(prey), 0.25).normalized()
+			if mood_left <= 0.0:
+				_set_mood("rush", 0.62)
+		"rush":
+			rush = 1.0
+			position = _on_deck(position + aim * (17.0 if alpha else 15.0) * delta)
+			# The landing may have been left behind by the charge: it stops at the rim, you do not.
+			if here and away.y < 1.5 and gap < 0.85 * bulk and aim.dot(flat / maxf(gap, 0.01)) > -0.2:
+				_hurl(prey)
+				_set_mood("spent", 1.3)
+			elif mood_left <= 0.0:
+				_set_mood("spent", 1.0)
+		"spent":
+			# Missed, or done: down on its knuckles and open.
+			wind = -0.25
+			if mood_left <= 0.0:
+				_set_mood("stalk", 0.5 + 0.5 * absf(sin(age)))
+	if mood != "climb":
+		position = _on_deck(position)
+		var face := aim if mood in ["wind", "rush"] else flat
+		if face.length() > 0.1:
+			rotation.y = lerp_angle(rotation.y, atan2(-face.x, -face.z), 1.0 - exp(-14.0 * delta))
+	Ape.pose(parts, age + lane, moving, wind, rush, flinch > 0.0)
+
+func _set_mood(next: String, seconds: float) -> void:
+	mood = next
+	mood_left = seconds
+
+# Into place: each has its own bearing on a ring round you, but the ring is bent so that all of them are
+# between you and the middle of the landing. From there, at you is also off the edge.
+func _stalk(delta: float, prey: Vector3, gap: float) -> void:
+	var out := edge_from(prey)
+	var mates := _mates()
+	var rank := 0
+	for mate in mates:
+		if mate.lane < lane:
+			rank += 1
+	var spread := (rank - mates.size() * 0.5) * 0.85
+	var ring := 5.2 + 0.6 * sin(age * 0.9 + lane)
+	var post := _on_deck(prey - out.rotated(Vector3.UP, spread) * ring)
+	var to := post - position
+	to.y = 0.0
+	var step := to.normalized() * minf(to.length(), (9.0 if to.length() > 4.0 else 6.0) * delta)
+	for mate in mates:
+		var off: Vector3 = position - mate.position
+		off.y = 0.0
+		var room: float = 0.75 * (bulk + mate.bulk)
+		if off.length() < room:
+			step += (off.normalized() if off.length() > 0.01 else Vector3.RIGHT.rotated(Vector3.UP, lane)) * 5.0 * delta
+	# Never through you to get there: round.
+	var ahead := (position + step) - Vector3(prey.x, position.y, prey.z)
+	if ahead.length() < 2.4 and gap < 3.4:
+		step += ahead.normalized() * 6.0 * delta
+	position = _on_deck(position + step)
+
+# The blow: along its charge, bent towards the edge you are nearest to. It takes your footing, not your
+# second jump, so there is always one way back.
+func _hurl(prey: Vector3) -> void:
+	var push := (aim + edge_from(prey) * 0.9).normalized()
+	var player: CharacterBody3D = game.player
+	player.velocity = push * (23.0 if alpha else 18.0) + Vector3.UP * (9.0 if alpha else 7.5)
+	game._play_cue_3d("mantle", global_position)
+	game._player_damage(8 if alpha else 4, global_position, true)
+
+# The hell kind is tall enough that a shot in the chest lands well over a metre from its feet, which is all
+# the jungle's rule measures: for these, how far the shot was from the body itself.
+func struck(at: Vector3, radius: float) -> bool:
+	var low := global_position + Vector3.UP * 0.45 * bulk
+	var near := Geometry3D.get_closest_point_to_segment(at, low, low + Vector3.UP * 0.4 * bulk)
+	return near.distance_to(at) - 0.45 * bulk < radius * 0.5
 
 # One hit from a shot or blast near it (sky/base.gd splash).
 func die() -> void:
@@ -240,11 +377,12 @@ func die() -> void:
 func take(damage: float, by_you: bool) -> void:
 	if hp <= 0.0:
 		return
-	hp -= damage
+	hp -= damage * game.weapon_power
 	if hp > 0.0:
 		flinch = 0.12
 		return
-	if is_instance_valid(game.sky_world) and game.sky_world.wonder:
+	fallen.emit()
+	if is_instance_valid(game.sky_world) and game.sky_world.wonder and not hell:
 		game.sky_world.wonder.burst(global_position + Vector3.UP, game.sky_world.NEON[randi() % 4], 2.4 if alpha else 1.3)
 	game._spawn_elimination_burst(global_position, false)
 	game._play_cue_3d("impact", global_position)
@@ -257,19 +395,6 @@ func take(damage: float, by_you: bool) -> void:
 
 static var models := {}
 static var fur_shader_material: StandardMaterial3D
-
-static var hell_skin: StandardMaterial3D
-
-# Scorched fur with a heat in it: lit from inside, so it still reads in the dark of the climb.
-static func _hell_material() -> StandardMaterial3D:
-	if not hell_skin:
-		var made := _fur_material().duplicate() as StandardMaterial3D
-		made.emission_enabled = true
-		made.emission = Color(0.55, 0.12, 0.02)
-		made.emission_energy_multiplier = 0.55
-		made.rim_tint = 0.0
-		hell_skin = made
-	return hell_skin
 
 static func _fur_material() -> StandardMaterial3D:
 	if not fur_shader_material:
@@ -358,13 +483,6 @@ static func _model(look: Array, strong: bool) -> ArrayMesh:
 		blob.call(knee, Vector3(0.18, 0.18, 0.18), fur)
 		limb.call(knee, foot, 0.15, fur)
 		blob.call(foot + Vector3(0, 0, -0.07), Vector3(0.18, 0.1, 0.3), dark)
-	if look.size() > 3:
-		# Horns that sweep back, and a row of spines down the back.
-		for s in [-1.0, 1.0]:
-			parts.append([cone, Transform3D(Basis.from_euler(Vector3(0.7, 0, -s * 0.55)) * Basis.from_scale(Vector3(0.1, 0.42, 0.1)), Vector3(s * 0.15, 1.36, -0.12)), Color(0.8, 0.72, 0.55)])
-			parts.append([cone, Transform3D(Basis.from_euler(Vector3(-0.2, 0, -s * 0.5)) * Basis.from_scale(Vector3(0.07, 0.2, 0.07)), Vector3(s * 0.12, 1.12, -0.42)), Color(0.9, 0.85, 0.7)])
-		for k in 4:
-			parts.append([cone, Transform3D(Basis.from_euler(Vector3(0.9, 0, 0)) * Basis.from_scale(Vector3(0.09, 0.3 - k * 0.04, 0.09)), Vector3(0, 1.02 - k * 0.14, 0.16 + k * 0.07)), Color(0.8, 0.72, 0.55)])
 	# A tail that rises behind it and curls over.
 	var before := Vector3(0, 0.42, 0.18)
 	for i in range(1, 10):

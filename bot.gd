@@ -3,7 +3,8 @@ extends RefCounted
 # "bot" is its body and "player" is whoever it is currently going after.
 
 const ArenaBuilder = preload("res://arena_builder.gd")
-const DeadhallLevel = preload("res://deadhall_level.gd")
+const Navigation = preload("res://arena_navigation.gd")
+const Fighter = preload("res://fighter.gd")
 
 # react: seconds of seeing you before it fires. spread: how far off it aims.
 const SKILLS := [
@@ -38,6 +39,8 @@ var bot_right_knee_pivot: Node3D
 var bot_right_foot_pivot: Node3D
 var bot_walk_phase := 0.0
 var bot_airborne_blend := 0.0
+var bot_parts := {}
+var bot_jiggle := {}
 var bot_flinch_pitch := 0.0
 var bot_flinch_yaw := 0.0
 var bot_flinch_offset := Vector3.ZERO
@@ -72,7 +75,6 @@ var bot_jump_cooldown := 0.0
 var bot_watchdog_timer := 1.2
 var bot_last_watchdog_pos := Vector3.ZERO
 var bot_airborne_timer := 0.0
-var orbital_bot_lift := false
 
 func setup(owner_game, bot_id: int, bot_team: int, level: int, title: String, material: StandardMaterial3D) -> void:
 	game = owner_game
@@ -191,142 +193,23 @@ func _make_bot() -> void:
 	bot_rig.name = "BotRig"
 	bot.add_child(bot_rig)
 
-	var carbon_mat := ArenaBuilder.palette_material("carbon")
-	var armor_steel := ArenaBuilder.palette_material("light_steel")
-	var hazard_mat: StandardMaterial3D = paint_material
-	var visor_glow: StandardMaterial3D = paint_material
-
-	bot_base_material = carbon_mat
-
-	# 1. Independent Torso Pivot (aim pitch & flinch tracking)
-	bot_torso_pivot = Node3D.new()
-	bot_torso_pivot.name = "TorsoPivot"
-	bot_torso_pivot.position = Vector3(0, 0.88, 0)
-	bot_rig.add_child(bot_torso_pivot)
-
-	bot_mesh = ArenaBuilder.add_detail(bot_torso_pivot, "ArmoredTorso", Vector3(0, 0.16, 0), Vector3(0.56, 0.52, 0.32), carbon_mat)
-	ArenaBuilder.add_detail(bot_torso_pivot, "ChestArmor", Vector3(0, 0.20, -0.19), Vector3(0.46, 0.38, 0.10), armor_steel)
-	ArenaBuilder.add_detail(bot_torso_pivot, "PowerCoreBackpack", Vector3(0, 0.20, 0.20), Vector3(0.40, 0.44, 0.14), armor_steel)
-	ArenaBuilder.add_detail(bot_torso_pivot, "PowerCoreExhaust", Vector3(0, 0.20, 0.28), Vector3(0.20, 0.24, 0.04), hazard_mat)
-	ArenaBuilder.add_detail(bot_torso_pivot, "CoreGlowVent", Vector3(0, 0.20, -0.25), Vector3(0.12, 0.24, 0.04), visor_glow)
-
-	# Helmet & Head Pivot
-	bot_head_pivot = Node3D.new()
-	bot_head_pivot.name = "HeadPivot"
-	bot_head_pivot.position = Vector3(0, 0.46, 0)
-	bot_torso_pivot.add_child(bot_head_pivot)
-
-	ArenaBuilder.add_detail(bot_head_pivot, "HelmetBase", Vector3(0, 0.12, 0), Vector3(0.32, 0.24, 0.32), armor_steel)
-	ArenaBuilder.add_detail(bot_head_pivot, "HelmetBrow", Vector3(0, 0.20, -0.11), Vector3(0.28, 0.06, 0.12), carbon_mat)
-	ArenaBuilder.add_detail(bot_head_pivot, "VisorSlit", Vector3(0, 0.14, -0.17), Vector3(0.26, 0.07, 0.04), visor_glow)
-
-	# Left Shoulder & Arm (Pumping counter-arm)
-	bot_left_shoulder_pivot = Node3D.new()
-	bot_left_shoulder_pivot.name = "LeftShoulderPivot"
-	bot_left_shoulder_pivot.position = Vector3(-0.35, 0.34, 0)
-	bot_torso_pivot.add_child(bot_left_shoulder_pivot)
-
-	ArenaBuilder.add_detail(bot_left_shoulder_pivot, "LeftPauldron", Vector3(0, 0, 0), Vector3(0.20, 0.18, 0.22), armor_steel)
-	ArenaBuilder.add_detail(bot_left_shoulder_pivot, "LeftPauldronStripe", Vector3(0, 0.06, 0), Vector3(0.18, 0.04, 0.18), hazard_mat)
-	ArenaBuilder.add_detail(bot_left_shoulder_pivot, "LeftStripeCut", Vector3(0, 0.085, 0), Vector3(0.045, 0.015, 0.18), carbon_mat, Vector3(0, 0.45, 0))
-	ArenaBuilder.add_detail(bot_left_shoulder_pivot, "LeftUpperArm", Vector3(0, -0.14, 0), Vector3(0.13, 0.22, 0.13), carbon_mat)
-
-	var left_elbow := Node3D.new()
-	left_elbow.name = "LeftElbowPivot"
-	left_elbow.position = Vector3(0, -0.24, 0)
-	bot_left_shoulder_pivot.add_child(left_elbow)
-	ArenaBuilder.add_detail(left_elbow, "LeftForearm", Vector3(0, -0.12, 0), Vector3(0.11, 0.20, 0.11), armor_steel)
-	ArenaBuilder.add_detail(left_elbow, "LeftHand", Vector3(0, -0.23, 0), Vector3(0.09, 0.09, 0.09), carbon_mat)
-
-	# Right Shoulder & Weapon Arm (Holding Ion Carbine)
-	bot_right_shoulder_pivot = Node3D.new()
-	bot_right_shoulder_pivot.name = "RightShoulderPivot"
-	bot_right_shoulder_pivot.position = Vector3(0.35, 0.34, 0)
-	bot_torso_pivot.add_child(bot_right_shoulder_pivot)
-
-	ArenaBuilder.add_detail(bot_right_shoulder_pivot, "RightPauldron", Vector3(0, 0, 0), Vector3(0.20, 0.18, 0.22), armor_steel)
-	ArenaBuilder.add_detail(bot_right_shoulder_pivot, "RightPauldronStripe", Vector3(0, 0.06, 0), Vector3(0.18, 0.04, 0.18), hazard_mat)
-	ArenaBuilder.add_detail(bot_right_shoulder_pivot, "RightStripeCut", Vector3(0, 0.085, 0), Vector3(0.045, 0.015, 0.18), carbon_mat, Vector3(0, -0.45, 0))
-	ArenaBuilder.add_detail(bot_right_shoulder_pivot, "RightUpperArm", Vector3(0, -0.14, 0), Vector3(0.13, 0.22, 0.13), carbon_mat)
-
-	var right_elbow := Node3D.new()
-	right_elbow.name = "RightElbowPivot"
-	right_elbow.position = Vector3(0, -0.24, 0)
-	bot_right_shoulder_pivot.add_child(right_elbow)
-	ArenaBuilder.add_detail(right_elbow, "RightForearm", Vector3(0, -0.12, 0), Vector3(0.11, 0.20, 0.11), armor_steel)
-	ArenaBuilder.add_detail(right_elbow, "RightHand", Vector3(0, -0.23, 0), Vector3(0.09, 0.09, 0.09), carbon_mat)
-
-	# Ion Carbine model
-	var carbine := Node3D.new()
-	carbine.name = "BotIonCarbine"
-	carbine.position = Vector3(0, -0.20, -0.20)
-	right_elbow.add_child(carbine)
-
-	ArenaBuilder.add_detail(carbine, "CarbineReceiver", Vector3(0, 0, 0), Vector3(0.07, 0.09, 0.32), carbon_mat)
-	ArenaBuilder.add_detail_cylinder(carbine, "CarbineBarrel", Vector3(0, 0.01, -0.26), 0.022, 0.025, 0.26, armor_steel, Vector3(PI * 0.5, 0, 0))
-	ArenaBuilder.add_detail(carbine, "CarbineGlowRail", Vector3(0, 0.05, -0.10), Vector3(0.025, 0.02, 0.24), visor_glow)
-	ArenaBuilder.add_detail(carbine, "CarbineMag", Vector3(0, -0.07, 0.02), Vector3(0.05, 0.10, 0.07), carbon_mat)
-	for z in [-0.34, -0.28, -0.22]:
-		ArenaBuilder.add_detail_cylinder(carbine, "CoilBand", Vector3(0, 0.01, z), 0.038, 0.038, 0.015, armor_steel, Vector3(PI * 0.5, 0, 0))
-
-	bot_carbine_muzzle = Marker3D.new()
-	bot_carbine_muzzle.name = "CarbineMuzzle"
-	bot_carbine_muzzle.position = Vector3(0, 0.01, -0.40)
-	carbine.add_child(bot_carbine_muzzle)
-
-	# 2. Segmented Hip / Knee / Foot Leg Pivots
-	# Left Leg
-	bot_left_hip_pivot = Node3D.new()
-	bot_left_hip_pivot.name = "LeftHipPivot"
-	bot_left_hip_pivot.position = Vector3(-0.20, 0.72, 0)
-	bot_rig.add_child(bot_left_hip_pivot)
-
-	ArenaBuilder.add_detail(bot_left_hip_pivot, "LeftThigh", Vector3(0, -0.16, 0), Vector3(0.16, 0.30, 0.16), carbon_mat)
-
-	bot_left_knee_pivot = Node3D.new()
-	bot_left_knee_pivot.name = "LeftKneePivot"
-	bot_left_knee_pivot.position = Vector3(0, -0.32, 0)
-	bot_left_hip_pivot.add_child(bot_left_knee_pivot)
-
-	ArenaBuilder.add_detail(bot_left_knee_pivot, "LeftGreave", Vector3(0, -0.16, 0), Vector3(0.15, 0.30, 0.15), armor_steel)
-	ArenaBuilder.add_detail(bot_left_knee_pivot, "LeftKneeCap", Vector3(0, -0.04, -0.08), Vector3(0.14, 0.08, 0.06), hazard_mat)
-	ArenaBuilder.add_detail(bot_left_knee_pivot, "LeftGreaveStripe", Vector3(0, -0.19, -0.081), Vector3(0.13, 0.07, 0.025), hazard_mat)
-	ArenaBuilder.add_detail(bot_left_knee_pivot, "LeftGreaveCut", Vector3(0, -0.19, -0.096), Vector3(0.035, 0.07, 0.008), carbon_mat, Vector3(0, 0, 0.4))
-
-	bot_left_foot_pivot = Node3D.new()
-	bot_left_foot_pivot.name = "LeftFootPivot"
-	bot_left_foot_pivot.position = Vector3(0, -0.32, 0)
-	bot_left_knee_pivot.add_child(bot_left_foot_pivot)
-
-	ArenaBuilder.add_detail(bot_left_foot_pivot, "LeftFoot", Vector3(0, -0.04, -0.06), Vector3(0.16, 0.08, 0.24), carbon_mat)
-
-	# Right Leg
-	bot_right_hip_pivot = Node3D.new()
-	bot_right_hip_pivot.name = "RightHipPivot"
-	bot_right_hip_pivot.position = Vector3(0.20, 0.72, 0)
-	bot_rig.add_child(bot_right_hip_pivot)
-
-	ArenaBuilder.add_detail(bot_right_hip_pivot, "RightThigh", Vector3(0, -0.16, 0), Vector3(0.16, 0.30, 0.16), carbon_mat)
-
-	bot_right_knee_pivot = Node3D.new()
-	bot_right_knee_pivot.name = "RightKneePivot"
-	bot_right_knee_pivot.position = Vector3(0, -0.32, 0)
-	bot_right_hip_pivot.add_child(bot_right_knee_pivot)
-
-	ArenaBuilder.add_detail(bot_right_knee_pivot, "RightGreave", Vector3(0, -0.16, 0), Vector3(0.15, 0.30, 0.15), armor_steel)
-	ArenaBuilder.add_detail(bot_right_knee_pivot, "RightKneeCap", Vector3(0, -0.04, -0.08), Vector3(0.14, 0.08, 0.06), hazard_mat)
-	ArenaBuilder.add_detail(bot_right_knee_pivot, "RightGreaveStripe", Vector3(0, -0.19, -0.081), Vector3(0.13, 0.07, 0.025), hazard_mat)
-	ArenaBuilder.add_detail(bot_right_knee_pivot, "RightGreaveCut", Vector3(0, -0.19, -0.096), Vector3(0.035, 0.07, 0.008), carbon_mat, Vector3(0, 0, -0.4))
-
-	bot_right_foot_pivot = Node3D.new()
-	bot_right_foot_pivot.name = "RightFootPivot"
-	bot_right_foot_pivot.position = Vector3(0, -0.32, 0)
-	bot_right_knee_pivot.add_child(bot_right_foot_pivot)
-
-	ArenaBuilder.add_detail(bot_right_foot_pivot, "RightFoot", Vector3(0, -0.04, -0.06), Vector3(0.16, 0.08, 0.24), carbon_mat)
+	bot_base_material = Fighter.suit_material()
+	var parts := Fighter.build(bot_rig, Fighter.bot_look(id - game.mp.FIRST_BOT), paint_material)
+	bot_parts = parts
+	bot_mesh = parts.torso_mesh
+	bot_torso_pivot = parts.torso
+	bot_head_pivot = parts.head
+	bot_left_shoulder_pivot = parts.l_shoulder
+	bot_right_shoulder_pivot = parts.r_shoulder
+	bot_left_hip_pivot = parts.l_hip
+	bot_left_knee_pivot = parts.l_knee
+	bot_left_foot_pivot = parts.l_foot
+	bot_right_hip_pivot = parts.r_hip
+	bot_right_knee_pivot = parts.r_knee
+	bot_right_foot_pivot = parts.r_foot
+	bot_carbine_muzzle = parts.muzzle
 
 func _reset_bot_navigation() -> void:
-	orbital_bot_lift = false
 	bot_route_mode = "direct"
 	bot_route_active = false
 	bot_bridge_route_active = false
@@ -382,7 +265,7 @@ func _abort_bot_route(reason: String = "") -> void:
 func _update_bot(delta: float) -> void:
 	if not is_instance_valid(bot):
 		return
-	if bot.global_position.y < -5.0:
+	if bot.global_position.y < game.void_y:
 		damage(1000)
 		return
 	if game.Lava.contains(game.arena_choice, bot.global_position):
@@ -392,30 +275,6 @@ func _update_bot(delta: float) -> void:
 			lava_timer = game.Lava.TICK
 	else:
 		lava_timer = game.Lava.FIRST_DELAY
-	# The orbital lift steers to the deck rather than losing its impulse to
-	# ground movement. Its timeout handles a missed or obstructed landing.
-	if orbital_bot_lift:
-		bot_airborne_timer += delta
-		if bot.is_on_floor() and bot_airborne_timer > 0.15:
-			orbital_bot_lift = false
-			_clear_bot_route()
-			bot_airborne_timer = 0.0
-		elif bot_airborne_timer > 4.0:
-			orbital_bot_lift = false
-			_abort_bot_route("airborne_timeout")
-		else:
-			var offset := Vector3(bot_route_landing.x - bot.global_position.x, 0, bot_route_landing.z - bot.global_position.z)
-			var steer := offset.limit_length(1.0) * minf(offset.length() * 2.0, 4.0)
-			# Clear the high slab before moving inward from the launch shaft.
-			if game.arena_choice == 3 and bot.global_position.y < 8.0:
-				steer = Vector3.ZERO
-			bot.velocity.x = steer.x
-			bot.velocity.z = steer.z
-			bot.velocity.y -= game.arena_gravity * game.gravity_scale(bot.global_position) * delta
-			bot.move_and_slide()
-			_update_bot_chassis_rotation(delta)
-			return
-
 	# Timers update
 	bot_jump_cooldown = maxf(0.0, bot_jump_cooldown - delta)
 	bot_route_repath = maxf(0.0, bot_route_repath - delta)
@@ -439,10 +298,13 @@ func _update_bot(delta: float) -> void:
 	if bot_route_on_ramp and bot.is_on_floor() and bot.global_position.y < bot_route_entry.y - 0.5:
 		_abort_bot_route("ramp_obstruction")
 
-	# Airborne / falling watchdog
+	# Airborne / falling watchdog. In the light air near the top of a tall arena a hop lasts much
+	# longer than it does on the floor, so the limit is measured in the gravity the bot is in rather
+	# than as a flat 1.5 s (which aborted every route on Moon Ascent above the orbit).
+	var air_limit: float = 1.5 * clampf(1.0 / sqrt(maxf(0.2, game.gravity_scale(bot.global_position))), 1.0, 2.4)
 	if not bot.is_on_floor():
 		bot_airborne_timer += delta
-		if bot_airborne_timer > 1.5:
+		if bot_airborne_timer > air_limit:
 			_abort_bot_route("airborne_timeout")
 	else:
 		if bot_airborne_timer > 0.0:
@@ -472,12 +334,14 @@ func _update_bot(delta: float) -> void:
 		return
 
 	var pursuit_target := player.global_position
-	if game.arena_choice >= 4 and game.arena_choice < game.SKY:
-		var nodes: Dictionary = game.arena_info.get("nav_nodes", {})
-		var edges: Array = game.arena_info.get("nav_edges", [])
-		var start_id := DeadhallLevel.nearest_node(nodes, bot.global_position)
-		var goal_id := DeadhallLevel.nearest_node(nodes, player.global_position)
-		var route_ids := DeadhallLevel.route(nodes, edges, start_id, goal_id)
+	# Any map that publishes a navigation graph is navigated. No map index is involved: a map that
+	# has no graph (or no graph to reach the player) falls back to walking straight at them.
+	var nodes: Dictionary = game.arena_info.get("nav_nodes", {})
+	var edges: Array = game.arena_info.get("nav_edges", [])
+	if not nodes.is_empty() and not edges.is_empty():
+		var start_id := Navigation.nearest_node(nodes, bot.global_position)
+		var goal_id := Navigation.nearest_node(nodes, player.global_position)
+		var route_ids := Navigation.route(nodes, edges, start_id, goal_id)
 		if route_ids.size() > 1:
 			var waypoint: Vector3 = nodes[route_ids[1]]
 			if bot.global_position.distance_to(waypoint) < float(game.arena_info.get("nav_reach", 1.0)) and route_ids.size() > 2:
@@ -570,18 +434,9 @@ func _update_bot(delta: float) -> void:
 		elif bot_route_mode == "jump_pad":
 			pursuit_target = bot_route_target
 			var h_dist_pad := Vector2(bot.global_position.x - bot_route_target.x, bot.global_position.z - bot_route_target.z).length()
-			if h_dist_pad < (0.8 if game.arena_choice == 3 else 1.8) and absf(bot.global_position.y - bot_route_target.y) < 1.2:
+			if h_dist_pad < 1.8 and absf(bot.global_position.y - bot_route_target.y) < 1.2:
 				# Trigger vertical boost
 				bot.velocity.y = bot_route_pad_impulse
-				if game.arena_choice == 2 or game.arena_choice == 3:
-					if game.arena_choice == 3:
-						bot.velocity.x = 0.0
-						bot.velocity.z = 0.0
-					orbital_bot_lift = true
-					bot_airborne_timer = 0.0
-					game._play_cue_3d("jump_pad", bot.global_position)
-					bot.move_and_slide()
-					return
 				game._play_cue_3d("jump_pad", bot.global_position)
 				# Air-steer toward upper landing deck
 				var air_steer := Vector3(bot_route_landing.x - bot.global_position.x, 0, bot_route_landing.z - bot.global_position.z).normalized()
@@ -873,6 +728,13 @@ func _update_bot_procedural_rig(delta: float) -> void:
 		var head_extra_yaw := clampf(raw_yaw_offset - aim_yaw, -0.45, 0.45)
 		bot_head_pivot.rotation.y = head_extra_yaw
 
+	# Bust, glutes, hair and tail follow the body rather than being dragged rigidly with it.
+	var detail := 1.0
+	if is_instance_valid(player):
+		var away: float = bot.global_position.distance_to(player.global_position)
+		detail = 1.0 if away < 60.0 else (0.35 if away < 120.0 else 0.0)
+	Fighter.secondary(bot_parts, bot_jiggle, bot.velocity, delta, detail)
+
 # What each gun does in a bot's hands, scaled by its skill.
 func _bot_fire(distance: float) -> void:
 	var hit: int = skill.damage
@@ -928,7 +790,7 @@ func _choose_gun(distance: float) -> void:
 # The grapple: when its target is well above, it hooks something overhead and is pulled up,
 # as a player does (same pull, top speed and range).
 func _try_hook() -> void:
-	if hook_cooldown > 0.0 or not bot.is_on_floor() or orbital_bot_lift or not is_instance_valid(player) or player == bot:
+	if hook_cooldown > 0.0 or not bot.is_on_floor() or not is_instance_valid(player) or player == bot:
 		return
 	var up: float = player.global_position.y - bot.global_position.y
 	var flat := Vector2(player.global_position.x - bot.global_position.x, player.global_position.z - bot.global_position.z).length()

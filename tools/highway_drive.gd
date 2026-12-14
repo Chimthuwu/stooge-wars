@@ -19,7 +19,7 @@ func _physics_process(_delta: float) -> bool:   # physics step: move_and_slide()
 	frame += 1
 	if frame == 3:
 		game.mp.bot_count = 0
-		game.arena_choice = 10
+		game.arena_choice = game.CITY
 		game._build_arena()
 		game._start_match()
 	elif frame == 40:

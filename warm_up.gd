@@ -359,18 +359,15 @@ static func _sky_samples(game, near: Vector3, across: Vector3) -> Node3D:
 	_arena_samples(game, sample, near)
 	return sample
 
-# Deadhall and the foundry in miniature: their surfaces and lamps froze a browser for
-# seconds the first time they were seen.
+# The foundry in miniature: its molten surfaces and lamps froze a browser for seconds the first
+# time they were seen.
 static func _arena_samples(game, parent: Node3D, near: Vector3) -> void:
-	for arena in [1, 4]:
+	for arena in [1]:
 		var model := Node3D.new()
 		parent.add_child(model)
-		model.position = near + Vector3(-1.0 if arena == 1 else 1.0, -1.0, 0)
+		model.position = near + Vector3(-1.0, -1.0, 0)
 		model.scale = Vector3.ONE * 0.02
-		if arena == 1:
-			game.ArenaBuilder.build_foundry(model)
-		else:
-			game.DeadhallLevel.build(model)
+		game.ArenaBuilder.build_foundry(model)
 		Lava.dress(model, arena, game.ArenaBuilder.quake_material("lava"))
 
 static func _keep(node: Node) -> void:

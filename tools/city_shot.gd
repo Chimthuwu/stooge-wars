@@ -51,7 +51,7 @@ func _process(_delta: float) -> bool:
 		if game.game_state != "title":
 			return false
 		game.mp.bot_count = 0
-		game.arena_choice = 10
+		game.arena_choice = game.CITY
 		game._build_arena()
 		game._start_match()
 		built = true
@@ -81,12 +81,16 @@ func _process(_delta: float) -> bool:
 		var bay: Vector3 = w.bay_spot
 		shots.append({"pos": Vector3(0, 900, 0), "look": Vector3(0, 540, 1), "name": "highways_above"})
 		shots.append({"pos": bay + Vector3(0, 2.2, 0) - w.bay_to_road() * 4.0 - Vector3(cos(w.bay_heading), 0, -sin(w.bay_heading)) * 22.0, "look": bay + Vector3(cos(w.bay_heading), 0, -sin(w.bay_heading)) * 40.0, "name": "highway_road_level"})
+		# The road and the sky above it, in the jungle: the traffic should be animals there.
+		shots.append({"pos": Vector3(0, 900, 0), "look": Vector3(0, 540, 1), "name": "jungle_highways_above", "biome": 1})
+		shots.append({"pos": bay + Vector3(0, 2.2, 0) - w.bay_to_road() * 4.0 - Vector3(cos(w.bay_heading), 0, -sin(w.bay_heading)) * 22.0, "look": bay + Vector3(cos(w.bay_heading), 0, -sin(w.bay_heading)) * 40.0, "name": "jungle_highway_road_level", "biome": 1})
 		for sx in w.train.line.stations:
 			var outward := -signf(sx)
 			shots.append({"pos": Vector3(sx + outward * 26.0, w.TRACK_Y + 6, w.TRACK_Z + 4), "look": Vector3(sx, w.TRACK_Y + 1.5, w.TRACK_Z + 3), "name": "station_%d" % int(sx)})
 		shots.append({"pos": Vector3(-60, w.TRACK_Y + 3, w.TRACK_Z + 10), "look": Vector3(40, w.TRACK_Y + 1, w.TRACK_Z), "name": "rail_through_towers"})
 		shots.append({"pos": home + Vector3(30, 6, 30), "look": home + Vector3(0, 300, 0), "name": "ascent_from_start"})
 		shots.append({"pos": home + Vector3(60, 2, 60), "look": home + Vector3(30, -200, 20), "name": "look_down_from_home"})
+		shots.append({"pos": home + Vector3(150, 60, 150), "look": home + Vector3(0, -520, 0), "name": "city_look_down_far"})
 		shots.append({"pos": Vector3(moon.x + 40, 1180, moon.z + 40), "look": Vector3(moon.x, 700, moon.z), "name": "ascent_looking_down"})
 		shots.append({"pos": Vector3(moon.x + 118, moon.y + 6, moon.z + 30), "look": Vector3(moon.x + 60, moon.y - 10, moon.z), "name": "moon_arrival"})
 		# The same views, plain and then jungle: the whole city should change, not one tree in it.
@@ -99,13 +103,30 @@ func _process(_delta: float) -> bool:
 		var rooms := _halls(1)
 		if not rooms.is_empty():
 			views.append(["hall", rooms[0].pos, rooms[0].look])
+		# A tower's top against the sky, where a leaning crown should show: the dark cities bend the
+		# whole body of a tower, not just its facade.
+		var tall := Vector2i.ZERO
+		var peak_height := 0.0
+		for x in range(-3, 4):
+			for z in range(-3, 4):
+				var here: Dictionary = w.tower(x, z)
+				if here.top > peak_height and not here.has("hall") and not here.has("giant") and not here.has("landmark"):
+					peak_height = here.top
+					tall = Vector2i(x, z)
+		if peak_height > 240.0:
+			var peak := Vector3((tall.x + 0.5) * w.BLOCK, peak_height, (tall.y + 0.5) * w.BLOCK)
+			views.append(["tops", peak + Vector3(110, 40, 110), peak + Vector3(0, -35, 0)])
+		# The same views in every look the city has: a transformation has to be comparable, not a
+		# different set of camera angles per biome.
+		var looks := {"plain": 0, "jungle": 1, "psych": 6, "hell": 8}
 		for view in views:
-			for jungle in [false, true]:
-				shots.append({"pos": view[1], "look": view[2], "name": ("jungle_" if jungle else "plain_") + view[0], "jungle": jungle})
+			for look in looks:
+				shots.append({"pos": view[1], "look": view[2], "name": "%s_%s" % [look, view[0]], "biome": looks[look]})
 		var pad := Vector3((w.DESCENT_BLOCK.x + 0.5) * w.BLOCK, w.HOME_HEIGHT, (w.DESCENT_BLOCK.y + 0.5) * w.BLOCK)
 		shots.append({"pos": pad + Vector3(16, 8, 14), "look": pad, "name": "descent_pad"})
 		var zero: Vector3 = w.depths.zeros[0]
 		shots.append({"pos": zero + Vector3(0, 3, 0), "look": zero + Vector3(30, -4, 0), "name": "depths_platform_0"})
+		shots.append({"pos": zero + Vector3(0, 8, 0), "look": zero + Vector3(24, -300, 0), "name": "depths_shaft_look_down"})
 		if only != "":
 			shots = shots.filter(func(s): return only in s.name)
 		_next()
@@ -114,17 +135,16 @@ func _process(_delta: float) -> bool:
 	settle += 1
 	# The streaming follows the player's own view; a downward shot points it down too.
 	game.camera.rotation.x = -1.4 if str(shots[index].name).contains("look_down") else 0.0
-	# A jungle view holds the jungle look on (the biome blend would otherwise ease it back).
-	var jungle: bool = shots[index].get("jungle", false)
-	if jungle or settle == 1:
-		w.look_mix = Vector4(1, 0, 0, 0) if jungle else Vector4.ZERO
-		w.Batch.set_look(w.look_mix, Vector3.ONE, game.get_tree(), w.look_mix2)
+	# A lookup view is held in its biome (the blend would otherwise ease a held look back out).
+	var biome: int = int(shots[index].get("biome", -1))
+	if biome >= 0 and (settle == 1 or biome != w.biome):
+		w.biome = biome
+		# The world's own blend moves every number that matters, so ask it rather than setting them.
+		for i in 60:
+			w._blend_air(0.5)
 		if w.far_material:
 			w.far_material.set_shader_parameter("mixes", w.look_mix)
-		w.far_look(w.look_mix.x > 0.001)
-		w.biome = 1 if jungle else 0
-		for i in 40:
-			w._blend_air(0.5)
+	w.far_look(w.look_mix.x > 0.001)
 	if settle < 40:
 		return false
 	RenderingServer.force_draw(false)

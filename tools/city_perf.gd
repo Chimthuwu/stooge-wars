@@ -53,8 +53,22 @@ func _plan() -> void:
 	if not rooms.is_empty():
 		base.append(["hall interior", rooms[0][0], rooms[0][1]])
 	for view in base:
-		for jungle in [false, true]:
-			views.append({"name": view[0], "pos": view[1], "look": view[2], "jungle": jungle})
+		for biome in [0, 1]:
+			views.append({"name": view[0], "pos": view[1], "look": view[2], "biome": biome})
+	# The two dark cities, from the dense core, so their cost is measured against the same view.
+	for biome in [6, 8]:
+		views.append({"name": base[2][0], "pos": base[2][1], "look": base[2][2], "biome": biome})
+
+# Hold the view in one biome: its numbers set, and the walls and trees told about it.
+func _hold(biome: int) -> void:
+	w.biome = biome
+	w.look_mix = Vector4(1, 0, 0, 0) if biome == 1 else Vector4.ZERO
+	w.look_mix2 = Vector4(0, 1, 0, 0) if biome == 6 else (Vector4(0, 0, 0, 1) if biome == 8 else Vector4.ZERO)
+	w.Batch.set_look(w.look_mix, Vector3.ONE, game.get_tree(), w.look_mix2)
+	if w.far_material:
+		w.far_material.set_shader_parameter("mixes", w.look_mix)
+		w.far_material.set_shader_parameter("mixes2", w.look_mix2)
+	w.far_look(w.look_mix.x > 0.001)
 
 func _aim(pos: Vector3, look: Vector3) -> void:
 	game.game_state = "playing"
@@ -71,7 +85,7 @@ func _process(_delta: float) -> bool:
 		if game.game_state != "title":
 			return false
 		game.mp.bot_count = 0
-		game.arena_choice = 10
+		game.arena_choice = game.CITY
 		game._build_arena()
 		game._start_match()
 		built = true
@@ -94,18 +108,13 @@ func _process(_delta: float) -> bool:
 			quit()
 			return true
 		var v: Dictionary = views[index]
-		w.look_mix = Vector4(1, 0, 0, 0) if v.jungle else Vector4.ZERO
-		w.Batch.set_look(w.look_mix, Vector3.ONE, game.get_tree(), Vector4.ZERO)
-		if w.far_material:
-			w.far_material.set_shader_parameter("mixes", w.look_mix)
-		w.far_look(w.look_mix.x > 0.001)
+		_hold(int(v.biome))
 		_aim(v.pos, v.look)
 		return false
 	phase += 1
 	var v: Dictionary = views[index]
 	# Hold the look and the view against the world's own blend and the player's physics.
-	w.look_mix = Vector4(1, 0, 0, 0) if v.jungle else Vector4.ZERO
-	w.Batch.set_look(w.look_mix, Vector3.ONE, game.get_tree(), Vector4.ZERO)
+	_hold(int(v.biome))
 	_aim(v.pos, v.look)
 	if phase > 150:
 		samples.append(Engine.get_frames_per_second())
@@ -121,8 +130,8 @@ func _process(_delta: float) -> bool:
 			instances += node.multimesh.instance_count if node is MultiMeshInstance3D and node.multimesh else 0
 			if node.visible:
 				drawn += 1
-		print("PERF view=%s jungle=%s avg_fps=%.1f min_fps=%d draw_calls=%d objects=%d primitives=%d nodes=%d bodies=%d chunks=%d tree_batches=%d tree_instances=%d tree_batches_visible=%d" % [
-			v.name, v.jungle, total / maxf(1.0, samples.size()), samples.min(),
+		print("PERF view=%s biome=%s avg_fps=%.1f min_fps=%d draw_calls=%d objects=%d primitives=%d nodes=%d bodies=%d chunks=%d tree_batches=%d tree_instances=%d tree_batches_visible=%d" % [
+			v.name, v.biome, total / maxf(1.0, samples.size()), samples.min(),
 			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
 			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
 			int(Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)), w.chunks.size(), batches, instances, drawn])

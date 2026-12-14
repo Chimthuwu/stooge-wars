@@ -38,13 +38,15 @@ func _process(_delta: float) -> bool:
 		if game.game_state != "title":
 			return false
 		game.mp.bot_count = 0
-		game.arena_choice = 11
+		game.arena_choice = game.JOURNEY
 		game._build_arena()
 		game._start_match()
+		game.sky_world.woke = true   # before its first frame, or the wake-up fade hides the shots
 		built = true
 		return false
 	if camera == null:
 		w = game.sky_world
+		w.woke = true   # no wake-up fade over the pictures
 		camera = Camera3D.new()
 		camera.fov = 74.0
 		camera.near = 0.06

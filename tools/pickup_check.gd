@@ -85,7 +85,7 @@ func _process(_d: float) -> bool:
 		var known := ["ammo", "energy", "health", "flak", "fury", "leap", "portal"]
 		known.append_array(game.WEAPON_KINDS.keys())
 		var level_kinds := {}
-		for path in ["res://arena_builder.gd", "res://deadhall_level.gd", "res://extra_levels.gd", "res://ut_levels.gd", "res://sky/city_world.gd", "res://sky/base.gd", "res://sky/depths.gd", "res://sky/layer.gd", "res://sky/tower_city.gd", "res://sky/landmarks.gd"]:
+		for path in ["res://arena_builder.gd", "res://extra_levels.gd", "res://sky/city_world.gd", "res://sky/base.gd", "res://sky/depths.gd", "res://sky/layer.gd", "res://sky/tower_city.gd", "res://sky/landmarks.gd"]:
 			if not FileAccess.file_exists(path):
 				continue
 			var text := FileAccess.get_file_as_string(path)
@@ -96,7 +96,7 @@ func _process(_d: float) -> bool:
 		_check(stray.is_empty(), "every pickup kind authored in a level has an effect " + str(stray))
 		# Fixed rewards (route-end prizes, curated pickups) keep their kind and survive thinning;
 		# ambient loot is still thinned and swapped.
-		game.arena_choice = 10
+		game.arena_choice = game.CITY
 		var world = game.sky_world
 		world.loot.clear()
 		var made := 0

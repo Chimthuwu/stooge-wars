@@ -5,13 +5,19 @@ extends SceneTree
 
 var game: Node
 var folder := "user://menushots"
+var size_override := Vector2i.ZERO
 var frame := 0
 var step := 0
 var steps: Array = []
 
 func _initialize() -> void:
-	var args := OS.get_cmdline_user_args()
+	var args: PackedStringArray = OS.get_cmdline_user_args()
 	folder = args[0] if not args.is_empty() else folder
+	# The saved setting wins on boot, so a size can be forced for a shot of another window.
+	if args.size() > 1:
+		var bits: PackedStringArray = args[1].split("x")
+		if bits.size() == 2:
+			size_override = Vector2i(int(bits[0]), int(bits[1]))
 	DirAccess.make_dir_recursive_absolute(folder)
 	game = (load("res://Main.tscn") as PackedScene).instantiate()
 	root.add_child(game)
@@ -26,12 +32,15 @@ func _process(_d: float) -> bool:
 		for t in [0.0, 120.0, 300.0, 520.0]:
 			steps.append({"name": "flyover_%03d" % int(t), "clock": t})
 		steps.append({"name": "flyover_lightning", "clock": 200.0, "flash": true})
-		for page in ["main", "options_sound", "options_graphics", "options_controls", "options_controls_pad", "multiplayer_arena", "multiplayer_roam", "singleplayer_arena", "exit"]:
+		for page in ["main", "character", "options_sound", "options_graphics", "options_controls", "options_controls_pad", "multiplayer_arena", "multiplayer_roam", "singleplayer_arena", "exit"]:
 			steps.append({"name": "page_" + page, "page": page})
 		frame = 0
 		return false
 	var s: Dictionary = steps[step]
 	if frame == 1:
+		if size_override != Vector2i.ZERO:
+			root.size = size_override
+			DisplayServer.window_set_size(size_override)
 		if s.has("clock"):
 			game.flyover.clock = s.clock
 			game.screen.open("main")

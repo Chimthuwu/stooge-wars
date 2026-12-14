@@ -143,6 +143,8 @@ var cars: Array = []            # per loop: every car, {lane, offset, pace, forw
 var road_material: ShaderMaterial
 var clock := 0.0
 var cooldown := 0.0
+var herd := false                # the Jungle look has turned the traffic into animals
+var animal_meshes: Array = []    # 0 boar, 1 deer, 2 ox
 
 func build(owner_world) -> void:
 	world = owner_world
@@ -402,12 +404,83 @@ func _build_traffic(loop: Dictionary, rng: RandomNumberGenerator) -> Array:
 		batches.append(many)
 	for car in list:
 		car.mm = batches[car.slot]
+		# Remembered so the same instances can be turned into animals and back again.
+		car.mesh = (batches[car.slot] as MultiMesh).mesh
+		car.half = [2.4, 6.3, 5.7][int(car.kind)]
 	return list
+
+# ---------------------------------------------------------------- the stampede
+
+# A herd animal for the Jungle: an ox, a boar or a deer, one merged mesh each so a whole herd is
+# one draw call per kind. Built from boxes, but proportioned like the animal: heavy shoulders, a real
+# neck and head, four legs under it and the horns, tusks or antlers that name it.
+func _animal_mesh(kind: int) -> ArrayMesh:
+	var colours := [Color(0.16, 0.13, 0.11), Color(0.22, 0.16, 0.11), Color(0.14, 0.12, 0.105)]
+	var scale: float = [1.0, 1.15, 1.35][kind]
+	var parts: Array = []
+	if kind == 0:
+		parts = [[Vector3(1.9, 1.0, 1.0), Vector3(0, 0.95, 0), Vector3.ZERO],
+			[Vector3(0.9, 0.8, 0.8), Vector3(0, 0.85, 0.9), Vector3(0.2, 0, 0)],
+			[Vector3(0.5, 0.4, 0.45), Vector3(0, 0.78, 1.25), Vector3.ZERO],
+			[Vector3(0.12, 0.3, 0.12), Vector3(-0.25, 0.65, 1.3), Vector3(-0.5, 0, 0)],
+			[Vector3(0.12, 0.3, 0.12), Vector3(0.25, 0.65, 1.3), Vector3(0.5, 0, 0)],
+			[Vector3(0.12, 0.2, 0.7), Vector3(0, 1.05, -0.85), Vector3(0.5, 0, 0)]]
+	elif kind == 1:
+		parts = [[Vector3(1.5, 0.9, 0.8), Vector3(0, 1.5, 0), Vector3.ZERO],
+			[Vector3(0.5, 0.9, 0.5), Vector3(0, 2.0, 0.6), Vector3(0.25, 0, 0)],
+			[Vector3(0.42, 0.36, 0.7), Vector3(0, 2.35, 1.0), Vector3.ZERO],
+			[Vector3(0.1, 0.9, 0.1), Vector3(-0.18, 2.85, 0.95), Vector3(-0.3, 0, -0.4)],
+			[Vector3(0.1, 0.9, 0.1), Vector3(0.18, 2.85, 0.95), Vector3(0.3, 0, 0.4)],
+			[Vector3(0.1, 0.6, 0.1), Vector3(0, 2.7, 0.8), Vector3(0, 0, 0.3)],
+			[Vector3(0.14, 0.24, 0.7), Vector3(0, 1.75, -0.7), Vector3(0.4, 0, 0)]]
+	else:
+		parts = [[Vector3(2.3, 1.4, 1.3), Vector3(0, 1.35, 0), Vector3.ZERO],
+			[Vector3(1.0, 1.0, 0.9), Vector3(0, 1.2, 1.0), Vector3(0.15, 0, 0)],
+			[Vector3(0.6, 0.5, 0.6), Vector3(0, 1.15, 1.5), Vector3.ZERO],
+			[Vector3(0.16, 0.5, 0.16), Vector3(-0.4, 1.5, 1.45), Vector3(-0.6, 0, 0)],
+			[Vector3(0.16, 0.5, 0.16), Vector3(0.4, 1.5, 1.45), Vector3(0.6, 0, 0)],
+			[Vector3(0.16, 0.3, 0.8), Vector3(0, 1.55, -0.9), Vector3(0.35, 0, 0)]]
+	# Four legs under every body, from the shoulder down to the road.
+	for lx in [-0.55, 0.55]:
+		for lz in [-0.55, 0.7]:
+			parts.append([Vector3(0.2, 1.0 * scale, 0.2), Vector3(lx * scale, 0.5 * scale, lz * scale), Vector3.ZERO])
+	var mesh := ArrayMesh.new()
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for part in parts:
+		var box := BoxMesh.new()
+		box.size = part[0]
+		var turn: Vector3 = part[2]
+		tool.append_from(box, 0, Transform3D(Basis(Vector3.RIGHT, turn.x) * Basis(Vector3.FORWARD, turn.z) * Basis.from_scale(Vector3.ONE * scale), part[1]))
+	tool.commit(mesh)
+	mesh.surface_set_material(0, world.matte(colours[kind]))
+	return mesh
+
+# Swap every instance between its car and its animal. The MultiMeshes are kept: only the mesh they
+# draw changes, so nothing is added to the world and nothing is freed.
+func _dress_traffic(as_herd: bool) -> void:
+	herd = as_herd
+	if animal_meshes.is_empty():
+		for kind in 3:
+			animal_meshes.append(_animal_mesh(kind))
+	for list in cars:
+		for car in list:
+			var many: MultiMesh = car.mm
+			if many == null:
+				continue
+			many.mesh = animal_meshes[int(car.kind)] if as_herd else car.mesh
+			car.half = [2.8, 3.4, 3.8][int(car.kind)] if as_herd else [2.4, 6.3, 5.7][int(car.kind)]
 
 # ---------------------------------------------------------------- every frame
 
 func update(delta: float, game) -> void:
 	clock = fposmod(Time.get_unix_time_from_system(), PERIOD)
+	# When the city turns to jungle, its traffic turns to herds on the same roads. Only the instanced
+	# meshes change, so driving, hijacking and the bay are untouched.
+	if world:
+		var jungle: float = float(world.get("look_mix").x) if world.get("look_mix") != null else 0.0
+		if (jungle > 0.45) != herd:
+			_dress_traffic(jungle > 0.45)
 	if world and "tint_now" in world:
 		var tint: Color = world.tint_now
 		road_material.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
@@ -477,6 +550,8 @@ func update(delta: float, game) -> void:
 # its place, heading and kind, for a drivable car to be made in its stead. Empty if none.
 func take_near(at: Vector3, within: float, away_for: float) -> Dictionary:
 	var best := {}
+	if herd:
+		return best   # an animal is not a car to get into
 	var best_d := within
 	for list in cars:
 		for car in list:

@@ -13,6 +13,11 @@
 > transformation, not another world, menu option or landmark. Implemented in `sky/tower_city.gd`
 > (`_forest_tower`), `sky/far.gd` (`tower_box`, jungle profile) and `sky/batch.gd` (tree materials);
 > proved by `tools/jungle_city_check.gd`. `main` and `city-recovery` point at the same commit.
+>
+> **The biome contract lives in `BIOME_TRANSFORMATIONS.md`** and is the authority on what a
+> platform does to the city: Jungle, Psychosis and Hellscape (plus Rave, Glitch, Rain, Snow and
+> Arcade) each transform the entire environment, near and far, and restore it on leaving. This
+> document covers the world's layout; do not restate the biome rules here.
 
 ---
 

@@ -95,7 +95,7 @@ func _process(_delta: float) -> bool:
 		return false
 	frame += 1
 	if frame == 2:
-		game.arena_choice = 10
+		game.arena_choice = game.CITY
 		game.mp.bot_count = 0
 		game._build_arena()
 	elif frame == 4:

@@ -7,8 +7,16 @@ extends RefCounted
 # Grounded colours of the world itself.
 const RUST := Color(0.46, 0.25, 0.12)
 const BONE := Color(0.6, 0.57, 0.48)
-const BARK := Color(0.17, 0.12, 0.08)
-const MOSS := Color(0.17, 0.23, 0.09)
+const BARK := Color(0.19, 0.135, 0.085)
+const MOSS := Color(0.14, 0.21, 0.08)
+# The jungle city's canopy. Several greens rather than one: deep forest for the mass of the crown,
+# emerald for the leaves that catch the light, olive for the older ones and a dark teal for the
+# wet side of a tree, so a forest of them has depth instead of one flat green.
+const CANOPY := Color(0.045, 0.135, 0.048)
+const EMERALD := Color(0.075, 0.255, 0.095)
+const OLIVE := Color(0.20, 0.225, 0.062)
+const LEAF_TEAL := Color(0.038, 0.155, 0.125)
+const MOSS_WET := Color(0.075, 0.16, 0.06)
 const CONCRETE := Color(0.24, 0.23, 0.21)
 const BLOOD := Color(0.22, 0.012, 0.01)
 const FLESH := Color(0.36, 0.12, 0.1)
@@ -25,6 +33,10 @@ const SIGNATURE := [Color(0.72, 0.46, 0.16), Color(0.4, 0.6, 0.14), Color(0.68, 
 const SKY_MOST := 0.45       # the most colour the open sky ever gets
 const FAR_OUT := 800.0       # metres from home, sideways, to the end of the road
 const FAR_UP := 600.0        # or this far above it
+# The picture's own range. The start is grey, but grey enough to see the stone: at 0.68 the whole
+# city read as pale lavender and the concrete lost what little colour it had.
+const DRAINED := 0.86
+const EARNED := 1.12
 
 static var best := 0.0       # the furthest you have been this visit
 
@@ -69,4 +81,4 @@ static func vivid(at: Vector3, home: Vector3, earned: bool) -> float:
 	return SKY_MOST * maxf(here, best * 0.6)
 
 static func saturation(v: float) -> float:
-	return lerpf(0.68, 1.12, v)
+	return lerpf(DRAINED, EARNED, v)

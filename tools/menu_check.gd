@@ -9,6 +9,8 @@ extends SceneTree
 # confirmation and the pause menu. It saves and restores the player's settings file around itself.
 # It says nothing about how the flyover looks (see tools/menu_shot.gd) or about real windows and monitors.
 
+const Fighter = preload("res://fighter.gd")
+
 var game: Node
 var passed := 0
 var failed := 0
@@ -94,6 +96,90 @@ func _run() -> void:
 	_check("Co-op is shown but disabled, and says it is not built", coop != null and coop.disabled and all.any(func(t): return t.contains("NOT BUILT")))
 	var journey := _button_named(menu, "JOURNEY")
 	_check("Journey is focused first and enabled", journey != null and not journey.disabled and menu.get_viewport().gui_get_focus_owner() == journey)
+	# ---------------------------------------------------------------- the fighter: schema and migration
+	_check("a look is one slot per option, and the creator can reach every one", s.look.size() == Fighter.KEYS.size() and Fighter.counts().size() == Fighter.KEYS.size() and Fighter.KEYS[6] == "figure" and Fighter.KEYS.size() >= 36)
+	var old_six := Fighter.clean([2, 3, 5, 6, 7, 4])
+	_check("a six-value look saved before the extras loads exactly as it was, with the defaults after it", old_six.size() == Fighter.KEYS.size() and old_six.slice(0, 6) == [2, 3, 5, 6, 7, 4] and old_six[6] == 0)
+	_check("something that is not a look becomes the default", Fighter.clean("nonsense") == Fighter.default_look() and Fighter.clean([1, 2]) == Fighter.default_look())
+	var limits: Array = Fighter.counts()
+	var messy := Fighter.clean([99, -1, 99, 99, -9, 99, 99])
+	_check("an out-of-range look is brought into range", messy.size() == Fighter.KEYS.size() and messy[0] == posmod(99, limits[0]) and messy[1] == posmod(-1, limits[1]) and messy[6] == posmod(99, limits[6]))
+	_check("five feminine bodies, each with a figure of its own", not Fighter.is_feminine(4) and Fighter.is_feminine(5) and Fighter.is_feminine(9) and Fighter.profile(9, 4).bust > Fighter.profile(9, 0).bust and Fighter.profile(8, 4).hip > Fighter.profile(8, 0).hip and Fighter.profile(8, 1).waist < Fighter.profile(8, 4).waist and Fighter.profile(9, 1).bust < Fighter.profile(9, 4).bust)
+	# Every body, head and back the creator offers has to make a real model.
+	var rig := Node3D.new()
+	game.add_child(rig)
+	var built := 0
+	for body in Fighter.BODIES.size():
+		var parts := Fighter.build(rig, [body, 0, 0, 3, 4, 0, 3], null)
+		if parts.has("torso_mesh") and parts.torso_mesh != null and parts.has("gun") and parts.has("head"):
+			built += 1
+		for child in rig.get_children():
+			rig.remove_child(child)
+			child.queue_free()
+	_check("every body builds, feminine ones included (%d of %d)" % [built, Fighter.BODIES.size()], built == Fighter.BODIES.size())
+	var heads := 0
+	var backs := 0
+	for head in Fighter.HEADS.size():
+		var parts := Fighter.build(rig, [7, head, 0, 5, 12, 3, 4], null)
+		if parts.has("head"):
+			heads += 1
+		for child in rig.get_children():
+			rig.remove_child(child)
+			child.queue_free()
+	for back in Fighter.BACKS.size():
+		var parts := Fighter.build(rig, [6, 9, back, 5, 12, 3, 2], null)
+		if parts.has("torso"):
+			backs += 1
+		for child in rig.get_children():
+			rig.remove_child(child)
+			child.queue_free()
+	_check("every head and back builds (%d heads, %d backs)" % [heads, backs], heads == Fighter.HEADS.size() and backs == Fighter.BACKS.size())
+	rig.queue_free()
+	# SURPRISE ME: valid, varied, and never two of the same colour.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var seen := {}
+	var sound := true
+	for i in 40:
+		var made: Array = Fighter.random_look(rng)
+		if made.size() != Fighter.KEYS.size():
+			sound = false
+			continue
+		for k in limits.size():
+			if made[k] < 0 or made[k] >= limits[k]:
+				sound = false
+		sound = sound and made[3] != made[4]
+		seen[made] = true
+	_check("SURPRISE ME gives valid, unlike, varied looks (%d distinct of 40)" % seen.size(), sound and seen.size() >= 20)
+	# Saving and loading the new values, and what goes over the network.
+	s.look = Fighter.clean([6, 9, 8, 14, 13, 8, 4])
+	s.save()
+	var fresh = load("res://settings.gd").new(game)
+	fresh.load_file()
+	_check("the figure and the new colours survive a save and a load", fresh.look == s.look)
+	if fresh is Node:
+		fresh.free()
+	# Every body has to hand the animator the same joints, or one of them walks wrong.
+	var joint_rig := Node3D.new()
+	menu.add_child(joint_rig)
+	var joints: Array = []
+	var same := true
+	for b in Fighter.BODIES.size():
+		var made: Dictionary = Fighter.build(joint_rig, [b, 3, 2, 1, 14, 0, 3], null)
+		var keys: Array = made.keys()
+		keys.sort()
+		if joints.is_empty():
+			joints = keys
+		elif keys != joints:
+			same = false
+		for piece in joint_rig.get_children():
+			joint_rig.remove_child(piece)
+			piece.free()
+	menu.remove_child(joint_rig)
+	joint_rig.free()
+	_check("every body hands the animator the same joints (%d)" % joints.size(), same and joints.size() >= 8)
+	_check("the wire keeps the old six-value shape, with the figure and extras beside it", Fighter.from_wire([3, 2, 1, 4, 5, 6], 3).slice(0, 7) == [3, 2, 1, 4, 5, 6, 3])
+	_check("a look sent with no figure gets the natural one", Fighter.from_wire([3, 2, 1, 4, 5, 6])[6] == 0)
 	# ---------------------------------------------------------------- the exit confirmation
 	_button_named(menu, "EXIT").pressed.emit()
 	_check("EXIT asks first", menu.page == "exit" and _button_named(menu, "QUIT_YES") != null and _button_named(menu, "STAY") != null)
@@ -103,21 +189,136 @@ func _run() -> void:
 	menu.open_named("multiplayer_arena")
 	_check("Multiplayer Arena is the room page for arenas", menu.page == "multiplayer" and menu.mp_kind == "arena" and menu.new_map >= 0 and not menu.is_world(menu.new_map))
 	menu.open_named("multiplayer_roam")
-	_check("Free Roam is the room page for the city (City to Moon, not Hell)", menu.page == "multiplayer" and menu.mp_kind == "roam" and menu.new_map == 10)
-	_check("no multiplayer choice can reach Crawling Out of Hell", not menu.maps_of(true).has(11) and not menu.maps_of(false).has(11))
+	_check("Free Roam is the room page for the city (City to Moon, not Hell)", menu.page == "multiplayer" and menu.mp_kind == "roam" and menu.new_map == game.CITY)
+	_check("no multiplayer choice can reach Crawling Out of Hell", not menu.maps_of(true).has(game.JOURNEY) and not menu.maps_of(false).has(11))
 	menu.open_named("multiplayer_arena")
-	menu.show_rooms([{"name": "hellroom", "arena": 11, "n": 1, "max": 6}, {"name": "cityroom", "arena": 10, "n": 1, "max": 6}, {"name": "pitroom", "arena": 4, "n": 2, "max": 6}])
+	menu.show_rooms([{"name": "hellroom", "arena": game.JOURNEY, "n": 1, "max": 6}, {"name": "cityroom", "arena": game.CITY, "n": 1, "max": 6}, {"name": "pitroom", "arena": 4, "n": 2, "max": 6}])
 	var rows: Array = menu.room_list.get_children().map(func(c): return String(c.name))
 	_check("the Arena room list shows arena rooms only (no Journey, no city)", rows.has("row_pitroom") and not rows.has("row_hellroom") and not rows.has("row_cityroom"))
 	menu.open_named("multiplayer_roam")
-	menu.show_rooms([{"name": "cityroom", "arena": 10, "n": 1, "max": 6}, {"name": "pitroom", "arena": 4, "n": 2, "max": 6}])
+	menu.show_rooms([{"name": "cityroom", "arena": game.CITY, "n": 1, "max": 6}, {"name": "pitroom", "arena": 4, "n": 2, "max": 6}])
 	rows = menu.room_list.get_children().map(func(c): return String(c.name))
 	_check("the Free Roam list shows city rooms only", rows.has("row_cityroom") and not rows.has("row_pitroom"))
+	# The room browser has the fighter too, and going into the creator comes back to it intact.
+	menu.typed_room = "keepme"
+	menu.last_rooms = [{"name": "keepme", "arena": game.CITY, "n": 1, "max": 6}]
+	menu.open_named("multiplayer_roam")
+	_check("the Free Roam page shows the fighter and a way into the creator", menu.find_child("fighter_panel", true, false) != null and _button_named(menu, "CUSTOMIZE") != null)
+	_button_named(menu, "CUSTOMIZE").pressed.emit()
+	_check("the creator knows it was opened from the room browser", menu.page == "character" and menu.creator_from == "multiplayer")
+	_button_named(menu, "DONE").pressed.emit()
+	_check("DONE puts the player back in the room browser, with its room and list kept", menu.page == "multiplayer" and menu.mp_kind == "roam" and menu.room_input.text == "keepme" and menu.last_rooms is Array and menu.find_child("row_keepme", true, false) != null)
+	menu.typed_room = ""
+	menu.last_rooms = null
+	# ---------------------------------------------------------------- the main menu's own way in
+	menu.open("main")
+	var shortcut: Button = _button_named(menu, "CHARACTER")
+	_check("the main menu still has its CHARACTER shortcut", shortcut != null)
+	if shortcut != null:
+		shortcut.pressed.emit()
+		_check("the shortcut opens the same creator, and DONE goes back to the main menu", menu.page == "character" and menu.creator_from == "main")
+		_button_named(menu, "DONE").pressed.emit()
+		_check("finishing from there lands on the main menu", menu.page == "main")
 	# ---------------------------------------------------------------- singleplayer arena: bots only
 	game.mp.bot_count = 0
 	menu.open_named("singleplayer_arena")
 	_check("Singleplayer Arena has bots, no room", game.mp.bot_count >= 1 and not game.mp.connected() and game.arena_choice < game.SKY)
 	_check("its page is the arena setup (not a world)", menu.page == "play" and not menu.is_world(game.arena_choice))
+	# ---------------------------------------------------------------- the fighter on the match pages
+	var panel: Control = menu.find_child("fighter_panel", true, false)
+	var screen: TextureRect = menu.find_child("fighter_screen", true, false)
+	_check("the arena setup shows YOUR FIGHTER on the right, before scrolling", panel != null and screen != null and screen.texture is ViewportTexture and _texts(menu).has("YOUR FIGHTER"))
+	_check("the fighter panel sits on the right and inside the window", panel.position.x > menu.size.x * 0.4 and panel.get_rect().end.x <= menu.size.x and panel.get_rect().end.y <= menu.size.y)
+	_check("it offers CUSTOMIZE CHARACTER and SURPRISE ME", _button_named(menu, "CUSTOMIZE") != null and _button_named(menu, "SURPRISE") != null)
+	var kept_map: int = game.arena_choice
+	var kept_bots: int = game.mp.bot_count
+	_button_named(menu, "CUSTOMIZE").pressed.emit()
+	_check("CUSTOMIZE opens the creator, and it is the real one", menu.page == "character" and _texts(menu).has("FIGURE") and _button_named(menu, "body_forward") != null)
+	var before_body: int = game.settings.look[0]
+	_button_named(menu, "body_forward").pressed.emit()
+	var redrawn: TextureRect = menu.find_child("fighter_screen", true, false)
+	_check("changing a choice rebuilds the preview and its name at once", game.settings.look[0] != before_body and redrawn != null and _texts(menu).has(Fighter.option_name(0, game.settings.look[0])))
+	menu.creator_tab = "wardrobe"
+	menu.open("character")
+	_check("the wardrobe still reaches every original slot (BACK, SUIT, ARMOUR, GLOW) and the new pieces", _button_named(menu, "back_forward") != null and _button_named(menu, "suit_forward") != null and _button_named(menu, "trim_forward") != null and _button_named(menu, "glow_forward") != null and _button_named(menu, "top_forward") != null and _button_named(menu, "bottom_forward") != null)
+	menu.creator_tab = "species"
+	menu.open("character")
+	_check("the species tab keeps Human/Catgirl and standalone features", _button_named(menu, "species_forward") != null and Fighter.SPECIES == ["HUMAN", "CATGIRL"] and _button_named(menu, "ears_forward") != null and _button_named(menu, "tail_forward") != null and _button_named(menu, "horns_forward") != null and _button_named(menu, "whiskers_forward") != null and _button_named(menu, "skin_forward") != null)
+	var camera: Camera3D = menu.preview_camera
+	var preview_box: AABB = menu._preview_model_bounds()
+	_check("preview bounds cover the built fighter with positive height", preview_box.size.y > 1.0 and preview_box.size.x > 0.2 and camera != null)
+	# The showroom frames the whole fighter: at every quarter turn, and whatever shape the panel has,
+	# its vertices stay inside the picture. A fixed camera used to run a tall figure through the frame.
+	menu.preview_bounds = preview_box
+	menu.preview_zoom = 1.0
+	var preview_view: SubViewport = camera.get_viewport()
+	var saved_view := preview_view.size
+	var middle := preview_box.get_center().y
+	var framed: bool = not menu.preview_points.is_empty()
+	var panels := [Vector2i(960, 540), Vector2i(440, 780)]
+	if saved_view.x >= 64 and saved_view.y >= 64:
+		panels.append(saved_view)   # a headless layout can leave the holder unmeasured
+	for panel_size in panels:
+		preview_view.size = panel_size
+		menu._place_preview_camera()
+		var view_size := Vector2(panel_size)
+		for point in menu.preview_points:
+			for spot in [Vector3(0, middle + point.y, -point.x), Vector3(0, middle - point.y, -point.x),
+					Vector3(point.x, middle + point.y, 0), Vector3(-point.x, middle - point.y, 0)]:
+				var at: Vector2 = camera.unproject_position(spot)
+				if at.x < 0.0 or at.y < 0.0 or at.x > view_size.x or at.y > view_size.y:
+					framed = false
+	_check("the preview keeps the whole fighter inside the panel at every turn and panel shape", framed)
+	preview_view.size = saved_view
+	menu._place_preview_camera()
+	_check("the showroom offers FRONT, SIDE, REAR and LIGHT over the picture", _button_named(menu, "FRONT") != null and _button_named(menu, "SIDE") != null and _button_named(menu, "REAR") != null and _button_named(menu, "LIGHT") != null)
+	var before_view: float = menu.preview_yaw
+	_button_named(menu, "REAR").pressed.emit()
+	_check("REAR turns the fighter round to be inspected from behind", is_equal_approx(menu.preview_yaw, PI) and menu.preview_manual and not is_equal_approx(before_view, PI))
+	var initial_yaw: float = menu.preview_yaw
+	menu._preview_input(InputEventMouseButton.new())
+	var drag_start := InputEventMouseButton.new()
+	drag_start.button_index = MOUSE_BUTTON_LEFT
+	drag_start.pressed = true
+	menu._preview_input(drag_start)
+	var vertical_motion := InputEventMouseMotion.new()
+	vertical_motion.relative = Vector2(0, 500)
+	menu._input(vertical_motion)
+	_check("vertical preview dragging does not change the view angle", is_equal_approx(menu.preview_yaw, initial_yaw) and menu.preview_drag)
+	var horizontal_motion := InputEventMouseMotion.new()
+	horizontal_motion.relative = Vector2(100, 0)
+	menu._input(horizontal_motion)
+	_check("horizontal preview dragging rotates the fighter", menu.preview_yaw > initial_yaw)
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	menu._input(release)
+	_check("releasing the pointer ends the captured drag", not menu.preview_drag)
+	menu.preview_zoom = 0.62
+	var wheel_up := InputEventMouseButton.new()
+	wheel_up.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel_up.pressed = true
+	menu._preview_input(wheel_up)
+	_check("preview wheel zoom respects its near limit", menu.preview_zoom == 0.62)
+	menu.preview_zoom = 1.55
+	var wheel_down := InputEventMouseButton.new()
+	wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel_down.pressed = true
+	menu._preview_input(wheel_down)
+	_check("preview wheel zoom respects its far limit", menu.preview_zoom == 1.55)
+	menu.creator_tab = "hair"
+	menu.open("character")
+	_check("the hair tab has styles, hair and highlight colours", _button_named(menu, "hair_forward") != null and _button_named(menu, "hair_colour_forward") != null and _button_named(menu, "hair_second_forward") != null)
+	menu.creator_tab = "face"
+	menu.open("character")
+	_check("the face tab has eyes, expressions, makeup and lips", _button_named(menu, "eye_shape_forward") != null and _button_named(menu, "expression_forward") != null and _button_named(menu, "makeup_forward") != null and _button_named(menu, "lip_forward") != null)
+	menu.creator_tab = "physics"
+	menu.open("character")
+	_check("the physics tab exposes the bounce", _texts(menu).has("SECONDARY MOTION") and _texts(menu).has("BOUNCE"))
+	menu.creator_tab = "body"
+	menu.open("character")
+	_button_named(menu, "DONE").pressed.emit()
+	_check("DONE returns to the arena setup it came from, with the match settings kept", menu.page == "play" and game.arena_choice == kept_map and game.mp.bot_count == kept_bots and menu.find_child("fighter_panel", true, false) != null)
 	# ---------------------------------------------------------------- the options pages
 	menu.open("options_sound")
 	for slider_name in ["master", "music", "sfx", "ambient"]:
@@ -194,7 +395,7 @@ func _run() -> void:
 	menu.controls_tab = "keys"
 	# ---------------------------------------------------------------- Journey routing
 	# As in the real game, the city is what stands behind the main menu when Journey is pressed.
-	game._set_arena(10)
+	game._set_arena(game.CITY)
 	menu.open("main")
 	_button_named(menu, "JOURNEY").pressed.emit()
 	_check("pressing Journey shows the loading page first", menu.page == "loading")
@@ -203,7 +404,7 @@ func _run() -> void:
 		await process_frame
 		waited += 1
 	_check("the Journey button gets into the match (%d frames)" % waited, game.game_state == "playing" and not game.warming)
-	_check("Journey starts Crawling Out of Hell, alone", game.arena_choice == 11 and game.sky_world != null and game.sky_world.get_script().resource_path == "res://sky/hell_world.gd" and not game.mp.connected() and game.mp.bot_count == 0)
+	_check("Journey starts Crawling Out of Hell, alone", game.arena_choice == game.JOURNEY and game.sky_world != null and game.sky_world.get_script().resource_path == "res://sky/hell_world.gd" and not game.mp.connected() and game.mp.bot_count == 0)
 	# The city behind the menu is replaced by the new world: it must not "recover" the player to
 	# the sky first (they fell for a minute and landed in the fire).
 	for i in 90:
@@ -221,8 +422,8 @@ func _run() -> void:
 	_check("back from options returns to the pause menu", menu.page == "pause")
 	# ---------------------------------------------------------------- free roam builds the normal city
 	game.game_state = "title"
-	game._set_arena(10)
-	_check("Free Roam's world is the normal city, not Hell", game.sky_world != null and game.sky_world.get_script().resource_path != "res://sky/hell_world.gd" and game.arena_choice == 10)
+	game._set_arena(game.CITY)
+	_check("Free Roam's world is the normal city, not Hell", game.sky_world != null and game.sky_world.get_script().resource_path != "res://sky/hell_world.gd" and game.arena_choice == game.CITY)
 	_finish()
 
 func _key(code: int) -> InputEventKey:

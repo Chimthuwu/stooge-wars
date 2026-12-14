@@ -9,7 +9,27 @@ const Weather = preload("res://sky/hell_weather.gd")
 const Castles = preload("res://sky/hell_castles.gd")
 
 const Psychosis = preload("res://sky/hell_psychosis.gd")
+const Shapes = preload("res://sky/eyes.gd")
+const Watchers = preload("res://watchers.gd")
+var great_eye: MeshInstance3D
+var region_air: Array = []
+# The light as it stands, faded toward the room or the night underfoot (see _blend_air).
+var lit_ambient := Color.BLACK
+var lit_energy := -1.0
+var lit_fog := Color.BLACK
+var lit_density := -1.0
+var lit_key := -1.0
+# Ambient, fog and sky for each region of the climb (HellLevel.REGIONS); any other keeps the violet.
+const REGION_AIR := {
+	"THE HANGING THREADS": [Color(0.3, 0.46, 0.4), Color(0.025, 0.1, 0.075), Color(0.006, 0.03, 0.022)],
+	"THE SLEEPLESS CHOIR": [Color(0.46, 0.32, 0.55), Color(0.11, 0.035, 0.13), Color(0.035, 0.008, 0.045)],
+	"THE PALE REACH": [Color(0.55, 0.57, 0.6), Color(0.13, 0.14, 0.16), Color(0.055, 0.06, 0.075)],
+}
+const Visions = preload("res://sky/hell_visions.gd")
+const Eyes = preload("res://sky/hell_eyes.gd")
 var psychosis
+var visions
+var eyes                      # the eye that runs through all of it (sky/hell_eyes.gd)
 var campaign
 var level
 var weather
@@ -83,6 +103,15 @@ func setup(owner_game) -> Dictionary:
 	depths.sections.erase(depths.pillars_section)
 	depths.pillars_section[0].visible = false
 	depths.lake.scale = Vector3(3.2, 1.0, 3.2)
+	# Not fire down there: black water, and eyes opening in it.
+	depths.lake.material_override = Shapes.mire()
+	for spark in depths.embers.find_children("*", "GeometryInstance3D", true, false):
+		spark.transparency = 1.0
+	# What looks down on the climb, once it is seen.
+	great_eye = Shapes.eye(150.0, Color(0.45, 0.95, 0.78), 0.0)
+	great_eye.position = Vector3(throne.x - 260.0, throne.y + 190.0, throne.z + 560.0)
+	great_eye.visible = false
+	add_child(great_eye)
 	depths.hell_axis = PackedVector3Array([level.ascent[-1].top, depths.zero])
 	campaign = Campaign.new()
 	campaign.setup(self, level)
@@ -90,6 +119,11 @@ func setup(owner_game) -> Dictionary:
 	weather.setup(self)
 	psychosis = Psychosis.new()
 	psychosis.setup(self)
+	visions = Visions.new()
+	visions.setup(self)
+	Eyes.place(level, level.root)
+	eyes = Eyes.new()
+	eyes.setup(self)
 	var spawn: Vector3 = throne + Vector3(0, 1.2, 0)
 	depths.hell_start = spawn + Vector3(0, 0.3, 0)
 	peak = spawn.y
@@ -101,14 +135,67 @@ func setup(owner_game) -> Dictionary:
 	info["hell_start"] = spawn
 	return info
 
+func open_the_eye() -> void:
+	great_eye.visible = true
+	var material: ShaderMaterial = great_eye.material_override
+	great_eye.create_tween().tween_method(func(value: float): material.set_shader_parameter("open", value), 0.0, 1.0, 4.0).set_trans(Tween.TRANS_SINE)
+	weather.sound_at("heartbeat", great_eye.position, 6.0)
+
+# Something got onto your face: the director shows it.
+func on_your_face() -> void:
+	psychosis.on_your_face()
+
+var woke := false
+
+# The first seconds: you come to out of the dark, not into a lit room.
+func _wake() -> void:
+	woke = true
+	var layer := CanvasLayer.new()
+	layer.layer = 80
+	var black := ColorRect.new()
+	black.color = Color(0, 0, 0, 1)
+	black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(black)
+	add_child(layer)
+	# Before you can see anything, you can see that you are seen.
+	var area := get_viewport().get_visible_rect().size
+	var spots := [[0.18, 0.3, 0.07], [0.78, 0.22, 0.05], [0.86, 0.66, 0.09], [0.1, 0.72, 0.06], [0.33, 0.14, 0.035], [0.66, 0.8, 0.045], [0.27, 0.55, 0.03], [0.7, 0.45, 0.03], [0.5, 0.45, 0.34]]
+	for i in spots.size():
+		var side: float = area.x * spots[i][2]
+		var lid := Watchers.ScreenEye.new(side, Color(0.55, 0.95, 0.8) if i % 2 else Color(0.72, 0.45, 1.0))
+		lid.follow = false
+		lid.position = Vector2(spots[i][0], spots[i][1]) * area - Vector2(side, side) * 0.5
+		lid.wait = 0.3 + i * 0.22
+		lid.shut_at = 2.9
+		layer.add_child(lid)
+	weather.sound_at("heartbeat", game.player.global_position, 4.0)
+	var fade := black.create_tween()
+	fade.tween_interval(3.1)
+	fade.tween_property(black, "color:a", 0.0, 2.4).set_trans(Tween.TRANS_SINE)
+	fade.tween_callback(layer.queue_free)
+
 func _process(delta: float) -> void:
 	super._process(delta)
+	if not woke and game.game_state == "playing":
+		_wake()
 	if campaign:
 		campaign.tick(delta)
 	if weather:
 		weather.tick(delta)
 	if psychosis:
 		psychosis.tick(delta)
+	if visions:
+		visions.tick(delta)
+	if eyes:
+		eyes.tick(delta)
+
+# A shot lands where the gun says it did, hallucinations included: the figures in the fits are given a
+# body for this alone, and a hit ends them (sky/hell_visions.shaken).
+func splash(at: Vector3, radius: float) -> void:
+	super.splash(at, radius)
+	if visions:
+		visions.shaken(at, radius)
 
 func _blend_air(delta: float) -> void:
 	super._blend_air(delta)
@@ -116,16 +203,52 @@ func _blend_air(delta: float) -> void:
 		return
 	var air: Environment = game.world_environment.environment
 	var crypt: bool = campaign.state < Campaign.State.REVEALED or level.indoors(game.camera.global_position)
+	# A dark night, not a black one: enough ambient and haze for the stone's own grain and the next
+	# platform to read, with the lamps, the lit edges and the eyes doing the rest.
+	var ambient := Color(0.30, 0.30, 0.45)
+	var energy := 1.3
+	var fog := Color(0.058, 0.045, 0.105)
+	var density := 0.0018 if campaign.state == Campaign.State.REVEALED else 0.0032
 	if crypt:
-		air.ambient_light_color = Color(0.34,0.38,0.36)
-		air.ambient_light_energy = 1.02
-		air.fog_density = 0.012
-		air.fog_light_color = Color(0.018,0.023,0.021)
-		game.arena_key_light.light_energy = 0.18
+		ambient = Color(0.34, 0.38, 0.36)
+		energy = 1.35
+		density = 0.012
+		fog = Color(0.018, 0.023, 0.021)
 	else:
-		air.ambient_light_color = Color(0.48,0.36,0.38)
-		air.ambient_light_energy = 1.4
-		air.fog_density = 0.0012 if campaign.state == Campaign.State.REVEALED else 0.0023
-		air.fog_light_color = Color(0.16,0.084,0.105)
+		# Each stretch of the climb is another world: the air turns as you land in it.
+		var look: Array = REGION_AIR.get(level.region_of(maxi(campaign.current_landing, 0)), [ambient, fog, Color(0.012, 0.008, 0.03)])
+		var turn := 1.0 - exp(-delta * 0.6)
+		if region_air.is_empty():
+			region_air = look.duplicate()
+		for k in 3:
+			region_air[k] = (region_air[k] as Color).lerp(look[k], turn)
+		ambient = region_air[0]
+		fog = region_air[1]
+		# The Depths' sky is a furnace; here it is a starless violet.
+		air.background_mode = Environment.BG_COLOR
+		air.background_color = region_air[2]
 		air.fog_sky_affect = 1.0
 		game.camera.far = 1800
+	# Crossing a doorway used to snap the whole picture brighter or darker in one frame, which read as
+	# a punch of brightness. Over a moment instead, the way a room gives way to the night. The values
+	# are held here and assigned outright, because the world's own blend writes its own in every frame.
+	var step := 1.0 - exp(-delta * 2.5)
+	if lit_energy < 0.0:
+		lit_ambient = air.ambient_light_color
+		lit_energy = air.ambient_light_energy
+		lit_fog = air.fog_light_color
+		lit_density = air.fog_density
+		lit_key = game.arena_key_light.light_energy
+	lit_ambient = lit_ambient.lerp(ambient, step)
+	lit_energy = lerpf(lit_energy, energy, step)
+	lit_fog = lit_fog.lerp(fog, step)
+	lit_density = lerpf(lit_density, density, step)
+	air.ambient_light_color = lit_ambient
+	air.ambient_light_energy = lit_energy
+	air.fog_light_color = lit_fog
+	air.fog_density = lit_density
+	# The key light too: indoors only a whisper of it, outdoors the world's own. Snapping it back on at
+	# the door was the bright punch the owner felt on stepping out.
+	var key_target: float = game.arena_key_light.light_energy if not crypt else 0.18
+	lit_key = lerpf(lit_key, key_target, step)
+	game.arena_key_light.light_energy = lit_key

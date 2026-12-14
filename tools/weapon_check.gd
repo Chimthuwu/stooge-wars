@@ -4,7 +4,7 @@ extends SceneTree
 #   godot --headless --path . --script res://tools/weapon_check.gd
 
 const GUNS := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
-const ARENAS := 10
+const ARENAS := MapCatalog.ARENA_COUNT
 
 var game: Node
 var frame := 0
