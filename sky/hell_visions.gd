@@ -26,6 +26,9 @@ const Gore = preload("res://sky/hell_gore.gd")
 const Profane = preload("res://sky/hell_profane.gd")
 const Crypt = preload("res://sky/hell_crypt.gd")
 const Toys = preload("res://sky/hell_toys.gd")
+# The layer the world's creatures sit on, which is the layer a bullet stops on. A hallucination carries a
+# body on it and nothing else, so you can shoot the thing that is not there.
+const SHOT_LAYER := 8
 
 const LINES := ["BEHIND YOU", "YOU NEVER WOKE", "STILL IN THE BOX", "IT HAS YOUR FACE", "LIE DOWN", "WE DUG YOU UP", "HE LIKES YOU", "TURN AROUND", "NO ONE IS COMING", "YOU DID THIS"]
 const SCREEN := """
@@ -209,8 +212,53 @@ func _stand(look: String, at: Vector3, grow := 1.0) -> Node3D:
 	figure.global_position = at - Vector3.UP * low * figure.scale.y
 	figure.set_meta("lift", -low * figure.scale.y)
 	_turn(figure)
+	_hitbox(figure, 1.9, 0.5)
 	figures.append(figure)
 	return figure
+
+# Something for a bullet to land on, and for nothing else. It cannot touch you, cannot block you, and it
+# decides nothing: the shot is read in shaken(), from the world's splash.
+func _hitbox(host: Node3D, height: float, radius: float) -> void:
+	var body := CharacterBody3D.new()
+	body.collision_layer = SHOT_LAYER
+	body.collision_mask = 0
+	body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	var shape := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.height = maxf(height, radius * 2.0)
+	cap.radius = radius
+	shape.shape = cap
+	shape.position = Vector3(0, height * 0.5, 0)
+	body.add_child(shape)
+	body.set_meta("height", height)
+	body.set_meta("reach", radius + 0.35)
+	host.add_child(body)
+	host.set_meta("body", body)
+
+# A shot that lands on a figure or a toy ends it: the gun is not fooled, and the lie gives way. It still
+# cannot hurt you or stand in your way, and the fit goes on until its time is up or its figures are gone.
+func shaken(at: Vector3, radius: float) -> void:
+	var kept: Array = []
+	var gone := false
+	for figure in figures:
+		if not is_instance_valid(figure):
+			continue
+		var body = figure.get_meta("body", null)
+		var met := body != null and is_instance_valid(body)
+		if met:
+			var middle: float = float(body.get_meta("height", 1.0)) * 0.5
+			met = (body.global_transform * Vector3(0, middle, 0)).distance_to(at) < radius + float(body.get_meta("reach", 0.6))
+		if met:
+			world.weather.sound_at("chitter", body.global_position + Vector3.UP * 0.6, -3.0, randi() % 3)
+			figure.queue_free()
+			gone = true
+		else:
+			kept.append(figure)
+	if gone:
+		figures = kept
+		shock = maxf(shock, 0.4)
+		if figures.is_empty():
+			clear()
 
 func _turn(figure: Node3D) -> void:
 	var d := _eye() - figure.global_position
@@ -434,6 +482,8 @@ func _toy(look: String, at: Vector3, grow: float) -> void:
 	toy.set_meta("parts", Toys.cymbal(toy) if look == "cymbal" else Toys.stick(toy))
 	toy.set_meta("lift", 0.0)
 	_turn(toy)
+	# The stick is three and a half metres of limb; the cymbal ape is the size of a child.
+	_hitbox(toy, 3.3, 0.4) if look == "stick" else _hitbox(toy, 1.25, 0.45)
 	figures.append(toy)
 
 # Still, head down, for a moment. Then the head comes up and round, and then it starts, faster and faster.

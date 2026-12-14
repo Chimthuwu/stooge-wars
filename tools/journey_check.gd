@@ -24,6 +24,7 @@ var leg := 0
 var kinds := ["behind", "ring", "writing", "blackout", "rush", "ape", "cymbal", "stick", "troop"]
 var stood := Vector3.ZERO
 var begun := 0
+var shot_toy: Node3D
 
 func _check(name: String, ok: bool) -> void:
 	if ok:
@@ -138,7 +139,7 @@ func _physics_process(_d: float) -> bool:
 				return false
 			w.visions.next = 999.0
 			if kinds.is_empty():
-				step = 6
+				step = 7
 				mark = frame
 				return false
 			game.health = 100
@@ -151,7 +152,14 @@ func _physics_process(_d: float) -> bool:
 					return false
 			stood = p.global_position
 			_check("the %s fit starts" % kinds[0], w.visions.begin(kinds[0]))
-			_check("  and is not solid", w.visions.find_children("*", "CollisionObject3D", true, false).is_empty() and w.visions.find_children("*", "CollisionShape3D", true, false).is_empty())
+			# Its figures carry a body so a bullet stops on them, and nothing else: the player walks through
+			# them and nothing they are on can be pushed, blocked or hurt by them.
+			var bodies: Array = w.visions.find_children("*", "CollisionObject3D", true, false)
+			var harmless := true
+			for body in bodies:
+				if body.collision_layer != 8 or body.collision_mask != 0:
+					harmless = false
+			_check("  and has bodies for a shot only (%d, creature layer, touching nothing)" % bodies.size(), harmless and (game.player.collision_mask & 8) == 0)
 			begun = frame
 			step = 5
 		5:
@@ -161,7 +169,57 @@ func _physics_process(_d: float) -> bool:
 			kinds.pop_front()
 			step = 4
 			mark = frame
-		6:
+		7:
+			# The toy in a fit can be shot. It ends, and it was never able to hurt you.
+			if frame - mark < 20:
+				return false
+			w.visions.next = 999.0
+			w.visions.clear()
+			game.health = 100
+			p.global_position = w.level.at(0, 0.1, 4)
+			p.velocity = Vector3.ZERO
+			p.rotation.y = 0.0
+			w.visions.begin("cymbal")
+			step = 8
+			mark = frame
+		8:
+			if frame - mark < 6:
+				return false
+			var toys: Array = w.visions.figures.duplicate()
+			_check("the cymbal fit stands its toy up", toys.size() == 1 and is_instance_valid(toys[0]))
+			if toys.is_empty() or not is_instance_valid(toys[0]):
+				step = 11
+				return false
+			shot_toy = toys[0]
+			var at: Vector3 = shot_toy.global_position
+			var away: Vector3 = p.global_position - at
+			away.y = 0.0
+			away = away.normalized() if away.length() > 0.1 else Vector3.FORWARD
+			p.global_position = at + away * 4.0
+			p.global_position.y = w.level.at(0, 0, 4).y
+			p.velocity = Vector3.ZERO
+			var d: Vector3 = (at + Vector3.UP * 0.7) - game.camera.global_position
+			p.rotation.y = atan2(-d.x, -d.z)
+			game.camera.rotation.x = atan2(d.y, Vector2(d.x, d.z).length())
+			step = 9
+			mark = frame
+		9:
+			if frame - mark < 3:
+				return false
+			game.fire_wait = 0.0
+			game.selected_weapon = 0
+			game._fire_selected()
+			step = 10
+			mark = frame
+		10:
+			if frame - mark < 5:
+				return false
+			_check("shooting the toy ends it", not is_instance_valid(shot_toy) or shot_toy.is_queued_for_deletion())
+			_check("  and the fit is gone with it, and you are untouched", w.visions.figures.is_empty() and w.visions.fit == "" and game.health == 100)
+			w.visions.clear()
+			step = 11
+			mark = frame
+		11:
 			var screen: CanvasItem = w.visions.screen
 			if frame - mark == 5:
 				_check("the picture is distorted by default", screen.visible)

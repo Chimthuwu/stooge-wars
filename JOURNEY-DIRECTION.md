@@ -162,6 +162,9 @@ the landings and in the rooms where there is room to see them coming.
 - A fall costs height and time; the player comes back from where they landed, not from a menu.
 - The hallucination is carried by intent — the eye, the hooded figures, the insects, the tricks —
   not by visual noise.
+- What is there can be fought and what is not there can be shot at: a fit's figures and toys carry a
+  body a bullet stops on, and a hit ends them. They still never hurt you, never block you and never move
+  you. A hallucination that ignores the gun reads as scenery, not as a threat.
 - Hell and the satanic set pieces have not arrived yet.
 
 ## Rules for whoever picks this up

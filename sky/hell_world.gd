@@ -190,6 +190,13 @@ func _process(delta: float) -> void:
 	if eyes:
 		eyes.tick(delta)
 
+# A shot lands where the gun says it did, hallucinations included: the figures in the fits are given a
+# body for this alone, and a hit ends them (sky/hell_visions.shaken).
+func splash(at: Vector3, radius: float) -> void:
+	super.splash(at, radius)
+	if visions:
+		visions.shaken(at, radius)
+
 func _blend_air(delta: float) -> void:
 	super._blend_air(delta)
 	if not campaign or not game.camera:
