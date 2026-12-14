@@ -244,6 +244,17 @@ func _run() -> void:
 	menu.creator_tab = "species"
 	menu.open("character")
 	_check("the species tab keeps Human/Catgirl and standalone features", _button_named(menu, "species_forward") != null and Fighter.SPECIES == ["HUMAN", "CATGIRL"] and _button_named(menu, "ears_forward") != null and _button_named(menu, "tail_forward") != null and _button_named(menu, "horns_forward") != null and _button_named(menu, "whiskers_forward") != null and _button_named(menu, "skin_forward") != null)
+	var original_look: Array = s.look.duplicate()
+	s.look = Fighter.clean([6, 13, 1, 4, 5, 2, 0])
+	s.look[29] = 0
+	menu._refresh_preview()
+	var small_bounds: AABB = menu.preview_bounds
+	s.look[29] = 8
+	s.look[35] = 3
+	menu._refresh_preview()
+	_check("live slider refresh remeasures the posed fighter including headwear", menu.preview_bounds.size.y > small_bounds.size.y * 1.1)
+	s.look = original_look
+	menu._refresh_preview()
 	var camera: Camera3D = menu.preview_camera
 	var preview_box: AABB = menu._preview_model_bounds()
 	_check("preview bounds cover the built fighter with positive height", preview_box.size.y > 1.0 and preview_box.size.x > 0.2 and camera != null)

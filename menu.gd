@@ -901,6 +901,8 @@ func _refresh_preview() -> void:
 		child.queue_free()
 	preview_walk = {}
 	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look)))
+	_measure_preview()
+	_place_preview_camera()
 
 
 # The turning fighter, mounted into whatever holder a page gives it. One builder for both the creator and
@@ -1087,9 +1089,22 @@ func _measure_preview() -> void:
 		for surface in mesh_node.mesh.get_surface_count():
 			var arrays := mesh_node.mesh.surface_get_arrays(surface)
 			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var palette: Array[Transform3D] = []
+			if mesh_node.skin != null and mesh_node.get_parent() is Skeleton3D:
+				var skeleton := mesh_node.get_parent() as Skeleton3D
+				for bind in mesh_node.skin.get_bind_count():
+					var bone := mesh_node.skin.get_bind_bone(bind)
+					palette.append(skeleton.get_bone_pose(bone) * mesh_node.skin.get_bind_pose(bind))
 			var count := vertices.size()
 			for i in range(0, count, maxi(1, count / 400)):
-				var point: Vector3 = relative * vertices[i]
+				var vertex := vertices[i]
+				if not palette.is_empty():
+					vertex = Vector3.ZERO
+					for k in 4:
+						var weight: float = arrays[Mesh.ARRAY_WEIGHTS][i * 4 + k]
+						if weight > 0:
+							vertex += (palette[arrays[Mesh.ARRAY_BONES][i * 4 + k]] * vertices[i]) * weight
+				var point: Vector3 = relative * vertex
 				point *= root_scale
 				points.append(Vector2(sqrt(point.x * point.x + point.z * point.z), point.y))
 				if not found:

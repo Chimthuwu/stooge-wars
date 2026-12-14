@@ -4,7 +4,7 @@ extends SceneTree
 # Proves the schema, migration and wire format, gender and species, every feminine body, figure,
 # hairstyle and outfit piece building real geometry, the proportion ranges changing that geometry,
 # nudity, the secondary-motion spring staying bounded and settling, height, and the masculine bodies
-# still building exactly as they did. It says nothing about how any of it looks (see tools/beauty_shot.gd).
+# preserving their socket and builder contracts. It says nothing about how any of it looks (see tools/beauty_shot.gd).
 
 const Fighter = preload("res://fighter.gd")
 
@@ -84,16 +84,47 @@ func _box(parts: Dictionary, key: String) -> AABB:
 
 func _glow_points(parts: Dictionary) -> int:
 	var total := 0
-	for key in parts:
-		var node = parts[key]
-		if not is_instance_valid(node) or not (node is Node3D):
-			continue
-		for child in node.get_children():
-			if child is MeshInstance3D and child.get_meta("team_colour", false) and child.mesh is ArrayMesh:
-				var arrays: Array = child.mesh.surface_get_arrays(0)
-				if arrays.size() > Mesh.ARRAY_VERTEX:
-					total += (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var rig: Node3D = parts.torso.get_parent()
+	for mesh in rig.find_children("*", "MeshInstance3D", true, false):
+		if mesh.get_meta("team_colour", false) and mesh.mesh is ArrayMesh:
+			total += mesh.mesh.surface_get_array_len(0)
 	return total
+
+# Weld colour splits by position. The only open loops on the underlying skin
+# should be where the head, hands and shoes meet the mesh.
+func _joined_skin(mesh: Mesh) -> bool:
+	var data := mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var triangles: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	var unique := {}
+	var ids := []
+	var edges := {}
+	for point in vertices:
+		if not unique.has(point):
+			unique[point] = unique.size()
+		ids.append(unique[point])
+	for tri in range(0, triangles.size(), 3):
+		for j in 3:
+			var a: int = ids[triangles[tri + j]]
+			var b: int = ids[triangles[tri + (j + 1) % 3]]
+			var edge := Vector2i(mini(a, b), maxi(a, b))
+			edges[edge] = edges.get(edge, 0) + 1
+	var openings := [0, 0, 0]
+	for edge in edges:
+		if edges[edge] == 2:
+			continue
+		if edges[edge] != 1:
+			return false
+		var at: Vector3 = unique.find_key(edge.x)
+		if is_equal_approx(at.y, 0.50):
+			openings[0] += 1
+		elif is_equal_approx(at.y, -0.14):
+			openings[1] += 1
+		elif is_equal_approx(at.y, -0.819):
+			openings[2] += 1
+		else:
+			return false
+	return openings == [32, 48, 48]
 
 # The widest point of a mesh between two heights, measured across the turn axis. Used to prove that
 # the shoulder slider moves the shoulder band and leaves the waist and pelvis alone.
@@ -103,7 +134,12 @@ func _band_width(mesh: Mesh, low: float, high: float) -> float:
 		return widest
 	for surface in mesh.get_surface_count():
 		var vertices: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
-		for point in vertices:
+		var bones: PackedInt32Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_WEIGHTS]
+		for i in vertices.size():
+			var point := vertices[i]
+			if low < 0 and (bones[4 * i] in [2, 3, 4, 5] or (bones[4 * i + 1] in [2, 3, 4, 5] and weights[4 * i + 1] > 0)):
+				continue
 			if point.y >= low and point.y <= high:
 				widest = maxf(widest, absf(point.x))
 	return widest
@@ -216,6 +252,8 @@ func _run() -> void:
 	_check("every hairstyle builds real hair (%d of %d)" % [hairs, Fighter.HAIRS.size()], hairs == Fighter.HAIRS.size())
 	var top_built := 0
 	var bottom_built := 0
+	var top_cuts := {}
+	var bottom_cuts := {}
 	for top in Fighter.TOPS.size():
 		_clear(rig)
 		var look := Fighter.default_look()
@@ -225,6 +263,8 @@ func _run() -> void:
 		var parts := Fighter.build(rig, look, null)
 		if parts.has("torso_mesh") and parts.torso_mesh != null and parts.has("anatomy") and _points(parts, "anatomy") > 0:
 			top_built += 1
+			if top != 0:
+				top_cuts[hash(parts.anatomy.mesh.surface_get_arrays(0))] = true
 	for bottom in Fighter.BOTTOMS.size():
 		_clear(rig)
 		var look := Fighter.default_look()
@@ -232,8 +272,11 @@ func _run() -> void:
 		look[1] = 13
 		look[17] = bottom
 		var parts := Fighter.build(rig, look, null)
-		if parts.has("hips") and _points(parts, "hips") > 0 and parts.has("anatomy") and _points(parts, "anatomy") > 0:
+		if parts.has("hips") and _band_width(parts.anatomy.mesh, -0.2, -0.1) > 0 and parts.has("anatomy") and _points(parts, "anatomy") > 0:
 			bottom_built += 1
+			if bottom != 0:
+				bottom_cuts[hash(parts.anatomy.mesh.surface_get_arrays(0))] = true
+	_check("each explicit top and bottom has a distinct cut or surface", top_cuts.size() == Fighter.TOPS.size() - 1 and bottom_cuts.size() == Fighter.BOTTOMS.size() - 1)
 	_check("every top builds (%d of %d)" % [top_built, Fighter.TOPS.size()], top_built == Fighter.TOPS.size())
 	_check("every bottom builds (%d of %d)" % [bottom_built, Fighter.BOTTOMS.size()], bottom_built == Fighter.BOTTOMS.size())
 	var footwear := 0
@@ -246,7 +289,7 @@ func _run() -> void:
 	bare[19] = 0
 	var bare_parts := Fighter.build(rig, bare, null)
 	var bare_foot := _points(bare_parts, "l_foot")
-	var bare_leg := _points(bare_parts, "l_hip") + _points(bare_parts, "l_knee")
+	var bare_leg := _points(bare_parts, "anatomy")
 	for i in Fighter.FOOTWEAR.size():
 		_clear(rig)
 		var look := Fighter.default_look()
@@ -263,7 +306,7 @@ func _run() -> void:
 		look[1] = 13
 		look[19] = i
 		var parts := Fighter.build(rig, look, null)
-		if i == 0 or _points(parts, "l_hip") + _points(parts, "l_knee") > bare_leg:
+		if i == 0 or _points(parts, "anatomy") > bare_leg:
 			legwear += 1
 	_check("every footwear and legwear piece builds (%d of %d, %d of %d)" % [footwear, Fighter.FOOTWEAR.size(), legwear, Fighter.LEGWEAR.size()], footwear == Fighter.FOOTWEAR.size() and legwear == Fighter.LEGWEAR.size())
 	var bare_head := 0
@@ -342,15 +385,15 @@ func _run() -> void:
 	var flat_parts := Fighter.build(rig, flat, null)
 	var flat_bust := _box(flat_parts, "anatomy").size
 	var flat_glute := _box(flat_parts, "anatomy").size
-	var flat_hip := _box(flat_parts, "hips").size
+	var flat_hip := _band_width(flat_parts.anatomy.mesh, -0.22, -0.14)
 	_clear(rig)
 	var huge_parts := Fighter.build(rig, huge, null)
 	var huge_bust := _box(huge_parts, "anatomy").size
 	var huge_glute := _box(huge_parts, "anatomy").size
-	var huge_hip := _box(huge_parts, "hips").size
+	var huge_hip := _band_width(huge_parts.anatomy.mesh, -0.22, -0.14)
 	_check("MAX bust and glute settings change the fused body volume", huge_bust.z > flat_bust.z)
 	_check("body extremes produce a measurable change in fused anatomy", huge_glute.x > flat_glute.x or huge_glute.z > flat_glute.z)
-	_check("MAX hips are wider than TINY (%.3f -> %.3f)" % [flat_hip.x, huge_hip.x], huge_hip.x > flat_hip.x * 1.15)
+	_check("MAX hips are wider than TINY (%.3f -> %.3f)" % [flat_hip, huge_hip], huge_hip > flat_hip * 1.15)
 	var tall := Fighter.default_look()
 	tall[0] = 9
 	tall[1] = 13
@@ -410,11 +453,15 @@ func _run() -> void:
 		var frame: Dictionary = Fighter.proportions(look)
 		var socket: float = absf(parts.l_shoulder.position.x)
 		socket_fits = socket_fits and absf(socket - 0.232 * frame.wide * frame.shoulder) < 0.0001
-		# The upper arm has to reach back into the torso's shoulder band, or it hangs beside the body
-		# instead of from it.
-		var arm := parts.l_shoulder.find_child("l_upperSuit", true, false) as MeshInstance3D
-		var arm_box := arm.mesh.get_aabb() if is_instance_valid(arm) else AABB()
-		arms_joined = arms_joined and socket + arm_box.position.x < boundary
+		# A true seam shares vertices influenced by the chest AND upper arm.
+		var arrays: Array = parts.anatomy.mesh.surface_get_arrays(0)
+		var joined := 0
+		for i in arrays[Mesh.ARRAY_VERTEX].size():
+			if arrays[Mesh.ARRAY_BONES][i * 4] == 1 and arrays[Mesh.ARRAY_BONES][i * 4 + 1] == 4:
+				var weight: float = arrays[Mesh.ARRAY_WEIGHTS][i * 4 + 1]
+				if weight > 0 and weight < 1:
+					joined += 1
+		arms_joined = arms_joined and joined >= 24 and boundary > socket
 	_check("the shoulder socket follows the shoulder line at every width", socket_fits)
 	_check("the upper arm stays joined to the torso at every shoulder width", arms_joined)
 	var man_narrow := Fighter.default_look()
@@ -463,9 +510,8 @@ func _run() -> void:
 	naked[19] = 0
 	_clear(rig)
 	var naked_parts := Fighter.build(rig, naked, null)
-	var naked_bust := _points(naked_parts, "anatomy")
-	var naked_glute := _points(naked_parts, "anatomy")
-	var naked_cloth := _points(naked_parts, "torso") + _points(naked_parts, "hips")
+	var intact := _joined_skin(naked_parts.anatomy.mesh)
+	var naked_cloth := _points(naked_parts, "anatomy")
 	_clear(rig)
 	var clothed := human.duplicate()
 	clothed[16] = 3
@@ -473,9 +519,57 @@ func _run() -> void:
 	clothed[18] = 1
 	clothed[19] = 2
 	var clothed_parts := Fighter.build(rig, clothed, null)
-	var clothed_cloth := _points(clothed_parts, "torso") + _points(clothed_parts, "hips")
-	_check("BARE builds, with bare cups and glutes", Fighter.TOPS[11] == "BARE" and Fighter.BOTTOMS[8] == "BARE" and naked_bust > 0 and naked_glute > 0)
+	var clothed_cloth := _points(clothed_parts, "anatomy")
+	_check("BARE skin has continuous shoulders, elbows, hips and knees", Fighter.TOPS[11] == "BARE" and Fighter.BOTTOMS[8] == "BARE" and intact)
 	_check("a clothed look carries more cloth than a naked one (%d -> %d)" % [naked_cloth, clothed_cloth], clothed_cloth > naked_cloth)
+	for marking in [0, 3, 5]:
+		var reference := -1
+		var consistent := true
+		for tone in Fighter.SKINS.size():
+			_clear(rig)
+			var sample := human.duplicate()
+			sample[22] = tone
+			sample[23] = marking
+			var count := _glow_points(Fighter.build(rig, sample, null))
+			if reference == -1:
+				reference = count
+			consistent = consistent and reference == count
+		_check("all skin tones including FAIR have identical glow geometry for marking %d" % marking, consistent)
+	var mesh_valid := true
+	var driven := true
+	var fitted := true
+	for body in range(5, 10):
+		for value in [0, 4, 8, -1]:
+			_clear(rig)
+			var sample := human.duplicate()
+			sample[0] = body
+			sample[6] = 9 if value == -1 else 0
+			if value != 4:
+				sample[16] = [1, 5, 7, 6, 3][body - 5]
+				sample[17] = [3, 4, 6, 2, 7][body - 5]
+			for slot in range(24, 32):
+				sample[slot] = value if value >= 0 else 8 * (slot % 2)
+			var posed := Fighter.build(rig, sample, null)
+			var arrays: Array = posed.anatomy.mesh.surface_get_arrays(0)
+			var skel: Skeleton3D = posed.anatomy.get_parent()
+			for i in arrays[Mesh.ARRAY_VERTEX].size():
+				var total := 0.0
+				for k in 4:
+					var bone: int = arrays[Mesh.ARRAY_BONES][4 * i + k]
+					mesh_valid = mesh_valid and bone >= 0 and bone < skel.get_bone_count()
+					total += arrays[Mesh.ARRAY_WEIGHTS][4 * i + k]
+				mesh_valid = mesh_valid and absf(total - 1.0) < 0.001 and arrays[Mesh.ARRAY_VERTEX][i].is_finite() and arrays[Mesh.ARRAY_NORMAL][i].length() > 0.98
+			Fighter.animate(posed, {}, Vector3(8, 6, 0), 0.033, 0)
+			# Elbow and shoulder transforms are cumulative in the flat palette.
+			var elbow := skel.get_bone_pose(skel.find_bone("r_elbow"))
+			var actual: Transform3D = posed.r_shoulder.transform * posed.r_elbow.get_parent().transform * posed.r_elbow.transform
+			fitted = fitted and elbow.is_equal_approx(actual)
+			var knee := skel.get_bone_pose(skel.find_bone("l_knee"))
+			driven = driven and knee.basis.is_equal_approx(posed.l_hip.basis * posed.l_knee.basis) and not knee.basis.is_equal_approx(Basis.IDENTITY)
+	_check("all five figures at minimum, neutral, maximum and mixed limits have valid normals, positions and weights", mesh_valid)
+	_check("the carried arm stays bound to the elbow at every tested size", fitted)
+	_check("the weighted mesh cache remains bounded during a creator session", Fighter.Figure.cache.size() <= 48)
+	_check("weighted knee follows animated pivots even when secondary detail is zero", driven)
 	# ---------------------------------------------------------------- masculine compatibility
 	var old_default := [0, 0, 0, 0, 12, 0, 0]
 	var new_default := Fighter.clean(old_default)
@@ -537,6 +631,34 @@ func _run() -> void:
 	var bust_still := (still_parts["l_bust"] as Node3D).rotation.length()
 	var hair_still := (still_parts["hair"] as Node3D).rotation.length()
 	_check("BOUNCE 0 holds the bust still while the hair still swings", bust_still < 0.02 and hair_still > 0.01)
+	# Round trip through the same JSON fields as an s message and build a real remote rig.
+	var peer_id := 73
+	var teams: bool = game.mp.teams_mode
+	game.mp.teams_mode = true
+	game.mp._add_peer(peer_id, 1, false)
+	var peer: Dictionary = game.mp.peers[peer_id]
+	var capsule: CapsuleShape3D = peer.body.get_child(0).shape
+	var wardrobe := Fighter.clean(jiggle_look)
+	wardrobe[17] = 6
+	wardrobe[29] = 8
+	var msg: Dictionary = JSON.parse_string(JSON.stringify({"lk":wardrobe.slice(0, 6),"lf":wardrobe[6],"lx":wardrobe.slice(7)}))
+	game.mp._dress_peer(peer_id, Fighter.from_wire(msg.lk, msg.lf, msg.lx))
+	var team_meshes := 0
+	var team_ok := true
+	for mesh in peer.rig.find_children("*","MeshInstance3D", true, false):
+		if mesh.has_meta("team_colour"):
+			team_meshes += 1
+			team_ok = team_ok and mesh.material_override == game.mp.material(game.mp.color_of(peer_id))
+	_check("a remote peer rebuilds all 37 slots and applies its team colour", peer.look == wardrobe and peer.parts.anatomy.skin != null and team_ok and team_meshes > 0)
+	var first_mesh: Mesh = peer.parts.anatomy.mesh
+	wardrobe[8] = 7
+	game.mp._dress_peer(peer_id, wardrobe)
+	_check("changing hair reuses the weighted body", peer.parts.anatomy.mesh == first_mesh)
+	game.mp._dress_peer(peer_id, Fighter.from_wire([0, 0, 0, 0, 12, 0]))
+	_check("changing back to a legacy look preserves the capsule and clears the skin", peer.parts.anatomy == null and peer.body.get_child(0).shape == capsule and is_equal_approx(capsule.height, 1.8) and is_equal_approx(capsule.radius, 0.45))
+	game.mp._remove_peer(peer_id)
+	game.mp.scores.erase(peer_id)
+	game.mp.teams_mode = teams
 	# ---------------------------------------------------------------- cleanup
 	_clear(rig)
 	rig.queue_free()
