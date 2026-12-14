@@ -110,7 +110,19 @@ The transformations are built to cost draws, not nodes:
 - Trees, gear and life scale out of existence rather than being spawned and freed at
   transformation time, so a transition never stalls on allocation.
 - Far scenery is one batched layer.
-- Measured with `tools/city_perf.gd`; the numbers are recorded at the bottom of this file.
+- Measured with `tools/city_perf.gd` (1280x720, real window). Last run on this machine:
+
+| View | Plain | Jungle | Psychosis | Hellscape |
+|---|---|---|---|---|
+| Start roof (fps / draws) | 68 / 592 | 65 / 676 | - | - |
+| Dense core (fps / draws) | 112 / 487 | 120 / 491 | 98 / 504 | 104 / 504 |
+| Hall interior (fps / draws) | 65 / 567 | 74 / 1118 | - | - |
+| Looking down (fps / draws) | 39 / 960 | 34 / 2291 | - | - |
+
+Looking straight down over the whole forest is the one view that costs real frame time (about 15%
+of it) and three times the draw calls: it is the view where every chunk's trunks and crowns are on
+screen at once. The other views are level with the plain city. The numbers move by a few fps
+between runs on the same machine, so treat them as ranges.
 
 ## Tests
 
