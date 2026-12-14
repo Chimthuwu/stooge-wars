@@ -479,7 +479,8 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 		var shoulder := _joint(torso, ("Left" if side < 0.0 else "Right") + "ShoulderPivot", Vector3(side * shoulder_x, 0.34, 0))
 		parts[key + "_shoulder"] = shoulder
 		# A fixed bend under the joint the animation turns: the gun arm carries, the other hangs loose.
-		var hold_offset := Vector3.ZERO if female else (Vector3(0.14, 0, -0.13) if side < 0.0 else Vector3(0.3, 0, 0.02))
+		# Small outboard offsets keep both masculine arms attached to their own shoulder sockets.
+		var hold_offset := Vector3.ZERO if female else (Vector3(-0.08, 0, -0.13) if side < 0.0 else Vector3(0.08, 0, 0.02))
 		var hold := _joint(shoulder, "Hold", hold_offset)
 		_dress(hold, key + "_upper", look, paint, func(s, g): _upper_arm(s, g, look, p, pa, side, suit, trim))
 		var elbow := _joint(hold, "ElbowPivot", Vector3(0, -0.24, 0), Vector3(0.45, 0, 0.05) if side < 0.0 else Vector3(1.25, 0, 0))
