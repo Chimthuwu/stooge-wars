@@ -392,9 +392,14 @@ func _process(delta: float) -> void:
 			# Walk the legs by how far they have really moved.
 			var moved: Vector3 = body.position - p.was
 			if delta > 0.0 and moved.length() < 6.0:
-				Fighter.animate(p.parts, p.walk, moved / delta, delta)
+				var detail := 1.0
+				if is_instance_valid(game.player):
+					var away: float = body.position.distance_to(game.player.position)
+					detail = 1.0 if away < 60.0 else (0.25 if away < 120.0 else 0.0)
+				Fighter.animate(p.parts, p.walk, moved / delta, delta, detail)
 			p.was = body.position
-			p.rig.scale.y = move_toward(p.rig.scale.y, 0.64 if p.crouch else 1.0, delta * 4.0)
+			var stand: float = p.get("height", 1.0)
+			p.rig.scale.y = move_toward(p.rig.scale.y, stand * (0.64 if p.crouch else 1.0), delta * 4.0)
 		else:
 			body.position = GONE
 	if not connected():
@@ -413,7 +418,7 @@ func _process(delta: float) -> void:
 	send({"t": "s", "p": _packed(at), "y": snappedf(game.player.rotation.y, 0.001),
 		"c": game.crouching, "i": _in_match(), "tm": my_team, "ms": stamp, "a": game.arena_choice,
 		"fate": game.sky_world.biome if game.sky_world else 0, "depth": game.sky_world.depths.unlocked if game.sky_world else 0,
-		"lk": game.settings.look.slice(0, 6), "lf": game.settings.look[6]})
+		"lk": game.settings.look.slice(0, 6), "lf": game.settings.look[6], "lx": game.settings.look.slice(7)})
 	if authority():
 		var list := []
 		if _in_match():
@@ -587,9 +592,10 @@ func _receive(m: Dictionary) -> void:
 				_move_peer(from, _vector(m.get("p")), float(m.get("y", 0.0)), bool(m.get("i", false)), float(m.get("ms", Time.get_ticks_msec())))
 				p.crouch = bool(m.get("c", false))
 				if m.has("lk") and not p.bot:
-					# `lk` is still the six original values; `lf` is the figure added after them, so a
-					# client that predates it reads the look it always did.
-					_dress_peer(from, Fighter.from_wire(m.get("lk"), m.get("lf", 0)))
+					# `lk` is still the six original values, `lf` the figure added after them, and `lx`
+					# the optional extras. A client that predates the extras ignores `lx`; one that
+					# receives no `lx` fills in the defaults, which draw the character it always did.
+					_dress_peer(from, Fighter.from_wire(m.get("lk"), m.get("lf", 0), m.get("lx", null)))
 				if game.sky_world and p.playing and int(m.get("a", -1)) == game.arena_choice:
 					p.fate = clampi(int(m.get("fate", 0)), 0, 4)
 					var depths = game.sky_world.depths
@@ -700,6 +706,8 @@ func _dress_peer(id: int, look: Array) -> void:
 		p.rig.remove_child(child)
 		child.queue_free()
 	p.parts = Fighter.build(p.rig, look, material(color_of(id)))
+	p.height = Fighter.height_of(look)
+	p.walk = {}
 	_paint_peer(id)
 
 func _paint_peer(id: int) -> void:
@@ -738,6 +746,6 @@ func _add_peer(id: int, slot: int, is_bot: bool) -> void:
 	# Shots still hit them, but you walk through: two people arriving on one spot would
 	# otherwise climb each other into the sky.
 	game.player.add_collision_exception_with(body)
-	peers[id] = {"body": body, "rig": rig, "tag": tag, "slot": slot, "team": slot % 2, "playing": false, "position": GONE, "yaw": 0.0, "crouch": false, "bot": is_bot, "trail": [], "offset": INF, "jitter": 0.0, "look": [], "parts": {}, "walk": {}, "was": GONE}
+	peers[id] = {"body": body, "rig": rig, "tag": tag, "slot": slot, "team": slot % 2, "playing": false, "position": GONE, "yaw": 0.0, "crouch": false, "bot": is_bot, "trail": [], "offset": INF, "jitter": 0.0, "look": [], "parts": {}, "walk": {}, "was": GONE, "height": 1.0}
 	scores[id] = int(scores.get(id, 0))
 	_dress_peer(id, Fighter.bot_look(id - FIRST_BOT) if is_bot else Fighter.default_look())

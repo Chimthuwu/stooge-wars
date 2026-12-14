@@ -39,6 +39,8 @@ var bot_right_knee_pivot: Node3D
 var bot_right_foot_pivot: Node3D
 var bot_walk_phase := 0.0
 var bot_airborne_blend := 0.0
+var bot_parts := {}
+var bot_jiggle := {}
 var bot_flinch_pitch := 0.0
 var bot_flinch_yaw := 0.0
 var bot_flinch_offset := Vector3.ZERO
@@ -194,6 +196,7 @@ func _make_bot() -> void:
 
 	bot_base_material = Fighter.suit_material()
 	var parts := Fighter.build(bot_rig, Fighter.bot_look(id - game.mp.FIRST_BOT), paint_material)
+	bot_parts = parts
 	bot_mesh = parts.torso_mesh
 	bot_torso_pivot = parts.torso
 	bot_head_pivot = parts.head
@@ -754,6 +757,13 @@ func _update_bot_procedural_rig(delta: float) -> void:
 		bot_head_pivot.rotation.x = 0.0
 		var head_extra_yaw := clampf(raw_yaw_offset - aim_yaw, -0.45, 0.45)
 		bot_head_pivot.rotation.y = head_extra_yaw
+
+	# Bust, glutes, hair and tail follow the body rather than being dragged rigidly with it.
+	var detail := 1.0
+	if is_instance_valid(player):
+		var away: float = bot.global_position.distance_to(player.global_position)
+		detail = 1.0 if away < 60.0 else (0.35 if away < 120.0 else 0.0)
+	Fighter.secondary(bot_parts, bot_jiggle, bot.velocity, delta, detail)
 
 # What each gun does in a bot's hands, scaled by its skill.
 func _bot_fire(distance: float) -> void:

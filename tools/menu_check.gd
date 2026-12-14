@@ -97,13 +97,13 @@ func _run() -> void:
 	var journey := _button_named(menu, "JOURNEY")
 	_check("Journey is focused first and enabled", journey != null and not journey.disabled and menu.get_viewport().gui_get_focus_owner() == journey)
 	# ---------------------------------------------------------------- the fighter: schema and migration
-	_check("a look is seven values, and the creator has a row for each", s.look.size() == 7 and Fighter.counts().size() == 7 and Fighter.KEYS[6] == "figure")
+	_check("a look is one slot per option, and the creator can reach every one", s.look.size() == Fighter.KEYS.size() and Fighter.counts().size() == Fighter.KEYS.size() and Fighter.KEYS[6] == "figure" and Fighter.KEYS.size() >= 36)
 	var old_six := Fighter.clean([2, 3, 5, 6, 7, 4])
-	_check("a six-value look saved before the figure slot loads exactly as it was", old_six.size() == 7 and old_six.slice(0, 6) == [2, 3, 5, 6, 7, 4] and old_six[6] == 0)
+	_check("a six-value look saved before the extras loads exactly as it was, with the defaults after it", old_six.size() == Fighter.KEYS.size() and old_six.slice(0, 6) == [2, 3, 5, 6, 7, 4] and old_six[6] == 0)
 	_check("something that is not a look becomes the default", Fighter.clean("nonsense") == Fighter.default_look() and Fighter.clean([1, 2]) == Fighter.default_look())
 	var limits: Array = Fighter.counts()
 	var messy := Fighter.clean([99, -1, 99, 99, -9, 99, 99])
-	_check("an out-of-range look is brought into range", messy.size() == 7 and messy[0] == posmod(99, limits[0]) and messy[1] == posmod(-1, limits[1]) and messy[6] == posmod(99, limits[6]))
+	_check("an out-of-range look is brought into range", messy.size() == Fighter.KEYS.size() and messy[0] == posmod(99, limits[0]) and messy[1] == posmod(-1, limits[1]) and messy[6] == posmod(99, limits[6]))
 	_check("five feminine bodies, each with a figure of its own", not Fighter.is_feminine(4) and Fighter.is_feminine(5) and Fighter.is_feminine(9) and Fighter.profile(9, 4).bust > Fighter.profile(9, 0).bust and Fighter.profile(8, 4).hip > Fighter.profile(8, 0).hip and Fighter.profile(8, 1).waist < Fighter.profile(8, 4).waist and Fighter.profile(9, 1).bust < Fighter.profile(9, 4).bust)
 	# Every body, head and back the creator offers has to make a real model.
 	var rig := Node3D.new()
@@ -142,17 +142,17 @@ func _run() -> void:
 	var sound := true
 	for i in 40:
 		var made: Array = Fighter.random_look(rng)
-		if made.size() != 7:
+		if made.size() != Fighter.KEYS.size():
 			sound = false
 			continue
-		for k in 7:
+		for k in limits.size():
 			if made[k] < 0 or made[k] >= limits[k]:
 				sound = false
 		sound = sound and made[3] != made[4]
 		seen[made] = true
 	_check("SURPRISE ME gives valid, unlike, varied looks (%d distinct of 40)" % seen.size(), sound and seen.size() >= 20)
 	# Saving and loading the new values, and what goes over the network.
-	s.look = [6, 9, 8, 14, 13, 8, 4]
+	s.look = Fighter.clean([6, 9, 8, 14, 13, 8, 4])
 	s.save()
 	var fresh = load("res://settings.gd").new(game)
 	fresh.load_file()
@@ -178,7 +178,7 @@ func _run() -> void:
 	menu.remove_child(joint_rig)
 	joint_rig.free()
 	_check("every body hands the animator the same joints (%d)" % joints.size(), same and joints.size() >= 8)
-	_check("the wire keeps the old six-value shape, with the figure beside it", Fighter.from_wire([3, 2, 1, 4, 5, 6], 3) == [3, 2, 1, 4, 5, 6, 3])
+	_check("the wire keeps the old six-value shape, with the figure and extras beside it", Fighter.from_wire([3, 2, 1, 4, 5, 6], 3).slice(0, 7) == [3, 2, 1, 4, 5, 6, 3])
 	_check("a look sent with no figure gets the natural one", Fighter.from_wire([3, 2, 1, 4, 5, 6])[6] == 0)
 	# ---------------------------------------------------------------- the exit confirmation
 	_button_named(menu, "EXIT").pressed.emit()
@@ -238,6 +238,23 @@ func _run() -> void:
 	_button_named(menu, "body_forward").pressed.emit()
 	var redrawn: TextureRect = menu.find_child("fighter_screen", true, false)
 	_check("changing a choice rebuilds the preview and its name at once", game.settings.look[0] != before_body and redrawn != null and _texts(menu).has(Fighter.option_name(0, game.settings.look[0])))
+	menu.creator_tab = "wardrobe"
+	menu.open("character")
+	_check("the wardrobe still reaches every original slot (BACK, SUIT, ARMOUR, GLOW) and the new pieces", _button_named(menu, "back_forward") != null and _button_named(menu, "suit_forward") != null and _button_named(menu, "trim_forward") != null and _button_named(menu, "glow_forward") != null and _button_named(menu, "top_forward") != null and _button_named(menu, "bottom_forward") != null)
+	menu.creator_tab = "species"
+	menu.open("character")
+	_check("the species tab has HUMAN/CATGIRL/ALIEN and ears, tail, horns and whiskers", _button_named(menu, "species_forward") != null and _button_named(menu, "ears_forward") != null and _button_named(menu, "tail_forward") != null and _button_named(menu, "horns_forward") != null and _button_named(menu, "whiskers_forward") != null and _button_named(menu, "skin_forward") != null)
+	menu.creator_tab = "hair"
+	menu.open("character")
+	_check("the hair tab has styles, hair and highlight colours", _button_named(menu, "hair_forward") != null and _button_named(menu, "hair_colour_forward") != null and _button_named(menu, "hair_second_forward") != null)
+	menu.creator_tab = "face"
+	menu.open("character")
+	_check("the face tab has eyes, expressions, makeup and lips", _button_named(menu, "eye_shape_forward") != null and _button_named(menu, "expression_forward") != null and _button_named(menu, "makeup_forward") != null and _button_named(menu, "lip_forward") != null)
+	menu.creator_tab = "physics"
+	menu.open("character")
+	_check("the physics tab exposes the bounce", _texts(menu).has("SECONDARY MOTION") and _texts(menu).has("BOUNCE"))
+	menu.creator_tab = "body"
+	menu.open("character")
 	_button_named(menu, "DONE").pressed.emit()
 	_check("DONE returns to the arena setup it came from, with the match settings kept", menu.page == "play" and game.arena_choice == kept_map and game.mp.bot_count == kept_bots and menu.find_child("fighter_panel", true, false) != null)
 	# ---------------------------------------------------------------- the options pages
