@@ -54,9 +54,13 @@ static func build_station(root: Node3D) -> Dictionary:
 	# Real collision: falling in lands you on this, eight and a half metres down.
 	_box(root, "PitFloor", Vector3(-pit, pit_floor - 0.5, -pit), Vector3(pit, pit_floor, pit), floor_mat)
 	# The pit walls, in masonry courses, so the lower chamber reads as a room rather than a hole.
+	_box(root, "PitWallW", Vector3(-pit - 0.4, pit_floor, -pit), Vector3(-pit + 0.4, 0, pit), brick)
+	# The east wall stops short of the south-east corner: that gap is where the last flight out of
+	# the pit comes through, so it is a doorway in the masonry, not a ramp into a wall.
+	_box(root, "PitWallE", Vector3(pit - 0.4, pit_floor, -pit), Vector3(pit + 0.4, 0, 4.5), brick)
 	for side in [-1.0, 1.0]:
-		_box(root, "PitWallX", Vector3(side * pit - 0.4, pit_floor, -pit), Vector3(side * pit + 0.4, 0, pit), brick)
 		_box(root, "PitWallZ", Vector3(-pit, pit_floor, side * pit - 0.4), Vector3(pit, 0, side * pit + 0.4), brick)
+	# The doorway is left open to the ceiling of the pit: the flight out of it comes up through here.
 	for course in 3:
 		for side in [-1.0, 1.0]:
 			Builder.add_detail(root, "PitCourse", Vector3(side * (pit - 0.5), pit_floor + 1.2 + course * 2.6, 0),
@@ -64,7 +68,9 @@ static func build_station(root: Node3D) -> Dictionary:
 			Builder.add_detail(root, "PitCourse", Vector3(0, pit_floor + 1.2 + course * 2.6, side * (pit - 0.5)),
 				Vector3(pit * 2.0, 0.3, 0.3), trim)
 	# Two crossings over the pit, and a rim you can see from the floor.
-	_box(root, "CrossX", Vector3(-pit, -0.5, -1.5), Vector3(pit, 0.0, 1.5), trim)
+	# The crossings stop short of the east side: that corner is where the flights out of the pit
+	# pass under them.
+	_box(root, "CrossX", Vector3(-pit, -0.5, -1.5), Vector3(4.0, 0.0, 1.5), trim)
 	_box(root, "CrossZ", Vector3(-1.5, -0.5, -pit), Vector3(1.5, 0.0, pit), trim)
 	for side in [-1.0, 1.0]:
 		Builder.add_detail(root, "PitRim", Vector3(side * pit, 0.06, 0), Vector3(0.5, 0.12, pit * 2.0), violet)
@@ -74,9 +80,9 @@ static func build_station(root: Node3D) -> Dictionary:
 	# a jump - three flights a player and a bot can both walk.
 	_box(root, "PitLandingA", Vector3(4.5, pit_floor + 3.6, -9.0), Vector3(9.0, pit_floor + 4.2, -4.5), floor_mat)
 	_box(root, "PitLandingB", Vector3(4.5, pit_floor + 7.5, 4.5), Vector3(9.0, pit_floor + 8.1, 9.0), floor_mat)
-	Builder.add_ramp_x(root, "PitRampA", Vector3(-7.0, pit_floor + 0.2, -7.0), Vector3(7.0, pit_floor + 4.2, -7.0), 4.5, floor_mat)
-	Builder.add_ramp(root, "PitRampB", Vector3(7.0, pit_floor + 4.2, -7.0), Vector3(7.0, pit_floor + 8.1, 7.0), 4.5, floor_mat, trim)
-	Builder.add_ramp_x(root, "PitRampC", Vector3(7.0, pit_floor + 8.1, 7.0), Vector3(11.5, 0.1, 7.0), 4.5, floor_mat)
+	Builder.add_ramp_x(root, "PitRampA", Vector3(-7.0, pit_floor + 0.2, -7.0), Vector3(4.5, pit_floor + 4.2, -7.0), 4.5, floor_mat)
+	Builder.add_ramp(root, "PitRampB", Vector3(7.0, pit_floor + 4.2, -7.0), Vector3(7.0, pit_floor + 8.1, 4.5), 4.5, floor_mat, trim)
+	Builder.add_ramp_x(root, "PitRampC", Vector3(5.5, pit_floor + 8.1, 7.0), Vector3(9.0, 0.0, 7.0), 4.5, floor_mat)
 	_box(root, "PitBlock", Vector3(-2.0, pit_floor, -2.0), Vector3(2.0, pit_floor + 1.8, 2.0), brick)
 	Builder.add_arena_fill(root, Vector3(0, pit_floor + 3.0, 0), Color(0.5, 0.22, 0.9), 14.0)
 	var pit_eye := Eyes.mounted(3.2, Color(0.55, 0.9, 0.78))
@@ -123,9 +129,18 @@ static func build_station(root: Node3D) -> Dictionary:
 	_box(root, "RingS", Vector3(-35, ring_y - 0.5, -35), Vector3(35, ring_y, -28), floor_mat)
 	_box(root, "RingW", Vector3(-35, ring_y - 0.5, -28), Vector3(-28, ring_y, 28), floor_mat)
 	_box(root, "RingE", Vector3(28, ring_y - 0.5, -28), Vector3(35, ring_y, 28), floor_mat)
+	# The ring rail stands in two pieces a side, with a four metre doorway in the middle of each,
+	# because that is where the stairs to the gallery come up through it.
 	for side in [[Vector3(-28, ring_y, 28), Vector3(28, ring_y + 1.0, 28.3)], [Vector3(-28, ring_y, -28.3), Vector3(28, ring_y + 1.0, -28)],
 			[Vector3(-28.3, ring_y, -28), Vector3(-28, ring_y + 1.0, 28)], [Vector3(28, ring_y, -28), Vector3(28.3, ring_y + 1.0, 28)]]:
-		_box(root, "RingRail", side[0], side[1], trim)
+		var min: Vector3 = side[0]
+		var max: Vector3 = side[1]
+		if absf(max.x - min.x) > absf(max.z - min.z):
+			_box(root, "RingRail", min, Vector3(-2.0, max.y, max.z), trim)
+			_box(root, "RingRail", Vector3(2.0, min.y, min.z), max, trim)
+		else:
+			_box(root, "RingRail", min, Vector3(max.x, max.y, -2.0), trim)
+			_box(root, "RingRail", Vector3(min.x, min.y, 2.0), max, trim)
 	# Gallery (storey two): a square loop round the atrium.
 	var gal_y := 10.0
 	_box(root, "GalN", Vector3(-22, gal_y - 0.5, 17), Vector3(22, gal_y, 22), floor_mat)
@@ -136,10 +151,12 @@ static func build_station(root: Node3D) -> Dictionary:
 		Builder.add_detail(root, "GalleryLip", Vector3(0, gal_y, side * 17.2), Vector3(34.0, 0.3, 0.4), trim)
 		Builder.add_detail(root, "GalleryLip", Vector3(side * 17.2, gal_y, 0), Vector3(0.4, 0.3, 34.0), trim)
 	# Stairs up the middle of every ring side, to the gallery.
-	Builder.add_stairs(root, "StairN", Vector3(0, ring_y, 30), Vector3(0, gal_y, 20), 4.0, floor_mat, ["-x", "+x"])
-	Builder.add_stairs(root, "StairS", Vector3(0, ring_y, -30), Vector3(0, gal_y, -20), 4.0, floor_mat, ["-x", "+x"])
-	Builder.add_stairs(root, "StairW", Vector3(-30, ring_y, 0), Vector3(-20, gal_y, 0), 4.0, floor_mat, ["-z", "+z"])
-	Builder.add_stairs(root, "StairE", Vector3(30, ring_y, 0), Vector3(20, gal_y, 0), 4.0, floor_mat, ["-z", "+z"])
+	# Four flights from the ring up to the gallery, each 5 m over a 12 m run, landing on the
+	# gallery's own edge rather than under its floor.
+	Builder.add_stairs(root, "StairN", Vector3(0, ring_y, 34), Vector3(0, gal_y, 22), 4.0, floor_mat, ["-x", "+x"])
+	Builder.add_stairs(root, "StairS", Vector3(0, ring_y, -34), Vector3(0, gal_y, -22), 4.0, floor_mat, ["-x", "+x"])
+	Builder.add_stairs(root, "StairW", Vector3(-34, ring_y, 0), Vector3(-22, gal_y, 0), 4.0, floor_mat, ["-z", "+z"])
+	Builder.add_stairs(root, "StairE", Vector3(34, ring_y, 0), Vector3(22, gal_y, 0), 4.0, floor_mat, ["-z", "+z"])
 	# Top deck over the pit, reached by four bridges from the gallery.
 	_box(root, "TopDeck", Vector3(-5, gal_y - 0.5, -5), Vector3(5, gal_y, 5), stone)
 	_box(root, "BridgeN", Vector3(-1.5, gal_y - 0.5, 5), Vector3(1.5, gal_y, 17), stone)
@@ -175,9 +192,15 @@ static func build_station(root: Node3D) -> Dictionary:
 			{"pos": Vector3(22, 0.1, 0), "target_deck": Vector3(30, ring_y, 0), "impulse": 14.0},
 			{"pos": Vector3(-22, 0.1, 0), "target_deck": Vector3(-30, ring_y, 0), "impulse": 14.0}],
 		"ramps": [
-			{"entry": Vector3(-7.0, pit_floor + 0.2, -7.0), "landing": Vector3(7.0, pit_floor + 4.2, -7.0)},
-			{"entry": Vector3(7.0, pit_floor + 4.2, -7.0), "landing": Vector3(7.0, pit_floor + 8.1, 7.0)},
-			{"entry": Vector3(7.0, pit_floor + 8.1, 7.0), "landing": Vector3(11.5, 0.1, 7.0)}],
+			{"entry": Vector3(-7.0, pit_floor + 0.2, -7.0), "landing": Vector3(4.5, pit_floor + 4.2, -7.0)},
+			{"entry": Vector3(7.0, pit_floor + 4.2, -7.0), "landing": Vector3(7.0, pit_floor + 8.1, 4.5)},
+			{"entry": Vector3(5.5, pit_floor + 8.1, 7.0), "landing": Vector3(9.0, 0.0, 7.0)}],
+		# The four flights from the ring up to the gallery are stairs, walked the same test.
+		"stairs": [
+			{"entry": Vector3(0, ring_y, 34), "landing": Vector3(0, gal_y, 22)},
+			{"entry": Vector3(0, ring_y, -34), "landing": Vector3(0, gal_y, -22)},
+			{"entry": Vector3(-34, ring_y, 0), "landing": Vector3(-22, gal_y, 0)},
+			{"entry": Vector3(34, ring_y, 0), "landing": Vector3(22, gal_y, 0)}],
 		# The lower chamber is part of the map, so the lethal line is under it.
 		"void_y": pit_floor - 5.0,
 		"pickups": [
@@ -302,29 +325,39 @@ static func build_yard(root: Node3D) -> Dictionary:
 
 	# ---------------------------------------------------------------- the decks over the lanes
 	# Three substantial decks, at staggered heights and on different sides, plus a walkway that
-	# joins two of them. Each one has a route up it that a bot can walk: two straight flights from
-	# the ground, and a jump pad beside the foot for anyone who would rather ride.
-	Builder._add_float(root, Vector3(-46, 11, -46), Vector2(12, 12))
-	Builder._add_float(root, Vector3(46, 11, 46), Vector2(10, 10))
-	Builder._add_float(root, Vector3(0, 11.5, -46), Vector2(12, 10))
+	# joins two of them. The container blocks stop at x -30, 4, 34 and 40, which leaves three clear
+	# lanes up the yard at x -26, 8 and 37: each deck sits at the top of one of them, and its flight
+	# rises in two legs (about 18 and 15 degrees) with a landing between, so the climb is walked and
+	# not scrambled. The flights land on the deck edge they reach, never under the deck.
+	Builder._add_float(root, Vector3(-26, 11, -46), Vector2(12, 12))
+	Builder._add_float(root, Vector3(37, 11, 46), Vector2(12, 10))
+	Builder._add_float(root, Vector3(8, 11, -46), Vector2(12, 10))
 	var flight := [
-		[Vector3(-46, 0.1, -22), Vector3(-46, 5.5, -34), Vector3(-46, 11, -46)],
-		[Vector3(46, 0.1, 22), Vector3(46, 5.5, 34), Vector3(46, 11, 46)],
-		[Vector3(0, 0.1, -24), Vector3(0, 6, -35), Vector3(0, 11.5, -46)],
+		[Vector3(-26, 0.1, -4), Vector3(-26, 6.0, -22), Vector3(-26, 11, -40)],
+		[Vector3(37, 0.1, 4), Vector3(37, 6.0, 22), Vector3(37, 11, 41)],
+		[Vector3(8, 0.1, -14), Vector3(8, 6.0, -30), Vector3(8, 11, -41)],
 	]
 	var ramps: Array = []
 	for route in flight:
 		for i in 2:
-			Builder.add_ramp(root, "FloatRamp", route[i], route[i + 1], 4.5, tech, trim)
+			Builder.add_ramp(root, "FloatRamp", route[i], route[i + 1], 6.0, tech, trim)
 			ramps.append({"entry": route[i], "landing": route[i + 1]})
-	# The upper connection: a walkway from the south-west deck to the middle one.
-	Builder.add_ramp_x(root, "UpperWalk", Vector3(-40, 11, -46), Vector3(-6, 11.5, -46), 3.2, tech)
-	ramps.append({"entry": Vector3(-40, 11, -46), "landing": Vector3(-6, 11.5, -46)})
-	for pad_at in [Vector3(-46, 0.1, -18), Vector3(46, 0.1, 18), Vector3(0, 0.1, -20)]:
+		# The half-way landing: cover, a sightline over the lanes, and somewhere to turn round.
+		var mid: Vector3 = route[1]
+		# The landing sits beyond the top of the first flight, not over it: a ramp that runs under
+		# a deck finishes against its underside.
+		_box(root, "FloatLanding", Vector3(mid.x - 4.5, mid.y - 0.5, mid.z - 3.0), Vector3(mid.x + 4.5, mid.y, mid.z), tech)
+		for rail in [-3.0, 0.0]:
+			_box(root, "FloatRail", Vector3(mid.x - 4.5, mid.y + 1.0, mid.z + rail), Vector3(mid.x - 4.2, mid.y + 1.8, mid.z + rail + 0.3), trim)
+			_box(root, "FloatRail", Vector3(mid.x + 4.2, mid.y + 1.0, mid.z + rail), Vector3(mid.x + 4.5, mid.y + 1.8, mid.z + rail + 0.3), trim)
+	# The upper connection: a walkway from the south-west deck across to the middle one.
+	Builder.add_ramp_x(root, "UpperWalk", Vector3(-20, 11, -46), Vector3(2, 11, -46), 3.2, tech)
+	ramps.append({"entry": Vector3(-20, 11, -46), "landing": Vector3(2, 11, -46)})
+	for pad_at in [Vector3(-26, 0.1, -2), Vector3(37, 0.1, 2), Vector3(8, 0.1, -2)]:
 		Builder._build_jump_pad_mesh(root, pad_at, tech, rust, Color(0.9, 0.55, 0.2))
 
-	for pos in [Vector3(0, 8, 0), Vector3(-46, 14, -46), Vector3(46, 14, 46), Vector3(0, 14, -46),
-			Vector3(-40, 8, -40), Vector3(40, 8, 40), Vector3(-38, 6, 38), Vector3(38, 6, -38)]:
+	for pos in [Vector3(0, 8, 0), Vector3(-26, 14, -46), Vector3(37, 14, 46), Vector3(8, 14, -46),
+			Vector3(-26, 9, -22), Vector3(37, 9, 22), Vector3(8, 9, -22), Vector3(-38, 6, 38), Vector3(38, 6, -38)]:
 		Builder.add_arena_fill(root, pos, amber if pos.y > 7.0 else Color(0.85, 0.75, 0.6), 20.0)
 	Builder.join_tiles(root, floor_mat, 20.0)
 
@@ -337,18 +370,20 @@ static func build_yard(root: Node3D) -> Dictionary:
 		"jump_pads": [
 			{"pos": Vector3(20, 0.1, 5), "target_deck": Vector3(8, deck_y, 5), "impulse": 14.0},
 			{"pos": Vector3(20, 0.1, -5), "target_deck": Vector3(8, deck_y, -5), "impulse": 14.0},
-			{"pos": Vector3(-46, 0.1, -18), "target_deck": Vector3(-46, 11, -42), "impulse": 16.0},
-			{"pos": Vector3(46, 0.1, 18), "target_deck": Vector3(46, 11, 42), "impulse": 16.0},
-			{"pos": Vector3(0, 0.1, -20), "target_deck": Vector3(0, 11.5, -42), "impulse": 16.0}],
+			{"pos": Vector3(-26, 0.1, -2), "target_deck": Vector3(-26, 11, -44), "impulse": 16.0},
+			{"pos": Vector3(37, 0.1, 2), "target_deck": Vector3(37, 11, 44), "impulse": 16.0},
+			{"pos": Vector3(8, 0.1, -12), "target_deck": Vector3(8, 11, -44), "impulse": 16.0}],
 		"ramps": [{"entry": Vector3(-34, 0, 5), "landing": Vector3(-12, deck_y, 5)},
 			{"entry": Vector3(-34, 0, -5), "landing": Vector3(-12, deck_y, -5)}] + ramps,
 		"pickups": [
 			{"pos": Vector3(0, deck_y + 0.8, 5), "kind": "sniper"},
 			{"pos": Vector3(0, deck_y + 0.8, -5), "kind": "launcher"},
-			{"pos": Vector3(-46, 11.8, -46), "kind": "launcher"},
-			{"pos": Vector3(46, 11.8, 46), "kind": "sniper"},
-			{"pos": Vector3(0, 12.3, -46), "kind": "health"},
-			{"pos": Vector3(-22, 11.6, -46), "kind": "ammo"},
+			{"pos": Vector3(-26, 11.8, -46), "kind": "launcher"},
+			{"pos": Vector3(37, 11.8, 46), "kind": "sniper"},
+			{"pos": Vector3(8, 11.8, -46), "kind": "health"},
+			{"pos": Vector3(-4, 11.8, -46), "kind": "ammo"},
+			{"pos": Vector3(-26, 6.9, -22), "kind": "ammo"},
+			{"pos": Vector3(8, 6.9, -22), "kind": "health"},
 			{"pos": Vector3(-33, 3.6, 11.0), "kind": "flak"},
 			{"pos": Vector3(33, 3.6, -11.0), "kind": "flak"},
 			{"pos": Vector3(-52, 0.8, -44), "kind": "health"},
@@ -364,7 +399,7 @@ static func build_yard(root: Node3D) -> Dictionary:
 		"portal_spot": Vector3(0, deck_y + 0.8, 0),
 		"weapon_spots": [Vector3(-33, 3.6, -11.0), Vector3(33, 3.6, 11.0), Vector3(-52, 0.7, 22),
 			Vector3(52, 0.7, -22), Vector3(0, 0.7, 14), Vector3(0, 0.7, -14), Vector3(-52, 0.7, -22), Vector3(52, 0.7, 22),
-			Vector3(-46, 11.7, -42), Vector3(46, 11.7, 42), Vector3(0, 12.2, -42), Vector3(-20, 11.7, -46)],
+			Vector3(-26, 11.7, -44), Vector3(37, 11.7, 44), Vector3(8, 11.7, -44), Vector3(-11, 11.7, -46)],
 		"nav_reach": 1.2, "nav_replan": 0.5,
 		"nav_nodes": _yard_nodes(),
 		"nav_edges": _yard_edges(),
@@ -382,17 +417,18 @@ static func _yard_nodes() -> Dictionary:
 	for i in YARD_X.size():
 		for j in YARD_Z.size():
 			nodes["n%d_%d" % [i, j]] = Vector3(YARD_X[i], 0, YARD_Z[j])
-	# The decks over the lanes, the flights up to them, and the walkway between two of them.
-	nodes["sw0"] = Vector3(-46, 0.2, -22)
-	nodes["sw1"] = Vector3(-46, 5.7, -34)
-	nodes["sw"] = Vector3(-46, 11.2, -46)
-	nodes["ne0"] = Vector3(46, 0.2, 22)
-	nodes["ne1"] = Vector3(46, 5.7, 34)
-	nodes["ne"] = Vector3(46, 11.2, 46)
-	nodes["mid0"] = Vector3(0, 0.2, -24)
-	nodes["mid1"] = Vector3(0, 6.2, -35)
-	nodes["mid"] = Vector3(0, 11.7, -46)
-	nodes["walk"] = Vector3(-22, 11.4, -46)
+	# The decks over the lanes, the flights up to them, and the walkway between two of them. Each
+	# flight stands in a clear lane and its nodes follow the ramp, not a straight line over the top.
+	nodes["sw0"] = Vector3(-26, 0.2, -4)
+	nodes["sw1"] = Vector3(-26, 6.2, -22)
+	nodes["sw"] = Vector3(-26, 11.2, -44)
+	nodes["ne0"] = Vector3(37, 0.2, 4)
+	nodes["ne1"] = Vector3(37, 6.2, 22)
+	nodes["ne"] = Vector3(37, 11.2, 44)
+	nodes["mid0"] = Vector3(8, 0.2, -14)
+	nodes["mid1"] = Vector3(8, 6.2, -30)
+	nodes["mid"] = Vector3(8, 11.2, -44)
+	nodes["walk"] = Vector3(-9, 11.2, -46)
 	return nodes
 
 static func _yard_edges() -> Array:
@@ -404,13 +440,13 @@ static func _yard_edges() -> Array:
 		for j in range(YARD_Z.size() - 1):
 			edges.append(["n%d_%d" % [i, j], "n%d_%d" % [i, j + 1]])
 	# Ground to each flight, the flights, and the walkway along the top.
-	edges.append(["n0_1", "sw0"])
+	edges.append(["n1_2", "sw0"])
 	edges.append(["sw0", "sw1"])
 	edges.append(["sw1", "sw"])
-	edges.append(["n4_3", "ne0"])
+	edges.append(["n3_2", "ne0"])
 	edges.append(["ne0", "ne1"])
 	edges.append(["ne1", "ne"])
-	edges.append(["n2_1", "mid0"])
+	edges.append(["n2_2", "mid0"])
 	edges.append(["mid0", "mid1"])
 	edges.append(["mid1", "mid"])
 	edges.append(["sw", "walk"])
