@@ -40,7 +40,7 @@ func _physics_process(_delta: float) -> bool:
 	if ticks > 2400:
 		return finish(false,"phase %d, relative position %s" % [phase,player.global_position-landing])
 	if phase == 0:
-		game.arena_choice = 11
+		game.arena_choice = game.JOURNEY
 		game._build_arena()
 		game._start_match()
 		game.game_state = "playing"

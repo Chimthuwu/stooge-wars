@@ -7,6 +7,11 @@ extends Node
 const Bot := preload("res://bot.gd")
 const Fighter := preload("res://fighter.gd")
 const SERVER := "wss://stooge-wars-rooms.chimske.workers.dev/ws"
+# Set when someone in the room is running a different map list. Nothing compares map indices across
+# the two: a client that reads index 3 as Salvage Yard and a host that reads it as something else
+# would fight on two different maps without either noticing.
+var catalog_mismatch := false
+
 const SEND_EVERY := 0.05
 # Other people are drawn this far in the past, so there is usually a newer position to move
 # towards. It stretches on a jittery connection.
@@ -417,6 +422,7 @@ func _process(delta: float) -> void:
 	var at: Vector3 = game.player.position
 	send({"t": "s", "p": _packed(at), "y": snappedf(game.player.rotation.y, 0.001),
 		"c": game.crouching, "i": _in_match(), "tm": my_team, "ms": stamp, "a": game.arena_choice,
+		"cv": MapCatalog.VERSION,
 		"fate": game.sky_world.biome if game.sky_world else 0, "depth": game.sky_world.depths.unlocked if game.sky_world else 0,
 		"lk": game.settings.look.slice(0, 6), "lf": game.settings.look[6], "lx": game.settings.look.slice(7)})
 	if authority():
@@ -426,6 +432,19 @@ func _process(delta: float) -> void:
 				var body: CharacterBody3D = bots[id].bot
 				list.append([id, _packed(body.position), snappedf(body.rotation.y, 0.001), bots[id].team])
 		send({"t": "bs", "l": list, "ms": stamp})
+
+# A peer speaking a different map catalog cannot be played with, whatever index it sends.
+func _check_catalog(message: Dictionary) -> void:
+	if catalog_mismatch:
+		return
+	if int(message.get("cv", 1)) == MapCatalog.VERSION:
+		return
+	catalog_mismatch = true
+	game._feedback("MAP LIST MISMATCH — EVERYONE NEEDS THE SAME BUILD", 8.0, 3)
+
+# Rooms only start on a map list both ends agree on.
+func can_start() -> bool:
+	return not catalog_mismatch
 
 func _packed(at: Vector3) -> Array:
 	return [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)]
@@ -523,7 +542,7 @@ func _receive(m: Dictionary) -> void:
 			elif host_id == my_id:
 				if wanted_arena >= 0:
 					game._set_arena(wanted_arena)
-				send({"t": "arena", "a": game.arena_choice})
+				send({"t": "arena", "a": game.arena_choice, "cv": MapCatalog.VERSION})
 		"full":
 			problem = "That room is full."
 		"denied":
@@ -539,7 +558,7 @@ func _receive(m: Dictionary) -> void:
 				var list := []
 				for id in scores:
 					list.append([id, scores[id]])
-				send({"t": "sync", "to": int(m.id), "scores": list, "ts": team_scores, "a": game.arena_choice,
+				send({"t": "sync", "to": int(m.id), "scores": list, "ts": team_scores, "a": game.arena_choice, "cv": MapCatalog.VERSION,
 					"tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams})
 			if authority():
 				# Nor what has happened to the monkeys (the newest, to fit one message).
@@ -589,6 +608,7 @@ func _receive(m: Dictionary) -> void:
 		"s":
 			if peers.has(from):
 				var p: Dictionary = peers[from]
+				_check_catalog(m)
 				_move_peer(from, _vector(m.get("p")), float(m.get("y", 0.0)), bool(m.get("i", false)), float(m.get("ms", Time.get_ticks_msec())))
 				p.crouch = bool(m.get("c", false))
 				if m.has("lk") and not p.bot:
@@ -652,6 +672,7 @@ func _receive(m: Dictionary) -> void:
 						monkey.take(float(entry[1]), false)
 		"portal":
 			var slot := clampi(int(m.get("i", 0)), 0, 1)
+			_check_catalog(m)
 			if not peers.has(from) or int(m.get("a", -1)) != game.arena_choice:
 				return
 			if m.has("p"):

@@ -189,19 +189,19 @@ func _run() -> void:
 	menu.open_named("multiplayer_arena")
 	_check("Multiplayer Arena is the room page for arenas", menu.page == "multiplayer" and menu.mp_kind == "arena" and menu.new_map >= 0 and not menu.is_world(menu.new_map))
 	menu.open_named("multiplayer_roam")
-	_check("Free Roam is the room page for the city (City to Moon, not Hell)", menu.page == "multiplayer" and menu.mp_kind == "roam" and menu.new_map == 10)
-	_check("no multiplayer choice can reach Crawling Out of Hell", not menu.maps_of(true).has(11) and not menu.maps_of(false).has(11))
+	_check("Free Roam is the room page for the city (City to Moon, not Hell)", menu.page == "multiplayer" and menu.mp_kind == "roam" and menu.new_map == game.CITY)
+	_check("no multiplayer choice can reach Crawling Out of Hell", not menu.maps_of(true).has(game.JOURNEY) and not menu.maps_of(false).has(11))
 	menu.open_named("multiplayer_arena")
-	menu.show_rooms([{"name": "hellroom", "arena": 11, "n": 1, "max": 6}, {"name": "cityroom", "arena": 10, "n": 1, "max": 6}, {"name": "pitroom", "arena": 4, "n": 2, "max": 6}])
+	menu.show_rooms([{"name": "hellroom", "arena": game.JOURNEY, "n": 1, "max": 6}, {"name": "cityroom", "arena": game.CITY, "n": 1, "max": 6}, {"name": "pitroom", "arena": 4, "n": 2, "max": 6}])
 	var rows: Array = menu.room_list.get_children().map(func(c): return String(c.name))
 	_check("the Arena room list shows arena rooms only (no Journey, no city)", rows.has("row_pitroom") and not rows.has("row_hellroom") and not rows.has("row_cityroom"))
 	menu.open_named("multiplayer_roam")
-	menu.show_rooms([{"name": "cityroom", "arena": 10, "n": 1, "max": 6}, {"name": "pitroom", "arena": 4, "n": 2, "max": 6}])
+	menu.show_rooms([{"name": "cityroom", "arena": game.CITY, "n": 1, "max": 6}, {"name": "pitroom", "arena": 4, "n": 2, "max": 6}])
 	rows = menu.room_list.get_children().map(func(c): return String(c.name))
 	_check("the Free Roam list shows city rooms only", rows.has("row_cityroom") and not rows.has("row_pitroom"))
 	# The room browser has the fighter too, and going into the creator comes back to it intact.
 	menu.typed_room = "keepme"
-	menu.last_rooms = [{"name": "keepme", "arena": 10, "n": 1, "max": 6}]
+	menu.last_rooms = [{"name": "keepme", "arena": game.CITY, "n": 1, "max": 6}]
 	menu.open_named("multiplayer_roam")
 	_check("the Free Roam page shows the fighter and a way into the creator", menu.find_child("fighter_panel", true, false) != null and _button_named(menu, "CUSTOMIZE") != null)
 	_button_named(menu, "CUSTOMIZE").pressed.emit()
@@ -243,7 +243,69 @@ func _run() -> void:
 	_check("the wardrobe still reaches every original slot (BACK, SUIT, ARMOUR, GLOW) and the new pieces", _button_named(menu, "back_forward") != null and _button_named(menu, "suit_forward") != null and _button_named(menu, "trim_forward") != null and _button_named(menu, "glow_forward") != null and _button_named(menu, "top_forward") != null and _button_named(menu, "bottom_forward") != null)
 	menu.creator_tab = "species"
 	menu.open("character")
-	_check("the species tab has HUMAN/CATGIRL/ALIEN and ears, tail, horns and whiskers", _button_named(menu, "species_forward") != null and _button_named(menu, "ears_forward") != null and _button_named(menu, "tail_forward") != null and _button_named(menu, "horns_forward") != null and _button_named(menu, "whiskers_forward") != null and _button_named(menu, "skin_forward") != null)
+	_check("the species tab keeps Human/Catgirl and standalone features", _button_named(menu, "species_forward") != null and Fighter.SPECIES == ["HUMAN", "CATGIRL"] and _button_named(menu, "ears_forward") != null and _button_named(menu, "tail_forward") != null and _button_named(menu, "horns_forward") != null and _button_named(menu, "whiskers_forward") != null and _button_named(menu, "skin_forward") != null)
+	var camera: Camera3D = menu.preview_camera
+	var preview_box: AABB = menu._preview_model_bounds()
+	_check("preview bounds cover the built fighter with positive height", preview_box.size.y > 1.0 and preview_box.size.x > 0.2 and camera != null)
+	# The showroom frames the whole fighter: at every quarter turn, and whatever shape the panel has,
+	# its vertices stay inside the picture. A fixed camera used to run a tall figure through the frame.
+	menu.preview_bounds = preview_box
+	menu.preview_zoom = 1.0
+	var preview_view: SubViewport = camera.get_viewport()
+	var saved_view := preview_view.size
+	var middle := preview_box.get_center().y
+	var framed: bool = not menu.preview_points.is_empty()
+	var panels := [Vector2i(960, 540), Vector2i(440, 780)]
+	if saved_view.x >= 64 and saved_view.y >= 64:
+		panels.append(saved_view)   # a headless layout can leave the holder unmeasured
+	for panel_size in panels:
+		preview_view.size = panel_size
+		menu._place_preview_camera()
+		var view_size := Vector2(panel_size)
+		for point in menu.preview_points:
+			for spot in [Vector3(0, middle + point.y, -point.x), Vector3(0, middle - point.y, -point.x),
+					Vector3(point.x, middle + point.y, 0), Vector3(-point.x, middle - point.y, 0)]:
+				var at: Vector2 = camera.unproject_position(spot)
+				if at.x < 0.0 or at.y < 0.0 or at.x > view_size.x or at.y > view_size.y:
+					framed = false
+	_check("the preview keeps the whole fighter inside the panel at every turn and panel shape", framed)
+	preview_view.size = saved_view
+	menu._place_preview_camera()
+	_check("the showroom offers FRONT, SIDE, REAR and LIGHT over the picture", _button_named(menu, "FRONT") != null and _button_named(menu, "SIDE") != null and _button_named(menu, "REAR") != null and _button_named(menu, "LIGHT") != null)
+	var before_view: float = menu.preview_yaw
+	_button_named(menu, "REAR").pressed.emit()
+	_check("REAR turns the fighter round to be inspected from behind", is_equal_approx(menu.preview_yaw, PI) and menu.preview_manual and not is_equal_approx(before_view, PI))
+	var initial_yaw: float = menu.preview_yaw
+	menu._preview_input(InputEventMouseButton.new())
+	var drag_start := InputEventMouseButton.new()
+	drag_start.button_index = MOUSE_BUTTON_LEFT
+	drag_start.pressed = true
+	menu._preview_input(drag_start)
+	var vertical_motion := InputEventMouseMotion.new()
+	vertical_motion.relative = Vector2(0, 500)
+	menu._input(vertical_motion)
+	_check("vertical preview dragging does not change the view angle", is_equal_approx(menu.preview_yaw, initial_yaw) and menu.preview_drag)
+	var horizontal_motion := InputEventMouseMotion.new()
+	horizontal_motion.relative = Vector2(100, 0)
+	menu._input(horizontal_motion)
+	_check("horizontal preview dragging rotates the fighter", menu.preview_yaw > initial_yaw)
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	menu._input(release)
+	_check("releasing the pointer ends the captured drag", not menu.preview_drag)
+	menu.preview_zoom = 0.62
+	var wheel_up := InputEventMouseButton.new()
+	wheel_up.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel_up.pressed = true
+	menu._preview_input(wheel_up)
+	_check("preview wheel zoom respects its near limit", menu.preview_zoom == 0.62)
+	menu.preview_zoom = 1.55
+	var wheel_down := InputEventMouseButton.new()
+	wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel_down.pressed = true
+	menu._preview_input(wheel_down)
+	_check("preview wheel zoom respects its far limit", menu.preview_zoom == 1.55)
 	menu.creator_tab = "hair"
 	menu.open("character")
 	_check("the hair tab has styles, hair and highlight colours", _button_named(menu, "hair_forward") != null and _button_named(menu, "hair_colour_forward") != null and _button_named(menu, "hair_second_forward") != null)
@@ -333,7 +395,7 @@ func _run() -> void:
 	menu.controls_tab = "keys"
 	# ---------------------------------------------------------------- Journey routing
 	# As in the real game, the city is what stands behind the main menu when Journey is pressed.
-	game._set_arena(10)
+	game._set_arena(game.CITY)
 	menu.open("main")
 	_button_named(menu, "JOURNEY").pressed.emit()
 	_check("pressing Journey shows the loading page first", menu.page == "loading")
@@ -342,7 +404,7 @@ func _run() -> void:
 		await process_frame
 		waited += 1
 	_check("the Journey button gets into the match (%d frames)" % waited, game.game_state == "playing" and not game.warming)
-	_check("Journey starts Crawling Out of Hell, alone", game.arena_choice == 11 and game.sky_world != null and game.sky_world.get_script().resource_path == "res://sky/hell_world.gd" and not game.mp.connected() and game.mp.bot_count == 0)
+	_check("Journey starts Crawling Out of Hell, alone", game.arena_choice == game.JOURNEY and game.sky_world != null and game.sky_world.get_script().resource_path == "res://sky/hell_world.gd" and not game.mp.connected() and game.mp.bot_count == 0)
 	# The city behind the menu is replaced by the new world: it must not "recover" the player to
 	# the sky first (they fell for a minute and landed in the fire).
 	for i in 90:
@@ -360,8 +422,8 @@ func _run() -> void:
 	_check("back from options returns to the pause menu", menu.page == "pause")
 	# ---------------------------------------------------------------- free roam builds the normal city
 	game.game_state = "title"
-	game._set_arena(10)
-	_check("Free Roam's world is the normal city, not Hell", game.sky_world != null and game.sky_world.get_script().resource_path != "res://sky/hell_world.gd" and game.arena_choice == 10)
+	game._set_arena(game.CITY)
+	_check("Free Roam's world is the normal city, not Hell", game.sky_world != null and game.sky_world.get_script().resource_path != "res://sky/hell_world.gd" and game.arena_choice == game.CITY)
 	_finish()
 
 func _key(code: int) -> InputEventKey:

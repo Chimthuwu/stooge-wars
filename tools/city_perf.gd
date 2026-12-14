@@ -85,7 +85,7 @@ func _process(_delta: float) -> bool:
 		if game.game_state != "title":
 			return false
 		game.mp.bot_count = 0
-		game.arena_choice = 10
+		game.arena_choice = game.CITY
 		game._build_arena()
 		game._start_match()
 		built = true

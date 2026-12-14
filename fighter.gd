@@ -41,7 +41,7 @@ const GLOWS := [["LIME", Color(0.45, 1.0, 0.12)], ["CYAN", Color(0.1, 0.85, 1.0)
 	["AMBER", Color(1.0, 0.6, 0.05)], ["RED", Color(1.0, 0.1, 0.08)], ["VIOLET", Color(0.6, 0.25, 1.0)],
 	["WHITE", Color(0.92, 0.96, 1.0)], ["SEAFOAM", Color(0.25, 1.0, 0.7)], ["GOLD", Color(1.0, 0.78, 0.2)],
 	["ICE", Color(0.6, 0.9, 1.0)]]
-const SPECIES := ["HUMAN", "CATGIRL", "ALIEN"]
+const SPECIES := ["HUMAN", "CATGIRL"]
 const HAIRS := ["BUILT IN", "LONG FLOW", "BOB", "PONYTAIL", "HIGH TAIL", "TWIN TAILS", "BRAIDS", "MESSY",
 	"FRINGE", "SIDE SWEEP", "BUNS", "FUTURE", "CAT RUFF", "BOY CUT"]
 const EYE_SHAPES := ["ROUND", "ALMOND", "CAT", "SHARP", "WIDE", "SLEEPY", "UPTURNED", "DOWNTURN", "HOODED", "DOE", "PHOENIX", "DRAGON", "STAR"]
@@ -167,6 +167,8 @@ static func clean(look) -> Array:
 		for i in mini(look.size(), out.size()):
 			if look[i] is int or look[i] is float:
 				out[i] = posmod(int(look[i]), limits[i])
+	if not is_feminine(out[0]) and out[7] == 1:
+		out[7] = 0
 	return out
 
 # What arrives over the network. `lk` is always the original six values, `lf` the figure, and `lx` the
@@ -181,7 +183,7 @@ static func from_wire(lk, lf = 0, lx = null) -> Array:
 		for i in mini(lx.size(), out.size() - 7):
 			if lx[i] is int or lx[i] is float:
 				out[7 + i] = posmod(int(lx[i]), limits[7 + i])
-	return out
+	return clean(out)
 
 # Coherent rather than merely varied: a head that suits the silhouette, a free back, and two unlike
 # colours. Feminine looks get a whole wardrobe, species and face worth looking through.
@@ -200,7 +202,7 @@ static func random_look(rng: RandomNumberGenerator) -> Array:
 	while look[4] == look[3]:
 		look[4] = rng.randi() % COLOURS.size()
 	look[5] = rng.randi() % GLOWS.size()
-	look[7] = rng.randi() % SPECIES.size()
+	look[7] = rng.randi_range(0, 1) if is_feminine(look[0]) else 0
 	look[8] = rng.randi() % HAIRS.size()
 	look[9] = rng.randi() % HAIR_COLOURS.size()
 	look[10] = rng.randi() % HAIR_COLOURS.size()
@@ -225,9 +227,6 @@ static func random_look(rng: RandomNumberGenerator) -> Array:
 	if look[7] == 1:
 		look[33] = 1 + rng.randi() % 3
 		look[34] = 1 + rng.randi() % 5
-	elif look[7] == 2:
-		look[35] = 1 + rng.randi() % 5
-		look[33] = [0, 4, 5][rng.randi() % 3]
 	look[36] = 1 if look[7] == 1 or look[33] in [1, 2, 3] or look[34] in [1, 2, 3] else 0
 	# A separate hairstyle replaces the hair a face head already carries.
 	if look[8] != 0 and look[1] in [9, 10, 11, 12]:
@@ -296,20 +295,27 @@ static func proportions(look_in: Array) -> Dictionary:
 	var glute_m: float = [0.66, 0.76, 0.86, 0.93, 1.0, 1.11, 1.24, 1.4, 1.56][clampi(look[27], 0, 8)]
 	var thigh_m: float = [0.72, 0.8, 0.88, 0.94, 1.0, 1.09, 1.2, 1.34, 1.5][clampi(look[28], 0, 8)]
 	var height_m: float = [0.92, 0.94, 0.96, 0.98, 1.0, 1.02, 1.04, 1.06, 1.09][clampi(look[29], 0, 8)]
+	# Shoulders. The masculine bodies keep the frame multiplier they have always had: their shoulder
+	# slider widens the whole upper body, and their geometry is not to change. A feminine body gets a
+	# shoulder breadth of its own instead, so the slider moves the shoulder line without widening the
+	# waist, pelvis or legs: `wide` is the archetype and figure width, and stays the width those are
+	# built from. 1.0 sits at the middle of the slider.
 	var shoulder_m: float = [0.82, 0.88, 0.94, 0.97, 1.0, 1.04, 1.09, 1.14, 1.2][clampi(look[30], 0, 8)]
+	var female_shoulder_m: float = [0.90, 0.93, 0.96, 0.98, 1.0, 1.02, 1.045, 1.075, 1.10][clampi(look[30], 0, 8)]
 	var muscle_m: float = [0.82, 0.88, 0.93, 0.97, 1.0, 1.05, 1.1, 1.16, 1.24][clampi(look[31], 0, 8)]
 	out.height = height_m
-	out.shoulder = shoulder_m
 	out.muscle = muscle_m
-	out.wide *= shoulder_m
 	out.thick *= muscle_m
 	if female:
+		out.shoulder = female_shoulder_m
 		out.bust *= bust_m
 		out.waist *= waist_m
 		out.hip *= hip_m
 		out.glute *= glute_m
 		out.thigh *= thigh_m
 	else:
+		out.shoulder = shoulder_m
+		out.wide *= shoulder_m
 		out.hip *= hip_m
 		out.thigh *= thigh_m
 	return out
@@ -353,9 +359,11 @@ static func with_gender(look_in: Array, female: bool) -> Array:
 		# A helmet hides the new face and hair; a first look at the feminine catalogue should show them.
 		if out[1] in [0, 1, 2, 3, 4, 6, 7, 8]:
 			out[1] = 9
-	elif not female and is_feminine(out[0]):
-		out[0] = 0
-	return out
+	elif not female:
+		if is_feminine(out[0]):
+			out[0] = 0
+		out[7] = 0
+	return clean(out)
 
 # ---------------------------------------------------------------- assembly
 
@@ -378,7 +386,8 @@ static func _dress(parent: Node3D, key: String, look: Array, paint: Material, bu
 		var suit = Sculpt.new(float(hash(key) % 997))
 		var glow = Sculpt.new(float(hash(key) % 991) + 1.0)
 		build.call(suit, glow)
-		cache[id] = [suit.to_mesh() if suit.points.size() else null, glow.to_mesh() if glow.points.size() else null]
+		var smooth_skin := is_feminine(look[0]) and key in ["torso", "hips", "l_bust", "r_bust", "l_glute", "r_glute", "l_upper", "r_upper", "l_fore", "r_fore", "l_thigh", "r_thigh", "l_shin", "r_shin", "l_boot", "r_boot"]
+		cache[id] = [suit.to_mesh(Vector3.ZERO, smooth_skin) if suit.points.size() else null, glow.to_mesh() if glow.points.size() else null]
 	var made: MeshInstance3D = null
 	for i in 2:
 		if cache[id][i] == null:
@@ -411,6 +420,14 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 
 	var torso := _joint(rig, "TorsoPivot", Vector3(0, 0.88, 0))
 	parts.torso = torso
+	parts.anatomy = null
+	if female:
+		var base_skin := MeshInstance3D.new()
+		base_skin.name = "ConnectedAnatomy"
+		base_skin.mesh = Beauty.anatomy_mesh(p, pa.skin)
+		base_skin.material_override = suit_material()
+		torso.add_child(base_skin)
+		parts.anatomy = base_skin
 	parts.torso_mesh = _dress(torso, "torso", look, paint, func(s, g): _torso(s, g, look, p, pa, suit, trim))
 	_dress(torso, "back", look, paint, func(s, g): _back(s, g, look[2], suit, trim))
 	var head := _joint(torso, "HeadPivot", Vector3(0, 0.46, 0))
@@ -437,16 +454,15 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 		bust.set_meta("flex", "bust")
 		bust.set_meta("gain", 0.13 * look[32])
 		parts[key + "_bust"] = bust
-		if female:
-			_dress(bust, key + "_bust", look, paint, func(s, g): Beauty.bust(s, g, look, p, pa, side, suit, trim))
+		# The skin volume is part of ConnectedAnatomy; retain the joint for old animation payloads,
+		# but do not layer another independently moving lump over the chest.
 
 		var gx: float = 0.064 * wide * p.hip
 		var glute := _joint(rig, ("Left" if side < 0.0 else "Right") + "GlutePivot", Vector3(side * gx, 0.7, 0.082))
 		glute.set_meta("flex", "glute")
 		glute.set_meta("gain", 0.11 * look[32])
 		parts[key + "_glute"] = glute
-		if female:
-			_dress(glute, key + "_glute", look, paint, func(s, g): Beauty.glute(s, g, look, p, pa, side, suit, trim))
+		# The pelvis and glutes are fused into the connected base surface above.
 
 	var tail := _joint(rig, "TailPivot", Vector3(0, 0.7, 0.12))
 	tail.set_meta("flex", "tail")
@@ -457,10 +473,14 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 
 	for side in [-1.0, 1.0]:
 		var key := "l" if side < 0.0 else "r"
-		var shoulder := _joint(torso, ("Left" if side < 0.0 else "Right") + "ShoulderPivot", Vector3(side * (0.3 * wide + 0.025 * p.bust), 0.34, 0))
+		# The deltoid starts at the torso's actual shoulder boundary. The rounded upper-arm cap
+		# overlaps that boundary, so changing frame width cannot open a gap at the socket.
+		var shoulder_x: float = 0.232 * wide * p.shoulder
+		var shoulder := _joint(torso, ("Left" if side < 0.0 else "Right") + "ShoulderPivot", Vector3(side * shoulder_x, 0.34, 0))
 		parts[key + "_shoulder"] = shoulder
 		# A fixed bend under the joint the animation turns: the gun arm carries, the other hangs loose.
-		var hold := _joint(shoulder, "Hold", Vector3.ZERO, Vector3(0.14, 0, -0.13) if side < 0.0 else Vector3(0.3, 0, 0.02))
+		var hold_offset := Vector3.ZERO if female else (Vector3(0.14, 0, -0.13) if side < 0.0 else Vector3(0.3, 0, 0.02))
+		var hold := _joint(shoulder, "Hold", hold_offset)
 		_dress(hold, key + "_upper", look, paint, func(s, g): _upper_arm(s, g, look, p, pa, side, suit, trim))
 		var elbow := _joint(hold, "ElbowPivot", Vector3(0, -0.24, 0), Vector3(0.45, 0, 0.05) if side < 0.0 else Vector3(1.25, 0, 0))
 		parts[key + "_elbow"] = elbow

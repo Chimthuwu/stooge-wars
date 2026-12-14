@@ -124,6 +124,10 @@ func _guardian_falls() -> void:
 
 func raise_ascent() -> void:
 	level.ascent_root.visible = true
+	# The halls' own stonework has collision of its own, off until the match is on: it is raised with the
+	# stones it holds up.
+	if level.ascent_shell:
+		level.depths._set_collisions_enabled(level.ascent_shell, true)
 	var tree: SceneTree = world.get_tree()
 	for i in level.ascent.size():
 		var node: Node3D = level.ascent[i].node

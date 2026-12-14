@@ -9,8 +9,9 @@ extends RefCounted
 #                       from it a long chain runs down to the guardian's domain (a second way in)
 #   THE DROWNED CHAMBER west: a chain stepping down to a low island (a dead end with rewards)
 #   THE GUARDIAN'S DOMAIN south: a chain of platforms to a wide floor with four pillars
-#   THE ASCENT          a spiral of platforms round the domain, hidden and without collision
-#                       until the guardian is dead (sky/hell_campaign.gd raises it)
+#   THE HOLLOW MARCH    the way up: five long galleries, each a storey above and turned ninety
+#                       degrees from the last, hidden and without collision until the guardian is
+#                       dead (sky/hell_campaign.gd raises it)
 #
 # Distances are set for the player's jump: a single jump rises 2.2 m and a double jump about 4 m,
 # so no step up is more than 2 m and no gap more than about 6 m edge to edge.
@@ -37,6 +38,8 @@ var depths
 var start := Vector3.ZERO          # the middle of the top of the throne platform
 var root: Node3D
 var ascent_root: Node3D
+var ascent_shell: Node3D           # the march's still stonework: walls, ceilings, columns (batched)
+var ascent_watch: Node3D           # the eyes in it, which move (never batched)
 var ascent: Array = []             # [{node, top, size}] from the lowest up
 var pickups: Array = []
 var encounters: Array = []         # {id, center, radius, defs: [[kind, offset]], boss, elite}
@@ -460,13 +463,21 @@ func _domain() -> void:
 	
 # ---------------------------------------------------------------- the way up
 
-# The wave of the spiral, repeated every eight steps: a sinking step, a still one to land on, a
-# drifting one, then the same again with a step that lets go. Rests are always still.
-const SPIRAL := [Ascent.SINK, Ascent.STILL, Ascent.DRIFT, Ascent.STILL, Ascent.SINK, Ascent.GATE, Ascent.DRIFT, Ascent.STILL]
+# THE HOLLOW MARCH. The way up is not a spiral. It is five long galleries, each turned ninety degrees
+# from the last and a storey above it, so the climb is walked out across the dark instead of round and
+# round a column. A hall is a building of its own -- two walls with the void showing between the bays, a
+# ceiling on beams, columns, a doorway at each end, a great eye over the far one -- and its floor is three
+# level stones and then a stair of five, so a storey costs four short flights between long walks.
+#
+# Heights are set for the player's jump: a stair stone is 2 m above the one behind it and no gap is more
+# than 1.4 m edge to edge. Nothing here moves but the stones marked to breathe, and those dip 0.4 m into
+# their own thickness and come back, never while someone is standing on them (sky/hell_ascent.gd).
+const MARCH_DIRS := [Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)]
+const MARCH_STONES := 8                                          # stones to a hall
+const MARCH_PITCH := 10.0                                        # metres between stone middles
+const MARCH_RISE := [0.0, 0.0, 0.0, 2.0, 4.0, 6.0, 8.0, 10.0]    # each stone above its hall's floor
+const MARCH_BREATHING := [1, 5]                                  # the stones of a hall that dip
 
-# A spiral of platforms round the domain, one step 2 m above the last, a rest every tenth. The first
-# four steps are still, so the first jump teaches the rest; after that the spiral breathes, drifts and
-# (once every eight) lets go, and the player reads the pattern instead of repeating a jump.
 func _ascent() -> void:
 	ascent_root = Node3D.new()
 	ascent_root.name = "Ascent"
@@ -474,48 +485,125 @@ func _ascent() -> void:
 	root.add_child(ascent_root)
 	var beat := Ascent.new()
 	beat.name = "Steps"
+	beat.world = world
 	ascent_root.add_child(beat)
-	var centre := at(0, 0, 170)
-	for i in 40:
-		var angle := i * 0.5
-		var rest := i % 10 == 9
-		var kind: int = Ascent.STILL if rest or i < 4 else SPIRAL[i % 8]
-		var top := centre + Vector3(cos(angle) * 20.0, 2.0 * (i + 1), sin(angle) * 20.0)
-		var size := Vector2(10, 10) if rest else Vector2(7, 7)
+	ascent_shell = Node3D.new()
+	ascent_shell.name = "March"
+	ascent_root.add_child(ascent_shell)
+	ascent_watch = Node3D.new()
+	ascent_watch.name = "Watching"
+	ascent_root.add_child(ascent_watch)
+	var stones := Node3D.new()
+	stones.name = "Stones"
+	ascent_root.add_child(stones)
+
+	# The plan first: a rib is cut to a stone that has not been laid yet.
+	var plan: Array = []
+	var halls: Array = []
+	var here: Vector3 = at(0, 0, 170) + Vector3(46.0, 2.0, 0.0)
+	for hall in MARCH_DIRS.size():
+		var d: Vector3 = MARCH_DIRS[hall]
+		if hall > 0:
+			here += d * MARCH_PITCH
+		halls.append({"from": here, "dir": d})
+		for n in MARCH_STONES:
+			plan.append({"top": here + d * (n * MARCH_PITCH) + Vector3.UP * MARCH_RISE[n], "hall": hall, "n": n, "dir": d})
+		here += d * ((MARCH_STONES - 1) * MARCH_PITCH) + Vector3.UP * MARCH_RISE[MARCH_STONES - 1]
+
+	var size := Vector2(9, 9)
+	for i in plan.size():
+		var step: Dictionary = plan[i]
+		var top: Vector3 = step.top
+		var d: Vector3 = step.dir
+		var breathing: bool = MARCH_BREATHING.has(step.n)
+		var kind: int = Ascent.SINK if breathing else Ascent.STILL
 		var node: Node3D
-		if kind == Ascent.STILL:
-			node = _slab(ascent_root, "ascent %d" % i, top, size, 2.0, climb_stone)
+		if breathing:
+			node = _drifting_slab(stones, "march %d" % i, top, size, 2.0, climb_stone)
 		else:
-			node = _drifting_slab(ascent_root, "ascent %d" % i, top, size, 2.0, climb_stone)
-			if kind == Ascent.GATE:
-				var seam: MeshInstance3D = world.decoration(node,top+Vector3.UP*0.035,world.box_mesh(Vector3(size.x,0.045,0.22)),world.glow(Color(0.84,0.66,1.0)))
-				seam.visible = false
-				node.set_meta("seam",seam)
-			beat.add_step(node, Vector3(cos(angle), 0, sin(angle)), kind, i)
+			node = _slab(stones, "march %d" % i, top, size, 2.0, climb_stone)
 		node.visible = false
 		node.set_meta("open", true)
+		beat.add_step(node, d, kind, i)
 		depths._set_collisions_enabled(node, false)
 		ascent.append({"node": node, "top": top, "size": size, "kind": kind})
-		if rest:
-			_loot(top, "health")
-			if i < 30:
-				# Cut inside the next four outer steps, gaining height in three jumps.
-				var inner_route: Array = [top]
-				for k in range(1,4):
-					var theta := angle + k * 0.5
-					var inner := centre + Vector3(cos(theta)*12, top.y-centre.y+k*2.65, sin(theta)*12)
-					inner_route.append(inner)
-					_slab(node, "inward rib %d" % k, inner, Vector2(5,5), 1.4, climb_stone)
-				routes["rib %d" % i] = inner_route
-				depths._set_collisions_enabled(node, false)
-	var angle_end := 40 * 0.5 + 0.35
-	var summit := centre + Vector3(cos(angle_end) * 20.0, 82.0, sin(angle_end) * 20.0)
-	var node := _slab(ascent_root, "ascent summit", summit, Vector2(14, 14), 2.0, climb_stone)
-	node.visible = false
-	depths._set_collisions_enabled(node, false)
-	ascent.append({"node": node, "top": summit, "size": Vector2(14, 14)})
-	# A pale column up the middle of it, to see from the domain once it is raised.
-	world.decoration(ascent_root, centre + Vector3(0, 45, 0), world.box_mesh(Vector3(1.2, 90, 1.2)), world.glow(Color(0.3, 0.16, 0.7)))
+		if step.n == 2:
+			_loot(top, "health" if int(step.hall) % 2 == 0 else "ammo")
+	for hall in halls.size():
+		_march_hall(hall, halls[hall].from, halls[hall].dir)
+
+	# The summit, one pitch on from the last stone of the last hall.
+	var summit: Vector3 = here + MARCH_DIRS[MARCH_DIRS.size() - 1] * MARCH_PITCH + Vector3.UP * 2.0
+	var cap := _slab(stones, "march summit", summit, Vector2(16, 16), 2.0, climb_stone)
+	cap.visible = false
+	depths._set_collisions_enabled(cap, false)
+	ascent.append({"node": cap, "top": summit, "size": Vector2(16, 16)})
+	# A pale column up the middle of the domain, so the way up is seen from the floor.
+	world.decoration(ascent_root, at(0, 45, 170), world.box_mesh(Vector3(1.2, 90, 1.2)), world.glow(Color(0.3, 0.16, 0.7)))
+	# The march's still stonework is batched here, under the ascent: hidden with it, and a handful of
+	# draws when it is up instead of two hundred.
+	world.Batch.merge(ascent_root, [stones, ascent_watch])
+	depths._set_collisions_enabled(ascent_shell, false)
+
+# One hall: walls with the void showing through them, a ceiling on beams, columns at the bays, a doorway
+# at each end, a lamp of its own, and the eye over the far door that it is walked toward.
+func _march_hall(hall: int, from: Vector3, d: Vector3) -> void:
+	var side: Vector3 = d.cross(Vector3.UP)
+	var span: Vector3 = d * ((MARCH_STONES - 1) * MARCH_PITCH)
+	var far: Vector3 = from + span
+	var bays := 6
+	var bay: float = span.length() / bays
+	var climb: float = MARCH_RISE[MARCH_STONES - 1]
+	for b in bays:
+		var f := (b + 0.5) / bays
+		var p: Vector3 = from.lerp(far, f)
+		var high: float = climb * f
+		for s in [-1.0, 1.0]:
+			if (b + (1 if s > 0.0 else 0)) % 3 == 2:
+				continue      # the void shows through here
+			_block(ascent_shell, p + side * s * 6.2 + Vector3(0, high + 4.6, 0),
+				d.abs() * (bay * 0.92) + side.abs() * 0.9 + Vector3.UP * 9.2, wall_material)
+		_block(ascent_shell, p + Vector3(0, high + 8.5, 0),
+			d.abs() * (bay * 0.96) + side.abs() * 14.0 + Vector3.UP * 0.7, wall_material)
+		_block(ascent_shell, p + Vector3(0, high + 7.8, 0),
+			d.abs() * (bay * 0.8) + side.abs() * 12.6 + Vector3.UP * 0.5, climb_stone)
+	# Never at the two ends: a column there stands on the line the next hall is walked along, which is
+	# exactly the corner the march turns.
+	for b in range(1, bays):
+		var f := float(b) / bays
+		var p: Vector3 = from.lerp(far, f)
+		var high: float = climb * f
+		for s in [-1.0, 1.0]:
+			var foot: Vector3 = p + side * s * 5.7 + Vector3(0, high + 4.2, 0)
+			_block(ascent_shell, foot, Vector3(1.3, 8.4, 1.3), wall_material)
+			if (b + hall) % 3 == 0:
+				# A broken parapet, standing on the ceiling line above the wall.
+				_block(ascent_shell, foot + Vector3(0, 5.9, 0) + side * s * 0.7,
+					d.abs() * 2.4 + side.abs() * 1.0 + Vector3.UP * 2.6, wall_material)
+	for end in [0.0, 1.0]:
+		var p: Vector3 = from.lerp(far, end) + d * (4.5 if end == 0.0 else -4.5)
+		var high: float = climb * end
+		for s in [-1.0, 1.0]:
+			_block(ascent_shell, p + side * s * 4.4 + Vector3(0, high + 2.8, 0),
+				d.abs() * 0.9 + side.abs() * 2.2 + Vector3.UP * 5.6, wall_material)
+		_block(ascent_shell, p + Vector3(0, high + 6.0, 0),
+			d.abs() * 0.9 + side.abs() * 11.0 + Vector3.UP * 1.4, wall_material)
+	# A lamp, low, so a hall reads by its own walls.
+	var lamp := OmniLight3D.new()
+	lamp.position = from.lerp(far, 0.5) + Vector3(0, 6.0, 0)
+	lamp.light_color = [Color(0.42, 0.85, 0.72), Color(0.62, 0.45, 0.95), Color(0.56, 0.62, 0.68)][hall % 3]
+	lamp.light_energy = 2.2
+	lamp.omni_range = 30.0
+	lamp.shadow_enabled = false
+	lamp.set_meta("energy", 2.2)
+	lamp.set_meta("steady", true)
+	ascent_shell.add_child(lamp)
+	lights.append(lamp)
+	# The eye over the far doorway: the hall is walked toward it.
+	var eye := Eyes.eye(3.2, VIOLET if hall % 2 else WITCH, 1.0)
+	eye.position = far + d * 3.0 + side * (3.0 if hall % 2 else -3.0) + Vector3(0, climb + 5.4, 0)
+	ascent_watch.add_child(eye)
+	eyes.append({"node": eye, "open": 1.0})
 
 
 # ---------------------------------------------------------------- the climb to platform zero

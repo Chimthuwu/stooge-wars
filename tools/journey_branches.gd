@@ -1,6 +1,6 @@
 extends "res://tools/hell_play.gd"
 # Each fixture starts at a fork. No repositioning between the split and its far deck.
-var cases := [[4,"shaft"],[10,"shaft"],[16,"shaft"],[5,"lower"],[8,"lower"],[14,"lower"],[8,"course"],[14,"course"],[11,"course"],[2,"course"],[5,"course"],[9,"rib"],[19,"rib"],[29,"rib"]]
+var cases := [[4,"shaft"],[10,"shaft"],[16,"shaft"],[5,"lower"],[8,"lower"],[14,"lower"],[8,"course"],[14,"course"],[11,"course"],[2,"course"],[5,"course"]]
 var case_index := 0
 var settling := 0
 
@@ -8,7 +8,7 @@ func _physics_process(_delta: float) -> bool:
 	if game.warming or done:
 		return false
 	if w == null:
-		game.arena_choice = 11
+		game.arena_choice = game.JOURNEY
 		game._build_arena()
 		game._start_match()
 		game.game_state = "playing"
@@ -29,13 +29,9 @@ func _physics_process(_delta: float) -> bool:
 			var branch: Array = cases[case_index]
 			k = branch[0]
 			var points: Array = level.routes["%s %d" % [branch[1],k]].duplicate()
-			var start: Vector3 = level.stages[k-1].top if branch[1] != "rib" else level.ascent[k].top
+			var start: Vector3 = level.stages[k-1].top
 			if branch[1] == "shaft":
 				start = level.stages[k-2].top
-			if branch[1] == "rib":
-				# The third rib sits directly inside the third outer step: straight out and two metres
-				# down, where four steps on was eleven metres of open air.
-				points.append(level.ascent[k+3].top)
 			_p().global_position = start + Vector3.UP*0.2
 			_p().velocity = Vector3.ZERO
 			_go(points, "course")

@@ -2,9 +2,9 @@ extends Node3D
 
 const ArenaBuilder := preload("res://arena_builder.gd")
 const TextureFactory := preload("res://texture_factory.gd")
-const DeadhallLevel := preload("res://deadhall_level.gd")
 const ExtraLevels := preload("res://extra_levels.gd")
-const UTLevels := preload("res://ut_levels.gd")
+const PsychosisBasin := preload("res://psychosis_basin.gd")
+const Navigation := preload("res://arena_navigation.gd")
 const Extras := preload("res://extras.gd")
 const Multiplayer := preload("res://mp.gd")
 const Hud := preload("res://hud.gd")
@@ -12,8 +12,18 @@ const SkyWorld := preload("res://sky/base.gd")
 const SkyAir := preload("res://sky/air.gd")
 const Watchers := preload("res://watchers.gd")
 const SKY_WORLDS := [preload("res://sky/city_world.gd"), preload("res://sky/hell_world.gd")]   # City to Moon, on the Tower City generator; Crawling Out of Hell
-const SKY := 10  # the open world comes after the ten arenas
-const LAST_ARENA := 11
+# Map indices all come from map_catalog.gd, which is the one list of maps in the game. Nothing
+# compares against a bare number any more: `arena_choice < SKY` is "an arena", `>= SKY` a world.
+const BRIDGEWORKS := MapCatalog.BRIDGEWORKS
+const FOUNDRY := MapCatalog.FOUNDRY
+const HELIX := MapCatalog.HELIX
+const YARD := MapCatalog.YARD
+const BASIN := MapCatalog.PSYCHOSIS_BASIN
+const CITY := MapCatalog.CITY_TO_MOON
+const JOURNEY := MapCatalog.JOURNEY
+const SKY := MapCatalog.SKY
+const LAST_ARENA := MapCatalog.LAST
+const ARENA_COUNT := MapCatalog.ARENA_COUNT
 const WarmUp := preload("res://warm_up.gd")
 const Lava := preload("res://lava.gd")
 const Menu := preload("res://menu.gd")
@@ -95,6 +105,9 @@ const JUMP_BUFFER_TIME := 0.12
 # apexes are 6.2²/(2*7)=2.75 m and, with the air jump at the first
 # apex, 2.75 + 5.4²/(2*7)=4.83 m. Discrete physics and early
 # air jumps reduce these heights; future routes need generous margins.
+# How far below the map a fall stops being recoverable. Set per arena (`void_y`); a map with
+# a lower chamber puts this under the chamber rather than at a fixed height.
+var void_y := -5.0
 var arena_gravity := GRAVITY
 var arena_jump := JUMP
 var arena_air_jump := JUMP
@@ -282,46 +295,38 @@ var glide_audio: AudioStreamPlayer
 func get_player_spawn() -> Vector3:
 	if arena_choice >= SKY:
 		return arena_info.get("player_spawn", Vector3(0, 601, 5))
-	if arena_choice == 0:
-		return Vector3(-38, 1, 0)
-	elif arena_choice == 2:
-		return Vector3(0, 1.2, -30)
-	elif arena_choice == 3:
-		return Vector3(0, 1.2, -38)
-	elif arena_choice >= UTLevels.FIRST and arena_choice < SKY:
-		return arena_info.get("player_spawn", Vector3(-33, 1.0, -32)) + Vector3.UP * 0.3
-	elif arena_choice >= 4:
-		var points: Array = arena_info.get("spawn_points", [])
-		if points.is_empty():
-			return Vector3(-33, 1.0, -32)
-		var enemy_pos := Vector3(34, 1.0, 30)
-		var best: Vector3 = points[0]
-		var best_distance := -1.0
-		for point in points:
-			var candidate: Vector3 = point
-			var distance := candidate.distance_squared_to(enemy_pos)
-			if distance > best_distance:
-				best = candidate
-				best_distance = distance
-		return best + Vector3.UP * 0.3
-	else:
-		return Vector3(0, 1, -36)
+	var points: Array = arena_info.get("spawn_points", [])
+	if points.size() < 2:
+		return arena_info.get("player_spawn", Vector3(0, 1, -36)) + Vector3.UP * 0.3
+	# Start as far from the other end's spawn as the map allows.
+	var enemy_pos: Vector3 = points[1]
+	var best: Vector3 = points[0]
+	var best_distance := -1.0
+	for point in points:
+		var candidate: Vector3 = point
+		var distance := candidate.distance_squared_to(enemy_pos)
+		if distance > best_distance:
+			best = candidate
+			best_distance = distance
+	return best + Vector3.UP * 0.3
 
 func get_bot_spawn() -> Vector3:
 	if arena_choice >= SKY:
 		return arena_info.get("bot_spawn", Vector3(0, 601, -5))
-	if arena_choice == 0:
-		return Vector3(38, 1, 0)
-	elif arena_choice == 2:
-		return Vector3(0, 1.2, 30)
-	elif arena_choice == 3:
-		return Vector3(0, 1.2, 38)
-	elif arena_choice >= UTLevels.FIRST and arena_choice < SKY:
-		return arena_info.get("bot_spawn", Vector3(34, 1.0, 30)) + Vector3.UP * 0.3
-	elif arena_choice >= 4:
-		return arena_info.get("bot_spawn", Vector3(34, 1.0, 30))
-	else:
-		return Vector3(0, 1, 36)
+	var points: Array = arena_info.get("spawn_points", [])
+	if points.size() < 2:
+		return arena_info.get("bot_spawn", Vector3(0, 1, 36)) + Vector3.UP * 0.3
+	# The opposite end from the player.
+	var player_spawn := get_player_spawn()
+	var best: Vector3 = points[1]
+	var best_distance := -1.0
+	for point in points:
+		var candidate: Vector3 = point
+		var distance := candidate.distance_squared_to(player_spawn)
+		if distance > best_distance:
+			best = candidate
+			best_distance = distance
+	return best + Vector3.UP * 0.3
 
 var mp
 var lock_grace := 0.0
@@ -877,7 +882,7 @@ func _physics_process(delta: float) -> void:
 		for pad in jump_pads:
 			var pad_pos: Vector3 = pad.pos
 			var dist_h := Vector2(player.global_position.x - pad_pos.x, player.global_position.z - pad_pos.z).length()
-			var reach: float = float(pad.get("radius", 0.8 if arena_choice == 3 else 2.0))
+			var reach: float = float(pad.get("radius", 2.0))
 			if dist_h < reach and absf(player.global_position.y - pad_pos.y) < 1.4 and not (is_instance_valid(portals) and portals.covers(pad_pos, reach)):
 				player.velocity.y = pad.get("impulse", 16.0)
 				if pad.has("bounce"):
@@ -887,20 +892,14 @@ func _physics_process(delta: float) -> void:
 				jumps_used = 1
 				coyote_left = 0.0
 				jump_buffer_left = 0.0
-				# Guide combatant towards center high deck
-				if arena_choice == 0:
-					player.velocity.x += sign(-pad_pos.x) * 9.0
-				elif arena_choice == 2:
-					player.velocity.z = sign(-pad_pos.z) * 4.0
-				elif arena_choice == 3:
-					sky_pad_side = sign(-pad_pos.x)
-					player.velocity.x = 0.0
-					player.velocity.z = 0.0
-				elif arena_choice >= 4 and arena_choice < SKY:
-					var target: Vector3 = pad.get("target_deck", pad_pos + Vector3(0, 0, 6))
+				# Aim the launch at the deck the pad names.
+				if pad.has("target_deck"):
+					var target: Vector3 = pad.target_deck
 					var launch_dir := Vector2(target.x - pad_pos.x, target.z - pad_pos.z).normalized()
 					player.velocity.x += launch_dir.x * 9.0
 					player.velocity.z += launch_dir.y * 9.0
+				elif arena_choice == BRIDGEWORKS:
+					player.velocity.x += sign(-pad_pos.x) * 9.0
 				elif arena_choice < SKY:
 					player.velocity.z += sign(-pad_pos.z) * 9.0
 				player_jump_cooldown = 0.4
@@ -929,7 +928,7 @@ func _physics_process(delta: float) -> void:
 			_feedback("LAVA — GET OUT", 1.0, 2)
 	else:
 		lava_timer = Lava.FIRST_DELAY
-	if player.global_position.y < -5.0 and arena_choice < SKY:
+	if player.global_position.y < void_y and arena_choice < SKY:
 		_player_damage(100)
 		if game_state != "playing":
 			return
@@ -1094,6 +1093,8 @@ func _toggle_grapple() -> void:
 	var origin := camera.global_position
 	var query := PhysicsRayQueryParameters3D.create(origin, origin - camera.global_transform.basis.z * GRAPPLE_RANGE)
 	query.exclude = [player.get_rid()]
+	# The world, plus the grapple-only layer that hookable metal hangs on.
+	query.collision_mask = 1 | ArenaBuilder.GRAPPLE_LAYER
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty() or not (hit.collider is StaticBody3D) or hit.collider.has_meta("slick"):
 		grapple_cooldown_left = 0.35
@@ -1447,29 +1448,18 @@ func _apply_arena_grade(choice: int) -> void:
 		arena_key_light.rotation_degrees = Vector3(-38, 35, 0)
 		arena_key_light.light_energy = 1.55
 		arena_key_light.light_color = Color(1.0, 0.62, 0.38)
-	elif choice == 3:
-		arena_sky_material.energy_multiplier = 0.7
-		environment.ambient_light_color = Color(0.424, 0.408, 0.379)
-		environment.fog_light_color = Color(0.037, 0.036, 0.033)
-		environment.fog_density = 0.004
-		environment.ambient_light_energy = 1.25
-		environment.tonemap_exposure = 1.2
-		environment.glow_intensity = 0.48
-		arena_key_light.rotation_degrees = Vector3(-65, -25, 0)
-		arena_key_light.light_energy = 1.75
-		arena_key_light.light_color = Color(0.805, 0.774, 0.72)
-	elif choice >= 4 and choice < SKY:
-		var grade: Dictionary = DeadhallLevel.grade() if choice == 4 else (UTLevels.grade(choice) if choice >= UTLevels.FIRST else ExtraLevels.grade(choice))
-		arena_sky_material.energy_multiplier = grade.sky_energy
-		environment.ambient_light_color = grade.ambient
-		environment.fog_light_color = grade.fog
-		environment.fog_density = grade.fog_density
+	elif choice >= HELIX and choice < SKY:
+		var grade: Dictionary = PsychosisBasin.grade() if choice == BASIN else ExtraLevels.grade(choice)
+		arena_sky_material.energy_multiplier = grade.get("sky_energy", 0.7)
+		environment.ambient_light_color = grade.get("ambient", Color(0.424, 0.408, 0.379))
+		environment.fog_light_color = grade.get("fog", Color(0.037, 0.036, 0.033))
+		environment.fog_density = grade.get("fog_density", 0.004)
 		environment.ambient_light_energy = 1.15
-		environment.tonemap_exposure = grade.exposure
-		environment.glow_intensity = 0.48
+		environment.tonemap_exposure = grade.get("exposure", 1.2)
+		environment.glow_intensity = grade.get("glow", 0.48)
 		arena_key_light.rotation_degrees = Vector3(-52, -28, 0)
-		arena_key_light.light_energy = 1.2
-		arena_key_light.light_color = grade.light_a
+		arena_key_light.light_energy = grade.get("light_energy", 1.2)
+		arena_key_light.light_color = grade.get("light_a", Color(0.8, 0.8, 0.8))
 	else:
 		arena_sky_material.energy_multiplier = 0.7
 		environment.ambient_light_color = Color(0.504, 0.485, 0.451)
@@ -1482,7 +1472,7 @@ func _apply_arena_grade(choice: int) -> void:
 		arena_key_light.light_energy = 1.8
 		arena_key_light.light_color = Color(0.738, 0.71, 0.66)
 	# Darker and grittier, but still readable without the flashlight.
-	var indoors := choice == 4 or choice == 5 or choice == UTLevels.DECK or choice == UTLevels.PHOBOS
+	var indoors := choice == HELIX
 	environment.ambient_light_energy *= 1.0 if indoors else 1.3
 	environment.tonemap_exposure *= 1.15 if indoors else 0.95
 	environment.glow_intensity *= 0.5
@@ -2030,31 +2020,29 @@ func _build_arena() -> void:
 	jump_pads.clear()
 	ramps.clear()
 
-	if arena_choice == 0:
-		arena_info = ArenaBuilder.build_bridgeworks(arena_root)
-	elif arena_choice == 1:
-		arena_info = ArenaBuilder.build_foundry(arena_root)
-	elif arena_choice == 2:
-		arena_info = ArenaBuilder.build_orbital_scaffold(arena_root)
-	elif arena_choice == 3:
-		arena_info = ArenaBuilder.build_sky_rig(arena_root)
-	elif arena_choice == 4:
-		arena_info = DeadhallLevel.build(arena_root)
-	elif arena_choice == 5:
-		arena_info = ExtraLevels.build_station(arena_root)
-	elif arena_choice == 6:
-		arena_info = ExtraLevels.build_yard(arena_root)
-	elif arena_choice >= UTLevels.FIRST and arena_choice < SKY:
-		arena_info = UTLevels.build(arena_choice, arena_root)
-	elif arena_choice >= SKY:
-		var world = SKY_WORLDS[arena_choice - SKY].new()
+	if arena_choice >= SKY:
+		# Journey sits past City to Moon in the catalog, so a room can never reach it.
+		var world_index: int = clampi(arena_choice - SKY, 0, SKY_WORLDS.size() - 1)
+		var world = SKY_WORLDS[world_index].new()
 		sky_world = world
 		arena_root.add_child(world)
 		jump_pads.clear()
 		arena_info = world.setup(self)
+	elif arena_choice == BRIDGEWORKS:
+		arena_info = ArenaBuilder.build_bridgeworks(arena_root)
+	elif arena_choice == FOUNDRY:
+		arena_info = ArenaBuilder.build_foundry(arena_root)
+	elif arena_choice == HELIX:
+		arena_info = ExtraLevels.build_station(arena_root)
+	elif arena_choice == YARD:
+		arena_info = ExtraLevels.build_yard(arena_root)
+	elif arena_choice == BASIN:
+		arena_info = PsychosisBasin.build(arena_root)
 	else:
-		arena_info = ArenaBuilder.build_orbital_scaffold(arena_root)
-	if arena_choice < 4:
+		# An index no map owns builds nothing rather than quietly building a deleted arena.
+		push_error("No arena for map index %d" % arena_choice)
+		arena_info = {"player_spawn": Vector3(0, 1, 0), "bot_spawn": Vector3(4, 1, 4)}
+	if arena_choice < HELIX:
 		ArenaBuilder.add_landmarks(arena_root, arena_choice)
 	Lava.dress(arena_root, arena_choice, ArenaBuilder.quake_material("lava"))
 	
@@ -2069,6 +2057,7 @@ func _build_arena() -> void:
 	arena_dodge_time = float(arena_info.get("dodge_time", 0.20))
 	arena_dodge_cooldown = float(arena_info.get("dodge_cooldown", 0.8))
 	jump_pads.assign(arena_info.get("jump_pads", []))
+	void_y = float(arena_info.get("void_y", -5.0))
 	ramps.assign(arena_info.get("ramps", []))
 	teleports.assign(arena_info.get("teleports", []))
 	teleport_cooldown = 0.0
@@ -2973,7 +2962,7 @@ func _show_overlay(title: String, body: String) -> void:
 		_show_menu("finished", body, title)
 
 func _arena_name() -> String:
-	return ["BRIDGEWORKS", "REACTOR FOUNDRY", "ORBITAL SCAFFOLD", "SKYRIG", "E1M1 DEADHALL", "HELIX STATION", "SALVAGE YARD", "FACING WORLDS", "DECK 16", "PHOBOS", "SKY: CITY TO MOON", "JOURNEY"][arena_choice]
+	return MapCatalog.name_of(arena_choice)
 
 func _toggle_arena() -> void:
 	arena_choice = (arena_choice + 1) % (LAST_ARENA + 1)
@@ -3016,6 +3005,10 @@ func _set_volume(value: float) -> void:
 
 func _start_match() -> void:
 	if warming:
+		return
+	# A room where the two ends disagree about what a map index means never starts.
+	if mp and mp.connected() and not mp.can_start():
+		_feedback("MAP LIST MISMATCH — EVERYONE NEEDS THE SAME BUILD", 5.0, 3)
 		return
 	flyover.set_active(false)
 	settings.apply_graphics()

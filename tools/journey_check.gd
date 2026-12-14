@@ -73,7 +73,7 @@ func _physics_process(_d: float) -> bool:
 	var p: CharacterBody3D = game.player
 	match step:
 		0:
-			game.arena_choice = 11
+			game.arena_choice = game.JOURNEY
 			game.mp.bot_count = 0
 			game._build_arena()
 			game.mp.refresh()

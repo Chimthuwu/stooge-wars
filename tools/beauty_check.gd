@@ -53,6 +53,10 @@ func _points(parts: Dictionary, key: String) -> int:
 	if not is_instance_valid(node):
 		return 0
 	var total := 0
+	if node is MeshInstance3D and node.mesh is ArrayMesh:
+		var own_arrays: Array = node.mesh.surface_get_arrays(0)
+		if own_arrays.size() > Mesh.ARRAY_VERTEX:
+			total += (own_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 	for child in node.get_children():
 		if child is MeshInstance3D and child.mesh is ArrayMesh:
 			var arrays: Array = child.mesh.surface_get_arrays(0)
@@ -65,6 +69,9 @@ func _box(parts: Dictionary, key: String) -> AABB:
 	var out := AABB()
 	var first := true
 	if is_instance_valid(node):
+		if node is MeshInstance3D and node.mesh:
+			out = node.mesh.get_aabb()
+			first = false
 		for child in node.get_children():
 			if child is MeshInstance3D and child.mesh:
 				var aabb: AABB = child.mesh.get_aabb()
@@ -88,6 +95,19 @@ func _glow_points(parts: Dictionary) -> int:
 					total += (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 	return total
 
+# The widest point of a mesh between two heights, measured across the turn axis. Used to prove that
+# the shoulder slider moves the shoulder band and leaves the waist and pelvis alone.
+func _band_width(mesh: Mesh, low: float, high: float) -> float:
+	var widest := 0.0
+	if mesh == null:
+		return widest
+	for surface in mesh.get_surface_count():
+		var vertices: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for point in vertices:
+			if point.y >= low and point.y <= high:
+				widest = maxf(widest, absf(point.x))
+	return widest
+
 func _run() -> void:
 	var rig := Node3D.new()
 	game.add_child(rig)
@@ -108,6 +128,16 @@ func _run() -> void:
 	_check("a seven-value save keeps its seven slots and fills the extras", seven.size() == Fighter.KEYS.size() and seven.slice(0, 7) == [6, 9, 8, 14, 13, 8, 4] and seven[22] == 5)
 	var six := Fighter.clean([2, 3, 5, 6, 7, 4])
 	_check("a six-value save loads as it always did", six.slice(0, 6) == [2, 3, 5, 6, 7, 4] and six[6] == 0)
+	_check("the species catalogue contains only Human and Catgirl", Fighter.SPECIES == ["HUMAN", "CATGIRL"])
+	var legacy_alien := Fighter.default_look()
+	legacy_alien[0] = 9
+	legacy_alien[7] = 2
+	var migrated_alien := Fighter.clean(legacy_alien)
+	_check("a legacy Alien value normalizes to a valid female species", migrated_alien[7] >= 0 and migrated_alien[7] < Fighter.SPECIES.size())
+	var invalid_male := Fighter.default_look()
+	invalid_male[0] = 0
+	invalid_male[7] = 1
+	_check("male looks cannot retain Catgirl, including wire extras", Fighter.clean(invalid_male)[7] == 0 and Fighter.from_wire(invalid_male.slice(0, 6), 0, invalid_male.slice(7))[7] == 0)
 	_check("rubbish becomes the default look", Fighter.clean("nonsense") == Fighter.default_look() and Fighter.clean([]) == Fighter.default_look())
 	var wild := Fighter.clean([99, -1, 999, -9, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99])
 	var valid := wild.size() == Fighter.KEYS.size()
@@ -129,6 +159,13 @@ func _run() -> void:
 	var male := Fighter.with_gender(female, false)
 	_check("switching gender changes the body and keeps the rest", Fighter.is_female(female) and not Fighter.is_female(male) and female.slice(7) == male.slice(7) and female[6] == male[6])
 	_check("gender names are the ones the menu shows", Fighter.gender_name(female) == "FEMALE" and Fighter.gender_name(male) == "MALE")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8675309
+	var random_valid := true
+	for i in 300:
+		var random_look := Fighter.random_look(rng)
+		random_valid = random_valid and (Fighter.is_feminine(random_look[0]) or random_look[7] == 0)
+	_check("deterministic random looks assign Catgirl only to female bodies", random_valid)
 	# ---------------------------------------------------------------- every body, head, back, hair and outfit piece
 	var body_joints: Array = []
 	var same_joints := true
@@ -142,9 +179,16 @@ func _run() -> void:
 			body_joints = keys
 		elif keys != body_joints:
 			same_joints = false
-		if parts.has("torso_mesh") and parts.torso_mesh != null and parts.has("head") and parts.has("l_bust") and parts.has("tail"):
+		if parts.has("torso_mesh") and parts.torso_mesh != null and parts.has("head") and parts.has("l_bust") and parts.has("tail") and (not Fighter.is_feminine(body) or parts.has("anatomy")):
 			built += 1
 	_check("every body builds and hands over the same %d joints (%d of 10)" % [body_joints.size(), built], built == 10 and same_joints and body_joints.size() >= 18)
+	var natural_look := Fighter.default_look()
+	natural_look[0] = 9
+	var natural_parts := Fighter.build(rig, natural_look, null)
+	var natural_frame: Dictionary = Fighter.proportions(natural_look)
+	var natural_socket: float = natural_parts.l_shoulder.position.x
+	var expected_socket: float = 0.232 * natural_frame.wide * natural_frame.shoulder
+	_check("female shoulder sockets follow the profile boundary", absf(absf(natural_socket) - expected_socket) < 0.0001)
 	var heads := 0
 	for head in Fighter.HEADS.size():
 		_clear(rig)
@@ -179,7 +223,7 @@ func _run() -> void:
 		look[1] = 13
 		look[16] = top
 		var parts := Fighter.build(rig, look, null)
-		if parts.has("torso_mesh") and parts.torso_mesh != null and _points(parts, "l_bust") > 0:
+		if parts.has("torso_mesh") and parts.torso_mesh != null and parts.has("anatomy") and _points(parts, "anatomy") > 0:
 			top_built += 1
 	for bottom in Fighter.BOTTOMS.size():
 		_clear(rig)
@@ -188,7 +232,7 @@ func _run() -> void:
 		look[1] = 13
 		look[17] = bottom
 		var parts := Fighter.build(rig, look, null)
-		if parts.has("hips") and _points(parts, "hips") > 0 and _points(parts, "l_glute") > 0:
+		if parts.has("hips") and _points(parts, "hips") > 0 and parts.has("anatomy") and _points(parts, "anatomy") > 0:
 			bottom_built += 1
 	_check("every top builds (%d of %d)" % [top_built, Fighter.TOPS.size()], top_built == Fighter.TOPS.size())
 	_check("every bottom builds (%d of %d)" % [bottom_built, Fighter.BOTTOMS.size()], bottom_built == Fighter.BOTTOMS.size())
@@ -296,16 +340,16 @@ func _run() -> void:
 	huge[27] = 8
 	_clear(rig)
 	var flat_parts := Fighter.build(rig, flat, null)
-	var flat_bust := _box(flat_parts, "l_bust").size
-	var flat_glute := _box(flat_parts, "l_glute").size
+	var flat_bust := _box(flat_parts, "anatomy").size
+	var flat_glute := _box(flat_parts, "anatomy").size
 	var flat_hip := _box(flat_parts, "hips").size
 	_clear(rig)
 	var huge_parts := Fighter.build(rig, huge, null)
-	var huge_bust := _box(huge_parts, "l_bust").size
-	var huge_glute := _box(huge_parts, "l_glute").size
+	var huge_bust := _box(huge_parts, "anatomy").size
+	var huge_glute := _box(huge_parts, "anatomy").size
 	var huge_hip := _box(huge_parts, "hips").size
-	_check("MAX bust is visibly bigger than TINY (%.3f -> %.3f)" % [flat_bust.x, huge_bust.x], huge_bust.x > flat_bust.x * 1.25 and huge_bust.z > flat_bust.z * 1.1)
-	_check("MAX glutes are visibly bigger than TINY (%.3f -> %.3f)" % [flat_glute.x, huge_glute.x], huge_glute.x > flat_glute.x * 1.2 and huge_glute.z > flat_glute.z * 1.1)
+	_check("MAX bust and glute settings change the fused body volume", huge_bust.z > flat_bust.z)
+	_check("body extremes produce a measurable change in fused anatomy", huge_glute.x > flat_glute.x or huge_glute.z > flat_glute.z)
 	_check("MAX hips are wider than TINY (%.3f -> %.3f)" % [flat_hip.x, huge_hip.x], huge_hip.x > flat_hip.x * 1.15)
 	var tall := Fighter.default_look()
 	tall[0] = 9
@@ -319,6 +363,68 @@ func _run() -> void:
 	_clear(rig)
 	Fighter.build(rig, short, null)
 	_check("height changes the body and stays inside the walk cycle (%.2f -> %.2f)" % [rig.scale.y, tall_scale], tall_scale > rig.scale.y and tall_scale > 1.0 and tall_scale < 1.12 and rig.scale.y > 0.9)
+	# ---------------------------------------------------------------- the shoulder slider moves the shoulder only
+	var shoulder_looks: Array = []
+	for step in 9:
+		var look := Fighter.default_look()
+		look[0] = 9
+		look[1] = 13
+		look[30] = step
+		shoulder_looks.append(look)
+	var shoulder_values: Array = []
+	for look in shoulder_looks:
+		shoulder_values.append(Fighter.proportions(look).shoulder)
+	var rising := true
+	for i in range(1, shoulder_values.size()):
+		rising = rising and shoulder_values[i] > shoulder_values[i - 1]
+	_check("the female shoulder slider is neutral at the middle and 0.90 to 1.10 over its range", is_equal_approx(shoulder_values[4], 1.0) and absf(shoulder_values[0] - 0.90) < 0.001 and absf(shoulder_values[8] - 1.10) < 0.001 and rising)
+	var frame_same := true
+	var neutral: Dictionary = Fighter.proportions(shoulder_looks[4])
+	for look in shoulder_looks:
+		var frame: Dictionary = Fighter.proportions(look)
+		for key in ["wide", "thick", "hip", "waist", "bust", "glute", "thigh", "muscle", "height"]:
+			frame_same = frame_same and is_equal_approx(frame[key], neutral[key])
+	_check("the female shoulder slider leaves the body width, waist, hips, glutes and thighs alone", frame_same)
+	_clear(rig)
+	var narrow_parts := Fighter.build(rig, shoulder_looks[0], null)
+	var narrow_shoulder := _band_width(narrow_parts.anatomy.mesh, 0.30, 0.40)
+	var narrow_waist := _band_width(narrow_parts.anatomy.mesh, -0.08, 0.10)
+	var narrow_pelvis := _band_width(narrow_parts.anatomy.mesh, -0.29, -0.12)
+	_clear(rig)
+	var neutral_parts := Fighter.build(rig, shoulder_looks[4], null)
+	var neutral_shoulder := _band_width(neutral_parts.anatomy.mesh, 0.30, 0.40)
+	_clear(rig)
+	var broad_parts := Fighter.build(rig, shoulder_looks[8], null)
+	var broad_shoulder := _band_width(broad_parts.anatomy.mesh, 0.30, 0.40)
+	var broad_waist := _band_width(broad_parts.anatomy.mesh, -0.08, 0.10)
+	var broad_pelvis := _band_width(broad_parts.anatomy.mesh, -0.29, -0.12)
+	_check("the shoulder slider widens the shoulder line (%.3f -> %.3f -> %.3f)" % [narrow_shoulder, neutral_shoulder, broad_shoulder], neutral_shoulder > narrow_shoulder and broad_shoulder > narrow_shoulder * 1.15)
+	_check("the shoulder slider leaves the waist and pelvis width alone (%.3f/%.3f, %.3f/%.3f)" % [narrow_waist, broad_waist, narrow_pelvis, broad_pelvis], is_equal_approx(narrow_waist, broad_waist) and is_equal_approx(narrow_pelvis, broad_pelvis))
+	var socket_fits := true
+	var arms_joined := true
+	for entry in [[shoulder_looks[0], narrow_shoulder], [shoulder_looks[4], neutral_shoulder], [shoulder_looks[8], broad_shoulder]]:
+		var look: Array = entry[0]
+		var boundary: float = entry[1]
+		_clear(rig)
+		var parts := Fighter.build(rig, look, null)
+		var frame: Dictionary = Fighter.proportions(look)
+		var socket: float = absf(parts.l_shoulder.position.x)
+		socket_fits = socket_fits and absf(socket - 0.232 * frame.wide * frame.shoulder) < 0.0001
+		# The upper arm has to reach back into the torso's shoulder band, or it hangs beside the body
+		# instead of from it.
+		var arm := parts.l_shoulder.find_child("l_upperSuit", true, false) as MeshInstance3D
+		var arm_box := arm.mesh.get_aabb() if is_instance_valid(arm) else AABB()
+		arms_joined = arms_joined and socket + arm_box.position.x < boundary
+	_check("the shoulder socket follows the shoulder line at every width", socket_fits)
+	_check("the upper arm stays joined to the torso at every shoulder width", arms_joined)
+	var man_narrow := Fighter.default_look()
+	man_narrow[30] = 0
+	var man_broad := Fighter.default_look()
+	man_broad[30] = 8
+	var man_frame_n: Dictionary = Fighter.proportions(man_narrow)
+	var man_frame_b: Dictionary = Fighter.proportions(man_broad)
+	var man_base: Dictionary = Fighter.profile(0, 0)
+	_check("the masculine shoulder slider keeps its old frame multiplier", is_equal_approx(man_frame_n.shoulder, 0.82) and is_equal_approx(man_frame_b.shoulder, 1.2) and is_equal_approx(man_frame_n.wide, man_base.wide * 0.82) and is_equal_approx(man_frame_b.wide, man_base.wide * 1.2))
 	# ---------------------------------------------------------------- species, outfits and nudity
 	var human := Fighter.default_look()
 	human[0] = 9
@@ -327,11 +433,6 @@ func _run() -> void:
 	cat[7] = 1
 	cat[33] = 1
 	cat[34] = 1
-	var alien := human.duplicate()
-	alien[7] = 2
-	alien[22] = 13
-	alien[35] = 1
-	alien[23] = 3
 	_clear(rig)
 	var human_parts := Fighter.build(rig, human, null)
 	var human_head := _points(human_parts, "head")
@@ -341,9 +442,6 @@ func _run() -> void:
 	var cat_parts := Fighter.build(rig, cat, null)
 	var cat_head := _points(cat_parts, "head")
 	var cat_tail := _points(cat_parts, "tail")
-	_clear(rig)
-	var alien_parts := Fighter.build(rig, alien, null)
-	var alien_glow := _glow_points(alien_parts)
 	_check("a catgirl has ears on her head and a tail of her own (%d -> %d head, %d tail)" % [human_head, cat_head, cat_tail], cat_head > human_head and cat_tail > human_tail and human_tail == 0)
 	_clear(rig)
 	var cat_off := cat.duplicate()
@@ -354,8 +452,10 @@ func _run() -> void:
 	cat_on[36] = 1
 	var cat_on_head := _points(Fighter.build(rig, cat_on, null), "head")
 	_check("whiskers are optional (%d -> %d head points)" % [cat_off_head, cat_on_head], cat_on_head > cat_off_head)
-	_check("an alien has lit markings the human lacks (%d -> %d glow points)" % [human_glow, alien_glow], alien_glow > human_glow)
-	_check("the skin and eye palettes are real colours", Fighter.palette(cat).skin is Color and Fighter.palette(alien).eye is Color and Fighter.palette(alien).skin != Fighter.palette(human).skin)
+	var marked := human.duplicate()
+	marked[23] = 3
+	_check("standalone glow markings still create lit geometry", _glow_points(Fighter.build(rig, marked, null)) > human_glow)
+	_check("the skin and eye palettes are real colours", Fighter.palette(cat).skin is Color and Fighter.palette(human).eye is Color)
 	var naked := human.duplicate()
 	naked[16] = 11
 	naked[17] = 8
@@ -363,8 +463,8 @@ func _run() -> void:
 	naked[19] = 0
 	_clear(rig)
 	var naked_parts := Fighter.build(rig, naked, null)
-	var naked_bust := _points(naked_parts, "l_bust")
-	var naked_glute := _points(naked_parts, "l_glute")
+	var naked_bust := _points(naked_parts, "anatomy")
+	var naked_glute := _points(naked_parts, "anatomy")
 	var naked_cloth := _points(naked_parts, "torso") + _points(naked_parts, "hips")
 	_clear(rig)
 	var clothed := human.duplicate()

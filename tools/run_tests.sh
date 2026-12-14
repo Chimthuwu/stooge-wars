@@ -4,7 +4,7 @@
 # Diagnostics (city_perf, city_shot, gun_shot, ut_shot, map, train_probe) are not run here.
 GODOT="${GODOT:-godot}"
 cd "$(dirname "$0")/.." || exit 1
-TESTS="menu_check beauty_check pickup_check weapon_check bot_check portal_gun_check fred_check ut_check city_probe depths_collision_check hell_check journey_check journey_recovery journey_branches journey_spiral hell_monkey_check bug_check hell_play descent_check highway_drive city_walk jungle_city_check city_biome_check ut_play"
+TESTS="menu_check beauty_check pickup_check weapon_check bot_check portal_gun_check fred_check ut_check city_probe depths_collision_check hell_check journey_check journey_recovery journey_branches journey_spiral moon_arena_check hell_monkey_check bug_check hell_play descent_check highway_drive city_walk jungle_city_check city_biome_check ut_play"
 bad=0
 for t in $TESTS; do
   out=$(timeout 900 "$GODOT" --headless --path . --script "res://tools/$t.gd" 2>&1)

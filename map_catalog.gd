@@ -1,0 +1,98 @@
+extends RefCounted
+class_name MapCatalog
+# The one list of maps in the game. Every map index, name, description and type comes from here,
+# so removing or reordering a map means editing this file and nothing else.
+#
+# Order of the arena entries is the Arena Match menu order. The open worlds follow them, and
+# Journey is last so `LAST` can be used as the top of the range.
+
+# Bumped whenever the numbering below changes. Rooms compare it before they trust a map index
+# from the other end of the connection.
+const VERSION := 2
+
+const BRIDGEWORKS := 0
+const FOUNDRY := 1
+const HELIX := 2
+const YARD := 3
+const PSYCHOSIS_BASIN := 4
+const CITY_TO_MOON := 5
+const JOURNEY := 6
+
+const ARENA_COUNT := 5
+const SKY := CITY_TO_MOON        # the open worlds start here
+const LAST := JOURNEY
+
+const NAMES := [
+	"BRIDGEWORKS",
+	"REACTOR FOUNDRY",
+	"HELIX STATION",
+	"SALVAGE YARD",
+	"PSYCHOSIS BASIN",
+	"CITY TO MOON",
+	"JOURNEY",
+]
+
+const ABOUT := [
+	"Bridges and decks between two ends, with jump pads.",
+	"A foundry floor fought over round the reactor.",
+	"An underground atrium: masonry, a black pit you can fight out of, a catwalk ring and a gallery.",
+	"Container lanes, a crane deck and a night scrapyard, with a few decks hanging over the lanes.",
+	"A violet lake under an ancient platform complex, watched.",
+	"Tower City's dense core, highways, landmarks and train, with a direct climb to the moon.",
+	"You wake at the bottom. Nothing is explained.",
+]
+
+# The maps a saved settings file may name, by the index it was written with. Removed arenas point
+# at Bridgeworks rather than being clamped into whatever now sits at their number.
+#   0 Bridgeworks 1 Foundry 2 Orbital Scaffold 3 Skyrig 4 Deadhall 5 Helix 6 Yard
+#   7 Facing Worlds 8 Deck 16 9 Phobos 10 Moon Ascent 11 City to Moon 12 Journey
+const LEGACY_MAPS := [0, 1, 0, 0, 0, 2, 3, 0, 0, 0, 0, 5, 6]
+
+static func count() -> int:
+	return LAST + 1
+
+static func valid(index: int) -> bool:
+	return index >= 0 and index <= LAST
+
+static func name_of(index: int) -> String:
+	return NAMES[index] if valid(index) else "UNKNOWN"
+
+static func about_of(index: int) -> String:
+	return ABOUT[index] if valid(index) else ""
+
+static func is_arena(index: int) -> bool:
+	return index >= 0 and index < ARENA_COUNT
+
+static func is_open_world(index: int) -> bool:
+	return index >= SKY and index <= LAST
+
+# The open worlds that a room may play. Journey is single-player and is never one of them.
+static func room_worlds() -> Array:
+	return [CITY_TO_MOON]
+
+# Every index a menu may offer on the arena pages.
+static func arenas() -> Array:
+	var list: Array = []
+	for i in ARENA_COUNT:
+		list.append(i)
+	return list
+
+static func worlds() -> Array:
+	var list: Array = []
+	for i in range(SKY, JOURNEY):
+		list.append(i)
+	return list
+
+static func all() -> Array:
+	var list: Array = []
+	for i in count():
+		list.append(i)
+	return list
+
+# A saved index from the previous numbering, mapped to what it means now.
+static func migrate(old_index: int) -> int:
+	if old_index >= 0 and old_index < LEGACY_MAPS.size():
+		return int(LEGACY_MAPS[old_index])
+	if valid(old_index):
+		return old_index
+	return BRIDGEWORKS

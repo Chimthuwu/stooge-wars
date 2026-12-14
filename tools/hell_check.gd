@@ -4,7 +4,7 @@ extends SceneTree
 # Proves: the mode builds and is a selectable map, the player starts on the Furnace Throne platform
 # (platform -1000) and stands there under real physics, the descent is already open, the grapple is
 # locked until the campaign unlocks it, and City to Moon and the arenas still have it.
-# tools/hell_play.gd traverses the encounters, guardian, spiral and pad ascent with player input.
+# tools/hell_play.gd traverses the encounters, guardian, the Hollow March and the pad ascent with player input.
 
 var game: Node
 var frame := 0
@@ -51,8 +51,8 @@ func _physics_process(_delta: float) -> bool:
 	match phase:
 		0:
 			if phase_frame == 2:
-				_check("the mode is a selectable map", game.LAST_ARENA == 11 and game.SKY_WORLDS.size() == 2 and game.Menu.MAPS[11].name == "JOURNEY")
-				_build(11)
+				_check("the mode is a selectable map", game.LAST_ARENA == game.JOURNEY and game.SKY_WORLDS.size() == 2 and game.Menu.MAPS[game.JOURNEY].name == "JOURNEY")
+				_build(game.JOURNEY)
 				_check("it builds the Hell world", game.sky_world != null and game.sky_world.get_script().resource_path == "res://sky/hell_world.gd")
 				spawn = game.arena_info.get("hell_start", Vector3.INF)
 				var throne: float = game.sky_world.height_of(-1000)
@@ -129,7 +129,7 @@ func _physics_process(_delta: float) -> bool:
 				phase_frame = 0
 		2:
 			if phase_frame == 2:
-				_build(10)
+				_build(game.CITY)
 				_check("City to Moon still has the grapple", game.grapple_unlocked and game.sky_world.get_script().resource_path == "res://sky/city_world.gd")
 				_build(0)
 				_check("an arena still has the grapple", game.grapple_unlocked and game.sky_world == null)

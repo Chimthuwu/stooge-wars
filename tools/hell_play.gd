@@ -115,7 +115,7 @@ func _walk() -> bool:
 			if previous_leg != leg:
 				last_progress = 0
 				stuck_since = Engine.get_physics_frames()
-	# On the spiral, always head for the next step above the feet: a fall is then climbed again from
+	# On the march, always head for the next stone above the feet: a fall is then walked again from
 	# whatever it landed on, and a step that has let go is waited out from the step below it (never from
 	# underneath it, where waiting would only keep the walker on the floor forever).
 	var target: Vector3 = route[leg]
@@ -135,7 +135,7 @@ func _walk() -> bool:
 					nearest = j + 1
 			leg = nearest
 			return false
-	# On the spiral: a step that has let go cannot be jumped to, so a player waits on the step below it;
+	# On the march: a stone that is dipping cannot be waited out from underneath it, so a walker that
 	# and a walker that has ended up directly under the waypoint (the step let go while it stood there)
 	# goes back one waypoint and climbs again rather than standing under it forever.
 	if stage == "climb" and p.is_on_floor():
@@ -374,7 +374,7 @@ func _physics_process(_delta: float) -> bool:
 		if game.warming or game.game_state != "title":
 			return false
 		started = true
-		game.arena_choice = 11
+		game.arena_choice = game.JOURNEY
 		game.mp.bot_count = 0
 		game._build_arena()
 		game.mp.refresh()
@@ -552,8 +552,8 @@ func _physics_process(_delta: float) -> bool:
 			if not summit_checked and campaign.reached >= 0 and _p().is_on_floor() and _p().global_position.distance_to(level.ascent[-1].top) < 7.0:
 				summit_checked = true
 				var top: float = level.ascent[-1].top.y
-				_check(_p().global_position.y > top - 2.0 and _p().is_on_floor(), "the player climbed the whole spiral and stands on its summit (y %.1f of %.1f)" % [_p().global_position.y, top])
-				_check(not game.grapple_unlocked, "the grapple is still locked at the top of the spiral")
+				_check(_p().global_position.y > top - 2.0 and _p().is_on_floor(), "the player walked the whole march and stands on its summit (y %.1f of %.1f)" % [_p().global_position.y, top])
+				_check(not game.grapple_unlocked, "the grapple is still locked at the top of the march")
 				print("INFO damage so far: %d" % damage_seen)
 				_check(picks_max > picks_before, "rewards were collected on the way (%d pickups used at once at most)" % picks_max)
 			if _walk():
@@ -737,7 +737,8 @@ func p_off(from: Vector3) -> Vector3:
 	return _p().global_position - from
 
 # A step that has let go of the world is not solid by design (sky/hell_ascent.gd is the wave): a step
-# that is gone cannot be counted as solid, so the check below waits until the whole spiral is back.
+# that has lost its collision cannot be counted as solid, so the check below waits until the whole march
+# is solid again (nothing switches collision off any more, so this is a guard, not an expectation).
 func _gates_back() -> bool:
 	for step in level.ascent:
 		if not step.node.get_meta("open", true):

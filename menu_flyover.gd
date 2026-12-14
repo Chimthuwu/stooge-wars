@@ -100,7 +100,7 @@ func spot(t: float) -> Vector3:
 func _process(delta: float) -> void:
 	if not active:
 		return
-	if not is_instance_valid(game.sky_world) or game.arena_choice != 10:
+	if not is_instance_valid(game.sky_world) or game.arena_choice != game.CITY:
 		return
 	clock += delta
 	var at := spot(clock)

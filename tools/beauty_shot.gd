@@ -2,16 +2,24 @@ extends SceneTree
 # The feminine creator, in a real window (diagnostic, no pass/fail):
 #   godot --path . --audio-driver Dummy --resolution 1280x720 --script res://tools/beauty_shot.gd -- <output folder>
 # A line-up of the new bodies, figures, species, outfits and faces, plus the CHARACTER page itself.
+# The last five shots are the one named body at each figure preset, shoulders at 0, 25, 50, 75 and
+# 100 per cent, front, side and rear, so the shoulder slider can be judged on its own.
 # The model shots render through their own SubViewport on a neutral background, not over the city.
 
 const Fighter = preload("res://fighter.gd")
 
-const NAMES := ["bodies", "figures", "front", "side", "rear", "catgirl", "alien", "outfits", "naked", "faces", "menu_character", "menu_body", "menu_wardrobe"]
+const NAMES := ["bodies", "figures", "front", "side", "rear", "catgirl", "alien", "outfits", "naked", "faces", "menu_character", "menu_body", "menu_wardrobe", "shoulders_natural", "shoulders_athletic", "shoulders_curvy", "shoulders_hourglass", "shoulders_bombshell"]
+
+# The shoulder sweep: FIGURES indices for NATURAL, ATHLETIC, CURVY, HOURGLASS and BOMBSHELL, and the
+# three views each is shown from.
+const SWEEP_FIGURES := [0, 2, 3, 5, 9]
+const SWEEP_VIEWS := ["front", "side", "rear"]
 
 var game: Node
 var folder := "user://beautyshots"
 var step := -1
 var settle := 0
+var sweep_part := 0
 var view: SubViewport
 var stage: Node3D
 var camera: Camera3D
@@ -132,6 +140,20 @@ func _setup() -> void:
 		12:
 			game.screen.creator_tab = "wardrobe"
 			game.screen.open("character")
+		13, 14, 15, 16, 17:
+			sweep_part = 0
+			_sweep_lineup()
+
+# The shoulder slider on its own: the same body, head, outfit and lights at 0, 25, 50, 75 and 100 per
+# cent, left to right, from the front, the side and behind. The shoulder line is the only variable.
+func _sweep_lineup() -> void:
+	# The camera looks back at the stage, so the highest index lands on the left: the list is built
+	# widest first, which puts 0 per cent on the left and 100 per cent on the right in the picture.
+	var looks := []
+	for shoulder in [8, 6, 4, 2, 0]:
+		looks.append(_look(9, SWEEP_FIGURES[step - 13], 13, {8: 0, 16: 0, 17: 0, 18: 0, 30: shoulder}))
+	_line(looks, 1.15, [0.0, PI * 0.5, PI][sweep_part], -0.04, 8.8)
+	camera.fov = 34.0
 
 func _process(_delta: float) -> bool:
 	if game.warming:
@@ -141,17 +163,23 @@ func _process(_delta: float) -> bool:
 			return false
 		_setup()
 		return false
-	if step < 10:
+	if step < 10 or step >= 13:
 		game.screen.visible = false
 		settle += 1
 		if settle < 30:
 			return false
 		RenderingServer.force_draw(false)
-		var path := folder.path_join(NAMES[step] + ".png")
+		var suffix: String = "" if step < 10 else "_" + SWEEP_VIEWS[sweep_part]
+		var path := folder.path_join(NAMES[step] + suffix + ".png")
 		var image := view.get_texture().get_image()
 		print("viewport ", view.size, " image ", image.get_width(), "x", image.get_height())
 		image.save_png(path)
 		print(path)
+		if step >= 13 and sweep_part < SWEEP_VIEWS.size() - 1:
+			sweep_part += 1
+			settle = 0
+			_sweep_lineup()
+			return false
 	else:
 		game.screen.visible = true
 		settle += 1

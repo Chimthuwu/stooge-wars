@@ -134,14 +134,17 @@ void fragment() {
 const MIRE := """
 shader_type spatial;
 render_mode unshaded;
+// How strongly the water reads violet. Journey's lake is near-black; the Psychosis Basin arena
+// turns this up so the colour survives the distance and the fog.
+uniform float violet = 1.0;
 varying vec3 spot;
 %s
 void vertex() { spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 q = spot.xz;
 	float swell = eye_noise(q * 0.035 + vec2(TIME * 0.04, 0.0)) + 0.5 * eye_noise(q * 0.11 - vec2(0.0, TIME * 0.07));
-	vec3 colour = mix(vec3(0.004, 0.003, 0.012), vec3(0.03, 0.016, 0.07), smoothstep(0.55, 1.25, swell));
-	colour += vec3(0.05, 0.11, 0.1) * smoothstep(0.035, 0.0, abs(fract(swell * 3.0 - TIME * 0.06) - 0.5)) * 0.35;
+	vec3 colour = mix(vec3(0.004, 0.003, 0.012), vec3(0.048, 0.02, 0.115) * violet, smoothstep(0.55, 1.25, swell));
+	colour += vec3(0.075, 0.14, 0.13) * violet * smoothstep(0.035, 0.0, abs(fract(swell * 3.0 - TIME * 0.06) - 0.5)) * 0.35;
 	vec2 cell = floor(q / 21.0);
 	float pick = eye_hash(cell);
 	if (pick > 0.62) {
@@ -235,7 +238,8 @@ static func sigil(wide: float, tint: Color = Color(0.45, 0.3, 0.9), strength: fl
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return node
 
-static func mire() -> ShaderMaterial:
+static func mire(violet: float = 1.0) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = _shader("mire", MIRE % EYE_CODE)
+	material.set_shader_parameter("violet", violet)
 	return material

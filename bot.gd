@@ -3,7 +3,7 @@ extends RefCounted
 # "bot" is its body and "player" is whoever it is currently going after.
 
 const ArenaBuilder = preload("res://arena_builder.gd")
-const DeadhallLevel = preload("res://deadhall_level.gd")
+const Navigation = preload("res://arena_navigation.gd")
 const Fighter = preload("res://fighter.gd")
 
 # react: seconds of seeing you before it fires. spread: how far off it aims.
@@ -75,7 +75,6 @@ var bot_jump_cooldown := 0.0
 var bot_watchdog_timer := 1.2
 var bot_last_watchdog_pos := Vector3.ZERO
 var bot_airborne_timer := 0.0
-var orbital_bot_lift := false
 
 func setup(owner_game, bot_id: int, bot_team: int, level: int, title: String, material: StandardMaterial3D) -> void:
 	game = owner_game
@@ -211,7 +210,6 @@ func _make_bot() -> void:
 	bot_carbine_muzzle = parts.muzzle
 
 func _reset_bot_navigation() -> void:
-	orbital_bot_lift = false
 	bot_route_mode = "direct"
 	bot_route_active = false
 	bot_bridge_route_active = false
@@ -267,7 +265,7 @@ func _abort_bot_route(reason: String = "") -> void:
 func _update_bot(delta: float) -> void:
 	if not is_instance_valid(bot):
 		return
-	if bot.global_position.y < -5.0:
+	if bot.global_position.y < game.void_y:
 		damage(1000)
 		return
 	if game.Lava.contains(game.arena_choice, bot.global_position):
@@ -277,30 +275,6 @@ func _update_bot(delta: float) -> void:
 			lava_timer = game.Lava.TICK
 	else:
 		lava_timer = game.Lava.FIRST_DELAY
-	# The orbital lift steers to the deck rather than losing its impulse to
-	# ground movement. Its timeout handles a missed or obstructed landing.
-	if orbital_bot_lift:
-		bot_airborne_timer += delta
-		if bot.is_on_floor() and bot_airborne_timer > 0.15:
-			orbital_bot_lift = false
-			_clear_bot_route()
-			bot_airborne_timer = 0.0
-		elif bot_airborne_timer > 4.0:
-			orbital_bot_lift = false
-			_abort_bot_route("airborne_timeout")
-		else:
-			var offset := Vector3(bot_route_landing.x - bot.global_position.x, 0, bot_route_landing.z - bot.global_position.z)
-			var steer := offset.limit_length(1.0) * minf(offset.length() * 2.0, 4.0)
-			# Clear the high slab before moving inward from the launch shaft.
-			if game.arena_choice == 3 and bot.global_position.y < 8.0:
-				steer = Vector3.ZERO
-			bot.velocity.x = steer.x
-			bot.velocity.z = steer.z
-			bot.velocity.y -= game.arena_gravity * game.gravity_scale(bot.global_position) * delta
-			bot.move_and_slide()
-			_update_bot_chassis_rotation(delta)
-			return
-
 	# Timers update
 	bot_jump_cooldown = maxf(0.0, bot_jump_cooldown - delta)
 	bot_route_repath = maxf(0.0, bot_route_repath - delta)
@@ -324,10 +298,13 @@ func _update_bot(delta: float) -> void:
 	if bot_route_on_ramp and bot.is_on_floor() and bot.global_position.y < bot_route_entry.y - 0.5:
 		_abort_bot_route("ramp_obstruction")
 
-	# Airborne / falling watchdog
+	# Airborne / falling watchdog. In the light air near the top of a tall arena a hop lasts much
+	# longer than it does on the floor, so the limit is measured in the gravity the bot is in rather
+	# than as a flat 1.5 s (which aborted every route on Moon Ascent above the orbit).
+	var air_limit: float = 1.5 * clampf(1.0 / sqrt(maxf(0.2, game.gravity_scale(bot.global_position))), 1.0, 2.4)
 	if not bot.is_on_floor():
 		bot_airborne_timer += delta
-		if bot_airborne_timer > 1.5:
+		if bot_airborne_timer > air_limit:
 			_abort_bot_route("airborne_timeout")
 	else:
 		if bot_airborne_timer > 0.0:
@@ -357,12 +334,14 @@ func _update_bot(delta: float) -> void:
 		return
 
 	var pursuit_target := player.global_position
-	if game.arena_choice >= 4 and game.arena_choice < game.SKY:
-		var nodes: Dictionary = game.arena_info.get("nav_nodes", {})
-		var edges: Array = game.arena_info.get("nav_edges", [])
-		var start_id := DeadhallLevel.nearest_node(nodes, bot.global_position)
-		var goal_id := DeadhallLevel.nearest_node(nodes, player.global_position)
-		var route_ids := DeadhallLevel.route(nodes, edges, start_id, goal_id)
+	# Any map that publishes a navigation graph is navigated. No map index is involved: a map that
+	# has no graph (or no graph to reach the player) falls back to walking straight at them.
+	var nodes: Dictionary = game.arena_info.get("nav_nodes", {})
+	var edges: Array = game.arena_info.get("nav_edges", [])
+	if not nodes.is_empty() and not edges.is_empty():
+		var start_id := Navigation.nearest_node(nodes, bot.global_position)
+		var goal_id := Navigation.nearest_node(nodes, player.global_position)
+		var route_ids := Navigation.route(nodes, edges, start_id, goal_id)
 		if route_ids.size() > 1:
 			var waypoint: Vector3 = nodes[route_ids[1]]
 			if bot.global_position.distance_to(waypoint) < float(game.arena_info.get("nav_reach", 1.0)) and route_ids.size() > 2:
@@ -455,18 +434,9 @@ func _update_bot(delta: float) -> void:
 		elif bot_route_mode == "jump_pad":
 			pursuit_target = bot_route_target
 			var h_dist_pad := Vector2(bot.global_position.x - bot_route_target.x, bot.global_position.z - bot_route_target.z).length()
-			if h_dist_pad < (0.8 if game.arena_choice == 3 else 1.8) and absf(bot.global_position.y - bot_route_target.y) < 1.2:
+			if h_dist_pad < 1.8 and absf(bot.global_position.y - bot_route_target.y) < 1.2:
 				# Trigger vertical boost
 				bot.velocity.y = bot_route_pad_impulse
-				if game.arena_choice == 2 or game.arena_choice == 3:
-					if game.arena_choice == 3:
-						bot.velocity.x = 0.0
-						bot.velocity.z = 0.0
-					orbital_bot_lift = true
-					bot_airborne_timer = 0.0
-					game._play_cue_3d("jump_pad", bot.global_position)
-					bot.move_and_slide()
-					return
 				game._play_cue_3d("jump_pad", bot.global_position)
 				# Air-steer toward upper landing deck
 				var air_steer := Vector3(bot_route_landing.x - bot.global_position.x, 0, bot_route_landing.z - bot.global_position.z).normalized()
@@ -820,7 +790,7 @@ func _choose_gun(distance: float) -> void:
 # The grapple: when its target is well above, it hooks something overhead and is pulled up,
 # as a player does (same pull, top speed and range).
 func _try_hook() -> void:
-	if hook_cooldown > 0.0 or not bot.is_on_floor() or orbital_bot_lift or not is_instance_valid(player) or player == bot:
+	if hook_cooldown > 0.0 or not bot.is_on_floor() or not is_instance_valid(player) or player == bot:
 		return
 	var up: float = player.global_position.y - bot.global_position.y
 	var flat := Vector2(player.global_position.x - bot.global_position.x, player.global_position.z - bot.global_position.z).length()

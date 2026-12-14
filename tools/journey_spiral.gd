@@ -1,17 +1,18 @@
 extends "res://tools/hell_play.gd"
-# Start on the domain floor and play every outer step. Sample the gate with
-# physics rays throughout the run, including full cycles before the first jump.
-var solid_seen := false
-var clear_seen := false
-var restored := false
-var moving_seen := false
+# The Hollow March, walked stone by stone with the real controller, from the first stone to the summit.
+# While it is walked every stone is sampled on a clock: none may lose its collision, and none may move
+# further than the breath it is allowed (0.4 m down, nothing sideways). That is the bug this test exists
+# for: a stone that switches its collision off, or slides out from under the feet, puts the player inside
+# its box and then through it.
+var broken := ""
+var sampled := 0
 
 func _physics_process(_delta: float) -> bool:
 	if game.warming or done:
 		return false
 	frame += 1
 	if w == null:
-		game.arena_choice = 11
+		game.arena_choice = game.JOURNEY
 		game._build_arena()
 		game._start_match()
 		game.game_state = "playing"
@@ -24,41 +25,50 @@ func _physics_process(_delta: float) -> bool:
 		return false
 	if frame < 500:
 		return false
-	var gate: Dictionary = level.ascent[5]
-	var hit := _surface(gate)
-	if gate.node.position.y < -6.9 and hit.is_empty():
-		clear_seen = true
-	if gate.node.position.y > -0.05 and not hit.is_empty() and hit.collider == gate.node:
-		solid_seen = true
-		restored = restored or clear_seen
-	var shuttle: Dictionary = level.ascent[6]
-	if shuttle.node.position.length()>1.5:
-		var drift := _surface(shuttle)
-		moving_seen = moving_seen or (not drift.is_empty() and drift.collider == shuttle.node)
-	if frame == 1000:
-		_check(solid_seen and clear_seen and restored, "gate ray hits before the drop, passes through and hits the restored slab")
-		_check(moving_seen,"drifting collision follows the drawn slab")
-		_p().global_position = level.ascent[0].top - Vector3.UP*2.0 + Vector3.LEFT*6
+	if frame == 500:
+		_check(level.ascent.size() == 41, "the march is forty stones and a summit (%d places)" % level.ascent.size())
+		var walls: int = level.ascent_shell.find_children("*", "CollisionShape3D", true, false).size()
+		_check(walls > 80, "the halls are built, with walls of their own (%d shapes)" % walls)
+		_p().global_position = level.ascent[0].top + Vector3(0, 0.2, 0)
 		_p().velocity = Vector3.ZERO
 		var points: Array = []
-		for step in level.ascent.slice(0,40):
+		for step in level.ascent.slice(0, 40):
 			points.append(step.top)
-		_go(points,"climb")
-	if frame >= 1000:
+		_go(points, "climb")
+	if frame > 500:
+		if frame % 20 == 0:
+			sampled += 1
+			var why := _broken()
+			if why != "" and broken == "":
+				broken = why
 		if frame % 600 == 0:
-			print("SPIRAL step ",leg," height ",_p().global_position.y-level.start.y)
+			print("MARCH stone ", leg, " height ", _p().global_position.y - level.start.y)
 		if _walk():
-			_check(_p().is_on_floor() and leg == 40,"all forty outer stones reached by controller")
+			_check(broken == "", "no stone lost its collision or moved under the player on the whole march (%s)" % ("held" if broken == "" else broken))
+			_check(sampled > 100, "the stones were sampled through the walk (%d samples)" % sampled)
+			_check(_p().is_on_floor() and leg == 40, "all forty stones of the march reached on foot")
 			_finish()
 			return true
-		if frame > 60*210:
-			_check(false,"spiral timed out at step %d" % leg)
+		if frame > 60 * 210:
+			_check(false, "the march timed out at stone %d" % leg)
 			_finish()
 			return true
 	return false
 
-func _surface(step: Dictionary) -> Dictionary:
-	var centre: Vector3 = step.top + step.node.position
-	var query := PhysicsRayQueryParameters3D.create(centre+Vector3.UP, centre-Vector3.UP)
-	query.exclude = [_p().get_rid()]
-	return game.get_world_3d().direct_space_state.intersect_ray(query)
+# Every stone solid, and never more than its own breath from where it was laid.
+func _broken() -> String:
+	if not level.ascent_root.visible:
+		return "the march is not raised"
+	for step in level.ascent:
+		var node: Node3D = step.node
+		var solid := false
+		for shape: CollisionShape3D in node.find_children("*", "CollisionShape3D", true, false):
+			if not shape.disabled:
+				solid = true
+		if not solid:
+			return "%s has no collision" % node.name
+		var slide := Vector2(node.position.x, node.position.z).length()
+		var dip := 0.45 if int(step.get("kind", 0)) == 1 else 0.01
+		if slide > 0.01 or absf(node.position.y) > dip:
+			return "%s moved to %s" % [node.name, node.position]
+	return ""

@@ -11,6 +11,95 @@ extends RefCounted
 static func v(x: float, y: float, z: float) -> Vector3:
 	return Vector3(x, y, z)
 
+static var anatomy_cache: Dictionary = {}
+const ANATOMY_Y := [-0.29, -0.23, -0.17, -0.08, 0.0, 0.09, 0.16, 0.24, 0.32, 0.39, 0.45, 0.50]
+const ANATOMY_WIDTH := [0.12, 0.15, 0.14, 0.13, 0.124, 0.148, 0.178, 0.208, 0.232, 0.216, 0.13, 0.065]
+const ANATOMY_DEPTH := [0.09, 0.11, 0.102, 0.095, 0.092, 0.104, 0.118, 0.132, 0.14, 0.13, 0.095, 0.062]
+
+# One continuous skin shell for torso, bust, pelvis and glutes. Its shared ring topology keeps the
+# silhouette closed and smooth; chest and glute volume are integrated into the rings themselves.
+static func anatomy_mesh(p: Dictionary, skin: Color) -> ArrayMesh:
+	var cache_key := str([p.wide, p.waist, p.hip, p.glute, p.bust, p.shoulder, skin])
+	if anatomy_cache.has(cache_key):
+		return anatomy_cache[cache_key]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var skin_tint := skin.lightened(0.025)
+	const ROWS := 38
+	const SIDES := 32
+	var rings: Array[Array] = []
+	for row in ROWS:
+		var y := lerpf(-0.29, 0.50, float(row) / float(ROWS - 1))
+		var section := clampi(ANATOMY_Y.bsearch(y), 1, ANATOMY_Y.size() - 1)
+		var t := clampf((y - ANATOMY_Y[section - 1]) / (ANATOMY_Y[section] - ANATOMY_Y[section - 1]), 0.0, 1.0)
+		var rx: float = lerpf(_anatomy_width(section - 1, p), _anatomy_width(section, p), t) * p.wide
+		var rz: float = lerpf(ANATOMY_DEPTH[section - 1], ANATOMY_DEPTH[section], t) * p.wide
+		var ring: Array[Vector3] = []
+		for side in SIDES:
+			var angle := TAU * float(side) / float(SIDES)
+			var x: float = rx * cos(angle)
+			var z: float = rz * sin(angle)
+			var front := maxf(0.0, -sin(angle))
+			var back := maxf(0.0, sin(angle))
+			for sign_x in [-1.0, 1.0]:
+				var lobe := exp(-pow((x - sign_x * 0.09 * p.wide) / 0.072, 2.0))
+				var breast: float = (0.025 + 0.032 * p.bust) * exp(-pow((y - 0.19) / 0.105, 2.0)) * lobe * front
+				var cheek: float = (0.02 + 0.035 * p.glute) * exp(-pow((y + 0.145) / 0.10, 2.0)) * lobe * back
+				z += cheek - breast
+			ring.append(Vector3(x, y, z))
+		rings.append(ring)
+	for row in ROWS - 1:
+		for side in SIDES:
+			var next := (side + 1) % SIDES
+			var a: Vector3 = rings[row][side]
+			var b: Vector3 = rings[row + 1][side]
+			var c: Vector3 = rings[row + 1][next]
+			var d: Vector3 = rings[row][next]
+			_emit_ring_triangle(surface, a, b, c, skin_tint)
+			_emit_ring_triangle(surface, a, c, d, skin_tint)
+	var bottom_center := Vector3(0.0, rings[0][0].y, 0.0)
+	var top_center := Vector3(0.0, rings[ROWS - 1][0].y, 0.0)
+	for side in SIDES:
+		var next := (side + 1) % SIDES
+		_emit_cap_triangle(surface, bottom_center, rings[0][side], rings[0][next], Vector3.DOWN, skin_tint)
+		_emit_cap_triangle(surface, top_center, rings[ROWS - 1][next], rings[ROWS - 1][side], Vector3.UP, skin_tint)
+	surface.index()
+	surface.generate_normals()
+	var result := surface.commit()
+	if anatomy_cache.size() >= 80:
+		anatomy_cache.clear()
+	anatomy_cache[cache_key] = result
+	return result
+
+static func _anatomy_width(index: int, p: Dictionary) -> float:
+	var width: float = ANATOMY_WIDTH[index]
+	if index in [0, 1, 2]:
+		return width * p.hip
+	if index in [3, 4]:
+		return width * p.waist
+	if index in [8, 9]:
+		return width * p.shoulder
+	return width
+
+static func _emit_ring_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, colour: Color) -> void:
+	var outward := Vector3((a.x + b.x + c.x) / 3.0, 0.0, (a.z + b.z + c.z) / 3.0)
+	if (b - a).cross(c - a).dot(outward) > 0.0:
+		var swap := b
+		b = c
+		c = swap
+	for point in [a, b, c]:
+		surface.set_color(colour)
+		surface.add_vertex(point)
+
+static func _emit_cap_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, outward: Vector3, colour: Color) -> void:
+	if (b - a).cross(c - a).dot(outward) < 0.0:
+		var swap := b
+		b = c
+		c = swap
+	for point in [a, b, c]:
+		surface.set_color(colour)
+		surface.add_vertex(point)
+
 # ---------------------------------------------------------------- which parts are skin
 
 # How a top covers the bust: 0 bare skin, 1 suit, 2 trim, 3 skin with straps.
@@ -49,18 +138,8 @@ static func torso(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color,
 	# Pelvis lip to ribcage to the base of the neck. The waist pinches in between, the ribcage flares
 	# under the bust, and the shoulders are a separate multiplier so a narrow waist can sit under a
 	# broader frame without the whole body turning into one shape.
-	s.tube([
-		[v(0, -0.17, 0.012), 0.152 * w * hip, 0.11 * w],
-		[v(0, -0.1, 0.006), 0.14 * w * waist, 0.102 * w],
-		[v(0, -0.01, 0.0), 0.124 * w * waist, 0.092 * w],
-		[v(0, 0.09, -0.006), 0.148 * w, 0.104 * w],
-		[v(0, 0.16, -0.01), 0.178 * w, 0.118 * w],
-		[v(0, 0.24, -0.006), 0.208 * w, 0.132 * w],
-		[v(0, 0.32, -0.004), 0.232 * w * p.shoulder, 0.14 * w],
-		[v(0, 0.39, 0.0), 0.216 * w * p.shoulder, 0.13 * w],
-		[v(0, 0.45, 0.006), 0.13 * w, 0.095 * w],
-		[v(0, 0.49, 0.008), 0.075, 0.062],
-	], skin, 14, 0.012 + 0.004 * thick)
+	# The continuous skin silhouette is generated once by anatomy_mesh() and attached at the torso
+	# pivot. This builder now adds only surface detail and fitted clothing.
 	# Navel, collarbones, the soft line under the bust.
 	s.blob(v(0, 0.015, -0.098 * w), v(0.016, 0.028, 0.01), dark, 0.0, 2, 6)
 	for side in [-1.0, 1.0]:
@@ -207,8 +286,8 @@ static func _shoulder_sleeves(s, g, look: Array, p: Dictionary, pa: Dictionary, 
 	if top in [0, 6]:
 		return
 	for side in [-1.0, 1.0]:
-		s.tube([[v(side * 0.28 * p.wide, 0.34, 0.0), 0.06 * p.thick, 0.06 * p.thick],
-			[v(side * 0.3 * p.wide, 0.27, 0.0), 0.055 * p.thick, 0.055 * p.thick]], suit.darkened(0.15), 7)
+		s.tube([[v(side * 0.28 * p.wide * p.shoulder, 0.34, 0.0), 0.06 * p.thick, 0.06 * p.thick],
+			[v(side * 0.3 * p.wide * p.shoulder, 0.27, 0.0), 0.055 * p.thick, 0.055 * p.thick]], suit.darkened(0.15), 7)
 
 # ---------------------------------------------------------------- bust
 
@@ -254,17 +333,7 @@ static func hips(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color, 
 	var dark := skin.darkened(0.16)
 	var bottom: int = look[17]
 	# The pelvis: wide at the hip bones, narrow at the waist, with the crease between the cheeks.
-	s.tube([[v(0, 0.62, 0.01), 0.115 * w, 0.095 * w],
-		[v(0, 0.67, 0.01), 0.158 * w * hip, 0.112 * w],
-		[v(0, 0.72, 0.012), 0.178 * w * hip, 0.122 * w * (0.9 + 0.1 * glute)],
-		[v(0, 0.78, 0.012), 0.15 * w * hip, 0.108 * w],
-		[v(0, 0.83, 0.01), 0.118 * w, 0.094 * w]], skin, 14, 0.01)
-	# The pelvic floor joins the hips to the tops of the thighs, so the crotch is solid from every angle.
-	s.blob(v(0, 0.66, -0.008), v(0.105 * w, 0.1, 0.09), skin, 0.015, 4, 10)
-	s.blob(v(0, 0.64, -0.075), v(0.055 * w, 0.05, 0.035), skin.lightened(0.02), 0.01, 3, 8)
-	# The glute crease: a soft dark line down the middle of the back.
-	s.tube([[v(0, 0.78, 0.11 * (0.9 + 0.1 * glute)), 0.012, 0.006],
-		[v(0, 0.67, 0.13 * (0.9 + 0.1 * glute)), 0.016, 0.008]], dark, 4)
+	# Pelvic skin comes from the connected anatomy surface; clothing and optional markings remain here.
 	markings(s, g, look, p, pa, false)
 	_bottom(s, g, look, p, pa, suit, trim)
 
@@ -371,8 +440,11 @@ static func upper_arm(s, g, look: Array, p: Dictionary, pa: Dictionary, side: fl
 	var skin: Color = pa.skin
 	s.tube([[v(0, 0.02, 0), 0.058 * t, 0.058 * t], [v(0, -0.1, 0), 0.05 * t, 0.052 * t],
 		[v(0, -0.25, 0), 0.041 * t, 0.043 * t]], skin, 8)
-	s.blob(v(0, 0.015, 0), v(0.068, 0.064, 0.07), skin, 0.05, 3, 8)
-	if look[16] in [0, 6]:
+	# The deltoid is part of the shoulder it hangs from, so it follows the shoulder line a little: the
+	# cap stays a rounded joint on a wider or narrower frame instead of a fixed ball beside it.
+	var cap: float = lerpf(1.0, p.shoulder, 0.7)
+	s.blob(v(0, 0.015, 0), v(0.068 * cap, 0.064, 0.07 * cap), skin, 0.05, 3, 8)
+	if look[16] == 6:
 		s.blob(v(side * 0.02, 0.02, 0), v(0.082, 0.06, 0.086), trim, 0.06, 3, 8)
 	g.tube([[v(0, -0.19, 0), 0.045 * t, 0.045 * t], [v(0, -0.21, 0), 0.044 * t, 0.044 * t]], Color.WHITE, 8)
 	if look[22] == 2:   # an alien's lit vein down the arm

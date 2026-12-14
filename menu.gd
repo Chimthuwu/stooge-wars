@@ -11,17 +11,14 @@ const ARENA := Color(1.0, 0.16, 0.38)   # arenas and their pages
 const INK := Color(0.018, 0.012, 0.024)
 const WORLD := Color(0.72, 0.28, 1.0)   # open worlds
 # In game.gd's order: the arenas first, then the open worlds from game.SKY on.
+# The map menu, in MapCatalog order. Names and descriptions are the catalog's: this array is the
+# menu's copy of it, and `tools/arena_check.gd` fails if the two ever disagree.
 const MAPS := [
 	{"name": "BRIDGEWORKS", "about": "Bridges and decks between two ends, with jump pads."},
 	{"name": "REACTOR FOUNDRY", "about": "A foundry floor fought over round the reactor."},
-	{"name": "ORBITAL SCAFFOLD", "about": "Low gravity decks and ramps out in orbit."},
-	{"name": "SKYRIG", "about": "A low gravity rig. Long jumps, long drops."},
-	{"name": "DEADHALL", "about": "Tight brick halls, stairs and a lava pit."},
-	{"name": "HELIX STATION", "about": "An industrial atrium: pit, catwalk ring, gallery and corner rooms."},
-	{"name": "SALVAGE YARD", "about": "Container lanes, a crane deck and a night scrapyard."},
-	{"name": "FACING WORLDS", "about": "Two asteroid towers, a two-lane bridge and a flag dais. Deathmatch adaptation."},
-	{"name": "DECK 16", "about": "Three-tier industrial hall: slime pools, catwalk ring, rocket chamber."},
-	{"name": "PHOBOS", "about": "Low-gravity station: three-level core, sniper tower, outer-space roof."},
+	{"name": "HELIX STATION", "about": "An underground atrium: masonry, a black pit you can fight out of, a catwalk ring and a gallery."},
+	{"name": "SALVAGE YARD", "about": "Container lanes, a crane deck and a night scrapyard, with a few decks hanging over the lanes."},
+	{"name": "PSYCHOSIS BASIN", "about": "A violet lake under an ancient platform complex, watched."},
 	{"name": "CITY TO MOON", "about": "Tower City's dense core, highways, landmarks and train, with a direct climb to the moon."},
 	{"name": "JOURNEY", "about": "You wake at the bottom. Nothing is explained."},
 ]
@@ -47,7 +44,7 @@ var mp_kind := "arena"    # "arena" or "roam": which of the two multiplayer entr
 var controls_tab := "keys"   # "keys" or "pad"
 var capturing_pad := ""
 var pending := {}         # a rebind waiting on what to do with the action that already held it
-const JOURNEY := 11       # Crawling Out of Hell: its own entry, never in a room
+const JOURNEY := MapCatalog.JOURNEY   # Crawling Out of Hell: its own entry, never in a room
 var last_rooms = null
 var turntable: Node3D      # the character preview, while that page is open
 var preview_parts := {}    # its joints, so the preview can breathe and wobble
@@ -55,7 +52,12 @@ var preview_walk := {}
 var preview_camera: Camera3D
 var preview_yaw := 0.45
 var preview_zoom := 1.0
-var preview_pitch := -0.03
+var preview_bounds := AABB(Vector3(-0.35, 0, -0.2), Vector3(0.7, 1.9, 0.4))
+var preview_points := PackedVector2Array()   # each vertex as (out from the turn axis, from the model's middle)
+var preview_fit_size := Vector2.ZERO          # the panel shape the framing distance was worked out for
+var preview_fit_distance := 4.0
+var preview_view_size := Vector2.ZERO
+var preview_mouse_mode_before_drag := Input.MOUSE_MODE_VISIBLE
 var preview_drag := false
 var preview_manual := false   # the player has taken the turn by hand; stop the idle spin
 var preview_light := 0
@@ -92,7 +94,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 	elif next_page != "character":
 		keep_rooms = false
 	# The main menu sits over the city; coming back from an arena preview builds it again.
-	if next_page == "main" and game.menu_city and game.arena_choice != 10 and not game.mp.connected():
+	if next_page == "main" and game.menu_city and game.arena_choice != game.CITY and not game.mp.connected():
 		game._set_arena(10)
 	var scrolled := scroller.scroll_vertical if next_page == page and is_instance_valid(scroller) else 0
 	page = next_page
@@ -131,7 +133,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		scroller.set_deferred("scroll_vertical", scrolled)
 	# The city flight shows behind every page of the front end, not behind the pause menu.
 	if is_instance_valid(game.flyover):
-		game.flyover.set_active(game.game_state == "title" and game.arena_choice == 10 and not page in ["pause", "finished"])
+		game.flyover.set_active(game.game_state == "title" and game.arena_choice == game.CITY and not page in ["pause", "finished"])
 
 # For tests and screenshots: a page by name, with the choices that lead to it.
 func open_named(name: String) -> void:
@@ -210,6 +212,10 @@ func _label(parent: Control, text: String, font_size: int, color: Color, bold: b
 	label.add_theme_color_override("font_color", color)
 	if bold:
 		label.add_theme_font_override("font", heavy)
+	# A hint that runs the width of the page wraps instead of pushing the column wider than the panel
+	# it scrolls in. A label inside a row keeps its one line: its row has its own columns to share.
+	if parent == column:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(label)
 	return label
 
@@ -768,9 +774,12 @@ func _creator_proportion(slot: int, label: String, enabled: bool = true) -> void
 	slider.editable = true
 
 func _creator_species(look: Array) -> void:
+	var options := Fighter.SPECIES if Fighter.is_female(look) else [Fighter.SPECIES[0]]
 	_choice("species", "SPECIES", Fighter.option_name(7, look[7]), func(step):
 		var s: Array = game.settings.look
-		s[7] = posmod(s[7] + step, Fighter.SPECIES.size())
+		var current := options.find(Fighter.SPECIES[s[7]])
+		s[7] = 0 if options.size() == 1 else posmod(current + step, options.size())
+		s[7] = Fighter.SPECIES.find(options[s[7]])
 		if s[7] == 1:
 			if s[33] == 0:
 				s[33] = 1
@@ -778,18 +787,11 @@ func _creator_species(look: Array) -> void:
 				s[34] = 1
 			s[35] = 0
 			s[36] = 1
-		elif s[7] == 2:
-			if s[33] == 1:
-				s[33] = 0
-			if s[34] != 0:
-				s[34] = 0
-			if s[35] == 0:
-				s[35] = 2
 		game.settings.save()
 		open("character"))
 	_creator_choice(22, "SKIN", Fighter.SKINS[look[22]][1].lightened(0.15))
 	_creator_choice(23, "MARKINGS", Fighter.SKINS[look[22]][1].lightened(0.15))
-	_label(column, "Ears, a tail and horns can be added to any species, so a human can have cat ears.", 13, DIM)
+	_label(column, "Ears, tails, horns and whiskers remain available as individual features.", 13, DIM)
 	_creator_choice(33, "EARS", Fighter.SKINS[look[22]][1].lightened(0.15))
 	_creator_choice(34, "TAIL", Fighter.HAIR_COLOURS[look[9]][1].lightened(0.15))
 	_creator_choice(35, "HORNS", Color(0.86, 0.8, 0.68))
@@ -924,6 +926,7 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 		var want := Vector2i(maxi(2, int(holder.size.x)), maxi(2, int(holder.size.y)))
 		if view.size != want:
 			view.size = want
+			_place_preview_camera()
 	fit.call()
 	holder.resized.connect(fit)
 	var environment := Environment.new()
@@ -968,6 +971,10 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 	turntable.rotation.y = preview_yaw
 	preview_walk = {}
 	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look)))
+	# Measure the finished fighter once. It is rebuilt whenever the look changes (the page reopens), so
+	# the camera can frame the real model rather than the standing default.
+	_measure_preview()
+	_place_preview_camera()
 	if not interactive:
 		return
 	# A showroom: drag to turn it, wheel to zoom, and buttons for the three views that matter.
@@ -995,8 +1002,8 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.clip_text = true
-	_zoom_button(controls, "−", -0.12)
-	_zoom_button(controls, "+", 0.12)
+	_zoom_button(controls, "−", 0.12)
+	_zoom_button(controls, "+", -0.12)
 	var relight := func() -> void:
 		preview_light = (preview_light + 1) % 3
 		_preview_lighting()
@@ -1006,7 +1013,7 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 
 func _zoom_button(parent: Control, text: String, amount: float) -> void:
 	var zoom := func() -> void:
-		preview_zoom = clampf(preview_zoom + amount, 0.55, 1.8)
+		preview_zoom = clampf(preview_zoom + amount, 0.62, 1.55)
 		preview_manual = true
 		_place_preview_camera()
 	var b := _button(parent, text, zoom, 28, 13)
@@ -1014,10 +1021,99 @@ func _zoom_button(parent: Control, text: String, amount: float) -> void:
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _place_preview_camera() -> void:
-	if not is_instance_valid(preview_camera):
+	# A page being rebuilt can resize the new holder while the previous page's camera is still the
+	# only one on this menu, so the camera must be in the tree and have its own viewport before use.
+	if not is_instance_valid(preview_camera) or not preview_camera.is_inside_tree():
 		return
-	preview_camera.position = Vector3(0, 1.02 + preview_pitch * 0.6, -3.55 * preview_zoom)
-	preview_camera.rotation = Vector3(preview_pitch, PI, 0)
+	var viewport := preview_camera.get_viewport()
+	if viewport == null:
+		return
+	var center := preview_bounds.get_center()
+	# The model spins around the turntable's vertical axis, so the camera frames that axis: the figure
+	# stays the same size and in the same place at every angle, and nothing pokes out as it turns.
+	center.x = 0.0
+	center.z = 0.0
+	var viewport_size := Vector2(viewport.get_visible_rect().size)
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		viewport_size = Vector2(1, 1)
+	preview_view_size = viewport_size
+	# A holder being laid out can be a pixel or two wide for a moment; frame for the first real size.
+	if viewport_size.x >= 32.0 and viewport_size.y >= 32.0 and preview_fit_size != viewport_size:
+		preview_fit_size = viewport_size
+		preview_fit_distance = _preview_fit_distance(viewport_size)
+	var distance := maxf(preview_fit_distance, 0.6) * preview_zoom
+	preview_camera.position = center + Vector3(0, 0, -distance)
+	preview_camera.look_at(center, Vector3.UP)
+
+# The nearest distance at which every vertex of the fighter, turned to any angle, stays inside the part
+# of the panel the hint line and the button row do not cover. Worked out once per panel shape.
+func _preview_fit_distance(viewport_size: Vector2) -> float:
+	var framed := Vector2(maxf(viewport_size.x - 24.0, 80.0), maxf(viewport_size.y - 88.0, 80.0))
+	var vertical_fov := deg_to_rad(preview_camera.fov)
+	var horizontal_fov := 2.0 * atan(tan(vertical_fov * 0.5) * viewport_size.x / viewport_size.y)
+	var tan_v: float = maxf(tan(vertical_fov * 0.5) * framed.y / viewport_size.y, 0.01)
+	var tan_h: float = maxf(tan(horizontal_fov * 0.5) * framed.x / viewport_size.x, 0.01)
+	var clearance := 1.06   # a little air around the model, so the outline never touches the edge
+	var need := 0.6
+	for point in preview_points:
+		# `point.x` is the vertex's distance out from the turn axis and `point.y` its distance above or
+		# below the model's middle. Turned toward the camera the vertex is `x` closer, so the frame has
+		# to start that much further back; turned sideways it is `x` off the axis.
+		need = maxf(need, maxf(point.y * clearance / tan_v + point.x, point.x * clearance / tan_h))
+	return need
+
+func _measure_preview() -> void:
+	# Every vertex of the built fighter, in the turntable's own space, as (distance out from the turn
+	# axis, distance from the model's middle). The bounds and the framing both come from this one walk,
+	# which only runs when the look is rebuilt, never per frame.
+	preview_points = PackedVector2Array()
+	preview_fit_size = Vector2.ZERO
+	var bounds := AABB(Vector3(-0.35, 0.0, -0.2), Vector3(0.7, 1.9, 0.4))
+	if not is_instance_valid(turntable):
+		preview_bounds = bounds
+		return
+	var found := false
+	var root_scale := turntable.scale
+	var points := PackedVector2Array()
+	for node in turntable.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh == null:
+			continue
+		var relative := mesh_node.transform
+		var ancestor := mesh_node.get_parent()
+		while ancestor != null and ancestor != turntable:
+			relative = ancestor.transform * relative
+			ancestor = ancestor.get_parent()
+		for surface in mesh_node.mesh.get_surface_count():
+			var arrays := mesh_node.mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var count := vertices.size()
+			for i in range(0, count, maxi(1, count / 400)):
+				var point: Vector3 = relative * vertices[i]
+				point *= root_scale
+				points.append(Vector2(sqrt(point.x * point.x + point.z * point.z), point.y))
+				if not found:
+					bounds = AABB(point, Vector3.ZERO)
+					found = true
+				else:
+					bounds = bounds.expand(point)
+	if found:
+		preview_bounds = bounds
+		var middle := bounds.get_center().y
+		for point in points:
+			preview_points.append(Vector2(point.x, absf(point.y - middle)))
+	else:
+		preview_bounds = AABB(Vector3(-0.35, 0.0, -0.2), Vector3(0.7, 1.9, 0.4))
+
+func _preview_model_bounds() -> AABB:
+	_measure_preview()
+	return preview_bounds
+
+func _stop_preview_drag() -> void:
+	if not preview_drag:
+		return
+	preview_drag = false
+	Input.mouse_mode = preview_mouse_mode_before_drag
 
 func _preview_lighting() -> void:
 	var moods := [[1.3, 1.1, 0.7, 0.65], [1.7, 0.7, 0.45, 0.4], [0.85, 0.95, 1.35, 0.8]]
@@ -1029,23 +1125,24 @@ func _preview_lighting() -> void:
 func _preview_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			preview_drag = event.pressed
-			if event.pressed:
+			if event.pressed and not preview_drag:
+				preview_mouse_mode_before_drag = Input.mouse_mode
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				preview_drag = true
 				preview_manual = true
+			elif not event.pressed:
+				_stop_preview_drag()
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			preview_zoom = clampf(preview_zoom - 0.12, 0.55, 1.8)
+			preview_zoom = clampf(preview_zoom - 0.12, 0.62, 1.55)
 			preview_manual = true
 			_place_preview_camera()
 			get_viewport().set_input_as_handled()
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			preview_zoom = clampf(preview_zoom + 0.12, 0.55, 1.8)
+			preview_zoom = clampf(preview_zoom + 0.12, 0.62, 1.55)
 			preview_manual = true
 			_place_preview_camera()
 			get_viewport().set_input_as_handled()
-	elif event is InputEventMouseMotion and preview_drag:
-		preview_yaw += event.relative.x * 0.012
-		preview_pitch = clampf(preview_pitch - event.relative.y * 0.003, -0.42, 0.35)
-		_place_preview_camera()
+	# Captured motion is handled by _input so it continues outside the preview Control.
 
 
 # The right-hand column of the arena and multiplayer pages: the player's own fighter, and the way in.
@@ -1156,7 +1253,7 @@ func _singleplayer_arena() -> void:
 		game.mp.leave()
 	if game.mp.bot_count < 1:
 		game.mp.configure(game.mp.teams_mode, 3, game.mp.skill)
-	if is_world(game.arena_choice) or game.arena_choice == 10:
+	if is_world(game.arena_choice):
 		game._choose_arena(_remembered(false))
 	else:
 		open("play")
@@ -1660,6 +1757,10 @@ func _finished_page() -> void:
 	_primary("PLAY AGAIN", game._play_again).grab_focus()
 	_button(column, "MAIN MENU", game._go_to_menu)
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_stop_preview_drag()
+
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -1682,8 +1783,13 @@ func _input(event: InputEvent) -> void:
 		open("options_controls")
 		return
 	var pressed: bool = (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed() and not event.is_echo()
+	if preview_drag and event is InputEventMouseMotion:
+		preview_yaw += event.relative.x * 0.012
+		if is_instance_valid(turntable):
+			turntable.rotation.y = preview_yaw
+		get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		preview_drag = false
+		_stop_preview_drag()
 	if not pressed:
 		return
 	var escape: bool = event is InputEventKey and event.keycode == KEY_ESCAPE

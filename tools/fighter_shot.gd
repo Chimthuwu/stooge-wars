@@ -5,7 +5,8 @@ extends SceneTree
 
 const Fighter = preload("res://fighter.gd")
 
-const NAMES := ["bots_a", "bots_b", "bodies_male", "bodies_feminine", "figures", "figures_near", "heads", "backs", "menu_main", "menu_character", "menu_play"]
+const NAMES := ["bots_a", "bots_b", "bodies_male", "bodies_feminine", "figures", "figures_near", "heads", "backs",
+	"female_front", "female_side", "female_rear", "menu_main", "menu_character", "menu_play"]
 
 var game: Node
 var folder := "user://fightershots"
@@ -70,13 +71,16 @@ func _setup() -> void:
 			for i in Fighter.BACKS.size():
 				looks.append([6, 9, i, 6, 14, 3, 2])
 			_line(looks, 1.05, PI - 0.45)
-		8:
+		8, 9, 10:
+			var turn: float = [0.0, PI * 0.5, PI][step - 8]
+			_line([[9, 13, 1, 6, 14, 3, 0]], 1.0, turn)
+		11:
 			camera.queue_free()
 			stage.queue_free()
 			game.screen.open("main")
-		9:
+		12:
 			game.screen.open("character")
-		10:
+		13:
 			game.screen.open_named("singleplayer_arena")
 
 func _process(_delta: float) -> bool:
@@ -100,7 +104,7 @@ func _process(_delta: float) -> bool:
 		room.add_child(light)
 		_setup()
 		return false
-	if step < 8:
+	if step < 11:
 		camera.make_current()
 		game.screen.visible = false
 	settle += 1
