@@ -13,11 +13,17 @@ const Shapes = preload("res://sky/eyes.gd")
 const Watchers = preload("res://watchers.gd")
 var great_eye: MeshInstance3D
 var region_air: Array = []
+# The light as it stands, faded toward the room or the night underfoot (see _blend_air).
+var lit_ambient := Color.BLACK
+var lit_energy := -1.0
+var lit_fog := Color.BLACK
+var lit_density := -1.0
+var lit_key := -1.0
 # Ambient, fog and sky for each region of the climb (HellLevel.REGIONS); any other keeps the violet.
 const REGION_AIR := {
-	"THE HANGING THREADS": [Color(0.17, 0.25, 0.22), Color(0.014, 0.05, 0.038), Color(0.006, 0.03, 0.022)],
-	"THE SLEEPLESS CHOIR": [Color(0.25, 0.17, 0.3), Color(0.055, 0.018, 0.065), Color(0.035, 0.008, 0.045)],
-	"THE PALE REACH": [Color(0.3, 0.31, 0.33), Color(0.06, 0.065, 0.075), Color(0.055, 0.06, 0.075)],
+	"THE HANGING THREADS": [Color(0.3, 0.46, 0.4), Color(0.025, 0.1, 0.075), Color(0.006, 0.03, 0.022)],
+	"THE SLEEPLESS CHOIR": [Color(0.46, 0.32, 0.55), Color(0.11, 0.035, 0.13), Color(0.035, 0.008, 0.045)],
+	"THE PALE REACH": [Color(0.55, 0.57, 0.6), Color(0.13, 0.14, 0.16), Color(0.055, 0.06, 0.075)],
 }
 const Visions = preload("res://sky/hell_visions.gd")
 const Eyes = preload("res://sky/hell_eyes.gd")
@@ -190,31 +196,52 @@ func _blend_air(delta: float) -> void:
 		return
 	var air: Environment = game.world_environment.environment
 	var crypt: bool = campaign.state < Campaign.State.REVEALED or level.indoors(game.camera.global_position)
+	# A dark night, not a black one: enough ambient and haze for the stone's own grain and the next
+	# platform to read, with the lamps, the lit edges and the eyes doing the rest.
+	var ambient := Color(0.30, 0.30, 0.45)
+	var energy := 1.3
+	var fog := Color(0.058, 0.045, 0.105)
+	var density := 0.0018 if campaign.state == Campaign.State.REVEALED else 0.0032
 	if crypt:
-		air.ambient_light_color = Color(0.34,0.38,0.36)
-		air.ambient_light_energy = 1.35
-		air.fog_density = 0.012
-		air.fog_light_color = Color(0.018,0.023,0.021)
-		game.arena_key_light.light_energy = 0.18
+		ambient = Color(0.34, 0.38, 0.36)
+		energy = 1.35
+		density = 0.012
+		fog = Color(0.018, 0.023, 0.021)
 	else:
-		# Outdoors is as deep as the crypt now: the owner found the old open air washed, all lavender
-		# ambient with nothing left of the night. Less ambient, so the lamps, the eyes and the lit edges
-		# of the stone carry the picture, and a heavier and darker fog for the distance to be lost in.
-		air.ambient_light_color = Color(0.19, 0.20, 0.31)
-		air.ambient_light_energy = 1.0
-		air.fog_density = 0.0016 if campaign.state == Campaign.State.REVEALED else 0.0030
-		air.fog_light_color = Color(0.035, 0.025, 0.07)
 		# Each stretch of the climb is another world: the air turns as you land in it.
-		var look: Array = REGION_AIR.get(level.region_of(maxi(campaign.current_landing, 0)), [Color(0.19, 0.20, 0.31), Color(0.035, 0.025, 0.07), Color(0.012, 0.008, 0.03)])
+		var look: Array = REGION_AIR.get(level.region_of(maxi(campaign.current_landing, 0)), [ambient, fog, Color(0.012, 0.008, 0.03)])
 		var turn := 1.0 - exp(-delta * 0.6)
 		if region_air.is_empty():
 			region_air = look.duplicate()
 		for k in 3:
 			region_air[k] = (region_air[k] as Color).lerp(look[k], turn)
-		air.ambient_light_color = region_air[0]
-		air.fog_light_color = region_air[1]
+		ambient = region_air[0]
+		fog = region_air[1]
 		# The Depths' sky is a furnace; here it is a starless violet.
 		air.background_mode = Environment.BG_COLOR
 		air.background_color = region_air[2]
 		air.fog_sky_affect = 1.0
 		game.camera.far = 1800
+	# Crossing a doorway used to snap the whole picture brighter or darker in one frame, which read as
+	# a punch of brightness. Over a moment instead, the way a room gives way to the night. The values
+	# are held here and assigned outright, because the world's own blend writes its own in every frame.
+	var step := 1.0 - exp(-delta * 2.5)
+	if lit_energy < 0.0:
+		lit_ambient = air.ambient_light_color
+		lit_energy = air.ambient_light_energy
+		lit_fog = air.fog_light_color
+		lit_density = air.fog_density
+		lit_key = game.arena_key_light.light_energy
+	lit_ambient = lit_ambient.lerp(ambient, step)
+	lit_energy = lerpf(lit_energy, energy, step)
+	lit_fog = lit_fog.lerp(fog, step)
+	lit_density = lerpf(lit_density, density, step)
+	air.ambient_light_color = lit_ambient
+	air.ambient_light_energy = lit_energy
+	air.fog_light_color = lit_fog
+	air.fog_density = lit_density
+	# The key light too: indoors only a whisper of it, outdoors the world's own. Snapping it back on at
+	# the door was the bright punch the owner felt on stepping out.
+	var key_target: float = game.arena_key_light.light_energy if not crypt else 0.18
+	lit_key = lerpf(lit_key, key_target, step)
+	game.arena_key_light.light_energy = lit_key
