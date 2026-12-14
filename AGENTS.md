@@ -1,5 +1,24 @@
 # Working on Stooge Wars: current state and rules
 
+## REQUIRED LOCAL AGENT SYNC — 2026-12-15
+
+**The canonical project is now updated on `origin/main`.** The complete `city-recovery` work and the Trooper arm-placement fix have been merged into `main` (merge commit `b45bb171bd35708f5404aea5bb230d7fe4e6f19e`). Any existing local clone or agent worktree must fetch and sync before doing more work against this repository.
+
+For a clean checkout, run:
+
+```bash
+git status --short --branch
+git fetch origin
+git switch main
+git pull --ff-only origin main
+git status --short --branch
+```
+
+Then confirm the checkout contains the latest `origin/main` commit with `git rev-parse HEAD` and `git rev-parse origin/main`. They should match at the time of syncing.
+
+**Do not overwrite local work to make the pull succeed.** If `git status` shows uncommitted changes, preserve them first; do not run `git reset --hard`, `git clean -fd`, or discard/stash the owner's changes without permission. If a local branch has diverged, stop and report the branch/commit state rather than force-resetting it. New work should branch from the updated `main`. Do not continue from the old pre-promotion `main` snapshot.
+
+
 This is the source of truth for the current state. Where an older document disagrees, this one wins:
 
 - `PLAN-SKYWORLD.md` and `to-do.md` are largely history.
@@ -9,7 +28,7 @@ This is the source of truth for the current state. Where an older document disag
 
 ## Where the work is
 
-- **Branches:** `main` and `city-recovery` are at the same commit. The old hand-built city (`sky/city_moon.gd`) is gone from both.
+- **Branches:** `main` contains the promoted `city-recovery` work, including the character creator and current Journey/city/arena implementation. `city-recovery` is retained as its pre-promotion development branch; use updated `main` for new work. The old hand-built city (`sky/city_moon.gd`) is gone.
   - Check `git status` before editing. Never reset, clean, stash or overwrite someone's uncommitted changes.
   - Don't merge, rebase, push to `main`, publish or deploy unless the owner asks.
 - **Engine:** Godot 4.7, GDScript, Compatibility renderer. Entry point: `Main.tscn` → `game.gd`.
