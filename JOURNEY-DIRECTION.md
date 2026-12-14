@@ -129,6 +129,31 @@ The owner's idea, and it uses the machinery that already exists:
   **ASCII** biome where the environment itself turns to text — then, higher still, **merge those with
   the hell biome** to introduce it. The merge is how hell is meant to arrive: earned, not announced.
 
+## Enemies later: the cloaked cultists (owner, 2026-12-14)
+
+The hooded figures — the ones standing round you when you wake (`hell_tricks.setup`), the follower
+that comes nearer every time you look away, the figures the climb puts out, the ring of a fit, and the
+colossal vigil in the Chain Cloister — are the best of the cast to the owner and should become an
+enemy **later on**. As built they are visions (`sky/hell_tricks.gd`, `_hooded()`), so they cannot be
+shot and cannot hurt anybody, and that must stay true for the visions: a figure that is a lie must
+never be a fight. The enemy is a separate creature built on the same silhouette, not the same object
+with damage switched on.
+
+What it should be:
+
+- **Slow, patient, and wrong.** They walk rather than run, they do not flinch, and a shot that lands
+  should barely stop them. They close from a distance and are dangerous close up, where the insects
+  are fast and nervous at range; that contrast is the point.
+- **They gather.** One is a warning; three coming along the same corridor is the danger. Put them on
+the landings and in the rooms where there is room to see them coming.
+- **Faces.** The hood and the mounted eye (`sky/eyes.gd`, `mounted()`) stay exactly as they are. A cultist
+  that loses its hood is not a cultist.
+- **Fight them with the framework that exists:** a kind in `sky/creature.gd` / `sky/enemy_kinds.gd`,
+  authored on request through `Critters.authored` in the way the climb's insects and apes already are,
+  with the dead staying dead and the counts coming from the landing as the monkeys' do. No new
+  spawning machinery.
+- **Nothing from another game.** The hood, robe and eye are the game's own (see `ART_DIRECTION.md`).
+
 ## What "done" looks like here
 
 - Walking into a room or onto a landing, the picture reads as composed: one clear image, the danger
