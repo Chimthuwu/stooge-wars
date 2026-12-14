@@ -53,6 +53,13 @@ func _initialize() -> void:
 	var skin: Color = (Eyes.mounted(0.3).material_override as ShaderMaterial).get_shader_parameter("lid")
 	_check("every eye colour is set on the material, not left to the shader's default (loose: %s)" % str(loose), loose.is_empty())
 	_check("the lid round the iris is dark, not white (%.2f)" % skin.get_luminance(), skin.get_luminance() < 0.2)
+	# A mounted eye must own its material: swapping the shader onto an eye already made came through as a
+	# blank white plate in exported builds, so the two never share one, and the mounted shader is its own.
+	var billboard: ShaderMaterial = Eyes.eye(0.3).material_override
+	var mounted: ShaderMaterial = Eyes.mounted(0.3).material_override
+	var code: String = mounted.shader.code
+	_check("a mounted eye has a material and shader of its own (shared: %s)" % str(billboard == mounted or billboard.shader == mounted.shader), billboard != mounted and billboard.shader != mounted.shader)
+	_check("and that shader draws the eye itself (vertex %s, fragment %s)" % [str(code.contains("void vertex")), str(code.contains("void fragment"))], not code.contains("void vertex") and code.contains("void fragment"))
 
 func _physics_process(_d: float) -> bool:
 	if game.warming:

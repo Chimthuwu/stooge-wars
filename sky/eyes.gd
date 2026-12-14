@@ -175,10 +175,26 @@ static func eye(wide: float, iris: Color = Color(0.55, 0.9, 0.75), open: float =
 
 # An eye set into a surface: faces its own +z, does not turn. Set its transform, then scale by `wide`.
 static func mounted(wide: float, iris: Color = Color(0.55, 0.9, 0.75), open: float = 1.0) -> MeshInstance3D:
-	var node := eye(wide, iris, open)
 	var code: String = BILLBOARD % EYE_CODE
 	code = code.substr(0, code.find("void vertex()")) + code.substr(code.find("void fragment() {\n\tvec2 p = UV"))
-	(node.material_override as ShaderMaterial).shader = _shader("mounted", code)
+	# A material of its own, built with this shader from the start: swapping the shader on an eye already
+	# made came through as a blank white plate in exported builds, whatever the material said it held.
+	var material := ShaderMaterial.new()
+	material.shader = _shader("mounted", code)
+	material.set_shader_parameter("iris", iris)
+	material.set_shader_parameter("open", open)
+	material.set_shader_parameter("lid", Color(0.055, 0.03, 0.07))
+	material.set_shader_parameter("glow", 1.0)
+	material.set_shader_parameter("dilate", 0.4)
+	material.set_shader_parameter("gaze", Vector2.ZERO)
+	var node := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	node.mesh = quad
+	node.scale = Vector3.ONE * wide
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.custom_aabb = AABB(Vector3.ONE * -0.75, Vector3.ONE * 1.5)
 	return node
 
 # A ritual circle lying flat (facing up), `wide` metres across.
