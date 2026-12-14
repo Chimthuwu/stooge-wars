@@ -483,6 +483,16 @@ func _run() -> void:
 	_clear(rig)
 	var male_parts := Fighter.build(rig, [1, 4, 0, 4, 13, 3, 0], null)
 	_check("a masculine body still builds its original body and gun", male_parts.has("torso_mesh") and male_parts.torso_mesh != null and _points(male_parts, "torso") > 0 and male_parts.has("gun"))
+	_clear(rig)
+	var trooper_look := Fighter.default_look()
+	trooper_look[1] = 13
+	var trooper_parts := Fighter.build(rig, trooper_look, null)
+	var trooper_left_hold := trooper_parts.l_shoulder.get_node("Hold") as Node3D
+	var trooper_right_hold := trooper_parts.r_shoulder.get_node("Hold") as Node3D
+	var trooper_left_arm := trooper_parts.l_shoulder.find_child("l_upperSuit", true, false) as MeshInstance3D
+	var trooper_right_arm := trooper_parts.r_shoulder.find_child("r_upperSuit", true, false) as MeshInstance3D
+	_check("the TROOPER builds both upper-arm meshes", is_instance_valid(trooper_left_arm) and trooper_left_arm.mesh != null and is_instance_valid(trooper_right_arm) and trooper_right_arm.mesh != null)
+	_check("masculine arm offsets stay outboard and attached", trooper_left_hold.position.x < -0.05 and trooper_right_hold.position.x > 0.05 and absf(trooper_left_hold.position.x) <= 0.12 and absf(trooper_right_hold.position.x) <= 0.12)
 	# ---------------------------------------------------------------- secondary motion
 	_clear(rig)
 	var jiggle_look := human.duplicate()
