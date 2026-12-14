@@ -267,8 +267,12 @@ static func build_yard(root: Node3D) -> Dictionary:
 			var x := float(block[0]) + 6.0
 			while x < float(block[1]) - 5.0:
 				var stack := 1 + (n * 7 + int(absf(row_z))) % 3
-				for level in range(stack):
-					_container(root, Vector3(x, 1.3 + 2.6 * level, row_z), true, cmats[(n + level) % cmats.size()], amber if (n + level) % 2 == 0 else teal)
+				# The three deck flights cross these rows at x -46, 0 and 46, and the ramp surface is
+				# still below a three-high stack's top where it crosses, so the stack would stand
+				# through the ramp and stop anything walking up it. Those stacks are left out.
+				if Vector2(x, row_z) not in [Vector2(-48.0, -38.0), Vector2(-4.0, -38.0), Vector2(46.0, 38.0)]:
+					for level in range(stack):
+						_container(root, Vector3(x, 1.3 + 2.6 * level, row_z), true, cmats[(n + level) % cmats.size()], amber if (n + level) % 2 == 0 else teal)
 				n += 1
 				x += 12.0
 	# A stair of crates up onto each outer block, so the rooftops are reachable.
