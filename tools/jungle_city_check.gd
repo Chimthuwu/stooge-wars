@@ -27,6 +27,10 @@ var stage_frame := 0
 var rounds := 0
 var jungle_deck
 var plain_deck
+var jungle_spot := Vector3.ZERO
+var jungle_high := 10.0
+var plain_spot := Vector3.ZERO
+var plain_high := 10.0
 var group_count := 0
 var spots: Array = []
 
@@ -62,12 +66,17 @@ func _build(key: Vector3i, forest := true) -> Node3D:
 
 # Instances per shape, over the merged tree parts in a chunk.
 func _parts(chunk: Node3D) -> Dictionary:
-	var count := {"cylinder": 0, "box": 0, "ball": 0, "batches": 0}
+	var count := {"cylinder": 0, "taper": 0, "box": 0, "ball": 0, "batches": 0}
 	for node in chunk.get_children():
 		if node is MultiMeshInstance3D and node.is_in_group("tree_grow"):
 			count.batches += 1
 			var mesh: Mesh = node.multimesh.mesh
-			var kind := "cylinder" if mesh is CylinderMesh else ("ball" if mesh is SphereMesh else "box")
+			var kind := "box"
+			if mesh is CylinderMesh:
+				# A limb tapers; a straight column does not.
+				kind = "taper" if not is_equal_approx((mesh as CylinderMesh).top_radius, (mesh as CylinderMesh).bottom_radius) else "cylinder"
+			elif mesh is SphereMesh:
+				kind = "ball"
 			count[kind] += node.multimesh.instance_count
 	return count
 
@@ -136,20 +145,22 @@ func _static_checks() -> void:
 			var parts := _parts(chunk)
 			var upper := minf(corner.y + w.CHUNK.y, here.top - 1.0)
 			var opened: bool = w._forest_open(here, key, Vector3(corner.x + w.BLOCK * 0.5, 0, corner.z + w.BLOCK * 0.5), corner.y, upper, corner.y + w.CHUNK.y, w._width_at(here, corner.y))
-			if parts.cylinder > 0:
+			if parts.cylinder + parts.taper > 0:
 				saw_trunk = true
-			if key.y == 1 and parts.box >= 8:
+			if key.y == 1 and parts.taper >= 8:
 				saw_roots = true
 			if here.top <= corner.y + w.CHUNK.y and parts.ball >= 18:
 				saw_canopy = true
 			if opened:
-				_check(parts.cylinder == 0, "%s %s row %d: the rooms and the railway are not walled in by a trunk" % [kind, at, key.y])
-			batches_ok = batches_ok and parts.batches <= 8
+				_check(parts.cylinder + parts.taper == 0, "%s %s row %d: the rooms and the railway are not walled in by a trunk" % [kind, at, key.y])
+			# Leaf cards cost two batches (two greens) on top of the balls and the bark, so the ceiling is
+			# twelve now; city_perf measures what that actually costs.
+			batches_ok = batches_ok and parts.batches <= 12
 			_free(chunk)
 		_check(saw_trunk, "%s %s: a trunk in the chunks that are not rooms" % [kind, at])
 		_check(saw_roots, "%s %s: buttress roots under the lowest chunk" % [kind, at])
 		_check(saw_canopy, "%s %s: a layered canopy over the roof" % [kind, at])
-		_check(batches_ok, "%s %s: its tree parts are merged into 8 batches or fewer per chunk" % [kind, at])
+		_check(batches_ok, "%s %s: its tree parts are merged into 12 batches or fewer per chunk" % [kind, at])
 	# Determinism: twice, and in another order.
 	var at: Vector2i = towers.get("core", Vector2i(1, 1))
 	var keys: Array = []
@@ -263,9 +274,15 @@ func _sample(fate: int):
 				return [piece.has_meta("deck"), piece.get_meta("deck", Vector3.ZERO), piece.global_position.distance_to(w.home)]
 	return null
 
-func _drop_on(deck) -> void:
-	var meta: Vector3 = deck.get_meta("deck")
-	game.player.global_position = deck.global_position + Vector3(0, meta.x + 2.5, 0)
+func _drop_on(deck, spot: Vector3, high: float) -> void:
+	# The chunk can have gone out of range since the hunt found it (the player has moved roofs, and
+	# the forest made every chunk dearer to build): stream it back before dropping.
+	var at: Vector3 = spot
+	if is_instance_valid(deck) and deck.has_meta("deck"):
+		at = deck.global_position
+		high = deck.get_meta("deck").x
+	w._stream(at, 10000)
+	game.player.global_position = at + Vector3(0, high + 2.5, 0)
 	game.player.velocity = Vector3.ZERO
 	game.game_state = "playing"
 
@@ -313,6 +330,10 @@ func _physics_process(_delta: float) -> bool:
 				if not pair.is_empty():
 					jungle_deck = pair[0]
 					plain_deck = pair[1]
+					jungle_spot = jungle_deck.global_position
+					jungle_high = jungle_deck.get_meta("deck").x
+					plain_spot = plain_deck.global_position
+					plain_high = plain_deck.get_meta("deck").x
 					print("INFO landing pair: jungle ", jungle_deck.global_position, " plain ", plain_deck.global_position)
 					stage = "to_jungle"
 					stage_frame = 0
@@ -322,7 +343,7 @@ func _physics_process(_delta: float) -> bool:
 				return true
 		"to_jungle":
 			if stage_frame == 1:
-				_drop_on(jungle_deck)
+				_drop_on(jungle_deck, jungle_spot, jungle_high)
 			# The blend is eased toward its target by the world's own frame update.
 			if w.biome == w.Biomes.JUNGLE and w.look_mix.x > 0.95:
 				_check(true, "round %d: landing on a jungle platform enters Jungle (blend %.2f)" % [rounds + 1, w.look_mix.x])
@@ -335,7 +356,7 @@ func _physics_process(_delta: float) -> bool:
 				return true
 		"to_plain":
 			if stage_frame == 1:
-				_drop_on(plain_deck)
+				_drop_on(plain_deck, plain_spot, plain_high)
 			if w.biome == w.Biomes.PLAIN and not w.Batch.trees_on:
 				_check(true, "round %d: landing on a plain platform returns the city to normal (blend %.3f)" % [rounds + 1, w.look_mix.x])
 				_check(w.look_mix.x < 0.01, "round %d: the blend is back to nothing (%.4f)" % [rounds + 1, w.look_mix.x])

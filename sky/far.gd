@@ -113,9 +113,11 @@ void fragment() {
 	// Rain: wet, dark and cool, as the near walls are.
 	silhouette *= mix(1.0, 0.7, mixes.w);
 	silhouette = mix(silhouette, vec3(0.55, 0.62, 0.7), 0.6 * mixes2.x);
-	silhouette = mix(silhouette, mix(vec3(0.3, 0.08, 0.3), vec3(0.08, 0.28, 0.3), step(0.5, fract(at.y * 0.012 + body.b))), 0.6 * mixes2.y);
+	// Psychosis: ash-violet towers with their floors out of step, not rainbow ones.
+	silhouette = mix(silhouette, mix(vec3(0.10, 0.095, 0.13), vec3(0.055, 0.07, 0.08), step(0.5, fract(at.y * 0.012 + body.b))), 0.8 * mixes2.y);
 	silhouette = mix(silhouette, mix(vec3(0.02, 0.05, 0.25), vec3(0.015, 0.015, 0.08), step(0.5, fract(at.y * 0.03))), 0.7 * mixes2.z);
-	silhouette = mix(silhouette, vec3(0.1, 0.025, 0.025), 0.7 * mixes2.w);
+	// Hellscape: charred silhouettes, a dull red still in them.
+	silhouette = mix(silhouette, mix(vec3(0.085, 0.055, 0.05), vec3(0.04, 0.028, 0.026), step(0.5, fract(at.y * 0.03 + body.b))), 0.88 * mixes2.w);
 	// Weathering: floor seams and blotchy stains, so a wall is never one flat colour.
 	float stain = mix(hash(floor(vec2(at.x + at.z, at.y) / vec2(3.0, 7.0))), 0.5, smoothstep(60.0, 260.0, dist));
 	// Fine detail fades with distance so it does not crawl and shimmer.
@@ -145,6 +147,10 @@ void fragment() {
 				light += vec3(0.42, 0.28, 0.12);
 			}
 		}
+	}
+	// A burnt skyline still has heat in it: embers scattered through the distance, sparse and dull.
+	if (mixes2.w > 0.5) {
+		light += vec3(0.9, 0.28, 0.05) * 0.16 * step(0.93, hash(floor(at.xz * 0.06) + floor(at.y * 0.12))) * (1.0 - smoothstep(120.0, 1400.0, dist));
 	}
 	if (body.a > 1.5 && body.a < 2.5) {  // a lamp: lit all over
 		light = COLOR.rgb * COLOR.a;

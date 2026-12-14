@@ -163,8 +163,10 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 					block(root, middle + Vector3(-width * 0.2, here.top + 1.2, -width * 0.2), Vector3(3.5, 2.4, 3.5), concrete, (here.rim + 1) % 4)
 				elif roll < 0.65:
 					block(root, middle + Vector3(width * 0.25, here.top + 6.0, width * 0.25), Vector3(0.7, 12.0, 0.7), concrete)
+				_roof_kit(root, here, middle, width, key)
 	if forest_on:
 		_forest_tower(root, key, here, middle, floor_y, ceiling)
+	_biome_gear(root, key, here, middle, width, floor_y, ceiling)
 	_bridge(root, key, floor_y, ceiling)
 	# A sign hung out over an empty block: something to swing from.
 	if here.top == 0.0 and not here.has("giant") and not here.has("landmark") and rng.randf() < 0.16:
@@ -173,6 +175,63 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 		var turned := rng.randi_range(0, 1) * PI * 0.5
 		if not Highways.hits(at, Vector3(6.0, 2.0, 6.0)) and not on_track(at, Vector3(6.0, 2.0, 6.0)):
 			block(root, at, Vector3(12.0, 4.0, 0.5), concrete, rim, turned)
+
+# ---------------------------------------------------------------- what a roof carries
+
+# The kit on a roof: ducts lying across it, a water tank on legs, a mast with a red lamp, a dead
+# sign hung out over the edge, a railing down one side and cables drooping away toward the next
+# building. Decoration only, no collision, and all of it merges into the chunk's batches like every
+# other still piece.
+func _roof_kit(root: Node3D, here: Dictionary, middle: Vector3, width: float, key: Vector3i) -> void:
+	var kit := RandomNumberGenerator.new()
+	kit.seed = hash([SEED, "roofkit", key.x, key.z])
+	var top: float = here.top
+	var half := width * 0.5
+	var metal := matte(Color(0.19, 0.20, 0.21))
+	var duct := matte(Color(0.27, 0.28, 0.28))
+	var rust := matte(Journey.RUST * 0.65)
+	for i in kit.randi_range(1, 2):
+		var at := middle + Vector3(kit.randf_range(-half * 0.55, half * 0.55), top + 0.45, kit.randf_range(-half * 0.55, half * 0.55))
+		decoration(root, at, box_mesh(Vector3(kit.randf_range(2.5, 6.0), 0.85, kit.randf_range(0.8, 1.5))), duct, kit.randf() * TAU)
+	if kit.randf() < 0.6:
+		var foot := middle + Vector3(half * 0.42, top, -half * 0.42)
+		var tall := kit.randf_range(2.0, 3.6)
+		for leg in 4:
+			decoration(root, foot + Vector3((leg % 2) * 2.0 - 1.0, tall * 0.5, (leg / 2) * 2.0 - 1.0), box_mesh(Vector3(0.18, tall, 0.18)), metal)
+		decoration(root, foot + Vector3(0, tall + 1.2, 0), _forest_unit("cylinder"), rust).basis = Basis.from_scale(Vector3(2.8, 2.4, 2.8))
+		decoration(root, foot + Vector3(0, tall + 2.5, 0), box_mesh(Vector3(1.2, 0.2, 1.2)), metal)
+	if kit.randf() < 0.5:
+		var mast := middle + Vector3(-half * 0.4, top, half * 0.4)
+		var tall := kit.randf_range(8.0, 18.0)
+		decoration(root, mast + Vector3(0, tall * 0.5, 0), box_mesh(Vector3(0.26, tall, 0.26)), metal)
+		for bar in 3:
+			decoration(root, mast + Vector3(0, tall * (0.55 + bar * 0.15), 0), box_mesh(Vector3(kit.randf_range(2.5, 4.5), 0.16, 0.16)), metal, kit.randf() * 0.6)
+		decoration(root, mast + Vector3(0, tall + 0.3, 0), box_mesh(Vector3(0.3, 0.3, 0.3)), glow(Color(0.9, 0.15, 0.08)))
+	if kit.randf() < 0.45:
+		var face := Vector3.FORWARD.rotated(Vector3.UP, kit.randi_range(0, 3) * PI * 0.5)
+		var turn := atan2(face.x, face.z)
+		var at := middle + face * (half + 0.25) + Vector3(0, top + kit.randf_range(2.0, 4.0), 0)
+		decoration(root, at, box_mesh(Vector3(kit.randf_range(4.0, 7.0), kit.randf_range(1.2, 2.2), 0.22)), metal, turn)
+		decoration(root, at - face * 0.14 + Vector3(0, 0.3, 0), box_mesh(Vector3(4.0, 0.12, 0.06)), glow(Color(0.85, 0.55, 0.15)), turn)
+	var edge := Vector3.RIGHT.rotated(Vector3.UP, kit.randi_range(0, 3) * PI * 0.5)
+	var side := Vector3.UP.cross(edge)
+	for post in 7:
+		decoration(root, middle + edge * half + side * (post - 3.0) * (width / 7.0) + Vector3(0, top + 0.5, 0), box_mesh(Vector3(0.1, 1.0, 0.1)), metal)
+	decoration(root, middle + edge * half + Vector3(0, top + 1.0, 0), box_mesh(Vector3(0.08, 0.08, width)), metal, atan2(edge.x, edge.z))
+	for i in kit.randi_range(0, 2):
+		var from := middle + edge * half + side * kit.randf_range(-half, half) + Vector3(0, top + 0.4, 0)
+		var out := from + edge * (BLOCK * 0.55) + side * kit.randf_range(-6.0, 6.0) - Vector3(0, kit.randf_range(2.0, 9.0), 0)
+		var sag: Vector3 = (from + out) * 0.5 - Vector3(0, kit.randf_range(0.6, 2.0), 0)
+		_cable(root, from, sag, metal)
+		_cable(root, sag, out, metal)
+
+# A cable between two points: one thin box, turned to face the way it runs.
+func _cable(root: Node3D, a: Vector3, b: Vector3, material: Material) -> void:
+	var span := b - a
+	if span.length() < 0.3:
+		return
+	var piece := decoration(root, (a + b) * 0.5, box_mesh(Vector3(0.07, 0.07, span.length())), material)
+	piece.look_at(b, Vector3.UP)
 
 # ---------------------------------------------------------------- towers as trees
 
@@ -186,8 +245,9 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 # drawn in any other biome. All of it is seeded from the tower and chunk, so the same forest
 # stands whatever order the chunks stream in.
 var forest_on := true            # off only in tests that compare a chunk with and without its tree
-const TRUNK_FAT := 1.45          # trunk radius over the tower's half width: wide enough to swallow its corners
-const TRUNK_MAX := 20.5          # and never so wide that the trunks of neighbouring blocks (44 m) merge
+var leaf_card := 0               # which of the tree greens this chunk's leaves are
+const TRUNK_FAT := 1.62          # trunk radius over the tower's half width: wide enough to swallow its corners
+const TRUNK_MAX := 24.0          # wide towers still get a trunk that covers the square they grow over
 
 func _forest_unit(kind: String) -> Mesh:
 	return _shared(["forest", kind], func():
@@ -200,6 +260,28 @@ func _forest_unit(kind: String) -> Mesh:
 				cyl.radial_segments = 9
 				cyl.rings = 1
 				return cyl
+			"taper":
+				# A limb: wide at the bottom, narrow at the top, so a branch thins as it reaches.
+				var limb := CylinderMesh.new()
+				limb.top_radius = 0.28
+				limb.bottom_radius = 0.5
+				limb.height = 1.0
+				limb.radial_segments = 10
+				limb.rings = 3
+				return limb
+			"card":
+				# A clump of leaves: crossed quads with the leaf texture cut out of them, which is what
+				# makes foliage read as leaves. Unit size, so `size` scales it like any other part.
+				var tool := SurfaceTool.new()
+				tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+				for turn in 3:
+					var yaw := turn * PI / 3.0
+					var right := Vector3(cos(yaw), 0, sin(yaw))
+					var tilt := Vector3(0, cos(0.35), 0).cross(right).normalized()
+					var up := tilt if turn % 2 else Vector3.UP
+					_quad(tool, right, up)
+				_quad(tool, Vector3.RIGHT, Vector3.BACK)
+				return tool.commit()
 			"ball":
 				var ball := SphereMesh.new()
 				ball.radius = 0.5
@@ -209,10 +291,35 @@ func _forest_unit(kind: String) -> Mesh:
 				return ball
 		return box_mesh(Vector3.ONE))
 
+# One quad of the leaf card, centred, with its texture across it.
+func _quad(tool: SurfaceTool, right: Vector3, up: Vector3) -> void:
+	var corners := [-right - up, right - up, right + up, -right - up, right + up, -right + up]
+	var uvs := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(0, 0)]
+	for i in 6:
+		tool.set_uv(uvs[i])
+		tool.add_vertex(corners[i] * 0.5)
+
 # One shaped part, from a unit shape: `size` is its full size in metres.
 func _forest_part(root: Node3D, kind: String, at: Vector3, size: Vector3, material: Material, basis: Basis = Basis.IDENTITY) -> void:
 	var part := decoration(root, at, _forest_unit(kind), material)
 	part.basis = basis * Basis.from_scale(size)
+
+# A mass of leaves, made of several small clumps in two or three of the tree greens rather than one
+# big sphere: the crown keeps a ragged edge, a clump reads as leaves, and the same call with a big
+# `size` spreads more small clumps instead of scaling one up into a boulder.
+func _leaf_cluster(root: Node3D, at: Vector3, size: float, grove: RandomNumberGenerator, _kinds: Array) -> void:
+	var count := clampi(roundi(size * 0.6), 2, 8)
+	# One leaf material per chunk (`leaf_card`, chosen from the chunk's own seed), so a chunk merges
+	# into one batch instead of one per green while the city still varies from chunk to chunk.
+	var card := Batch.tree_card_material(leaf_card)
+	for i in count:
+		var s := size * grove.randf_range(0.85, 1.3)
+		var off := Vector3(grove.randf_range(-0.5, 0.5), grove.randf_range(-0.4, 0.28), grove.randf_range(-0.5, 0.5)) * size
+		var tilt := Basis(Vector3.RIGHT, grove.randf_range(-0.5, 0.5)) * Basis(Vector3.FORWARD, grove.randf_range(-0.5, 0.5))
+		_forest_part(root, "card", at + off, Vector3(s, s * grove.randf_range(0.8, 1.1), s), card, Basis(Vector3.UP, grove.randf() * TAU) * tilt)
+		# A small dark mass inside, so the clump has a core and is not see-through from below.
+		if i % 4 == 0:
+			_forest_part(root, "ball", at + off * 0.6, Vector3(s * 0.4, s * 0.3, s * 0.4), Batch.tree_material(0))
 
 func _trunk_radius(here: Dictionary, height: float, phase: float) -> float:
 	var wide := _width_at(here, height) * 0.5 * TRUNK_FAT
@@ -236,48 +343,83 @@ func _forest_tower(root: Node3D, key: Vector3i, here: Dictionary, middle: Vector
 	var bark := Batch.tree_material(2)
 	var leaf := Batch.tree_material(0)
 	var dry := Batch.tree_material(1)
+	var emerald := Batch.tree_material(3)
+	var teal := Batch.tree_material(4)
 	var grove := RandomNumberGenerator.new()   # its own, so the rest of the chunk is unchanged
 	grove.seed = hash([SEED, "forest", key.x, key.y, key.z])
+	leaf_card = posmod(hash([SEED, "leafcard", key.x, key.y, key.z]), 4)
 	var phase := float(posmod(hash([SEED, "phase", key.x, key.z]), 628)) * 0.01
 	var span := upper - floor_y
 	var radius := _trunk_radius(here, (floor_y + upper) * 0.5, phase)
 	var opened := _forest_open(here, key, middle, floor_y, upper, ceiling, width)
 	var roof_chunk: bool = here.top <= ceiling
 	if not opened:
-		# The trunk: a round bark column over the tower, up to just under the roof.
+		# The trunk, grown rather than stacked: four pieces up the chunk, each a little narrower and a
+		# little further off true than the one below it, the whole column flaring into its roots at the
+		# foot, so it leans and swells like wood instead of standing like a pipe.
 		var top_y: float = here.top - 0.7 if roof_chunk else upper
-		_forest_part(root, "cylinder", middle + Vector3(0, (floor_y + top_y) * 0.5, 0), Vector3(radius * 2.0, top_y - floor_y, radius * 2.0), bark)
-		# Ribs of bark standing proud of it.
-		for k in 6:
-			var angle := (k + grove.randf() * 0.7) * TAU / 6.0
+		var lean := Vector2(grove.randf_range(-1.0, 1.0), grove.randf_range(-1.0, 1.0)) * radius * 0.18
+		for s in 4:
+			var y0 := floor_y + (top_y - floor_y) * float(s) / 4.0
+			var y1 := floor_y + (top_y - floor_y) * float(s + 1) / 4.0
+			var t := float(s) / 4.0
+			var wide := _trunk_radius(here, (y0 + y1) * 0.5, phase) * lerpf(1.0, 0.87, t)
+			_forest_part(root, "taper", middle + Vector3(lean.x * t, (y0 + y1) * 0.5, lean.y * t), Vector3(wide * 2.0, y1 - y0 + 0.6, wide * 2.0), bark)
+		# Ridges of bark standing proud of it: the lines of the roots, carried up the trunk.
+		for k in 7:
+			var angle := (k + grove.randf() * 0.6) * TAU / 7.0
 			var out := Vector3(cos(angle), 0, sin(angle))
-			_forest_part(root, "box", middle + out * radius + Vector3(0, (floor_y + top_y) * 0.5, 0), Vector3(grove.randf_range(1.0, 1.8), top_y - floor_y, grove.randf_range(1.6, 2.6)), bark, Basis(Vector3.UP, -angle))
-		# Vines hanging down it.
-		for k in 4:
+			_forest_part(root, "taper", middle + out * radius * 0.94 + Vector3(0, (floor_y + top_y) * 0.5, 0), Vector3(grove.randf_range(1.1, 2.0), top_y - floor_y, grove.randf_range(1.7, 2.8)), bark, Basis(Vector3.UP, -angle) * Basis(Vector3.BACK, grove.randf_range(-0.05, 0.05)))
+		# Vines hanging down it, some of them leafy.
+		for k in 5:
 			var angle := grove.randf() * TAU
-			var long := span * grove.randf_range(0.5, 0.95)
-			_forest_part(root, "box", middle + Vector3(cos(angle), 0, sin(angle)) * (radius + 0.5) + Vector3(0, upper - long * 0.5, 0), Vector3(0.32, long, 0.32), dry)
-	# Boughs off its sides, each ending in a leaf cluster. Not over a road or the railway.
-	if not opened and grove.randf() < 0.7:
-		for k in grove.randi_range(1, 2):
+			var long := span * grove.randf_range(0.55, 0.95)
+			var hang := middle + Vector3(cos(angle), 0, sin(angle)) * (radius + 0.5) + Vector3(0, upper - long * 0.5, 0)
+			_forest_part(root, "taper", hang, Vector3(0.34, long, 0.34), dry)
+			if k < 3:
+				_leaf_cluster(root, hang + Vector3(0, -long * 0.5 + grove.randf_range(0.0, 1.2), 0), grove.randf_range(1.6, 2.6), grove, [teal, dry])
+		# Vines down the walls themselves, from the top of the chunk: the facade is moss and leaf, not
+		# painted slab, and a wall of the tower still reads as something grown over.
+		for face in 4:
+			var out := Vector3.FORWARD.rotated(Vector3.UP, face * PI * 0.5)
+			var along := Vector3.UP.cross(out)
+			for k in grove.randi_range(2, 4):
+				var long := span * grove.randf_range(0.30, 0.92)
+				var at := middle + out * (width * 0.5 + 0.35) + along * grove.randf_range(-width * 0.42, width * 0.42) + Vector3(0, upper - long * 0.5, 0)
+				_forest_part(root, "card", at, Vector3(1.6 + long * 0.10, long, 1.2), Batch.tree_card_material(grove.randi() % 2), Basis(Vector3.UP, -face * PI * 0.5) * Basis(Vector3.FORWARD, grove.randf_range(-0.2, 0.2)))
+				if grove.randf() < 0.4:
+					_leaf_cluster(root, at + Vector3(0, -long * 0.5, 0), grove.randf_range(1.4, 2.4), grove, [teal, dry, leaf])
+	# Real branches. A tapered limb off the trunk, two offshoots off that, and a mass of leaves at
+	# every tip, in two or three greens. Not over a road or the railway.
+	if not opened:
+		for k in grove.randi_range(2, 3):
 			var angle := grove.randf() * TAU
 			var out := Vector3(cos(angle), 0, sin(angle))
-			var long := grove.randf_range(6.0, 10.0)
-			var pitch := grove.randf_range(0.25, 0.5)
-			var thick := grove.randf_range(1.1, 1.8)
-			var base := middle + out * (radius - 1.0) + Vector3(0, floor_y + span * grove.randf_range(0.3, 0.8), 0)
+			var long := grove.randf_range(8.0, 15.0)
+			var pitch := grove.randf_range(0.2, 0.55)
+			var thick := grove.randf_range(1.5, 2.5)
+			var base := middle + out * (radius - 1.0) + Vector3(0, floor_y + span * grove.randf_range(0.25, 0.85), 0)
 			var tip := base + out * long * cos(pitch) + Vector3(0, long * sin(pitch), 0)
-			if Highways.hits(tip, Vector3(5.0, 5.0, 5.0)) or on_track(tip, Vector3(5.0, 5.0, 5.0)):
+			if Highways.hits(tip, Vector3(6.0, 6.0, 6.0)) or on_track(tip, Vector3(6.0, 6.0, 6.0)):
 				continue
-			_forest_part(root, "box", (base + tip) * 0.5, Vector3(long, thick, thick), bark, Basis(Vector3.UP, -angle) * Basis(Vector3.BACK, pitch))
-			var size := grove.randf_range(4.5, 7.0)
-			_forest_part(root, "ball", tip + Vector3(0, size * 0.15, 0), Vector3(size, size * 0.72, size), leaf if k == 0 else dry)
-	# A collar of leaves partway up the tall ones.
+			_forest_part(root, "taper", (base + tip) * 0.5, Vector3(thick, long, thick), bark, Basis(Vector3.UP, -angle) * Basis(Vector3.BACK, pitch))
+			_leaf_cluster(root, tip + Vector3(0, 1.2, 0), grove.randf_range(3.4, 5.6), grove, [leaf, emerald, teal])
+			for b in 2:
+				var joint := base.lerp(tip, grove.randf_range(0.5, 0.75))
+				var side := out.rotated(Vector3.UP, (1.0 if b == 0 else -1.0) * grove.randf_range(0.7, 1.1))
+				var short := grove.randf_range(3.0, 5.5)
+				var bend := grove.randf_range(0.15, 0.4)
+				var end := joint + side * short * cos(bend) + Vector3(0, short * sin(bend), 0)
+				_forest_part(root, "taper", (joint + end) * 0.5, Vector3(thick * 0.55, short, thick * 0.55), bark, Basis(Vector3.UP, -atan2(side.x, side.z)) * Basis(Vector3.BACK, bend))
+				_leaf_cluster(root, end, grove.randf_range(2.6, 4.2), grove, [leaf, teal])
+	# A collar of leaf out of short stubs partway up the tall ones: the trunk does not go bare between
+	# the branches.
 	if not opened and posmod(key.y, 4) == 2:
 		for k in 5:
 			var angle := (k + grove.randf() * 0.5) * TAU / 5.0
-			var size := grove.randf_range(5.0, 8.0)
-			_forest_part(root, "ball", middle + Vector3(cos(angle), 0, sin(angle)) * (radius + 1.5) + Vector3(0, floor_y + span * grove.randf_range(0.3, 0.7), 0), Vector3(size, size * 0.6, size), leaf if k % 3 else dry)
+			var out := Vector3(cos(angle), 0, sin(angle))
+			var at := middle + out * (radius + grove.randf_range(1.0, 3.0)) + Vector3(0, floor_y + span * grove.randf_range(0.35, 0.75), 0)
+			_leaf_cluster(root, at, grove.randf_range(4.0, 6.5), grove, [leaf, emerald, teal] if k % 3 else [dry, leaf])
 	# Buttress roots under the lowest chunk: they flare out and down.
 	if floor_y <= SURFACE_FROM + 0.01:
 		_forest_roots(root, middle, radius, floor_y, grove, bark)
@@ -286,26 +428,108 @@ func _forest_tower(root: Node3D, key: Vector3i, here: Dictionary, middle: Vector
 		_forest_canopy(root, middle, here, radius, grove, leaf, dry)
 
 func _forest_roots(root: Node3D, middle: Vector3, radius: float, floor_y: float, grove: RandomNumberGenerator, bark: Material) -> void:
-	for k in 8:
-		var angle := (k + grove.randf() * 0.6) * TAU / 8.0
+	# Buttresses: ten tapered limbs running out and down from the foot, each with a knuckle where it
+	# meets whatever is below.
+	for k in 10:
+		var angle := (k + grove.randf() * 0.5) * TAU / 10.0
 		var out := Vector3(cos(angle), 0, sin(angle))
-		var long := grove.randf_range(8.0, 13.0)
-		var drop := grove.randf_range(0.5, 0.8)
-		var base := middle + out * (radius - 2.0) + Vector3(0, floor_y + 1.0, 0)
+		var long := grove.randf_range(9.0, 15.0)
+		var drop := grove.randf_range(0.55, 0.85)
+		var thick := grove.randf_range(2.4, 4.0)
+		var base := middle + out * (radius - 2.0) + Vector3(0, floor_y + 1.5, 0)
 		var tip := base + out * long * cos(drop) - Vector3(0, long * sin(drop), 0)
-		_forest_part(root, "box", (base + tip) * 0.5, Vector3(long, grove.randf_range(2.0, 3.2), grove.randf_range(2.4, 4.0)), bark, Basis(Vector3.UP, -angle) * Basis(Vector3.BACK, -drop))
+		_forest_part(root, "taper", (base + tip) * 0.5, Vector3(thick, long, thick), bark, Basis(Vector3.UP, -angle) * Basis(Vector3.BACK, -drop))
+		_forest_part(root, "ball", tip, Vector3(thick * 1.15, thick * 0.7, thick * 1.15), bark)
 
 func _forest_canopy(root: Node3D, middle: Vector3, here: Dictionary, radius: float, grove: RandomNumberGenerator, leaf: Material, dry: Material) -> void:
+	# A crown of clusters, four tiers widening downward, in three greens: the deep forest colour for
+	# the mass, emerald on the side the light gets to, teal in the shade. Clusters rather than one
+	# sphere, so the silhouette is ragged and the crown has depth.
 	var top: float = here.top
-	var spread := clampf(radius * 1.9, 11.0, 21.5)
+	var spread := clampf(radius * 2.0, 12.0, 23.0)
+	var kinds := [leaf, Batch.tree_material(3), Batch.tree_material(4)]
 	for tier in 3:
-		var tier_radius := spread * (1.0 - 0.27 * tier)
-		var y := top + 6.0 + tier * 5.5
-		_forest_part(root, "ball", middle + Vector3(0, y, 0), Vector3(tier_radius * 2.0, 4.2 + tier, tier_radius * 2.0), leaf)
+		var tier_radius := spread * (1.0 - 0.24 * tier)
+		var y: float = top + 5.0 + tier * 4.6
 		for k in 6:
-			var angle := (k + grove.randf() * 0.8) * TAU / 6.0 + tier * 0.5
-			var size := tier_radius * grove.randf_range(0.5, 0.8)
-			_forest_part(root, "ball", middle + Vector3(cos(angle), 0, sin(angle)) * tier_radius * 0.72 + Vector3(0, y + grove.randf_range(-0.8, 0.9), 0), Vector3(size, size * 0.55, size), dry if (k + tier) % 3 == 0 else leaf)
+			var angle := (k + grove.randf() * 0.9) * TAU / 6.0 + tier * 0.7
+			var reach := tier_radius * grove.randf_range(0.35, 1.0)
+			var at := middle + Vector3(cos(angle) * reach, y + grove.randf_range(-1.4, 1.4), sin(angle) * reach)
+			_leaf_cluster(root, at, tier_radius * grove.randf_range(0.34, 0.55), grove, kinds if k % 4 else [dry, leaf])
+	# A few clumps reaching out past the roof edge, so the crown does not stop at a circle.
+	for k in 3:
+		var angle := grove.randf() * TAU
+		var out := spread * grove.randf_range(1.0, 1.3)
+		_leaf_cluster(root, middle + Vector3(cos(angle) * out, top + grove.randf_range(6.0, 10.0), sin(angle) * out), grove.randf_range(3.5, 6.0), grove, kinds)
+	_leaf_cluster(root, middle + Vector3(0, top + 5.0 + 2.0 * 4.6 + 2.5, 0), spread * 0.45, grove, [Batch.tree_material(3), leaf])
+
+# ---------------------------------------------------------------- the two dark cities' marks
+
+# Psychosis puts wrongness on a tower: a slab of its own facade coming away and leaning off it, a
+# windowless doorway hanging in the air, fragments floating over the roof, an eye set in the wall.
+# Hellscape chars it: spikes through the roof, cracks of fire in the stone, a chain hanging off an
+# edge. Both are built into every eligible tower in every look and scaled up by their own biome's
+# number, so a transformation reaches the chunks already standing and the ones streamed in after it
+# alike. Decoration only, no collision, and placed off to the side of the tower, never over the
+# roof's landing space.
+func _biome_gear(root: Node3D, key: Vector3i, here: Dictionary, middle: Vector3, width: float, floor_y: float, ceiling: float) -> void:
+	if here.has("landmark") or here.has("giant") or here.top <= floor_y:
+		return
+	var upper := minf(ceiling, here.top - 1.0)
+	if upper <= floor_y + 4.0:
+		return
+	if _room_slot(here, key, floor_y, upper, ceiling, width) >= 0:
+		return
+	var roll := RandomNumberGenerator.new()
+	roll.seed = hash([SEED, "gear", key.x, key.y, key.z])
+	var psych := roll.randf() < 0.6
+	var hell := roll.randf() < 0.6
+	if not psych and not hell:
+		return
+	var stone := Batch.gear_material(0)
+	var charred := Batch.gear_material(1)
+	var ember := Batch.gear_material(2)
+	var half := width * 0.5
+	var tall := upper - floor_y
+	if psych:
+		var out := Vector3.FORWARD.rotated(Vector3.UP, roll.randf() * TAU)
+		var yaw := atan2(out.x, out.z)
+		for k in roll.randi_range(2, 3):
+			var face := out.rotated(Vector3.UP, roll.randf_range(-0.5, 0.5))
+			var lean := Basis(Vector3.UP, yaw + roll.randf_range(-0.4, 0.4)) * Basis(Vector3.RIGHT, roll.randf_range(0.12, 0.34))
+			var at := middle + face * (half + roll.randf_range(1.0, 3.2)) + Vector3(0, floor_y + roll.randf_range(0.3, 0.75) * tall, 0)
+			_forest_part(root, "box", at, Vector3(roll.randf_range(2.2, 4.2), roll.randf_range(tall * 0.45, tall * 0.95), 0.45), stone, lean)
+			if roll.randf() < 0.75:
+				_forest_part(root, "box", at + face * 0.34 + Vector3(0, roll.randf_range(-2.0, 2.0), 0), Vector3(1.3, 1.7, 0.06), charred, lean)
+		# A doorway hanging on nothing, with its frame.
+		_forest_part(root, "box", middle + out * (half + 2.4) + Vector3(0, floor_y + tall * roll.randf_range(0.45, 0.85), 0), Vector3(2.4, 3.4, 0.4), stone, Basis(Vector3.UP, yaw))
+		var side := out.rotated(Vector3.UP, 0.5)
+		# An eye set in the wall, and a dark pupil in it.
+		var eye := middle + side * (half + 0.1) + Vector3(0, floor_y + tall * roll.randf_range(0.35, 0.8), 0)
+		_forest_part(root, "ball", eye, Vector3(3.4, 2.4, 0.9), stone, Basis(Vector3.UP, atan2(side.x, side.z)))
+		_forest_part(root, "ball", eye + side * 0.42, Vector3(1.4, 1.4, 0.6), charred, Basis(Vector3.UP, atan2(side.x, side.z)))
+		# Fragments floating over the roof, off its landing space.
+		if here.top <= ceiling:
+			for k in 2:
+				var turn := roll.randf() * TAU
+				var far := half + roll.randf_range(1.5, 3.5)
+				_forest_part(root, "box", middle + Vector3(cos(turn) * far, here.top + roll.randf_range(4.0, 9.0), sin(turn) * far), Vector3(roll.randf_range(2.0, 4.5), roll.randf_range(0.5, 1.2), roll.randf_range(2.0, 4.0)), stone, Basis(Vector3.RIGHT, roll.randf_range(-0.4, 0.4)) * Basis(Vector3.FORWARD, roll.randf_range(-0.4, 0.4)))
+	if hell:
+		for k in roll.randi_range(3, 5):
+			var angle := roll.randf() * TAU
+			var out := Vector3(cos(angle), 0, sin(angle))
+			_forest_part(root, "taper", middle + out * half * roll.randf_range(0.25, 0.9) + Vector3(0, upper - 0.4, 0), Vector3(roll.randf_range(0.5, 1.2), roll.randf_range(4.0, 11.0), roll.randf_range(0.5, 1.2)), charred, Basis(Vector3.BACK, roll.randf_range(-0.4, 0.4)) * Basis(Vector3.FORWARD, roll.randf_range(-0.4, 0.4)))
+		# Fire only in the cracks.
+		for k in roll.randi_range(2, 3):
+			var angle := roll.randf() * TAU
+			var out := Vector3(cos(angle), 0, sin(angle))
+			_forest_part(root, "box", middle + out * (half + 0.09) + Vector3(0, floor_y + roll.randf_range(0.2, 0.85) * tall, 0), Vector3(0.30, roll.randf_range(tall * 0.3, tall * 0.8), 0.12), ember, Basis(Vector3.UP, -angle))
+		# A chain off the edge.
+		var out := Vector3.FORWARD.rotated(Vector3.UP, roll.randf() * TAU)
+		var long := roll.randf_range(4.0, 12.0)
+		var hang := middle + out * half + Vector3(0, upper - long * 0.5, 0)
+		_forest_part(root, "taper", hang, Vector3(0.3, long, 0.3), charred)
+		_forest_part(root, "box", hang + Vector3(0, -long * 0.5, 0), Vector3(0.9, 0.9, 0.16), charred, Basis(Vector3.UP, roll.randf() * TAU))
 
 # ---------------------------------------------------------------- buildings you can enter
 

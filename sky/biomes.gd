@@ -23,9 +23,11 @@ const DATA := [
 	{"name": "", "rule": "", "jump": 1.0, "gravity": 1.0, "fog": null, "ambient": null,
 		"grade": [1.0, 1.02, 1.04]},
 	{"name": "JUNGLE", "rule": "heavy air: weaker jumps", "jump": 0.82, "gravity": 1.0,
-		"fog": Color(0.27, 0.37, 0.28), "ambient": Color(0.66, 0.73, 0.58),
-		"sky": {"zenith": Color(0.05, 0.14, 0.16), "band": Color(0.42, 0.52, 0.28), "cloud": Color(0.26, 0.34, 0.24),
-			"haze": Color(0.27, 0.37, 0.28), "ribbon": Color(0.2, 0.34, 0.06)},
+		# The air of a forest under its own canopy: green, but not a green filter over the buildings.
+		# Most of the colour in a jungle city has to come from the leaves themselves.
+		"fog": Color(0.185, 0.215, 0.185), "ambient": Color(0.55, 0.60, 0.51),
+		"sky": {"zenith": Color(0.05, 0.12, 0.13), "band": Color(0.34, 0.42, 0.24), "cloud": Color(0.22, 0.28, 0.21),
+			"haze": Color(0.185, 0.215, 0.185), "ribbon": Color(0.18, 0.30, 0.06)},
 		"trip": [Color(0.18, 0.34, 0.04), Color(0.22, 0.2, 0.05)],
 		"sun": Color(0.9, 0.92, 0.62), "sun_energy": 1.4, "tint": Color(0.96, 1.03, 0.9),
 		"energy": 1.65, "grade": [1.0, 1.08, 1.02]},
@@ -54,13 +56,18 @@ const DATA := [
 		"trip": [Color(0.4, 0.7, 0.9), Color(0.7, 0.85, 0.95)],
 		"sun": Color(0.85, 0.92, 1.0), "sun_energy": 1.0, "tint": Color(0.95, 1.0, 1.1),
 		"energy": 1.5, "grade": [0.8, 1.05, 1.08]},
-	{"name": "PSYCHEDELIC", "rule": "dreamy: slow, high falls", "jump": 1.05, "gravity": 0.72,
-		"fog": Color(0.2, 0.05, 0.25), "ambient": Color(0.7, 0.45, 0.8),
-		"sky": {"zenith": Color(0.1, 0.02, 0.2), "band": Color(0.9, 0.3, 0.7), "cloud": Color(0.4, 0.12, 0.5),
-			"haze": Color(0.25, 0.08, 0.3), "ribbon": Color(0.2, 0.9, 0.6)},
-		"trip": [Color(0.9, 0.2, 0.8), Color(0.2, 0.9, 0.8)],
-		"sun": Color(1.0, 0.7, 0.9), "sun_energy": 1.1, "tint": Color(1.15, 0.95, 1.2),
-		"energy": 1.6, "grade": [1.35, 1.1, 1.02]},
+	# PSYCHOSIS: the city as a bad trip, not a nightclub. Bruised violet and ash with a sick green
+	# in the seams and the occasional cold teal; desaturated, contrasty and darker than the plain city,
+	# so it reads as the same place with something wrong with it. Movement is left alone.
+	{"name": "PSYCHOSIS", "rule": "the air lies", "jump": 1.0, "gravity": 1.0,
+		# Lit enough to see the wrongness: the first pass was darker than a night, so the distorted
+		# buildings read as black cut-outs. Dimmer and colder than the plain city, not black.
+		"fog": Color(0.105, 0.092, 0.145), "ambient": Color(0.47, 0.45, 0.58),
+		"sky": {"zenith": Color(0.032, 0.026, 0.058), "band": Color(0.36, 0.32, 0.31), "cloud": Color(0.13, 0.125, 0.155),
+			"haze": Color(0.105, 0.09, 0.145), "ribbon": Color(0.22, 0.42, 0.36)},
+		"trip": [Color(0.30, 0.10, 0.42), Color(0.14, 0.42, 0.36)],
+		"sun": Color(0.66, 0.74, 0.70), "sun_energy": 1.0, "tint": Color(0.94, 0.98, 1.0),
+		"energy": 1.35, "grade": [0.92, 1.12, 1.02]},
 	{"name": "ARCADE", "rule": "snappy: punchy jumps, fast falls", "jump": 1.12, "gravity": 1.3,
 		"fog": Color(0.02, 0.02, 0.1), "ambient": Color(0.4, 0.5, 0.8),
 		"sky": {"zenith": Color(0.0, 0.0, 0.06), "band": Color(0.05, 0.3, 0.8), "cloud": Color(0.02, 0.05, 0.2),
@@ -68,13 +75,18 @@ const DATA := [
 		"trip": [Color(0.1, 1.0, 0.4), Color(1.0, 0.9, 0.1)],
 		"sun": Color(0.7, 0.85, 1.0), "sun_energy": 1.0, "tint": Color(0.95, 1.05, 1.25),
 		"energy": 1.45, "grade": [1.2, 1.15, 1.0]},
-	{"name": "HORROR", "rule": "dread: it is always watching", "jump": 0.94, "gravity": 1.0,
-		"fog": Color(0.09, 0.01, 0.012), "ambient": Color(0.32, 0.22, 0.22),
-		"sky": {"zenith": Color(0.02, 0.0, 0.005), "band": Color(0.35, 0.02, 0.02), "cloud": Color(0.1, 0.01, 0.015),
-			"haze": Color(0.1, 0.012, 0.015), "ribbon": Color(0.5, 0.0, 0.05)},
-		"trip": [Color(0.5, 0.02, 0.05), Color(0.15, 0.0, 0.1)],
-		"sun": Color(0.9, 0.35, 0.3), "sun_energy": 0.55, "tint": Color(1.0, 0.82, 0.82),
-		"energy": 1.2, "grade": [0.75, 1.15, 0.92]},
+	# HELLSCAPE: the city as an enormous burnt ruin. Charcoal stone with embers in the cracks, a
+	# deep crimson in the sky and a low orange key light; almost all of it unlit, with the heat
+	# pushed into a few seams. Movement is left alone.
+	{"name": "HELLSCAPE", "rule": "burnt air", "jump": 0.94, "gravity": 1.0,
+		# The burnt city has to be visible to be imposing: ash-grey light on the charred stone, with
+		# the heat kept in the seams and the sky.
+		"fog": Color(0.115, 0.082, 0.068), "ambient": Color(0.42, 0.31, 0.25),
+		"sky": {"zenith": Color(0.065, 0.03, 0.022), "band": Color(0.46, 0.17, 0.075), "cloud": Color(0.105, 0.075, 0.065),
+			"haze": Color(0.13, 0.078, 0.058), "ribbon": Color(0.60, 0.26, 0.08)},
+		"trip": [Color(0.70, 0.25, 0.05), Color(0.20, 0.12, 0.10)],
+		"sun": Color(1.0, 0.64, 0.36), "sun_energy": 1.05, "tint": Color(1.0, 0.92, 0.88),
+		"energy": 1.30, "grade": [0.90, 1.12, 1.0]},
 ]
 
 static var materials: Dictionary = {}
@@ -134,12 +146,11 @@ void fragment() {
 		paint = vec3(0.72, 0.78, 0.86) * (0.9 + 0.2 * blot);
 		lit = vec3(0.5, 0.6, 0.7) * step(0.985, grit);
 	} else if (biome == 6) {
-		// Rings of slow colour that turn.
-		float r = distance(ground_uv, vec2(0.5));
-		if (r > 0.5) discard;
-		vec3 hue = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + r * 18.0 - TIME * 0.7);
-		paint = hue * 0.22;
-		lit = hue * 0.22 * (0.5 + 0.5 * sin(r * 30.0 - TIME * 1.4));
+		// Psychosis: pale cracked ash with dark joints and a violet seeping up through them.
+		if (distance(ground_uv, vec2(0.5)) > 0.47 + 0.04 * grit) discard;
+		float joint = 1.0 - smoothstep(0.0, 0.03, min(min(fract(ground_uv.x * 3.0), 1.0 - fract(ground_uv.x * 3.0)), min(fract(ground_uv.y * 3.0), 1.0 - fract(ground_uv.y * 3.0))));
+		paint = mix(vec3(0.16, 0.155, 0.18), vec3(0.10, 0.10, 0.13), joint);
+		lit = vec3(0.14, 0.06, 0.20) * joint * (0.5 + 0.5 * sin(TIME * 0.5 + blot * 5.0));
 	} else if (biome == 7) {
 		// Big pixels in a lit grid.
 		vec2 px = fract(ground_uv * 6.0);
@@ -151,11 +162,11 @@ void fragment() {
 			lit = vec3(0.1, 0.9, 0.9);
 		}
 	} else if (biome == 8) {
-		// Dark meat and wet veins.
+		// Hellscape: charred slab, split, the heat still in the cracks.
 		if (distance(ground_uv, vec2(0.5)) > 0.48 + 0.03 * grit) discard;
-		float vein = smoothstep(0.03, 0.0, abs(fract(ground_uv.x * 7.0 + sin(ground_uv.y * 9.0) * 0.6) - 0.5) - 0.44);
-		paint = mix(vec3(0.1, 0.035, 0.035), vec3(0.22, 0.04, 0.045), blot);
-		lit = vec3(0.3, 0.02, 0.03) * vein * (0.6 + 0.4 * sin(TIME * 1.2 + blot * 6.0));
+		float split = 1.0 - smoothstep(0.0, 0.025, abs(fract(ground_uv.x * 6.0 + sin(ground_uv.y * 7.0) * 0.5) - 0.5) - 0.47);
+		paint = mix(vec3(0.075, 0.06, 0.055), vec3(0.12, 0.10, 0.095), blot);
+		lit = vec3(1.0, 0.30, 0.05) * split * (0.55 + 0.45 * sin(TIME * 0.9 + blot * 6.0)) * 1.4;
 	} else {
 		discard;
 	}
@@ -190,8 +201,10 @@ static func at(pos: Vector3, home: Vector3) -> int:
 	# The moon and the way up to it keep their own rules.
 	if pos.distance_to(home) < 55.0 or pos.y > 860.0:
 		return PLAIN
-	# Snow, psychedelic, arcade and horror are switched off: too loud and too cluttered.
-	# Rave is the loud one, so it is the rare one. Out of 63: plain 18, jungle 14, rave 7, glitch 12, rain 12.
+	# Rolled by position: snow and arcade stay switched off (too loud and too cluttered), and rave is
+	# the loud one so it is the rare one. Out of 63: plain 18, jungle 14, rave 7, glitch 12, rain 12.
+	# PSYCHOSIS and HELLSCAPE are never rolled: they belong to the special platforms built on purpose
+	# in sky/city_world.gd, which set their deck's `fate` themselves (see BIOME_TRANSFORMATIONS.md).
 	var roll := posmod(hash(Vector3i(pos.round())), 63)
 	for entry in [[18, PLAIN], [32, JUNGLE], [39, RAVE], [51, GLITCH]]:
 		if roll < entry[0]:

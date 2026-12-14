@@ -26,9 +26,12 @@ static func _make(root: Node3D, key: Array, list: Array) -> MultiMesh:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
 	node.material_override = key[1]
-	if key[1] in grown:
+	if key[1] in grown or key[1] in cards:
 		node.add_to_group("tree_grow")
 		node.visible = trees_on
+	if key[1] in gear:
+		node.add_to_group("gear_grow")
+		node.visible = gear_on
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 	return many
@@ -245,14 +248,18 @@ void fragment() {
 	float rough = mix(0.8, 1.0, clamp(weather.r * 1.15, 0.0, 1.0));
 	float spec = mix(0.4, 0.6, soil);
 	if (jungle > 0.001) {
-		// Bark: long fissures up the wall, moss gathering on ledges and in the wet.
+		// The wall under the tree is bark, not moss paint: long fissures up it, broad ridges between
+		// them, and moss only where water would sit, in the joints and on upward faces. The greens
+		// belong to the leaves; the building goes brown.
 		float cut = along * 1.6;
-		float ridge = mix(0.55, smoothstep(0.0, 0.45, abs(fract(cut) - 0.5)), dtl);
-		vec3 bark = mix(vec3(0.07, 0.045, 0.028), vec3(0.2, 0.13, 0.07), mix(0.5, hash(vec2(floor(cut), 1.0)), dtl)) * (0.5 + 0.5 * ridge);
-		float blotch = vnoise(vec2(along * 0.3 + wpos.y * 0.02, wpos.y * 0.13) + wpos.xz * 0.04) + 0.3 * max(wnorm.y, 0.0);
-		vec3 moss = vec3(0.08, 0.22, 0.045) * (0.5 + weather.r);
-		vec3 wood = mix(bark * (0.6 + weather.r), moss, smoothstep(0.55, 0.72, blotch));
-		col = mix(col, wood * tint, jungle * 0.9);
+		float ridge = mix(0.5, smoothstep(0.0, 0.4, abs(fract(cut) - 0.5)), dtl);
+		vec3 bark = mix(vec3(0.075, 0.05, 0.032), vec3(0.205, 0.14, 0.085), mix(0.45, hash(vec2(floor(cut), 1.0)), dtl)) * (0.62 + 0.38 * ridge);
+		float grain2 = vnoise(vec2((along + wpos.z) * 2.2, wpos.y * 0.5));
+		bark *= 0.82 + 0.36 * grain2;
+		float wet = vnoise(vec2(along * 0.9, wpos.y * 0.35)) * 0.75 + 0.25 * max(wnorm.y, 0.0);
+		vec3 moss = vec3(0.035, 0.075, 0.028) * (0.6 + 0.5 * weather.r);
+		vec3 wood = mix(bark, moss, smoothstep(0.80, 0.97, wet) * 0.5);
+		col = mix(col, wood * tint, jungle * 0.95);
 	}
 	if (rave > 0.001) {
 		// Dark glassy panels whose seams glow, floor by floor, slowly breathing.
@@ -292,12 +299,22 @@ void fragment() {
 		rough = mix(rough, 0.55, mixes2.x);
 	}
 	if (mixes2.y > 0.001) {
-		// Psychedelic: bands of slow colour sliding up the faces, a spiral breathing through them.
-		float turn = along * 0.06 + wpos.y * 0.03 - TIME * 0.06;
-		vec3 hue = 0.5 + 0.5 * cos(6.2832 * (turn + vec3(0.0, 0.33, 0.67)));
-		float swirl = 0.5 + 0.5 * sin(along * 0.35 + wpos.y * 0.22 - TIME * 0.7);
-		col = mix(col, hue * 0.5, mixes2.y * 0.85);
-		glow += hue * (0.1 + 0.25 * swirl) * mixes2.y * (0.4 + 0.6 * side);
+		// Psychosis: ash-violet stone that does not line up with itself. Floors sit half a storey out
+		// of true, windows sit where no window is, and a cold green seeps from the joints. Nothing in
+		// it moves faster than a breath.
+		col = mix(col, col * vec3(0.64, 0.62, 0.88), mixes2.y);
+		float storey = floor(wpos.y / 3.5);
+		float shift = (hash(vec2(storey, 4.0)) - 0.5) * 2.6;
+		float seam = 1.0 - smoothstep(0.0, 0.07, min(fract(wpos.y / 3.5), 1.0 - fract(wpos.y / 3.5)));
+		col = mix(col, vec3(0.062, 0.058, 0.082), seam * side * mixes2.y * 0.6 * dtl);
+		vec2 cell = vec2(floor(along / 3.5 + shift), storey);
+		float lit = step(0.962 - 0.02 * sin(TIME * 0.11 + cell.x), hash(cell + 3.0));
+		float pane = step(0.7, fract(along / 3.5 + shift)) * (1.0 - smoothstep(0.55, 0.62, fract(wpos.y / 3.5)));
+		vec3 cold = mix(vec3(0.34, 0.44, 0.40), vec3(0.30, 0.20, 0.40), hash(cell + 7.0));
+		glow += cold * lit * pane * side * dtl * mixes2.y * 1.15;
+		float wet = smoothstep(0.5, 0.95, vnoise(vec2(along * 0.4, wpos.y * 0.05)) + seam * 0.45);
+		glow += vec3(0.05, 0.15, 0.09) * wet * mixes2.y * side * 0.7;
+		rough = mix(rough, 0.55, mixes2.y);
 	}
 	if (mixes2.z > 0.001) {
 		// Arcade: a wall of big pixels on a lit grid, with scanlines.
@@ -311,11 +328,16 @@ void fragment() {
 		col *= 1.0 - 0.1 * mixes2.z * mix(0.5, step(0.5, fract(wpos.y * 1.5)), dtl);
 	}
 	if (mixes2.w > 0.001) {
-		// Horror: dark flesh and wet stone, veins pulsing slowly in the seams.
-		col = mix(col, col * vec3(0.55, 0.32, 0.32), mixes2.w);
-		float vein = 1.0 - smoothstep(0.0, 0.05, abs(vnoise(vec2(along * 0.3, wpos.y * 0.14)) - 0.5));
-		glow += vec3(0.4, 0.015, 0.03) * vein * dtl * (0.55 + 0.45 * sin(TIME * 1.1 + wpos.y * 0.07)) * mixes2.w * side;
-		rough = mix(rough, 0.4, mixes2.w);
+		// Hellscape: charred stone, cracked through, with the heat left down in the cracks and ash
+		// lying wherever a ledge would hold it. The wall itself is nearly black.
+		col = mix(col, col * vec3(0.34, 0.28, 0.25), mixes2.w);
+		float crack = 1.0 - smoothstep(0.0, 0.05, abs(vnoise(vec2(along * 0.22, wpos.y * 0.11)) - 0.5));
+		float hot = smoothstep(0.35, 0.9, vnoise(vec2(along * 0.09 + 3.0, wpos.y * 0.05)));
+		glow += vec3(1.0, 0.28, 0.05) * crack * dtl * hot * mixes2.w * side * 1.6;
+		float ash = smoothstep(0.58, 0.9, vnoise(wpos.xz * 0.02 + wpos.y * 0.01)) * max(wnorm.y, 0.0);
+		col = mix(col, vec3(0.135, 0.12, 0.115), ash * mixes2.w * 0.85);
+		glow += vec3(0.32, 0.07, 0.02) * max(wnorm.y, 0.0) * mixes2.w * 0.22;
+		rough = mix(rough, 0.95, mixes2.w);
 	}
 	// Relief: the grain and the soiling read as a height field, so a big face catches the light
 	// unevenly. Screen-space and only near enough to see, so it cannot crawl at a distance.
@@ -333,33 +355,202 @@ shader_type spatial;
 render_mode cull_disabled;
 // A tree part that is not there until the world turns to jungle: it scales up out of its own
 // middle. Drawn only while grown at all, and never collides.
+// Two colours per material: leaves are clumps of one over the other, bark is the light on the
+// ridges against the dark of the furrows.
 uniform float grow = 0.0;
 uniform vec3 albedo : source_color = vec3(0.1, 0.2, 0.05);
+uniform vec3 albedo2 : source_color = vec3(0.16, 0.26, 0.07);
 uniform vec3 tint = vec3(1.0);
 uniform float leafy = 1.0;
 varying vec3 wpos;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void vertex() {
 	VERTEX *= grow;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	float speck = hash(floor(wpos.xz * 1.5) + floor(wpos.y * 1.5));
-	vec3 col = albedo * tint * mix(0.85, mix(0.6, 1.25, speck), leafy);
-	if (leafy < 0.5) {
-		// Bark: vertical furrows, and a darker band every few metres up the trunk.
-		float furrow = hash(vec2(floor((wpos.x + wpos.z) * 1.1), floor(wpos.y / 11.0)));
-		col *= mix(0.6, 1.25, furrow) * mix(0.8, 1.0, step(0.5, fract(wpos.y / 6.0)));
+	vec3 col = albedo;
+	if (leafy > 0.5) {
+		// Leaves in clumps of the two greens, lighter on whatever faces the sky and lighter again
+		// where a cluster's edge catches the light. Dappled, not one flat green.
+		float clump = vnoise(wpos.xz * 0.55 + wpos.y * 0.22);
+		col = mix(albedo, albedo2, smoothstep(0.34, 0.72, clump));
+		col *= 0.82 + 0.4 * clamp(NORMAL.y * 0.5 + 0.5, 0.0, 1.0);
+		col *= mix(0.82, 1.18, hash(vec2(floor(wpos.x * 2.3 + wpos.z * 1.7), floor(wpos.y * 2.3))));
+	} else {
+		// Bark: long fissures up the trunk, broad ridges between them, and moss gathering where
+		// a surface faces up.
+		float furrow = vnoise(vec2((wpos.x + wpos.z) * 1.7, wpos.y * 0.33));
+		float ridge = smoothstep(0.34, 0.68, furrow);
+		col = mix(albedo * 0.66, albedo2, ridge);
+		col *= mix(0.78, 1.12, hash(vec2(floor((wpos.x - wpos.z) * 2.6), floor(wpos.y * 0.9))));
+		float moss = smoothstep(0.56, 0.9, vnoise(wpos.xz * 0.35 + wpos.y * 0.1)) * clamp(NORMAL.y * 1.4, 0.0, 1.0);
+		col = mix(col, vec3(0.075, 0.16, 0.06), moss * 0.75);
 	}
-	ALBEDO = col;
+	ALBEDO = col * tint;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	// A little of the leaf shows through from behind.
 	if (leafy > 0.5) {
-		EMISSION = col * 0.12;
+		EMISSION = col * tint * 0.10;
 	}
 }
 """
+
+# ---------------------------------------------------------------- leaves as cards
+
+# A crown built from spheres reads as boulders however many of them there are. These are flat
+# crossed quads with a generated leaf cluster on them, cut out where the texture is clear: the
+# standard way to draw foliage, and the only way it reads as leaves rather than as balls.
+const CARD_CODE := """
+shader_type spatial;
+render_mode cull_disabled, depth_prepass_alpha;
+uniform sampler2D leaves : source_color, filter_linear_mipmap, repeat_disable;
+uniform vec3 albedo : source_color = vec3(0.05, 0.14, 0.05);
+uniform vec3 albedo2 : source_color = vec3(0.09, 0.26, 0.10);
+uniform vec3 tint = vec3(1.0);
+uniform float grow = 0.0;
+void vertex() {
+	VERTEX *= max(grow, 0.001);
+}
+void fragment() {
+	vec4 leaf = texture(leaves, UV);
+	if (leaf.a < 0.45) discard;
+	// The texture's red channel is the leaf's own shading, so a card is lumpy rather than flat.
+	vec3 col = mix(albedo, albedo2, clamp(leaf.r * 1.5, 0.0, 1.0)) * tint;
+	col *= 0.86 + 0.28 * leaf.g;
+	ALBEDO = col;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+	EMISSION = col * 0.08;
+}
+"""
+
+# ---------------------------------------------------------------- the two dark cities
+
+# Parts that belong to Psychosis or to Hellscape and are not there in any other look. They scale up
+# out of their own middle on their biome's own number (look_mix2.y for Psychosis, .w for Hellscape),
+# the same trick the trees use for Jungle, so every chunk carries all three cities and shows one.
+const GEAR_CODE := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform float grow = 0.0;
+uniform vec3 albedo : source_color = vec3(0.15, 0.14, 0.17);
+uniform vec3 albedo2 : source_color = vec3(0.34, 0.29, 0.38);
+uniform vec3 tint = vec3(1.0);
+uniform float ember = 0.0;
+varying vec3 wpos;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() {
+	VERTEX *= grow;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float n = vnoise(wpos.xz * 0.7 + wpos.y * 0.31) * 0.6 + vnoise(wpos.yz * 1.9) * 0.4;
+	if (ember > 0.5) {
+		// A crack inside charred stone, with the fire only in the crack.
+		float line = smoothstep(0.42, 0.56, abs(fract(wpos.y * 0.42 + n * 0.35) - 0.5));
+		vec3 hot = mix(vec3(0.95, 0.22, 0.04), vec3(1.0, 0.62, 0.16), n);
+		ALBEDO = vec3(0.05, 0.03, 0.025);
+		EMISSION = hot * line * line * 1.6 * grow;
+		ROUGHNESS = 1.0;
+	} else {
+		vec3 col = mix(albedo, albedo2, smoothstep(0.32, 0.74, n));
+		ALBEDO = col * tint;
+		ROUGHNESS = 0.96;
+		SPECULAR = 0.08;
+	}
+}
+"""
+
+static var leaf_tex: ImageTexture
+static var cards: Array = []      # leaf materials, one per tree green
+static var gear: Array = []       # 0 psychosis stone, 1 hell char, 2 hell ember cracks
+
+# slot 0 psychosis stone, 1 hellscape char, 2 hellscape ember.
+static func gear_material(slot: int) -> ShaderMaterial:
+	if gear.is_empty():
+		var shader := Shader.new()
+		shader.code = GEAR_CODE
+		var skins := [[Vector3(0.115, 0.10, 0.145), Vector3(0.36, 0.28, 0.40), 0.0],
+			[Vector3(0.045, 0.042, 0.043), Vector3(0.14, 0.115, 0.105), 0.0],
+			[Vector3(0.05, 0.03, 0.025), Vector3(0.09, 0.06, 0.05), 1.0]]
+		for i in skins.size():
+			var made := ShaderMaterial.new()
+			made.shader = shader
+			made.set_shader_parameter("albedo", skins[i][0])
+			made.set_shader_parameter("albedo2", skins[i][1])
+			made.set_shader_parameter("ember", skins[i][2])
+			made.set_shader_parameter("tint", look_tint)
+			made.set_shader_parameter("grow", 0.0)
+			gear.append(made)
+	return gear[slot]
+
+# A clump of leaves: many overlapping ovals of different sizes and greens, on a clear field, so
+# the card cuts out into a ragged mass rather than a disc.
+static func leaves() -> ImageTexture:
+	if leaf_tex:
+		return leaf_tex
+	const SIZE := 128
+	var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	for i in 46:
+		var cx := rng.randf_range(14.0, SIZE - 14.0)
+		var cy := rng.randf_range(14.0, SIZE - 14.0)
+		var rx := rng.randf_range(5.0, 15.0)
+		var ry := rx * rng.randf_range(0.42, 0.85)
+		var lean := rng.randf_range(-0.7, 0.7)
+		var shade := rng.randf_range(0.55, 1.0)
+		var tint_g := rng.randf_range(0.85, 1.15)
+		for y in range(maxi(int(cy - ry * 1.6), 0), mini(int(cy + ry * 1.6) + 1, SIZE)):
+			for x in range(maxi(int(cx - rx * 1.6), 0), mini(int(cx + rx * 1.6) + 1, SIZE)):
+				var dx := (x - cx) / rx
+				var dy := (y - cy) / ry
+				var along := dx * cos(lean) - dy * sin(lean)
+				var across := dx * sin(lean) + dy * cos(lean)
+				if along * along + across * across > 1.0:
+					continue
+				# A leaf catches light along its length, so it is lighter midrib and darker rim.
+				var edge := 1.0 - sqrt(along * along + across * across)
+				var value := clampf(shade * (0.62 + 0.5 * edge), 0.0, 1.0)
+				image.set_pixel(x, y, Color(value, clampf(tint_g * (0.62 + 0.4 * edge), 0.0, 1.0), value * 0.8, 1.0))
+	image.generate_mipmaps()
+	leaf_tex = ImageTexture.create_from_image(image)
+	return leaf_tex
+
+# kind 0 canopy, 1 olive, 2 emerald, 3 teal.
+static func tree_card_material(kind: int) -> ShaderMaterial:
+	if cards.is_empty():
+		var shader := Shader.new()
+		shader.code = CARD_CODE
+		var skins := [[Vector3(0.042, 0.125, 0.048), Vector3(0.085, 0.255, 0.105)],
+			[Vector3(0.16, 0.18, 0.05), Vector3(0.24, 0.24, 0.075)],
+			[Vector3(0.06, 0.21, 0.08), Vector3(0.12, 0.34, 0.14)],
+			[Vector3(0.03, 0.135, 0.11), Vector3(0.06, 0.22, 0.17)]]
+		for i in skins.size():
+			var made := ShaderMaterial.new()
+			made.shader = shader
+			made.set_shader_parameter("leaves", leaves())
+			made.set_shader_parameter("albedo", skins[i][0])
+			made.set_shader_parameter("albedo2", skins[i][1])
+			made.set_shader_parameter("grow", look_mixes.x)
+			made.set_shader_parameter("tint", look_tint)
+			cards.append(made)
+	return cards[kind]
 
 static var city_shader: Shader
 static var grow_shader: Shader
@@ -368,6 +559,7 @@ static var look_mixes := Vector4.ZERO
 static var look_mixes2 := Vector4.ZERO
 static var look_tint := Vector3.ONE
 static var trees_on := false
+static var gear_on := false
 
 static func city_material() -> ShaderMaterial:
 	if not city_shader:
@@ -386,10 +578,17 @@ static func tree_material(kind: int) -> ShaderMaterial:
 	if grown.is_empty():
 		grow_shader = Shader.new()
 		grow_shader.code = GROW_CODE
-		for i in 3:
+		# 0 deep forest canopy, 1 olive and old leaf, 2 bark, 3 emerald leaf, 4 dark teal leaf.
+		var skins := [[Vector3(0.045, 0.135, 0.048), Vector3(0.075, 0.255, 0.095)],
+			[Vector3(0.20, 0.225, 0.062), Vector3(0.26, 0.20, 0.05)],
+			[Vector3(0.19, 0.135, 0.085), Vector3(0.10, 0.07, 0.045)],
+			[Vector3(0.075, 0.255, 0.095), Vector3(0.12, 0.34, 0.13)],
+			[Vector3(0.038, 0.155, 0.125), Vector3(0.06, 0.22, 0.17)]]
+		for i in skins.size():
 			var made := ShaderMaterial.new()
 			made.shader = grow_shader
-			made.set_shader_parameter("albedo", [Vector3(0.12, 0.34, 0.07), Vector3(0.32, 0.27, 0.08), Vector3(0.34, 0.22, 0.13)][i])
+			made.set_shader_parameter("albedo", skins[i][0])
+			made.set_shader_parameter("albedo2", skins[i][1])
 			made.set_shader_parameter("leafy", 0.0 if i == 2 else 1.0)
 			made.set_shader_parameter("grow", look_mixes.x)
 			made.set_shader_parameter("tint", look_tint)
@@ -411,6 +610,24 @@ static func set_look(mixes: Vector4, tint: Vector3, tree: SceneTree, mixes2: Vec
 	for made in grown:
 		made.set_shader_parameter("grow", rise)
 		made.set_shader_parameter("tint", tint)
+	for made in cards:
+		made.set_shader_parameter("grow", rise)
+		made.set_shader_parameter("tint", tint)
+	# The dark cities' own parts, on their own numbers.
+	if not gear.is_empty():
+		var psych := smoothstep(0.0, 1.0, mixes2.y)
+		var hell := smoothstep(0.0, 1.0, mixes2.w)
+		gear[0].set_shader_parameter("grow", psych)
+		gear[0].set_shader_parameter("tint", tint)
+		gear[1].set_shader_parameter("grow", hell)
+		gear[1].set_shader_parameter("tint", tint)
+		gear[2].set_shader_parameter("grow", hell)
+		gear[2].set_shader_parameter("tint", tint)
+		var lit := psych > 0.002 or hell > 0.002
+		if lit != gear_on:
+			gear_on = lit
+			if tree:
+				tree.call_group("gear_grow", "set_visible", lit)
 	# Nothing of a tree is drawn, or even held, while there is no jungle.
 	var on := mixes.x > 0.002
 	if on != trees_on:
