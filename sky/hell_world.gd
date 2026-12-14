@@ -15,9 +15,9 @@ var great_eye: MeshInstance3D
 var region_air: Array = []
 # Ambient, fog and sky for each region of the climb (HellLevel.REGIONS); any other keeps the violet.
 const REGION_AIR := {
-	"THE HANGING THREADS": [Color(0.3, 0.46, 0.4), Color(0.025, 0.1, 0.075), Color(0.006, 0.03, 0.022)],
-	"THE SLEEPLESS CHOIR": [Color(0.46, 0.32, 0.55), Color(0.11, 0.035, 0.13), Color(0.035, 0.008, 0.045)],
-	"THE PALE REACH": [Color(0.55, 0.57, 0.6), Color(0.13, 0.14, 0.16), Color(0.055, 0.06, 0.075)],
+	"THE HANGING THREADS": [Color(0.17, 0.25, 0.22), Color(0.014, 0.05, 0.038), Color(0.006, 0.03, 0.022)],
+	"THE SLEEPLESS CHOIR": [Color(0.25, 0.17, 0.3), Color(0.055, 0.018, 0.065), Color(0.035, 0.008, 0.045)],
+	"THE PALE REACH": [Color(0.3, 0.31, 0.33), Color(0.06, 0.065, 0.075), Color(0.055, 0.06, 0.075)],
 }
 const Visions = preload("res://sky/hell_visions.gd")
 const Eyes = preload("res://sky/hell_eyes.gd")
@@ -197,12 +197,15 @@ func _blend_air(delta: float) -> void:
 		air.fog_light_color = Color(0.018,0.023,0.021)
 		game.arena_key_light.light_energy = 0.18
 	else:
-		air.ambient_light_color = Color(0.37,0.38,0.56)
-		air.ambient_light_energy = 1.4
-		air.fog_density = 0.0012 if campaign.state == Campaign.State.REVEALED else 0.0023
-		air.fog_light_color = Color(0.07,0.05,0.14)
+		# Outdoors is as deep as the crypt now: the owner found the old open air washed, all lavender
+		# ambient with nothing left of the night. Less ambient, so the lamps, the eyes and the lit edges
+		# of the stone carry the picture, and a heavier and darker fog for the distance to be lost in.
+		air.ambient_light_color = Color(0.19, 0.20, 0.31)
+		air.ambient_light_energy = 1.0
+		air.fog_density = 0.0016 if campaign.state == Campaign.State.REVEALED else 0.0030
+		air.fog_light_color = Color(0.035, 0.025, 0.07)
 		# Each stretch of the climb is another world: the air turns as you land in it.
-		var look: Array = REGION_AIR.get(level.region_of(maxi(campaign.current_landing, 0)), [air.ambient_light_color, air.fog_light_color, Color(0.022, 0.014, 0.05)])
+		var look: Array = REGION_AIR.get(level.region_of(maxi(campaign.current_landing, 0)), [Color(0.19, 0.20, 0.31), Color(0.035, 0.025, 0.07), Color(0.012, 0.008, 0.03)])
 		var turn := 1.0 - exp(-delta * 0.6)
 		if region_air.is_empty():
 			region_air = look.duplicate()
