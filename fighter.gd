@@ -20,6 +20,7 @@ extends RefCounted
 # It faces -z and stands with its feet at 0. Feminine geometry lives in sky/beauty.gd.
 
 const Sculpt = preload("res://sky/sculpt.gd")
+const Figure = preload("res://sky/figure_mesh.gd")
 const Beauty = preload("res://sky/beauty.gd")
 
 const KEYS := ["body", "head", "back", "suit", "trim", "glow", "figure",
@@ -377,7 +378,22 @@ static func _joint(parent: Node3D, label: String, at: Vector3, turn: Vector3 = V
 
 # Hangs the two meshes a joint has under it. Returns the suit mesh (or null).
 static func _dress(parent: Node3D, key: String, look: Array, paint: Material, build: Callable) -> MeshInstance3D:
-	var id := "%s:%s" % [key, look]
+	# Rigid parts are independent of the weighted torso. Keep them cached
+	# across slider changes, especially the high-detail hair and face.
+	var shape := look
+	if key == "back":
+		shape = look.slice(2, 5)
+	elif key == "hair":
+		shape = [look[2], look[8], look[9], look[10]]
+	elif key == "head":
+		shape = look.slice(0, 24) + look.slice(33)
+	elif is_feminine(look[0]):
+		match key:
+			"l_fore", "r_fore":
+				shape = [look[0], look[22]]
+			"l_boot", "r_boot":
+				shape = [look[0], look[3], look[4], look[6], look[18], look[22], look[28]]
+	var id := "%s:%s" % [key, shape]
 	if not cache.has(id):
 		# A long session in the creator builds a new body for every click. Keep the cache useful but
 		# bounded, so it cannot grow without end while nobody is closing the menu.
@@ -386,7 +402,8 @@ static func _dress(parent: Node3D, key: String, look: Array, paint: Material, bu
 		var suit = Sculpt.new(float(hash(key) % 997))
 		var glow = Sculpt.new(float(hash(key) % 991) + 1.0)
 		build.call(suit, glow)
-		var smooth_skin := is_feminine(look[0]) and key in ["torso", "hips", "l_bust", "r_bust", "l_glute", "r_glute", "l_upper", "r_upper", "l_fore", "r_fore", "l_thigh", "r_thigh", "l_shin", "r_shin", "l_boot", "r_boot"]
+		var smooth_skin: bool = (key == "head" and look[1] in [5, 9, 10, 11, 12, 13]) or key == "hair" or (
+			is_feminine(look[0]) and key in ["l_fore","r_fore","l_boot","r_boot"])
 		cache[id] = [suit.to_mesh(Vector3.ZERO, smooth_skin) if suit.points.size() else null, glow.to_mesh() if glow.points.size() else null]
 	var made: MeshInstance3D = null
 	for i in 2:
@@ -421,16 +438,10 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 	var torso := _joint(rig, "TorsoPivot", Vector3(0, 0.88, 0))
 	parts.torso = torso
 	parts.anatomy = null
-	if female:
-		var base_skin := MeshInstance3D.new()
-		base_skin.name = "ConnectedAnatomy"
-		base_skin.mesh = Beauty.anatomy_mesh(p, pa.skin)
-		base_skin.material_override = suit_material()
-		torso.add_child(base_skin)
-		parts.anatomy = base_skin
 	parts.torso_mesh = _dress(torso, "torso", look, paint, func(s, g): _torso(s, g, look, p, pa, suit, trim))
 	_dress(torso, "back", look, paint, func(s, g): _back(s, g, look[2], suit, trim))
 	var head := _joint(torso, "HeadPivot", Vector3(0, 0.46, 0))
+	head.scale.y = 1.0 / p.height
 	parts.head = head
 	_dress(head, "head", look, paint, func(s, g): _head(s, g, look, p, pa, suit, trim))
 	var hair := _joint(head, "HairPivot", Vector3.ZERO)
@@ -442,10 +453,10 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 
 	var hips := _joint(rig, "HipsPivot", Vector3.ZERO)
 	parts.hips = hips
-	_dress(hips, "hips", look, paint, func(s, g): _hips(s, g, look, p, pa, suit, trim))
+	if not female:
+		_dress(hips, "hips", look, paint, func(s, g): _hips(s, g, look, p, pa, suit, trim))
 
-	# The bust and the glutes are separate pivots, so they can move on their own without the whole
-	# torso or pelvis being distorted. Only a feminine body draws them; both kinds get the joints.
+	# Local spring pivots feed partial weights on the connected mesh.
 	for side in [-1.0, 1.0]:
 		var key := "l" if side < 0.0 else "r"
 		var bx: float = (0.072 + 0.014 * p.bust) * wide
@@ -454,8 +465,7 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 		bust.set_meta("flex", "bust")
 		bust.set_meta("gain", 0.13 * look[32])
 		parts[key + "_bust"] = bust
-		# The skin volume is part of ConnectedAnatomy; retain the joint for old animation payloads,
-		# but do not layer another independently moving lump over the chest.
+
 
 		var gx: float = 0.064 * wide * p.hip
 		var glute := _joint(rig, ("Left" if side < 0.0 else "Right") + "GlutePivot", Vector3(side * gx, 0.7, 0.082))
@@ -473,26 +483,30 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 
 	for side in [-1.0, 1.0]:
 		var key := "l" if side < 0.0 else "r"
-		# The deltoid starts at the torso's actual shoulder boundary. The rounded upper-arm cap
-		# overlaps that boundary, so changing frame width cannot open a gap at the socket.
-		var shoulder_x: float = 0.232 * wide * p.shoulder
+		# The surface generator and animation use the same shoulder measurement.
+		var shoulder_x := Figure.socket(p)
 		var shoulder := _joint(torso, ("Left" if side < 0.0 else "Right") + "ShoulderPivot", Vector3(side * shoulder_x, 0.34, 0))
 		parts[key + "_shoulder"] = shoulder
+		if female:
+			shoulder.rotation.z = side * maxf(0.018, (Figure.hip(p) * 2.08 + 0.032 - shoulder_x) * 2.0)
 		# A fixed bend under the joint the animation turns: the gun arm carries, the other hangs loose.
 		# Small outboard offsets keep both masculine arms attached to their own shoulder sockets.
 		var hold_offset := Vector3.ZERO if female else (Vector3(-0.08, 0, -0.13) if side < 0.0 else Vector3(0.08, 0, 0.02))
 		var hold := _joint(shoulder, "Hold", hold_offset)
-		_dress(hold, key + "_upper", look, paint, func(s, g): _upper_arm(s, g, look, p, pa, side, suit, trim))
+		if not female:
+			_dress(hold, key + "_upper", look, paint, func(s, g): _upper_arm(s, g, look, p, pa, side, suit, trim))
 		var elbow := _joint(hold, "ElbowPivot", Vector3(0, -0.24, 0), Vector3(0.45, 0, 0.05) if side < 0.0 else Vector3(1.25, 0, 0))
 		parts[key + "_elbow"] = elbow
 		_dress(elbow, key + "_fore", look, paint, func(s, g): _forearm(s, g, look, p, pa, suit, trim))
 
-		var hip := _joint(rig, ("Left" if side < 0.0 else "Right") + "HipPivot", Vector3(side * 0.11 * wide, 0.72, 0))
+		var hip := _joint(rig, ("Left" if side < 0.0 else "Right") + "HipPivot", Vector3(side * (Figure.hip(p) if female else 0.11 * wide), 0.72, 0))
 		parts[key + "_hip"] = hip
-		_dress(hip, key + "_thigh", look, paint, func(s, g): _thigh(s, g, look, p, pa, suit, trim))
+		if not female:
+			_dress(hip, key + "_thigh", look, paint, func(s, g): _thigh(s, g, look, p, pa, suit, trim))
 		var knee := _joint(hip, "KneePivot", Vector3(0, -0.32, 0))
 		parts[key + "_knee"] = knee
-		_dress(knee, key + "_shin", look, paint, func(s, g): _shin(s, g, look, p, pa, side, suit, trim))
+		if not female:
+			_dress(knee, key + "_shin", look, paint, func(s, g): _shin(s, g, look, p, pa, side, suit, trim))
 		var foot := _joint(knee, "FootPivot", Vector3(0, -0.32, 0))
 		parts[key + "_foot"] = foot
 		_dress(foot, key + "_boot", look, paint, func(s, g): _boot(s, g, look, p, pa, suit, trim))
@@ -506,6 +520,8 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 	muzzle.position = Vector3(0, 0.01, -0.42)
 	gun.add_child(muzzle)
 	parts.muzzle = muzzle
+	if female:
+		Figure.attach(rig, parts, look, p, pa.skin, suit, trim, suit_material())
 	return parts
 
 # A simple walk for people driven by the network (bots have their own, in bot.gd). The secondary
@@ -529,6 +545,8 @@ static func animate(parts: Dictionary, state: Dictionary, velocity: Vector3, del
 # frame rate and settles instead of oscillating. `detail` lets a distant peer run at a cheaper setting.
 static func secondary(parts: Dictionary, state: Dictionary, velocity: Vector3, delta_in: float, detail: float = 1.0) -> void:
 	if detail <= 0.0:
+		if parts.get("anatomy") != null:
+			Figure.sync(parts)
 		return
 	var delta := clampf(delta_in, 1.0 / 240.0, 1.0 / 30.0)
 	state.flex_time = state.get("flex_time", 0.0) + delta
@@ -574,6 +592,8 @@ static func secondary(parts: Dictionary, state: Dictionary, velocity: Vector3, d
 		state[key + "w"] = w
 		node.rotation.x = a.x
 		node.rotation.z = a.z
+	if parts.get("anatomy") != null:
+		Figure.sync(parts)
 
 # ---------------------------------------------------------------- the pieces
 
@@ -585,11 +605,10 @@ static func _limb(s, from: Vector3, to: Vector3, a: float, b: float, colour: Col
 
 static func _torso(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color, trim: Color) -> void:
 	var body: int = look[0]
-	var shape := profile(body, look[6])
-	var w: float = shape.wide
+	var w: float = p.wide
 	var dark := suit.darkened(0.45)
 	if is_feminine(body):
-		Beauty.torso(s, g, look, p, pa, suit, trim)
+		Beauty.markings(g, look, p)
 		return
 	if body == 4:   # bones: a spine, ribs and a heart that shines
 		s.tube([[v(0, -0.14, 0.04), 0.05, 0.05], [v(0, 0.2, 0.08), 0.045, 0.045], [v(0, 0.48, 0.02), 0.04, 0.04]], IVORY, 6)
@@ -598,7 +617,11 @@ static func _torso(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color
 			var r := 0.21 + 0.025 * sin(i * 0.9)
 			for side in [-1.0, 1.0]:
 				s.tube([[v(0, y + 0.02, 0.09), 0.022, 0.022], [v(side * r, y, 0.02), 0.022, 0.022], [v(side * r * 0.7, y - 0.03, -0.13), 0.018, 0.018], [v(side * 0.03, y - 0.04, -0.15), 0.012, 0.012]], IVORY, 5)
-		s.plate(v(0, 0.2, -0.155), v(0.05, 0.34, 0.03), IVORY, 0.05)
+		s.loft([[v(0, 0.40, -0.121), 0.046, 0.026], [v(0, 0.30, -0.15), 0.033, 0.023],
+			[v(0, 0.11, -0.15), 0.024, 0.02], [v(0, 0.015, -0.135), 0.01, 0.014]], IVORY, 8)
+		for i in 6:
+			s.loft([[v(0, -0.093 + i * 0.077, 0.048), 0.064, 0.053],
+				[v(0, -0.065 + i * 0.077, 0.054), 0.051, 0.06]], IVORY.darkened(0.13), 7)
 		for side in [-1.0, 1.0]:
 			s.tube([[v(0, 0.42, -0.04), 0.025, 0.025], [v(side * 0.3, 0.36, 0), 0.03, 0.03]], IVORY, 5)
 		g.blob(v(-0.04, 0.2, -0.03), v(0.07, 0.085, 0.06), Color.WHITE, 0.15, 3, 6)
@@ -609,17 +632,21 @@ static func _torso(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color
 	g.plate(v(0, -0.065, -0.135 * w), v(0.075, 0.045, 0.02), Color.WHITE, 0.0)
 	match body:
 		0:
-			s.plate(v(0, 0.29, -0.15), v(0.4, 0.2, 0.08), trim, 0.06, v(-0.14, 0, 0))
-			s.plate(v(0, 0.13, -0.135), v(0.24, 0.1, 0.05), trim.darkened(0.2), 0.06)
-			g.plate(v(0, 0.29, -0.197), v(0.05, 0.11, 0.015), Color.WHITE, 0.0, v(-0.14, 0, 0))
-			for side in [-1.0, 1.0]:
-				g.plate(v(side * 0.135, 0.34, -0.19), v(0.09, 0.022, 0.015), Color.WHITE, 0.0, v(-0.14, 0, side * 0.35))
+			s.tube([[v(0, 0.406, 0), 0.213 * w, 0.155], [v(0, 0.36, -0.01), 0.284 * w, 0.18],
+				[v(0, 0.244, -0.018), 0.254 * w, 0.178], [v(0, 0.162, -0.01), 0.22 * w, 0.154]], trim, 12)
+			for i in 2:
+				var y := 0.15 - i * 0.08
+				s.tube([[v(0, y, 0), 0.222 * w, 0.161], [v(0, y - 0.067, 0), 0.196 * w, 0.148]], trim.darkened(0.18 + i * 0.16), 12)
+			for side in [-1, 1]:
+				g.tube([[v(0, 0.24, -0.199), 0.014, 0.012], [v(side * 0.11, 0.32, -0.175), 0.012, 0.012],
+					[v(side * 0.16, 0.33, -0.15), 0.009, 0.009]], Color.WHITE, 5)
 		1:
-			s.plate(v(0, 0.28, -0.19), v(0.52, 0.28, 0.12), trim, 0.08, v(-0.1, 0, 0))
-			s.plate(v(0, 0.06, -0.16), v(0.34, 0.14, 0.09), trim.darkened(0.3), 0.08)
+			s.loft([[v(0, 0.415, 0), 0.24 * w, 0.203], [v(0, 0.36, -0.02), 0.287 * w, 0.236],
+				[v(0, 0.20, -0.017), 0.26 * w, 0.235], [v(0, 0.146, 0), 0.219 * w, 0.2, trim.darkened(0.24)]], trim, 10)
+			s.loft([[v(0, 0.136, 0), 0.222 * w, 0.19], [v(0, 0.012, 0), 0.188 * w, 0.177]], trim.darkened(0.32), 10)
 			s.tube([[v(0, 0.44, 0), 0.2, 0.16], [v(0, 0.53, 0.01), 0.17, 0.14]], trim.darkened(0.15), 9)   # gorget
 			for i in 3:
-				g.plate(v(-0.08 + i * 0.08, 0.27, -0.258), v(0.03, 0.14, 0.012), Color.WHITE, 0.0)
+				g.plate(v(-0.08 + i * 0.08, 0.27, -0.252), v(0.03, 0.14, 0.012), Color.WHITE, 0.0)
 		2:
 			for side in [-1.0, 1.0]:
 				s.plate(v(side * 0.02, 0.21, -0.17 * w), v(0.055, 0.5, 0.03), trim, 0.03, v(-0.08, 0, side * 0.62))
@@ -633,75 +660,35 @@ static func _torso(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color
 			for i in 4:
 				g.blob(v(0, 0.3 - i * 0.085, -0.17 + i * 0.008), v(0.018, 0.018, 0.012), Color.WHITE, 0.0, 2, 6)
 
-# The five feminine silhouettes. Between them: a pinched waist, a bust that the figure slot changes, and
-# five different ways of wearing it. The shapes are deliberately stylised, arcade-poster proportions.
-static func _fem_torso(s, g, body: int, figure: int, suit: Color, trim: Color) -> void:
-	var p := profile(body, figure)
-	var w: float = p.wide
-	var waist: float = p.waist
-	var bust: float = p.bust
-	var dark := suit.darkened(0.4)
-	# Hips to ribs to shoulders, pinched in the middle.
-	s.tube([[v(0, -0.14, 0.01), 0.16 * w * p.hip, 0.112 * w], [v(0, 0.02, 0.0), 0.152 * w * waist, 0.105 * w],
-		[v(0, 0.2, -0.005), 0.195 * w, 0.13 * w], [v(0, 0.36, -0.01), 0.25 * w, 0.15 * w],
-		[v(0, 0.46, 0.0), 0.15 * w, 0.1 * w], [v(0, 0.5, 0.0), 0.07, 0.06]], suit, 12, 0.03)
-	# The bust: two masses set apart on the chest, flattened top and bottom, turned out a little. Sized so
-	# the difference is unmistakable at fight range: NATURAL can be slight, AMPLE on the last body is not.
-	var r: float = (0.04 + 0.038 * bust) * w
-	for side in [-1.0, 1.0]:
-		s.blob(v(side * (0.088 + 0.028 * bust) * w, 0.235, -0.07 - 0.062 * bust), v(r, r * 0.98, r * 0.88), suit.lightened(0.06), 0.012, 7, 14)
-	# The crease under them, so the shelf reads from the front and not only in profile.
-	s.tube([[v(-0.16 * w, 0.135, -0.08), 0.026, 0.016], [v(0, 0.118, -0.12), 0.024, 0.014], [v(0.16 * w, 0.135, -0.08), 0.026, 0.016]], dark, 5)
-	# A collar bone, and the line between.
-	s.tube([[v(-0.12 * w, 0.35, -0.145), 0.016, 0.016], [v(0, 0.33, -0.175 - 0.02 * bust), 0.012, 0.012], [v(0.12 * w, 0.35, -0.145), 0.016, 0.016]], SKIN, 5)
-	# A belt, low on the ribs.
-	s.tube([[v(0, -0.1, 0.01), 0.166 * w * p.hip, 0.12 * w], [v(0, -0.03, 0.01), 0.17 * w, 0.123 * w]], dark, 10)
-	match body:
-		5:   # VALKYRIE: a light chestplate and a shoulder harness
-			s.plate(v(0, 0.3, -0.185 - 0.02 * bust), v(0.2 * w, 0.2, 0.06), trim, 0.05, v(-0.08, 0, 0))
-			for side in [-1.0, 1.0]:
-				s.tube([[v(side * 0.02, 0.4, -0.14), 0.03, 0.02], [v(side * 0.16 * w, 0.34, -0.15), 0.026, 0.018], [v(side * 0.22 * w, 0.22, -0.11), 0.024, 0.016]], trim, 4)
-			g.plate(v(0, 0.36, -0.16), v(0.05, 0.085, 0.012), Color.WHITE, 0.0)
-		6:   # AMAZON: armour over all of it, and a skirt of plates
-			s.plate(v(0, 0.3, -0.19), v(0.3 * w, 0.26, 0.09), trim, 0.07, v(-0.06, 0, 0))
-			s.tube([[v(0, 0.43, 0.02), 0.155 * w, 0.1], [v(0, 0.52, 0.01), 0.125 * w, 0.09]], trim.darkened(0.15), 10)
-			for i in 4:
-				s.plate(v(-0.09 * w + i * 0.06 * w, 0.1, -0.155), v(0.05, 0.09, 0.03), trim.darkened(0.3), 0.04, v(0, 0, -0.5))
-			g.plate(v(0, 0.31, -0.245), v(0.04, 0.1, 0.012), Color.WHITE, 0.0)
-		7:   # SIREN: off one shoulder, and a stone at the throat
-			s.tube([[v(-0.14 * w, 0.42, -0.09), 0.05, 0.02], [v(0, 0.33, -0.155), 0.06, 0.02], [v(0.15 * w, 0.44, -0.07), 0.045, 0.02]], trim, 4)
-			g.blob(v(0, 0.2, -0.2 - 0.02 * bust), v(0.018, 0.018, 0.012), Color.WHITE, 0.0, 2, 6)
-		8:   # VENUS: laced, with every crossing lit
-			for i in 5:
-				var y := 0.0 + i * 0.062
-				s.tube([[v(-0.105 * w, y, -0.15), 0.011, 0.011], [v(0.105 * w, y + 0.024, -0.15), 0.011, 0.011]], dark, 3)
-				g.blob(v(0, y + 0.012, -0.165), v(0.012, 0.012, 0.008), Color.WHITE, 0.0, 2, 6)
-			s.plate(v(0, 0.285, -0.175 - 0.02 * bust), v(0.26 * w, 0.11, 0.05), trim.darkened(0.1), 0.05)
-		9:   # BOMBSHELL: a halter, and a belt worn low
-			s.tube([[v(0, 0.4, -0.13), 0.05, 0.02], [v(0, 0.33, -0.19), 0.06, 0.02], [v(0, 0.22, -0.215 - 0.03 * bust), 0.075, 0.02]], trim, 4)
-			s.plate(v(0, 0.0, -0.135), v(0.22 * w, 0.07, 0.06), trim.darkened(0.35), 0.05)
-			g.plate(v(0, 0.0, -0.17), v(0.05, 0.025, 0.012), Color.WHITE, 0.0)
-
 static func _hips(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color, trim: Color) -> void:
 	var body: int = look[0]
-	var shape := profile(body, look[6])
-	var w: float = shape.wide
+	var w: float = p.wide
 	var dark := suit.darkened(0.45)
 	if body == 4:
 		s.tube([[v(0, 0.68, 0.02), 0.11, 0.06], [v(0, 0.76, 0.02), 0.19, 0.08], [v(0, 0.82, 0.03), 0.07, 0.05]], IVORY, 8)
 		return
 	if is_feminine(body):
-		Beauty.hips(s, g, look, p, pa, suit, trim)
 		return
 	s.tube([[v(0, 0.66, 0.01), 0.13 * w, 0.1 * w], [v(0, 0.74, 0.01), 0.18 * w, 0.125 * w], [v(0, 0.8, 0.01), 0.17 * w, 0.12 * w]], dark, 10)
 	if body == 3:   # the coat's skirt, open at the front
-		for i in 9:
-			var a := 0.55 + i * (TAU - 1.1) / 8.0
+		var last_top := Vector3.ZERO
+		var last_hem := Vector3.ZERO
+		for i in 19:
+			var a := 0.55 + i * (TAU - 1.1) / 18.0
 			var out := v(sin(a), 0, -cos(a))
-			var top := v(out.x * 0.18, 0.8, out.z * 0.13)
-			var hem := v(out.x * 0.33, 0.2 + 0.07 * fposmod(sin(i * 7.7), 1.0), out.z * 0.29)
-			s.tube([[top, 0.075, 0.02], [top.lerp(hem, 0.55), 0.1, 0.018], [hem, 0.085, 0.012]], suit.darkened(0.08 * (i % 3)), 4)
-			g.blob(hem + out * 0.02 + v(0, 0.03, 0), v(0.012, 0.012, 0.012), Color.WHITE, 0.0, 2, 5)
+			var top := v(out.x * 0.19 * w, 0.80, out.z * 0.14)
+			var hem := v(out.x * 0.355 * w, 0.205 + 0.09 * cos(a), out.z * 0.325)
+			hem += out * (0.024 if i % 2 == 0 else 0.0)
+			if i > 0:
+				var cloth := suit.darkened(0.13 * (i % 2))
+				s._tri(last_top, top, hem, cloth, cloth, cloth, v(0, 0.5, 0))
+				s._tri(last_top, hem, last_hem, cloth, cloth, cloth, v(0, 0.5, 0))
+				s.tube([[last_hem, 0.009, 0.009], [hem, 0.009, 0.009]], trim, 4)
+			if i in [0, 18]:
+				s.tube([[top, 0.02, 0.02], [hem, 0.016, 0.016]], trim, 6)
+				g.blob(hem, Vector3.ONE * 0.022, Color.WHITE, 0, 4, 6)
+			last_top = top
+			last_hem = hem
 	elif body == 0 or body == 1:
 		for side in [-1.0, 1.0]:
 			s.plate(v(side * 0.18 * w, 0.71, -0.02), v(0.08, 0.15, 0.17), trim.darkened(0.2), 0.08, v(0, 0, side * 0.2))
@@ -714,20 +701,31 @@ static func _upper_arm(s, g, look: Array, p: Dictionary, pa: Dictionary, side: f
 	if body == 4:
 		_limb(s, v(0, 0, 0), v(0, -0.24, 0), 0.035, 0.028, IVORY)
 		s.blob(v(0, 0, 0), v(0.055, 0.055, 0.055), IVORY, 0.1, 3, 6)
+		_limb(s, Vector3.ZERO, v(-side * 0.095, 0.025, 0.13 if side < 0 else -0.02), 0.031, 0.026, IVORY)
 		return
 	if is_feminine(body):
-		Beauty.upper_arm(s, g, look, p, pa, side, suit, trim)
 		return
-	_limb(s, v(0, 0.02, 0), v(0, -0.25, 0), 0.075 * t, 0.055 * t, suit)
+	# Bridge the fixed outboard hold back to its moving socket, including the carry offset.
+	var carry := Vector3(-side * 0.08, 0, 0.13 if side < 0 else -0.02)
+	s.tube([[carry, 0.062 * t, 0.06 * t], [carry * 0.5, 0.076 * t, 0.072 * t], [Vector3.ZERO, 0.07 * t, 0.074 * t]], suit.darkened(0.24), 9)
+	s.loft([[v(0, 0.03, 0), 0.068 * t, 0.071 * t], [v(0, -0.073, 0), 0.081 * t, 0.084 * t],
+		[v(0, -0.15, 0), 0.07 * t, 0.076 * t], [v(0, -0.24, 0), 0.054 * t, 0.06 * t]], suit, 10)
+	s.blob(v(0, -0.24, 0), v(0.055, 0.057, 0.057) * t, BLACK, 0.0, 5, 9)
 	if body == 0 or body == 1:
 		var big := 1.0 if body == 0 else 1.55
-		s.blob(v(side * 0.025, 0.02, 0), v(0.115 * big, 0.09 * big, 0.125 * big), trim, 0.08, 3, 8)
-		g.plate(v(side * 0.025, 0.02 + 0.09 * big, 0), v(0.05 * big, 0.015, 0.16 * big), Color.WHITE, 0.0, v(0, 0, side * -0.25))
+		s.tube([[v(0, 0.094 * big, 0), 0.064 * big, 0.068 * big], [v(0, 0.055, 0), 0.113 * big, 0.132 * big],
+			[v(side * 0.015, -0.025, 0), 0.11 * big, 0.13 * big], [v(side * 0.015, -0.043, 0), 0.10 * big, 0.116 * big, trim.darkened(0.33)]], trim, 10)
+		g.plate(v(side * 0.025, 0.094 * big, 0), v(0.05 * big, 0.015, 0.12 * big), Color.WHITE, 0.0, v(0, 0, side * -0.25))
 		if body == 1:
 			for i in 3:
 				s.spike(v(side * 0.1, 0.11, -0.09 + i * 0.09), v(side * 0.1, 0.11, 0), 0.028, IVORY)
 	else:
-		s.blob(v(0, 0.01, 0), v(0.085, 0.085, 0.085), suit.lightened(0.08), 0.06, 3, 8)
+		if body == 2:
+			s.loft([[v(0, 0.08, 0), 0.033, 0.052], [v(0, 0.04, 0), 0.087, 0.097],
+				[v(0, -0.021, 0), 0.087, 0.083], [v(0, -0.047, 0), 0.07, 0.07]], trim, 8)
+		else:
+			s.loft([[v(0, 0.10, 0), 0.048, 0.067], [v(0, 0.04, 0), 0.105, 0.118],
+				[v(0, -0.084, 0), 0.119, 0.113, trim]], suit, 9)
 		g.tube([[v(0, -0.1, 0), 0.068 * t, 0.068 * t], [v(0, -0.13, 0), 0.067 * t, 0.067 * t]], Color.WHITE, 8)
 
 static func _forearm(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color, trim: Color) -> void:
@@ -739,7 +737,7 @@ static func _forearm(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Col
 		s.blob(v(0, -0.25, 0), v(0.04, 0.045, 0.035), IVORY, 0.2, 3, 6)
 		return
 	if is_feminine(body):
-		Beauty.forearm(s, g, look, p, pa, suit, trim)
+		Beauty.hand(s, pa.skin)
 		return
 	_limb(s, v(0, 0.01, 0), v(0, -0.2, 0), 0.056 * t, 0.042 * t, suit.darkened(0.2))
 	if body == 3:
@@ -747,7 +745,7 @@ static func _forearm(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Col
 	else:
 		s.tube([[v(0, -0.07, 0), 0.066 * t, 0.066 * t], [v(0, -0.18, 0), 0.058 * t, 0.058 * t]], trim, 8)
 		g.plate(v(0, -0.12, -0.064 * t), v(0.025, 0.07, 0.012), Color.WHITE, 0.0)
-	s.blob(v(0, -0.245, 0), v(0.047, 0.058, 0.047), BLACK, 0.1, 3, 7)   # glove
+	Beauty.hand(s, BLACK)
 
 static func _thigh(s, _g, look: Array, p: Dictionary, pa: Dictionary, suit: Color, trim: Color) -> void:
 	var body: int = look[0]
@@ -756,11 +754,12 @@ static func _thigh(s, _g, look: Array, p: Dictionary, pa: Dictionary, suit: Colo
 		_limb(s, v(0, 0, 0), v(0, -0.32, 0), 0.042, 0.032, IVORY)
 		return
 	if is_feminine(body):
-		Beauty.thigh(s, _g, look, p, pa, suit, trim)
 		return
-	_limb(s, v(0, 0.03, 0), v(0, -0.33, 0), 0.105 * t, 0.07 * t, suit.darkened(0.12))
+	s.loft([[v(0, 0.036, 0), 0.087 * t, 0.095 * t], [v(0, -0.066, 0), 0.102 * t, 0.109 * t],
+		[v(0, -0.19, -0.006), 0.091 * t, 0.096 * t], [v(0, -0.32, 0), 0.062 * t, 0.069 * t]], suit.darkened(0.12), 10)
 	if body == 1:
-		s.plate(v(0, -0.14, -0.095), v(0.15, 0.2, 0.06), trim, 0.08)
+		s.loft([[v(0, -0.065, -0.01), 0.11 * t, 0.119 * t], [v(0, -0.115, -0.012), 0.114 * t, 0.121 * t],
+			[v(0, -0.235, -0.015), 0.091 * t, 0.10 * t, trim.darkened(0.26)]], trim, 9)
 	elif body == 2:
 		s.tube([[v(0, -0.17, 0), 0.09 * t, 0.09 * t], [v(0, -0.21, 0), 0.088 * t, 0.088 * t]], trim.darkened(0.3), 8)
 
@@ -772,9 +771,9 @@ static func _shin(s, g, look: Array, p: Dictionary, pa: Dictionary, side: float,
 		s.blob(v(0, 0, -0.01), v(0.05, 0.05, 0.05), IVORY, 0.15, 3, 6)
 		return
 	if is_feminine(body):
-		Beauty.shin(s, g, look, p, pa, side, suit, trim)
 		return
-	_limb(s, v(0, 0.01, 0), v(0, -0.31, 0), 0.072 * t, 0.052 * t, suit.darkened(0.25))
+	s.loft([[v(0, 0.023, 0), 0.066 * t, 0.073 * t], [v(0, -0.10, 0.012), 0.074 * t, 0.081 * t],
+		[v(0, -0.21, 0.005), 0.06 * t, 0.064 * t], [v(0, -0.34, 0), 0.046 * t, 0.047 * t]], suit.darkened(0.25), 10)
 	if body == 0 or body == 1:
 		s.tube([[v(0, -0.06, -0.008), 0.08 * t, 0.084 * t], [v(0, -0.2, -0.006), 0.082 * t, 0.09 * t], [v(0, -0.31, 0), 0.062 * t, 0.064 * t]], trim, 8)
 		s.blob(v(0, -0.005, -0.055 * t), v(0.058, 0.062, 0.042), trim.darkened(0.3), 0.08, 3, 7)
@@ -807,7 +806,9 @@ static func _head(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color,
 		return
 	match kind:
 		0:   # visor helm
-			s.blob(v(0, 0.17, 0.005), v(0.15, 0.16, 0.165), trim, 0.03, 5, 11)
+			s.loft([[v(0, 0.32, 0), 0.065, 0.084], [v(0, 0.28, 0), 0.135, 0.14],
+				[v(0, 0.225, 0), 0.155, 0.17], [v(0, 0.12, 0.018), 0.14, 0.143],
+				[v(0, 0.046, 0), 0.10, 0.093]], trim, 12)
 			s.plate(v(0, 0.165, -0.135), v(0.21, 0.085, 0.07), BLACK, 0.04)
 			g.plate(v(0, 0.175, -0.172), v(0.17, 0.028, 0.012), Color.WHITE, 0.0)
 			s.plate(v(0, 0.085, -0.12), v(0.13, 0.06, 0.08), suit.darkened(0.2), 0.08)
@@ -828,7 +829,9 @@ static func _head(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color,
 			for side in [-1.0, 1.0]:
 				g.blob(v(side * 0.042, 0.19, -0.142), v(0.019, 0.011, 0.008), Color.WHITE, 0.0, 2, 6)
 		3:   # skull
-			s.blob(v(0, 0.2, 0.01), v(0.135, 0.145, 0.15), IVORY, 0.05, 5, 10)
+			s.loft([[v(0, 0.1, -0.03), 0.078, 0.102], [v(0, 0.178, -0.006), 0.132, 0.147],
+				[v(0, 0.242, 0), 0.13, 0.142], [v(0, 0.309, 0.014), 0.094, 0.095],
+				[v(0, 0.334, 0.02), 0.046, 0.063]], IVORY, 12)
 			s.blob(v(0, 0.11, -0.07), v(0.085, 0.07, 0.075), IVORY, 0.08, 4, 8)
 			for side in [-1.0, 1.0]:
 				s.blob(v(side * 0.052, 0.19, -0.128), v(0.042, 0.036, 0.022), BLACK, 0.06, 3, 7)
@@ -844,7 +847,7 @@ static func _head(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color,
 				s.tube([[v(side * 0.12, 0.23, 0), 0.045, 0.045], [v(side * 0.25, 0.27, -0.01), 0.033, 0.033], [v(side * 0.29, 0.38, -0.04), 0.018, 0.018], [v(side * 0.26, 0.47, -0.09), 0.0, 0.0]], IVORY, 6)
 				g.plate(v(side * 0.055, 0.15, -0.172), v(0.052, 0.016, 0.01), Color.WHITE, 0.0, v(0, 0, side * 0.28))
 		5:   # mohawk, bare face
-			s.blob(v(0, 0.17, 0.0), v(0.125, 0.15, 0.13), pa.skin, 0.04, 5, 10)
+			Beauty.skull(s, look, pa)
 			for side in [-1.0, 1.0]:
 				s.blob(v(side * 0.128, 0.16, 0), v(0.022, 0.034, 0.024), pa.skin, 0.05, 3, 6)
 			for i in 7:
@@ -877,9 +880,9 @@ static func _head(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color,
 				var a := -0.9 + i * 0.45
 				s.spike(v(sin(a) * 0.13, 0.18 + cos(a) * 0.14, -0.03), v(sin(a) * 0.09, cos(a) * 0.09, 0.0), 0.016, BLACK)
 		9:   # plaits: a heavy fringe, a face, and a braid down either side of it
-			s.blob(v(0, 0.18, 0.0), v(0.13, 0.155, 0.135), pa.skin, 0.04, 5, 10)
+			Beauty.skull(s, look, pa)
 			s.blob(v(0, 0.29, 0.03), v(0.145, 0.1, 0.14), pa.hair, 0.08, 4, 9)
-			s.plate(v(0, 0.255, -0.115), v(0.24, 0.075, 0.07), pa.hair, 0.05, v(-0.2, 0, 0))
+			s.loft([[v(0, 0.31, -0.03), 0.112, 0.101], [v(0, 0.249, -0.05), 0.127, 0.103]], pa.hair, 14)
 			for side in [-1.0, 1.0]:
 				s.blob(v(side * 0.127, 0.17, 0.0), v(0.022, 0.033, 0.024), pa.skin, 0.05, 3, 6)
 				# The braid, banded with the trim colour.
@@ -887,7 +890,7 @@ static func _head(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color,
 				for k in 3:
 					s.tube([[v(side * 0.157, 0.13 - k * 0.09, 0.012), 0.05, 0.034], [v(side * 0.154, 0.12 - k * 0.09, 0.012), 0.048, 0.033]], trim, 6)
 		10:   # shorn: close-cropped, the scalp showing through, one lit ring in an ear
-			s.blob(v(0, 0.18, 0.0), v(0.128, 0.152, 0.132), pa.skin, 0.04, 5, 10)
+			Beauty.skull(s, look, pa)
 			s.blob(v(0, 0.245, 0.03), v(0.132, 0.085, 0.13), pa.hair, 0.12, 4, 9)
 			for i in 9:
 				var a := -1.25 + i * 0.31
@@ -895,7 +898,7 @@ static func _head(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color,
 			for side in [-1.0, 1.0]:
 				g.blob(v(side * 0.125, 0.135, -0.01), v(0.016, 0.016, 0.006), Color.WHITE, 0.0, 2, 6)
 		11:   # masque: a bare face behind a band of black, and painted lips
-			s.blob(v(0, 0.18, 0.0), v(0.13, 0.155, 0.138), pa.skin, 0.04, 5, 10)
+			Beauty.skull(s, look, pa)
 			s.blob(v(0, 0.28, 0.04), v(0.14, 0.1, 0.135), pa.hair, 0.09, 4, 9)   # hair drawn up
 			s.tube([[v(-0.125, 0.2, -0.06), 0.048, 0.032], [v(0, 0.2, -0.135), 0.058, 0.03], [v(0.125, 0.2, -0.06), 0.048, 0.032]], BLACK, 6)
 			for side in [-1.0, 1.0]:
@@ -904,7 +907,7 @@ static func _head(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color,
 				s.spike(v(side * 0.03, 0.14, -0.12), v(side * 0.028, -0.004, -0.01), 0.012, pa.lip, Vector3.ZERO, 4)   # a painted point at each corner
 			s.tube([[v(-0.035, 0.132, -0.127), 0.017, 0.008], [v(0.035, 0.132, -0.127), 0.017, 0.008]], pa.lip, 5)
 		12:   # veil: a circlet, and a fall of cloth at either side of the face
-			s.blob(v(0, 0.18, 0.0), v(0.126, 0.152, 0.132), pa.skin, 0.04, 5, 10)
+			Beauty.skull(s, look, pa)
 			s.blob(v(0, 0.27, 0.03), v(0.14, 0.1, 0.135), pa.hair, 0.08, 4, 9)
 			s.tube([[v(-0.14, 0.31, 0.02), 0.018, 0.018], [v(0, 0.35, -0.05), 0.018, 0.018], [v(0.14, 0.31, 0.02), 0.018, 0.018]], trim, 5)
 			g.blob(v(0, 0.35, -0.05), v(0.017, 0.017, 0.012), Color.WHITE, 0.0, 2, 6)
@@ -933,11 +936,19 @@ static func _head_extras(s, g, look: Array, _p: Dictionary, pa: Dictionary, suit
 static func _back(s, g, kind: int, suit: Color, trim: Color) -> void:
 	match kind:
 		0:
-			s.plate(v(0, 0.24, 0.21), v(0.3, 0.36, 0.14), trim.darkened(0.25), 0.07)
+			# Tapered spine, two armoured cells and exposed vent slots.
+			s.loft([[v(0, 0.385, 0.14), 0.078, 0.07], [v(0, 0.31, 0.146), 0.128, 0.09],
+				[v(0, 0.153, 0.142), 0.107, 0.082], [v(0, 0.082, 0.127), 0.066, 0.056]], suit.darkened(0.4), 8)
 			for side in [-1.0, 1.0]:
-				s.tube([[v(side * 0.12, 0.08, 0.26), 0.052, 0.052], [v(side * 0.12, 0.42, 0.26), 0.052, 0.052]], trim, 8)
-				g.blob(v(side * 0.12, 0.07, 0.26), v(0.035, 0.018, 0.035), Color.WHITE, 0.0, 2, 8)
-			g.plate(v(0, 0.26, 0.283), v(0.05, 0.16, 0.012), Color.WHITE, 0.0)
+				var x: float = side * 0.10
+				s.loft([[v(x * 0.82, 0.368, 0.169), 0.033, 0.043], [v(x, 0.325, 0.18), 0.051, 0.058],
+					[v(x * 0.96, 0.194, 0.172), 0.044, 0.055], [v(x * 0.77, 0.123, 0.158), 0.027, 0.042]], trim, 8)
+				s.plate(v(x, 0.252, 0.229), v(0.057, 0.102, 0.014), suit.darkened(0.52), 0.005)
+				for i in 3:
+					s.plate(v(x, 0.222 + i * 0.03, 0.237), v(0.054, 0.011, 0.01), trim, 0.003)
+				g.blob(v(x * 0.77, 0.125, 0.164), v(0.024, 0.015, 0.03), Color.WHITE, 0.0, 2, 8)
+			s.plate(v(0, 0.26, 0.232), v(0.076, 0.14, 0.02), trim.darkened(0.46), 0.014)
+			g.plate(v(0, 0.26, 0.245), v(0.023, 0.087, 0.012), Color.WHITE, 0.003)
 		2:   # cape: ragged strips off the shoulders
 			for i in 6:
 				var x := -0.22 + i * 0.088

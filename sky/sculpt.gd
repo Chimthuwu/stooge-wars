@@ -81,6 +81,34 @@ func tube(path: Array, colour: Color, sides: int = 6, rough: float = 0.0, twist:
 		for k in sides:
 			_tri(centre, ring[k], ring[(k + 1) % sides], shades[end], shades[end], shades[end], middle)
 
+# Horizontal sections for faces, shoe lasts and armour. Unlike tube(), a
+# forward offset of the next section does not rotate this section's plane.
+func loft(path: Array, colour: Color, sides := 16) -> void:
+	var previous := []
+	var last: Vector3
+	var last_colour := colour
+	for row in path.size():
+		var section: Array = path[row]
+		var centre: Vector3 = section[0]
+		var tint: Color = section[3] if section.size() > 3 else colour
+		var ring := []
+		for i in sides:
+			var a := TAU * i / sides
+			ring.append(centre + Vector3(sin(a) * section[1], 0, -cos(a) * section[2]))
+		if not previous.is_empty():
+			var inside := (last + centre) * 0.5
+			for i in sides:
+				var j := (i + 1) % sides
+				_tri(previous[i], previous[j], ring[j], last_colour, last_colour, tint, inside)
+				_tri(previous[i], ring[j], ring[i], last_colour, tint, tint, inside)
+				if row == 1:
+					_tri(last, previous[j], previous[i], last_colour, last_colour, last_colour, inside)
+				if row == path.size() - 1:
+					_tri(centre, ring[i], ring[j], tint, tint, tint, inside)
+		last = centre
+		previous = ring
+		last_colour = tint
+
 # A lumpy ellipsoid, tilted by `turn`: skulls, ribcages, sacs, knuckles.
 func blob(centre: Vector3, radii: Vector3, colour: Color, rough: float = 0.1, rings: int = 4, sides: int = 7, turn: Vector3 = Vector3.ZERO) -> void:
 	var basis := Basis.from_euler(turn)
@@ -145,15 +173,18 @@ func to_mesh(pivot: Vector3 = Vector3.ZERO, smooth: bool = false) -> ArrayMesh:
 	var out_points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var accumulated := {}
-	var keys: Array[String] = []
+	var keys: Array[Vector3i] = []
 	for i in range(0, points.size(), 3):
 		var a := points[i] - pivot
 		var b := points[i + 1] - pivot
 		var c := points[i + 2] - pivot
 		var normal := -(b - a).cross(c - a).normalized()
 		out_points.append_array([a, b, c])
+		if not smooth:
+			normals.append_array([normal, normal, normal])
+			continue
 		for point in [a, b, c]:
-			var key := "%d:%d:%d" % [roundi(point.x * 100000.0), roundi(point.y * 100000.0), roundi(point.z * 100000.0)]
+			var key := Vector3i((point * 100000.0).round())
 			keys.append(key)
 			accumulated[key] = accumulated.get(key, Vector3.ZERO) + normal
 			normals.append(normal)
