@@ -50,17 +50,21 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 
 ### Arena Match
 
-- Eleven maps: `arena_builder.gd`, `deadhall_level.gd`, `extra_levels.gd`, `ut_levels.gd` and `moon_arena.gd`.
-- **Map indices** (named constants, never bare numbers): 0-9 the arenas, **10 Moon Ascent**, 11 City to Moon (`game.SKY`), 12 Journey (`game.JOURNEY`, `menu.JOURNEY`, `game.LAST_ARENA`).
-- **Moon Ascent** (`moon_arena.gd`) is the flagship vertical arena: five bands (Launch Basin, Gantry Ring 18, Split Orbit 42, Debris Belt 58-100, Lunar Crown 108-132) round a central 18 m tower, 120 m across, its own `Builder.Fence` at 176 m with the net below the basin, ~60 decks all with collision, jump pads whose throw is worked out from the rise under the local gravity, 38 pickups, 8 spawns, and the moon itself as a body hung at y 430 (r 210) so the climb is aimed at rock, not at a picture. Gravity falls with height through `gravity_at_height` (1.0 at the floor to 0.34 at the crown, smoothstepped, no steps). The watching eye sits above the crown.
-- **Bots do not climb Moon Ascent yet.** `tools/moon_arena_play.gd` measures it: every bot walks hundreds of metres, none leaves the basin, and bots stall at the floor. A connected `nav_edges` graph is not a route; the chains between bands are hoppable stonework the bot AI has no logic for, and its only vertical route is the jump pad it never reaches. Fixing that (walkable ramps per band, or bot pad/route logic) is the outstanding work on this map.
+- **Five maps:** BRIDGEWORKS (`arena_builder.gd`), REACTOR FOUNDRY (`arena_builder.gd`), HELIX STATION and SALVAGE YARD (`extra_levels.gd`), PSYCHOSIS BASIN (`psychosis_basin.gd`).
+- **`map_catalog.gd` is the only place map indices live.** `MapCatalog` holds `BRIDGEWORKS 0`, `FOUNDRY 1`, `HELIX 2`, `YARD 3`, `PSYCHOSIS_BASIN 4`, `CITY_TO_MOON 5` (`game.SKY`), `JOURNEY 6` (`game.JOURNEY`, `game.LAST_ARENA`, `menu.JOURNEY`), the names, the loading-page `ABOUT` lines, `is_arena()` / `is_open_world()` / `room_worlds()`, and `VERSION`. Everything else derives from it (`game.gd`, `menu.gd`, `settings.gd`, `mp.gd`, `extra_levels.gd`); don't write a bare index again, and don't add a map without adding it here.
+- **Saves migrate, they are not clamped.** `MapCatalog.VERSION` is 2 and `LEGACY_MAPS` maps every old 0-11 index to its new one (Orbital Scaffold, Skyrig, Deadhall, Facing Worlds, Deck 16 and Phobos all become BRIDGEWORKS). `settings.gd` runs `MapCatalog.migrate()` over `match.arena`, `last_arena` and `last_world` when the stored version is older, then writes the values and the version back.
+- **Multiplayer refuses a mismatched catalog.** `mp.gd` puts `"cv": MapCatalog.VERSION` on the `s`, `arena` and `sync` messages and `can_start()` is false while a peer's version differs; `game._start_match` will not start then. The relay (`server/worker.js`) forwards arbitrary JSON, so nothing outside this repository changed.
+- **Per-arena metadata** comes from `arena_info`: `nav_nodes`, `nav_edges`, `spawns`, `weapon_spots`, `pads`, `ramps`, `void_y`. `void_y` is the fall boundary the player and `bot.gd` both use (default -5; HELIX -14 so its pit floor is playable, PSYCHOSIS_BASIN -8.5).
+- **Bot navigation is capability-driven:** `arena_navigation.gd` (`nearest_node`, `route`, `reachable`, `BOT_SPEED`, `BOT_STRAFE_SPEED`) is used when a map supplies both `nav_nodes` and `nav_edges`, and `bot.gd` has no map indices left.
+- **Grapple-only collision** is `ArenaBuilder.GRAPPLE_LAYER` (bit 9) via `add_grapple_box()`; `game._toggle_grapple` raycasts `1 | GRAPPLE_LAYER`. Bridgeworks' five overhead trusses are built that way, so they hang and swing but never block a shot or a walk. Ordinary decoration stays `add_detail` and is not grappleable.
 - Guns are unlimited. Arenas put out no ammo boxes.
 - Keep arena work separate from the open world.
-- **The three UT-inspired arenas are original maps.** Don't rebuild them as copies of the Unreal Tournament levels: no copying their floor plans or item tables.
+- **`add_ramp` only builds a slope along Z** (it divides by `delta.z`); any slope that runs along X must use `add_ramp_x`.
+- Nothing is left of the removed maps: `deadhall_level.gd`, `ut_levels.gd`, `moon_arena.gd`, `UT_MAPS.md`, `build_orbital_scaffold`, `build_sky_rig` and the Deadhall/Deck 16 lava branches are gone. `lava.gd` is Reactor Foundry only.
 
 ### Open worlds: City to Moon and Crawling Out of Hell (first slice)
 
-**Journey, internally "Crawling Out of Hell"** (`sky/hell_world.gd`, `sky/hell_level.gd`, `sky/hell_campaign.gd`, map index 11): a separate, single-player mode that starts on the -1000 platform with no grapple until landing 17 of the climb.
+**Journey, internally "Crawling Out of Hell"** (`sky/hell_world.gd`, `sky/hell_level.gd`, `sky/hell_campaign.gd`, map index 6): a separate, single-player mode that starts on the -1000 platform with no grapple until landing 17 of the climb.
 
 **Direction (owner, 2026-12-13), which wins over any older Hell wording:**
 - Journey is **dark horror psychosis**: hallucinations, witchcraft and ritual imagery, insects. **No hellfire, red or satanic imagery.** No real religious symbols.
@@ -175,11 +179,11 @@ Run them all with `bash tools/run_tests.sh`: it exits 1 if any strict test fails
 | `tools/weapon_check.gd` | logic | Every gun damages a bot; every arena puts out guns. |
 | `tools/portal_gun_check.gd` | logic | Portal gun pickup, left and right placement, replacement, reset. |
 | `tools/fred_check.gd` | logic | Fred's launcher is offered somewhere, fires, and the grenade bounces past 90 times and goes off before 300 s. |
-| `tools/ut_check.gd` | static | UT-inspired arena geometry: support, headroom, nav graph. It only sees box collision shapes, and a connected nav graph doesn't prove every edge is walkable. |
-| `tools/ut_play.gd` | bots in arenas | Bots spawn, each moves at least 5 m and is never still for 20 s; the teleport pad reaches its target. The pad probe teleports the player. Pass `-- high` for a diagnostic run with no movement gates. |
-| `tools/moon_arena_check.gd` | physics + logic | Moon Ascent: the climb spans -7 to 140 m, each band has nav nodes, every spawn, pickup, weapon spot and nav node has a floor, every edge names two real nodes, the graph is connected, the fence clears the crown and holds every platform, gravity starts at 1.0, never rises with height, has no step bigger than 0.15, is smooth per 0.1 m and never zero, and measured jumps reach further higher up. It does **not** prove a player or a bot can walk the route. |
+| `tools/arena_check.gd` | physics + logic | Builds all five maps and checks every spawn, pickup, weapon spot, nav node, ramp entry and landing, and pad target for a floor and headroom, that spawns are apart, that every edge names two real nodes, that the graph is connected, that the void boundary is below every playable surface, that the standing surfaces have collision, and that the Bridgeworks trusses answer a grapple ray while ordinary decoration does not. It also walks the Helix pit: the floor is solid, a body lands on it, and `void_y` still kills below the arena. It reads collision shapes, not looks. |
+| `tools/arena_play.gd` | bots in arenas | One bot and a parked player on each of the five maps for 60 s of game time at 4x: the bot spawns, closes on the far corner, gets off the ground (the Helix pit floor, the Yard's deck over the lanes, the Basin's outer platform), uses no jump pads but walks every ramp, is never stuck, and never falls below the map. Measured, not inferred from the graph. |
 
-**Diagnostics (no pass/fail):** `journey_shot` (crypt, climb, fits, eyes, toys) and `beast_shot` (every Hell creature), both windowed, `hell_shot` (eight views of Hell in a real window; views 6-8 set the campaign state directly), `moon_arena_shot` (nine views of Moon Ascent: the whole climb, each band, from the moon down, from the floor up), `moon_arena_perf` (draw calls and frame time in Moon Ascent from six views; pass an arena index for the same two angles in another map), `moon_arena_play` (bots in Moon Ascent with the player parked on the crown; reports travelled metres and highest point per bot), `beauty_shot` (the feminine bodies, figures, species, outfits, faces and the creator pages, in a neutral studio), `city_perf` (start-area FPS only), `city_shot`, `gun_shot`, `ut_shot`, `map`, `city_map`, `train_probe` (teleports into a carriage).
+
+**Diagnostics (no pass/fail):** `journey_shot` (crypt, climb, fits, eyes, toys) and `beast_shot` (every Hell creature), both windowed, `hell_shot` (eight views of Hell in a real window; views 6-8 set the campaign state directly), `arena_shot` (fifteen windowed views of the five arenas: the Bridgeworks trusses, the Helix chamber, gallery and pit floor, the Yard footprint and its decks, the Basin's silhouette, deck, lake and outer platform), `beauty_shot` (the feminine bodies, figures, species, outfits, faces and the creator pages, in a neutral studio), `city_perf` (start-area FPS only), `city_shot`, `gun_shot`, `map`, `city_map`, `train_probe` (teleports into a carriage).
 
 Run one: `godot --headless --path . --script res://tools/<name>.gd`. A test that builds an arena sets `arena_choice` itself: the settings file remembers the last mode played.
 
@@ -196,16 +200,4 @@ Run one: `godot --headless --path . --script res://tools/<name>.gd`. A test that
 
 Jungle city cost (RX 6600, 1280x720, `tools/city_perf.gd`, this build): start roof 74 fps plain / 84 jungle (draw calls 592 / 572); dense core 108 / 115, psychosis 98, hellscape 106 (draws 487 / 415 / 515 / 515); hall interior 71 / 83; looking down 41 / 41 at 1088 / 1607 draws. The look-down view is the one where every chunk's trees are on screen: 658 tree batches at two per chunk, where a chunk used to carry up to six (2291 draws in the run recorded in `f367688`). Trees are one bark and one leaf-card material per chunk; see `BIOME_TRANSFORMATIONS.md` for the table. Frame rates move a few fps between runs, and a different chunk count moves the plain column with it, so compare the columns of one run. The plain city's triangles are unchanged (the tree-shaped far mesh is only used while Jungle is on). The web build has not been measured.
 
-Moon Ascent cost (RX 6600, 1280x720, `tools/moon_arena_perf.gd`, 3 bots in the match): outside view 1271 draw calls / 624k primitives / 74 fps avg (min 31), basin 1222 / 108 fps, gantry 1240 / 120, split orbit 1154 / 120, crown 1087 / 120, looking up the climb from the floor 1154 / 120. 1147 nodes and 171 physics bodies in `arena_root`. For comparison on the same machine and the same outside-and-middle angles: arena 4 is 789 and 760 draw calls, arena 8 is 926 and 933 (695k primitives). So Moon Ascent draws about 1.4x the busiest existing arena while drawing fewer primitives than arena 8, and holds the display cap from inside every band. All of its set dressing (buttresses, braces, gantry, cables, legs, berm, pipes) is decoration: collision is only ever added by `add_box`.
-
-## Publishing (only when the owner asks)
-
-1. Build from a clean worktree of the commit, with `music/` copied in.
-2. Windows:
-   - Export to `Z:\GITHUB\Arena PewPew builds\IonCircuit.exe`. The desktop shortcut `Stooge Wars.lnk` points there.
-   - Zip the exe as `StoogeWars/StoogeWars.exe` into `StoogeWars-windows.zip`.
-   - Run `gh release create build-<sha> <zip> --target <full sha> --latest`. That release feeds the stooj-wars download page.
-3. Web:
-   - Export to `<builds>/web`.
-   - Run `node server/publish-web.js <builds>/web`.
-   - Run `npx wrangler@4 pages deploy <builds>/web --project-name stooge-wars --branch main`.
+There is no measured cost for the five-arena roster yet: the last arena measurement was Moon Ascent, which has been removed. `tools/arena_check.gd` reports node and body counts per map; a frame-rate figure still has to be taken.

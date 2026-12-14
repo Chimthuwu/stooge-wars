@@ -12,7 +12,7 @@ extends SceneTree
 const Navigation := preload("res://arena_navigation.gd")
 const MAPS := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX,
 	MapCatalog.YARD, MapCatalog.PSYCHOSIS_BASIN]
-const SECONDS := 30.0
+const SECONDS := 60.0
 
 var game: Node
 var frame := 0
