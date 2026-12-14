@@ -68,6 +68,29 @@ void fragment() {
 }
 """
 
+# The same eye set into a figure's face: the same fragment, with no billboard vertex, so it keeps the
+# rotation it was given. Its own constant rather than a slice of BILLBOARD: a fresh checkout has CRLF
+# line endings (`core.autocrlf`), so a slice cut on a "\n" needle found nothing there, the shader was
+# left without a fragment, and every published build drew a white plate where the face should be.
+const MOUNTED_CODE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never, blend_mix;
+uniform float open = 1.0;
+uniform vec2 gaze = vec2(0.0);
+uniform float dilate = 0.4;
+uniform vec3 iris : source_color = vec3(0.55, 0.9, 0.75);
+uniform vec3 lid : source_color = vec3(0.07, 0.035, 0.1);
+uniform float glow = 1.0;
+%s
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	p.y = -p.y;
+	vec4 made = draw_eye(p, open, gaze, dilate, iris, lid, TIME);
+	ALBEDO = made.rgb * glow;
+	ALPHA = made.a;
+}
+"""
+
 const SIGIL := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
@@ -175,12 +198,10 @@ static func eye(wide: float, iris: Color = Color(0.55, 0.9, 0.75), open: float =
 
 # An eye set into a surface: faces its own +z, does not turn. Set its transform, then scale by `wide`.
 static func mounted(wide: float, iris: Color = Color(0.55, 0.9, 0.75), open: float = 1.0) -> MeshInstance3D:
-	var code: String = BILLBOARD % EYE_CODE
-	code = code.substr(0, code.find("void vertex()")) + code.substr(code.find("void fragment() {\n\tvec2 p = UV"))
 	# A material of its own, built with this shader from the start: swapping the shader on an eye already
 	# made came through as a blank white plate in exported builds, whatever the material said it held.
 	var material := ShaderMaterial.new()
-	material.shader = _shader("mounted", code)
+	material.shader = _shader("mounted", MOUNTED_CODE % EYE_CODE)
 	material.set_shader_parameter("iris", iris)
 	material.set_shader_parameter("open", open)
 	material.set_shader_parameter("lid", Color(0.055, 0.03, 0.07))
