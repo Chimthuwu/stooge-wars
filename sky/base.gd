@@ -727,6 +727,9 @@ func _process(_delta: float) -> void:
 			if contact.get_normal().y < 0.65:
 				continue
 			var floor_body := contact.get_collider()
+			# A map swap or streamed chunk can retire the previous physics contact.
+			if not is_instance_valid(floor_body):
+				continue
 			if was_on_floor and last_fate_floor == floor_body.get_instance_id():
 				break
 			last_fate_floor = floor_body.get_instance_id()
