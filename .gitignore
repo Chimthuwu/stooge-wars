@@ -7,3 +7,5 @@ build/
 # The songs ship with the builds but are not published on GitHub.
 music/
 .testruns/
+# Locally converted UT99 assets/scenes (extracted from user's own UT99 install).
+ut99_imported/
