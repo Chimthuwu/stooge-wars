@@ -96,6 +96,14 @@ func _ground_ahead(distance: float) -> bool:
 	return not game.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 # One physics frame of walking toward the current waypoint. Returns true when the route is done.
+var rejoins := 0
+func _march_points() -> Array:
+	var points: Array = []
+	for step in level.ascent:
+		points.append(step.top)
+	points.insert(points.size() - 1, level.ascent[-1].top + Vector3(-5.0, 0, 0))
+	return points
+
 func _walk() -> bool:
 	var p := _p()
 	# A melee hit can throw the walker behind a previously rounded corner.
@@ -540,12 +548,25 @@ func _physics_process(_delta: float) -> bool:
 					if any:
 						solid += 1
 				_check(solid == level.ascent.size(), "every ascent platform has working collision (%d of %d)" % [solid, level.ascent.size()])
-				var points: Array = []
-				for step in level.ascent:
-					points.append(step.top)
-				points.insert(points.size() - 1, level.ascent[-1].top + Vector3(-5.0, 0, 0))
-				_go(points, "climb")
+				_go(_march_points(), "climb")
+		"rejoin":
+			if _fight(40.0):
+				return false
+			if _walk():
+				_go(_march_points(), "climb")
 		"climb":
+			# A fall off the first stones ends in the lake and puts you back at the last checkpoint, the
+			# way out of the crypt: walk the causeway back to the march, as a player would.
+			if _p().is_on_floor() and leg < 3 and _p().global_position.distance_to(level.ascent[0].top) > 60.0 and rejoins < 3:
+				rejoins += 1
+				print("INFO fell off the march; walking the causeway back (%d)" % rejoins)
+				var back: Array = level.routes["south"].duplicate()
+				var nearest := 0
+				for i in back.size():
+					if _p().global_position.distance_to(back[i]) < _p().global_position.distance_to(back[nearest]):
+						nearest = i
+				_go(back.slice(nearest), "rejoin")
+				return false
 			best_ascent = maxi(best_ascent, leg)
 			if OS.get_environment("TRACE") != "" and Engine.get_physics_frames() % 15 == 0:
 				print("C leg ", leg, " rel summit ", _p().global_position - level.ascent[-1].top, " vel ", _p().velocity, " floor ", _p().is_on_floor())
