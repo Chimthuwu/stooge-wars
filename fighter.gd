@@ -55,10 +55,10 @@ const FOOTWEAR := ["BUILT IN", "COMBAT BOOTS", "HEELS", "THIGH BOOTS", "SNEAKERS
 const LEGWEAR := ["NONE", "STOCKINGS", "THIGH HIGHS", "FISHNETS", "KNEE HIGHS"]
 const HEADWEAR := ["NONE", "CAT EARS", "HORNS", "ANTENNAE", "HALO", "VISOR", "CROWN", "BEANIE", "GLASSES", "FLOWER"]
 const NECKWEAR := ["NONE", "CHOKER", "BELL", "PENDANT", "SCARF"]
-const MARKINGS := ["NONE", "STRIPES", "SPOTS", "GLOW VEINS", "GRADIENT", "SCALES", "FRECKLES"]
-const EARS := ["HUMAN", "CAT", "FOLDED", "TUFTED", "ELF", "FINNED"]
-const TAILS := ["NONE", "CAT", "LONG CAT", "TIGER", "DEVIL", "FLUFF"]
-const HORNS := ["NONE", "CURLED", "STRAIGHT", "RAM", "ANTLER", "AERIAL"]
+const MARKINGS := ["NONE", "STRIPES", "SPOTS", "GLOW VEINS", "GRADIENT", "SCALES", "FRECKLES", "INK BANDS", "SUNBURST", "CHEVRONS"]
+const EARS := ["HUMAN", "CAT", "FOLDED", "TUFTED", "ELF", "FINNED", "HARE"]
+const TAILS := ["NONE", "CAT", "LONG CAT", "TIGER", "SPADE", "PLUME", "RINGTAIL"]
+const HORNS := ["NONE", "CURLED", "STRAIGHT", "RAM", "ANTLER", "AERIAL", "LANCE", "IBEX", "CROWN"]
 const WHISKERS := ["OFF", "ON"]
 const STEPS := ["TINY", "PETITE", "SMALL", "SLIM", "AVERAGE", "FULL", "LARGE", "HUGE", "MAX"]
 const SKINS := [["PORCELAIN", Color(0.95, 0.87, 0.83)], ["IVORY", Color(0.9, 0.8, 0.72)], ["FAIR", Color(0.83, 0.69, 0.6)],
@@ -158,7 +158,7 @@ static func default_look() -> Array:
 		0, 0, 1, 1, 0, 0, 0, 0, 1,
 		0, 0, 0, 0, 0, 0, 5, 0,
 		4, 4, 4, 4, 4, 4, 4, 4, 3,
-		0, 0, 0, 1]
+		0, 0, 0, 0]
 
 # Anything from a file or another machine is brought into range. Six or seven values is a look saved
 # before the extras existed: it loads exactly as it was, and every extra takes its default.
@@ -302,9 +302,9 @@ static func proportions(look_in: Array) -> Dictionary:
 	# shoulder breadth of its own instead, so the slider moves the shoulder line without widening the
 	# waist, pelvis or legs: `wide` is the archetype and figure width, and stays the width those are
 	# built from. 1.0 sits at the middle of the slider.
-	var shoulder_m: float = [0.82, 0.88, 0.94, 0.97, 1.0, 1.04, 1.09, 1.14, 1.2][clampi(look[30], 0, 8)]
-	var female_shoulder_m: float = [0.90, 0.93, 0.96, 0.98, 1.0, 1.02, 1.045, 1.075, 1.10][clampi(look[30], 0, 8)]
-	var muscle_m: float = [0.82, 0.88, 0.93, 0.97, 1.0, 1.05, 1.1, 1.16, 1.24][clampi(look[31], 0, 8)]
+	var shoulder_m: float = [0.82, 0.88, 0.94, 0.97, 1.0, 1.035, 1.064, 1.086, 1.10][clampi(look[30], 0, 8)]
+	var female_shoulder_m: float = [0.90, 0.93, 0.96, 0.98, 1.0, 1.026, 1.048, 1.066, 1.080][clampi(look[30], 0, 8)]
+	var muscle_m: float = [0.82, 0.88, 0.93, 0.97, 1.0, 1.045, 1.081, 1.11, 1.13][clampi(look[31], 0, 8)]
 	out.height = height_m
 	out.muscle = muscle_m
 	out.thick *= muscle_m
@@ -447,7 +447,7 @@ static func build(rig: Node3D, look_in: Array, paint: Material, adult_detail := 
 	_dress(head, "head", look, paint, func(s, g): _head(s, g, look, p, pa, suit, trim))
 	var hair := _joint(head, "HairPivot", Vector3.ZERO)
 	hair.set_meta("flex", "hair")
-	hair.set_meta("gain", 0.35 + 0.08 * look[32])
+
 	parts.hair = hair
 	if look[8] != 0:
 		_dress(hair, "hair", look, paint, func(s, g): Beauty.hair(s, g, look, pa))
@@ -472,7 +472,7 @@ static func build(rig: Node3D, look_in: Array, paint: Material, adult_detail := 
 
 	var tail := _joint(rig, "TailPivot", Vector3(0, 0.7, 0.12))
 	tail.set_meta("flex", "tail")
-	tail.set_meta("gain", 0.6 + 0.05 * look[32])
+
 	parts.tail = tail
 	if look[34] != 0:
 		_dress(tail, "tail", look, paint, func(s, g): Beauty.tail(s, g, look, pa))
@@ -519,7 +519,15 @@ static func build(rig: Node3D, look_in: Array, paint: Material, adult_detail := 
 	if female:
 		Figure.attach(rig, parts, look, p, pa.skin, suit, trim, suit_material(), adult_detail)
 		parts.anatomy.set_meta("motion", BodyMotion.new(parts, look))
+	set_motion(parts, look[32])
 	return parts
+
+static func set_motion(parts: Dictionary, level: int) -> void:
+	parts.hair.set_meta("gain", 0.35 + 0.08 * level)
+	parts.tail.set_meta("gain", 0.6 + 0.05 * level)
+	if parts.anatomy != null:
+		parts.anatomy.get_meta("motion").influence = level / 8.0
+
 
 # A simple walk for people driven by the network (bots have their own, in bot.gd). The secondary
 # motion rides on top of it, so a remote body bounces exactly as a local one does.

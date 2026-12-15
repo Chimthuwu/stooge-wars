@@ -467,7 +467,15 @@ func _arm(rows: Array, start: int, side: int, bone: int) -> void:
 		if armour:
 			_join(loop, ring, trim if y in [0.323, 0.233] else cloth.darkened(0.18), 0.013)
 		else:
-			_join(loop, ring, cloth if sleeve else skin, 0.005 if sleeve else 0.0)
+			var bands: bool = look[23] == 7 and y in [0.191, 0.10, -0.04]
+			var ink := skin.darkened(0.62)
+			if look[23] == 9 and side == 1 and y >= 0.141 and y <= 0.294 and not sleeve:
+				for i in 24:
+					var j := (i + 1) % 24
+					var stripe := (mini(i, 23 - i) / 2 + [0.294, 0.272, 0.233, 0.191, 0.141].find(y)) % 3 == 0
+					_quad(loop[i], loop[j], ring[j], ring[i], ink if stripe else skin)
+			else:
+				_join(loop, ring, cloth if sleeve else (ink if bands else skin), 0.005 if sleeve else 0.0)
 		loop = ring
 
 func _leg(loop: Array, side: int, bone: int) -> void:

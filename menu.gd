@@ -50,6 +50,8 @@ var last_rooms = null
 var turntable: Node3D      # the character preview, while that page is open
 var preview_parts := {}    # its joints, so the preview can breathe and wobble
 var preview_walk := {}
+var preview_action := "IDLE"
+var preview_time := 0.0
 var preview_camera: Camera3D
 var preview_yaw := 0.45
 var preview_zoom := 1.0
@@ -668,10 +670,8 @@ func _character_page() -> void:
 	match creator_tab:
 		"body": _creator_body(look)
 		"species": _creator_species(look)
-		"hair": _creator_hair(look)
-		"face": _creator_face(look)
+		"head": _creator_head(look)
 		"wardrobe": _creator_wardrobe(look)
-		"physics": _creator_physics(look)
 	_gap(6)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -696,18 +696,20 @@ func _character_page() -> void:
 
 func _creator_tabs() -> void:
 	var row := GridContainer.new()
-	row.columns = 3
+	row.columns = 4
 	row.add_theme_constant_override("h_separation", 4)
 	row.add_theme_constant_override("v_separation", 4)
 	column.add_child(row)
-	for entry in [["BODY", "body"], ["SPECIES", "species"], ["HAIR", "hair"], ["FACE", "face"], ["WARDROBE", "wardrobe"], ["PHYSICS", "physics"]]:
+	for entry in [["BODY", "body"], ["SPECIES", "species"], ["HEAD", "head"], ["WARDROBE", "wardrobe"]]:
 		var tab_id: String = entry[1]
 		var button := _button(row, entry[0], func():
+			scroller.scroll_vertical = 0
 			creator_tab = tab_id
 			open("character"), 30, 12)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.clip_text = true
+		button.add_theme_stylebox_override("hover", _style(Color(1, 1, 1, 0.14), BONE))
 		if creator_tab == tab_id:
 			for state in ["normal", "hover", "focus", "pressed"]:
 				button.add_theme_stylebox_override(state, _style(Color(ACID, 0.36), Color.WHITE, 6))
@@ -719,7 +721,7 @@ func _creator_choice(slot: int, label: String, colour: Color = BONE, enabled: bo
 		var limits: Array = Fighter.counts()
 		game.settings.look[slot] = posmod(game.settings.look[slot] + step, limits[slot])
 		game.settings.save()
-		open("character"), enabled, colour)
+		open("character"), enabled, colour if colour.get_luminance() > 0.62 else BONE)
 
 # A body or face choice that also makes sure the rest of the look can draw it.
 func _creator_body(look: Array) -> void:
@@ -733,6 +735,7 @@ func _creator_body(look: Array) -> void:
 		game.settings.save()
 		open("character"))
 	_creator_choice(6, "FIGURE", BONE, female)
+	_creator_physics(look)
 	_label(column, "SILHOUETTE", 13, DIM, true)
 	var silhouettes := GridContainer.new()
 	silhouettes.columns = 4
@@ -775,31 +778,26 @@ func _creator_proportion(slot: int, label: String, enabled: bool = true) -> void
 	slider.editable = true
 
 func _creator_species(look: Array) -> void:
-	var options := Fighter.SPECIES if Fighter.is_female(look) else [Fighter.SPECIES[0]]
-	_choice("species", "SPECIES", Fighter.option_name(7, look[7]), func(step):
-		var s: Array = game.settings.look
-		var current := options.find(Fighter.SPECIES[s[7]])
-		s[7] = 0 if options.size() == 1 else posmod(current + step, options.size())
-		s[7] = Fighter.SPECIES.find(options[s[7]])
-		if s[7] == 1:
-			if s[33] == 0:
-				s[33] = 1
-			if s[34] == 0:
-				s[34] = 1
-			s[35] = 0
-			s[36] = 1
-		game.settings.save()
-		open("character"))
+	_label(column, "SKIN & INK", 13, ACID, true)
 	_creator_choice(22, "SKIN", Fighter.SKINS[look[22]][1].lightened(0.15))
 	_creator_choice(23, "MARKINGS", Fighter.SKINS[look[22]][1].lightened(0.15))
-	_label(column, "Ears, tails, horns and whiskers remain available as individual features.", 13, DIM)
+	_label(column, "FEATURES", 13, ACID, true)
 	_creator_choice(33, "EARS", Fighter.SKINS[look[22]][1].lightened(0.15))
 	_creator_choice(34, "TAIL", Fighter.HAIR_COLOURS[look[9]][1].lightened(0.15))
 	_creator_choice(35, "HORNS", Color(0.86, 0.8, 0.68))
-	_creator_choice(36, "WHISKERS")
+	_label(column, "DETAILS", 13, ACID, true)
+	var whiskers := CheckButton.new()
+	whiskers.name = "whiskers_toggle"
+	whiskers.text = "Whiskers"
+	whiskers.button_pressed = look[36] == 1
+	whiskers.toggled.connect(func(on: bool):
+		game.settings.look[36] = int(on)
+		game.settings.save()
+		_refresh_preview())
+	column.add_child(whiskers)
 
-func _creator_hair(look: Array) -> void:
-	_creator_choice(1, "HEAD")
+func _creator_head(look: Array) -> void:
+	_label(column, "HAIR", 13, ACID, true)
 	_choice("hair", "HAIR", Fighter.option_name(8, look[8]), func(step):
 		var s: Array = game.settings.look
 		s[8] = posmod(s[8] + step, Fighter.HAIRS.size())
@@ -810,20 +808,17 @@ func _creator_hair(look: Array) -> void:
 		open("character"))
 	_creator_choice(9, "HAIR COLOUR", Fighter.HAIR_COLOURS[look[9]][1].lightened(0.15))
 	_creator_choice(10, "HIGHLIGHT", Fighter.HAIR_COLOURS[look[10]][1].lightened(0.15))
-	_creator_choice(20, "HEAD ACCESSORY")
-	_label(column, "The FACE head shows a bare face; the helmets keep their own look.", 13, DIM)
-
-func _creator_face(look: Array) -> void:
-	_creator_choice(1, "HEAD")
+	_label(column, "FACE", 13, ACID, true)
 	_creator_choice(11, "EYE COLOUR", Fighter.EYE_COLOURS[look[11]][1].lightened(0.15))
 	_creator_choice(12, "EYE SHAPE")
 	_creator_choice(13, "EXPRESSION", Color(1.0, 0.55, 0.7))
 	_creator_choice(14, "MAKEUP", Color(0.9, 0.5, 0.8))
 	_creator_choice(15, "LIP COLOUR", Fighter.LIP_COLOURS[look[15]][1].lightened(0.15))
-	if look[1] not in [5, 9, 10, 11, 12, 13]:
-		_label(column, "This head hides the face. Choose FACE under HEAD to see these.", 13, Color(1.0, 0.6, 0.35))
-	else:
-		_label(column, "Expressions are real geometry: closed eyes, heart eyes, smirks, winks.", 13, DIM)
+	_label(column, "HEADWEAR", 13, ACID, true)
+	_creator_choice(1, "HEAD STYLE")
+	_creator_choice(20, "HEAD ACCESSORY")
+	if look[1] not in [5, 9, 10, 12, 13]:
+		_label(column, "Select FACE under HEAD STYLE to uncover the face.", 13, BONE)
 
 func _creator_wardrobe(look: Array) -> void:
 	if not Fighter.is_female(look):
@@ -866,7 +861,6 @@ func _creator_wardrobe(look: Array) -> void:
 	_creator_choice(17, "BOTTOM", Fighter.COLOURS[look[3]][1].lightened(0.2))
 	_creator_choice(18, "FOOTWEAR", Fighter.COLOURS[look[4]][1].lightened(0.2))
 	_creator_choice(19, "LEGWEAR", Fighter.COLOURS[look[4]][1].lightened(0.2))
-	_creator_choice(20, "HEAD ACCESSORY")
 	_creator_choice(21, "NECK ACCESSORY")
 	_label(column, "SUIT and ARMOUR set the cloth colours; GLOW is the lit trim and the team colour.", 13, DIM)
 	_creator_choice(2, "BACK")
@@ -876,29 +870,41 @@ func _creator_wardrobe(look: Array) -> void:
 	_label(column, "BARE on top and bottom is the naked option. Every piece is separate.", 13, DIM)
 
 func _creator_physics(look: Array) -> void:
-	_label(column, "SECONDARY MOTION", 13, DIM, true)
-	var slider := _slider("BOUNCE", 0, 8, 1, look[32], func(value: float):
+	_label(column, "SECONDARY MOTION", 13, ACID, true)
+	var bounce := _slider("BOUNCE", 0, 8, 1, look[32], func(value: float):
 		game.settings.look[32] = int(value)
-		_refresh_preview())
-	slider.editable = true
-	_label(column, "0 is still; 4 is natural; 8 is deliberately exaggerated.", 13, DIM)
-	_label(column, "The bust, glutes, long hair and cat tails follow running, jumping and landing.", 13, DIM)
-	_label(column, "It is simulated locally and settles in about a second. Distant bodies run it cheaper.", 13, DIM)
-	_gap(4)
+		Fighter.set_motion(preview_parts, int(value)))
+	bounce.name = "bounce_slider"
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
 	column.add_child(row)
-	var turn := func() -> void:
-		preview_yaw += PI * 0.5
-		preview_manual = true
-	var turn_button := _button(row, "TURN 90°", turn, 34, 15)
-	turn_button.name = "spin_preview"
-	turn_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var spin := func() -> void:
-		preview_manual = false
-	var spin_button := _button(row, "SPIN", spin, 34, 15)
-	spin_button.name = "auto_spin"
-	spin_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var group := ButtonGroup.new()
+	for action in ["IDLE", "WALK", "RUN", "JUMP"]:
+		var mode: String = action
+		var button := _button(row, mode, func():
+			preview_action = mode
+			preview_time = 0.0, 30, 13)
+		button.name = "preview_" + mode
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.toggle_mode = true
+		button.button_group = group
+		button.button_pressed = mode == preview_action
+		button.add_theme_stylebox_override("pressed", _style(Color(ACID, 0.36), ACID, 5))
+
+func _animate_preview(delta: float) -> void:
+	preview_time = fmod(preview_time + delta, 1.8)
+	var velocity := Vector3.ZERO
+	turntable.position.y = 0.0
+	if creator_tab == "body":
+		match preview_action:
+			"WALK": velocity.z = -3.0
+			"RUN": velocity.z = -8.0
+			"JUMP":
+				if preview_time < 0.8:
+					velocity.y = 10.0 - 25.0 * preview_time
+					# Compress the arc for the studio frame, keep full takeoff and impact speeds.
+					turntable.position.y = 0.48 * preview_time * (0.8 - preview_time)
+	Fighter.animate(preview_parts, preview_walk, turntable.basis.orthonormalized() * velocity, delta)
 
 # Rebuilds only the fighter in the preview, so a slider can move without losing the drag.
 func _refresh_preview() -> void:
@@ -1014,6 +1020,9 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 		b.clip_text = true
 	_zoom_button(controls, "−", 0.12)
 	_zoom_button(controls, "+", -0.12)
+	var spin := _button(controls, "SPIN", func(): preview_manual = false, 28, 11)
+	spin.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var relight := func() -> void:
 		preview_light = (preview_light + 1) % 3
 		_preview_lighting()
@@ -1515,7 +1524,7 @@ func _room_row(entry: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	# The fighter turns on every page that shows one. In the creator it can be dragged, and it breathes
-	# and wobbles a little so the secondary motion can be judged before a match.
+	# and runs the selected movement through the gameplay rig.
 	if page in ["character", "play", "multiplayer"] and visible and is_instance_valid(turntable):
 		if page == "character":
 			if not preview_drag and not preview_manual:
@@ -1523,8 +1532,7 @@ func _process(delta: float) -> void:
 			turntable.rotation.y = preview_yaw
 			_place_preview_camera()
 			if not preview_parts.is_empty():
-				var t := Time.get_ticks_msec() * 0.001
-				Fighter.secondary(preview_parts, preview_walk, Vector3(sin(t * 2.2) * 0.7, 0.0, cos(t * 1.7) * 0.4), delta, 0.8)
+				_animate_preview(delta)
 		else:
 			turntable.rotation.y += delta * 0.7
 	# The right-hand panel is laid out from the window's width; a resized window gets the page rebuilt.

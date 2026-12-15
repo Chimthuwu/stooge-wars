@@ -48,10 +48,11 @@ static func head(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color, 
 	face(s, g, look, pa)
 
 static func skull(s, look: Array, pa: Dictionary) -> void:
-	var jaw: float = [1.1, 1.2, 0.96, 1.0, 1.0, 0.96, 1.09, 0.87, 0.94, 1.0][look[0]]
+	var male: bool = look[0] < 5
+	var jaw: float = [1.22, 1.26, 1.12, 1.18, 1.15, 0.96, 1.09, 0.87, 0.94, 1.0][look[0]]
 	var skin: Color = pa.skin
-	s.loft([[v(0, 0.06, -0.064), 0.031, 0.038, skin.darkened(0.12)],
-		[v(0, 0.081, -0.044), 0.057 * jaw, 0.078], [v(0, 0.112, -0.022), 0.085 * jaw, 0.115],
+	s.loft([[v(0, 0.06, -0.064), 0.048 if male else 0.031, 0.038, skin.darkened(0.12)],
+		[v(0, 0.081, -0.044), (0.072 if male else 0.057) * jaw, 0.078], [v(0, 0.112, -0.022), 0.085 * jaw, 0.115],
 		[v(0, 0.145, -0.01), 0.108, 0.124], [v(0, 0.17, -0.004), 0.117, 0.127],
 		[v(0, 0.197, 0), 0.118, 0.13], [v(0, 0.223, 0), 0.119, 0.128],
 		[v(0, 0.27, 0.009), 0.112, 0.119], [v(0, 0.305, 0.01), 0.085, 0.093],
@@ -78,6 +79,9 @@ static func face(s, g, look: Array, pa: Dictionary) -> void:
 	var eye: Color = pa.eye
 	var lip: Color = pa.lip
 	var skin: Color = pa.skin
+	var male: bool = look[0] < 5
+	if male and look[15] == 0:
+		lip = skin.darkened(0.28)
 	var shape: int = look[12]
 	var expr: int = look[13]
 	var makeup: int = look[14]
@@ -92,8 +96,8 @@ static func face(s, g, look: Array, pa: Dictionary) -> void:
 	var brow_tilt: float = [0.0, -0.02, 0.0, 0.02, 0.03, 0.02, 0.0, 0.015, 0.0, 0.02, 0.03, 0.02][clampi(expr, 0, 11)]
 	var brow_lift: float = [0.0, 0.02, 0.0, 0.0, 0.02, 0.01, -0.02, 0.01, 0.0, 0.01, 0.02, 0.02][clampi(expr, 0, 11)]
 	for side in [-1.0, 1.0]:
-		var lift: float = brow_lift * side * 0.38
-		s.tube([[v(side * 0.022, 0.224 + lift, -0.128), 0.008, 0.006],
+		var lift: float = brow_lift * side * 0.38 - (0.009 if male else 0.0)
+		s.tube([[v(side * 0.022, 0.224 + lift, -0.128), 0.012 if male else 0.008, 0.006],
 			[v(side * 0.06, 0.228 + lift + brow_tilt * side * 0.35, -0.116), 0.008, 0.005],
 			[v(side * 0.088, 0.22 + lift, -0.09), 0.004, 0.003]], pa.hair_dark if pa.has("hair_dark") else lash, 4)
 	# Eyes. Closed, winking, half-lidded and heart-eyed all change the geometry, not just the label.
@@ -115,6 +119,9 @@ static func face(s, g, look: Array, pa: Dictionary) -> void:
 			var tall: float = [0.9, 1.0, 0.75, 0.7, 1.05, 0.8, 1.0, 0.8, 0.9, 0.85, 0.8, 0.8, 0.8][clampi(shape, 0, 12)]
 			var x: float = side * 0.051
 			var y := 0.19 if half else 0.192
+			if male:
+				wide *= 0.91
+				tall *= 0.74
 			var radius := 0.032 * wide
 			var height := (0.013 if half else 0.021) * tall
 			var slit: bool = shape in [2, 3, 4] or look[7] == 1
@@ -128,7 +135,8 @@ static func face(s, g, look: Array, pa: Dictionary) -> void:
 				var line := height * sqrt(maxf(0.0, 1.0 - u * u))
 				var point := _orbit(x + side * radius * u, y + line + 0.002 * u, 0.004)
 				lid.append([point, 0.003 + 0.002 * (u + 1.0), 0.004])
-			lid.append([_orbit(x + side * (radius + 0.009), y + 0.011, 0.002), 0.001, 0.001])
+			if not male or makeup > 0:
+				lid.append([_orbit(x + side * (radius + 0.009), y + 0.011, 0.002), 0.001, 0.001])
 			s.tube(lid, lash, 5)
 			if makeup >= 2:
 				var shadow: Color = [Color(0.2, 0.1, 0.16, 0.7), Color(0.12, 0.05, 0.12, 0.8),
@@ -167,9 +175,26 @@ static func face(s, g, look: Array, pa: Dictionary) -> void:
 			if expr in [10, 11]:
 				s.blob(v(0, 0.112, -0.126), v(0.022, 0.008, 0.012), lip.darkened(0.15), 0.0, 3, 6)
 		_:
-			s.tube([[v(-0.036, 0.128, -0.122), 0.011, 0.007], [v(0, 0.122, -0.134), 0.014, 0.009],
+			if male:
+				s.tube([[v(-0.04, 0.124, -0.127), 0.003, 0.003], [v(0, 0.12, -0.138), 0.007, 0.005],
+					[v(0.04, 0.124, -0.127), 0.003, 0.003]], lip, 7)
+			else:
+				s.tube([[v(-0.036, 0.128, -0.122), 0.011, 0.007], [v(0, 0.122, -0.134), 0.014, 0.009],
 				[v(0.036, 0.128, -0.122), 0.011, 0.007]], lip, 4)
-			s.tube([[v(0, 0.122, -0.136), 0.008, 0.005], [v(0, 0.133, -0.132), 0.01, 0.006]], lip.darkened(0.2), 3)
+				s.tube([[v(0, 0.122, -0.136), 0.008, 0.005], [v(0, 0.133, -0.132), 0.01, 0.006]], lip.darkened(0.2), 3)
+	if look[23] == 8:
+		for i in 8:
+			var ray := Vector3(cos(i * PI / 4), sin(i * PI / 4), 0)
+			s.spike(v(0, 0.252, -0.119) + ray * 0.008, ray * 0.02 + v(0, 0, ray.y * 0.009 + absf(ray.x) * 0.003), 0.005, skin.darkened(0.63))
+	# Armoured bodies have no exposed arm skin. Continue the ink on their cheeks.
+	if male and look[23] in [7, 9]:
+		for side in [-1, 1]:
+			for line in 2:
+				var y := 0.158 - line * 0.012
+				var tip := 0.01 if look[23] == 9 else 0.0
+				s.tube([[_orbit(side * 0.039, y, 0.005), 0.003, 0.003],
+					[_orbit(side * 0.060, y - tip, 0.005), 0.004, 0.004],
+					[_orbit(side * 0.08, y, 0.005), 0.002, 0.002]], skin.darkened(0.7), 6)
 	# Freckles across the nose when the marking is chosen.
 	if look[23] == 6:
 		for i in 5:
@@ -298,48 +323,75 @@ static func ears(s, g, look: Array, pa: Dictionary) -> void:
 	for side in [-1.0, 1.0]:
 		match style:
 			1:   # cat
-				s.spike(v(side * 0.075, 0.31, 0.015), v(side * 0.06, 0.14, -0.01), 0.05, skin, v(0, 0, side * 0.03), 5, 0.55)
-				s.spike(v(side * 0.075, 0.315, 0.0), v(side * 0.04, 0.1, -0.015), 0.03, inner, Vector3.ZERO, 4, 0.5)
+				s.spike(v(side * 0.075, 0.293, 0.015), v(side * 0.06, 0.14, -0.01), 0.05, skin, v(0, 0, side * 0.03), 5, 0.55)
+				s.spike(v(side * 0.075, 0.30, 0.0), v(side * 0.04, 0.1, -0.015), 0.03, inner, Vector3.ZERO, 4, 0.5)
 			2:   # folded
 				s.spike(v(side * 0.08, 0.3, 0.02), v(side * 0.09, 0.07, 0.0), 0.045, skin, v(0, -0.01, side * 0.05), 5, 0.6)
 			3:   # tufted
-				s.spike(v(side * 0.075, 0.31, 0.015), v(side * 0.06, 0.15, -0.01), 0.05, skin, v(0, 0, side * 0.03), 5, 0.55)
-				s.spike(v(side * 0.1, 0.44, 0.0), v(side * 0.02, 0.08, 0), 0.018, pa.hair2)
+				s.spike(v(side * 0.075, 0.293, 0.015), v(side * 0.06, 0.15, -0.01), 0.05, skin, v(0, 0, side * 0.03), 5, 0.55)
+				s.spike(v(side * 0.123, 0.408, 0.01), v(side * 0.02, 0.08, 0), 0.018, pa.hair2)
 			4:   # elf
 				s.spike(v(side * 0.105, 0.19, 0.0), v(side * 0.1, 0.05, 0.02), 0.022, skin)
 			5:   # finned
 				s.sheet(v(side * 0.11, 0.19, 0.02), [v(side * 0.2, 0.28, 0.0), v(side * 0.24, 0.16, 0.03), v(side * 0.18, 0.08, 0.04)], skin.lerp(Color(0.3, 0.8, 0.9), 0.3), 0.008)
 				g.tube([[v(side * 0.13, 0.21, 0.0), 0.004, 0.003], [v(side * 0.2, 0.25, 0.01), 0.003, 0.002]], Color.WHITE, 3)
 
-static func tail(s, g, look: Array, pa: Dictionary) -> void:
+			6: # Hare
+				s.tube([[v(side * 0.05, 0.29, 0), 0.025, 0.024], [v(side * 0.085, 0.44, 0.03), 0.05, 0.027],
+					[v(side * 0.11, 0.56, 0.07), 0.031, 0.016], [v(side * 0.12, 0.59, 0.08), 0.003, 0.003]], pa.hair, 10)
+				s.spike(v(side * 0.085, 0.44, 0.008), v(side * 0.025, 0.116, 0.047), 0.018, inner)
+
+# Sweep continuous rings from inside the sacrum. Bands share the same path as the fur.
+static func tail(s, _g, look: Array, pa: Dictionary) -> void:
 	var style: int = look[34]
 	if style == 0:
 		return
 	var hair: Color = pa.hair
-	var tip: Color = pa.hair2
-	match style:
-		1:   # cat
-			s.tube([[v(0, 0.0, 0.0), 0.04, 0.04], [v(0, 0.02, 0.12), 0.045, 0.045], [v(0, 0.1, 0.22), 0.035, 0.035], [v(0.03, 0.2, 0.26), 0.02, 0.02]], hair, 7)
-			s.blob(v(0.03, 0.21, 0.26), v(0.025, 0.025, 0.025), tip, 0.03, 3, 7)
-		2:   # long cat
-			s.tube([[v(0, 0.0, 0.0), 0.04, 0.04], [v(0, 0.04, 0.15), 0.05, 0.05], [v(0.02, 0.18, 0.3), 0.04, 0.04], [v(0.05, 0.36, 0.38), 0.028, 0.028], [v(0.04, 0.5, 0.34), 0.015, 0.015]], hair, 7)
-			s.blob(v(0.04, 0.51, 0.34), v(0.02, 0.02, 0.02), tip, 0.03, 3, 7)
-		3:   # tiger: banded
-			s.tube([[v(0, 0.0, 0.0), 0.045, 0.045], [v(0, 0.03, 0.14), 0.05, 0.05], [v(0.02, 0.15, 0.28), 0.038, 0.038], [v(0.04, 0.34, 0.36), 0.022, 0.022]], hair, 7)
-			for i in 3:
-				s.tube([[v(0.0, 0.03 + i * 0.1, 0.1 + i * 0.1), 0.052, 0.052], [v(0.0, 0.05 + i * 0.1, 0.1 + i * 0.1), 0.05, 0.05]], tip, 7)
-		4:   # devil
-			s.tube([[v(0, 0.0, 0.0), 0.025, 0.025], [v(0, 0.05, 0.16), 0.02, 0.02], [v(0.02, 0.2, 0.28), 0.012, 0.012]], hair, 6)
-			s.spike(v(0.02, 0.2, 0.28), v(0.01, 0.06, 0.04), 0.035, tip, Vector3.ZERO, 4, 0.8)
-		5:   # fluff
-			s.tube([[v(0, 0.0, 0.0), 0.06, 0.06], [v(0, 0.04, 0.14), 0.08, 0.08], [v(0.03, 0.18, 0.26), 0.07, 0.07], [v(0.04, 0.32, 0.3), 0.04, 0.04]], hair, 8, 0.06)
-			s.blob(v(0.04, 0.33, 0.3), v(0.05, 0.05, 0.05), tip, 0.08, 3, 8)
+	var light: Color = pa.hair2.lightened(0.16)
+	var path := []
+	for i in 25:
+		var t := i / 24.0
+		var at := v(0.14 * t * t, 0.31 * t * t, 0.36 * sin(t * 1.85))
+		var r := lerpf(0.037, 0.019, t)
+		var tint := hair
+		match style:
+			2:
+				at = v(-0.2 * t * t, 0.6 * smoothstep(0.12, 1.0, t), 0.48 * sin(t * 2.32))
+			3:
+				at = v(0.31 * t, -0.26 * sin(t * 3.3), 0.64 * t)
+				r *= 1.45
+				tint = Color("251c24") if i % 5 < 2 else hair.lerp(Color("df9147"), 0.7)
+			4:
+				at = v(0.16 * t * t, 0.38 * t * t, t * 0.44)
+				r *= 0.62
+			5:
+				at = v(-0.20 * t, 0.52 * t * t, 0.46 * sin(t * 1.7))
+				r = 0.036 * (1.0 - t) + 0.112 * sin(PI * t)
+				tint = hair.lerp(light, smoothstep(0.63, 0.88, t))
+				if i in [10, 14, 17]:
+					for side in [-1, 1]:
+						s.spike(at + v(side * r * 0.64, 0, 0), v(side * 0.075, 0.135, 0.054), 0.052, tint)
+			6:
+				at = v(-0.3 * t, 0.13 * sin(4.4 * t), 0.62 * t)
+				r = 0.045 + 0.043 * sin(t * PI)
+				tint = Color("231f2b") if i % 6 < 3 else light
+		path.append([at, r, r, tint])
+	var end: Vector3 = path.back()[0]
+	if style == 4:
+		s.tube([[end, 0.012, 0.01], [end + v(0, 0.025, 0), 0.08, 0.023],
+			[end + v(0, 0.154, 0.03), 0.001, 0.001]], light, 8)
+	else:
+		path.append([end + (end - path[23][0]).normalized() * 0.021, 0.001, 0.001, path.back()[3]])
+	s.tube(path, hair, 10)
 
 static func horns(s, g, look: Array, pa: Dictionary) -> void:
 	var style: int = look[35]
 	if style == 0:
 		return
 	var bone: Color = pa.horn
+	if style == 6:
+		s.spike(v(0, 0.287, -0.068), v(0, 0.23, -0.128), 0.038, bone)
+		return
 	for side in [-1.0, 1.0]:
 		match style:
 			1:   # curled
@@ -351,11 +403,16 @@ static func horns(s, g, look: Array, pa: Dictionary) -> void:
 				s.tube([[v(side * 0.09, 0.3, 0.02), 0.03, 0.03], [v(side * 0.16, 0.28, 0.02), 0.028, 0.028],
 					[v(side * 0.18, 0.2, -0.01), 0.022, 0.022], [v(side * 0.12, 0.16, -0.03), 0.012, 0.012]], bone, 6)
 			4:   # antler
-				s.tube([[v(side * 0.08, 0.32, 0.03), 0.02, 0.02], [v(side * 0.12, 0.44, 0.04), 0.016, 0.016], [v(side * 0.2, 0.52, 0.03), 0.01, 0.01]], bone, 5)
+				s.tube([[v(side * 0.074, 0.294, 0.03), 0.02, 0.02], [v(side * 0.12, 0.44, 0.04), 0.016, 0.016], [v(side * 0.2, 0.52, 0.03), 0.01, 0.01]], bone, 5)
 				s.spike(v(side * 0.12, 0.43, 0.04), v(side * 0.03, 0.09, 0.02), 0.012, bone)
 				s.spike(v(side * 0.165, 0.49, 0.04), v(side * 0.06, 0.06, 0.01), 0.009, bone)
+			7:
+				s.spike(v(side * 0.064, 0.29, 0), v(side * 0.124, 0.144, 0.29), 0.045, bone, v(0, 0.087, 0), 9)
+			8:
+				for i in 3:
+					s.spike(v(side * (0.024 + i * 0.035), 0.29 - i * 0.009, 0), v(side * (0.014 + i * 0.059), 0.215 - 0.047 * i, 0.02), 0.025, bone)
 			5:   # aerial antennae
-				s.tube([[v(side * 0.06, 0.32, 0.02), 0.008, 0.008], [v(side * 0.1, 0.44, 0.01), 0.006, 0.006], [v(side * 0.16, 0.52, -0.01), 0.004, 0.004]], bone, 5)
+				s.tube([[v(side * 0.06, 0.3, 0.02), 0.008, 0.008], [v(side * 0.1, 0.44, 0.01), 0.006, 0.006], [v(side * 0.16, 0.52, -0.01), 0.004, 0.004]], bone, 5)
 				g.blob(v(side * 0.16, 0.53, -0.01), v(0.014, 0.014, 0.014), Color.WHITE, 0.0, 2, 6)
 
 static func headwear(s, g, look: Array, pa: Dictionary, suit: Color, trim: Color) -> void:
@@ -404,7 +461,7 @@ static func horns_at(s, g, style: int, pa: Dictionary) -> void:
 			2:
 				s.spike(v(side * 0.08, 0.3, 0.02), v(side * 0.04, 0.18, 0.02), 0.03, bone)
 			5:
-				s.tube([[v(side * 0.06, 0.32, 0.02), 0.008, 0.008], [v(side * 0.1, 0.44, 0.01), 0.006, 0.006], [v(side * 0.16, 0.52, -0.01), 0.004, 0.004]], bone, 5)
+				s.tube([[v(side * 0.06, 0.3, 0.02), 0.008, 0.008], [v(side * 0.1, 0.44, 0.01), 0.006, 0.006], [v(side * 0.16, 0.52, -0.01), 0.004, 0.004]], bone, 5)
 				g.blob(v(side * 0.16, 0.53, -0.01), v(0.014, 0.014, 0.014), Color.WHITE, 0.0, 2, 6)
 
 static func neckwear(s, g, look: Array, pa: Dictionary, suit: Color, trim: Color) -> void:
@@ -431,8 +488,6 @@ static func neckwear(s, g, look: Array, pa: Dictionary, suit: Color, trim: Color
 # Whiskers, drawn on the face itself.
 static func whiskers(s, look: Array, pa: Dictionary) -> void:
 	if look.size() <= 36 or look[36] != 1:
-		return
-	if not (look[7] == 1 or look[33] in [1, 2, 3] or look[34] in [1, 2, 3]):
 		return
 	var colour: Color = pa.hair2.darkened(0.1)
 	for side in [-1.0, 1.0]:

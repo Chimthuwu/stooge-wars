@@ -450,7 +450,7 @@ func _run() -> void:
 	var rising := true
 	for i in range(1, shoulder_values.size()):
 		rising = rising and shoulder_values[i] > shoulder_values[i - 1]
-	_check("the female shoulder slider is neutral at the middle and 0.90 to 1.10 over its range", is_equal_approx(shoulder_values[4], 1.0) and absf(shoulder_values[0] - 0.90) < 0.001 and absf(shoulder_values[8] - 1.10) < 0.001 and rising)
+	_check("the female shoulder slider is neutral at the middle and 0.90 to 1.080 over its range", is_equal_approx(shoulder_values[4], 1.0) and absf(shoulder_values[0] - 0.90) < 0.001 and absf(shoulder_values[8] - 1.080) < 0.001 and rising)
 	var frame_same := true
 	var neutral: Dictionary = Fighter.proportions(shoulder_looks[4])
 	for look in shoulder_looks:
@@ -501,7 +501,18 @@ func _run() -> void:
 	var man_frame_n: Dictionary = Fighter.proportions(man_narrow)
 	var man_frame_b: Dictionary = Fighter.proportions(man_broad)
 	var man_base: Dictionary = Fighter.profile(0, 0)
-	_check("the masculine shoulder slider keeps its old frame multiplier", is_equal_approx(man_frame_n.shoulder, 0.82) and is_equal_approx(man_frame_b.shoulder, 1.2) and is_equal_approx(man_frame_n.wide, man_base.wide * 0.82) and is_equal_approx(man_frame_b.wide, man_base.wide * 1.2))
+	_check("the masculine shoulder slider uses its calibrated frame multiplier", is_equal_approx(man_frame_n.shoulder, 0.82) and is_equal_approx(man_frame_b.shoulder, 1.10) and is_equal_approx(man_frame_n.wide, man_base.wide * 0.82) and is_equal_approx(man_frame_b.wide, man_base.wide * 1.10))
+	for body_index in 10:
+		var sample: Array = Fighter.clean([body_index, 13, 0, 0, 12, 0])
+		var last := Vector2.ZERO
+		var calibrated := true
+		for value in [0, 2, 4, 6, 8]:
+			sample[30] = value
+			sample[31] = value
+			var frame_now: Dictionary = Fighter.proportions(sample)
+			calibrated = calibrated and frame_now.shoulder > last.x and frame_now.muscle > last.y
+			last = Vector2(frame_now.shoulder, frame_now.muscle)
+		_check("calibrated frame " + Fighter.BODIES[body_index], calibrated and last.x <= 1.101 and last.y <= 1.131)
 	# ---------------------------------------------------------------- species, outfits and nudity
 	var human := Fighter.default_look()
 	human[0] = 9
