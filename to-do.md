@@ -1,4 +1,4 @@
-> **Historical.** This to-do was written for earlier states of the project (it describes Tower City and Great Tree as two separate worlds, and work states that have since changed). For the current state read `AGENTS.md`.
+> **Historical.** This to-do was written for earlier states of the project (it describes Tower City and Great Tree as two separate worlds, and work states that have since changed). For the current truth see `AGENTS.md`: City to Moon and Journey are one world entered at opposite ends. For the current state read `AGENTS.md`.
 
 # To-do
 

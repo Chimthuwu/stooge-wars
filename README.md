@@ -6,11 +6,11 @@ Play in a browser: https://stooge-wars.pages.dev (add `?room=name` to share a ro
 
 ## Playing
 
-The main menu has three choices:
+The main menu has four choices:
 
-- **Arena Match:** ten maps, free-for-all or neon green versus neon purple, up to eight bots, bot teams and four skill levels. Arena weapons have unlimited ammo.
-- **Open World:** explore City to Moon: a dense Tower City core of enterable halls, two highway loops with traffic you can take over, five landmarks, a rideable train, a direct climb to the moon, and the Depths below. There are no arena bots and no hostile encounters.
-- **Multiplayer:** browse or create a room, then choose an arena match.
+- **Singleplayer:** Journey (the same world as City to Moon, entered at the bottom — see below) or Arena Match against bots on six maps, free-for-all or neon green versus neon purple, up to eight bots, bot teams and four skill levels. Arena weapons have unlimited ammo.
+- **Multiplayer:** browse or create a room, then play Arena Match or Free Roam (the City-to-Moon world) with other players and bots.
+- **Options** (sound, graphics, controls), **Character** (your fighter) and **Exit**.
 
 In the open world, you start with the rifle. Find the launcher, shotgun, sniper, laser (key 5: a held beam, 55 m) and the rest of the fifteen-gun arsenal (railgun, nailer, arc rifle, grenadier, plasma cannon, sawblade, sticky mines, glaive, thumper) in weapon pickups along routes, roofs and landmarks; these guns have limited ammo and pickups return after seven seconds. Health, energy, mayhem and weapon pickups are placed deliberately through the city, interiors, roofs and landmarks. The portal module is on the starting platform and unlocks the portal gun (key V): left click places one portal, right click (alternate fire) the other. Press E beside a parked car or truck, or beside any car in the street traffic, to drive it; E again gets you out once you have slowed down. Bounce platforms and hostile trap platforms are disabled in this world.
 
@@ -20,7 +20,7 @@ Sprinting and slide kicks use energy. Flak shards bounce and hurt you after they
 
 ## Open worlds
 
-City to Moon is one world built on the Tower City generator (`sky/tower_city.gd`), bounded instead of endless. It has three parts:
+City to Moon is one world built on the Tower City generator (`sky/tower_city.gd`), bounded instead of endless. **Journey is that same world entered at the bottom:** you wake in the crypt around -1000 m under the Depths and climb the authored route (grapple locked until the hook) up to platform 0 and the city above — same map, same city, same moon climb; only the starting end and the mode rules differ (hostile encounters, pre-opened Depths, single-player). It has three parts:
 
 - A dense core of about 260 m each way. Most blocks hold a tower (the generator still leaves a seeded share empty), and up to 60% of the towers that can be halls are halls you can walk into: 36 towers and 15 halls with the current seed.
 - A thinner transition ring, with lower towers and gaps.
@@ -41,7 +41,7 @@ A car bay on the first highway loop holds a car and a truck, parked in the inner
 
 The Depths are unchanged: platform 0, the milestone stations down to -1000, the Black Gate at -666 and Hell from -800. Falling into Hell's lava returns you to the upper world. The outer planets are deferred; the moon is the upper destination.
 
-The open world has no hostile creatures; `sky/critters.gd` is kept for later. Pickups are local to each player:
+City to Moon itself has no hostile creatures (`sky/critters.gd` is kept for later there); Journey, the same world from the bottom, does. Pickups are local to each player:
 
 - Starter pickups on the home roof.
 - Guns only in a deterministic 40% of districts.
@@ -51,7 +51,7 @@ Open-world guns have limited rounds (the rifle never runs out). An ammo box tops
 
 Vehicles are disabled in connected rooms; the train runs locally.
 
-The world's script is `sky/city_world.gd`, which extends `sky/tower_city.gd`. Transport is in `sky/highways.gd`, `sky/city_vehicles.gd` and `sky/city_train.gd`. There are no pedestrians or NPCs. The Great Tree script is on disk but not offered.
+The world's scripts are `sky/city_world.gd` (City to Moon, extending `sky/tower_city.gd`) and `sky/hell_world.gd` (Journey's campaign overlay on the same shared `sky/base.gd` world). Transport is in `sky/highways.gd`, `sky/city_vehicles.gd` and `sky/city_train.gd`. There are no pedestrians or NPCs. The Great Tree script is on disk but not offered.
 
 Checks. Each prints `CHECK PASS` / `CHECK FAIL` lines and a `RESULT` line, and exits 1 if anything failed (run with `FORCE_FAIL=1` to see a failure exit):
 

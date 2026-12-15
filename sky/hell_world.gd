@@ -1,6 +1,7 @@
 extends "res://sky/base.gd"
-# Crawling Out of Hell: a separate mode that starts at the bottom of the Depths (platform -1000, the
-# Furnace Throne). It reuses the Depths layer (sky/depths.gd) for its dark, its fire and the throne,
+# Crawling Out of Hell: the same shared sky world as City to Moon (sky/base.gd), entered at the
+# bottom of the Depths (platform -1000, the Furnace Throne) instead of at home/platform 0. It
+# reuses the Depths layer (sky/depths.gd) for its dark, its fire and the throne,
 # with the descent already open, and adds an authored level (sky/hell_level.gd), deliberate enemy
 # encounters and a guardian (sky/hell_campaign.gd). No grapple until platform zero.
 const Campaign = preload("res://sky/hell_campaign.gd")

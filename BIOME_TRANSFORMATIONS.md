@@ -160,5 +160,5 @@ the room marks are a batch per chunk beside the existing gear.
   systems that read them.
 - Nothing in a biome changes collision, gravity (except the movement rules already documented) or
   the player's reachable routes.
-- The Depths and the Journey campaign are separate worlds with their own looks; a city biome never
-  touches them.
+- The Depths and the Journey campaign are the lower reaches of this same city world (Journey
+  is the same map entered at the bottom, not a second world); a city biome never touches them.
