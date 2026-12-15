@@ -233,6 +233,9 @@ func _fight(reach: float) -> bool:
 	var target := _nearest_creature(reach)
 	if target.is_empty():
 		return false
+	# The walking watchdog measures walking: a fight (and a shove in it) starts its clock again.
+	stuck_since = Engine.get_physics_frames()
+	last_progress = 0.0
 	_release()
 	var p := _p()
 	var aim: Vector3 = target.node.global_position + Vector3.UP * (1.2 if target.node.is_in_group("sky_creatures") else 0.1)

@@ -58,6 +58,11 @@ var lights: Array = []
 var watch := Node3D.new()          # eyes and circles: not merged, they move
 var eyes: Array = []               # {node, at, open}: the ones in the walls, which shut when stared at
 var swarm_spots: Array = []        # floors where beetles sit until you come near
+const Expanse = preload("res://sky/hell_expanse.gd")
+const Reality = preload("res://sky/hell_reality.gd")
+var expanse                        # the built world outside the crypt (sky/hell_expanse.gd)
+var reality                        # the parts of it that can be rearranged (sky/hell_reality.gd)
+var graph := {"nodes": {}, "edges": [], "goals": []}   # places and the ways between them
 var climb_stone: ShaderMaterial
 var rock_material: StandardMaterial3D
 var bone_material: ShaderMaterial
@@ -89,6 +94,9 @@ func build(owner_world, throne_top: Vector3) -> void:
 	_chainworks()
 	_drowned()
 	_domain()
+	reality = Reality.new(self, root)
+	expanse = Expanse.new()
+	expanse.build(self)
 	_ascent()
 	_stages()
 	_landmarks()
@@ -97,7 +105,7 @@ func build(owner_world, throne_top: Vector3) -> void:
 	_witchery()
 	_watchers()
 	_horrors()
-	world.Batch.merge(root, [ascent_root, seals, gate, watch] + stage_nodes)
+	world.Batch.merge(root, [ascent_root, seals, gate, watch, reality.root, expanse.b.root] + stage_nodes)
 
 # ---------------------------------------------------------------- pieces
 
@@ -379,8 +387,7 @@ func _threshold() -> void:
 				Gore.stake(relics,at(x,1.3,z),2.4+i*0.4)
 	Gore.trail(relics,[at(23,0.035,-139),at(28,0.035,-138),at(38,0.035,-137.5),at(43,0.035,-132)],0.48)
 	root.add_child(Gore.node_for(relics,"Processional remains"))
-	var bridge := _chain(root,"Fractured viaduct",at(41,0,-136),at(150,9,-17),10)
-	routes["viaduct"] = [at(18,0,-136),at(37,0,-136)] + bridge + [at(150,9,0)]
+	# The way on from here is the processional span to the Watching Spire (sky/hell_expanse.gd).
 
 func indoors(p: Vector3) -> bool:
 	var rel := p - start
@@ -400,8 +407,7 @@ func _chainworks() -> void:
 	var node := Node3D.new()
 	node.name = "Chainworks"
 	root.add_child(node)
-	_slab(node, "chainworks first", at(31, 0, 0), Vector2(9, 9))
-	var tops := [at(31, 0, 0)] + _chain(node, "chainworks link", at(31, 0, 0), at(126, 9, 0), 9.0)
+	# Reached by the chain bridge from the Shattered Cloister (sky/hell_expanse.gd), which sets routes.east.
 	var island := at(150, 9, 0)
 	_slab(node, "chainworks island", island, Vector2(34, 34))
 	for corner in [Vector2(-15, -15), Vector2(15, -15), Vector2(-15, 15), Vector2(15, 15)]:
@@ -410,13 +416,10 @@ func _chainworks() -> void:
 	_loot(island + Vector3(5, 0, 8), "ammo")
 	_loot(island + Vector3(-5, 0, 8), "health")
 	_sigil_prize(island + Vector3(0, 0, 4))
-	routes["east"] = tops + [island]
 	# One skitter waits on a corner pillar (a wall to come down from) and a harvestman hangs over the middle
 	# of the island, out of the dark, to drop when you look away.
 	_encounter("chainworks", island, 55.0, [["centipede", Vector3(0, 2, -4)], ["deathmoth", Vector3(-8, 5, 6)], ["deathmoth", Vector3(8, 5, 6)], ["skitter", Vector3(-10, 1, -8)], ["skitter", Vector3(13.5, 6, 15), "wall"], ["harvestman", Vector3(2, 5, -4)]], false, true)
-	# The long way down to the guardian: a second way into the domain.
-	var back := _chain(node, "chain to the domain", island + Vector3(0, 0, 17), at(46, 0.5, 150), 9.0)
-	routes["east_to_domain"] = [island] + back
+	# The long way down to the guardian is now through the Turning Choir (sky/hell_expanse.gd).
 
 # ---------------------------------------------------------------- the west
 
@@ -424,8 +427,7 @@ func _drowned() -> void:
 	var node := Node3D.new()
 	node.name = "DrownedChamber"
 	root.add_child(node)
-	_slab(node, "drowned first", at(-31, 0, 0), Vector2(10, 10))
-	var tops := [at(-31, 0, 0)] + _chain(node, "drowned step", at(-31, 0, 0), at(-116, -5, 0), 10.0)
+	# Reached from the Hanging Brood: its hung line, or the stepping stones round its south (sky/hell_expanse.gd).
 	var island := at(-150, -5, 0)
 	_slab(node, "drowned island", island, Vector2(34, 34))
 	# A drowned gate at the far edge: two pillars, the far one broken, and the lintel across them. Real stone,
@@ -439,7 +441,6 @@ func _drowned() -> void:
 	_loot(island + Vector3(6, 0, 4), "ammo")
 	_loot(island + Vector3(0, 0, -12), "sniper")
 	_sigil_prize(island)
-	routes["west"] = tops + [island]
 	_encounter("drowned", island, 50.0, [["harvestman", Vector3(-11, 1, 0.5)], ["harvestman", Vector3(6, 6, 2)], ["priest", Vector3(0, 3, -8)], ["mantis", Vector3(-4, 2, 9)], ["skitter", Vector3(-9.2, 3, -4), "wall"], ["deathmoth", Vector3(5, 5, -5)], ["deathmoth", Vector3(-8, 5, -8)]])
 
 # ---------------------------------------------------------------- the south
@@ -448,8 +449,7 @@ func _domain() -> void:
 	var node := Node3D.new()
 	node.name = "GuardianDomain"
 	root.add_child(node)
-	_slab(node, "approach first", at(0, 0, 31), Vector2(9, 9))
-	var tops := [at(0, 0, 31)] + _chain(node, "approach", at(0, 0, 31), at(0, 0, 126), 9.0)
+	# Reached by the processional causeway and the gatehouse (sky/hell_expanse.gd), which sets routes.south.
 	var floor_top := at(0, 0, 170)
 	_slab(node, "domain floor", floor_top, Vector2(80, 80))
 	for corner in [Vector2(-34, -34), Vector2(34, -34), Vector2(-34, 34), Vector2(34, 34)]:
@@ -457,7 +457,6 @@ func _domain() -> void:
 	_loot(floor_top + Vector3(-30, 0, -30), "health")
 	_loot(floor_top + Vector3(30, 0, -30), "ammo")
 	_loot(floor_top + Vector3(0, 0, -34), "rail")
-	routes["south"] = tops + [floor_top]
 	routes["domain"] = floor_top
 	_encounter("guardian", floor_top, 48.0, [["archfiend", Vector3(0, 14, 0)]], true)
 	
@@ -1243,7 +1242,7 @@ func _watchers() -> void:
 	# None in the guardian's domain: two swarms of beetles on an 80 m open floor only read as a scatter
 	# of eyes on the ground, and she is the eyes there. The arena's watching is on its piers.
 	swarm_spots = [at(0, 0.08, -15), at(-3, 0.08, -34), at(2, 0.08, -60), at(-22, 0.08, -58), at(0, 0.08, -102), at(-8, 0.08, -133), at(9, 0.08, -146),
-		at(34, -2.92, -72), at(31, 0.08, 0), at(150, 9.08, 6), at(-31, 0.08, 0)]
+		at(34, -2.92, -72), at(68, 0.08, -10), at(150, 9.08, 6), at(-63, 0.08, 10)]
 
 # ---------------------------------------------------------------- the horrors of the first rooms
 

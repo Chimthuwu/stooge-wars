@@ -280,6 +280,9 @@ func _climb_lies(delta: float, at: Vector3) -> void:
 	next_lie -= delta
 	if next_lie > 0.0 or not world.game.player.is_on_floor():
 		return
+	if world.director and not world.director.allow("lie"):
+		next_lie = 5.0
+		return
 	next_lie = randf_range(24.0, 50.0)
 	match randi() % 3:
 		0:

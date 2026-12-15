@@ -195,6 +195,10 @@ func scare(id: String) -> void:
 # Something got onto you: the glass crawls.
 func on_your_face() -> void:
 	surge = 1.0
+	# The glass crawls only now and then (the director's cooldown); the rest of the time it is the jolt.
+	if world.get("director") != null and world.director and not world.director.allow("face"):
+		world.weather.sound_at("skitter", world.game.player.global_position, -8.0)
+		return
 	_crawl(14, 2.4)
 	world.weather.sound_at("skitter", world.game.player.global_position, -4.0)
 
@@ -312,6 +316,9 @@ func _watcher_at_the_edge(delta: float) -> void:
 	next_figure -= delta
 	if next_figure > 0.0 or intensity < 0.15:
 		return
+	if world.director and not world.director.allow("edge"):
+		next_figure = 4.0
+		return
 	next_figure = rng.randf_range(11.0, 26.0)
 	var ahead := -camera.global_basis.z
 	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
@@ -380,6 +387,9 @@ func _screen_eyes(delta: float, allowed: float) -> void:
 	next_eyes -= delta
 	if next_eyes > 0.0 or allowed <= 0.0 or intensity < 0.15:
 		return
+	if world.director and not world.director.allow("screen_eyes"):
+		next_eyes = 4.0
+		return
 	next_eyes = rng.randf_range(6.0, 17.0) * (1.6 - intensity)
 	var shader := Shader.new()
 	shader.code = SCREEN_EYES % Eyes.EYE_CODE
@@ -408,6 +418,9 @@ func _words(delta: float, allowed: float) -> void:
 	word.modulate.a = 0.0
 	next_word -= delta
 	if next_word > 0.0:
+		return
+	if world.director and not world.director.allow("words"):
+		next_word = 4.0
 		return
 	next_word = rng.randf_range(14.0, 34.0)
 	word.text = WORDS[rng.randi() % WORDS.size()]

@@ -134,8 +134,12 @@ func tick(delta: float) -> void:
 		lamps = move_toward(lamps, 1.0, delta * 1.5)
 		next -= delta
 		if next <= 0.0 and game.player.is_on_floor():
-			next = randf_range(13.0, 27.0) * lerpf(1.25, 0.65, dread)
-			begin(_choose())
+			# The director decides whether anything may interrupt now (sky/hell_director.gd).
+			if world.director and not world.director.allow("fit"):
+				next = 3.0
+			else:
+				next = randf_range(13.0, 27.0) * lerpf(1.25, 0.65, dread)
+				begin(_choose())
 	var strength: float = clampf(game.settings.hell_distortion * 1.6, 0.0, 1.0)
 	Crypt.set_madness(clampf(dread + shock * 0.3, 0.0, 1.0) * strength, world.level.start.y)
 	screen.visible = strength > 0.0 and (dread > 0.02 or black > 0.0)
@@ -166,9 +170,11 @@ func _voices(delta: float) -> void:
 		world.weather.sound_at("chant", doors[randi() % 3], -5.0, randi() % 2)
 
 func _choose() -> String:
-	var kinds: Array = ["ape", "behind", "cymbal", "rush", "stick", "troop"] if _climbing() else ["behind", "writing", "blackout", "rush", "ring", "cymbal", "stick", "cymbal", "troop"]
+	# The toy ape with the cymbals is not a fit any more: it is the percussion monkey, an event with a count
+	# that changes the world (sky/hell_percussion.gd). The troop of them stays a vision, and a rare one.
+	var kinds: Array = ["ape", "behind", "rush", "stick", "troop"] if _climbing() else ["behind", "writing", "blackout", "rush", "ring", "stick"]
 	if not _climbing() and world.campaign.state != world.campaign.State.UNDERCRYPT:
-		kinds = ["behind", "rush", "cymbal", "stick", "troop"]
+		kinds = ["behind", "rush", "stick", "troop"]
 	if dread < 0.45:
 		kinds = kinds.filter(func(k): return k != "troop")
 	# Going blind in a fight would be the game cheating, not you going mad.
