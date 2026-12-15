@@ -50,6 +50,7 @@ func build(owner_level) -> void:
 	reality = level.reality
 	_east()
 	_cloister()
+	_bell_walk()
 	_spire()
 	_processional()
 	_chain_bridge()
@@ -528,3 +529,41 @@ func tick(delta: float) -> void:
 					node.rotation.y = atan2(-flat.x, -flat.z)
 			_:
 				pass
+
+# Start between the two arches. A broken bell gallery crosses the empty
+# quarter northwest of the cloister and comes back to the aqueduct.
+func _bell_walk() -> void:
+	var key := "Bell gallery"
+	var course := [P(44,0,-3)]
+	var stones := [
+		[44,1.3,-9,5], [47,2.6,-14,3.6], [45,4,-20,4],
+		[49,5.4,-25,3.4], [54,6.9,-29,5], [60,8.2,-29,3.2],
+		[66,9.6,-32,7], [70,7.5,-39,4], [74,5,-44,3.8],
+		[73,2.7,-50,4], [80,0,-52,0]]
+	for i in stones.size():
+		var r: Array = stones[i]
+		var top := P(r[0],r[1],r[2])
+		course.append(top)
+		if r[3] == 0:
+			continue
+		b.deck(key,top,Vector2(r[3],r[3]),1.4)
+		b.pier(key,top-Vector3.UP*1.4,9.0+1.4*i,r[3]*0.3)
+		if i in [0,4,6,9]:
+			_lamp(top+Vector3.UP*1.6,WITCH,1.3,7.5,key)
+	var crown: Vector3 = course[7]
+	for side in [-1,1]:
+		b.wall(key,crown+Vector3(side*2.9,3,2.8),Vector3(1,6,1))
+	b.arch(key,crown+Vector3(-2.9,6,2.8),crown+Vector3(2.9,6,2.8),2.8,1.2,0.55,31)
+	_eye(crown+Vector3(0,6,2.8),1.85,Vector3(-1,0,0.2))
+	b.hooded(key,crown+Vector3(2,0,1.3),Vector3(-1,0,0.1),2.5)
+	level._sigil_prize(crown)
+	level.routes["bells"] = course
+	# The return undercroft is wide enough to catch a missed jump.
+	var low := "Bell undercroft"
+	var path := [P(44,-5,-9),P(45,-5,-22),P(54,-5,-29),P(66,-5,-32),P(73,-5,-43),P(73,-5,-51)]
+	for i in range(1,path.size()):
+		b.walk(low,path[i-1],path[i],9,1.2)
+	for i in 4:
+		b.deck(low,P(39,-4+i*1.25,-12+i*2),Vector2(3,2),1.0)
+	b.ramp(low,P(72,-5,-54),P(79,0,-59),3.2)
+	level._loot(P(60,-5,-29),"health")

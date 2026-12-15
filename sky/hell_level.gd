@@ -60,6 +60,7 @@ var eyes: Array = []               # {node, at, open}: the ones in the walls, wh
 var swarm_spots: Array = []        # floors where beetles sit until you come near
 const Expanse = preload("res://sky/hell_expanse.gd")
 const Reality = preload("res://sky/hell_reality.gd")
+var alternatives
 var expanse                        # the built world outside the crypt (sky/hell_expanse.gd)
 var reality                        # the parts of it that can be rearranged (sky/hell_reality.gd)
 var graph := {"nodes": {}, "edges": [], "goals": []}   # places and the ways between them
@@ -99,13 +100,15 @@ func build(owner_world, throne_top: Vector3) -> void:
 	expanse.build(self)
 	_ascent()
 	_stages()
+	alternatives = preload("res://sky/hell_routes.gd").new()
+	alternatives.build(self)
 	_landmarks()
 	_storytelling()
 	_gore()
 	_witchery()
 	_watchers()
 	_horrors()
-	world.Batch.merge(root, [ascent_root, seals, gate, watch, reality.root, expanse.b.root] + stage_nodes)
+	world.Batch.merge(root, [ascent_root, seals, gate, watch, reality.root, expanse.b.root, alternatives.root] + stage_nodes)
 
 # ---------------------------------------------------------------- pieces
 
@@ -874,10 +877,10 @@ func _stages() -> void:
 		_slab(node, "stage %d" % i if i < STAGES else "platform 0 dais", top, size, 3.0, climb_stone)
 		if i in [3, 6, 10, 13, 16, 19]:
 			# Offset side chambers leave the central troop arena and its four entries clear.
-			var wing := top + Vector3(-21, 1.6, 0)
+			var wing := top + Vector3(21 if i == 6 else -21, 1.6, 0)
 			_slab(node, "side balcony", wing, Vector2(8,18), 3.6, climb_stone)
 			for z in [-7,7]:
-				_block(node, wing + Vector3(-3,2.5,z), Vector3(2,5,3), wall_material)
+				_block(node, wing + Vector3(3 if i == 6 else -3,2.5,z), Vector3(2,5,3), wall_material)
 			_loot(wing, "health")
 		_dress(node, top, i)
 		if i < STAGES:
@@ -890,11 +893,17 @@ func _stages() -> void:
 				_slab(node, "course %d far deck" % i, far, Vector2(16, 16), 2.0, climb_stone)
 				rests.append({"top": far, "half": 8.0})
 				# Off to the side where the hook drops you, or you would be thrown before you had landed.
-				_pad(node, far + (ahead.cross(Vector3.UP) * 5.5 if i == HOOK_STAGE else offset * 5.0), PAD_RISE)
+				_pad(node, far + (ahead.cross(Vector3.UP) * 5.5 if i == HOOK_STAGE else Vector3(-5,0,-3)), PAD_RISE)
 				routes["course %d" % i] = _course_route(i, top, ahead, far)
 				drift += far - top
 			else:
-				_pad(node, top + (Vector3.RIGHT*15.0 if i == 4 else offset*10.0), PAD_RISE)   # off the middle, where you land
+				# The final shaft emerges between towers, west of the street.
+				var launch := offset*10.0
+				if i == 4:
+					launch = Vector3.RIGHT*15.0
+				elif i == 19:
+					launch = Vector3(13,0,-17)
+				_pad(node, top + launch, PAD_RISE)
 		depths._set_collisions_enabled(node, false)
 		var entry := {"node": node, "top": top, "size": size, "region": region_of(i), "index": i}
 		stages.append(entry)

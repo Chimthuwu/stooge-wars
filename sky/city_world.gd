@@ -374,6 +374,9 @@ func add_loot(at: Vector3, kind: String, fixed: bool = false) -> void:
 func setup(owner_game) -> Dictionary:
 	var info: Dictionary = super.setup(owner_game)
 	info.pickups.append_array(starter)
+	if not hostile():
+		districts.build_interchange(false)
+		info.jump_pads.append_array(districts.launches)
 	return info
 
 # ---------------------------------------------------------------- moving parts

@@ -194,12 +194,14 @@ func scare(id: String) -> void:
 
 # Something got onto you: the glass crawls.
 func on_your_face() -> void:
-	surge = 1.0
+	if world.game.settings.hell_distortion <= 0.0:
+		return
 	# The glass crawls only now and then (the director's cooldown); the rest of the time it is the jolt.
 	if world.get("director") != null and world.director and not world.director.allow("face"):
 		world.weather.sound_at("skitter", world.game.player.global_position, -8.0)
 		return
-	_crawl(14, 2.4)
+	surge = 0.65
+	_crawl(9, 1.8)
 	world.weather.sound_at("skitter", world.game.player.global_position, -4.0)
 
 func _crawl(count: int, seconds: float) -> void:

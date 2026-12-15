@@ -6,6 +6,9 @@ const NAMES := {1:"RAIN CATHEDRAL", 3:"THE CORRUPTION", 5:"WHITEOUT", 6:"THE FRA
 const ACCENTS := {1:"9bec54", 3:"27ffe2", 5:"94dfff", 6:"ff8567", 7:"ffce37", 8:"ff4417"}
 const STONE := {1:"59442b", 3:"172745", 5:"519ab0", 6:"514451", 7:"492193", 8:"35242a"}
 var sites := []
+var street := []
+var transfers := []
+var launches: Array[Dictionary] = []
 var perches := []
 var origin: Vector3
 var movers := []
@@ -88,7 +91,19 @@ func _hub(base: Vector3, kind: int) -> void:
 		for i in range(1,10):
 			var a := PI*i/10.0
 			var p := Vector3(side*14*sin(a),0.9*i,14*cos(a))
+			# Preserve both approach jumps and crossing anchors. The right fork
+			# follows a different contour in each district.
+			if side == 1 and i > 1 and i != 5:
+				match kind:
+					B.ARCADE: p.x = roundf(p.x / 3.0) * 3.0
+					B.GLITCH: p.x += 1.7 if i % 2 else -1.1
+					B.SNOW: p.x += sin(2*a) * 1.8
+					B.JUNGLE: p.x += sin(a*4) * 1.55
+					B.PSYCH: p.x += sin(a*5) * 2.0
+					B.HORROR: p.x = minf(15, p.x * 1.24)
 			var size := Vector3(4.4 if i%3 else 5.2,0.65,3.6)
+			if side == 1 and i in [2,4,7]:
+				size = Vector3(2.4,0.65,4.2) if kind != B.ARCADE else Vector3(3.4,0.65,3.4)
 			var deck: StaticBody3D
 			if kind == B.JUNGLE:
 				deck = world.disc(group,p-Vector3.UP*0.325,2.35,0.65,world.matte(stone))
@@ -280,3 +295,59 @@ func _landmark(p:Vector3,k:int) -> void:
 			for i in 32:
 				var d := Vector3(cos(i*TAU/32),0,sin(i*TAU/32))
 				_beam(p+d*3+up*0.04,p+d.rotated(up,-TAU/32)*3+up*0.04,0.07,accent)
+
+# Platform zero meets the road along z=0, then the block deliberately reserved
+# for the descent gate. The ordinary City spawn and the Journey exit share it.
+func build_interchange(journey: bool) -> void:
+	var zero: Vector3 = world.depths.zero
+	var root := Node3D.new()
+	root.name = "The Interchange"
+	world.add_child(root)
+	var metal = world.matte(Color("39364c"))
+	var light = world.glow(Color("51cbb4"))
+	var edge := zero.x - 15.0
+	if not journey:
+		world.block(root,zero+Vector3(-9,-0.6,0),Vector3(12,1.2,4),metal,2,0,true)
+	street.append(Vector3(edge+1,0,zero.z))
+	for i in range(1,11):
+		var at := Vector3(lerpf(edge,-22,i/10.0),i*1.22,zero.z+sin(i*PI*0.5)*1.5)
+		street.append(at)
+		var width := 5.0 if i in [4,8,10] else 3.6
+		world.block(root,at-Vector3.UP*0.6,Vector3(width,1.2,4.3),metal,2,0,true)
+		if i in [4,8,10]:
+			for s in [-1,1]:
+				world.block(root,at+Vector3(0,2.8,s*2.4),Vector3(1,6,0.5),metal,-1,0,true)
+			world.block(root,at+Vector3.UP*5.8,Vector3(1,0.5,5.3),metal,2,0,true)
+	# The lower walk catches misses and returns to the foot of the broken stair.
+	for i in 10:
+		var p: Vector3 = street[i].lerp(street[i+1],0.5)
+		p.z = zero.z
+		world.block(root,p-Vector3.UP*5.8,Vector3(5.62,1,9),metal,-1,0,true)
+	var first: Vector3 = street[0]
+	for i in 3:
+		world.block(root,first+Vector3(-2, -4.1+i*1.55, 5.5-i*1.7),Vector3(3,0.7,1.6),metal,2,0,true)
+	var start := Vector3(-22,12.2,8)
+	world.block(root,start-Vector3.UP,Vector3(9,2,8),metal,2,0,true)
+	var origin := start
+	for tier in 4:
+		var y := lerpf(start.y,600.0,(tier+1)/4.0)
+		var target := Vector3(-30,y,35) if tier%2==0 else Vector3(-14,y,8)
+		if tier==3:
+			target = Vector3(-22,y,17.5)
+		launches.append({"pos":origin+Vector3.UP*0.1,"radius":2.15,"impulse":sqrt(60*(y-origin.y+35)),"quiet":true})
+		world.decoration(root,origin+Vector3.UP*0.08,world.box_mesh(Vector3(3,0.14,3)),light,PI/4)
+		var run := [target]
+		if tier<3:
+			var dir: int = 1 if tier%2==0 else -1
+			for j in 4:
+				var at := target+Vector3(dir*j*5.4,j*0.94,1.4*sin(j*PI*0.5))
+				if j>0:
+					run.append(at)
+				var size := 3.5 if j in [1,2] else 6.8
+				world.block(root,at-Vector3.UP,Vector3(size,2,size),metal,2,0,true)
+				if j in [0,3]:
+					world.block(root,at-Vector3.UP*6,Vector3(1.5,9,1.5),metal,2,0,true)
+			origin=run.back()
+		transfers.append(run)
+	world._label(start+Vector3.UP*3.8,"ROOFTOPS   ↑",Color("80ded3"))
+	world.Batch.merge(root)

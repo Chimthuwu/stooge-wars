@@ -116,6 +116,7 @@ func tick(delta: float) -> void:
 # The guardian's death raises the way up.
 func _guardian_falls() -> void:
 	guardian_down = true
+	level.alternatives.open()
 	state = State.ASCENT
 	world.weather.set_profile(world.Weather.Profile.ASCENT)
 	stage = "ascent"
@@ -206,6 +207,11 @@ func _climb(player: CharacterBody3D) -> void:
 	if player.is_on_floor():
 		for rest in level.rests:
 			if _over(player.global_position, rest.top, rest.half):
+				if guardian_down and rest.get("raises", 0) > raised_stage:
+					# The two detours rejoin the equipment landing. Leave the skipped
+					# landings available to catch a fall, without firing their encounters.
+					for i in range(raised_stage + 1, rest.raises + 1):
+						_raise_stage(i)
 				checkpoint = rest.top + Vector3(0, 1.4, 0)
 				world.depths.hell_start = checkpoint
 # ---------------------------------------------------------------- the monkeys
@@ -277,6 +283,9 @@ func _raise_stage(index: int) -> void:
 # Landing on platform 0 itself is what gives the hook back: nothing else calls this.
 func _arrive() -> void:
 	arrived = true
+	world.visions.clear()
+	world.districts.build_interchange(true)
+	world.game.jump_pads.append_array(world.districts.launches)
 	stage = "zero"
 	grapple = true
 	world.game.grapple_unlocked = true
