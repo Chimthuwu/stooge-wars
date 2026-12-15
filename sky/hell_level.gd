@@ -940,6 +940,9 @@ func _stages() -> void:
 func _pad_apron(idx: int) -> void:
 	var pad: Vector3 = pads[idx].pos
 	var below: Dictionary = stages[idx - 1]
+	# Only round a pad on a landing's own deck: a course's far deck has the course's stones at its edge.
+	if absf(pad.x - below.top.x) > below.size.x * 0.5 or absf(pad.z - below.top.z) > below.size.y * 0.5:
+		return
 	var shaft := Rect2(Vector2(pad.x, pad.z) - Vector2(12, 12), Vector2(24, 24))
 	var pieces: Array[Rect2] = [shaft]
 	var holes: Array[Rect2] = []

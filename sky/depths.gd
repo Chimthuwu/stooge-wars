@@ -1044,8 +1044,10 @@ func fall_loops(at: Vector3, _fallen: float) -> int:
 		# Crawling Out of Hell: the fire takes you back, and so does a fall from the climb past everything
 		# that could have caught it. The landing below is 146 m down and its galleries reach 99 m under
 		# that, so 260 m under the last landing stood on is a fall into nothing; without this it ended on
-		# the crypt floor, kilometres under the climb.
-		if hell_start != Vector3.INF and hell_start.y > CLIMB_FLOOR and at.y < hell_start.y - CLIMB_DROP:
+		# the crypt floor, kilometres under the climb. It has to be a real fall (from the last ground, and
+		# at speed), so being put somewhere else is not one.
+		if hell_start != Vector3.INF and hell_start.y > CLIMB_FLOOR and at.y < hell_start.y - CLIMB_DROP and _fallen > CLIMB_DROP \
+				and is_instance_valid(game) and is_instance_valid(game.player) and game.player.velocity.y < -40.0:
 			return 1
 		return 0
 	if at.y >= 0.0:

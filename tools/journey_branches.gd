@@ -33,6 +33,7 @@ func _physics_process(_delta: float) -> bool:
 			if branch[1] == "shaft":
 				start = level.stages[k-2].top
 			_p().global_position = start + Vector3.UP*0.2
+			w.depths.hell_start = start + Vector3.UP*1.4   # placed here, so a fall is measured from here
 			_p().velocity = Vector3.ZERO
 			_go(points, "course")
 		return false

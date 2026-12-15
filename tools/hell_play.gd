@@ -296,6 +296,12 @@ func _recover_deck() -> bool:
 			return true
 		return false
 	recovery_ticks += 1
+	# Shoved off a rim: fall without steering until something catches you, as a player would. Steering
+	# across under the deck for a gallery lift on its far side only carried the walker past the landing
+	# below.
+	if not player.is_on_floor() and not recovery_ascending and player.velocity.y < 0.0 and recovery_lift == Vector3.INF:
+		_release()
+		return true
 	if recovery_ticks > 3600:
 		_check(false,"could not regain landing %d from %s" % [k,player.global_position-deck])
 		_finish()
