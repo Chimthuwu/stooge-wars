@@ -26,6 +26,10 @@ const REGION_AIR := {
 	"THE PALE REACH": [Color(0.55, 0.57, 0.6), Color(0.13, 0.14, 0.16), Color(0.055, 0.06, 0.075)],
 }
 const Visions = preload("res://sky/hell_visions.gd")
+const Director = preload("res://sky/hell_director.gd")
+const Percussion = preload("res://sky/hell_percussion.gd")
+var director                  # one budget for every hallucination that interrupts (sky/hell_director.gd)
+var percussion                # the five-clap monkey (sky/hell_percussion.gd)
 const Eyes = preload("res://sky/hell_eyes.gd")
 var psychosis
 var visions
@@ -117,6 +121,10 @@ func setup(owner_game) -> Dictionary:
 	campaign.setup(self, level)
 	weather = Weather.new()
 	weather.setup(self)
+	director = Director.new()
+	director.setup(self)
+	percussion = Percussion.new()
+	percussion.setup(self)
 	psychosis = Psychosis.new()
 	psychosis.setup(self)
 	visions = Visions.new()
@@ -181,6 +189,10 @@ func _process(delta: float) -> void:
 		_wake()
 	if campaign:
 		campaign.tick(delta)
+	if director:
+		director.tick(delta)
+	if percussion:
+		percussion.tick(delta)
 	if weather:
 		weather.tick(delta)
 	if psychosis:
@@ -190,12 +202,33 @@ func _process(delta: float) -> void:
 	if eyes:
 		eyes.tick(delta)
 
+# The level and the parts of it that know about it refer to each other: let go of them with the world,
+# or a second Journey keeps the first one's level alive.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and level:
+		level.expanse = null
+		level.reality = null
+	if what == NOTIFICATION_PREDELETE and percussion:
+		percussion.world = null
+	if what == NOTIFICATION_PREDELETE and director:
+		director.world = null
+
+# The parts of the world that move (sky/hell_reality.gd) are moved with the physics, so whoever stands on
+# them is carried and what is drawn is always what is solid.
+func _physics_process(delta: float) -> void:
+	if level and level.reality:
+		level.reality.physics_tick(delta)
+	if level and level.expanse:
+		level.expanse.tick(delta)
+
 # A shot lands where the gun says it did, hallucinations included: the figures in the fits are given a
 # body for this alone, and a hit ends them (sky/hell_visions.shaken).
 func splash(at: Vector3, radius: float) -> void:
 	super.splash(at, radius)
 	if visions:
 		visions.shaken(at, radius)
+	if percussion:
+		percussion.shaken(at, radius)
 
 func _blend_air(delta: float) -> void:
 	super._blend_air(delta)

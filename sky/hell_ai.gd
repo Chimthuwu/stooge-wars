@@ -14,6 +14,9 @@ extends RefCounted
 #   mantis      does not move at all while watched; runs when you look away; lowers its head sideways
 #   centipede   spirals round you, rears, lunges and goes back to circling; climbs like the skitter
 #   moth        jerks about in the air, comes when your back is turned, dives at the light of your eyes
+#   cultist     walks at you and does not stop; the group spreads round you as it closes. Up close it
+#               raises both hands (0.85 s, plain to see) and brings them down; then it stands open for a
+#               second. At a distance it sometimes stops and chants, and what it chants pulls you to it
 # entry.state / entry.timer / entry.cool carry the machine; entry.vy the fall. entry.grip is the normal
 # of the wall the thing is holding (zero when it is on its feet), entry.let_go a pause before it takes
 # another one.
@@ -321,6 +324,62 @@ static func step(c, entry: Dictionary, delta: float, chest: Vector3) -> void:
 					want = (toward if far_h > 28.0 and home_flat.length() < 9.0 else home_flat.normalized()) * 2.2
 				if entry.cool <= 0.0 and far_h > 6.0 and far < 36.0:
 					_enter(entry, "gather", 1.0)
+		"cult":
+			if not awake:
+				face = toward
+			elif state == "raise":
+				wind = 1.0 - entry.timer / 0.85
+				want = toward * 0.6
+				if entry.timer <= 0.0:
+					entry.strike = 1.0
+					_enter(entry, "rend", 0.3)
+			elif state == "rend":
+				wind = 0.0
+				if not entry.get("hit", false) and far < size + 2.1 and absf(chest.y - at.y) < 2.6:
+					entry.hit = true
+					c._hurt(entry.hurt, at, "TAKEN IN HAND")
+					c._shove(toward, 9.0)
+				if entry.timer <= 0.0:
+					entry.hit = false
+					entry.cool = randf_range(1.6, 2.4)
+					_enter(entry, "open", 1.0)
+			elif state == "open":
+				# Spent: it stands with its hands down, and this is when to hit it or get past it.
+				if entry.timer <= 0.0:
+					_enter(entry, "hunt", 0.0)
+			elif state == "chant":
+				wind = 0.45 + 0.1 * sin(t * 9.0)
+				if entry.timer <= 0.0:
+					# A pull toward it, along the ground: on a bridge, along the bridge.
+					if far < 22.0:
+						c._shove(-toward, 7.5)
+						c._cue("mantle", chest)
+					entry.cool = randf_range(2.0, 3.0)
+					entry.chant_cool = 9.0
+					_enter(entry, "hunt", 0.0)
+			else:
+				entry.chant_cool = maxf(0.0, float(entry.get("chant_cool", randf_range(3.0, 7.0))) - delta)
+				# Where to stand: round you, each a little to the side of the last, never on top of another.
+				var mates: Array = c.alive.filter(func(o): return o != entry and o.name == entry.name and o.node.position.distance_to(at) < 14.0)
+				var slot := 0
+				for o in mates:
+					if o.id < entry.id:
+						slot += 1
+				var spread: float = (slot - mates.size() * 0.5) * 0.55
+				var goal: Vector3 = toward.rotated(Vector3.UP, spread if far_h > 5.0 else 0.0)
+				for o in mates:
+					var away: Vector3 = at - (o.node.position as Vector3)
+					away.y = 0.0
+					if away.length() < 2.6:
+						goal += away.normalized() * (2.6 - away.length()) * 0.8
+				want = goal.normalized() * 2.3 * float(kind.get("speed", 1.0))
+				if far_h < size + 2.2 and entry.cool <= 0.0:
+					c._cue("mantle", at)
+					_enter(entry, "raise", 0.85)
+				elif far_h > 9.0 and far_h < 20.0 and entry.cool <= 0.0 and float(entry.chant_cool) <= 0.0 and gaze > 0.3:
+					if c.world.get("weather") != null:
+						c.world.weather.sound_at("whisper", at + Vector3.UP, -4.0)
+					_enter(entry, "chant", 1.3)
 		"lurk":
 			var seen: bool = gaze > 0.5 and far < 48.0
 			if not awake:
