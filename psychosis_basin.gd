@@ -215,7 +215,7 @@ static func build(root: Node3D) -> Dictionary:
 	var spots := [
 		Vector3(0, 0.7, -6), Vector3(12, 0.7, 12), Vector3(-12, 0.7, -12),
 		Vector3(0, PLATFORM_Y + 0.7, 63), Vector3(64, BRIDGE_Y + 0.7, 6), Vector3(-64, BRIDGE_Y + 0.7, -6),
-		Vector3(21, 8.7, 6), Vector3(-21, 8.7, -6),
+		Vector3(21, 8.7, 6), Vector3(-21, 8.7, -6), Vector3(0, 0.7, 14), Vector3(14, 0.7, -14), Vector3(-14, 0.7, 14), Vector3(8, PLATFORM_Y + 0.7, -58), Vector3(-8, PLATFORM_Y + 0.7, 58),
 	]
 
 	var nav := {

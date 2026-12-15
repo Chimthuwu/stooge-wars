@@ -166,7 +166,7 @@ static func build_deck16(root: Node3D) -> Dictionary:
 		var p_arr: Array = pk["pos"]
 		var pos := Vector3(float(p_arr[0]), float(p_arr[1]), float(p_arr[2]))
 		pickups.append({"pos": pos, "kind": str(pk["kind"]), "fixed": bool(pk.get("fixed", true))})
-		if pk["kind"] in ["launcher", "shotgun", "sniper", "laser", "plasma", "nailer"]:
+		if pk["kind"] in ["launcher", "shotgun", "sniper", "laser", "plasma", "nailer", "rail", "arc", "grenade", "saw", "sticky", "glaive", "thump"]:
 			weapon_spots.append(pos)
 
 	# Slime hazard boxes (inset slightly from ceiling/walls, top just below Goop3 surface)

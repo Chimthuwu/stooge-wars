@@ -659,7 +659,7 @@ const COURSE_LENGTH := 112.0
 const HOOK_STAGE := 17             # the hook and the portal gun lie here; the stretch beyond needs the hook
 
 # Guns in the order you come to them on the climb.
-const CLIMB_GUNS := {1: "shotgun", 3: "grenade", 4: "sniper", 6: "nailer", 7: "arc", 9: "rail", 10: "plasma", 12: "launcher", 13: "sticky", 15: "thump", 16: "glaive", 18: "laser", 19: "fred"}
+const CLIMB_GUNS := {1: "shotgun", 3: "grenade", 4: "sniper", 6: "nailer", 7: "arc", 9: "rail", 10: "plasma", 12: "launcher", 13: "sticky", 15: "thump", 16: "glaive", 18: "laser", 19: "saw"}
 
 # An eye for your weapon: one-off, and every one of them makes you hit harder.
 func _sigil_prize(top: Vector3) -> void:

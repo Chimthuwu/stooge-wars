@@ -252,7 +252,7 @@ func setup(owner_game) -> Dictionary:
 			if rests % 2 == 0:
 				base_info.pickups.append({"pos": step.at + Vector3(2, 0.7, 0), "kind": "health"})
 			if rests % 3 == 2:
-				base_info.pickups.append({"pos": step.at + Vector3(-2, 0.7, 0), "kind": ["sniper", "launcher", "laser", "shotgun"][(rests / 3) % 4]})
+				base_info.pickups.append({"pos": step.at + Vector3(-2, 0.7, 0), "kind": ["sniper", "launcher", "laser", "shotgun", "rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump", "plasma"][(rests / 3) % 13]})
 			rests += 1
 	for layer in [paths, depths, space]:
 		if layer:
@@ -1024,7 +1024,7 @@ func _open(trap: Dictionary, won: bool) -> void:
 	if not won:
 		return
 	game._play_cue_3d("portal_through", trap.at)
-	var kinds := ["health", "ammo", "launcher", "shotgun", "sniper", "flak", "laser"]
+	var kinds := ["health", "ammo", "launcher", "shotgun", "sniper", "flak", "laser", "rail", "arc", "grenade", "saw", "sticky", "glaive", "thump"]
 	game._spawn_pickups([{"pos": trap.at + Vector3(0, 0.7, 0), "kind": kinds[randi() % kinds.size()]}])
 
 # ---------------------------------------------------------------- the biome's look

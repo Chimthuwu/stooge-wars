@@ -609,7 +609,7 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 			{"pos": Vector3(22, 4.2, -8), "kind": "flak"}
 		] + _guns("sniper", [Vector3(0, 28.7, 0), Vector3(-18, 21.7, 0)]) + _guns("launcher", [Vector3(0, 9.7, 24), Vector3(-34, 15.7, 30)]) + _guns("shotgun", [Vector3(0, 0.7, 10), Vector3(34, 15.7, -30)]),
 		"portal_spot": Vector3(-34, 15.7, -30),
-		"weapon_spots": [Vector3(18, 21.7, 0), Vector3(34, 15.7, 30), Vector3(0, 9.7, -24), Vector3(0, 0.7, -10), Vector3(-44, 0.7, -40), Vector3(44, 0.7, 40), Vector3(-44, 0.7, 40), Vector3(44, 0.7, -40), Vector3(-22, 4.2, -10), Vector3(22, 4.2, 10)],
+		"weapon_spots": [Vector3(18, 21.7, 0), Vector3(34, 15.7, 30), Vector3(0, 9.7, -24), Vector3(0, 0.7, -10), Vector3(-44, 0.7, -40), Vector3(44, 0.7, 40), Vector3(-44, 0.7, 40), Vector3(44, 0.7, -40), Vector3(-22, 4.2, -10), Vector3(22, 4.2, 10), Vector3(0, 0.7, -20), Vector3(0, 0.7, 20), Vector3(-22, 4.2, -20), Vector3(22, 4.2, 20), Vector3(-34, 0.7, 0), Vector3(34, 0.7, 0)],
 		"player_spawn": Vector3(-38, 1, 0),
 		"bot_spawn": Vector3(38, 1, 0),
 		"spawn_points": [Vector3(-38, 1, 0), Vector3(38, 1, 0), Vector3(0, 1, -38), Vector3(0, 1, 38),
@@ -800,7 +800,7 @@ static func build_foundry(root: Node3D) -> Dictionary:
 			{"pos": Vector3(18, 4.7, 8), "kind": "flak"}
 		] + _guns("sniper", [Vector3(0, 28.7, 0), Vector3(17, 21.7, 0)]) + _guns("launcher", [Vector3(-6, 8.7, 6), Vector3(30, 15.7, 30)]) + _guns("shotgun", [Vector3(-23, 0.7, 10), Vector3(-30, 15.7, -30)]),
 		"portal_spot": Vector3(-30, 15.7, 30),
-		"weapon_spots": [Vector3(-17, 21.7, 0), Vector3(30, 15.7, -30), Vector3(6, 8.7, -6), Vector3(23, 0.7, -10), Vector3(-44, 0.7, -44), Vector3(44, 0.7, 44), Vector3(-44, 0.7, 44), Vector3(44, 0.7, -44), Vector3(10, 4.7, -18), Vector3(-10, 4.7, 18)],
+		"weapon_spots": [Vector3(-17, 21.7, 0), Vector3(30, 15.7, -30), Vector3(6, 8.7, -6), Vector3(23, 0.7, -10), Vector3(-44, 0.7, -44), Vector3(44, 0.7, 44), Vector3(-44, 0.7, 44), Vector3(44, 0.7, -44), Vector3(10, 4.7, -18), Vector3(-10, 4.7, 18), Vector3(0, 0.7, -24), Vector3(0, 0.7, 24), Vector3(-24, 0.7, 24), Vector3(24, 0.7, -24), Vector3(-18, 4.7, 0), Vector3(18, 4.7, 0)],
 		"player_spawn": Vector3(0, 1, -36),
 		"bot_spawn": Vector3(0, 1, 36),
 		"spawn_points": [Vector3(0, 1, -36), Vector3(0, 1, 36), Vector3(-36, 1, 0), Vector3(36, 1, 0),

@@ -49,6 +49,7 @@ var bot_strafe_timer := 1.6
 var bot_strafe_dir := 1.0
 var bot_evasion_cooldown := 0.0
 var bot_fire_wait := 0.0
+var bot_glaive_out := 0    # alt-fire discipline: blades of the current volley not yet recalled
 var gun := 0  # the gun in hand: an index into game.WEAPON_NAMES; 0 rifle
 var arsenal: Array = [0]   # every gun picked up since the last death
 var hook_time := 0.0       # seconds left on a grapple swing
@@ -59,7 +60,7 @@ var hook_line: Node3D
 # Which guns suit which range, best first. A bot swaps to the best one it owns.
 const FAR_GUNS := [3, 5, 4, 9]
 const NEAR_GUNS := [2, 10, 7, 6, 12]
-const MID_GUNS := [1, 5, 8, 6, 7, 9, 11, 13, 4, 15]
+const MID_GUNS := [1, 5, 8, 6, 7, 9, 11, 12, 13, 4]
 var lava_timer := 0.0
 var bot_route_mode := "direct"
 var bot_route_active := false
@@ -113,6 +114,7 @@ func respawn(at: Vector3) -> void:
 	bot_fire_wait = randf_range(0.6, 1.4)
 	seen_for = 0.0
 	arsenal = [0]
+	bot_glaive_out = 0
 	_end_hook()
 	hook_cooldown = randf_range(2.0, 5.0)
 	_hold(0)
@@ -512,12 +514,12 @@ func _update_bot(delta: float) -> void:
 	if found > 0:
 		arsenal.append(found)
 		_hold(found)
-	elif arsenal.size() < 5 and not bot_route_active and distance > 4.0:
+	elif arsenal.size() < 9 and not bot_route_active and distance > 4.0:
 		var prize: Vector3 = game.weapon_in_sight(bot.global_position, arsenal)
 		# A gun does not outrank a climb: on the Yard flights the visible guns sit on container
 		# roofs beside the lane, and chasing one mid-climb strands the bot on the roof under
 		# the deck it was climbing to. On level routes the detour stays (it breadcrumbs the map).
-		if prize != Vector3.INF and not (nav_route_ok and (pursuit_target.y - bot.global_position.y > 2.0 or py > 6.5)):
+		if prize != Vector3.INF and bot.global_position.distance_to(prize) < 30.0 and not (nav_route_ok and (pursuit_target.y - bot.global_position.y > 2.0 or py > 6.5)):
 			pursuit_target = prize
 			seeking = true
 
@@ -803,39 +805,75 @@ func _bot_fire(distance: float) -> void:
 	Fighter.react(bot_parts, bot_jiggle, "fire")
 	var hit: int = skill.damage
 	var fast: float = skill.bolt
+	# Alt fire, used on purpose: pattern of bolts and pauses changes, never at random range.
 	match gun:
 		1:
 			_bot_fire_plasma_bolt(mini(45, hit * 2), fast * 0.85, skill.spread, 2.4)
 		2:
 			if distance > 20.0:
 				_bot_fire_plasma_bolt(hit, fast, skill.spread, 1.0)
+			elif distance < 14.0 and randf() < 0.45:
+				# Alt slug: one concentrated shard instead of the wide burst.
+				_bot_fire_plasma_bolt(mini(70, hit * 4), 150.0, skill.spread * 0.5, 1.4)
 			else:
 				for i in 5:
 					_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.45)), fast, skill.spread + distance * 0.07, 0.6)
 		4:
-			# No beam for bots: a fast stream of light bolts.
-			_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.5)), fast * 1.8, skill.spread, 0.7)
+			if distance > 18.0 and randf() < 0.45:
+				# Alt charged discharge: slower to come, much heavier.
+				_bot_fire_plasma_bolt(mini(65, hit * 3), fast * 1.4, skill.spread * 0.7, 1.3)
+			else:
+				_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.5)), fast * 1.8, skill.spread, 0.7)
 		3:
 			_bot_fire_plasma_bolt(mini(75, hit * 3), 160.0, skill.spread * 0.6, 1.0)
 			game._play_cue_3d("sniper", bot.global_position + Vector3.UP)
 		5:
-			# Railgun: one hard, very fast bolt.
 			_bot_fire_plasma_bolt(mini(80, hit * 4), 190.0, skill.spread * 0.5, 1.0)
 		6:
-			# Nailer: a quick, weak stream.
 			_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.4)), fast * 1.6, skill.spread * 1.3, 0.6)
 		7:
 			_bot_fire_plasma_bolt(roundi(hit * 1.3), fast * 1.2, skill.spread, 0.9)
-		8, 11, 13:
-			# Lobbed explosives: slow, fat, heavy.
+		8:
 			_bot_fire_plasma_bolt(mini(60, hit * 3), fast * 0.55, skill.spread, 2.2)
+		11:
+			# Alt: lay the mines, then detonate them together — one heavy lobbed hit.
+			if randf() < 0.45:
+				_bot_fire_plasma_bolt(mini(55, roundi(hit * 2.5)), fast * 0.55, skill.spread, 2.0)
+			else:
+				_bot_fire_plasma_bolt(mini(60, hit * 3), fast * 0.55, skill.spread, 2.2)
+		13:
+			# Alt radial pulse at point blank: three bolts fanned all round the target line.
+			if distance < 8.0:
+				for i in 3:
+					_bot_fire_plasma_bolt(roundi(hit * 1.2), fast * 0.9, skill.spread + 1.2, 1.2)
+			else:
+				_bot_fire_plasma_bolt(mini(60, hit * 3), fast * 0.55, skill.spread, 2.2)
 		9:
 			_bot_fire_plasma_bolt(mini(55, roundi(hit * 2.5)), fast * 0.75, skill.spread, 2.0)
-		10, 12:
-			for i in 2:
+		10:
+			# Sawblade ricochets can come home: inside 3.5 m the bot throws a weak single instead.
+			if distance < 3.5:
+				_bot_fire_plasma_bolt(roundi(hit * 0.6), fast * 1.1, skill.spread, 1.0)
+			else:
+				for i in 2:
+					_bot_fire_plasma_bolt(roundi(hit * 1.1), fast * 1.1, skill.spread + distance * 0.04, 1.3)
+		12:
+			# Glaive alt discipline: throw a volley of two, then recall (a pause) before the next.
+			if bot_glaive_out >= 2:
+				bot_glaive_out = 0
+				bot_fire_wait = maxf(bot_fire_wait, 0.9)
 				_bot_fire_plasma_bolt(roundi(hit * 1.1), fast * 1.1, skill.spread + distance * 0.04, 1.3)
+			else:
+				bot_glaive_out += 1
+				for i in 2:
+					_bot_fire_plasma_bolt(roundi(hit * 1.1), fast * 1.1, skill.spread + distance * 0.04, 1.3)
 		_:
-			_bot_fire_plasma_bolt(hit, fast, skill.spread, 1.0)
+			if gun == 0 and distance > 22.0 and randf() < 0.5:
+				# Rifle alt burst at range: three aimed bolts in one pull.
+				for i in 3:
+					_bot_fire_plasma_bolt(hit, fast, skill.spread * 0.7, 0.9)
+			else:
+				_bot_fire_plasma_bolt(hit, fast, skill.spread, 1.0)
 
 # Swap to the best gun it owns for the range, with a short delay for the swap.
 func _choose_gun(distance: float) -> void:

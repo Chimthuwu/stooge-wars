@@ -55,7 +55,7 @@ PICKUP_MAP = {
     "minigun2": "nailer",
     "ripper": "saw",
     "ut_biorifle": "grenade",
-    "warheadlauncher": "fred",
+    "warheadlauncher": "thump",
     "udamage": "fury",
     "ut_jumpboots": "leap",
     "ut_shieldbelt": "health",
