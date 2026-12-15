@@ -459,9 +459,8 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 	# Local spring pivots feed partial weights on the connected mesh.
 	for side in [-1.0, 1.0]:
 		var key := "l" if side < 0.0 else "r"
-		var bx: float = (0.072 + 0.014 * p.bust) * wide
-		var by: float = 0.242 - 0.018 * p.bust
-		var bust := _joint(torso, ("Left" if side < 0.0 else "Right") + "BustPivot", Vector3(side * bx, by, -0.055))
+		var centre := Figure.chest(p)
+		var bust := _joint(torso, ("Left" if side < 0.0 else "Right") + "BustPivot", Vector3(side * centre.x, centre.y, -0.055))
 		bust.set_meta("flex", "bust")
 		bust.set_meta("gain", 0.13 * look[32])
 		parts[key + "_bust"] = bust

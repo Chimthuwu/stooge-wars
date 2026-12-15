@@ -82,6 +82,15 @@ func _box(parts: Dictionary, key: String) -> AABB:
 					out = out.merge(aabb)
 	return out
 
+# Forward extent in torso space, excluding the arms, equipment and glutes.
+func _projection(parts: Dictionary) -> float:
+	var depth := 0.0
+	var data: Array = parts.anatomy.mesh.surface_get_arrays(0)
+	for vertex in data[Mesh.ARRAY_VERTEX]:
+		if absf(vertex.x) < 0.15 and vertex.y > 0.12 and vertex.y < 0.30:
+			depth = maxf(depth, -vertex.z)
+	return depth
+
 func _glow_points(parts: Dictionary) -> int:
 	var total := 0
 	var rig: Node3D = parts.torso.get_parent()
@@ -394,6 +403,27 @@ func _run() -> void:
 	_check("MAX bust and glute settings change the fused body volume", huge_bust.z > flat_bust.z)
 	_check("body extremes produce a measurable change in fused anatomy", huge_glute.x > flat_glute.x or huge_glute.z > flat_glute.z)
 	_check("MAX hips are wider than TINY (%.3f -> %.3f)" % [flat_hip, huge_hip], huge_hip > flat_hip * 1.15)
+	var increasing := true
+	var fit_ok := true
+	for body in range(5, 10):
+		var sample := Fighter.default_look()
+		sample[0] = body
+		sample[16] = 11
+		sample[17] = 8
+		var last := 0.0
+		for size in [0, 4, 8]:
+			sample[24] = size
+			_clear(rig)
+			var depth := _projection(Fighter.build(rig, sample, null))
+			increasing = increasing and depth > last + 0.012
+			last = depth
+		for top in Fighter.TOPS.size():
+			_clear(rig)
+			sample[16] = top
+			var relief := _projection(Fighter.build(rig, sample, null)) - last
+			fit_ok = fit_ok and relief >= -0.0001 and relief <= 0.0141
+	_check("isolated bust slider increases depth on every adult feminine body", increasing)
+	_check("all tops retain maximum chest projection within garment thickness", fit_ok)
 	var tall := Fighter.default_look()
 	tall[0] = 9
 	tall[1] = 13

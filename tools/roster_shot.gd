@@ -3,6 +3,8 @@ extends "res://tools/beauty_shot.gd"
 const VIEWS := ["front", "side", "rear"]
 const SETS := ["proof", "armour", "wardrobe", "proportions", "motion", "portrait", "cuts", "skirts"]
 
+var fitting := OS.get_cmdline_user_args().has("fit")
+
 func studio_only() -> bool:
 	return true
 
@@ -11,10 +13,23 @@ func _setup() -> void:
 	step += 1
 	var group: String = SETS[step / 3]
 	var angle: float = [0.0, PI / 2, PI][step % 3]
+	if fitting:
+		angle = [0.0, PI / 2, PI / 4][step % 3]
 	var looks := []
 	for i in range(4, -1, -1):
 		var look := _look(5 + i, 0, 13, {2: 0, 3: [5, 4, 8, 7, 10][i], 4: [14, 12, 14, 13, 14][i],
 			8: [6, 4, 1, 2, 9][i], 9: [4, 1, 7, 2, 0][i], 10: [3, 2, 8, 4, 6][i], 13: [8, 0, 4, 2, 3][i], 22: [2, 7, 4, 3, 5][i]})
+		if fitting:
+			look[2] = 1
+			if group == "proof":
+				look[16] = 11
+				look[17] = 8
+				look[18] = 5
+			elif group == "armour":
+				look[16] = 7
+				look[17] = 6
+			looks.append(look)
+			continue
 		match group:
 			"proof":
 				if i > 1:
@@ -40,7 +55,7 @@ func _setup() -> void:
 	view.size = Vector2i(1100, 440) if close else Vector2i(1200, 590)
 	_line(looks, 0.47 if close else 1.02, angle, 0, 5.0)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 1.0 if close else (2.16 if group == "proof" else 2.55)
+	camera.size = 1.0 if close else (2.16 if group == "proof" and not fitting else 2.55)
 	camera.position.y = 1.47 if close else 0.91
 
 func _process(_delta: float) -> bool:
@@ -49,12 +64,14 @@ func _process(_delta: float) -> bool:
 	settle += 1
 	if settle < 4:
 		return false
-	var path := folder.path_join(SETS[step / 3] + "_" + VIEWS[step % 3] + ".png")
+	var label: String = ["base", "tank", "outfit"][step / 3] if fitting else SETS[step / 3]
+	var angle: String = "quarter" if fitting and step % 3 == 2 else VIEWS[step % 3]
+	var path := folder.path_join(label + "_" + angle + ".png")
 	if view.get_texture().get_image().save_png(path) != OK:
 		quit(1)
 		return true
 	print(path)
-	if step + 1 == SETS.size() * 3 or (step == 2 and OS.get_cmdline_user_args().has("proof")):
+	if (fitting and step == 8) or step + 1 == SETS.size() * 3 or (step == 2 and OS.get_cmdline_user_args().has("proof")):
 		quit()
 		return true
 	_setup()

@@ -28,6 +28,14 @@ var bottom: int
 static func socket(frame: Dictionary) -> float:
 	return 0.232 * frame.wide * frame.shoulder
 
+# Lateral centre, height and forward relief in metres relative to the torso.
+# Keep the same attachment under animation even for stacked extreme presets.
+static func chest(frame: Dictionary) -> Vector3:
+	var size := log(1.0 + frame.bust)
+	var load_factor := size / (size + 1.0)
+	return Vector3((0.068 + 0.024 * load_factor) * frame.wide,
+		0.229 - 0.068 * load_factor, 0.017 + 0.14 * size / (1.0 + 0.24 * size))
+
 static func hip(frame: Dictionary) -> float:
 	return 0.096 * frame.wide * (1.0 + 0.47 * log(frame.hip) + 0.12 * (frame.thigh - 1.0))
 
@@ -144,7 +152,13 @@ func _tailor() -> void:
 		var mid := (before[neighbours[0]] + before[neighbours[1]]) * 0.5
 		var delta := mid - before[id]
 		var normal := normals[id].normalized()
-		points[id] += delta.slide(normal).limit_length(0.025) * 0.75
+		# Limit tangential adjustments on the more closely spaced upper rings.
+		var allowance := lerpf(0.025, 0.016, smoothstep(0.04, 0.10, before[id].y))
+		var shift := delta.slide(normal).limit_length(allowance) * 0.75
+		# Round stepped panel corners without pulling the front inward.
+		if before[id].y > 0.09 and before[id].z < 0.0:
+			shift.z = 0.0
+		points[id] += shift
 
 func _finish() -> ArrayMesh:
 	_tailor()
@@ -192,32 +206,42 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 		[-0.02, lerpf(waist, h, 0.12), 0.104], [-0.05, lerpf(waist, h, 0.36), 0.111],
 		[-0.088, lerpf(waist, h, 0.69), 0.119], [-0.13, h * 0.96, 0.125], [-0.16, h, 0.124]]
 	var rows := []
-	for row in profile.size():
+	# Extra samples through the lower curve only. Preserve the authored row
+	# numbers used by the arm sockets, panel cuts and skirt.
+	var form := chest(p)
+	var previous := []
+	for sample in [0, 1, 2, 3, 4, 5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 12, 13, 14, 15, 16, 17, 18]:
+		var row := ceili(sample)
+		var section: Array = profile[row]
+		if sample != row:
+			section = []
+			for k in 3:
+				section.append(lerpf(profile[row - 1][k], profile[row][k], 0.5))
 		var ring := []
 		for i in 32:
-			var y: float = profile[row][0]
+			var y: float = section[0]
 			var a := TAU * i / 32
-			var x: float = sin(a) * profile[row][1]
-			var z: float = -cos(a) * profile[row][2] * w
+			var x: float = sin(a) * section[1]
+			var z: float = -cos(a) * section[2] * w
 			var front := maxf(0, cos(a))
 			var back := maxf(0, -cos(a))
-			var fullness := log(1.0 + p.bust)
-			var u := (absf(x) - 0.071 * w) / (0.084 + 0.011 * fullness)
-			var height := (y - 0.205) / (0.102 + 0.012 * fullness)
-			var bust := exp(-u * u - 0.68 * height * height - 0.35 * pow(height, 4)) * front
+			# A long transition off the clavicle, a shorter return under the
+			# rib cage and a broad lateral arc. Fade into the side before the arm.
+			var level: float = (y - form.y) / (0.132 if y > form.y else 0.083)
+			var roll := exp(-0.55 * level * level - 0.32 * pow(level, 4))
+			var u: float = (absf(x) - form.x) / (0.079 * w + form.z * 0.075)
+			var arc := exp(-0.87 * u * u)
+			var bust := roll * arc * smoothstep(0.0, 0.88, front)
+			x *= 1.0 + roll * smoothstep(0.0, 0.54, front) * (0.055 + 0.65 * form.z)
 			var rear := exp(-pow((absf(x) - hip(p)) / 0.093, 2) - pow((y + 0.16) / 0.099, 2)) * back
-			z += rear * (0.023 + 0.024 * p.glute) - bust * (0.018 + 0.078 * fullness)
-			# Keep the collar close to the neck. Lower the inside of the neckline.
-			if row in [2, 3, 4, 5] and top in [1, 2, 4, 6, 7]:
-				var centre := absf(cos(a))
-				y = profile[row][0] - 0.021 * pow(centre, 9)
+			z += rear * (0.023 + 0.024 * p.glute) - bust * form.z
 			# Flatten the clavicle where it turns out from the neck.
 			if row == 2:
 				y -= 0.009 * pow(sin(a), 4)
 			var point := Vector3(x, y, z)
 			var side := 0 if x > 0 else 1
 			if y > 0.09:
-				ring.append(_vertex(point, 1, 10 + side, bust * 0.26))
+				ring.append(_vertex(point, 1, 10 + side, bust * 0.26 * smoothstep(0.09, 0.15, y) * smoothstep(0.0, 0.055, absf(x))))
 			elif y < -0.09:
 				ring.append(_vertex(point, 0, 12 + side, rear * 0.21))
 			else:
@@ -228,8 +252,10 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 					continue
 				var j := (i + 1) % 32
 				var panel := _panel(row, mini(i, 31 - i))
-				_quad(rows[-1][i], rows[-1][j], ring[j], ring[i], panel[0], panel[1])
-		rows.append(ring)
+				_quad(previous[i], previous[j], ring[j], ring[i], panel[0], panel[1])
+		previous = ring
+		if sample == row:
+			rows.append(ring)
 	var saddle := []
 	for i in range(1, 8):
 		saddle.append(_vertex(Vector3(0, -0.245 + 0.085 * pow((i - 4) / 4.0, 2), lerpf(points[rows[-1][16]].z, points[rows[-1][0]].z, i / 8.0)), 0))
