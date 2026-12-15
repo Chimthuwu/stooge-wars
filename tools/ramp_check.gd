@@ -59,6 +59,10 @@ func _process(_delta: float) -> bool:
 			game.game_state = "title"
 			game._build_arena()
 			game.game_state = "playing"
+			# Free the bodies, not just the dictionary: a leftover bot from the previous map
+			# can wander onto the flight being walked and stand in the player's way.
+			for bot_id in game.mp.bots.keys():
+				game.mp.bots[bot_id].free_body()
 			game.mp.bots.clear()
 			game.menu_city = false
 			jobs = []
