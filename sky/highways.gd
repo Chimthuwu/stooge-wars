@@ -25,6 +25,7 @@ const ROAD_CODE := """
 shader_type spatial;
 render_mode cull_disabled;
 uniform vec3 tint = vec3(1.0);
+uniform float migration = 0.0;
 varying vec3 facing;
 varying vec2 where;
 void vertex() {
@@ -40,8 +41,12 @@ void fragment() {
 	float wear = fract(sin(floor(where.x * 0.5) * 12.9898 + floor(where.y) * 78.233) * 43758.5453);
 	vec3 tarmac = vec3(0.075, 0.075, 0.082) * (0.85 + 0.3 * wear);
 	ALBEDO = mix(tarmac, vec3(0.72, 0.7, 0.62), paint) * tint;
+	float verge = smoothstep(4.5,7.2,abs(where.y)+sin(where.x*0.4)*0.58+wear);
+	float tracks = abs(sin(where.y*1.3+sin(where.x*0.14)*0.4));
+	vec3 soil = mix(vec3(0.18,0.082,0.032),vec3(0.37,0.21,0.086),wear*0.46+tracks*0.43);
+	ALBEDO = mix(ALBEDO,mix(soil,vec3(0.066,0.19,0.023),verge),migration);
 	ROUGHNESS = 0.92;
-	EMISSION = vec3(0.72, 0.7, 0.62) * paint * 0.12 * tint;
+	EMISSION = vec3(0.72, 0.7, 0.62) * paint * 0.12 * tint * (1.0-migration);
 }
 """
 
@@ -143,6 +148,7 @@ var cars: Array = []            # per loop: every car, {lane, offset, pace, forw
 var road_material: ShaderMaterial
 var clock := 0.0
 var cooldown := 0.0
+var verges: MultiMeshInstance3D
 var herd := false                # the Jungle look has turned the traffic into animals
 var animal_meshes: Array = []    # 0 boar, 1 deer, 2 ox
 
@@ -165,6 +171,30 @@ func build(owner_world) -> void:
 	for r in loops.size():
 		_build_road(loops[r], r, wall)
 		cars.append(_build_traffic(loops[r], rng))
+	_build_verges()
+
+func _build_verges() -> void:
+	var grass := MultiMesh.new()
+	grass.transform_format = MultiMesh.TRANSFORM_3D
+	var blade := PrismMesh.new()
+	blade.material = world.matte(Color("57853a"))
+	grass.mesh = blade
+	grass.instance_count = loops.size()*800
+	var index := 0
+	for loop in loops:
+		for i in 400:
+			var mark := sample(loop, loop.total*i/400.0)
+			for side in [-1,1]:
+				var at: Vector2 = mark.at+mark.side*side*7.28
+				var size := 1.6+sin(i*1.72)*0.68
+				var rot := Basis(Vector3.UP,atan2(-mark.dir.y,mark.dir.x))*Basis(Vector3.RIGHT,side*0.32)
+				grass.set_instance_transform(index,Transform3D(rot*Basis.from_scale(Vector3(3.8,size,0.7)),Vector3(at.x,loop.y+size*0.45,at.y)))
+				index+=1
+	verges = MultiMeshInstance3D.new()
+	verges.multimesh = grass
+	verges.visible = false
+	verges.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(verges)
 
 # One station's cross-section point in the world.
 static func _at(loop: Dictionary, k: int, across: float, up: float) -> Vector3:
@@ -377,7 +407,7 @@ func _build_traffic(loop: Dictionary, rng: RandomNumberGenerator) -> Array:
 			# Most are cars; about one in five is a lorry and one in eight a bus.
 			var roll := rng.randf()
 			var kind := 0 if roll < 0.67 else (1 if roll < 0.87 else 2)
-			list.append({"lane": LANES[l], "offset": (k + rng.randf_range(0.1, 0.9)) * float(loop.total) / per_lane,
+			list.append({"migration": (k - k % 4) * float(loop.total) / per_lane + (k % 4)*10.5 + l*4.5, "lane": LANES[l], "offset": (k + rng.randf_range(0.1, 0.9)) * float(loop.total) / per_lane,
 				"seg": 0, "pace": PACES[l], "forward": LANES[l] > 0.0, "colour": rng.randi() % PALETTE.size(), "pos": Vector3.ZERO,
 				"kind": kind, "half": [2.4, 6.3, 5.7][kind]})
 	var counts: Array = []
@@ -443,23 +473,47 @@ func _animal_mesh(kind: int) -> ArrayMesh:
 	# Four legs under every body, from the shoulder down to the road.
 	for lx in [-0.55, 0.55]:
 		for lz in [-0.55, 0.7]:
-			parts.append([Vector3(0.2, 1.0 * scale, 0.2), Vector3(lx * scale, 0.5 * scale, lz * scale), Vector3.ZERO])
+			parts.append([Vector3(0.31, 1.3, 0.35), Vector3(lx * scale*0.73, 0.58 * scale, lz * scale*0.84), Vector3.ZERO])
 	var mesh := ArrayMesh.new()
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for part in parts:
-		var box := BoxMesh.new()
-		box.size = part[0]
+		var form := SphereMesh.new()
+		form.radial_segments = 8
+		form.rings = 4
+		form.radius = 0.5
+		form.height = 1
+		var size: Vector3 = part[0]
+		if part == parts[0]:
+			size = Vector3(size.z*1.25,size.y*1.18,size.x)
 		var turn: Vector3 = part[2]
-		tool.append_from(box, 0, Transform3D(Basis(Vector3.RIGHT, turn.x) * Basis(Vector3.FORWARD, turn.z) * Basis.from_scale(Vector3.ONE * scale), part[1]))
+		tool.append_from(form,0,Transform3D(Basis(Vector3.RIGHT,turn.x)*Basis(Vector3.FORWARD,turn.z)*Basis.from_scale(size*scale),part[1]))
 	tool.commit(mesh)
-	mesh.surface_set_material(0, world.matte(colours[kind]))
+	var coat := ShaderMaterial.new()
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+uniform vec3 coat : source_color;
+void vertex(){
+	float stride = TIME*13.0+float(INSTANCE_ID)*2.4;
+	float hoof = 1.0-smoothstep(0.08,0.78,VERTEX.y);
+	float beat = sin(stride+2.1*sign(VERTEX.x)+1.6*sign(VERTEX.z));
+	VERTEX.z += hoof*beat*0.54;
+	VERTEX.y += hoof*max(0.0,cos(stride+sign(VERTEX.x)*2.1))*0.25+abs(sin(stride))*0.128;
+}
+void fragment(){ ALBEDO=coat; ROUGHNESS=0.86; }
+"""
+	coat.shader = shader
+	coat.set_shader_parameter("coat",colours[kind].lightened(0.12))
+	mesh.surface_set_material(0,coat)
 	return mesh
 
 # Swap every instance between its car and its animal. The MultiMeshes are kept: only the mesh they
 # draw changes, so nothing is added to the world and nothing is freed.
 func _dress_traffic(as_herd: bool) -> void:
 	herd = as_herd
+	if verges:
+		verges.visible = herd
 	if animal_meshes.is_empty():
 		for kind in 3:
 			animal_meshes.append(_animal_mesh(kind))
@@ -479,7 +533,8 @@ func update(delta: float, game) -> void:
 	# meshes change, so driving, hijacking and the bay are untouched.
 	if world:
 		var jungle: float = float(world.get("look_mix").x) if world.get("look_mix") != null else 0.0
-		if (jungle > 0.45) != herd:
+		road_material.set_shader_parameter("migration",jungle)
+		if (jungle > (0.32 if herd else 0.44)) != herd:
 			_dress_traffic(jungle > 0.45)
 	if world and "tint_now" in world:
 		var tint: Color = world.tint_now
@@ -507,7 +562,7 @@ func update(delta: float, game) -> void:
 				car.gone = float(car.gone) - delta
 				(car.mm as MultiMesh).set_instance_transform(car.i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -1000, 0)))
 				continue
-			var s := fposmod(float(car.offset) + clock * SPEED * float(car.pace), total)
+			var s := fposmod(float(car.migration if herd else car.offset) + clock * SPEED * float(car.pace), total)
 			var fwd: bool = car.forward
 			var d := s if fwd else total - s
 			# Walk the remembered segment to where this distance is (it moves little per frame).
@@ -532,7 +587,7 @@ func update(delta: float, game) -> void:
 			car.dir = Vector3(dir.x, 0.0, dir.y)
 			# Timetabled traffic cannot brake, so where a drivable car stands in its lane it
 			# leaves the road for that stretch rather than drive through it.
-			var basis := Basis(Vector3.UP, atan2(-dir.y, dir.x))
+			var basis := Basis(Vector3.UP, atan2(-dir.y, dir.x) + (PI*0.5 if herd else 0.0))
 			for body in drives:
 				if absf(body.y - pos.y) < 3.0 and Vector2(body.x - pos.x, body.z - pos.z).length() < float(car.half) + 3.0:
 					basis = basis.scaled(Vector3.ZERO)

@@ -372,6 +372,16 @@ func _forest_tower(root: Node3D, key: Vector3i, here: Dictionary, middle: Vector
 			var angle := (k + grove.randf() * 0.6) * TAU / 7.0
 			var out := Vector3(cos(angle), 0, sin(angle))
 			_forest_part(root, "taper", middle + out * radius * 0.94 + Vector3(0, (floor_y + top_y) * 0.5, 0), Vector3(grove.randf_range(1.1, 2.0), top_y - floor_y, grove.randf_range(1.7, 2.8)), bark, Basis(Vector3.UP, -angle) * Basis(Vector3.BACK, grove.randf_range(-0.05, 0.05)))
+		# A climbing root follows a continuous helix across chunk seams.
+		var last_root := Vector3.ZERO
+		for j in 6:
+			var y := lerpf(floor_y,top_y,j/5.0)
+			var theta := y*0.047+phase
+			var pt := middle+Vector3(cos(theta),0,sin(theta))*(_trunk_radius(here,y,phase)+0.35)+Vector3.UP*y
+			if j:
+				var span_root := pt-last_root
+				_forest_part(root,"taper",(last_root+pt)*0.5,Vector3(0.84,span_root.length()+0.6,0.84),bark,Basis(Quaternion(Vector3.UP,span_root.normalized())))
+			last_root = pt
 		# Vines hanging down it, some of them leafy.
 		for k in 5:
 			var angle := grove.randf() * TAU
@@ -404,7 +414,7 @@ func _forest_tower(root: Node3D, key: Vector3i, here: Dictionary, middle: Vector
 			var tip := base + out * long * cos(pitch) + Vector3(0, long * sin(pitch), 0)
 			if Highways.hits(tip, Vector3(6.0, 6.0, 6.0)) or on_track(tip, Vector3(6.0, 6.0, 6.0)):
 				continue
-			_forest_part(root, "taper", (base + tip) * 0.5, Vector3(thick, long, thick), bark, Basis(Vector3.UP, -angle) * Basis(Vector3.BACK, pitch))
+			_forest_part(root, "taper", (base + tip) * 0.5, Vector3(thick, long, thick), bark, Basis(Quaternion(Vector3.UP,(tip-base).normalized())))
 			_leaf_cluster(root, tip + Vector3(0, 1.2, 0), grove.randf_range(3.4, 5.6), grove)
 			for b in 2:
 				var joint := base.lerp(tip, grove.randf_range(0.5, 0.75))
@@ -412,7 +422,7 @@ func _forest_tower(root: Node3D, key: Vector3i, here: Dictionary, middle: Vector
 				var short := grove.randf_range(3.0, 5.5)
 				var bend := grove.randf_range(0.15, 0.4)
 				var end := joint + side * short * cos(bend) + Vector3(0, short * sin(bend), 0)
-				_forest_part(root, "taper", (joint + end) * 0.5, Vector3(thick * 0.55, short, thick * 0.55), bark, Basis(Vector3.UP, -atan2(side.x, side.z)) * Basis(Vector3.BACK, bend))
+				_forest_part(root, "taper", (joint + end) * 0.5, Vector3(thick * 0.55, short, thick * 0.55), bark, Basis(Quaternion(Vector3.UP,(end-joint).normalized())))
 				_leaf_cluster(root, end, grove.randf_range(2.6, 4.2), grove)
 	# A collar of leaf out of short stubs partway up the tall ones: the trunk does not go bare between
 	# the branches.
@@ -426,7 +436,7 @@ func _forest_tower(root: Node3D, key: Vector3i, here: Dictionary, middle: Vector
 	if floor_y <= SURFACE_FROM + 0.01:
 		_forest_roots(root, middle, radius, floor_y, grove, bark)
 	# The canopy: layered masses over the roof, on the roof's own side of the trunk.
-	if roof_chunk and not (key.x == 0 and key.z == 0):
+	if roof_chunk and not (key.x == 0 and key.z == 0) and not _keep_roof_clear(middle):
 		_forest_canopy(root, middle, here, radius, grove)
 
 func _forest_roots(root: Node3D, middle: Vector3, radius: float, floor_y: float, grove: RandomNumberGenerator, bark: Material) -> void:
@@ -444,6 +454,9 @@ func _forest_roots(root: Node3D, middle: Vector3, radius: float, floor_y: float,
 		# A knuckle where the buttress meets what is under it, out of the same limb shape as the rest,
 		# so a chunk's whole tree still merges into two batches.
 		_forest_part(root, "taper", tip, Vector3(thick * 1.6, thick * 1.3, thick * 1.6), bark, Basis(Vector3.BACK, PI * 0.5))
+
+func _keep_roof_clear(_middle: Vector3) -> bool:
+	return false
 
 func _forest_canopy(root: Node3D, middle: Vector3, here: Dictionary, radius: float, grove: RandomNumberGenerator) -> void:
 	# A crown of clusters, four tiers widening downward, in three greens: the deep forest colour for

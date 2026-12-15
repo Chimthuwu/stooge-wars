@@ -115,14 +115,33 @@ func _multimesh(mesh: Mesh, count: int) -> MultiMesh:
 	add_child(holder)
 	return many
 
+var swing_lines: MultiMesh
+var swing_arms: MultiMesh
+
+func _segments(shade: Color) -> MultiMesh:
+	var limb := CylinderMesh.new()
+	limb.top_radius = 0.065
+	limb.bottom_radius = 0.08
+	limb.height = 1
+	limb.radial_segments = 6
+	limb.material = world.matte(shade)
+	return _multimesh(limb,12)
+
+func _segment(batch: MultiMesh,index:int,a:Vector3,b:Vector3) -> void:
+	var d := b-a
+	var turn := Basis(Quaternion(Vector3.UP,d.normalized()))
+	batch.set_instance_transform(index,Transform3D(turn*Basis.from_scale(Vector3(1,d.length(),1)),(a+b)*0.5))
+
 func _ensure() -> void:
 	if flock != null:
 		return
 	flock = _multimesh(_bird_mesh(), 30)
 	perched = _multimesh(_bird_mesh(), 24)
-	monkeys = _multimesh(_monkey_mesh(), 6)
+	monkeys = _multimesh(_monkey_mesh(), 12)
+	swing_lines = _segments(Color("678438"))
+	swing_arms = _segments(Color("412721"))
 	nests = _multimesh(_nest_mesh(), 8)
-	for many in [flock, perched, monkeys, nests]:
+	for many in [flock, perched, monkeys, nests, swing_lines, swing_arms]:
 		(many as MultiMesh).visible_instance_count = 0
 
 func _hide(many: MultiMesh) -> void:
@@ -181,7 +200,7 @@ func _process(delta: float) -> void:
 		visible = on
 		if not on:
 			_ensure()
-			for many in [flock, perched, monkeys, nests]:
+			for many in [flock, perched, monkeys, nests, swing_lines, swing_arms]:
 				_hide(many)
 			return
 	if not on:
@@ -237,4 +256,25 @@ func _process(delta: float) -> void:
 		var turn := Basis(Vector3.UP, atan2(heading.x, heading.z)) * Basis(Vector3.RIGHT, sin(t * PI) * 0.5)
 		monkeys.set_instance_transform(count, Transform3D(turn.scaled(Vector3.ONE * 1.6), at))
 		count += 1
+	# Pendulums use the exact canopy fork positions from district construction.
+	var active := 0
+	for anchor in world.districts.perches:
+		if player.distance_squared_to(anchor) > 180.0*180.0:
+			continue
+		var phase := clock*1.32 + active*1.7
+		var swing := sin(phase)*0.83
+		var rope := Vector3(sin(swing),-cos(swing),0)
+		var hand: Vector3 = anchor+rope*(5.8+0.55*cos(phase*0.5))
+		var turn := Basis(Vector3.BACK,swing*0.56)
+		var root_pos := hand-turn.y*1.87
+		monkeys.set_instance_transform(count,Transform3D(turn.scaled(Vector3.ONE*1.4),root_pos))
+		_segment(swing_lines,active,anchor,hand)
+		for side in 2:
+			var shoulder := root_pos+turn.y*1.11+turn.x*(side*2-1)*0.28
+			var reach := hand+rope*minf(0.0,sin(phase+side*PI))*0.29
+			_segment(swing_arms,active*2+side,shoulder,reach)
+		count+=1
+		active+=1
+	swing_lines.visible_instance_count = active
+	swing_arms.visible_instance_count = active*2
 	monkeys.visible_instance_count = count

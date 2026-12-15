@@ -498,7 +498,7 @@ func _physics_process(delta: float) -> void:
 		theme = here
 		lingering = 2.5
 	var flat := Vector3(player.velocity.x, 0, player.velocity.z)
-	var slick: bool = here == FROST or (world.biome in [world.Biomes.RAIN, world.Biomes.SNOW] and world.layer_at(player.position) == null and not world.on_moon)
+	var slick: bool = here == FROST or ((body == null or not body.has_meta("snow_grip")) and world.biome in [world.Biomes.RAIN, world.Biomes.SNOW] and world.layer_at(player.position) == null and not world.on_moon)
 	if slick:
 		# Most of last step's speed survives the friction.
 		if sliding:
@@ -534,6 +534,13 @@ func _mend(delta: float) -> void:
 			broken.remove_at(i)
 
 func _show(body: Object, offset: Vector3, there: bool) -> void:
+	if body.has_meta("whole"):
+		body.visible = there
+		for child in body.get_children():
+			if child is MeshInstance3D:
+				if not child.has_meta("rest"):
+					child.set_meta("rest",child.position)
+				child.position = child.get_meta("rest")+offset
 	for ref in body.get_meta("shown", []):
 		var place: Transform3D = ref[2]
 		if not there:

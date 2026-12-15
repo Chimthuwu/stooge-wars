@@ -627,7 +627,11 @@ func _look_down() -> float:
 func _down_lookahead() -> int:
 	if game and is_instance_valid(game.player) and game.player.velocity.y < -8.0:
 		# About two and a half seconds of the fall ahead, at the speed you are falling now.
-		return clampi(ceili(-game.player.velocity.y * 2.5 / CHUNK.y), FALL_AHEAD, LOOK_DOWN_HIGH)
+		var projected := clampi(ceili(-game.player.velocity.y * 2.5 / CHUNK.y), FALL_AHEAD, LOOK_DOWN_HIGH)
+		# A slow descent must not cut the visible column short when looking down.
+		if is_instance_valid(game.camera) and game.camera.global_basis.z.y > 0.5:
+			projected = maxi(projected, clampi(ceili((game.camera.global_position.y - SURFACE_FROM) / CHUNK.y), LOOK_DOWN, LOOK_DOWN_HIGH))
+		return projected
 	# Looking steeply down, the real city is kept further below you (about 100 m instead of
 	# 42 m), so the plain far silhouettes start well past the first thing you see. From high up
 	# the rows follow the height: a roof or the climb has the ground hundreds of metres below,
