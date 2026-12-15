@@ -39,7 +39,7 @@ static func chest(frame: Dictionary) -> Vector3:
 static func hip(frame: Dictionary) -> float:
 	return 0.096 * frame.wide * (1.0 + 0.47 * log(frame.hip) + 0.12 * (frame.thigh - 1.0))
 
-static func attach(rig: Node3D, parts: Dictionary, outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge: Color, material: Material) -> void:
+static func attach(rig: Node3D, parts: Dictionary, outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge: Color, material: Material, adult: bool) -> void:
 	var skeleton := Skeleton3D.new()
 	skeleton.name = "AnatomyRig"
 	skeleton.position = ORIGIN
@@ -58,13 +58,14 @@ static func attach(rig: Node3D, parts: Dictionary, outfit: Array, frame: Diction
 	body.skeleton = NodePath("..")
 	body.skin = bind
 	# Heads, backs, team colours, height scale and spring settings never change this mesh.
-	var id := str([outfit[0], outfit[3], outfit[4], outfit[6], outfit.slice(16, 20),
+	var detailed: bool = adult and outfit[0] in [5, 6, 7, 8, 9] and outfit[16] == 11
+	var id := str([detailed, outfit[0], outfit[3], outfit[4], outfit[6], outfit.slice(16, 20),
 		outfit.slice(22, 29), outfit[30], outfit[31]])
 	if not cache.has(id):
 		if cache.size() >= 48:
 			cache.erase(cache.keys()[0])
 		var builder = new()
-		cache[id] = builder.build(outfit, frame, colour, fabric, edge)
+		cache[id] = builder.build(outfit, frame, colour, fabric, edge, detailed)
 	body.mesh = cache[id]
 	body.material_override = material
 	parts.anatomy = body
@@ -154,10 +155,13 @@ func _tailor() -> void:
 		var normal := normals[id].normalized()
 		# Limit tangential adjustments on the more closely spaced upper rings.
 		var allowance := lerpf(0.025, 0.016, smoothstep(0.04, 0.10, before[id].y))
-		var shift := delta.slide(normal).limit_length(allowance) * 0.75
+		# Round corners in the local tangent plane. Limit the shift by the
+		# shorter incident edge to prevent folds around narrow straps.
+		var shortest := minf(before[id].distance_to(before[neighbours[0]]), before[id].distance_to(before[neighbours[1]]))
+		var shift := (delta.slide(normal) * 0.88).limit_length(minf(allowance, shortest * 0.45))
 		# Round stepped panel corners without pulling the front inward.
 		if before[id].y > 0.09 and before[id].z < 0.0:
-			shift.z = 0.0
+			shift.z = minf(shift.z, 0.0) if absf(before[id].x) > 0.115 else 0.0
 		points[id] += shift
 
 func _finish() -> ArrayMesh:
@@ -184,7 +188,7 @@ func _finish() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
 	return mesh
 
-func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge: Color) -> ArrayMesh:
+func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge: Color, detailed := false) -> ArrayMesh:
 	look = outfit
 	top = look[16] if look[16] != 0 else [6, 5, 8, 3, 2][look[0] - 5]
 	bottom = look[17] if look[17] != 0 else [4, 3, 7, 5, 2][look[0] - 5]
@@ -210,6 +214,7 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 	# numbers used by the arm sockets, panel cuts and skirt.
 	var form := chest(p)
 	var previous := []
+	var middle := []
 	for sample in [0, 1, 2, 3, 4, 5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 12, 13, 14, 15, 16, 17, 18]:
 		var row := ceili(sample)
 		var section: Array = profile[row]
@@ -243,16 +248,23 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 			if y > 0.09:
 				ring.append(_vertex(point, 1, 10 + side, bust * 0.26 * smoothstep(0.09, 0.15, y) * smoothstep(0.0, 0.055, absf(x))))
 			elif y < -0.09:
-				ring.append(_vertex(point, 0, 12 + side, rear * 0.21))
+				ring.append(_vertex(point, 0, 12 + side, rear * 0.21 * smoothstep(0.0, 0.06, absf(x))))
 			else:
 				ring.append(_vertex(point, 0, 1, smoothstep(-0.09, 0.09, y)))
 		if row > 0:
 			for i in 32:
 				if row > 2 and row <= 6 and i % 16 in range(4, 12):
 					continue
+				if detailed and sample in [7.5, 8] and i in [1, 2, 29, 30]:
+					continue
 				var j := (i + 1) % 32
 				var panel := _panel(row, mini(i, 31 - i))
 				_quad(previous[i], previous[j], ring[j], ring[i], panel[0], panel[1])
+		if detailed and sample == 7.5:
+			middle = ring
+		if detailed and sample == 8:
+			for at in [2, 30]:
+				_relief(rows[7], middle, ring, at, form.z)
 		previous = ring
 		if sample == row:
 			rows.append(ring)
@@ -266,6 +278,34 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 	_leg(rows[-1].slice(16)+[rows[-1][0]] + saddle, -1, 8)
 	_skirt(rows)
 	return _finish()
+
+# Replace four quads per side. The outer boundary is the actual torso loop.
+# Each concentric ring inherits the centre's joint pair. The final fan
+# reuses the original centre so there is no overlay or hidden skin.
+func _relief(upper: Array, mid: Array, lower: Array, at: int, size: float) -> void:
+	var loop := [upper[at - 1], upper[at], upper[at + 1], mid[at + 1],
+		lower[at + 1], lower[at], lower[at - 1], mid[at - 1]]
+	var centre: int = mid[at]
+	var origin := points[centre]
+	var along := (points[loop[3]] - points[loop[7]]).normalized()
+	var normal := along.cross(points[loop[5]] - points[loop[1]]).normalized()
+	var down := normal.cross(along)
+	var radius := clampf(0.012 + 0.031 * size, 0.013, 0.019)
+	var pigment := skin.lerp(Color(0.44, 0.15, 0.13), 0.24).darkened(0.14)
+	var joint: Array = joints[centre]
+	for spec in [[1.0, 0.0, skin], [0.83, 0.0006, skin.lerp(pigment, 0.55)],
+			[0.36, 0.0014, pigment], [0.24, 0.0036, pigment.darkened(0.08)]]:
+		var ring := []
+		for i in 8:
+			var a := (i - 3) * TAU / 8
+			var tangent := along * cos(a) + down * sin(a)
+			var point: Vector3 = origin + tangent * radius * spec[0] + normal * spec[1]
+			ring.append(_vertex(point, joint[0], joint[1], joint[2]))
+		_join(loop, ring, spec[2])
+		loop = ring
+	points[centre] += normal * 0.0043
+	for i in range(0, 8, 2):
+		_quad(loop[i], loop[i + 1], loop[(i + 2) % 8], centre, pigment)
 
 # Sector 0 is centre front, 8 the side seam and 15 centre back.
 func _panel(row: int, sector: int) -> Array:
@@ -304,7 +344,7 @@ func _panel(row: int, sector: int) -> Array:
 			seam = row == 11 if top == 4 else sector in [5, 10] or row == 15
 			if top == 5:
 				seam = seam or row == 2 or (row in [4, 5, 6] and sector == 6 - row)
-			if top == 7 and row < 8 and sector in [0, 15]:
+			if top == 7 and row < 7 and sector in [0, 15]:
 				covered = false
 		8:
 			covered = row in range(7, 13)

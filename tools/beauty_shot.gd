@@ -88,7 +88,7 @@ func _line(looks: Array, gap: float, turn := 0.5, pitch := -0.04, distance := 7.
 		paint.emission_enabled = true
 		paint.emission = paint.albedo_color
 		paint.emission_energy_multiplier = 1.0
-		var parts := Fighter.build(at, looks[i], paint)
+		var parts := Fighter.build(at, looks[i], paint, OS.get_cmdline_user_args().has("adult"))
 		_pose(parts, i)
 	camera.position = Vector3(0, 1.05, -distance)
 	camera.rotation = Vector3(pitch, PI, 0)

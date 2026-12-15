@@ -854,6 +854,13 @@ func _creator_wardrobe(look: Array) -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.clip_text = true
+	if Fighter.is_female(look):
+		var toggle := _button(column, "ADULT BODY DETAIL (18+)  " + ("ON" if game.settings.adult_detail else "OFF"), func():
+			game.settings.adult_detail = not game.settings.adult_detail
+			game.settings.save()
+			open("character"), 30, 13)
+		toggle.name = "adult_detail"
+		_label(column, "Local only. Applies to adult fighters wearing a BARE top.", 13, DIM)
 	_label(column, "PIECES", 13, DIM, true)
 	_creator_choice(16, "TOP", Fighter.COLOURS[look[3]][1].lightened(0.2))
 	_creator_choice(17, "BOTTOM", Fighter.COLOURS[look[3]][1].lightened(0.2))
@@ -901,7 +908,7 @@ func _refresh_preview() -> void:
 		turntable.remove_child(child)
 		child.queue_free()
 	preview_walk = {}
-	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look)))
+	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look)), game.settings.adult_detail)
 	_measure_preview()
 	_place_preview_camera()
 
@@ -973,7 +980,7 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 	view.add_child(turntable)
 	turntable.rotation.y = preview_yaw
 	preview_walk = {}
-	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look)))
+	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look)), game.settings.adult_detail)
 	# Measure the finished fighter once. It is rebuilt whenever the look changes (the page reopens), so
 	# the camera can frame the real model rather than the standing default.
 	_measure_preview()

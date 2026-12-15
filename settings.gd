@@ -85,6 +85,7 @@ var hell_distortion := 0.55
 var music_volume := 0.5
 var last_arena := 0      # the arena and the open world you picked last
 var last_world := -1
+var adult_detail := false
 var look: Array = Fighter.default_look()   # your character, see fighter.gd
 
 func _init(owner_game) -> void:
@@ -317,6 +318,7 @@ func load_file() -> void:
 		controller_sensitivity = clampf(float(file.get_value("controller", "sensitivity", controller_sensitivity)), 0.5, 6.0)
 		deadzone = clampf(float(file.get_value("controller", "deadzone", deadzone)), 0.05, 0.6)
 		vibration = bool(file.get_value("controller", "vibration", vibration))
+		adult_detail = file.get_value("display", "adult_detail", false) == true
 		look = Fighter.clean(file.get_value("look", "fighter", look))
 		for id in pad:
 			var saved = file.get_value("pad", id, 0)
@@ -388,6 +390,7 @@ func save() -> void:
 	file.set_value("controller", "vibration", vibration)
 	for id in pad:
 		file.set_value("pad", id, pad[id])
+	file.set_value("display", "adult_detail", adult_detail)
 	file.set_value("look", "fighter", look)
 	file.set_value("presentation","hell_flashes",hell_flashes)
 	file.set_value("presentation","hell_distortion",hell_distortion)

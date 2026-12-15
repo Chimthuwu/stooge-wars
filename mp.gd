@@ -720,13 +720,14 @@ func _remove_peer(id: int) -> void:
 # Puts a body of this look on someone, in place of whatever they wore.
 func _dress_peer(id: int, look: Array) -> void:
 	var p: Dictionary = peers[id]
-	if p.look == look:
+	if p.look == look and p.get("adult_detail", false) == game.settings.adult_detail:
 		return
 	p.look = look
 	for child in p.rig.get_children():
 		p.rig.remove_child(child)
 		child.queue_free()
-	p.parts = Fighter.build(p.rig, look, material(color_of(id)))
+	p.adult_detail = game.settings.adult_detail
+	p.parts = Fighter.build(p.rig, look, material(color_of(id)), p.adult_detail)
 	p.height = Fighter.height_of(look)
 	p.walk = {}
 	_paint_peer(id)

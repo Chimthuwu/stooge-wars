@@ -20,6 +20,7 @@ extends RefCounted
 # It faces -z and stands with its feet at 0. Feminine geometry lives in sky/beauty.gd.
 
 const Sculpt = preload("res://sky/sculpt.gd")
+const BodyMotion = preload("res://sky/body_motion.gd")
 const Figure = preload("res://sky/figure_mesh.gd")
 const Beauty = preload("res://sky/beauty.gd")
 
@@ -423,7 +424,7 @@ static func _dress(parent: Node3D, key: String, look: Array, paint: Material, bu
 # Builds the whole fighter under `rig` and returns its joints by name. Every body gets the same joints,
 # so a feminine body and a masculine one hand the animator the same skeleton; the flexible ones are
 # simply empty on a body that does not use them.
-static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
+static func build(rig: Node3D, look_in: Array, paint: Material, adult_detail := false) -> Dictionary:
 	var look := clean(look_in)
 	var body: int = look[0]
 	var female: bool = is_feminine(body)
@@ -461,15 +462,11 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 		var key := "l" if side < 0.0 else "r"
 		var centre := Figure.chest(p)
 		var bust := _joint(torso, ("Left" if side < 0.0 else "Right") + "BustPivot", Vector3(side * centre.x, centre.y, -0.055))
-		bust.set_meta("flex", "bust")
-		bust.set_meta("gain", 0.13 * look[32])
 		parts[key + "_bust"] = bust
 
 
 		var gx: float = 0.064 * wide * p.hip
 		var glute := _joint(rig, ("Left" if side < 0.0 else "Right") + "GlutePivot", Vector3(side * gx, 0.7, 0.082))
-		glute.set_meta("flex", "glute")
-		glute.set_meta("gain", 0.11 * look[32])
 		parts[key + "_glute"] = glute
 		# The pelvis and glutes are fused into the connected base surface above.
 
@@ -520,7 +517,8 @@ static func build(rig: Node3D, look_in: Array, paint: Material) -> Dictionary:
 	gun.add_child(muzzle)
 	parts.muzzle = muzzle
 	if female:
-		Figure.attach(rig, parts, look, p, pa.skin, suit, trim, suit_material())
+		Figure.attach(rig, parts, look, p, pa.skin, suit, trim, suit_material(), adult_detail)
+		parts.anatomy.set_meta("motion", BodyMotion.new(parts, look))
 	return parts
 
 # A simple walk for people driven by the network (bots have their own, in bot.gd). The secondary
@@ -543,6 +541,8 @@ static func animate(parts: Dictionary, state: Dictionary, velocity: Vector3, del
 # towards a small target by a damped spring and integrated with a capped step, so it is stable at any
 # frame rate and settles instead of oscillating. `detail` lets a distant peer run at a cheaper setting.
 static func secondary(parts: Dictionary, state: Dictionary, velocity: Vector3, delta_in: float, detail: float = 1.0) -> void:
+	if parts.get("anatomy") != null:
+		parts.anatomy.get_meta("motion").advance(parts, velocity, delta_in, detail)
 	if detail <= 0.0:
 		if parts.get("anatomy") != null:
 			Figure.sync(parts)
@@ -558,7 +558,7 @@ static func secondary(parts: Dictionary, state: Dictionary, velocity: Vector3, d
 	var bob := sin(t * 9.5) * drive * 0.11 * detail
 	var lift := (clampf(-accel.y * 0.0014, -0.24, 0.34) + clampf(-velocity.y * 0.006, -0.16, 0.16)) * detail
 	var sway := sin(t * 4.5) * drive * 0.07 * detail
-	for key in ["l_bust", "r_bust", "l_glute", "r_glute", "hair", "tail"]:
+	for key in ["hair", "tail"]:
 		var node: Node3D = parts.get(key, null)
 		if not is_instance_valid(node):
 			continue
@@ -568,10 +568,6 @@ static func secondary(parts: Dictionary, state: Dictionary, velocity: Vector3, d
 		var gain: float = node.get_meta("gain", 1.0)
 		var target := Vector3.ZERO
 		match kind:
-			"bust":
-				target = Vector3(bob + lift * 0.9, 0.0, sway * 0.55)
-			"glute":
-				target = Vector3(-bob * 0.5 + lift * 0.45, 0.0, -sway * 0.3)
 			"hair":
 				target = Vector3(lift * 0.4 - bob * 0.25, 0.0, sway)
 			"tail":

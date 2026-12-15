@@ -241,6 +241,24 @@ func _run() -> void:
 	menu.creator_tab = "wardrobe"
 	menu.open("character")
 	_check("the wardrobe still reaches every original slot (BACK, SUIT, ARMOUR, GLOW) and the new pieces", _button_named(menu, "back_forward") != null and _button_named(menu, "suit_forward") != null and _button_named(menu, "trim_forward") != null and _button_named(menu, "glow_forward") != null and _button_named(menu, "top_forward") != null and _button_named(menu, "bottom_forward") != null)
+	var prior_detail: bool = s.adult_detail
+	var prior_shape: Array = s.look.duplicate()
+	s.look = Fighter.clean([7, 13, 1, 5, 12, 0, 0])
+	s.look[16] = 11
+	s.adult_detail = false
+	menu.open("character")
+	var base_mesh: Mesh = menu.preview_parts.anatomy.mesh
+	var toggle := _button_named(menu, "adult_detail")
+	if toggle != null:
+		toggle.pressed.emit()
+	var loaded = load("res://settings.gd").new(game)
+	loaded.load_file()
+	_check("local adult detail toggle is saved and rebuilds the bare preview", toggle != null and s.adult_detail and loaded.adult_detail and menu.preview_parts.anatomy.mesh != base_mesh)
+	if loaded is Node:
+		loaded.free()
+	s.adult_detail = prior_detail
+	s.look = prior_shape
+	s.save()
 	menu.creator_tab = "species"
 	menu.open("character")
 	_check("the species tab keeps Human/Catgirl and standalone features", _button_named(menu, "species_forward") != null and Fighter.SPECIES == ["HUMAN", "CATGIRL"] and _button_named(menu, "ears_forward") != null and _button_named(menu, "tail_forward") != null and _button_named(menu, "horns_forward") != null and _button_named(menu, "whiskers_forward") != null and _button_named(menu, "skin_forward") != null)
