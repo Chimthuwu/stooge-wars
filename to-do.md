@@ -589,6 +589,39 @@ Full write-up in `UT_MAPS.md`. Arenas 7, 8 and 9, built in `ut_levels.gd`.
 - [ ] Not built: Liandri, Curse, Tempest. Drop-in: add a `build_*` to `ut_levels.gd`, a menu
       entry, bump `SKY` and `LAST_ARENA`.
 
+## Arena ramp standards and the recovery PR (15 December)
+
+- [x] **Ramp standard landed on a branch:** `ArenaBuilder.RAMP_MAX_DEGREES` 25, comfort 18,
+      `ramp_degrees()`, `APRON` 0.8 burying a ramp's foot under the floor, `RAMP_MIN_WIDTH` 4.0,
+      and the `add_stairs` tilt taken from the direction of travel. Recovered from the uncommitted
+      `city-recovery` work onto `fix/arena-recovery` (commit `a4f1632`, PR #6, **not merged**).
+- [x] **`tools/ramp_check.gd`:** walks every registered ramp and stair flight in all five arenas
+      (32) with the real controller, up and back down, no jumping.
+- [x] **`tools/arena_play.gd`** now stands the bot on the map's first spawn, not a random corner.
+- [x] **`psychosis_basin.gd`** Basin rework (`cdab1dd`).
+- [x] **`AGENTS.md`** documents the ramp standard and the `tools/ramp_check.gd` row.
+
+### Open: SALVAGE YARD's ramp chain (the other agent's `extra_levels.gd`)
+
+`extra_levels.gd` is the other agent's file and is deliberately **not** in PR #6. On `origin/main`
+it carries the 26.6-degree Helix stairs and the 26.6/28.2-degree Yard `FloatRamp`s, which the new
+`ramp_check` reports for the first time. The other agent's uncommitted copy already fixes them
+(Helix `ring_y` 5.0 -> 6.0 makes the stairs 21.8 degrees; the Yard flights are re-laid out to
+18.1/15.5/14.7/20.2/24.4 degrees with 6 m-wide ramps and landings moved clear of the deck
+underside). Measured on that copy **with** PR #6's `arena_builder.gd`:
+`ramp_check` **117/0** and `arena_play` **20/0** - every flight walks and every map passes.
+
+- [ ] **Merge order matters:** PR #6 (the standard and the measuring tool) first, then the
+      `extra_levels.gd` fix that clears what it reports. Do not merge `extra_levels.gd` first.
+
+### Measured, for the record
+
+| Tree | `ramp_check` | `arena_play` |
+|---|---|---|
+| `origin/main` (no `ramp_check` yet) | n/a | 18 passed / 2 failed (Basin) |
+| PR #6 alone | 65 / 9 | 19 / 1 (Yard deck climb) |
+| PR #6 + the other agent's `extra_levels.gd` | **117 / 0** | **20 / 0** |
+
 ## Recently done (so it is not redone)
 
 Lifts removed and a real climb to the moon; weapon pickups and the sniper; the new UI and
