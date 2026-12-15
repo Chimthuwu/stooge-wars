@@ -349,6 +349,25 @@ func _run() -> void:
 	menu.creator_tab = "body"
 	menu.open("character")
 	_check("Body exposes the bounce", _texts(menu).has("SECONDARY MOTION") and _texts(menu).has("BOUNCE"))
+	var saved_ink: int = game.settings.look[86]
+	var saved_pattern: int = game.settings.look[23]
+	game.settings.look[23] = 10
+	menu.creator_tab = "species"
+	menu.open("character")
+	var editor := _button_named(menu, "ink_hsv")
+	if editor:
+		editor.pressed.emit()
+		var field := menu.find_child("ink_hex", true, false) as LineEdit
+		if field:
+			field.text_submitted.emit("#3c79de")
+		_check("marking HEX updates the packed appearance", game.settings.look[86] == Fighter.pack_colour(Color("3c79de")))
+	else:
+		_check("marking HSV editor is reachable", false)
+	game.settings.look[86] = saved_ink
+	game.settings.look[23] = saved_pattern
+	menu.editing_colour = -1
+	menu.creator_tab = "body"
+	menu.open("character")
 	var live_rig: Node3D = menu.turntable
 	var bounce := menu.find_child("bounce_slider", true, false) as HSlider
 	var saved_bounce := bounce.value
@@ -363,7 +382,7 @@ func _run() -> void:
 		var moving: bool = absf(menu.preview_parts.l_hip.rotation.x) > 0.01
 		_check(mode + " animates in place on the same rig", live_rig == menu.turntable and moving == (mode != "IDLE") and (menu.turntable.position.y > 0.0) == (mode == "JUMP"))
 		if mode == "JUMP":
-			for tick in 54:
+			for tick in 68:
 				menu._animate_preview(1.0 / 60.0)
 			_check("jump lands", menu.turntable.position.y == 0.0 and menu.preview_walk.air == 0.0)
 	menu.creator_tab = "body"

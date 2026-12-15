@@ -156,6 +156,7 @@ func _pick_target() -> void:
 	player = best
 
 func damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, visual_feedback: bool = true, attacker: int = 0) -> void:
+	Fighter.react(bot_parts, bot_jiggle, "elimination" if amount > 0 and int(bot.get_meta("health", 100)) - amount <= 0 else "damage")
 	if directional:
 		game._play_cue_3d("impact", origin)
 	bot_flinch_pitch = -0.32 * clampf(amount / 30.0, 0.6, 1.5)
@@ -755,25 +756,6 @@ func _update_bot_procedural_rig(delta: float) -> void:
 		if is_instance_valid(bot_right_shoulder_pivot):
 			bot_right_shoulder_pivot.rotation.x = move_toward(bot_right_shoulder_pivot.rotation.x, 0.0, delta * 4.0)
 			bot_right_shoulder_pivot.rotation.z = 0.0
-	else:
-		# 2. Airborne leap-tuck pose during jump pad lifts and falls
-		bot_airborne_blend = move_toward(bot_airborne_blend, 1.0, delta * 4.5)
-		if is_instance_valid(bot_left_hip_pivot):
-			bot_left_hip_pivot.rotation.x = lerpf(bot_left_hip_pivot.rotation.x, -0.45, bot_airborne_blend)
-			bot_left_knee_pivot.rotation.x = lerpf(bot_left_knee_pivot.rotation.x, 0.85, bot_airborne_blend)
-			bot_left_foot_pivot.rotation.x = lerpf(bot_left_foot_pivot.rotation.x, 0.35, bot_airborne_blend)
-			bot_left_hip_pivot.rotation.z = lerpf(bot_left_hip_pivot.rotation.z, -0.15, bot_airborne_blend)
-		if is_instance_valid(bot_right_hip_pivot):
-			bot_right_hip_pivot.rotation.x = lerpf(bot_right_hip_pivot.rotation.x, -0.35, bot_airborne_blend)
-			bot_right_knee_pivot.rotation.x = lerpf(bot_right_knee_pivot.rotation.x, 0.75, bot_airborne_blend)
-			bot_right_foot_pivot.rotation.x = lerpf(bot_right_foot_pivot.rotation.x, 0.30, bot_airborne_blend)
-			bot_right_hip_pivot.rotation.z = lerpf(bot_right_hip_pivot.rotation.z, 0.15, bot_airborne_blend)
-		if is_instance_valid(bot_left_shoulder_pivot):
-			bot_left_shoulder_pivot.rotation.x = lerpf(bot_left_shoulder_pivot.rotation.x, -0.30, bot_airborne_blend)
-			bot_left_shoulder_pivot.rotation.z = lerpf(bot_left_shoulder_pivot.rotation.z, -0.35, bot_airborne_blend)
-		if is_instance_valid(bot_right_shoulder_pivot):
-			bot_right_shoulder_pivot.rotation.z = lerpf(bot_right_shoulder_pivot.rotation.z, 0.20, bot_airborne_blend)
-
 	# 3. Torso Aiming Tracking (aim pitch and independent torso aim yaw tracking the player)
 	var to_player := (player.global_position + Vector3(0, 1.4, 0)) - (bot.global_position + Vector3(0, 1.2, 0))
 	var h_dist := Vector2(to_player.x, to_player.z).length()
@@ -804,10 +786,21 @@ func _update_bot_procedural_rig(delta: float) -> void:
 	if is_instance_valid(player):
 		var away: float = bot.global_position.distance_to(player.global_position)
 		detail = 1.0 if away < 60.0 else (0.35 if away < 120.0 else 0.0)
-	Fighter.secondary(bot_parts, bot_jiggle, bot.velocity, delta, detail)
+	bot_jiggle.low_health = int(bot.get_meta("health", 100)) <= 25
+	bot_jiggle.aiming = absf(raw_yaw_offset) < 0.15 and h_dist < 24.0
+	if not on_floor or bot_jiggle.get("air", 0.0) > 0 or bot_jiggle.get("impact", 1.0) < 0.32:
+		Fighter.animate(bot_parts, bot_jiggle, bot.velocity, delta, detail)
+		bot_torso_pivot.rotation.x += aim_pitch + bot_flinch_pitch
+		bot_torso_pivot.rotation.y += aim_yaw + bot_flinch_yaw
+		bot_torso_pivot.position += bot_flinch_offset
+		if bot_parts.anatomy:
+			Fighter.Figure.sync(bot_parts)
+	else:
+		Fighter.secondary(bot_parts, bot_jiggle, bot.velocity, delta, detail)
 
 # What each gun does in a bot's hands, scaled by its skill.
 func _bot_fire(distance: float) -> void:
+	Fighter.react(bot_parts, bot_jiggle, "fire")
 	var hit: int = skill.damage
 	var fast: float = skill.bolt
 	match gun:

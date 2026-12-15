@@ -52,6 +52,7 @@ var preview_parts := {}    # its joints, so the preview can breathe and wobble
 var preview_walk := {}
 var preview_action := "IDLE"
 var preview_time := 0.0
+var show_surface := false
 var preview_camera: Camera3D
 var preview_yaw := 0.45
 var preview_zoom := 1.0
@@ -736,6 +737,45 @@ func _creator_body(look: Array) -> void:
 		open("character"))
 	_creator_choice(6, "FIGURE", BONE, female)
 	_creator_physics(look)
+	if not female:
+		_label(column, "MATERIALS", 13, ACID, true)
+		_creator_colour(3, 56, "SUIT", Fighter.COLOURS)
+		_creator_colour(4, 57, "ARMOUR", Fighter.COLOURS)
+		_creator_colour(5, 66, "GLOW", Fighter.GLOWS)
+		_creator_proportion(68, "GLOW EMISSION")
+	if female:
+		_label(column, "CHEST", 13, ACID, true)
+		_creator_proportion(24, "BUST")
+		for slot in range(37, 42):
+			_creator_proportion(slot, ["PROJECTION", "SPACING", "FULLNESS", "POSITION", "FIRMNESS"][slot - 37])
+		if game.settings.adult_detail:
+			_button(column, ("- " if show_surface else "+ ") + "ADVANCED DETAIL", func():
+				show_surface = not show_surface
+				open("character"), 28, 13)
+			if show_surface:
+				if look[16] in [9, 11]:
+					_creator_choice(71, "CHEST CHAIN")
+					if look[71] or (look[16] == 11 and look[49]):
+						_creator_colour(-1, 67, "JEWELLERY", Fighter.COLOURS, Color("d5deea"))
+						_creator_proportion(95, "JEWEL SIZE")
+						_creator_choice(96, "METAL")
+					if look[71]:
+						_creator_proportion(72, "CHAIN LENGTH")
+				if look[16] == 11:
+					_creator_proportion(44, "AREOLA SIZE")
+					_creator_choice(45, "SHAPE")
+					_creator_proportion(46, "NIPPLE SIZE")
+					_creator_proportion(47, "RELIEF")
+					_creator_choice(48, "PIGMENT")
+					_creator_choice(49, "PIERCING")
+				else:
+					_label(column, "Choose a BARE top in Wardrobe for surface details.", 13, DIM)
+				if look[17] == 8 and look[19] == 0:
+					_creator_choice(50, "PELVIC CONTOUR")
+				else:
+					_label(column, "Pelvic contour requires BARE bottoms and no legwear.", 13, DIM)
+		else:
+			_label(column, "Advanced detail is optional in Wardrobe (18+).", 13, DIM)
 	_label(column, "SILHOUETTE", 13, DIM, true)
 	var silhouettes := GridContainer.new()
 	silhouettes.columns = 4
@@ -748,6 +788,8 @@ func _creator_body(look: Array) -> void:
 			game.settings.look[6] = figure_index
 			for slot in range(24, 32):
 				game.settings.look[slot] = 4
+			for slot in range(37, 42):
+				game.settings.look[slot] = 4
 			game.settings.save()
 			open("character"), 27, 11)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -757,7 +799,6 @@ func _creator_body(look: Array) -> void:
 		if look[6] == i:
 			button.add_theme_stylebox_override("normal", _style(Color(ACID, 0.36), ACID, 5))
 	_label(column, "PROPORTIONS", 13, DIM, true)
-	_creator_proportion(24, "BUST", female)
 	_creator_proportion(25, "WAIST", female)
 	_creator_proportion(26, "HIPS", female)
 	_creator_proportion(27, "GLUTES", female)
@@ -776,11 +817,148 @@ func _creator_proportion(slot: int, label: String, enabled: bool = true) -> void
 		game.settings.look[slot] = int(value)
 		_refresh_preview())
 	slider.editable = true
+	slider.name = Fighter.KEYS[slot] + "_slider"
+
+# Keep slider, swatch, hex and the mounted preview in sync during a drag.
+var editing_colour := -1
+var colour_work := {}
+var colour_swatch: ColorRect = null
+var colour_hex: LineEdit = null
+
+func _creator_colour(pal_slot: int, custom_slot: int, label: String, palette: Array, fallback := Color(0.82, 0.84, 0.88)) -> void:
+	var look: Array = game.settings.look
+	var base: Color = palette[look[pal_slot]][1] if pal_slot >= 0 else fallback
+	var cur: Color = Fighter.custom_colour(look, custom_slot, base)
+	colour_work[custom_slot] = cur
+	var is_custom: bool = look[custom_slot] > 0
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	column.add_child(row)
+	var name_label := _label(row, label, 15, DIM, true)
+	name_label.custom_minimum_size.x = 150
+	var shown := _label(row, "CUSTOM" if is_custom else (palette[look[pal_slot]][0] if pal_slot >= 0 else "DEFAULT"), 17, BONE, true)
+	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var swatch := ColorRect.new()
+	swatch.name = Fighter.KEYS[custom_slot] + "_swatch"
+	swatch.color = cur
+	swatch.custom_minimum_size = Vector2(36, 20)
+	row.add_child(swatch)
+	if pal_slot >= 0:
+		var step_preset := func(step: int):
+			var s: Array = game.settings.look
+			s[pal_slot] = posmod(s[pal_slot] + step, palette.size())
+			s[custom_slot] = 0
+			game.settings.save()
+			open("character")
+		var back := _button(row, "‹", func(): step_preset.call(-1), 30, 22)
+		back.name = Fighter.KEYS[pal_slot] + "_back"
+		var fwd := _button(row, "›", func(): step_preset.call(1), 30, 22)
+		fwd.name = Fighter.KEYS[pal_slot] + "_forward"
+	var hsv_btn := _button(row, "HSV", func():
+		editing_colour = custom_slot if editing_colour != custom_slot else -1
+		open("character"), 30, 13)
+	hsv_btn.name = Fighter.KEYS[custom_slot] + "_hsv"
+	if editing_colour == custom_slot:
+		colour_swatch = swatch
+		var work: Color = colour_work.get(custom_slot, cur)
+		var commit := func():
+			game.settings.look[custom_slot] = Fighter.pack_colour(colour_work[custom_slot])
+			game.settings.save()
+			_refresh_preview()
+		var tracks := []
+		var redraw := func(c: Color):
+			for item in tracks:
+				var gradient := Gradient.new()
+				gradient.colors = PackedColorArray([Color.from_hsv(c.h, 0, c.v), Color.from_hsv(c.h, 1, c.v)])
+				if item[0] == "HUE":
+					gradient.colors = PackedColorArray([Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, Color.RED])
+					gradient.offsets = PackedFloat32Array([0, 1.0/6, 2.0/6, 0.5, 4.0/6, 5.0/6, 1])
+				elif item[0] == "VAL":
+					gradient.colors = PackedColorArray([Color.BLACK, Color.from_hsv(c.h, c.s, 1)])
+				item[1].gradient = gradient
+		var mk_slider := func(slabel: String, hi: float, val: float, apply: Callable) -> HSlider:
+			var srow := HBoxContainer.new()
+			column.add_child(srow)
+			var lab := _label(srow, slabel, 14, DIM, true)
+			lab.custom_minimum_size.x = 60
+			var sl := HSlider.new()
+			sl.min_value = 0.0
+			sl.max_value = hi
+			sl.step = 1.0
+			sl.value = val
+			sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			srow.add_child(sl)
+			var texture := GradientTexture1D.new()
+			tracks.append([slabel, texture])
+			var track := StyleBoxTexture.new()
+			track.texture = texture
+			track.content_margin_top = 4
+			track.content_margin_bottom = 4
+			sl.add_theme_stylebox_override("slider", track)
+			redraw.call(work)
+			var pct := _label(srow, "%d" % int(val), 13, BONE)
+			pct.custom_minimum_size.x = 40
+			sl.value_changed.connect(func(v: float):
+				pct.text = "%d" % int(v)
+				apply.call(v)
+				var w: Color = colour_work[custom_slot]
+				redraw.call(w)
+				game.settings.look[custom_slot] = Fighter.pack_colour(w)
+				_refresh_preview()
+				if is_instance_valid(swatch):
+					swatch.color = w
+				if is_instance_valid(colour_hex):
+					colour_hex.text = "#" + w.to_html(false))
+			sl.drag_ended.connect(func(_changed: bool): commit.call())
+			return sl
+		mk_slider.call("HUE", 360.0, work.h * 360.0, func(v: float):
+			var w: Color = colour_work[custom_slot]
+			colour_work[custom_slot] = Color.from_hsv(v / 360.0, w.s, w.v))
+		mk_slider.call("SAT", 100.0, work.s * 100.0, func(v: float):
+			var w2: Color = colour_work[custom_slot]
+			colour_work[custom_slot] = Color.from_hsv(w2.h, v / 100.0, w2.v))
+		mk_slider.call("VAL", 100.0, work.v * 100.0, func(v: float):
+			var w3: Color = colour_work[custom_slot]
+			colour_work[custom_slot] = Color.from_hsv(w3.h, w3.s, v / 100.0))
+		var hex_row := HBoxContainer.new()
+		column.add_child(hex_row)
+		_label(hex_row, "HEX", 14, DIM, true).custom_minimum_size.x = 60
+		var hex := LineEdit.new()
+		hex.name = Fighter.KEYS[custom_slot] + "_hex"
+		hex.text = "#" + work.to_html(false)
+		hex.custom_minimum_size.x = 110
+		hex_row.add_child(hex)
+		colour_hex = hex
+		hex.text_submitted.connect(func(txt: String):
+			if not Color.html_is_valid(txt.strip_edges()):
+				return
+			var c := Color.html(txt.strip_edges())
+			if c != Color(0, 0, 0, 0) or txt.strip_edges() in ["000000", "#000000"]:
+				colour_work[custom_slot] = Color(c.r, c.g, c.b)
+				commit.call()
+				open("character"))
+		var reset_btn := _button(hex_row, "RESET", func():
+			game.settings.look[custom_slot] = 0
+			game.settings.save()
+			open("character"), 30, 13)
+		reset_btn.name = Fighter.KEYS[custom_slot] + "_reset"
 
 func _creator_species(look: Array) -> void:
 	_label(column, "SKIN & INK", 13, ACID, true)
-	_creator_choice(22, "SKIN", Fighter.SKINS[look[22]][1].lightened(0.15))
+	_creator_colour(22, 61, "SKIN", Fighter.SKINS)
 	_creator_choice(23, "MARKINGS", Fighter.SKINS[look[22]][1].lightened(0.15))
+	if look[23] and Fighter.is_female(look):
+		_creator_choice(92, "PLACEMENT")
+		_creator_colour(-1, 86, "INK", Fighter.COLOURS, Color("321735"))
+		_creator_proportion(87, "OPACITY")
+		_creator_proportion(88, "PATTERN SCALE")
+		_creator_proportion(89, "INTENSITY")
+		_creator_proportion(91, "INK EMISSION")
+		if look[91] or look[23] == 3:
+			_creator_colour(-1, 90, "INK GLOW", Fighter.COLOURS, Color("32e3fc"))
 	_label(column, "FEATURES", 13, ACID, true)
 	_creator_choice(33, "EARS", Fighter.SKINS[look[22]][1].lightened(0.15))
 	_creator_choice(34, "TAIL", Fighter.HAIR_COLOURS[look[9]][1].lightened(0.15))
@@ -806,23 +984,47 @@ func _creator_head(look: Array) -> void:
 			s[1] = 13
 		game.settings.save()
 		open("character"))
-	_creator_choice(9, "HAIR COLOUR", Fighter.HAIR_COLOURS[look[9]][1].lightened(0.15))
-	_creator_choice(10, "HIGHLIGHT", Fighter.HAIR_COLOURS[look[10]][1].lightened(0.15))
+	_creator_colour(9, 62, "HAIR COLOUR", Fighter.HAIR_COLOURS)
+	_creator_colour(10, 63, "HIGHLIGHT", Fighter.HAIR_COLOURS)
 	_label(column, "FACE", 13, ACID, true)
-	_creator_choice(11, "EYE COLOUR", Fighter.EYE_COLOURS[look[11]][1].lightened(0.15))
+	_creator_colour(11, 64, "EYE COLOUR", Fighter.EYE_COLOURS)
 	_creator_choice(12, "EYE SHAPE")
 	_creator_choice(13, "EXPRESSION", Color(1.0, 0.55, 0.7))
+	if Fighter.is_feminine(game.settings.look[0]):
+		_creator_choice(76, "FACE STYLE")
+		for slot in range(77, 86):
+			_creator_proportion(slot, Fighter.KEYS[slot].replace("_", " ").to_upper())
+	_creator_choice(69, "PERSONALITY", Color(1.0, 0.75, 0.45))
+	_label(column, "In play the face reacts by personality; this tab holds the manual expression.", 13, DIM)
 	_creator_choice(14, "MAKEUP", Color(0.9, 0.5, 0.8))
-	_creator_choice(15, "LIP COLOUR", Fighter.LIP_COLOURS[look[15]][1].lightened(0.15))
+	_creator_colour(15, 65, "LIP COLOUR", Fighter.LIP_COLOURS)
 	_label(column, "HEADWEAR", 13, ACID, true)
 	_creator_choice(1, "HEAD STYLE")
 	_creator_choice(20, "HEAD ACCESSORY")
 	if look[1] not in [5, 9, 10, 12, 13]:
 		_label(column, "Select FACE under HEAD STYLE to uncover the face.", 13, BONE)
 
+var wardrobe_open := {}
+
+func _wardrobe_section(title: String, key: String) -> bool:
+	var open_now: bool = wardrobe_open.get(key, true)
+	var btn := _button(column, ("- " if open_now else "+ ") + title, func():
+		wardrobe_open[key] = not open_now
+		open("character"), 30, 13)
+	btn.name = "wardrobe_section_" + key
+	return open_now
+
 func _creator_wardrobe(look: Array) -> void:
 	if not Fighter.is_female(look):
-		_label(column, "The wardrobe shapes the feminine bodies. Masculine bodies keep their built-in kit; hats, collars, ears and tails still apply.", 13, Color(1.0, 0.6, 0.35))
+		_label(column, "Masculine bodies keep their built-in kit. Armour colours live under BODY; these attachments still apply.", 13, Color(1.0, 0.6, 0.35))
+		_creator_choice(2, "BACK")
+		_creator_choice(21, "NECK ACCESSORY")
+		if look[21] in [1, 5, 6, 8, 9, 10]:
+			_creator_colour(-1, 93, "STRAP", Fighter.COLOURS, Color("191722"))
+			_creator_colour(-1, 94, "HARDWARE", Fighter.COLOURS, Color("ccd5e2"))
+		if look[21] == 7:
+			_creator_colour(-1, 67, "NECKLACE", Fighter.COLOURS, Color(0.82, 0.84, 0.88))
+		return
 	_label(column, "OUTFIT", 13, DIM, true)
 	var presets := [
 		["GLAMOUR", {16: 3, 17: 2, 18: 2, 19: 2, 20: 0, 21: 3}],
@@ -832,6 +1034,8 @@ func _creator_wardrobe(look: Array) -> void:
 		["FELINE", {16: 9, 17: 1, 18: 3, 19: 0, 20: 1, 21: 2}],
 		["LINGERIE", {16: 10, 17: 1, 18: 2, 19: 1, 20: 0, 21: 1}],
 		["NAKED", {16: 11, 17: 8, 18: 5, 19: 0, 20: 0, 21: 0}],
+		["Y2K CLUB", {16: 4, 17: 9, 18: 2, 19: 2, 51: 3, 52: 3, 53: 2, 54: 0, 70: 2}],
+		["GOTH LATEX", {16: 13, 17: 12, 18: 3, 19: 2, 21: 5, 53: 5, 54: 5}],
 	]
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -855,18 +1059,52 @@ func _creator_wardrobe(look: Array) -> void:
 			game.settings.save()
 			open("character"), 30, 13)
 		toggle.name = "adult_detail"
-		_label(column, "Local only. Applies to adult fighters wearing a BARE top.", 13, DIM)
-	_label(column, "PIECES", 13, DIM, true)
-	_creator_choice(16, "TOP", Fighter.COLOURS[look[3]][1].lightened(0.2))
-	_creator_choice(17, "BOTTOM", Fighter.COLOURS[look[3]][1].lightened(0.2))
-	_creator_choice(18, "FOOTWEAR", Fighter.COLOURS[look[4]][1].lightened(0.2))
-	_creator_choice(19, "LEGWEAR", Fighter.COLOURS[look[4]][1].lightened(0.2))
-	_creator_choice(21, "NECK ACCESSORY")
-	_label(column, "SUIT and ARMOUR set the cloth colours; GLOW is the lit trim and the team colour.", 13, DIM)
-	_creator_choice(2, "BACK")
-	_creator_choice(3, "SUIT", Fighter.COLOURS[look[3]][1].lightened(0.2))
-	_creator_choice(4, "ARMOUR", Fighter.COLOURS[look[4]][1].lightened(0.2))
-	_creator_choice(5, "GLOW", Fighter.glow_of(look))
+		_label(column, "Local only. Choose BARE pieces and edit advanced details in Body.", 13, DIM)
+	var suit_now: Color = Fighter.custom_colour(look, 56, Fighter.COLOURS[look[3]][1])
+	var trim_now: Color = Fighter.custom_colour(look, 57, Fighter.COLOURS[look[4]][1])
+	if _wardrobe_section("UNDERGARMENTS", "under"):
+		_creator_choice(51, "UNDER TOP")
+		_creator_choice(52, "UNDER BOTTOM")
+		if look[52]:
+			_creator_proportion(73, "UNDER RISE")
+			_creator_proportion(74, "STRAP WIDTH")
+			_creator_proportion(75, "STRAP POSITION")
+		if look[51] or look[52]:
+			_creator_colour(-1, 60, "UNDER COLOUR", Fighter.COLOURS, suit_now.darkened(0.15))
+		_label(column, "Straps and waistbands show where the outer piece is low or revealing.", 13, DIM)
+	if _wardrobe_section("TOPS", "tops"):
+		_creator_choice(16, "TOP", Fighter.COLOURS[look[3]][1].lightened(0.2))
+		if look[16] == 9 and look[21] not in [1, 5, 6, 8, 9, 10]:
+			_creator_colour(-1, 94, "HARDWARE", Fighter.COLOURS, Color("ccd5e2"))
+		if look[16] != 11:
+			_creator_choice(53, "FABRIC")
+			_creator_colour(-1, 58, "TOP COLOUR", Fighter.COLOURS, suit_now)
+	if _wardrobe_section("BOTTOMS", "bottoms"):
+		_creator_choice(17, "BOTTOM", Fighter.COLOURS[look[3]][1].lightened(0.2))
+		if look[17] != 8:
+			_creator_choice(54, "FABRIC")
+			_creator_colour(-1, 59, "BOTTOM COLOUR", Fighter.COLOURS, suit_now)
+			_creator_proportion(70, "WAIST HEIGHT")
+	if _wardrobe_section("FOOTWEAR", "footwear"):
+		_creator_choice(18, "FOOTWEAR", Fighter.COLOURS[look[4]][1].lightened(0.2))
+	if _wardrobe_section("LEGWEAR", "legwear"):
+		_creator_choice(19, "LEGWEAR", Fighter.COLOURS[look[4]][1].lightened(0.2))
+	if _wardrobe_section("NECK ACCESSORIES", "neck"):
+		_creator_choice(21, "NECK ACCESSORY")
+		if look[21] in [1, 5, 6, 8, 9, 10]:
+			_creator_colour(-1, 93, "STRAP", Fighter.COLOURS, Color("191722"))
+			_creator_colour(-1, 94, "HARDWARE", Fighter.COLOURS, Color("ccd5e2"))
+		if look[21] == 7:
+			_creator_colour(-1, 67, "NECKLACE", Fighter.COLOURS, Color(0.82, 0.84, 0.88))
+	if _wardrobe_section("MATERIALS", "materials"):
+		if look[51] or look[52]:
+			_creator_choice(55, "UNDER FABRIC")
+		_creator_choice(2, "BACK")
+		_creator_colour(3, 56, "SUIT", Fighter.COLOURS)
+		_creator_colour(4, 57, "ARMOUR", Fighter.COLOURS)
+		_creator_colour(5, 66, "GLOW", Fighter.GLOWS)
+		_creator_proportion(68, "GLOW EMISSION")
+		_label(column, "SUIT and ARMOUR are the base cloth colours; TOP/BOTTOM/UNDER override their layer. GLOW is the lit trim.", 13, DIM)
 	_label(column, "BARE on top and bottom is the naked option. Every piece is separate.", 13, DIM)
 
 func _creator_physics(look: Array) -> void:
@@ -875,6 +1113,13 @@ func _creator_physics(look: Array) -> void:
 		game.settings.look[32] = int(value)
 		Fighter.set_motion(preview_parts, int(value)))
 	bounce.name = "bounce_slider"
+	if Fighter.is_female(look):
+		for slot in [42, 43]:
+			var control: int = slot
+			var slider := _slider("STIFFNESS" if slot == 42 else "DAMPING", 0, 8, 1, look[slot], func(value: float):
+				game.settings.look[control] = int(value)
+				preview_parts.anatomy.get_meta("motion").configure(game.settings.look))
+			slider.name = Fighter.KEYS[slot] + "_slider"
 	var row := HBoxContainer.new()
 	column.add_child(row)
 	var group := ButtonGroup.new()
@@ -898,12 +1143,13 @@ func _animate_preview(delta: float) -> void:
 	if creator_tab == "body":
 		match preview_action:
 			"WALK": velocity.z = -3.0
-			"RUN": velocity.z = -8.0
+			"RUN": velocity.z = -game.SPRINT_SPEED
 			"JUMP":
-				if preview_time < 0.8:
-					velocity.y = 10.0 - 25.0 * preview_time
+				if preview_time < 2.0 * game.JUMP / game.GRAVITY:
+					velocity.y = game.JUMP - game.GRAVITY * preview_time
 					# Compress the arc for the studio frame, keep full takeoff and impact speeds.
-					turntable.position.y = 0.48 * preview_time * (0.8 - preview_time)
+					turntable.position.y = 0.04 * preview_time * (game.JUMP - game.GRAVITY * preview_time * 0.5)
+	preview_walk["hold_expression"] = creator_tab == "head"
 	Fighter.animate(preview_parts, preview_walk, turntable.basis.orthonormalized() * velocity, delta)
 
 # Rebuilds only the fighter in the preview, so a slider can move without losing the drag.
@@ -913,8 +1159,7 @@ func _refresh_preview() -> void:
 	for child in turntable.get_children():
 		turntable.remove_child(child)
 		child.queue_free()
-	preview_walk = {}
-	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look)), game.settings.adult_detail)
+	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look), Fighter.emission_of(game.settings.look)), game.settings.adult_detail)
 	_measure_preview()
 	_place_preview_camera()
 
@@ -985,8 +1230,9 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 	turntable = Node3D.new()
 	view.add_child(turntable)
 	turntable.rotation.y = preview_yaw
-	preview_walk = {}
-	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look)), game.settings.adult_detail)
+	if not interactive:
+		preview_walk = {}
+	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look), Fighter.emission_of(game.settings.look)), game.settings.adult_detail)
 	# Measure the finished fighter once. It is rebuilt whenever the look changes (the page reopens), so
 	# the camera can frame the real model rather than the standing default.
 	_measure_preview()

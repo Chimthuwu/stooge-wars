@@ -36,27 +36,34 @@ static func boot(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color, 
 	s.tube([[v(0, 0.021, 0), 0.042 * t, 0.045], [v(0, 0.004, 0), 0.045 * t, 0.046]], trim, 12)
 	g.plate(v(0, 0.01, 0.046), v(0.035, 0.011, 0.008), Color.WHITE, 0.0)
 
-static func markings(g, look: Array, p: Dictionary) -> void:
-	if look[23] == 3:
-		for side in [-1, 1]:
-			g.tube([[v(side * 0.019, 0.015, -0.104 * p.wide), 0.005, 0.005],
-				[v(side * 0.073, 0.054, -0.091 * p.wide), 0.005, 0.005],
-				[v(side * 0.048, 0.092, -0.109 * p.wide), 0.004, 0.004]], Color.WHITE, 4)
-
 static func head(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color, trim: Color) -> void:
 	skull(s, look, pa)
 	face(s, g, look, pa)
 
+# Preset offsets share the same limits as the individual sculpt controls.
+const SCULPT := [
+	[0,0,0,0,0,0,0,0,0], [1,1,0,-1,1,3,-1,1,0],
+	[0,0,1,-2,-1,0,0,1,2], [4,1,1,-2,-2,2,-3,-1,1],
+	[-1,0,2,1,-2,-2,1,0,2], [-2,0,0,2,2,-1,2,1,-1],
+	[1,-1,2,-2,-2,-2,0,2,3], [2,1,4,-1,-2,1,-2,1,2],
+	[0,-1,3,2,0,-2,0,0,-2]]
+
+static func sculpt(look: Array, axis: int) -> float:
+	if look[0] < 5 or look.size() < 86:
+		return 0.0
+	return clampf((look[77 + axis] - 4 + SCULPT[look[76]][axis]) / 4.0, -1.0, 1.0)
+
 static func skull(s, look: Array, pa: Dictionary) -> void:
 	var male: bool = look[0] < 5
 	var jaw: float = [1.22, 1.26, 1.12, 1.18, 1.15, 0.96, 1.09, 0.87, 0.94, 1.0][look[0]]
+	jaw *= 1.0 + sculpt(look, 3) * 0.16
 	var skin: Color = pa.skin
-	s.loft([[v(0, 0.06, -0.064), 0.048 if male else 0.031, 0.038, skin.darkened(0.12)],
+	s.loft([[v(0, 0.06, -0.064), 0.048 if male else 0.032 + sculpt(look, 4) * 0.011, 0.038, skin.darkened(0.12)],
 		[v(0, 0.081, -0.044), (0.072 if male else 0.057) * jaw, 0.078], [v(0, 0.112, -0.022), 0.085 * jaw, 0.115],
-		[v(0, 0.145, -0.01), 0.108, 0.124], [v(0, 0.17, -0.004), 0.117, 0.127],
+		[v(0, 0.145, -0.01), 0.108 + sculpt(look, 5) * 0.009, 0.124], [v(0, 0.17, -0.004), 0.117, 0.127],
 		[v(0, 0.197, 0), 0.118, 0.13], [v(0, 0.223, 0), 0.119, 0.128],
 		[v(0, 0.27, 0.009), 0.112, 0.119], [v(0, 0.305, 0.01), 0.085, 0.093],
-		[v(0, 0.328, 0.012), 0.048, 0.054], [v(0, 0.336, 0.012), 0, 0]], skin, 24)
+		[v(0, 0.328, 0.012), 0.048, 0.054], [v(0, 0.336, 0.012), 0, 0]], skin, 36)
 
 # Conform the eye to the skull at the cheek and temple. A flat forward-facing
 # iris would float off the far cheek at a three-quarter angle.
@@ -98,7 +105,7 @@ static func face(s, g, look: Array, pa: Dictionary) -> void:
 	for side in [-1.0, 1.0]:
 		var lift: float = brow_lift * side * 0.38 - (0.009 if male else 0.0)
 		s.tube([[v(side * 0.022, 0.224 + lift, -0.128), 0.012 if male else 0.008, 0.006],
-			[v(side * 0.06, 0.228 + lift + brow_tilt * side * 0.35, -0.116), 0.008, 0.005],
+			[v(side * 0.06, 0.228 + 0.009 * sculpt(look, 8) + lift + brow_tilt * side * 0.35, -0.116), 0.008, 0.005],
 			[v(side * 0.088, 0.22 + lift, -0.09), 0.004, 0.003]], pa.hair_dark if pa.has("hair_dark") else lash, 4)
 	# Eyes. Closed, winking, half-lidded and heart-eyed all change the geometry, not just the label.
 	for side in [-1.0, 1.0]:
@@ -117,11 +124,14 @@ static func face(s, g, look: Array, pa: Dictionary) -> void:
 		else:
 			var wide: float = [1.0, 0.85, 1.05, 1.1, 0.9, 1.0, 1.1, 0.9, 1.0, 1.1, 0.95, 0.9, 0.9][clampi(shape, 0, 12)]
 			var tall: float = [0.9, 1.0, 0.75, 0.7, 1.05, 0.8, 1.0, 0.8, 0.9, 0.85, 0.8, 0.8, 0.8][clampi(shape, 0, 12)]
-			var x: float = side * 0.051
+			var x: float = side * (0.051 + sculpt(look, 1) * 0.008)
 			var y := 0.19 if half else 0.192
 			if male:
 				wide *= 0.91
 				tall *= 0.74
+			else:
+				wide *= 1.0 + sculpt(look, 0) * 0.16
+				tall *= 0.76 + sculpt(look, 0) * 0.18
 			var radius := 0.032 * wide
 			var height := (0.013 if half else 0.021) * tall
 			var slit: bool = shape in [2, 3, 4] or look[7] == 1
@@ -133,7 +143,7 @@ static func face(s, g, look: Array, pa: Dictionary) -> void:
 			for i in 7:
 				var u := (i - 3) / 3.0
 				var line := height * sqrt(maxf(0.0, 1.0 - u * u))
-				var point := _orbit(x + side * radius * u, y + line + 0.002 * u, 0.004)
+				var point := _orbit(x + side * radius * u, y + line + (0.003 + 0.005 * sculpt(look, 2)) * u, 0.004)
 				lid.append([point, 0.003 + 0.002 * (u + 1.0), 0.004])
 			if not male or makeup > 0:
 				lid.append([_orbit(x + side * (radius + 0.009), y + 0.011, 0.002), 0.001, 0.001])
@@ -155,15 +165,15 @@ static func face(s, g, look: Array, pa: Dictionary) -> void:
 					g.tube([[v(side * 0.1, 0.206, -0.096), 0.004, 0.003], [v(side * 0.03, 0.198, -0.136), 0.004, 0.003]], Color.WHITE, 3)
 	# Nose, a small shadow.
 	s.tube([[v(0, 0.205, -0.124), 0.009, 0.007], [v(0, 0.163, -0.132), 0.012, 0.013],
-		[v(0, 0.153, -0.133), 0.015, 0.011], [v(0, 0.148, -0.13), 0.009, 0.006, skin_dark]], skin, 9)
+		[v(0, 0.153, -0.133), 0.013 + 0.004 * sculpt(look, 6), 0.009], [v(0, 0.148, -0.13), 0.009, 0.006, skin_dark]], skin, 9)
 	# Mouth and lips.
 	match expr:
 		1, 7:   # UwU / cat: two small curves
 			for side in [-1.0, 1.0]:
-				s.tube([[v(side * 0.038, 0.126, -0.122), 0.007, 0.005], [v(side * 0.018, 0.132, -0.132), 0.008, 0.005],
+				s.tube([[v(side * 0.038, 0.126, -0.122), 0.007, 0.005], [v(side * 0.018, 0.132, -0.132), 0.008 + 0.003 * sculpt(look, 7), 0.005],
 					[v(0, 0.126, -0.134), 0.006, 0.004]], lip, 4)
 		2:   # a small open smile
-			s.tube([[v(-0.03, 0.128, -0.124), 0.009, 0.006], [v(0, 0.12, -0.134), 0.012, 0.007],
+			s.tube([[v(-0.03, 0.128, -0.124), 0.009, 0.006], [v(0, 0.12, -0.134), 0.012 + 0.004 * sculpt(look, 7), 0.007],
 				[v(0.03, 0.128, -0.124), 0.009, 0.006]], lip, 4)
 		9:   # grin, with teeth
 			s.tube([[v(-0.042, 0.13, -0.118), 0.008, 0.006], [v(0, 0.118, -0.136), 0.012, 0.008],
@@ -179,10 +189,23 @@ static func face(s, g, look: Array, pa: Dictionary) -> void:
 				s.tube([[v(-0.04, 0.124, -0.127), 0.003, 0.003], [v(0, 0.12, -0.138), 0.007, 0.005],
 					[v(0.04, 0.124, -0.127), 0.003, 0.003]], lip, 7)
 			else:
-				s.tube([[v(-0.036, 0.128, -0.122), 0.011, 0.007], [v(0, 0.122, -0.134), 0.014, 0.009],
-				[v(0.036, 0.128, -0.122), 0.011, 0.007]], lip, 4)
-				s.tube([[v(0, 0.122, -0.136), 0.008, 0.005], [v(0, 0.133, -0.132), 0.01, 0.006]], lip.darkened(0.2), 3)
-	if look[23] == 8:
+				var fullness := 1.0 + 0.32 * sculpt(look, 7)
+				var upper := []
+				var lower := []
+				var crease := []
+				for i in 17:
+					var u := (i - 8) / 8.0
+					var taper := 1.0 - u * u
+					var line := 0.122 + 0.003 * u * u
+					var at := v(0.036 * u, line, -0.139 + 0.011 * u * u)
+					var bow := 0.003 + 0.002 * exp(-pow((absf(u) - 0.32) * 5, 2))
+					upper.append([at + v(0, bow * taper * fullness, 0), 0.0006 + 0.0032 * taper * fullness, 0.003])
+					lower.append([at - v(0, 0.004 * taper * fullness, 0), 0.0006 + 0.004 * taper * fullness, 0.0035])
+					crease.append([at - v(0, 0, 0.003), 0.0007, 0.001])
+				s.tube(upper, lip.darkened(0.12), 7)
+				s.tube(lower, lip.lightened(0.09), 7)
+				s.tube(crease, lip.darkened(0.55), 5)
+	if male and look[23] == 8:
 		for i in 8:
 			var ray := Vector3(cos(i * PI / 4), sin(i * PI / 4), 0)
 			s.spike(v(0, 0.252, -0.119) + ray * 0.008, ray * 0.02 + v(0, 0, ray.y * 0.009 + absf(ray.x) * 0.003), 0.005, skin.darkened(0.63))
@@ -196,7 +219,7 @@ static func face(s, g, look: Array, pa: Dictionary) -> void:
 					[_orbit(side * 0.060, y - tip, 0.005), 0.004, 0.004],
 					[_orbit(side * 0.08, y, 0.005), 0.002, 0.002]], skin.darkened(0.7), 6)
 	# Freckles across the nose when the marking is chosen.
-	if look[23] == 6:
+	if male and look[23] == 6:
 		for i in 5:
 			var x := -0.05 + i * 0.025
 			s.blob(v(x, 0.152 + 0.004 * (i % 2), -0.116), v(0.004, 0.004, 0.004), skin.darkened(0.25), 0.0, 2, 4)
@@ -468,10 +491,35 @@ static func neckwear(s, g, look: Array, pa: Dictionary, suit: Color, trim: Color
 	var style: int = look[21]
 	if style == 0:
 		return
+	if style in [1, 5, 6, 8, 9, 10]:
+		var half := 0.021 if style in [8, 10] else 0.012
+		for row in (2 if style == 9 else 1):
+			var y := -0.018 - row * 0.032
+			var radius := 0.071 + row * 0.016
+			s.loft([[v(0,y+half,0),radius,radius], [v(0,y+half-0.003,0),radius+0.002,radius+0.002],
+				[v(0,y-half+0.003,0),radius+0.002,radius+0.002], [v(0,y-half,0),radius,radius]], suit, 32)
+			for i in 16:
+				var angle := TAU * i / 16.0
+				var normal := v(sin(angle),0,-cos(angle))
+				var at := normal * (radius+0.003) + v(0,y,0)
+				s.blob(at,v(0.005,0.005,0.005),trim,0,4,8)
+				if style == 5:
+					s.spike(at,normal*0.021,0.009,trim,Vector3.ZERO,6)
+				if style == 10:
+					g.tube([[at+v(0,0.013,0),0.003,0.003],[at-v(0,0.013,0),0.003,0.003]],Color.WHITE,6)
+		if style in [6, 9]:
+			var link := []
+			for i in 25:
+				var angle := TAU * i / 24.0
+				link.append([v(0.021*cos(angle),-0.042+0.021*sin(angle),-0.085+0.01*sin(angle)),0.004,0.004])
+			s.tube(link,trim,8)
+		if style in [1, 8, 9]:
+			for side in [-1,1]:
+				s.plate(v(side*0.017,-0.019,-0.077),v(0.005,0.036,0.006),trim,0)
+				s.plate(v(0,-0.019+side*0.016,-0.077),v(0.035,0.005,0.006),trim,0)
+			s.plate(v(0,-0.019,-0.08),v(0.033,0.004,0.005),trim,0)
+		return
 	match style:
-		1:
-			s.tube([[v(-0.06, 0.06, -0.01), 0.05, 0.045], [v(0.06, 0.06, -0.01), 0.05, 0.045]], suit.darkened(0.3), 8)
-			g.blob(v(0, 0.055, -0.06), v(0.01, 0.01, 0.006), Color.WHITE, 0.0, 2, 5)
 		2:
 			s.tube([[v(-0.06, 0.06, -0.01), 0.05, 0.045], [v(0.06, 0.06, -0.01), 0.05, 0.045]], trim, 8)
 			s.blob(v(0, 0.02, -0.06), v(0.02, 0.02, 0.015), pa.hair2, 0.02, 3, 6)
@@ -482,6 +530,18 @@ static func neckwear(s, g, look: Array, pa: Dictionary, suit: Color, trim: Color
 			g.blob(v(0, -0.015, -0.104), v(0.008, 0.008, 0.004), Color.WHITE, 0.0, 2, 5)
 		4:
 			s.tube([[v(-0.11, 0.1, 0.03), 0.03, 0.02], [v(-0.08, 0.0, 0.02), 0.04, 0.025], [v(0.08, 0.0, 0.02), 0.04, 0.025], [v(0.11, 0.1, 0.03), 0.03, 0.02]], suit.lightened(0.1), 6)
+		7:   # chain necklace: alternating links down the throat with a pendant at the dip
+			var steel7: Color = pa.get("jewellery", Color(0.82, 0.84, 0.88))
+			s.tube([[v(-0.06, 0.06, -0.01), 0.05, 0.045], [v(0.06, 0.06, -0.01), 0.05, 0.045]], steel7.darkened(0.2), 8)
+			for i in 5:
+				var yy := 0.03 - i * 0.022
+				var zz := -0.065 - 0.004 * sin(i * 1.2)
+				var link := []
+				for k in 5:
+					var a7 := TAU * float(k) / 4.0
+					link.append([v(cos(a7) * 0.007, yy + sin(a7) * 0.007, zz + (0.003 if i % 2 == 0 else 0.0)), 0.0018, 0.0018])
+				s.tube(link, steel7 if i % 2 == 0 else steel7.darkened(0.3), 4)
+			s.blob(v(0, -0.085, -0.075), v(0.014, 0.02, 0.008), pa.eye, 0.02, 3, 6)
 
 # ---------------------------------------------------------------- markings
 

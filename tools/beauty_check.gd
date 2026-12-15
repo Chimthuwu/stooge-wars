@@ -158,7 +158,7 @@ func _run() -> void:
 	game.add_child(rig)
 	var base := Fighter.default_look()
 	# ---------------------------------------------------------------- schema and migration
-	_check("a look has a slot for every option (%d)" % Fighter.KEYS.size(), Fighter.KEYS.size() == 37 and Fighter.counts().size() == 37)
+	_check("a look has a slot for every option (%d)" % Fighter.KEYS.size(), Fighter.KEYS.size() == 97 and Fighter.counts().size() == 97)
 	var limits: Array = Fighter.counts()
 	var all_slots := true
 	for i in limits.size():
@@ -191,6 +191,9 @@ func _run() -> void:
 	_check("every slot from a file or the wire is brought into range", valid)
 	# ---------------------------------------------------------------- wire
 	var full := Fighter.clean([8, 13, 3, 10, 12, 2, 8, 1, 5, 14, 0, 6, 2, 7, 3, 4, 2, 1, 3, 2, 1, 4, 9, 3, 8, 3, 7, 6, 2, 7, 5, 6, 8, 3, 2, 1])
+	_check("37-slot migration preserves old values and defaults new controls", Fighter.clean(full.slice(0, 37)) == full)
+	for slot in range(37, 97):
+		full[slot] = limits[slot] - 1
 	var wire := Fighter.from_wire(full.slice(0, 6), full[6], full.slice(7))
 	_check("the wire carries the original six, the figure and every extra", wire == full)
 	var old_client := Fighter.from_wire([3, 2, 1, 4, 5, 6], 3)
@@ -450,7 +453,7 @@ func _run() -> void:
 	var rising := true
 	for i in range(1, shoulder_values.size()):
 		rising = rising and shoulder_values[i] > shoulder_values[i - 1]
-	_check("the female shoulder slider is neutral at the middle and 0.90 to 1.080 over its range", is_equal_approx(shoulder_values[4], 1.0) and absf(shoulder_values[0] - 0.90) < 0.001 and absf(shoulder_values[8] - 1.080) < 0.001 and rising)
+	_check("the female shoulder slider is 0.90 to 0.936 over its range", is_equal_approx(shoulder_values[4], 0.918) and absf(shoulder_values[0] - 0.90) < 0.001 and absf(shoulder_values[8] - 0.936) < 0.001 and rising)
 	var frame_same := true
 	var neutral: Dictionary = Fighter.proportions(shoulder_looks[4])
 	for look in shoulder_looks:
@@ -471,7 +474,7 @@ func _run() -> void:
 	var broad_shoulder := _band_width(broad_parts.anatomy.mesh, 0.30, 0.40)
 	var broad_waist := _band_width(broad_parts.anatomy.mesh, -0.08, 0.10)
 	var broad_pelvis := _band_width(broad_parts.anatomy.mesh, -0.29, -0.12)
-	_check("the shoulder slider widens the shoulder line (%.3f -> %.3f -> %.3f)" % [narrow_shoulder, neutral_shoulder, broad_shoulder], neutral_shoulder > narrow_shoulder and broad_shoulder > narrow_shoulder * 1.15)
+	_check("the shoulder slider widens the shoulder line (%.3f -> %.3f -> %.3f)" % [narrow_shoulder, neutral_shoulder, broad_shoulder], neutral_shoulder > narrow_shoulder and broad_shoulder > neutral_shoulder)
 	_check("the shoulder slider leaves the waist and pelvis width alone (%.3f/%.3f, %.3f/%.3f)" % [narrow_waist, broad_waist, narrow_pelvis, broad_pelvis], is_equal_approx(narrow_waist, broad_waist) and is_equal_approx(narrow_pelvis, broad_pelvis))
 	var socket_fits := true
 	var arms_joined := true
@@ -525,7 +528,7 @@ func _run() -> void:
 	var human_parts := Fighter.build(rig, human, null)
 	var human_head := _points(human_parts, "head")
 	var human_tail := _points(human_parts, "tail")
-	var human_glow := _glow_points(human_parts)
+
 	_clear(rig)
 	var cat_parts := Fighter.build(rig, cat, null)
 	var cat_head := _points(cat_parts, "head")
@@ -542,7 +545,8 @@ func _run() -> void:
 	_check("whiskers are optional (%d -> %d head points)" % [cat_off_head, cat_on_head], cat_on_head > cat_off_head)
 	var marked := human.duplicate()
 	marked[23] = 3
-	_check("standalone glow markings still create lit geometry", _glow_points(Fighter.build(rig, marked, null)) > human_glow)
+	var lit_ink := Fighter.build(rig, marked, null)
+	_check("glow veins use the skin shader", lit_ink.anatomy.material_override.get_shader_parameter("tuning").w > 0.0)
 	_check("the skin and eye palettes are real colours", Fighter.palette(cat).skin is Color and Fighter.palette(human).eye is Color)
 	var naked := human.duplicate()
 	naked[16] = 11
@@ -603,7 +607,7 @@ func _run() -> void:
 			Fighter.animate(posed, {}, Vector3(8, 6, 0), 0.033, 0)
 			# Elbow and shoulder transforms are cumulative in the flat palette.
 			var elbow := skel.get_bone_pose(skel.find_bone("r_elbow"))
-			var actual: Transform3D = posed.r_shoulder.transform * posed.r_elbow.get_parent().transform * posed.r_elbow.transform
+			var actual: Transform3D = Transform3D(posed.torso.basis, posed.torso.position - Fighter.Figure.ORIGIN) * posed.r_shoulder.transform * posed.r_elbow.get_parent().transform * posed.r_elbow.transform
 			fitted = fitted and elbow.is_equal_approx(actual)
 			var knee := skel.get_bone_pose(skel.find_bone("l_knee"))
 			driven = driven and knee.basis.is_equal_approx(posed.l_hip.basis * posed.l_knee.basis) and not knee.basis.is_equal_approx(Basis.IDENTITY)
@@ -690,7 +694,7 @@ func _run() -> void:
 		if mesh.has_meta("team_colour"):
 			team_meshes += 1
 			team_ok = team_ok and mesh.material_override == game.mp.material(game.mp.color_of(peer_id))
-	_check("a remote peer rebuilds all 37 slots and applies its team colour", peer.look == wardrobe and peer.parts.anatomy.skin != null and team_ok and team_meshes > 0)
+	_check("a remote peer rebuilds all 97 slots and applies its team colour", peer.look == wardrobe and peer.parts.anatomy.skin != null and team_ok and team_meshes > 0)
 	var first_mesh: Mesh = peer.parts.anatomy.mesh
 	wardrobe[8] = 7
 	game.mp._dress_peer(peer_id, wardrobe)
@@ -700,6 +704,103 @@ func _run() -> void:
 	game.mp._remove_peer(peer_id)
 	game.mp.scores.erase(peer_id)
 	game.mp.teams_mode = teams
+	# ---------------------------------------------------------------- phase 2: fabrics, layers, colour, expressions
+	var custom_look := Fighter.default_look()
+	custom_look[0] = 9
+	custom_look[1] = 13
+	custom_look[61] = Fighter.pack_colour(Color(0.8, 0.2, 0.1))
+	custom_look[56] = Fighter.pack_colour(Color(0.1, 0.7, 0.2))
+	var cpal := Fighter.palette(custom_look)
+	var rt: Color = Fighter.unpack_colour(Fighter.pack_colour(Color(0.25, 0.5, 0.75)))
+	_check("custom HSV colours decode into the palette", absf(cpal.skin.r - 0.8) < 0.01 and absf(cpal.skin.g - 0.2) < 0.01 and absf(cpal.skin.b - 0.1) < 0.01 and absf(rt.r - 0.25) < 0.01 and absf(rt.g - 0.5) < 0.01 and absf(rt.b - 0.75) < 0.01 and Fighter.emission_of(custom_look) > 0.9 and Fighter.emission_of(Fighter.default_look()) == 1.0)
+	var scan_colour := func(mesh_in: Mesh, target: Color, tol: float, y_low: float) -> bool:
+		var arr: Array = mesh_in.surface_get_arrays(0)
+		var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		for vi in cols.size():
+			if verts[vi].y >= y_low and absf(cols[vi].r - target.r) + absf(cols[vi].g - target.g) + absf(cols[vi].b - target.b) < tol:
+				return true
+		return false
+	_clear(rig)
+	var latex_look := custom_look.duplicate()
+	latex_look[16] = 13
+	latex_look[53] = 5
+	var latex_parts := Fighter.build(rig, latex_look, null)
+	var latex_alpha := false
+	var latex_arr: Array = latex_parts.anatomy.mesh.surface_get_arrays(0)
+	var latex_cols: PackedColorArray = latex_arr[Mesh.ARRAY_COLOR]
+	for c in latex_cols:
+		if absf(c.a - (200.0 + 30.0) / 255.0) < 0.01:
+			latex_alpha = true
+	_check("latex fabric preset is encoded on the fitted top", latex_alpha and latex_parts.anatomy.material_override is ShaderMaterial)
+	_clear(rig)
+	var under_look := custom_look.duplicate()
+	under_look[16] = 11
+	under_look[51] = 2
+	under_look[60] = Fighter.pack_colour(Color(0.0, 1.0, 0.0))
+	var under_parts := Fighter.build(rig, under_look, null)
+	_check("a bustier underlayer draws real geometry in its own colour", scan_colour.call(under_parts.anatomy.mesh, Color(0, 1, 0), 0.08, -10.0))
+	_clear(rig)
+	var jeans_look := custom_look.duplicate()
+	jeans_look[17] = 9
+	jeans_look[52] = 3
+	jeans_look[60] = Fighter.pack_colour(Color(1.0, 0.0, 0.0))
+	jeans_look[59] = Fighter.pack_colour(Color(0.2, 0.3, 0.9))
+	var jeans_parts := Fighter.build(rig, jeans_look, null)
+	_check("low-rise jeans leave the high-waist band visible above them", scan_colour.call(jeans_parts.anatomy.mesh, Color(1, 0, 0), 0.08, -10.0) and scan_colour.call(jeans_parts.anatomy.mesh, Color(0.2, 0.3, 0.9), 0.08, -0.45))
+	_clear(rig)
+	var chain_look := custom_look.duplicate()
+	chain_look[16] = 11
+	chain_look[21] = 6
+	var chain_off := Fighter.build(rig, chain_look, null, true)
+	var chain_off_idx: int = chain_off.anatomy.mesh.surface_get_array_index_len(0)
+	_clear(rig)
+	chain_look[71] = 1
+	var chain_on := Fighter.build(rig, chain_look, null, true)
+	_check("the chest chain adds attached link geometry", chain_on.anatomy.mesh.surface_get_array_index_len(0) > chain_off_idx)
+	_clear(rig)
+	var expr_look := Fighter.default_look()
+	expr_look[0] = 9
+	expr_look[1] = 13
+	expr_look[69] = 4
+	expr_look[13] = 0
+	var expr_parts := Fighter.build(rig, expr_look, null)
+	var expr_state := {}
+	for i in 30:
+		Fighter.animate(expr_parts, expr_state, Vector3(0, 0, -9.0), 1.0 / 60.0)
+	_check("sprinting drives the aggressive personality expression", int(expr_parts.head.get_meta("expr", -1)) == 9)
+	var skull_node := expr_parts.head.get_node("skullSuit") as MeshInstance3D
+	var stable_face := true
+	for personality in Fighter.PERSONALITIES.size():
+		expr_look[69] = personality
+		expr_parts.head.set_meta("look", expr_look.duplicate())
+		for expression in Fighter.EXPRESSIONS.size():
+			Fighter._swap_face(expr_parts, expression)
+			stable_face = stable_face and is_instance_valid(skull_node) and expr_parts.head.has_node("faceSuit")
+		for event in Fighter.EXPR_EVENTS:
+			var reaction := {}
+			Fighter.react(expr_parts, reaction, event)
+			Fighter._express(expr_parts, reaction, Vector3.ZERO, 0.016)
+			stable_face = stable_face and expr_parts.head.get_meta("expr") == Fighter.EXPR_EVENTS[event][personality]
+	_check("all expressions and personality reactions preserve the skull", stable_face)
+	var restricted := true
+	for body_id in range(5, 10):
+		for silhouette in Fighter.FIGURES.size():
+			expr_look[0] = body_id
+			expr_look[6] = silhouette
+			for rank in 9:
+				expr_look[30] = rank
+				var factor: float = Fighter.proportions(expr_look).shoulder
+				restricted = restricted and is_equal_approx(factor, 0.90 + 0.0045 * rank)
+	_check("all feminine bodies and silhouettes use the first fifth of the shoulder interval", restricted)
+	var legacy_chain := chain_look.slice(0, 71)
+	legacy_chain[21] = 7
+	_check("legacy combined chain migrates once", Fighter.clean(legacy_chain)[71] == 1 and Fighter.from_wire(legacy_chain.slice(0, 6), legacy_chain[6], legacy_chain.slice(7))[71] == 1)
+	var max_tail := Fighter.default_look()
+	max_tail[0] = 9
+	for slot in range(71, Fighter.KEYS.size()):
+		max_tail[slot] = Fighter.counts()[slot] - 1
+	_check("extended controls round trip on the appearance wire", Fighter.from_wire(max_tail.slice(0, 6), max_tail[6], max_tail.slice(7)) == max_tail)
 	# ---------------------------------------------------------------- cleanup
 	_clear(rig)
 	rig.queue_free()
