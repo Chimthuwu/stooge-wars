@@ -561,6 +561,31 @@ def convert_ut99_map(
             seen_edges.add((b, a))
             directed_edges.append({"from": b, "to": a, "flags": flags, "special": False})
 
+    # Teleporter ReachSpecs can read destination -> inlet (Deck16's does); orient every
+    # teleporter special edge from the inlet (the actor with a URL/target) to its destination,
+    # matching the teleporters list above, so bots route *through* teleporters the right way.
+    def _nearest_node(pos: List[float]) -> Optional[str]:
+        best_n, best_d = None, float("inf")
+        for nid, npos in nav_nodes.items():
+            d = math.dist(npos, pos)
+            if d < best_d:
+                best_n, best_d = nid, d
+        return best_n
+
+    for tp in teleporters:
+        if "target" not in tp:
+            continue
+        inlet = _nearest_node(tp["pos"])
+        dest = _nearest_node(tp["target"])
+        if inlet is None or dest is None or inlet == dest:
+            continue
+        directed_edges = [e for e in directed_edges
+                          if not (e["special"] and e["from"] == dest and e["to"] == inlet)]
+        seen_edges.discard((dest, inlet))
+        if (inlet, dest) not in seen_edges:
+            seen_edges.add((inlet, dest))
+            directed_edges.append({"from": inlet, "to": dest, "flags": 32, "special": True})
+
     # Ensure Teleporter nodes are reachable from nearby same-floor PathNodes/InventorySpots
     for tp_name, tp_cls in nav_meta.items():
         if tp_cls != "Teleporter":

@@ -131,9 +131,9 @@ func _initialize() -> void:
 		var omni := OmniLight3D.new()
 		omni.name = "Light_%d" % light_idx
 		omni.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
-		omni.light_color = Color(float(c[0]), float(c[1]), float(c[2])).lerp(Color.WHITE, 0.25)
-		omni.light_energy = clampf(float(lt.get("intensity", 1.0)) * 0.9, 0.35, 2.4)
-		omni.omni_range = clampf(float(lt.get("range", 8.0)) * 2.4, 6.0, 26.0)
+		omni.light_color = Color(float(c[0]), float(c[1]), float(c[2])).lerp(Color.WHITE, 0.12)
+		omni.light_energy = clampf(float(lt.get("intensity", 1.0)) * 0.55, 0.25, 1.6)
+		omni.omni_range = clampf(float(lt.get("range", 8.0)) * 1.7, 5.0, 18.0)
 		omni.omni_attenuation = 1.2
 		omni.shadow_enabled = false
 		lighting.add_child(omni)
