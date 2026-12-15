@@ -365,8 +365,13 @@ func _update_bot(delta: float) -> void:
 			var next_id: String = str(route_ids[1])
 			var waypoint: Vector3 = nodes[next_id]
 			if bot.global_position.distance_to(waypoint) < float(game.arena_info.get("nav_reach", 1.0)) and route_ids.size() > 2:
-				next_id = str(route_ids[2])
-				waypoint = nodes[next_id]
+				# Only skip ahead to a waypoint roughly in front of the bot: skipping to one
+				# behind/sideways cuts corners across edges and voids the route stays clear of.
+				var beyond: Vector3 = nodes[str(route_ids[2])]
+				var heading := bot.global_position.direction_to(waypoint)
+				if heading.dot(bot.global_position.direction_to(beyond)) > 0.3:
+					next_id = str(route_ids[2])
+					waypoint = beyond
 			pursuit_target = waypoint
 			if strict_graph:
 				var nav_lifts: Dictionary = game.arena_info.get("nav_lifts", {})
@@ -511,7 +516,7 @@ func _update_bot(delta: float) -> void:
 		# A gun does not outrank a climb: on the Yard flights the visible guns sit on container
 		# roofs beside the lane, and chasing one mid-climb strands the bot on the roof under
 		# the deck it was climbing to. On level routes the detour stays (it breadcrumbs the map).
-		if prize != Vector3.INF and not (nav_route_ok and pursuit_target.y - bot.global_position.y > 2.0):
+		if prize != Vector3.INF and not (nav_route_ok and (pursuit_target.y - bot.global_position.y > 2.0 or py > 6.5)):
 			pursuit_target = prize
 			seeking = true
 
