@@ -428,6 +428,8 @@ func _ready() -> void:
 	add_child(music)
 	_set_volume(master_volume)
 	_show_title()
+	if OS.get_cmdline_user_args().has("--astra-playtest"):
+		add_child(preload("res://tools/astra_play.gd").new())
 	if DisplayServer.get_name() != "headless":
 		_warm_up()
 
