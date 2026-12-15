@@ -180,15 +180,41 @@ static func add_wall(parent: Node3D, label: String, axis: String, fixed_min: flo
 		else:
 			add_brush(parent, label + str(index), Vector3(part[0], part[2], fixed_min), Vector3(part[1], part[3], fixed_max), mat)
 
+# Ramps are walked, not climbed. These are the numbers every arena's flights are held to, and
+# `tools/ramp_check.gd` walks each one with the real controller and fails it if it cannot be run up
+# without jumping. The player's floor_max_angle is 45 degrees, so this is a design rule, not the
+# engine's limit: steeper than this stops feeling like a floor and starts feeling like a wall.
+const RAMP_MAX_DEGREES := 25.0
+# How far a ramp's slab carries on past its foot. Buried under the floor, it turns the foot into a
+# slope leaving level ground instead of a wall the player has to jump.
+const APRON := 0.8
+const RAMP_COMFORT_DEGREES := 18.0
+const RAMP_MIN_WIDTH := 4.0
+
+# The incline of a flight, in degrees, both ways round.
+static func ramp_degrees(entry: Vector3, landing: Vector3) -> float:
+	var delta := landing - entry
+	return rad_to_deg(atan(absf(delta.y) / maxf(Vector2(delta.x, delta.z).length(), 0.01)))
+
+static func _warn_ramp(label: String, entry: Vector3, landing: Vector3) -> void:
+	var degrees := ramp_degrees(entry, landing)
+	if degrees > RAMP_MAX_DEGREES:
+		push_warning("%s is %.1f degrees, over the %.0f degree limit" % [label, degrees, RAMP_MAX_DEGREES])
+
 static func add_ramp_x(parent: Node3D, label: String, entry: Vector3, landing: Vector3, width: float, mat: StandardMaterial3D) -> void:
+	_warn_ramp(label, entry, landing)
 	var delta := landing - entry
 	var angle := atan(delta.y / delta.x)
 	var normal := Vector3(-sin(angle), cos(angle), 0)
-	var length := Vector2(delta.x, delta.y).length() + 0.2
-	var center := (entry + landing) * 0.5 - normal * 0.2 - Vector3(0.1, 0, 0)
+	var run := Vector2(delta.x, delta.y)
+	# The slab runs on past the foot and is buried under the floor there, so the foot is a slope
+	# meeting a floor and not a 0.2 m lip at the end of a slab. It stops dead at the landing.
+	var length := run.length() + APRON
+	var center := (entry + landing) * 0.5 - normal * 0.2 - Vector3(run.normalized().x, run.normalized().y, 0) * (APRON * 0.5 - 0.05)
 	add_box(parent, label, center, Vector3(length, 0.4, width), mat, Vector3(0, 0, angle))
 
 static func add_stairs(parent: Node3D, label: String, bottom: Vector3, top: Vector3, width: float, mat: StandardMaterial3D, seal: Array = []) -> void:
+	_warn_ramp(label, bottom, top)
 	var rise := top.y - bottom.y
 	var count := maxi(1, roundi(rise / 0.25))
 	var along_x := absf(top.x - bottom.x) > absf(top.z - bottom.z)
@@ -206,7 +232,11 @@ static func add_stairs(parent: Node3D, label: String, bottom: Vector3, top: Vect
 	var slope_angle := atan(rise / maxf(run, 0.01))
 	var slope_center := (bottom + top) * 0.5 - Vector3.UP * 0.2
 	var slope_size := Vector3(sqrt(run * run + rise * rise), 0.4, width) if along_x else Vector3(width, 0.4, sqrt(run * run + rise * rise))
-	var slope := add_box(parent, label + "RampCollision", slope_center, slope_size, mat, Vector3(0, 0, slope_angle) if along_x else Vector3(-slope_angle, 0, 0))
+	# The hidden ramp has to rise the way the stairs go, so its tilt is taken from the direction of
+	# travel: a flight running back down the -x or -z axis is the same stairs reflected, and a fixed
+	# sign leaves its collider leaning the wrong way.
+	var tilt := Vector3(0, 0, slope_angle * signf(top.x - bottom.x)) if along_x else Vector3(-slope_angle * signf(top.z - bottom.z), 0, 0)
+	var slope := add_box(parent, label + "RampCollision", slope_center, slope_size, mat, tilt)
 	slope.get_child(0).visible = false
 	for side: String in seal:
 		var sign_side := -1.0 if side.begins_with("-") else 1.0
@@ -282,11 +312,12 @@ static func add_box(parent: Node3D, label: String, pos: Vector3, size: Vector3, 
 # A slab whose top face passes through both walkable endpoints. Extend it
 # slightly into each adjoining floor so the collision surfaces have no gap.
 static func add_ramp(parent: Node3D, label: String, entry: Vector3, landing: Vector3, width: float, mat: StandardMaterial3D, trim: StandardMaterial3D = null) -> void:
+	_warn_ramp(label, entry, landing)
 	var delta := landing - entry
 	var angle := atan(-delta.y / delta.z)
 	var normal := Vector3(0, cos(angle), sin(angle))
-	var length := Vector2(delta.y, delta.z).length() + 0.4
-	var center := (entry + landing) * 0.5 - normal * 0.2
+	var length := Vector2(delta.y, delta.z).length() + APRON
+	var center := (entry + landing) * 0.5 - normal * 0.2 - Vector3(0, delta.y, delta.z).normalized() * (APRON * 0.5 - 0.05)
 	var rotation := Vector3(angle, 0, 0)
 	add_box(parent, label, center, Vector3(width, 0.4, length), mat, rotation)
 	if trim != null:
