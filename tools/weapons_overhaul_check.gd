@@ -47,6 +47,7 @@ func _process(_delta: float) -> bool:
 		game.game_state = "playing"
 		target = game.mp.bots.values()[0]
 		_roster_checks()
+		_aim_checks()
 		_alt_checks()
 		_glaive_checks()
 		_arena_pickups()
@@ -91,6 +92,27 @@ func _roster_checks() -> void:
 	_check("alt fire defaults to right mouse", alt_ok)
 	_check("no Fred binding remains", not fred_binding)
 	_check("alt hints cover the roster", game.ALT_HINTS.size() == game.WEAPON_NAMES.size())
+
+func _aim_checks() -> void:
+	_own(0)
+	game.aim_toggled = false
+	game._update_stance(0.016)
+	_check("aim is off until toggled", not game.aiming)
+	game.aim_toggled = true
+	game._update_stance(0.016)
+	_check("aim toggle turns aim on and it stays", game.aiming)
+	game._request_weapon_switch(0)
+	_check("switching weapons drops toggled aim", not game.aim_toggled)
+	# The sniper aims while its alt-fire button (right mouse by default) is held.
+	_own(3)
+	game.aim_toggled = false
+	Input.action_press("alt_fire")
+	game._update_stance(0.016)
+	_check("sniper aims while right mouse is held", game.aiming)
+	Input.action_release("alt_fire")
+	game._update_stance(0.016)
+	_check("sniper un-aims when right mouse is released", not game.aiming)
+	_check("sniper alt hint is aim/scope", game.ALT_HINTS[3] != "")
 
 func _alt_checks() -> void:
 	# Rifle burst: one press, three shots staggered by the alt timer.

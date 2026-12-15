@@ -85,7 +85,7 @@ const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210, 18, 180, 42, 24, 9, 30, 18, 36, 2
 const WEAPON_RESPAWN := 7.0
 # Right-click alternate fire, one line per gun (shown in the HUD on weapon switch).
 # LMB fire, RMB alt fire, MMB aim/scope, wheel cycles (settings.gd defaults).
-const ALT_HINTS := ["3-ROUND BURST", "AIRBURST ROCKET / DETONATE", "CONCENTRATED SLUG", "", "CHARGED DISCHARGE (HOLD)", "OVERCHARGE PIERCE x5", "FOCUSED STREAM", "DOUBLE CHAIN", "SHORT-FUSE GRENADE", "RAPID PLASMA BOLTS", "AREA-DENIAL DISC", "DETONATE MINES", "RECALL ALL BLADES", "RADIAL PULSE", "PLACE PORTAL B"]
+const ALT_HINTS := ["3-ROUND BURST", "AIRBURST ROCKET / DETONATE", "CONCENTRATED SLUG", "HOLD TO AIM / SCOPE", "CHARGED DISCHARGE (HOLD)", "OVERCHARGE PIERCE x5", "FOCUSED STREAM", "DOUBLE CHAIN", "SHORT-FUSE GRENADE", "RAPID PLASMA BOLTS", "AREA-DENIAL DISC", "DETONATE MINES", "RECALL ALL BLADES", "RADIAL PULSE", "PLACE PORTAL B"]
 const RIFLE_DAMAGE := 22    # 5 shots, 0.88 s: the baseline every pickup should beat somehow
 const SNIPER_DAMAGE := 100  # health never goes over 100, so this is always a one-shot kill
 const SNIPER_WAIT := 1.4
@@ -352,6 +352,7 @@ var slide_direction := Vector3.ZERO
 var kick_landed := false
 var kick_leg: Node3D
 var aiming := false
+var aim_toggled := false   # middle-click aim toggle; dropped on switch/portal/driving
 var aim_blend := 0.0
 var portals
 var has_portal := false
@@ -591,6 +592,7 @@ func _update_weapon_switching(delta: float) -> void:
 					_fire_rocket()
 
 func _request_weapon_switch(new_weapon: int, queue_fire: bool = false) -> void:
+	aim_toggled = false
 	if queue_fire:
 		queued_rocket_fire = true
 	if new_weapon == selected_weapon:
@@ -858,7 +860,11 @@ func _stance_speed(input_dir: Vector2) -> float:
 	return MAX_SPEED
 
 func _update_stance(delta: float) -> void:
-	aiming = game_state == "playing" and Input.is_action_pressed("aim") and not portal_ready()
+	# Aim: the aim button (middle mouse by default) toggles; the sniper also aims
+	# while its alternate-fire button (right mouse by default) is held.
+	if portal_ready() or driving:
+		aim_toggled = false
+	aiming = game_state == "playing" and not portal_ready() and (aim_toggled or (selected_weapon == 3 and Input.is_action_pressed("alt_fire")))
 	aim_blend = move_toward(aim_blend, 1.0 if aiming else 0.0, delta * 7.0)
 	var running := Vector2(player.velocity.x, player.velocity.z).length() > MAX_SPEED + 0.5
 	var wide := HIP_FOV + (6.0 if running and player.is_on_floor() else 0.0)
@@ -1488,6 +1494,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_shoot_portal(1)
 		elif event.is_action_pressed("fire") and portal_ready():
 			_shoot_portal(0)
+		elif event.is_action_pressed("aim") and not portal_ready():
+			aim_toggled = not aim_toggled
 		elif event.is_action_pressed("fire") and switch_state == SwitchState.NONE:
 			_fire_selected()
 		elif event.is_action_pressed("grapple"):
@@ -4121,6 +4129,8 @@ func _reset_weapons() -> void:
 	switch_timer = 0.0
 	queued_rocket_fire = false
 	laser_charge = 0.0
+	aim_toggled = false
+	aiming = false
 	rifle_burst_left = 0
 	rifle_burst_t = 0.0
 	if is_instance_valid(charge_orb):

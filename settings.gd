@@ -15,7 +15,7 @@ const ACTIONS := [
 	["grapple", "GRAPPLE (HOLD)", "k", KEY_Q],
 	["fire", "FIRE", "m", MOUSE_BUTTON_LEFT],
 	["alt_fire", "ALT FIRE", "m", MOUSE_BUTTON_RIGHT],
-	["aim", "AIM", "m", MOUSE_BUTTON_MIDDLE],
+	["aim", "AIM (TOGGLE)", "m", MOUSE_BUTTON_MIDDLE],
 	["flashlight", "FLASHLIGHT", "k", KEY_F],
 	["weapon_1", "RIFLE", "k", KEY_1],
 	["weapon_2", "LAUNCHER", "k", KEY_2],
