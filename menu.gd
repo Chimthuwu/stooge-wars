@@ -1892,11 +1892,17 @@ func _graphics_page() -> void:
 	_cycle("msaa", "ANTI-ALIASING", settings.MSAA, settings.msaa, func(i):
 		settings.msaa = i
 		settings.touch_quality())
+	_cycle("view_distance", "VIEW DISTANCE", settings.DISTANCES, settings.view_distance, func(i):
+		settings.view_distance = i
+		settings.touch_quality())
+	_cycle("detail_distance", "CITY DETAIL", settings.DISTANCES, settings.detail_distance, func(i):
+		settings.detail_distance = i
+		settings.touch_quality())
 	var scale := _slider("RENDER SCALE", 0.5, 1.0, 0.05, settings.render_scale, func(v):
 		settings.render_scale = v
 		settings.touch_quality())
 	scale.name = "scale"
-	_label(column, "Shadows: shadow map size and softness. Effects: how many particles rain, ash and sparks keep. Lighting: glow and soft light shadows. Textures: filtering. Render scale: the 3D resolution.", 12, DIM)
+	_label(column, "Shadows: shadow map size and softness. Effects: how many particles rain, ash and sparks keep. Lighting: glow and soft light shadows. Textures: filtering. View distance: how far the open world's skyline reaches. City detail: how many fully built blocks stand round you. Render scale: the 3D resolution.", 12, DIM)
 	_options_done()
 	find_child("display_forward" if not OS.has_feature("web") else "preset_forward", true, false).grab_focus()
 

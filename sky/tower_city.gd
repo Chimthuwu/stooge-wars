@@ -34,14 +34,15 @@ func build_home() -> void:
 # The arcologies: giants on the horizon. block x, block z, height, width.
 const GIANTS := [[-17, -21, 1250.0, 90.0], [24, 9, 1050.0, 70.0], [-25, 8, 1420.0, 100.0],
 	[5, 26, 950.0, 60.0], [11, -29, 1150.0, 80.0]]
-const FAR := 34              # blocks of silhouette each way
+const FAR := 34              # blocks of silhouette each way (the default; VIEW DISTANCE sets far_reach)
+var far_reach := FAR
 const FAR_ROWS := 3          # rows of it worked out each frame while moving
 
 var known: Dictionary = {}   # tower() results
 var far_walls: MultiMeshInstance3D
 var far_centre := Vector2i.ZERO
 var next_centre := Vector2i.ZERO
-var next_row := FAR + 1
+var next_row := FAR + 1   # past far_reach: nothing being worked out
 var next_items: Array = []
 
 # Which tower stands on a block: its top height, width and colour. Height 0 means a gap.
@@ -1216,12 +1217,30 @@ func blocked(at: Vector3, half: float) -> bool:
 func build_far() -> void:
 	far_walls = Far.batch(self, Far.box(), far_material)
 	var items: Array = []
-	for row in range(-FAR, FAR + 1):
+	far_reach = _far_reach()
+	next_row = far_reach + 1
+	for row in range(-far_reach, far_reach + 1):
 		_far_row(far_centre, row, items)
 	Far.fill(far_walls, items)
 	_build_giants()
 
 var far_trees := false
+
+func _far_reach() -> int:
+	var level := 2
+	if game and game.get("settings") and game.settings.get("view_distance") != null:
+		level = clampi(int(game.settings.view_distance), 0, 3)
+	return [22, 28, 34, 44][level]
+
+# A new reach is worked out over the next frames, like any move of the far field.
+func set_view_distance() -> void:
+	var reach := _far_reach()
+	if reach == far_reach or far_walls == null:
+		return
+	far_reach = reach
+	next_centre = Vector2i(centre.x, centre.z)
+	next_row = -far_reach
+	next_items = []
 
 func far_look(trees: bool) -> void:
 	if trees == far_trees or far_walls == null:
@@ -1234,28 +1253,28 @@ func far_look(trees: bool) -> void:
 
 # As you travel, the next field of silhouettes is worked out a little at a time.
 func update_far() -> void:
-	if next_row > FAR:
+	if next_row > far_reach:
 		var moved := (Vector2i(centre.x, centre.z) - far_centre).abs()
 		if moved.x < 5 and moved.y < 5:
 			return
 		next_centre = Vector2i(centre.x, centre.z)
-		next_row = -FAR
+		next_row = -far_reach
 		next_items = []
 	# Work rows until about 1.5 ms is spent (at least one), instead of a fixed count.
 	var began := Time.get_ticks_usec()
-	while next_row <= FAR:
+	while next_row <= far_reach:
 		_far_row(next_centre, next_row, next_items)
 		next_row += 1
 		if Time.get_ticks_usec() - began > 1500:
 			break
-	if next_row > FAR:
+	if next_row > far_reach:
 		far_centre = next_centre
 		Far.fill(far_walls, next_items)
 
 func _far_row(middle: Vector2i, row: int, items: Array) -> void:
 	var z := middle.y + row
-	for x in range(middle.x - FAR, middle.x + FAR + 1):
-		if Vector2(x - middle.x, row).length() > FAR:
+	for x in range(middle.x - far_reach, middle.x + far_reach + 1):
+		if Vector2(x - middle.x, row).length() > far_reach:
 			continue
 		var here := tower(x, z)
 		if here.top == 0.0:
