@@ -7,9 +7,9 @@ extends RefCounted
 #
 #   0 m   the main deck: a great stone floor with a broken arch over it, broken pillars, and a
 #         parapet with four ways out
-#   3 m   the lake bridges: two long spans north and south, one broken span east with a creep
-#         route under the gap, and a low causeway west
-#   6 m   the outer platforms: north and south, over open water
+#   2.4 m the lake bridges: two spans north and south, a fallen one east with a walk under it, and
+#         a low causeway west. Every way up is a shallow flight, none steeper than 17 degrees
+#   5.6 m the outer platforms, over open water
 #   8 m   the side galleries on the main deck, reached by stairs
 #
 # Water is lethal below VOID_Y. Every deck is above it, and the bridge edges say where the
@@ -22,8 +22,8 @@ const Navigation := preload("res://arena_navigation.gd")
 const WATER_Y := -7.0
 const VOID_Y := -8.5
 const DECK_HALF := 30.0
-const BRIDGE_Y := 3.0
-const PLATFORM_Y := 6.0
+const BRIDGE_Y := 2.4
+const PLATFORM_Y := 5.6
 
 static func grade() -> Dictionary:
 	return {
@@ -114,25 +114,29 @@ static func build(root: Node3D) -> Dictionary:
 			_box(root, "GalleryLeg", Vector3(side * 22.0, 3.8, leg), Vector3(1.4, 7.6, 1.4), stone)
 		for rail in [-10.6, 10.6]:
 			_box(root, "GalleryRail", Vector3(side * 21.0, 9.0, rail), Vector3(16.0, 1.0, 0.4), brass)
-		# Stairs up from the deck, cut into the deck side.
-		Builder.add_stairs(root, "GalleryStair", Vector3(side * 13.0, 0, 0), Vector3(side * 21.0, 8.0, 0), 4.5, stone, ["-z", "+z"])
+		# Stairs up from the deck to the gallery, run along the deck's side so they land on the
+		# gallery's edge instead of climbing into its underside.
+		Builder.add_stairs(root, "GalleryStair", Vector3(side * 21.0, 0, 30.0), Vector3(side * 21.0, 8.0, 11.0), 4.5, stone, ["-x", "+x"])
 
 	# ---------------------------------------------------------------- the bridges
 	var ramps: Array = []
 	# North and south: a bridge deck at 3 m, a ramp up from the main deck and a ramp up to the
 	# platform at 6 m. Both intact.
 	for dir in [-1.0, 1.0]:
-		var bridge_z: float = dir * 41.0
-		_box(root, "LakeBridge", Vector3(0, BRIDGE_Y - 0.4, bridge_z), Vector3(12.0, 0.8, 22.0), floor_mat)
+		var bridge_z: float = dir * 36.5
+		_box(root, "LakeBridge", Vector3(0, BRIDGE_Y - 0.4, bridge_z), Vector3(12.0, 0.8, 11.0), floor_mat)
 		for rail in [-5.9, 5.9]:
-			_box(root, "BridgeRail", Vector3(rail, BRIDGE_Y + 0.6, bridge_z), Vector3(0.3, 1.2, 22.0), brass)
-		for post in [-11.0, 0.0, 11.0]:
+			_box(root, "BridgeRail", Vector3(rail, BRIDGE_Y + 0.6, bridge_z), Vector3(0.3, 1.2, 11.0), brass)
+		for post in [-5.0, 0.0, 5.0]:
 			_box(root, "BridgePier", Vector3(0, BRIDGE_Y * 0.5 - 3.0, bridge_z + post), Vector3(1.2, 8.0, 1.2), stone)
-		Builder.add_ramp(root, "BridgeRampIn", Vector3(0, 0, dir * 25.0), Vector3(0, BRIDGE_Y + 0.4, dir * 31.0), 12.0, floor_mat, trim)
-		ramps.append({"entry": Vector3(0, 0, dir * 25.0), "landing": Vector3(0, BRIDGE_Y + 0.4, dir * 31.0)})
-		# The last two metres rise to the platform and are a ramp, not a step.
-		Builder.add_ramp(root, "BridgeRampOut", Vector3(0, BRIDGE_Y + 0.4, dir * 49.0), Vector3(0, PLATFORM_Y + 0.4, dir * 53.0), 12.0, floor_mat, trim)
-		ramps.append({"entry": Vector3(0, BRIDGE_Y + 0.4, dir * 49.0), "landing": Vector3(0, PLATFORM_Y + 0.4, dir * 53.0)})
+		# Up onto the span: 2.4 m over 11 m of run.
+		Builder.add_ramp(root, "BridgeRampIn", Vector3(0, 0, dir * 20.0), Vector3(0, BRIDGE_Y, dir * 31.0), 12.0, floor_mat, trim)
+		ramps.append({"entry": Vector3(0, 0, dir * 20.0), "landing": Vector3(0, BRIDGE_Y, dir * 31.0)})
+		# And on up to the outer platform: 3.2 m over 11 m, laid over the length of the span.
+		Builder.add_ramp(root, "BridgeRampOut", Vector3(0, BRIDGE_Y, dir * 42.0), Vector3(0, PLATFORM_Y, dir * 53.0), 12.0, floor_mat, trim)
+		ramps.append({"entry": Vector3(0, BRIDGE_Y, dir * 42.0), "landing": Vector3(0, PLATFORM_Y, dir * 53.0)})
+		for rail in [-5.9, 5.9]:
+			_box(root, "BridgeUpRail", Vector3(rail, 4.2, dir * 47.5), Vector3(0.3, 1.0, 11.0), brass)
 		# Outer platform over open water.
 		_box(root, "OuterDeck", Vector3(0, PLATFORM_Y - 0.4, dir * 63.0), Vector3(26.0, 0.8, 20.0), floor_mat)
 		_box(root, "OuterParapet", Vector3(0, PLATFORM_Y + 0.7, dir * 72.6), Vector3(26.0, 1.4, 0.6), brick)
@@ -141,37 +145,36 @@ static func build(root: Node3D) -> Dictionary:
 			_box(root, "OuterLeg", Vector3(corner, PLATFORM_Y * 0.5 - 1.0, dir * 68.0), Vector3(1.6, 14.0, 1.6), stone)
 		Builder.add_detail(root, "OuterInlay", Vector3(0, PLATFORM_Y + 0.02, dir * 63.0), Vector3(18.0, 0.06, 0.4), trim)
 	# West: a causeway just above the water, then a ramp up to the platform at 3 m.
-	_box(root, "Causeway", Vector3(-41.0, 0.2, 0), Vector3(26.0, 0.8, 12.0), floor_mat)
+	_box(root, "Causeway", Vector3(-41.0, -0.4, 0), Vector3(26.0, 0.8, 12.0), floor_mat)
 	for rail in [-5.9, 5.9]:
 		_box(root, "CausewayRail", Vector3(-41.0, 0.9, rail), Vector3(26.0, 1.0, 0.3), brass)
 	for post in [-51.0, -41.0, -31.0]:
-		_box(root, "CausewayPier", Vector3(post, -3.4, 0), Vector3(1.0, 8.0, 1.0), stone)
-	Builder.add_ramp_x(root, "CausewayRampOut", Vector3(-54.0, 0.6, 0), Vector3(-58.0, 3.0, 0), 12.0, floor_mat)
-	ramps.append({"entry": Vector3(-54.0, 0.6, 0), "landing": Vector3(-58.0, 3.0, 0)})
-	_box(root, "WestDeck", Vector3(-64.0, 2.6, 0), Vector3(20.0, 0.8, 26.0), floor_mat)
-	_box(root, "WestParapet", Vector3(-73.6, 3.7, 0), Vector3(0.6, 1.4, 26.0), brick)
+		_box(root, "CausewayPier", Vector3(post, -3.9, 0), Vector3(1.0, 7.0, 1.0), stone)
+	Builder.add_ramp_x(root, "CausewayRampOut", Vector3(-49.0, 0.0, 0), Vector3(-58.0, BRIDGE_Y, 0), 12.0, floor_mat)
+	ramps.append({"entry": Vector3(-49.0, 0.0, 0), "landing": Vector3(-58.0, BRIDGE_Y, 0)})
+	_box(root, "WestDeck", Vector3(-68.0, BRIDGE_Y - 0.4, 0), Vector3(20.0, 0.8, 26.0), floor_mat)
+	_box(root, "WestParapet", Vector3(-77.6, BRIDGE_Y + 1.1, 0), Vector3(0.6, 1.4, 26.0), brick)
 	for leg in [-10.0, 10.0]:
-		_box(root, "WestLeg", Vector3(-70.0, -2.0, leg), Vector3(1.6, 14.0, 1.6), stone)
+		_box(root, "WestLeg", Vector3(-74.0, -2.6, leg), Vector3(1.6, 14.0, 1.6), stone)
 
 	# East: two spans at 3 m with a gap you have to jump, and a creep route under it that a bot
 	# (which has no jump at all) can walk.
-	_box(root, "EastSpanIn", Vector3(38.0, BRIDGE_Y - 0.4, 0), Vector3(16.0, 0.8, 12.0), floor_mat)
-	for rail in [-2.8, 2.8]:
-		_box(root, "EastSpanRail", Vector3(38.0, BRIDGE_Y + 0.6, rail), Vector3(16.0, 1.2, 0.3), brass)
-	Builder.add_ramp_x(root, "EastRampIn", Vector3(27.0, 0, 0), Vector3(30.0, BRIDGE_Y, 0), 6.0, floor_mat)
-	ramps.append({"entry": Vector3(27.0, 0, 0), "landing": Vector3(30.0, BRIDGE_Y, 0)})
-	# Under the broken span: two long, shallow flights down to the water's edge and up again. A
-	# player can jump the gap above; a bot, which has no jump at all, walks this.
-	Builder.add_ramp_x(root, "EastWalkA", Vector3(30.0, 0.0, 0), Vector3(42.0, 1.5, 0), 12.0, floor_mat)
-	Builder.add_ramp_x(root, "EastWalkB", Vector3(42.0, 1.5, 0), Vector3(55.0, BRIDGE_Y, 0), 12.0, floor_mat)
-	ramps.append({"entry": Vector3(30.0, 0.0, 0), "landing": Vector3(42.0, 1.5, 0)})
-	ramps.append({"entry": Vector3(42.0, 1.5, 0), "landing": Vector3(55.0, BRIDGE_Y, 0)})
+	# The east span fell: the ruin hangs out of reach over the water, and the way across is the
+	# walk beneath it, two shallow flights on stone.
+	Builder.add_detail(root, "EastRuinA", Vector3(36.0, BRIDGE_Y + 1.2, 0), Vector3(14.0, 0.8, 12.0), floor_mat)
+	Builder.add_detail(root, "EastRuinB", Vector3(48.0, BRIDGE_Y + 0.2, 1.0), Vector3(6.0, 0.8, 9.0), floor_mat)
+	for rail in [-5.6, 5.6]:
+		Builder.add_detail(root, "EastRuinRail", Vector3(36.0, BRIDGE_Y + 2.1, rail), Vector3(14.0, 1.0, 0.3), brass)
+	Builder.add_ramp_x(root, "EastWalkA", Vector3(30.0, 0.0, 0), Vector3(42.0, 1.2, 0), 12.0, floor_mat)
+	Builder.add_ramp_x(root, "EastWalkB", Vector3(42.0, 1.2, 0), Vector3(54.0, BRIDGE_Y, 0), 12.0, floor_mat)
+	ramps.append({"entry": Vector3(30.0, 0.0, 0), "landing": Vector3(42.0, 1.2, 0)})
+	ramps.append({"entry": Vector3(42.0, 1.2, 0), "landing": Vector3(54.0, BRIDGE_Y, 0)})
 	for rail in [-5.9, 5.9]:
-		_box(root, "EastWalkRail", Vector3(42.5, 1.9, rail), Vector3(25.0, 0.9, 0.3), brass)
-	_box(root, "EastDeck", Vector3(64.0, 2.6, 0), Vector3(20.0, 0.8, 26.0), floor_mat)
-	_box(root, "EastParapet", Vector3(73.6, 3.7, 0), Vector3(0.6, 1.4, 26.0), brick)
+		_box(root, "EastWalkRail", Vector3(42.5, 1.7, rail), Vector3(25.0, 0.9, 0.3), brass)
+	_box(root, "EastDeck", Vector3(64.0, BRIDGE_Y - 0.4, 0), Vector3(20.0, 0.8, 26.0), floor_mat)
+	_box(root, "EastParapet", Vector3(73.6, BRIDGE_Y + 1.1, 0), Vector3(0.6, 1.4, 26.0), brick)
 	for leg in [-10.0, 10.0]:
-		_box(root, "EastLeg", Vector3(70.0, -2.0, leg), Vector3(1.6, 14.0, 1.6), stone)
+		_box(root, "EastLeg", Vector3(70.0, -2.6, leg), Vector3(1.6, 14.0, 1.6), stone)
 
 	# ---------------------------------------------------------------- lights, pads, water eyes
 	Builder._build_jump_pad_mesh(root, Vector3(0, 0.1, -12), violet_glow, brass, Color(0.6, 0.3, 1.0))
@@ -193,7 +196,7 @@ static func build(root: Node3D) -> Dictionary:
 	var spawns := [
 		Vector3(20, 0.3, 20), Vector3(-20, 0.3, -20),
 		Vector3(0, PLATFORM_Y + 0.3, -63), Vector3(0, PLATFORM_Y + 0.3, 63),
-		Vector3(64, 3.3, 0), Vector3(-64, 3.3, 0),
+		Vector3(64, BRIDGE_Y + 0.3, 0), Vector3(-68, BRIDGE_Y + 0.3, 0),
 		Vector3(21, 8.3, 0), Vector3(-21, 8.3, 0),
 	]
 	var pickups := [
@@ -204,7 +207,7 @@ static func build(root: Node3D) -> Dictionary:
 		{"pos": Vector3(-21, 8.9, 0), "kind": "flak"},
 		{"pos": Vector3(21, 8.9, 0), "kind": "flak"},
 		{"pos": Vector3(0, PLATFORM_Y + 0.9, -63), "kind": "launcher"},
-		{"pos": Vector3(0, PLATFORM_Y + 0.9, 45), "kind": "health"},
+		{"pos": Vector3(0, BRIDGE_Y + 0.9, 36), "kind": "health"},
 		{"pos": Vector3(64, BRIDGE_Y + 0.9, 0), "kind": "sniper"},
 		{"pos": Vector3(-64, BRIDGE_Y + 0.9, 0), "kind": "health"},
 		{"pos": Vector3(-41, 1.3, 0), "kind": "ammo"},
@@ -219,11 +222,11 @@ static func build(root: Node3D) -> Dictionary:
 		"mc": Vector3(0, 0.2, 0),
 		"dn": Vector3(0, 0.2, -25), "ds": Vector3(0, 0.2, 25),
 		"de": Vector3(25, 0.2, 0), "dw": Vector3(-25, 0.2, 0),
-		"gn": Vector3(0, 3.6, -36), "gs": Vector3(0, 3.6, 36),
-		"cw": Vector3(-41, 0.6, 0), "en": Vector3(38, 3.2, 0),
-		"ew": Vector3(42.0, 1.7, 0),
-		"on": Vector3(0, PLATFORM_Y + 0.6, -63), "os": Vector3(0, PLATFORM_Y + 0.6, 63),
-		"oe": Vector3(64, BRIDGE_Y + 0.2, 0), "ow": Vector3(-64, BRIDGE_Y + 0.2, 0),
+		"gn": Vector3(0, BRIDGE_Y + 0.2, -36), "gs": Vector3(0, BRIDGE_Y + 0.2, 36),
+		"cw": Vector3(-41, 0.2, 0), "en": Vector3(30.5, 0.2, 0),
+		"ew": Vector3(42.0, 1.4, 0),
+		"on": Vector3(0, PLATFORM_Y + 0.2, -63), "os": Vector3(0, PLATFORM_Y + 0.2, 63),
+		"oe": Vector3(64, BRIDGE_Y + 0.2, 0), "ow": Vector3(-68, BRIDGE_Y + 0.2, 0),
 		"ge": Vector3(21, 8.2, 0), "gw": Vector3(-21, 8.2, 0),
 	}
 	var edges := [
@@ -242,6 +245,10 @@ static func build(root: Node3D) -> Dictionary:
 			{"pos": Vector3(0, 0.1, -12), "target_deck": Vector3(21, 8.4, 0), "impulse": 15.0},
 			{"pos": Vector3(-12, 0.1, 6), "target_deck": Vector3(-21, 8.4, 0), "impulse": 15.0}],
 		"ramps": ramps,
+		# The two flights from the deck up to the side galleries.
+		"stairs": [
+			{"entry": Vector3(-21, 0, 30), "landing": Vector3(-21, 8, 11)},
+			{"entry": Vector3(21, 0, 30), "landing": Vector3(21, 8, 11)}],
 		"pickups": pickups,
 		"portal_spot": Vector3(8, 0.8, 8),
 		"weapon_spots": spots,
