@@ -12,7 +12,7 @@ const ENERGY := Color(0.88, 1.0, 0.36)   # game.gd tints pickup labels with thes
 const MAYHEM := Color(1.0, 0.15, 0.55)
 # Rifle, launcher, flak, sniper, laser.
 const GUN_COLORS := [Color(0.72, 1.0, 0.25), Color(1.0, 0.24, 0.42), Color(1.0, 0.86, 0.3), Color(0.76, 0.36, 1.0), Color(0.1, 0.75, 1.0), Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2),
-	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.95, 0.55, 0.2), Color(1.0, 0.16, 0.72)]
+	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.95, 0.55, 0.2)]
 const NAME_FLASH := 1.6
 
 var game
@@ -213,6 +213,24 @@ func _draw_weapon() -> void:
 		var alpha := clampf(flash * 2.5, 0.0, 1.0)
 		var slide := maxf(0.0, flash - (NAME_FLASH - 0.15)) * 160.0
 		_text(Vector2(size.x - 26 + slide, at.y - 10), game.WEAPON_NAMES[gun], 22, Color(color, alpha), 2)
+		var hint: String = game.ALT_HINTS[gun] if gun < game.ALT_HINTS.size() else ""
+		if not hint.is_empty():
+			var key := "RMB"
+			if is_instance_valid(game.settings) and game.settings.bindings.has("alt_fire"):
+				key = game.settings.key_name("alt_fire")
+			_text(Vector2(size.x - 26, at.y - 32), "ALT %s: %s" % [key, hint], 14, Color(color, alpha), 2)
+	if gun == 12 and is_instance_valid(game.extras):
+		# Glaive: three slots — outbound (bright), returning (amber), free (dim).
+		var states: Array = game.extras.glaive_slots()
+		for s in 3:
+			var st: String = states[s] if s < states.size() else "free"
+			var c: Color = Color(0.95, 0.92, 0.85) if st == "out" else (Color(1.0, 0.6, 0.15) if st == "back" else Color(0.45, 0.45, 0.42, 0.55))
+			var px: float = at.x + 108 + s * 18.0
+			draw_circle(Vector2(px, at.y + 58), 5.0, Color(0, 0, 0, 0.7))
+			draw_circle(Vector2(px, at.y + 58), 3.5, c)
+	if gun == 4 and game.laser_charge > 0.01:
+		draw_rect(Rect2(at + Vector2(14, -8), Vector2(120, 4)), Color(color, 0.25))
+		draw_rect(Rect2(at + Vector2(14, -8), Vector2(120 * game.laser_charge, 4)), color)
 
 # The module's two portals: solid when open, a white mark on the one you shoot next.
 func _draw_portals(at: Vector2, in_hand: bool) -> void:

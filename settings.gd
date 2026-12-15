@@ -14,7 +14,8 @@ const ACTIONS := [
 	["crouch", "CROUCH / SLIDE", "k", KEY_C],
 	["grapple", "GRAPPLE (HOLD)", "k", KEY_Q],
 	["fire", "FIRE", "m", MOUSE_BUTTON_LEFT],
-	["aim", "AIM", "m", MOUSE_BUTTON_RIGHT],
+	["alt_fire", "ALT FIRE", "m", MOUSE_BUTTON_RIGHT],
+	["aim", "AIM", "m", MOUSE_BUTTON_MIDDLE],
 	["flashlight", "FLASHLIGHT", "k", KEY_F],
 	["weapon_1", "RIFLE", "k", KEY_1],
 	["weapon_2", "LAUNCHER", "k", KEY_2],
@@ -31,7 +32,6 @@ const ACTIONS := [
 	["weapon_13", "GLAIVE", "k", KEY_B],
 	["weapon_14", "THUMPER", "k", KEY_G],
 	["weapon_15", "PORTAL GUN", "k", KEY_V],
-	["weapon_16", "FRED'S GRENADE LAUNCHER", "k", KEY_N],
 	["weapon_next", "NEXT WEAPON", "m", MOUSE_BUTTON_WHEEL_DOWN],
 	["weapon_prev", "LAST WEAPON", "m", MOUSE_BUTTON_WHEEL_UP],
 ]
@@ -55,7 +55,7 @@ const PAD_DEFAULTS := {
 	"move_forward": ["ja", JOY_AXIS_LEFT_Y, -1], "move_back": ["ja", JOY_AXIS_LEFT_Y, 1],
 	"move_left": ["ja", JOY_AXIS_LEFT_X, -1], "move_right": ["ja", JOY_AXIS_LEFT_X, 1],
 	"jump": ["jb", JOY_BUTTON_A, 0], "sprint": ["jb", JOY_BUTTON_LEFT_STICK, 0], "crouch": ["jb", JOY_BUTTON_B, 0],
-	"grapple": ["jb", JOY_BUTTON_LEFT_SHOULDER, 0], "fire": ["ja", JOY_AXIS_TRIGGER_RIGHT, 1], "aim": ["ja", JOY_AXIS_TRIGGER_LEFT, 1],
+	"grapple": ["jb", JOY_BUTTON_LEFT_SHOULDER, 0], "fire": ["ja", JOY_AXIS_TRIGGER_RIGHT, 1], "aim": ["ja", JOY_AXIS_TRIGGER_LEFT, 1], "alt_fire": ["jb", JOY_BUTTON_RIGHT_STICK, 0],
 	"flashlight": ["jb", JOY_BUTTON_X, 0], "weapon_next": ["jb", JOY_BUTTON_RIGHT_SHOULDER, 0], "weapon_prev": ["jb", JOY_BUTTON_Y, 0],
 }
 # Right stick look: its own actions, so the game reads one input system for everything.
@@ -297,6 +297,10 @@ func load_file() -> void:
 			var saved = file.get_value("keys", id, 0)  # a null default would log an error
 			if saved is Array and saved.size() == 2:
 				bindings[id] = [str(saved[0]), int(saved[1])]
+		# Weapons overhaul: aim moved from right-click to middle-click, so a saved
+		# right-click aim becomes middle-click and right-click is free for ALT FIRE.
+		if bindings.get("aim") == ["m", MOUSE_BUTTON_RIGHT]:
+			bindings["aim"] = ["m", MOUSE_BUTTON_MIDDLE]
 		game.master_volume = clampf(float(file.get_value("audio", "master", game.master_volume)), 0.0, 1.0)
 		music_volume = clampf(float(file.get_value("audio", "music", music_volume)), 0.0, 1.0)
 		hell_flashes = clampf(file.get_value("presentation","hell_flashes",hell_flashes),0,1)

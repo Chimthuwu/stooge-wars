@@ -144,9 +144,11 @@ func _eiffel(at: Vector2) -> void:
 				_beam(a, b, thick[i], iron)
 	# The three floors you can stand on, and a gun on each.
 	var floors := [[240.0, 92.0, "shotgun"], [470.0, 56.0, "launcher"], [620.0, 34.0, "sniper"]]
-	for f in floors:
+	for fi in floors.size():
+		var f: Array = floors[fi]
 		_b(Vector3(at.x, float(f[0]) - 1.0, at.y), Vector3(f[1], 2, f[1]), iron)
 		_gun(Vector3(at.x + float(f[1]) * 0.3, float(f[0]) + 1.2, at.y - float(f[1]) * 0.3), f[2])
+		_gun(Vector3(at.x - float(f[1]) * 0.3, float(f[0]) + 1.2, at.y + float(f[1]) * 0.3), ["rail", "glaive", "thump"][fi])
 	_b(Vector3(at.x, 700.0, at.y), Vector3(3, 160, 3), iron)
 	world.decoration(world, Vector3(at.x, 786.0, at.y), world.box_mesh(Vector3(6, 6, 6)), gold)
 

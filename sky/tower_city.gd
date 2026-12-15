@@ -154,7 +154,7 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 				var finds := RandomNumberGenerator.new()
 				finds.seed = hash([SEED, "roofloot", key.x, key.z])
 				if finds.randf() < 0.45:
-					add_loot(middle + Vector3(-width * 0.32, here.top + 0.7, width * 0.32), ["launcher", "shotgun", "sniper", "flak", "laser"][finds.randi_range(0, 4)])
+					add_loot(middle + Vector3(-width * 0.32, here.top + 0.7, width * 0.32), ["launcher", "shotgun", "sniper", "laser", "rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump", "plasma"][finds.randi_range(0, 12)])
 				var roll := rng.randf()
 				if roll < 0.25:
 					pad(roof, Vector3(width * 0.25, 0.5, -width * 0.25), here.rim)
@@ -1013,13 +1013,13 @@ func _room(root: Node3D, middle: Vector3, width: float, floor_y: float, key: Vec
 	_room_marks(root, key, half, y0, mid_top)
 
 	# Things worth the climb.
-	var guns := ["launcher", "shotgun", "sniper", "flak", "laser"]
+	var guns := ["launcher", "shotgun", "sniper", "laser", "rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump", "plasma"]
 	if last:
-		add_loot(_p(half * 0.35 - 1.0, 0.0, mid_top + 0.8), guns[rng.randi_range(0, 4)])
+		add_loot(_p(half * 0.35 - 1.0, 0.0, mid_top + 0.8), guns[rng.randi_range(0, guns.size() - 1)])
 		add_loot(_p(-half + 1.6, half * 0.45, mid_top + 0.8), "ammo")
 		add_loot(_p(-half + 1.6, -half * 0.45, mid_top + 0.8), "ammo")
 	else:
-		add_loot(_p(-1.5, 0.0, mid_top + 0.8), guns[rng.randi_range(0, 4)] if rng.randf() < 0.5 else "ammo")
+		add_loot(_p(-1.5, 0.0, mid_top + 0.8), guns[rng.randi_range(0, guns.size() - 1)] if rng.randf() < 0.5 else "ammo")
 	if rng.randf() < 0.6:
 		add_loot(_p(half - 1.5, half - 2.0, y0 + 0.8), "health")
 
@@ -1376,7 +1376,7 @@ func _playground(middle: Vector3, top: float, i: int) -> void:
 	var roof := block(self, middle + Vector3(0, top + 0.5, 0), Vector3(8, 1.0, 8), dark, i % 4)
 	pad(roof, Vector3(2.0, 0.5, 2.0), i % 4)
 	# The top of every spire is worth the climb.
-	add_loot(middle + Vector3(-2.2, top + 1.7, -2.2), ["launcher", "shotgun", "sniper", "flak", "laser"][i % 5])
+	add_loot(middle + Vector3(-2.2, top + 1.7, -2.2), ["launcher", "shotgun", "sniper", "laser", "rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump", "plasma"][i % 13])
 	for j in 6:
 		var angle := j * 1.15 + i
 		var at := middle + Vector3(cos(angle), 0, sin(angle)) * 11.0 + Vector3(0, top + 13.0 + j * 2.4, 0)

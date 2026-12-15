@@ -807,7 +807,7 @@ func _scenery(zone: Dictionary, hell: bool, corner: Vector3, rng: RandomNumberGe
 # ---------------------------------------------------------------- while playing
 
 func _station_loot(step: Dictionary) -> void:
-	var kinds := ["shotgun", "ammo", "launcher", "laser", "health", "flak", "sniper", "flak"]
+	var kinds := ["shotgun", "ammo", "launcher", "laser", "health", "flak", "sniper", "flak", "rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump"]
 	var at := _at(step)
 	game.take_sky_loot([{"pos": at + Vector3(3, 0.7, 0), "kind": "health"},
 		{"pos": at + Vector3(-3, 0.7, 0), "kind": kinds[step.station]}])
