@@ -927,7 +927,56 @@ func _stages() -> void:
 	# Build galleries after all approach positions are known.
 	for idx in stages.size():
 		_galleries(stages[idx], pads[idx].pos)
+		if idx > 0:
+			_pad_apron(idx)
 		depths._set_collisions_enabled(stages[idx].node, false)
+
+# The galleries leave each landing's incoming shaft open, so a fall off the shaft side of a landing went
+# down the shaft; where the deck below did not reach under all of it (landing 19's east rim is a metre
+# from landing 18's west one), nothing caught the fall short of the crypt floor 2.8 km down. An apron at
+# the launching deck's own height fills the rest of the shaft round the pad: a throw starts from the pad
+# and only goes up, a fall down the shaft lands beside the pad that throws you back. It keeps clear of
+# the shaft that brings you up to that deck, which must stay open from below.
+func _pad_apron(idx: int) -> void:
+	var pad: Vector3 = pads[idx].pos
+	var below: Dictionary = stages[idx - 1]
+	var shaft := Rect2(Vector2(pad.x, pad.z) - Vector2(12, 12), Vector2(24, 24))
+	var pieces: Array[Rect2] = [shaft]
+	var holes: Array[Rect2] = []
+	var deck_y: float = pad.y - 0.1
+	for stage in stages:
+		if absf(stage.top.y - deck_y) < 0.5:
+			holes.append(Rect2(Vector2(stage.top.x, stage.top.z) - stage.size * 0.5, stage.size))
+	for rest in rests:
+		if absf(rest.top.y - deck_y) < 0.5:
+			holes.append(Rect2(Vector2(rest.top.x - rest.half, rest.top.z - rest.half), Vector2(rest.half, rest.half) * 2.0))
+	var incoming: Vector3 = pads[idx - 1].pos
+	holes.append(Rect2(Vector2(incoming.x, incoming.z) - Vector2(13, 13), Vector2(26, 26)))
+	for hole in holes:
+		var next: Array[Rect2] = []
+		for piece in pieces:
+			next.append_array(_rect_minus(piece, hole))
+		pieces = next
+	for piece in pieces:
+		if minf(piece.size.x, piece.size.y) < 1.5:
+			continue
+		var at := piece.get_center()
+		_slab(below.node, "pad apron", Vector3(at.x, deck_y, at.y), piece.size, 2.0, climb_stone)
+
+func _rect_minus(a: Rect2, hole: Rect2) -> Array[Rect2]:
+	var cut := a.intersection(hole)
+	if not cut.has_area():
+		return [a]
+	var out: Array[Rect2] = []
+	if cut.position.x > a.position.x:
+		out.append(Rect2(a.position, Vector2(cut.position.x - a.position.x, a.size.y)))
+	if cut.end.x < a.end.x:
+		out.append(Rect2(Vector2(cut.end.x, a.position.y), Vector2(a.end.x - cut.end.x, a.size.y)))
+	if cut.position.y > a.position.y:
+		out.append(Rect2(Vector2(cut.position.x, a.position.y), Vector2(cut.size.x, cut.position.y - a.position.y)))
+	if cut.end.y < a.end.y:
+		out.append(Rect2(Vector2(cut.position.x, cut.end.y), Vector2(cut.size.x, a.end.y - cut.end.y)))
+	return out
 
 # The places to walk, in order, from the landing to the far deck (tests use this).
 func _course_route(i: int, top: Vector3, ahead: Vector3, far: Vector3) -> Array:
