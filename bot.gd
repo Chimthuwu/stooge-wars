@@ -345,6 +345,7 @@ func _update_bot(delta: float) -> void:
 
 	var pursuit_target := player.global_position
 	var lift_wait := false
+	var nav_route_ok := false
 	# Any map that publishes a navigation graph is navigated. No map index is involved: a map that
 	# has no graph (or no graph to reach the player) falls back to walking straight at them.
 	var nodes: Dictionary = game.arena_info.get("nav_nodes", {})
@@ -360,11 +361,17 @@ func _update_bot(delta: float) -> void:
 			# giving up and standing under the ledge.
 			route_ids = Navigation.route(nodes, edges, start_id, goal_id)
 		if route_ids.size() > 1:
+			nav_route_ok = true
 			var next_id: String = str(route_ids[1])
 			var waypoint: Vector3 = nodes[next_id]
 			if bot.global_position.distance_to(waypoint) < float(game.arena_info.get("nav_reach", 1.0)) and route_ids.size() > 2:
-				next_id = str(route_ids[2])
-				waypoint = nodes[next_id]
+				# Only skip ahead to a waypoint roughly in front of the bot: skipping to one
+				# behind/sideways cuts corners across edges and voids the route stays clear of.
+				var beyond: Vector3 = nodes[str(route_ids[2])]
+				var heading := bot.global_position.direction_to(waypoint)
+				if heading.dot(bot.global_position.direction_to(beyond)) > 0.3:
+					next_id = str(route_ids[2])
+					waypoint = beyond
 			pursuit_target = waypoint
 			if strict_graph:
 				var nav_lifts: Dictionary = game.arena_info.get("nav_lifts", {})
@@ -396,7 +403,9 @@ func _update_bot(delta: float) -> void:
 	# Tier traversal state machine (legacy ramp/pad arenas only):
 	if strict_graph:
 		pass
-	elif py >= 6.5 and by < 2.4: # Player is on elevated bridge deck or reactor platform
+	elif not nav_route_ok and py >= 6.5 and by < 2.4: # Player is on elevated bridge deck or reactor platform.
+		# With a nav route to the player the flights themselves are the way up: diverting to a
+		# jump pad instead loops the bot pad->flight->pad and it never mounts the deck.
 		if not bot_route_active:
 			if bot_jump_cooldown <= 0.0:
 				# Route to nearest jump pad
@@ -433,7 +442,7 @@ func _update_bot(delta: float) -> void:
 					bot_route_landing = nearest_ramp.landing
 					bot_route_target = nearest_ramp.entry
 
-	elif py > 2.2 and by < 2.4: # Player is on mid-catwalks or cooling ring
+	elif not nav_route_ok and py > 2.2 and by < 2.4: # Player is on mid-catwalks or cooling ring
 		if not bot_route_active:
 			var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
 			if not nearest_ramp.is_empty() and bot.global_position.distance_to(nearest_ramp.entry) < 28.0:
@@ -446,7 +455,7 @@ func _update_bot(delta: float) -> void:
 				bot_route_landing = nearest_ramp.landing
 				bot_route_target = nearest_ramp.entry
 
-	elif py - by > 2.2 and not bot_route_active: # Both of us are up, and they are higher
+	elif not nav_route_ok and py - by > 2.2 and not bot_route_active: # Both of us are up, and they are higher
 		var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
 		if not nearest_ramp.is_empty() and bot.global_position.distance_to(nearest_ramp.entry) < 28.0:
 			bot_route_mode = "ramp"
@@ -504,7 +513,10 @@ func _update_bot(delta: float) -> void:
 		_hold(found)
 	elif arsenal.size() < 5 and not bot_route_active and distance > 4.0:
 		var prize: Vector3 = game.weapon_in_sight(bot.global_position, arsenal)
-		if prize != Vector3.INF:
+		# A gun does not outrank a climb: on the Yard flights the visible guns sit on container
+		# roofs beside the lane, and chasing one mid-climb strands the bot on the roof under
+		# the deck it was climbing to. On level routes the detour stays (it breadcrumbs the map).
+		if prize != Vector3.INF and not (nav_route_ok and (pursuit_target.y - bot.global_position.y > 2.0 or py > 6.5)):
 			pursuit_target = prize
 			seeking = true
 
@@ -653,7 +665,7 @@ func _update_bot(delta: float) -> void:
 		bot.velocity.y -= game.arena_gravity * game.gravity_scale(bot.global_position) * delta
 	else:
 		bot.velocity.y = 0.0
-		if strict_graph and not lift_wait and pursuit_target.y - by > 0.35 and pursuit_target.y - by < 2.3 and bot.global_position.distance_to(pursuit_target) < 4.5:
+		if (strict_graph or nav_route_ok) and not lift_wait and pursuit_target.y - by > 0.35 and pursuit_target.y - by < 2.3 and bot.global_position.distance_to(pursuit_target) < 4.5:
 			bot.velocity.y = game.arena_jump
 		elif distance > 4.0 and (randf() < 0.008 or (bot.get_slide_collision_count() > 0 and randf() < 0.025)):
 			bot.velocity.y = game.arena_jump * 0.85

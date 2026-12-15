@@ -59,6 +59,7 @@ func _process(_delta: float) -> bool:
 		game.mp.refresh()
 		game._start_match()
 		game.game_state = "playing"
+		_place_bot()
 		start_at = _park()
 		start_y = start_at.y
 		best_gap = INF
@@ -114,6 +115,17 @@ func _bot_body():
 			return fighter.bot
 	return null
 
+# The bot is put where the map's first spawn is rather than left to the spawn shuffle: a random
+# corner can be 150 m from the target on the two big maps, which the clock, not the route, decides.
+func _place_bot() -> void:
+	var body = _bot_body()
+	var spawns: Array = game.arena_info.get("spawns", [])
+	if body == null or spawns.is_empty():
+		return
+	var spot: Vector3 = spawns[0].position if spawns[0] is Node3D else spawns[0]
+	body.global_position = spot + Vector3(0, 0.6, 0)
+	body.velocity = Vector3.ZERO
+
 # Somewhere the bot has to work to reach, per map.
 func _park() -> Vector3:
 	match game.arena_choice:
@@ -125,8 +137,9 @@ func _park() -> Vector3:
 			# Down in the lower chamber: the route in is a hole, the route out is the ramp chain.
 			return Vector3(-4.0, -7.6, -4.0)
 		MapCatalog.YARD:
-			# Up on the south-west deck over the lanes, which is only reachable by the ramps.
-			return Vector3(-46.0, 11.4, -46.0)
+			# Up on the south-west deck over the lanes (the flight lands on its edge at x -26),
+			# which is only reachable by the ramps.
+			return Vector3(-26.0, 11.4, -46.0)
 		MapCatalog.PSYCHOSIS_BASIN:
 			# Out on the north platform, over the water.
 			return Vector3(0.0, 6.3, -63.0)
