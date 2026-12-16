@@ -201,12 +201,12 @@ static func at(pos: Vector3, home: Vector3) -> int:
 	# The moon and the way up to it keep their own rules.
 	if pos.distance_to(home) < 55.0 or pos.y > 860.0:
 		return PLAIN
-	# Rolled by position: snow and arcade stay switched off (too loud and too cluttered), and rave is
-	# the loud one so it is the rare one. Out of 63: plain 18, jungle 14, rave 7, glitch 12, rain 12.
+	# Rolled by position, so every machine agrees. Out of 63: plain 16, jungle 5 (rare: a forest is
+	# a landmark, not the weather), rave 8, glitch 12, arcade 12, rain 10. Snow stays off.
 	# PSYCHOSIS and HELLSCAPE are never rolled: they belong to the special platforms built on purpose
 	# in sky/city_world.gd, which set their deck's `fate` themselves (see BIOME_TRANSFORMATIONS.md).
 	var roll := posmod(hash(Vector3i(pos.round())), 63)
-	for entry in [[18, PLAIN], [32, JUNGLE], [39, RAVE], [51, GLITCH]]:
+	for entry in [[16, PLAIN], [21, JUNGLE], [29, RAVE], [41, GLITCH], [53, ARCADE]]:
 		if roll < entry[0]:
 			return entry[1]
 	return RAIN
