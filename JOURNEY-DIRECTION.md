@@ -7,6 +7,11 @@ this wins.
 
 Written 2026-12-13, after a playthrough of the start and the climb.
 
+**One world (owner, 2026-12-16):** Journey is not a separate map. It is the City-to-Moon world
+entered at its bottom — the crypt and Depths around -1000 m — climbing the same vertical route
+to platform 0 and the city above. Design the climb as the underside of the city world, not as a
+standalone level pack.
+
 ## The three complaints that set all of this
 
 1. **The dungeon start is uneven.** Some of it — parts of the dungeon, the enemies — is done well,
