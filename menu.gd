@@ -20,6 +20,7 @@ const MAPS := [
 	{"name": "SALVAGE YARD", "about": "Container lanes, a crane deck and a night scrapyard, with a few decks hanging over the lanes."},
 	{"name": "PSYCHOSIS BASIN", "about": "A violet lake under an ancient platform complex, watched."},
 	{"name": "DECK 16", "about": "Classic UT99 industrial arena: slime vats, twin lifts, sniper ledges and tight combat."},
+	{"name": "STONE QUARRY", "about": "The largest arena: a 120 m quarry floor and a stone plateau in the middle, up four ramps."},
 	{"name": "CITY TO MOON", "about": "Tower City's dense core, highways, landmarks and train, with a direct climb to the moon."},
 	{"name": "JOURNEY", "about": "You wake at the bottom. Nothing is explained."},
 ]
@@ -99,7 +100,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		keep_rooms = false
 	# The main menu sits over the city; coming back from an arena preview builds it again.
 	if next_page == "main" and game.menu_city and game.arena_choice != game.CITY and not game.mp.connected():
-		game._set_arena(10)
+		game._set_arena(game.CITY)
 	var scrolled := scroller.scroll_vertical if next_page == page and is_instance_valid(scroller) else 0
 	page = next_page
 	note = message
@@ -370,7 +371,10 @@ func kind_name(world: bool) -> String:
 
 func maps_of(world: bool) -> Array:
 	# Journey is launched from its own entry and is not a place a room can be in.
-	return range(game.SKY, JOURNEY) if world else range(0, game.SKY)
+	if world:
+		return range(game.SKY, JOURNEY)
+	# The quarry is listed in the catalog but not built yet: no room can be put on it.
+	return range(0, game.SKY).filter(func(i): return i != MapCatalog.QUARRY)
 
 func map_info(index: int) -> Dictionary:
 	if index >= 0 and index < MAPS.size():

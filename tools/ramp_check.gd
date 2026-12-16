@@ -59,6 +59,8 @@ func _process(_delta: float) -> bool:
 			game.game_state = "title"
 			game._build_arena()
 			game.game_state = "playing"
+			for id in game.mp.bots:
+				game.mp.bots[id].free_body()   # their bodies would stand on the ramps
 			game.mp.bots.clear()
 			game.menu_city = false
 			jobs = []

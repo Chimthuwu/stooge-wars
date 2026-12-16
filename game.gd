@@ -2199,6 +2199,8 @@ func _build_arena() -> void:
 		arena_info = PsychosisBasin.build(arena_root)
 	elif arena_choice == DECK16:
 		arena_info = Ut99Arena.build_deck16(arena_root)
+	elif arena_choice == MapCatalog.QUARRY:
+		arena_info = ExtraLevels.build_quarry(arena_root)
 	else:
 		# An index no map owns builds nothing rather than quietly building a deleted arena.
 		push_error("No arena for map index %d" % arena_choice)

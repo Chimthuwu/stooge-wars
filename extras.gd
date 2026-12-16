@@ -41,7 +41,7 @@ const SAW_SELF := 30         # what your own blade does to you when it ricochets
 const STICKY_MOST := 4       # a fifth one sets off the oldest
 const STICKY_REACH := 3.5    # how near someone has to come
 const STICKY_ARM := 0.6
-const GLAIVE_SPEED := 32.0
+const GLAIVE_SPEED := 22.0   # was 32: it was far too quick to dodge
 const GLAIVE_OUT := 24.0     # metres before it turns back
 const GLAIVE_DAMAGE := 55
 const GLAIVE_MAX := 3        # outbound blades at once, per fighter
@@ -662,7 +662,7 @@ func _step_glaive(b: Dictionary, node: Node3D, delta: float) -> bool:
 	if b.back:
 		if at.distance_to(home) < 1.6:
 			return false
-		b.v = (home - at).normalized() * GLAIVE_SPEED * 1.15
+		b.v = (home - at).normalized() * GLAIVE_SPEED
 		node.global_position = at + b.v * delta
 	else:
 		var hit := _ray(at, at + b.v * delta)
