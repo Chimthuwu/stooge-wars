@@ -592,7 +592,8 @@ func _main_page() -> void:
 		_label(column, note, 15, DIM)
 	_section("SINGLEPLAYER", ACID)
 	var journey := _entry("JOURNEY", "ALONE", func(): _launch("JOURNEY", _start_journey), ACID)
-	_entry("ARENA", "AGAINST BOTS", _singleplayer_arena, ACID)
+	journey.visible = false  # hidden from the menu (owner's call); its routing and code stay
+	var arena_single := _entry("ARENA", "AGAINST BOTS", _singleplayer_arena, ACID)
 	_section("MULTIPLAYER", ARENA)
 	_entry("ARENA", "FRIENDS AND BOTS  •  TEAMS", func():
 		mp_kind = "arena"
@@ -626,7 +627,7 @@ func _main_page() -> void:
 		var leave := _button(last, "EXIT", func(): open("exit"), 36, 17)
 		leave.name = "EXIT"
 		leave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	journey.grab_focus()
+	arena_single.grab_focus()
 
 # Something over the city, looking at whoever is at the menu.
 func _watching_eye() -> void:

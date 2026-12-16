@@ -95,7 +95,9 @@ func _run() -> void:
 	var coop := _button_named(menu, "CO-OP")
 	_check("Co-op is shown but disabled, and says it is not built", coop != null and coop.disabled and all.any(func(t): return t.contains("NOT BUILT")))
 	var journey := _button_named(menu, "JOURNEY")
-	_check("Journey is focused first and enabled", journey != null and not journey.disabled and menu.get_viewport().gui_get_focus_owner() == journey)
+	_check("Journey is hidden from the main menu (owner's call)", journey != null and not journey.visible)
+	var arena_btn := _button_named(menu, "ARENA")
+	_check("ARENA is focused first and enabled", arena_btn != null and not arena_btn.disabled and menu.get_viewport().gui_get_focus_owner() == arena_btn)
 	# ---------------------------------------------------------------- the fighter: schema and migration
 	_check("a look is one slot per option, and the creator can reach every one", s.look.size() == Fighter.KEYS.size() and Fighter.counts().size() == Fighter.KEYS.size() and Fighter.KEYS[6] == "figure" and Fighter.KEYS.size() >= 36)
 	var old_six := Fighter.clean([2, 3, 5, 6, 7, 4])
