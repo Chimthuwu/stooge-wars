@@ -394,12 +394,13 @@ func _relief(upper: Array, mid: Array, lower: Array, at: int, size: float) -> vo
 	var down := normal.cross(along)
 	# Fit the ellipse inside the surrounding patch even at the shortest
 	# row spacing. The raised centre and jewellery share its bone weights.
-	var radius: float = (0.012 + 0.029 * size) * (0.63 + 0.093 * look[44])
+	var radius: float = (0.012 + 0.029 * size) * (0.76 + 0.093 * look[44])
 	var width := minf(radius * [1.0, 0.82, 1.18][look[45]], minf(origin.distance_to(points[loop[3]]), origin.distance_to(points[loop[7]])) * 0.84)
 	var height := minf(radius * [1.0, 1.14, 0.82][look[45]], minf(origin.distance_to(points[loop[1]]), origin.distance_to(points[loop[5]])) * 0.88)
-	var pigment := skin.lerp([Color("702621"), Color("b05159"), Color("9b4b30"), Color("612d48"), Color("512f27")][look[48]], 0.25 if look[48] == 0 else 0.56).darkened(0.14)
+	# A deeper, more saturated rose than before, so the areola and nipple read at a distance.
+	var pigment := skin.lerp([Color("702621"), Color("b05159"), Color("9b4b30"), Color("612d48"), Color("512f27")][look[48]], 0.42 if look[48] == 0 else 0.62).darkened(0.04)
 	var joint: Array = joints[centre]
-	var cap: float = 0.17 + 0.043 * look[46]
+	var cap: float = 0.2 + 0.043 * look[46]
 	var lift: float = 0.0022 + 0.00078 * look[47]
 	for spec in [[1.0, 0.0, skin], [0.86, 0.00045, skin.lerp(pigment, 0.5)],
 			[0.68, 0.00085, pigment], [cap, 0.0011, pigment],
