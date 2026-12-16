@@ -86,7 +86,9 @@ static func attach(rig: Node3D, parts: Dictionary, outfit: Array, frame: Diction
 	body.skin = bind
 	# Heads, backs, team colours, height scale and spring settings never change this mesh.
 	var detailed: bool = adult and outfit[0] in [5, 6, 7, 8, 9] and outfit[16] == 11
-	var pelvic: bool = adult and outfit[17] == 8 and outfit[19] == 0 and outfit[50] == 1 and outfit[52] == 0
+	# Pelvic contour is not part of the opt-in adult detail: a naked feminine body always carries
+	# it (BARE bottom, no legwear, no undergarment bottom), whatever the local settings say.
+	var pelvic: bool = outfit[0] in [5, 6, 7, 8, 9] and outfit[17] == 8 and outfit[19] == 0 and outfit[52] == 0
 	var id := str([pelvic, outfit.slice(37, 42), outfit.slice(44, 50) if detailed else [], detailed, outfit[0], outfit[3], outfit[4], outfit[6], outfit.slice(16, 20),
 		outfit.slice(22, 29), outfit[30], outfit[31], outfit.slice(71, 76), outfit.slice(95), outfit[94] if outfit[16] == 9 else 0, outfit.slice(51, 56), outfit.slice(56, 62), outfit.slice(65, 68), outfit[70] if outfit.size() > 70 else 4,
 		adult and outfit[71] > 0])
@@ -441,26 +443,38 @@ func _vulva_relief(rings: Array) -> void:
 	var anchor: int = rings[-1][0]
 	var joint: Array = joints[anchor]
 	var depth: float = (points[rings[-1][1]].z + points[rings[-1][31]].z) * 0.5
-	var pigment := skin.lerp([Color("702621"), Color("b05159"), Color("9b4b30"), Color("612d48"), Color("512f27")][look[48]], 0.34).lightened(0.015)
-	_anatomy_ellipsoid(Vector3(0, -0.148, depth - 0.004), Vector3(0.020, 0.034, 0.006), skin, joint, 0.014, 0.005)
-	_anatomy_ellipsoid(Vector3(0, -0.151, depth - 0.010), Vector3(0.0030, 0.021, 0.0020), pigment, joint, 0.003)
-	_anatomy_ellipsoid(Vector3(0, -0.126, depth - 0.009), Vector3(0.003, 0.002, 0.001), pigment.darkened(0.03), joint, 0.001)
+	var pigment := skin.lerp([Color("702621"), Color("b05159"), Color("9b4b30"), Color("612d48"), Color("512f27")][look[48]], 0.40).lightened(0.03)
+	var wscale := clampf(p.wide, 0.85, 1.15)
+	# One soft mound carries the silhouette; separate ridges and finer inner forms sit in it,
+	# tilted to the pelvic slope so their tapered ends sink into the skin instead of standing off it.
+	_anatomy_ellipsoid(Vector3(0, -0.148, depth - 0.0035), Vector3(0.019 * wscale, 0.033, 0.0075), skin, joint, 0.012, 0.005, 0.35)
+	for side in [-1.0, 1.0]:
+		_anatomy_ellipsoid(Vector3(side * 0.0135 * wscale, -0.150, depth + 0.000), Vector3(0.007, 0.022, 0.004), skin, joint, 0.010, 0.0, 0.35)
+		_anatomy_ellipsoid(Vector3(side * 0.0042 * wscale, -0.149, depth - 0.009), Vector3(0.004, 0.020, 0.0024), pigment.lightened(0.04), joint, 0.007, 0.0, 0.35)
+	_anatomy_ellipsoid(Vector3(0, -0.128, depth - 0.009), Vector3(0.004, 0.003, 0.0018), pigment.darkened(0.03), joint, 0.002, 0.0, 0.35)
 
-func _anatomy_ellipsoid(centre: Vector3, radii: Vector3, colour: Color, joint: Array, seat := 0.0, cleft := 0.0) -> void:
+func _tilt(off: Vector3, tilt: float) -> Vector3:
+	if tilt == 0.0:
+		return off
+	var c := cos(tilt)
+	var s := sin(tilt)
+	return Vector3(off.x, off.y * c - off.z * s, off.y * s + off.z * c)
+
+func _anatomy_ellipsoid(centre: Vector3, radii: Vector3, colour: Color, joint: Array, seat := 0.0, cleft := 0.0, tilt := 0.0) -> void:
 	var previous := []
 	for r in range(1, 12):
 		var phi := -PI * 0.5 + PI * float(r) / 12.0
 		var ring := []
 		for i in 24:
 			var a := TAU * float(i) / 24.0
-			var point := centre + Vector3(radii.x * cos(phi) * cos(a), radii.y * sin(phi), radii.z * cos(phi) * sin(a) + seat * pow(maxf(0.0, -sin(phi)), 1.5))
-			point.z += cleft * exp(-pow(point.x / 0.0045, 2.0)) * maxf(0.0, -sin(a))
-			ring.append(_vertex(point, joint[0], joint[1], joint[2]))
+			var off := Vector3(radii.x * cos(phi) * cos(a), radii.y * sin(phi), radii.z * cos(phi) * sin(a) + seat * pow(maxf(0.0, -sin(phi)), 1.5))
+			off.z += cleft * exp(-pow(off.x / 0.0045, 2.0)) * maxf(0.0, -sin(a))
+			ring.append(_vertex(centre + _tilt(off, tilt), joint[0], joint[1], joint[2]))
 		if not previous.is_empty():
 			_join(previous, ring, colour)
 		previous = ring
-	var low := _vertex(centre + Vector3(0, -radii.y, seat), joint[0], joint[1], joint[2])
-	var high := _vertex(centre + Vector3(0, radii.y, 0), joint[0], joint[1], joint[2])
+	var low := _vertex(centre + _tilt(Vector3(0, -radii.y, seat), tilt), joint[0], joint[1], joint[2])
+	var high := _vertex(centre + _tilt(Vector3(0, radii.y, 0), tilt), joint[0], joint[1], joint[2])
 	# The first and last latitude loops are recovered from the centre heights.
 	var first := []
 	var last := []
@@ -468,12 +482,12 @@ func _anatomy_ellipsoid(centre: Vector3, radii: Vector3, colour: Color, joint: A
 		var a := TAU * float(i) / 24.0
 		var phi_low := -PI * 0.5 + PI / 12.0
 		var phi_high := PI * 0.5 - PI / 12.0
-		var first_point := centre + Vector3(radii.x * cos(phi_low) * cos(a), radii.y * sin(phi_low), radii.z * cos(phi_low) * sin(a) + seat * pow(maxf(0.0, -sin(phi_low)), 1.5))
-		var last_point := centre + Vector3(radii.x * cos(phi_high) * cos(a), radii.y * sin(phi_high), radii.z * cos(phi_high) * sin(a) + seat * pow(maxf(0.0, -sin(phi_high)), 1.5))
-		first_point.z += cleft * exp(-pow(first_point.x / 0.0045, 2.0)) * maxf(0.0, -sin(a))
-		last_point.z += cleft * exp(-pow(last_point.x / 0.0045, 2.0)) * maxf(0.0, -sin(a))
-		first.append(_vertex(first_point, joint[0], joint[1], joint[2]))
-		last.append(_vertex(last_point, joint[0], joint[1], joint[2]))
+		var first_off := Vector3(radii.x * cos(phi_low) * cos(a), radii.y * sin(phi_low), radii.z * cos(phi_low) * sin(a) + seat * pow(maxf(0.0, -sin(phi_low)), 1.5))
+		var last_off := Vector3(radii.x * cos(phi_high) * cos(a), radii.y * sin(phi_high), radii.z * cos(phi_high) * sin(a) + seat * pow(maxf(0.0, -sin(phi_high)), 1.5))
+		first_off.z += cleft * exp(-pow(first_off.x / 0.0045, 2.0)) * maxf(0.0, -sin(a))
+		last_off.z += cleft * exp(-pow(last_off.x / 0.0045, 2.0)) * maxf(0.0, -sin(a))
+		first.append(_vertex(centre + _tilt(first_off, tilt), joint[0], joint[1], joint[2]))
+		last.append(_vertex(centre + _tilt(last_off, tilt), joint[0], joint[1], joint[2]))
 	for i in 24:
 		var j := (i + 1) % 24
 		_tri(low, first[j], first[i], colour)

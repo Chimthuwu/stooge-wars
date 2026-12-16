@@ -776,10 +776,6 @@ func _creator_body(look: Array) -> void:
 					_creator_choice(49, "PIERCING")
 				else:
 					_label(column, "Choose a BARE top in Wardrobe for surface details.", 13, DIM)
-				if look[17] == 8 and look[19] == 0:
-					_creator_choice(50, "PELVIC CONTOUR")
-				else:
-					_label(column, "Pelvic contour requires BARE bottoms and no legwear.", 13, DIM)
 		else:
 			_label(column, "Advanced detail is optional in Wardrobe (18+).", 13, DIM)
 	_label(column, "SILHOUETTE", 13, DIM, true)

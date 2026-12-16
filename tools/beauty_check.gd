@@ -566,7 +566,21 @@ func _run() -> void:
 	var clothed_parts := Fighter.build(rig, clothed, null)
 	var clothed_cloth := _points(clothed_parts, "anatomy")
 	_check("BARE skin has continuous shoulders, elbows, hips and knees", Fighter.TOPS[11] == "BARE" and Fighter.BOTTOMS[8] == "BARE" and intact)
-	_check("a clothed look carries more cloth than a naked one (%d -> %d)" % [naked_cloth, clothed_cloth], clothed_cloth > naked_cloth)
+	# The naked baseline for the cloth comparison leaves the pelvic contour off (legwear on), so
+	# the always-on forms above do not count as cloth.
+	_clear(rig)
+	var plain_naked := naked.duplicate()
+	plain_naked[19] = 1
+	var plain_cloth := _points(Fighter.build(rig, plain_naked, null), "anatomy")
+	_check("a clothed look carries more cloth than a naked one (%d -> %d)" % [plain_cloth, clothed_cloth], clothed_cloth > plain_cloth)
+	# Pelvic contour is automatic when naked: no adult flag and no slot 50 needed; an undergarment bottom turns it off.
+	_clear(rig)
+	var pelvic_auto_idx: int = Fighter.build(rig, naked, null, false).anatomy.mesh.surface_get_array_index_len(0)
+	_clear(rig)
+	var pelvic_under := naked.duplicate()
+	pelvic_under[52] = 1
+	var pelvic_under_idx: int = Fighter.build(rig, pelvic_under, null, false).anatomy.mesh.surface_get_array_index_len(0)
+	_check("pelvic contour shows automatically when naked and hides under an undergarment (%d -> %d)" % [pelvic_auto_idx, pelvic_under_idx], pelvic_auto_idx > pelvic_under_idx)
 	for marking in [0, 3, 5]:
 		var reference := -1
 		var consistent := true
