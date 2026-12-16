@@ -304,8 +304,13 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 			var bust := roll * arc * smoothstep(0.0, 0.88, front)
 			x *= 1.0 + roll * smoothstep(0.0, 0.54, front) * (0.055 + 0.60 * form.z)
 			if pelvic:
-				var pad := exp(-pow(x / 0.078, 2) - pow((y + 0.138) / 0.046, 2))
-				z -= 0.014 * pad * front
+				# The camel toe: the pad rises, a cleft runs down its middle, and two ridges sit either side.
+				var pad := exp(-pow(x / 0.09, 2) - pow((y + 0.138) / 0.05, 2))
+				var cleft := exp(-pow(x / 0.02, 2) - pow((y + 0.14) / 0.058, 2))
+				var ridge := exp(-pow((absf(x) - 0.038) / 0.015, 2) - pow((y + 0.142) / 0.052, 2))
+				z -= 0.012 * pad * front
+				z -= 0.009 * ridge * front
+				z += 0.03 * cleft * front
 			var rear := exp(-pow((absf(x) - hip(p)) / 0.093, 2) - pow((y + 0.16) / 0.099, 2)) * back
 			z += rear * (0.023 + 0.024 * p.glute) - bust * form.z
 			# Flatten the clavicle where it turns out from the neck.
@@ -570,8 +575,8 @@ func _panel(row: int, sector: int) -> Array:
 		var start := rise
 		var band := 1
 		var depth := maxi(0, row - rise)
-		var front := maxi(2, int([0, 7, 6, 8, 4, 6, 9, 7][style]) - depth)
-		var rear := maxi(1, int([0, 8, 5, 9, 1, 7, 9, 8][style]) - depth)
+		var front := maxi(2, int([0, 7, 6, 8, 4, 6, 9, 7, 4, 1][style]) - depth)
+		var rear := maxi(1, int([0, 8, 5, 9, 1, 7, 9, 8, 2, 1][style]) - depth)
 		if style == 2:
 			rear = maxi(1, 5 - 2 * depth)
 		elif style == 4:
@@ -631,7 +636,8 @@ func _leg_panel(y: float, i: int, side_for_leg: int) -> Array:
 	if bottom in [8, 11]:
 		var style: int = 2 if bottom == 11 else look[52]
 		var edge := i if side_for_leg > 0 else (15 - i if i < 16 else 39 - i)
-		if (style == 6 and y >= -0.26) or (style and y > -0.22 and (edge < 2 or edge >= (15 if style in [2, 4] else 13))):
+		# G-strings (4, 8, 9) have no thigh panel: the wings of a wide front were the flare on the thighs.
+		if (style == 6 and y >= -0.26) or (style and style not in [4, 8, 9] and y > -0.22 and (edge < 2 or edge >= (15 if style in [2, 4] else 13))):
 			var material: int = fabric_bottom if bottom == 11 else fabric_under
 			return [fabric_colour(bot_col if bottom == 11 else under_col, material), FABRIC_OFFSET[material]]
 	if hosiery > 0 and y <= [0.0, -0.20, -0.30, -0.26, -0.49][hosiery]:

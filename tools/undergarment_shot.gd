@@ -6,7 +6,7 @@ extends SceneTree
 
 const Fighter = preload("res://fighter.gd")
 
-const STYLES := [0, 1, 2, 3, 4, 5, 6, 7]
+const STYLES := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 const VIEWS := {"front": 0.0, "side": PI * 0.5, "rear": PI}
 const SETTLE_FRAMES := 6
 
