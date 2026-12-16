@@ -1548,7 +1548,7 @@ func _play_page() -> void:
 		_label(column, "%s  •  UP TO %d PLAYERS" % ["FREE ROAM" if world else "MULTIPLAYER ARENA", 6], 15, accent.lightened(0.2), true)
 	else:
 		_title("OPEN WORLD" if world else "ARENA", 40,
-			"No finish line. Climb, grapple, glide and see how far it goes." if world else "SINGLEPLAYER  •  You against bots. Teams play to 20, free for all to 10.", accent)
+			"No finish line. Climb, grapple, glide and see how far it goes." if world else "SINGLEPLAYER  •  You against bots, for as long as you like or to the limits you set.", accent)
 	var apply := func(teams: bool, count: int, level: int):
 		mp.configure(teams, count, level)
 		game.settings.save()
@@ -1576,6 +1576,18 @@ func _play_page() -> void:
 			apply.call(mp.teams_mode, least + posmod(mp.bot_count + step - least, mp.MAX_BOTS + 1 - least), mp.skill), host)
 		_choice("skill", "BOT SKILL", mp.Bot.SKILLS[mp.skill].name, func(step):
 			apply.call(mp.teams_mode, mp.bot_count, posmod(mp.skill + step, mp.Bot.SKILLS.size())), host and mp.bot_count > 0)
+		# Match rules: unlimited by default, so a match runs until you stop it.
+		var rules := func(frags: int, minutes: int, vehicles: bool):
+			mp.set_rules(frags, minutes, vehicles)
+			game.settings.save()
+			open("play")
+		_choice("frag_limit", "FRAG LIMIT", frag_label(mp.frag_cap), func(step):
+			rules.call(_step_in(mp.FRAG_LIMITS, mp.frag_cap, step), mp.time_cap, mp.vehicles_on), host)
+		_choice("time_limit", "TIME LIMIT", time_label(mp.time_cap), func(step):
+			rules.call(mp.frag_cap, _step_in(mp.TIME_LIMITS, mp.time_cap, step), mp.vehicles_on), host)
+		if game.map_has_vehicles(index):
+			_choice("vehicles", "VEHICLES", "ON" if mp.vehicles_on else "OFF", func(_step):
+				rules.call(mp.frag_cap, mp.time_cap, not mp.vehicles_on), host)
 	if not world and mp.teams_mode and mp.bot_count > 0:
 		_label(column, "CLICK A BOT TO SWAP ITS TEAM", 13, DIM, true)
 		var grid := GridContainer.new()
@@ -2020,17 +2032,37 @@ func _pad_tab() -> void:
 		settings.reset_pad()
 		open("options_controls"), 34, 15).name = "reset_pad"
 
+static func frag_label(frags: int) -> String:
+	return "UNLIMITED" if frags <= 0 else str(frags)
+
+static func time_label(minutes: int) -> String:
+	return "UNLIMITED" if minutes <= 0 else "%d MIN" % minutes
+
+# The next value of a list of choices, wrapping; a value not in the list starts from the first.
+static func _step_in(list: Array, value: int, step: int) -> int:
+	var at := list.find(value)
+	return list[posmod((0 if at < 0 else at) + step, list.size())]
+
 func _pause_page() -> void:
 	var world := is_world(game.arena_choice)
+	var mp = game.mp
 	_title("PAUSED", 56, note)
-	_label(column, ("ROOM %s  •  " % game.mp.room.to_upper() if game.mp.connected() else "") + map_label(game.arena_choice), 15, kind_color(world).lightened(0.25), true)
+	_label(column, ("ROOM %s  •  " % mp.room.to_upper() if mp.connected() else "") + map_label(game.arena_choice), 15, kind_color(world).lightened(0.25), true)
+	if not world:
+		_label(column, mp.rules_text() + "  •  " + game._clock_text(mp.match_clock) + " PLAYED", 14, DIM, true)
 	if is_instance_valid(game.player):
 		var position: Vector3 = game.player.global_position
 		_label(column, "XYZ   X %0.1f   Y %0.1f   Z %0.1f" % [position.x, position.y, position.z], 14, DIM, true)
 	_gap(6)
 	_primary("RESUME", game._overlay_primary).grab_focus()
-	if not game.mp.connected():
-		_button(column, "BACK TO THE START" if world else "RESTART MATCH", game._start_match)
+	# Only the host (or a player alone) restarts or ends a match; everyone else follows.
+	if mp.can_control_match():
+		if world:
+			if not mp.connected():
+				_button(column, "BACK TO THE START", game._start_match)
+		else:
+			_button(column, "RESTART MATCH", game._play_again).name = "restart_match"
+			_button(column, "END MATCH", game.end_match_now).name = "end_match"
 	_button(column, "OPTIONS", func(): open("options_sound"))
 	_button(column, "MAIN MENU", game._go_to_menu)
 	if not OS.has_feature("web"):
@@ -2038,7 +2070,10 @@ func _pause_page() -> void:
 
 func _finished_page() -> void:
 	_title(heading, 80, note)
-	_primary("PLAY AGAIN", game._play_again).grab_focus()
+	if game.mp.can_control_match():
+		_primary("PLAY AGAIN", game._play_again).grab_focus()
+	else:
+		_label(column, "THE HOST STARTS THE NEXT MATCH", 15, DIM, true)
 	_button(column, "MAIN MENU", game._go_to_menu)
 
 func _notification(what: int) -> void:

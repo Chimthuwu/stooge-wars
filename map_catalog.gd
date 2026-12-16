@@ -8,7 +8,7 @@ class_name MapCatalog
 
 # Bumped whenever the numbering below changes. Rooms compare it before they trust a map index
 # from the other end of the connection.
-const VERSION := 4
+const VERSION := 5
 
 const BRIDGEWORKS := 0
 const FOUNDRY := 1
@@ -17,10 +17,11 @@ const YARD := 3
 const PSYCHOSIS_BASIN := 4
 const DECK16 := 5
 const QUARRY := 6
-const CITY_TO_MOON := 7
-const JOURNEY := 8
+const DUSTBOWL := 7
+const CITY_TO_MOON := 8
+const JOURNEY := 9
 
-const ARENA_COUNT := 7
+const ARENA_COUNT := 8
 const SKY := CITY_TO_MOON        # the open worlds start here
 const LAST := JOURNEY
 
@@ -32,6 +33,7 @@ const NAMES := [
 	"PSYCHOSIS BASIN",
 	"DECK 16",
 	"STONE QUARRY",
+	"DUSTBOWL DIVIDE",
 	"CITY TO MOON",
 	"JOURNEY",
 ]
@@ -43,7 +45,8 @@ const ABOUT := [
 	"Container lanes, a crane deck and a night scrapyard, with a few decks hanging over the lanes.",
 	"A violet lake under an ancient platform complex, watched.",
 	"Classic UT99 industrial arena: slime vats, twin lifts, sniper ledges and tight combat.",
-	"The largest arena: a 120 m quarry floor and a stone plateau in the middle, up four ramps.",
+	"A 400 m open-pit quarry at dusk: terraces, haul roads, a crusher plant, tunnels and a bridge over the pit. Vehicles.",
+	"Two walled bases across a dry riverbed, with a mesa road, the badlands and a broken dam between. Vehicles.",
 	"Tower City's dense core, highways, landmarks and train, with a direct climb to the moon.",
 	"You wake at the bottom. Nothing is explained.",
 ]
@@ -56,6 +59,10 @@ const LEGACY_MAPS_V1 := [0, 1, 0, 0, 0, 2, 3, 0, DECK16, 0, 0, CITY_TO_MOON, JOU
 const LEGACY_MAPS_V2 := [0, 1, 2, 3, 4, CITY_TO_MOON, JOURNEY]
 # v3: the same arenas as now, but the quarry was not there, so Journey and City to Moon moved up one.
 const LEGACY_MAPS_V3 := [0, 1, 2, 3, 4, DECK16, CITY_TO_MOON, JOURNEY]
+# v4: the same arenas and the 120 m quarry, without Dustbowl Divide, so the open worlds moved up one.
+const LEGACY_MAPS_V4 := [0, 1, 2, 3, 4, DECK16, QUARRY, CITY_TO_MOON, JOURNEY]
+# The large arenas, built for the hover car and bike as well as on foot.
+const VEHICLE_MAPS := [QUARRY, DUSTBOWL]
 
 static func count() -> int:
 	return LAST + 1
@@ -68,6 +75,9 @@ static func name_of(index: int) -> String:
 
 static func about_of(index: int) -> String:
 	return ABOUT[index] if valid(index) else ""
+
+static func has_vehicles(index: int) -> bool:
+	return index in VEHICLE_MAPS
 
 static func is_arena(index: int) -> bool:
 	return index >= 0 and index < ARENA_COUNT
@@ -111,6 +121,10 @@ static func migrate(old_index: int, from_version: int = 1) -> int:
 	if from_version == 3:
 		if old_index >= 0 and old_index < LEGACY_MAPS_V3.size():
 			return int(LEGACY_MAPS_V3[old_index])
+		return BRIDGEWORKS
+	if from_version == 4:
+		if old_index >= 0 and old_index < LEGACY_MAPS_V4.size():
+			return int(LEGACY_MAPS_V4[old_index])
 		return BRIDGEWORKS
 	if valid(old_index):
 		return old_index

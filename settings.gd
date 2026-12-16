@@ -17,6 +17,9 @@ const ACTIONS := [
 	["alt_fire", "ALT FIRE", "m", MOUSE_BUTTON_RIGHT],
 	["aim", "AIM (TOGGLE)", "m", MOUSE_BUTTON_MIDDLE],
 	["flashlight", "FLASHLIGHT", "k", KEY_F],
+	["use", "ENTER / LEAVE VEHICLE", "k", KEY_E],
+	["seat", "CHANGE SEAT", "k", KEY_R],
+	["camera", "VEHICLE CAMERA", "k", KEY_T],
 	["weapon_1", "RIFLE", "k", KEY_1],
 	["weapon_2", "LAUNCHER", "k", KEY_2],
 	["weapon_3", "FLAK", "k", KEY_3],
@@ -64,6 +67,7 @@ const PAD_DEFAULTS := {
 	"jump": ["jb", JOY_BUTTON_A, 0], "sprint": ["jb", JOY_BUTTON_LEFT_STICK, 0], "crouch": ["jb", JOY_BUTTON_B, 0],
 	"grapple": ["jb", JOY_BUTTON_LEFT_SHOULDER, 0], "fire": ["ja", JOY_AXIS_TRIGGER_RIGHT, 1], "aim": ["ja", JOY_AXIS_TRIGGER_LEFT, 1], "alt_fire": ["jb", JOY_BUTTON_RIGHT_STICK, 0],
 	"flashlight": ["jb", JOY_BUTTON_X, 0], "weapon_next": ["jb", JOY_BUTTON_RIGHT_SHOULDER, 0], "weapon_prev": ["jb", JOY_BUTTON_Y, 0],
+	"use": ["jb", JOY_BUTTON_DPAD_UP, 0], "seat": ["jb", JOY_BUTTON_DPAD_RIGHT, 0], "camera": ["jb", JOY_BUTTON_DPAD_DOWN, 0],
 }
 # Right stick look: its own actions, so the game reads one input system for everything.
 const LOOK := {"look_left": [JOY_AXIS_RIGHT_X, -1], "look_right": [JOY_AXIS_RIGHT_X, 1], "look_up": [JOY_AXIS_RIGHT_Y, -1], "look_down": [JOY_AXIS_RIGHT_Y, 1]}
@@ -362,6 +366,9 @@ func load_match() -> void:
 	mp.bot_count = clampi(int(file.get_value("match", "bots", mp.bot_count)), 0, mp.MAX_BOTS)
 	mp.skill = clampi(int(file.get_value("match", "skill", mp.skill)), 0, mp.Bot.SKILLS.size() - 1)
 	mp._take_bot_teams(file.get_value("match", "bot_teams", []))
+	# Unlimited unless you chose otherwise: a value no longer offered falls back to no limit.
+	mp.set_rules(int(file.get_value("match", "frag_limit", 0)), int(file.get_value("match", "time_limit", 0)),
+		bool(file.get_value("match", "vehicles", true)), false)
 	# A saved index is only meaningful with the map list it was written against. A file from before
 	# the catalog (or from any older numbering) is migrated by name, never clamped into whatever
 	# now sits at that number: the arenas that were removed fall back to Bridgeworks.
@@ -431,6 +438,9 @@ func save() -> void:
 		file.set_value("match", "bots", mp.bot_count)
 		file.set_value("match", "skill", mp.skill)
 		file.set_value("match", "bot_teams", mp.bot_teams)
+		file.set_value("match", "frag_limit", mp.frag_cap)
+		file.set_value("match", "time_limit", mp.time_cap)
+		file.set_value("match", "vehicles", mp.vehicles_on)
 		file.set_value("match", "arena", game.arena_choice)
 		_note_arena()
 		file.set_value("match", "last_arena", last_arena)

@@ -73,6 +73,8 @@ var hook_time := 0.0       # seconds left on a grapple swing
 var hook_anchor := Vector3.ZERO
 var hook_cooldown := 3.0
 var hook_line: Node3D
+var errand := Vector3.INF   # a vehicle it is walking to (arena_riding.gd sets and clears it)
+var seat_aim := 0.0          # seconds until a seated bot looks for a shot again
 
 # Which guns suit which range, best first. A bot swaps to the best one it owns.
 const FAR_GUNS := [3, 5, 4, 9]
@@ -125,6 +127,13 @@ func free_body() -> void:
 	bot.queue_free()
 
 func respawn(at: Vector3) -> void:
+	# Out of any seat before it stands up somewhere else.
+	if game.riding and game.riding.active() and not game.riding.manager.seat_of(id).is_empty():
+		game.riding.manager.vacate(id)
+		game.riding._occupancy_changed()
+	errand = Vector3.INF
+	bot.rotation = Vector3(0, bot.rotation.y, 0)
+	bot.collision_layer = 1
 	bot.position = at
 	bot.velocity = Vector3.ZERO
 	bot.set_meta("health", 100)
@@ -199,6 +208,9 @@ func tick(delta: float) -> void:
 	retarget_in -= delta
 	if retarget_in <= 0.0 or not is_instance_valid(player) or not game.mp.hostile(id, game.mp.id_of(player)):
 		_pick_target()
+	if game.riding and game.riding.bot_tick(self, delta):
+		_seated_combat(delta)
+		return
 	if player == bot:
 		# Nobody to fight: stand and wait.
 		bot.velocity = Vector3(0, 0.0 if bot.is_on_floor() else bot.velocity.y - game.arena_gravity * game.gravity_scale(bot.global_position) * delta, 0)
@@ -648,6 +660,14 @@ func _update_bot(delta: float) -> void:
 			pursuit_target = prize
 			seeking = true
 
+	# A vehicle to get to comes before everything but a climb under way.
+	if errand != Vector3.INF:
+		if bot.global_position.distance_to(errand) > 45.0:
+			errand = Vector3.INF
+		elif not bot_route_active:
+			pursuit_target = errand
+			seeking = true
+
 	# Steering towards pursuit target
 	to_player = pursuit_target - bot.global_position
 	var eye := bot.global_position + Vector3.UP * 0.9
@@ -926,6 +946,28 @@ func _update_bot_procedural_rig(delta: float) -> void:
 		Fighter.secondary(bot_parts, bot_jiggle, bot.velocity, delta, detail)
 
 # What each gun does in a bot's hands, scaled by its skill.
+# In a seat: no walking, but a bot still turns to its target and fires (the driver too, as the
+# vehicle's cannon would). Line of sight from the seat, at the skill's usual rate.
+func _seated_combat(delta: float) -> void:
+	_choose_gun(80.0)
+	if player == bot or not is_instance_valid(player):
+		return
+	var to_target: Vector3 = player.global_position - bot.global_position
+	var distance := to_target.length()
+	if distance > 90.0:
+		seen_for = 0.0
+		return
+	var eye := bot.global_position + Vector3.UP * 1.0
+	var sight := PhysicsRayQueryParameters3D.create(eye, player.global_position + Vector3.UP * 0.9)
+	sight.exclude = [bot.get_rid(), player.get_rid()] + game.riding.seat_rids(id)
+	if not game.get_world_3d().direct_space_state.intersect_ray(sight).is_empty():
+		seen_for = 0.0
+		return
+	seen_for += delta
+	if seen_for >= float(skill.react) and bot_fire_wait <= 0.0:
+		bot_fire_wait = float(skill.rate) * 0.8
+		_bot_fire(distance)
+
 func _bot_fire(distance: float) -> void:
 	Fighter.react(bot_parts, bot_jiggle, "fire")
 	var hit: int = skill.damage
