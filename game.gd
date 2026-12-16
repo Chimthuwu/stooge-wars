@@ -2097,7 +2097,8 @@ func _spawn_elimination_burst(pos: Vector3, is_bot: bool) -> void:
 		rise.tween_property(smoke.material_override, "albedo_color:a", 0.0, 0.9)
 		rise.chain().tween_callback(smoke.queue_free)
 	
-func _spawn_tracer_beam(from: Vector3, to: Vector3) -> void:
+# The ion tracer. The default pistol fires green (acid), the other ion weapons cyan.
+func _spawn_tracer_beam(from: Vector3, to: Vector3, green := false) -> void:
 	var dist := from.distance_to(to)
 	if dist < 0.15:
 		return
@@ -2107,7 +2108,7 @@ func _spawn_tracer_beam(from: Vector3, to: Vector3) -> void:
 	box.size = Vector3(0.065, 0.065, dist)
 	beam.mesh = box
 	
-	var beam_mat := ArenaBuilder.palette_material("cyan")
+	var beam_mat: StandardMaterial3D = ArenaBuilder.create_material(ArenaBuilder.ACID.darkened(0.35), 0.7, 0.55, ArenaBuilder.ACID, 0.18) if green else ArenaBuilder.palette_material("cyan")
 	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -2127,7 +2128,7 @@ func _spawn_tracer_beam(from: Vector3, to: Vector3) -> void:
 	sheath_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sheath_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sheath_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	sheath_mat.albedo_color = Color(0.68, 0.2, 0.09, 0.28)
+	sheath_mat.albedo_color = Color(0.3, 0.9, 0.2, 0.26) if green else Color(0.68, 0.2, 0.09, 0.28)
 	sheath.material_override = sheath_mat
 	beam.add_child(sheath)
 	
@@ -2678,17 +2679,19 @@ func _build_viewmodels() -> void:
 	rifle_barrel_heat_mat = GunKit.heat()
 	# The default gun is the ion pistol: a short sidearm, so its muzzle sits well forward of the old rifle's.
 	kit.pistol(viewmodel_rifle, rifle_barrel_heat_mat)
+	# Brought in from the rifle's rest corner so the whole sidearm reads on screen.
+	viewmodel_rifle.position = Vector3(-0.1, 0.12, 0.0)
 	kit.build(viewmodel_rifle)
 
 	var rifle_muzzle_marker := Marker3D.new()
 	rifle_muzzle_marker.name = "RifleMuzzleMarker"
-	rifle_muzzle_marker.position = Vector3(0, 0.036, -0.265)
+	rifle_muzzle_marker.position = Vector3(0, 0.032, -0.345)
 	viewmodel_rifle.add_child(rifle_muzzle_marker)
 
 	# Multi-axis 3D muzzle flash geometry for rifle
 	rifle_muzzle_flash_geo = Node3D.new()
 	rifle_muzzle_flash_geo.name = "RifleMuzzleFlashGeo"
-	rifle_muzzle_flash_geo.position = Vector3(0, 0.036, -0.275)
+	rifle_muzzle_flash_geo.position = Vector3(0, 0.032, -0.355)
 	rifle_muzzle_flash_geo.visible = false
 	viewmodel_rifle.add_child(rifle_muzzle_flash_geo)
 	_sprite_quad(rifle_muzzle_flash_geo, "cyan_flash", Vector2.ONE * 0.36)
@@ -3275,7 +3278,7 @@ func _rifle_shot() -> void:
 	if not hit.is_empty():
 		var hit_pos: Vector3 = hit.position
 		var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
-		_spawn_tracer_beam(muzzle_pos, hit_pos)
+		_spawn_tracer_beam(muzzle_pos, hit_pos, true)
 		# A creature bleeds (sky/critters.gd); sparks and bullet holes are for hard things.
 		if arena_choice >= SKY and hit.collider is CharacterBody3D and hit.collider.collision_layer == 8 and is_instance_valid(sky_world):
 			sky_world.splash(hit_pos, 1.0)
@@ -3291,7 +3294,7 @@ func _rifle_shot() -> void:
 			_play_cue_3d("impact", hit_pos)
 	else:
 		var end_pos := from + -camera.global_transform.basis.z * 120.0
-		_spawn_tracer_beam(muzzle_pos, end_pos)
+		_spawn_tracer_beam(muzzle_pos, end_pos, true)
 		
 	_update_hud()
 
