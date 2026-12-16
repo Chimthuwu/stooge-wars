@@ -61,11 +61,33 @@ func _physics_process(_dt: float) -> bool:
 			_check(true,"traversed first spire including its moving stone")
 			test+=1
 			wait_frames=3
-		else:
+		elif not _wait_for_slider():
 			_walk()
 	else:
 		if _p().position.y>=lifts.lifts[0].hi-0.2:
 			_check(lifts.on_lift(0,_p().position),"passage lift carries the controller 365 metres")
 			_finish()
+			return true
+	return false
+
+# The walker aims at where the sliding stone will be a moment from now, as a player leads a moving
+# target, and from the stone before it only jumps while the stone is near an end of its travel (slow).
+var slider_waypoints := {}
+func _wait_for_slider() -> bool:
+	if leg >= route.size():
+		return false
+	for s in lifts.sliders:
+		var key: int = leg
+		if not slider_waypoints.has(key) and route[leg].distance_to(s.origin) < 0.5:
+			slider_waypoints[key] = s
+		if slider_waypoints.get(key) != s:
+			continue
+		var t: float = lifts.clock + 0.4
+		route[leg] = s.origin + s.axis * s.reach * sin(t * TAU / s.period)
+		var now: float = sin(lifts.clock * TAU / s.period)
+		if _p().is_on_floor() and _p().global_position.distance_to(route[leg]) > 3.0 and absf(now) < 0.85:
+			_release()
+			_p().velocity.x = 0.0
+			_p().velocity.z = 0.0
 			return true
 	return false

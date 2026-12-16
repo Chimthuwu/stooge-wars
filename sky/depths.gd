@@ -87,6 +87,8 @@ var echoes: Array[MeshInstance3D] = []
 var opened := false
 var hell_mode := false         # Crawling Out of Hell (sky/hell_world.gd): the fire sends you back to hell_start
 var hell_start := Vector3.INF
+const CLIMB_FLOOR := -2900.0   # a checkpoint above this is on the climb, not in the crypt or the Expanse
+const CLIMB_DROP := 260.0     # metres under that checkpoint at which a fall from the climb is a fall into nothing
 var hell_axis := PackedVector3Array()   # the climb's line: from the throne to platform 0
 
 func _near_axis(at: Vector3, within: float) -> bool:
@@ -1039,7 +1041,15 @@ func fall_loops(at: Vector3, _fallen: float) -> int:
 	if at.y < LAKE + 1.5:
 		return 1
 	if hell_mode:
-		return 0   # Crawling Out of Hell: only the fire takes you back, to the start
+		# Crawling Out of Hell: the fire takes you back, and so does a fall from the climb past everything
+		# that could have caught it. The landing below is 146 m down and its galleries reach 99 m under
+		# that, so 260 m under the last landing stood on is a fall into nothing; without this it ended on
+		# the crypt floor, kilometres under the climb. It has to be a real fall (from the last ground, and
+		# at speed), so being put somewhere else is not one.
+		if hell_start != Vector3.INF and hell_start.y > CLIMB_FLOOR and at.y < hell_start.y - CLIMB_DROP and _fallen > CLIMB_DROP \
+				and is_instance_valid(game) and is_instance_valid(game.player) and game.player.velocity.y < -40.0:
+			return 1
+		return 0
 	if at.y >= 0.0:
 		return -1
 	# Nothing opened yet: the way down starts from a platform 0, so a fall past the sky's floor starts again.
