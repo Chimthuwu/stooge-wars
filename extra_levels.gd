@@ -34,221 +34,337 @@ static func _strip(root: Node3D, a: Vector3, b: Vector3, colour: Color) -> void:
 # ------------------------------------------------------------------ helix station
 
 static func build_station(root: Node3D) -> Dictionary:
-	# The same atrium the map always had - floor, pit, ring, gallery, corner rooms - built out of
-	# the world Journey opens in: aged masonry, deep shadow, violet light, a few eyes in the walls.
-	# The layout is Helix's own: no part of the Undercrypt's geometry is repeated here.
-	var stone := Builder.quake_material("stone", Color(0.66, 0.64, 0.70))
-	var brick := Builder.quake_material("brick", Color(0.62, 0.58, 0.66))
-	var floor_mat := Builder.quake_material("floor", Color(0.70, 0.68, 0.74))
-	var trim := Builder.quake_material("trim", Color(0.78, 0.74, 0.84))
-	var crate := Builder.quake_material("crate", Color(0.55, 0.50, 0.46))
+	# A cathedral under the world, 120 m across and 30 m to the vault: three storeys of stone round
+	# a sunken pit, four corner chambers, twelve ramps, and four bridges to a platform hung over
+	# the hole. The masonry, the ritual circle, the candles and the eyes are the language of
+	# Journey's opening hall; the plan - a square pit, tiered galleries, four towers - is Helix's
+	# own and answers to deathmatch: every tier sees the one below it.
+	var stone := Builder.quake_material("stone", Color(0.60, 0.58, 0.63))
+	var brick := Builder.quake_material("brick", Color(0.55, 0.50, 0.56))
+	var floor_mat := Builder.quake_material("floor", Color(0.64, 0.62, 0.68))
+	var trim := Builder.quake_material("trim", Color(0.74, 0.70, 0.80))
+	var crate := Builder.quake_material("crate", Color(0.52, 0.47, 0.42))
 	var violet := Builder.neon_material(Color(0.52, 0.24, 0.92), 2.0)
+	var blood := Builder.neon_material(Color(0.60, 0.04, 0.06), 1.0)
+	var candle := Builder.neon_material(Color(1.0, 0.56, 0.20), 2.6)
+	var ember := Color(1.0, 0.50, 0.16)
 
-	# Ground floor with a square pit in the middle. The pit is a room now, not a death sentence.
+	var half := 60.0
+	var vault := 30.0
 	var pit := 9.0
-	var pit_floor := -9.0
-	_box(root, "FloorN", Vector3(-35, -0.5, pit), Vector3(35, 0, 35), floor_mat)
-	_box(root, "FloorS", Vector3(-35, -0.5, -35), Vector3(35, 0, -pit), floor_mat)
-	_box(root, "FloorW", Vector3(-35, -0.5, -pit), Vector3(-pit, 0, pit), floor_mat)
-	_box(root, "FloorE", Vector3(pit, -0.5, -pit), Vector3(35, 0, pit), floor_mat)
-	# Real collision: falling in lands you on this, eight and a half metres down.
+	var pit_floor := -9.4
+	var ring_y := 6.0
+	var gal_y := 10.0
+	var bal_y := 14.0
+	var ramps: Array = []
+
+	# ------------------------------------------------------------------ floor, pit and its flights
+	_box(root, "FloorN", Vector3(-half, -0.5, pit), Vector3(half, 0, half), floor_mat)
+	_box(root, "FloorS", Vector3(-half, -0.5, -half), Vector3(half, 0, -pit), floor_mat)
+	_box(root, "FloorW", Vector3(-half, -0.5, -pit), Vector3(-pit, 0, pit), floor_mat)
+	_box(root, "FloorE", Vector3(pit, -0.5, -pit), Vector3(half, 0, pit), floor_mat)
 	_box(root, "PitFloor", Vector3(-pit, pit_floor - 0.5, -pit), Vector3(pit, pit_floor, pit), floor_mat)
-	# The pit walls, in masonry courses, so the lower chamber reads as a room rather than a hole.
+	# Pit walls in masonry, with the south-east corner left open as the doorway the last flight
+	# comes up through.
 	_box(root, "PitWallW", Vector3(-pit - 0.4, pit_floor, -pit), Vector3(-pit + 0.4, 0, pit), brick)
-	# The east wall stops short of the south-east corner: that gap is where the last flight out of
-	# the pit comes through, so it is a doorway in the masonry, not a ramp into a wall.
 	_box(root, "PitWallE", Vector3(pit - 0.4, pit_floor, -pit), Vector3(pit + 0.4, 0, 4.5), brick)
 	for side in [-1.0, 1.0]:
 		_box(root, "PitWallZ", Vector3(-pit, pit_floor, side * pit - 0.4), Vector3(pit, 0, side * pit + 0.4), brick)
-	# The doorway is left open to the ceiling of the pit: the flight out of it comes up through here.
-	for course in 3:
+	for course in 4:
 		for side in [-1.0, 1.0]:
-			Builder.add_detail(root, "PitCourse", Vector3(side * (pit - 0.5), pit_floor + 1.2 + course * 2.6, 0),
+			Builder.add_detail(root, "PitCourse", Vector3(side * (pit - 0.5), pit_floor + 1.4 + course * 2.4, 0),
 				Vector3(0.3, 0.3, pit * 2.0), trim)
-			Builder.add_detail(root, "PitCourse", Vector3(0, pit_floor + 1.2 + course * 2.6, side * (pit - 0.5)),
+			Builder.add_detail(root, "PitCourse", Vector3(0, pit_floor + 1.4 + course * 2.4, side * (pit - 0.5)),
 				Vector3(pit * 2.0, 0.3, 0.3), trim)
-	# Two crossings over the pit, and a rim you can see from the floor.
-	# The crossings stop short of the east side: that corner is where the flights out of the pit
-	# pass under them.
-	_box(root, "CrossX", Vector3(-pit, -0.5, -1.5), Vector3(4.0, 0.0, 1.5), trim)
-	_box(root, "CrossZ", Vector3(-1.5, -0.5, -pit), Vector3(1.5, 0.0, pit), trim)
+	# The crossings over the pit stop short of the east side, where the flights come up.
+	_box(root, "CrossX", Vector3(-pit, -0.5, -1.6), Vector3(4.0, 0.0, 1.6), trim)
+	_box(root, "CrossZ", Vector3(-1.6, -0.5, -pit), Vector3(1.6, 0.0, pit), trim)
 	for side in [-1.0, 1.0]:
-		Builder.add_detail(root, "PitRim", Vector3(side * pit, 0.06, 0), Vector3(0.5, 0.12, pit * 2.0), violet)
-		Builder.add_detail(root, "PitRim", Vector3(0, 0.06, side * pit), Vector3(pit * 2.0, 0.12, 0.5), violet)
-
-	# The way back out: a switchback of ramps round the inside of the pit. Not a teleport, and not
-	# a jump - three flights a player and a bot can both walk.
+		Builder.add_detail(root, "PitRim", Vector3(side * pit, 0.06, 0), Vector3(0.6, 0.12, pit * 2.0), violet)
+		Builder.add_detail(root, "PitRim", Vector3(0, 0.06, side * pit), Vector3(pit * 2.0, 0.12, 0.6), violet)
 	_box(root, "PitLandingA", Vector3(4.5, pit_floor + 3.6, -9.0), Vector3(9.0, pit_floor + 4.2, -4.5), floor_mat)
 	_box(root, "PitLandingB", Vector3(4.5, pit_floor + 7.5, 4.5), Vector3(9.0, pit_floor + 8.1, 9.0), floor_mat)
-	Builder.add_ramp_x(root, "PitRampA", Vector3(-7.0, pit_floor + 0.2, -7.0), Vector3(4.5, pit_floor + 4.2, -7.0), 4.5, floor_mat)
-	Builder.add_ramp(root, "PitRampB", Vector3(7.0, pit_floor + 4.2, -7.0), Vector3(7.0, pit_floor + 8.1, 4.5), 4.5, floor_mat, trim)
-	Builder.add_ramp_x(root, "PitRampC", Vector3(5.5, pit_floor + 8.1, 7.0), Vector3(9.0, 0.0, 7.0), 4.5, floor_mat)
+	Builder.add_ramp_x(root, "PitRampA", Vector3(-7.0, pit_floor + 0.2, -7.0), Vector3(4.5, pit_floor + 4.2, -7.0), 5.0, floor_mat)
+	Builder.add_ramp(root, "PitRampB", Vector3(7.0, pit_floor + 4.2, -7.0), Vector3(7.0, pit_floor + 8.1, 4.5), 5.0, floor_mat, trim)
+	Builder.add_ramp_x(root, "PitRampC", Vector3(4.5, pit_floor + 8.1, 7.0), Vector3(9.0, 0.0, 7.0), 5.0, floor_mat)
+	ramps.append({"entry": Vector3(-7.0, pit_floor + 0.2, -7.0), "landing": Vector3(4.5, pit_floor + 4.2, -7.0)})
+	ramps.append({"entry": Vector3(7.0, pit_floor + 4.2, -7.0), "landing": Vector3(7.0, pit_floor + 8.1, 4.5)})
+	ramps.append({"entry": Vector3(4.5, pit_floor + 8.1, 7.0), "landing": Vector3(9.0, 0.0, 7.0)})
 	_box(root, "PitBlock", Vector3(-2.0, pit_floor, -2.0), Vector3(2.0, pit_floor + 1.8, 2.0), brick)
 	Builder.add_arena_fill(root, Vector3(0, pit_floor + 3.0, 0), Color(0.5, 0.22, 0.9), 14.0)
-	var pit_eye := Eyes.mounted(3.2, Color(0.55, 0.9, 0.78))
-	pit_eye.position = Vector3(0, pit_floor + 5.0, -pit + 0.6)
+	var pit_eye := Eyes.mounted(3.4, Color(0.55, 0.9, 0.78))
+	pit_eye.position = Vector3(0, pit_floor + 5.5, -pit + 0.6)
 	root.add_child(pit_eye)
 
-	# Shell and roof.
-	Builder.add_wall(root, "WallW", "x", -35.5, -34.5, -35, 35, -1, 18, [], stone)
-	Builder.add_wall(root, "WallE", "x", 34.5, 35.5, -35, 35, -1, 18, [], stone)
-	Builder.add_wall(root, "WallS", "z", -35.5, -34.5, -35, 35, -1, 18, [], brick)
-	Builder.add_wall(root, "WallN", "z", 34.5, 35.5, -35, 35, -1, 18, [], brick)
-	_box(root, "Roof", Vector3(-36, 18, -36), Vector3(36, 18.5, 36), stone)
-	# Masonry along the walls: pilasters, a course at shoulder height, blinded arches.
-	for side in 4:
-		var yaw: float = side * PI * 0.5
-		var along := Vector3(cos(yaw), 0, sin(yaw))
-		var inward := Vector3(-sin(yaw), 0, cos(yaw))
-		for i in 6:
-			var at: Vector3 = along * (-25.0 + i * 10.0) + inward * -34.0
-			Builder.add_detail(root, "Pilaster", at + Vector3(0, 9.0, 0), Vector3(2.2, 18.0, 1.6), trim,
-				Vector3(0, yaw, 0))
-			Builder.add_detail(root, "PilasterCap", at + Vector3(0, 17.4, 0), Vector3(2.8, 0.8, 2.2), brick,
-				Vector3(0, yaw, 0))
-			if i % 2 == 0:
-				Builder.add_detail(root, "WallCourse", at + along * 5.0 + Vector3(0, 6.4, 0),
-					Vector3(8.0, 0.5, 0.5), brick, Vector3(0, yaw, 0))
-				for swing in [-1.0, 1.0]:
-					Builder.add_detail(root, "ArchHaunch", at + along * (5.0 + swing * 3.2) + Vector3(0, 4.6, 0),
-						Vector3(1.4, 3.0, 0.6), trim, Vector3(0, yaw, 0))
-
-	# Corner rooms: walls at 21, each with a door onto both halls. Their roofs are the ring catwalk.
+	# ------------------------------------------------------------------ shell, vault and piers
+	Builder.add_wall(root, "WallW", "x", -half - 0.6, -half + 0.4, -half, half, -1, vault, [], stone)
+	Builder.add_wall(root, "WallE", "x", half - 0.4, half + 0.6, -half, half, -1, vault, [], stone)
+	Builder.add_wall(root, "WallS", "z", -half - 0.6, -half + 0.4, -half, half, -1, vault, [], brick)
+	Builder.add_wall(root, "WallN", "z", half - 0.4, half + 0.6, -half, half, -1, vault, [], brick)
+	_box(root, "Roof", Vector3(-half - 1, vault, -half - 1), Vector3(half + 1, vault + 0.8, half + 1), stone)
+	# Eight piers standing free in the middle: the vault springs off their capitals.
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			var d := 24.0 if sz > 0.0 else -30.0
-			Builder.add_wall(root, "RoomWallX", "x", sx * 21.0 - 0.4, sx * 21.0 + 0.4, minf(sz * 21.0, sz * 35.0), maxf(sz * 21.0, sz * 35.0), -1, 4.5, [{"lo": minf(d, d + 6.0), "hi": maxf(d, d + 6.0), "top": 3.6}], stone)
-			var e := 24.0 if sx > 0.0 else -30.0
-			Builder.add_wall(root, "RoomWallZ", "z", sz * 21.0 - 0.4, sz * 21.0 + 0.4, minf(sx * 21.0, sx * 35.0), maxf(sx * 21.0, sx * 35.0), -1, 4.5, [{"lo": minf(e, e + 6.0), "hi": maxf(e, e + 6.0), "top": 3.6}], brick)
-			_box(root, "RoomCrate", Vector3(sx * 31.0 - 1.0, 0, sz * 31.0 - 1.0), Vector3(sx * 31.0 + 1.0, 1.6, sz * 31.0 + 1.0), crate)
-			Builder.add_detail(root, "RoomLintel", Vector3(sx * 28.0, 4.0, sz * 28.0), Vector3(10.0, 0.5, 0.5), trim)
-			Builder.add_arena_fill(root, Vector3(sx * 28.0, 3.2, sz * 28.0), Color(0.55, 0.26, 0.95), 13.0)
-	# Ring catwalk (storey one), a 7 m band round the edge with a low rail.
-	var ring_y := 5.0
-	_box(root, "RingN", Vector3(-35, ring_y - 0.5, 28), Vector3(35, ring_y, 35), floor_mat)
-	_box(root, "RingS", Vector3(-35, ring_y - 0.5, -35), Vector3(35, ring_y, -28), floor_mat)
-	_box(root, "RingW", Vector3(-35, ring_y - 0.5, -28), Vector3(-28, ring_y, 28), floor_mat)
-	_box(root, "RingE", Vector3(28, ring_y - 0.5, -28), Vector3(35, ring_y, 28), floor_mat)
-	# The ring rail stands in two pieces a side, with a four metre doorway in the middle of each,
-	# because that is where the stairs to the gallery come up through it.
-	for side in [[Vector3(-28, ring_y, 28), Vector3(28, ring_y + 1.0, 28.3)], [Vector3(-28, ring_y, -28.3), Vector3(28, ring_y + 1.0, -28)],
-			[Vector3(-28.3, ring_y, -28), Vector3(-28, ring_y + 1.0, 28)], [Vector3(28, ring_y, -28), Vector3(28.3, ring_y + 1.0, 28)]]:
-		var min: Vector3 = side[0]
-		var max: Vector3 = side[1]
-		if absf(max.x - min.x) > absf(max.z - min.z):
-			_box(root, "RingRail", min, Vector3(-2.0, max.y, max.z), trim)
-			_box(root, "RingRail", Vector3(2.0, min.y, min.z), max, trim)
-		else:
-			_box(root, "RingRail", min, Vector3(max.x, max.y, -2.0), trim)
-			_box(root, "RingRail", Vector3(min.x, min.y, 2.0), max, trim)
-	# Gallery (storey two): a square loop round the atrium.
-	var gal_y := 10.0
-	_box(root, "GalN", Vector3(-22, gal_y - 0.5, 17), Vector3(22, gal_y, 22), floor_mat)
-	_box(root, "GalS", Vector3(-22, gal_y - 0.5, -22), Vector3(22, gal_y, -17), floor_mat)
-	_box(root, "GalW", Vector3(-22, gal_y - 0.5, -17), Vector3(-17, gal_y, 17), floor_mat)
-	_box(root, "GalE", Vector3(17, gal_y - 0.5, -17), Vector3(22, gal_y, 17), floor_mat)
-	for side in [-1.0, 1.0]:
-		Builder.add_detail(root, "GalleryLip", Vector3(0, gal_y, side * 17.2), Vector3(34.0, 0.3, 0.4), trim)
-		Builder.add_detail(root, "GalleryLip", Vector3(side * 17.2, gal_y, 0), Vector3(0.4, 0.3, 34.0), trim)
-	# Stairs up the middle of every ring side, to the gallery.
-	# Four flights from the ring up to the gallery, each 5 m over a 12 m run, landing on the
-	# gallery's own edge rather than under its floor.
-	Builder.add_stairs(root, "StairN", Vector3(0, ring_y, 34), Vector3(0, gal_y, 22), 4.0, floor_mat, ["-x", "+x"])
-	Builder.add_stairs(root, "StairS", Vector3(0, ring_y, -34), Vector3(0, gal_y, -22), 4.0, floor_mat, ["-x", "+x"])
-	Builder.add_stairs(root, "StairW", Vector3(-34, ring_y, 0), Vector3(-22, gal_y, 0), 4.0, floor_mat, ["-z", "+z"])
-	Builder.add_stairs(root, "StairE", Vector3(34, ring_y, 0), Vector3(22, gal_y, 0), 4.0, floor_mat, ["-z", "+z"])
-	# Top deck over the pit, reached by four bridges from the gallery.
-	_box(root, "TopDeck", Vector3(-5, gal_y - 0.5, -5), Vector3(5, gal_y, 5), stone)
-	_box(root, "BridgeN", Vector3(-1.5, gal_y - 0.5, 5), Vector3(1.5, gal_y, 17), stone)
-	_box(root, "BridgeS", Vector3(-1.5, gal_y - 0.5, -17), Vector3(1.5, gal_y, -5), stone)
-	_box(root, "BridgeW", Vector3(-17, gal_y - 0.5, -1.5), Vector3(-5, gal_y, 1.5), stone)
-	_box(root, "BridgeE", Vector3(5, gal_y - 0.5, -1.5), Vector3(17, gal_y, 1.5), stone)
-	_box(root, "DeckCover", Vector3(2.5, gal_y, -1), Vector3(4.5, gal_y + 1.3, 1), crate)
+			var px: float = sx * 22.0
+			var pz: float = sz * 22.0
+			_box(root, "Pier", Vector3(px - 2.0, 0, pz - 2.0), Vector3(px + 2.0, vault, pz + 2.0), stone)
+			for cap in [ring_y, gal_y, bal_y, vault - 1.6]:
+				_box(root, "PierCap", Vector3(px - 2.8, cap, pz - 2.8), Vector3(px + 2.8, cap + 0.6, pz + 2.8), trim)
+			Builder.add_detail(root, "PierShaft", Vector3(px, 14.0, pz - 2.15), Vector3(1.4, 20.0, 0.2), brick)
+	# Vault ribs: five bays across, with the vault springing from the walls as well.
+	for z in [-48.0, -30.0, -12.0, 6.0, 24.0, 42.0]:
+		Builder.add_detail(root, "VaultRib", Vector3(0, vault - 0.5, z), Vector3(half * 2.0, 1.1, 0.9), trim)
+		for sx in [-1.0, 1.0]:
+			Builder.add_detail(root, "VaultHaunch", Vector3(sx * 30.0, vault - 2.4, z), Vector3(12.0, 3.2, 0.9), brick)
+	for x in [-40.0, -14.0, 14.0, 40.0]:
+		Builder.add_detail(root, "VaultRibX", Vector3(x, vault - 2.6, 0), Vector3(0.9, 0.9, half * 2.0), trim)
 
-	# Vault ribs under the roof, and the lamps that do most of the lighting.
-	for z in [-24.0, -12.0, 0.0, 12.0, 24.0]:
-		Builder.add_detail(root, "RoofRib", Vector3(0, 17.4, z), Vector3(70.0, 1.2, 0.8), trim)
+	# ------------------------------------------------------------------ the three catwalks
+	# A square band of stone round the wall at 6, 10 and 14 m, each one narrower than the last.
+	# The flights sit in the open middle at |lane| 24, clear of the corner chambers and of the
+	# piers, and every one of them arrives at the *outer* edge of the band above it, so nothing
+	# lands against the underside of a catwalk.
+	for spec in [[ring_y, 50.0, 60.0, "Ring"], [gal_y, 38.0, 48.0, "Gal"], [bal_y, 24.0, 34.0, "Bal"]]:
+		var y: float = spec[0]
+		var lo: float = spec[1]
+		var hi: float = spec[2]
+		var label: String = spec[3]
+		_box(root, label + "Z", Vector3(-half, y - 0.5, lo), Vector3(half, y, hi), floor_mat)
+		_box(root, label + "Z", Vector3(-half, y - 0.5, -hi), Vector3(half, y, -lo), floor_mat)
+		_box(root, label + "X", Vector3(lo, y - 0.5, -lo), Vector3(hi, y, lo), floor_mat)
+		_box(root, label + "X", Vector3(-hi, y - 0.5, -lo), Vector3(-lo, y, lo), floor_mat)
 		for side in [-1.0, 1.0]:
-			Builder.add_detail(root, "RibHaunch", Vector3(side * 16.0, 16.4, z), Vector3(4.0, 0.8, 0.8), brick)
-	for spot in [Vector3(0, 15.0, -20), Vector3(0, 15.0, 20), Vector3(-20, 15.0, 0), Vector3(20, 15.0, 0)]:
-		Builder.add_arena_fill(root, spot, Color(0.55, 0.30, 0.95), 20.0)
-	for spot in [Vector3(-28, 4.2, 28), Vector3(28, 4.2, -28), Vector3(0, 11.0, 0)]:
-		Builder.add_arena_fill(root, spot, Color(0.6, 0.9, 0.8), 10.0)
+			Builder.add_detail(root, label + "Lip", Vector3(0, y + 0.12, side * lo), Vector3(half * 2.0, 0.12, 0.35), trim)
+			Builder.add_detail(root, label + "Lip", Vector3(side * lo, y + 0.12, 0), Vector3(0.35, 0.12, half * 2.0), trim)
 
-	# Hall cover and a pair of launch pads up to the ring.
-	for pos in [Vector3(-14, 0.7, 14), Vector3(14, 0.7, -14), Vector3(-14, 0.7, -14), Vector3(14, 0.7, 14)]:
-		_box(root, "HallCrate", pos - Vector3(1.2, 0.7, 1.2), pos + Vector3(1.2, 0.7, 1.2), crate)
+	# Twelve flights: the hall to the ring, the ring to the gallery, the gallery to the balcony.
+	var arms := [
+		{"side": "n", "along_x": false, "sign": 1.0},
+		{"side": "s", "along_x": false, "sign": -1.0},
+		{"side": "e", "along_x": true, "sign": 1.0},
+		{"side": "w", "along_x": true, "sign": -1.0},
+	]
+	for arm: Dictionary in arms:
+		var sg: float = arm.sign
+		var legs := [
+			{"tier": "R", "lane": -24.0 * sg, "y0": 0.0, "y1": ring_y, "from": 30.0, "to": 50.0},
+			{"tier": "G", "lane": -18.0 * sg, "y0": ring_y, "y1": gal_y, "from": 58.0, "to": 48.0},
+			{"tier": "B", "lane": -12.0 * sg, "y0": gal_y, "y1": bal_y, "from": 48.0, "to": 34.0},
+		]
+		for leg: Dictionary in legs:
+			var a: Vector3
+			var b: Vector3
+			if arm.along_x:
+				a = Vector3(leg.from * sg, leg.y0, leg.lane)
+				b = Vector3(leg.to * sg, leg.y1, leg.lane)
+				Builder.add_ramp_x(root, "Stair" + leg.tier, a, b, 4.5, floor_mat)
+			else:
+				a = Vector3(leg.lane, leg.y0, leg.from * sg)
+				b = Vector3(leg.lane, leg.y1, leg.to * sg)
+				Builder.add_ramp(root, "Stair" + leg.tier, a, b, 4.5, floor_mat)
+			ramps.append({"entry": a, "landing": b})
+
+	# ------------------------------------------------------------------ the platform over the pit
+	_box(root, "TopDeck", Vector3(-10, bal_y - 0.5, -10), Vector3(10, bal_y, 10), stone)
+	_box(root, "BridgeN", Vector3(-2.2, bal_y - 0.5, 10), Vector3(2.2, bal_y, 24), stone)
+	_box(root, "BridgeS", Vector3(-2.2, bal_y - 0.5, -24), Vector3(2.2, bal_y, -10), stone)
+	_box(root, "BridgeW", Vector3(-24, bal_y - 0.5, -2.2), Vector3(-10, bal_y, 2.2), stone)
+	_box(root, "BridgeE", Vector3(10, bal_y - 0.5, -2.2), Vector3(24, bal_y, 2.2), stone)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(root, "DeckLeg", Vector3(sx * 10.0 - 0.6, pit_floor, sz * 10.0 - 0.6), Vector3(sx * 10.0 + 0.6, bal_y, sz * 10.0 + 0.6), stone)
+	_box(root, "DeckCover", Vector3(2.5, bal_y, -1.2), Vector3(5.0, bal_y + 1.4, 1.2), crate)
+	_box(root, "DeckAltar", Vector3(-5.0, bal_y, -5.0), Vector3(-2.0, bal_y + 1.0, -2.0), brick)
+
+	# ------------------------------------------------------------------ corner chambers
+	# Four rooms in the corners, walled to just over head height with an arched way in from the
+	# hall on both faces. Above the wall the tiers are open, so a chamber is a place to fight in
+	# and not a sealed box.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var lo_x: float = sx * 36.0
+			var lo_z: float = sz * 36.0
+			Builder.add_wall(root, "ChamberWallX", "x", lo_x - 0.4, lo_x + 0.4,
+				minf(sz * 36.0, sz * half), maxf(sz * 36.0, sz * half), -1, 5.8,
+				[{"lo": minf(sz * 44.0, sz * 50.0), "hi": maxf(sz * 44.0, sz * 50.0), "top": 4.6}], stone)
+			Builder.add_wall(root, "ChamberWallZ", "z", lo_z - 0.4, lo_z + 0.4,
+				minf(sx * 36.0, sx * half), maxf(sx * 36.0, sx * half), -1, 5.8,
+				[{"lo": minf(sx * 44.0, sx * 50.0), "hi": maxf(sx * 44.0, sx * 50.0), "top": 4.6}], brick)
+			# A crypt in each: an altar, candle stubs, a crate, and an eye that watches it.
+			_box(root, "CryptAltar", Vector3(sx * 50.0 - 2.0, 0, sz * 50.0 - 1.2), Vector3(sx * 50.0 + 2.0, 1.1, sz * 50.0 + 1.2), brick)
+			_box(root, "CryptCrate", Vector3(sx * 42.0 - 1.2, 0, sz * 54.0 - 1.2), Vector3(sx * 42.0 + 1.2, 1.6, sz * 54.0 + 1.2), crate)
+			for i in 3:
+				Builder.add_detail(root, "CryptCandle", Vector3(sx * (46.0 + i * 1.6), 1.1, sz * 48.0), Vector3(0.14, 0.5, 0.14), candle)
+			var crypt_eye := Eyes.mounted(2.4, Color(0.72, 0.95, 0.82))
+			crypt_eye.position = Vector3(sx * 56.0, 4.4, sz * 56.0)
+			root.add_child(crypt_eye)
+			Builder.add_arena_fill(root, Vector3(sx * 50.0, 3.2, sz * 50.0), ember, 13.0)
+			Builder.add_detail(root, "CryptArch", Vector3(sx * 36.0, 5.2, sz * 47.0), Vector3(0.5, 1.2, 7.0), trim)
+
+	# ------------------------------------------------------------------ ritual circle and candles
+	var altar_at := Vector3(0, 0, 32)
+	for ring in 2:
+		var r: float = 6.0 + ring * 3.4
+		var segments := 24
+		for i in segments:
+			var a: float = TAU * float(i) / segments
+			Builder.add_detail(root, "RitualRing", altar_at + Vector3(cos(a) * r, 0.03, sin(a) * r),
+				Vector3(0.5, 0.06, 0.5), blood, Vector3(0, -a, 0))
+	for spoke in 6:
+		var a: float = TAU * float(spoke) / 6.0 + 0.22
+		Builder.add_detail(root, "RitualSpoke", altar_at + Vector3(cos(a) * 5.0, 0.03, sin(a) * 5.0),
+			Vector3(0.35, 0.06, 6.4), blood, Vector3(0, -a, 0))
+	_box(root, "RitualStone", Vector3(-1.6, 0, altar_at.z - 1.6), Vector3(1.6, 1.2, altar_at.z + 1.6), brick)
+	for i in 10:
+		var a: float = TAU * float(i) / 10.0
+		var at: Vector3 = altar_at + Vector3(cos(a) * 11.0, 0.0, sin(a) * 11.0)
+		for c in 4:
+			Builder.add_detail(root, "Candle", at + Vector3(0.18 * c, 0.26, 0.1 * c), Vector3(0.13, 0.52, 0.13), candle)
+	# Inscriptions cut into the north wall, and a pair of eyes above them.
+	for i in 3:
+		Builder.add_detail(root, "Inscription", Vector3(-9.0 + i * 9.0, 8.6 + (i % 2) * 1.4, 59.2), Vector3(5.0, 1.1, 0.3), blood)
+	var wall_eye := Eyes.mounted(5.0, Color(0.62, 0.95, 0.8))
+	wall_eye.position = Vector3(0, 14.0, 58.8)
+	root.add_child(wall_eye)
+	var high_eye := Eyes.mounted(7.0, Color(0.66, 0.94, 0.82))
+	high_eye.position = Vector3(0, 25.0, -44.0)
+	root.add_child(high_eye)
+
+	# Hanging chains off the vault, each with a censer, none of them solid.
+	for spot in [Vector3(-14, 0, -18), Vector3(14, 0, -18), Vector3(-14, 0, 18), Vector3(14, 0, 18),
+			Vector3(0, 0, -30), Vector3(0, 0, 30), Vector3(-34, 0, 0), Vector3(34, 0, 0)]:
+		var length: float = 10.0 + float(int(absf(spot.x) + absf(spot.z)) % 7)
+		Builder.add_detail(root, "Chain", spot + Vector3(0, vault - length * 0.5, 0), Vector3(0.16, length, 0.16), trim)
+		Builder.add_detail(root, "Censer", spot + Vector3(0, vault - length - 0.4, 0), Vector3(0.7, 0.8, 0.7), trim)
+
+	# ------------------------------------------------------------------ light
+	# Violet high in the vault, warm fire at floor level, and the far corners left dark.
+	for spot in [Vector3(0, 24.0, 0), Vector3(-30, 22.0, -30), Vector3(30, 22.0, 30)]:
+		Builder.add_arena_fill(root, spot, Color(0.52, 0.26, 0.95), 34.0)
+	Builder.add_arena_fill(root, Vector3(0, 4.0, 30), ember, 20.0)
+	Builder.add_arena_fill(root, Vector3(0, bal_y + 1.0, 0), Color(0.6, 0.9, 0.8), 12.0)
+	for spot in [Vector3(-20, 12.6, 43), Vector3(20, 12.6, -43)]:
+		Builder.add_arena_fill(root, spot, Color(0.55, 0.30, 0.95), 16.0)
+
+	# ------------------------------------------------------------------ hall cover and pads
+	for pos in [Vector3(-16, 0.8, -24), Vector3(16, 0.8, 24), Vector3(-30, 0.8, 6), Vector3(30, 0.8, -6)]:
+		_box(root, "HallCrate", pos - Vector3(1.3, 0.8, 1.3), pos + Vector3(1.3, 0.8, 1.3), crate)
 	for pos in [Vector3(22, 0.1, 0), Vector3(-22, 0.1, 0)]:
 		Builder._build_jump_pad_mesh(root, pos, violet, trim, Color(0.55, 0.3, 1.0))
 	Builder.join_tiles(root, floor_mat, 20.0)
 
-	var spawns := [Vector3(-29, 1.0, -29), Vector3(29, 1.0, 29), Vector3(-29, 1.0, 29), Vector3(29, 1.0, -29),
-		Vector3(0, 1.0, 26), Vector3(0, 1.0, -26), Vector3(-26, 1.0, 0), Vector3(26, 1.0, 0)]
+	var spawns := [
+		Vector3(-46, 1.0, -18), Vector3(46, 1.0, 18), Vector3(-18, 1.0, -46), Vector3(18, 1.0, 46),
+		Vector3(-34, 1.0, 34), Vector3(34, 1.0, -34),
+		Vector3(-55, ring_y + 1.0, -24), Vector3(55, ring_y + 1.0, 24),
+		Vector3(-24, ring_y + 1.0, 55), Vector3(24, ring_y + 1.0, -55),
+		Vector3(-43, gal_y + 1.0, 4), Vector3(43, gal_y + 1.0, -4)]
 	return {
 		"player_spawn": spawns[0], "bot_spawn": spawns[1], "spawn_points": spawns,
 		"gravity": 15.0, "jump": 7.6, "air_jump": 7.6,
 		"dodge_speed": 10.0, "dodge_time": 0.20, "dodge_cooldown": 0.8,
 		"jump_pads": [
-			{"pos": Vector3(22, 0.1, 0), "target_deck": Vector3(30, ring_y, 0), "impulse": 14.0},
-			{"pos": Vector3(-22, 0.1, 0), "target_deck": Vector3(-30, ring_y, 0), "impulse": 14.0}],
-		"ramps": [
-			{"entry": Vector3(-7.0, pit_floor + 0.2, -7.0), "landing": Vector3(4.5, pit_floor + 4.2, -7.0)},
-			{"entry": Vector3(7.0, pit_floor + 4.2, -7.0), "landing": Vector3(7.0, pit_floor + 8.1, 4.5)},
-			{"entry": Vector3(5.5, pit_floor + 8.1, 7.0), "landing": Vector3(9.0, 0.0, 7.0)}],
-		# The four flights from the ring up to the gallery are stairs, walked the same test.
-		"stairs": [
-			{"entry": Vector3(0, ring_y, 34), "landing": Vector3(0, gal_y, 22)},
-			{"entry": Vector3(0, ring_y, -34), "landing": Vector3(0, gal_y, -22)},
-			{"entry": Vector3(-34, ring_y, 0), "landing": Vector3(-22, gal_y, 0)},
-			{"entry": Vector3(34, ring_y, 0), "landing": Vector3(22, gal_y, 0)}],
-		# The lower chamber is part of the map, so the lethal line is under it.
+			{"pos": Vector3(22, 0.1, 0), "target_deck": Vector3(56, ring_y, 0), "impulse": 15.0},
+			{"pos": Vector3(-22, 0.1, 0), "target_deck": Vector3(-56, ring_y, 0), "impulse": 15.0}],
+		"ramps": ramps,
 		"void_y": pit_floor - 5.0,
 		"pickups": [
-			{"pos": Vector3(0, 10.8, 0), "kind": "sniper"},
+			{"pos": Vector3(0, bal_y + 0.8, 0), "kind": "sniper"},
 			{"pos": Vector3(0, 0.8, 0), "kind": "health"},
-			{"pos": Vector3(-30, 5.8, 31), "kind": "launcher"},
-			{"pos": Vector3(30, 5.8, -31), "kind": "launcher"},
-			{"pos": Vector3(20, 10.8, 20), "kind": "flak"},
-			{"pos": Vector3(-20, 10.8, -20), "kind": "flak"},
-			{"pos": Vector3(-28, 0.8, 28), "kind": "health"},
-			{"pos": Vector3(28, 0.8, -28), "kind": "health"},
-			{"pos": Vector3(28, 0.8, 28), "kind": "ammo"},
-			{"pos": Vector3(-28, 0.8, -28), "kind": "ammo"},
-			{"pos": Vector3(-20, 0.8, 0), "kind": "shotgun"},
-			{"pos": Vector3(20, 0.8, 0), "kind": "shotgun"},
-			{"pos": Vector3(0, 0.8, 22), "kind": "ammo"},
-			{"pos": Vector3(0, 0.8, -22), "kind": "ammo"},
-			{"pos": Vector3(-20, 10.8, 20), "kind": "health"},
-			{"pos": Vector3(20, 10.8, -20), "kind": "health"},
-			# Down in the pit: the reason to go down there, and the reason to fight your way out.
+			{"pos": Vector3(0, gal_y + 0.8, 43), "kind": "launcher"},
+			{"pos": Vector3(0, gal_y + 0.8, -43), "kind": "launcher"},
+			{"pos": Vector3(-55, ring_y + 0.8, 0), "kind": "flak"},
+			{"pos": Vector3(55, ring_y + 0.8, 0), "kind": "flak"},
+			{"pos": Vector3(0, ring_y + 0.8, 55), "kind": "shotgun"},
+			{"pos": Vector3(0, ring_y + 0.8, -55), "kind": "shotgun"},
+			{"pos": Vector3(-50, 0.8, 50), "kind": "health"},
+			{"pos": Vector3(50, 0.8, 50), "kind": "ammo"},
+			{"pos": Vector3(-50, 0.8, -50), "kind": "ammo"},
+			{"pos": Vector3(50, 0.8, -50), "kind": "health"},
+			{"pos": Vector3(-30, 0.8, 0), "kind": "ammo"},
+			{"pos": Vector3(30, 0.8, 0), "kind": "ammo"},
+			{"pos": Vector3(0, 0.8, -30), "kind": "health"},
+			{"pos": Vector3(-17, bal_y + 0.8, 29), "kind": "ammo"},
+			{"pos": Vector3(17, bal_y + 0.8, -29), "kind": "health"},
 			{"pos": Vector3(0, pit_floor + 2.0, 0), "kind": "shotgun"},
 			{"pos": Vector3(-6, pit_floor + 0.8, 6), "kind": "health"}],
-		"portal_spot": Vector3(0, 10.8, 12),
-		"weapon_spots": [Vector3(-12, 0.7, 20), Vector3(12, 0.7, -20), Vector3(-31, 5.7, 0),
-			Vector3(31, 5.7, 0), Vector3(0, 5.7, 32), Vector3(0, 5.7, -32), Vector3(-12, 0.7, -20), Vector3(12, 0.7, 20),
+		"portal_spot": Vector3(0, bal_y + 0.8, 6),
+		"weapon_spots": [Vector3(-16, 0.7, 24), Vector3(16, 0.7, -24), Vector3(-34, 0.7, -34),
+			Vector3(34, 0.7, 34), Vector3(-55, ring_y + 0.7, 20), Vector3(55, ring_y + 0.7, -20),
+			Vector3(-20, ring_y + 0.7, 55), Vector3(20, ring_y + 0.7, -55),
+			Vector3(-43, gal_y + 0.7, -20), Vector3(43, gal_y + 0.7, 20),
+			Vector3(0, bal_y + 0.7, 28), Vector3(0, bal_y + 0.7, -28),
 			Vector3(-4, pit_floor + 0.7, 4), Vector3(4, pit_floor + 0.7, -4)],
 		"nav_reach": 1.2, "nav_replan": 0.5,
-		"nav_nodes": {
-			"c": Vector3(0, 0, 0), "cn": Vector3(0, 0, 13), "cs": Vector3(0, 0, -13),
-			"cw": Vector3(-13, 0, 0), "ce": Vector3(13, 0, 0),
-			"hn": Vector3(0, 0, 26), "hs": Vector3(0, 0, -26), "hw": Vector3(-26, 0, 0), "he": Vector3(26, 0, 0),
-			"dnw_a": Vector3(-21, 0, 27), "dnw_b": Vector3(-27, 0, 21), "rnw": Vector3(-28, 0, 28),
-			"dne_a": Vector3(21, 0, 27), "dne_b": Vector3(27, 0, 21), "rne": Vector3(28, 0, 28),
-			"dsw_a": Vector3(-21, 0, -27), "dsw_b": Vector3(-27, 0, -21), "rsw": Vector3(-28, 0, -28),
-			"dse_a": Vector3(21, 0, -27), "dse_b": Vector3(27, 0, -21), "rse": Vector3(28, 0, -28),
-			# Into the pit, and back out along the ramps.
-			"pit": Vector3(-4, pit_floor + 0.2, -4), "pit_a": Vector3(7, pit_floor + 4.4, -7),
-			"pit_b": Vector3(7, pit_floor + 8.3, 7), "pit_out": Vector3(13, 0.2, 7)
-		},
-		"nav_edges": [["c", "cn"], ["c", "cs"], ["c", "cw"], ["c", "ce"],
-			["cn", "hn"], ["cs", "hs"], ["cw", "hw"], ["ce", "he"],
-			["hn", "dnw_a"], ["dnw_a", "rnw"], ["rnw", "dnw_b"], ["dnw_b", "hw"],
-			["hn", "dne_a"], ["dne_a", "rne"], ["rne", "dne_b"], ["dne_b", "he"],
-			["hs", "dsw_a"], ["dsw_a", "rsw"], ["rsw", "dsw_b"], ["dsw_b", "hw"],
-			["hs", "dse_a"], ["dse_a", "rse"], ["rse", "dse_b"], ["dse_b", "he"],
-			["cs", "pit"], ["pit", "pit_a"], ["pit_a", "pit_b"], ["pit_b", "pit_out"], ["pit_out", "ce"]],
+		"nav_nodes": _helix_nodes(pit, pit_floor, ring_y, gal_y, bal_y),
+		"nav_edges": _helix_edges(),
 		"bot_speed": Navigation.BOT_SPEED, "bot_strafe_speed": Navigation.BOT_STRAFE_SPEED
 	}
+
+# The route graph for the cathedral: the hall, the four corner chambers, the three catwalks and
+# the twelve flights that reach them through the slots, the bridges to the platform over the pit,
+# and the pit itself.
+static func _helix_nodes(pit: float, pit_floor: float, ring_y: float, gal_y: float, bal_y: float) -> Dictionary:
+	var nodes := {
+		"cn": Vector3(0, 0.2, 16), "cs": Vector3(0, 0.2, -16),
+		"cw": Vector3(-16, 0.2, 0), "ce": Vector3(16, 0.2, 0),
+		"hn": Vector3(0, 0.2, 34), "hs": Vector3(0, 0.2, -34),
+		"hw": Vector3(-34, 0.2, 0), "he": Vector3(34, 0.2, 0),
+		"knw": Vector3(-46, 0.2, -46), "kne": Vector3(46, 0.2, -46),
+		"ksw": Vector3(-46, 0.2, 46), "kse": Vector3(46, 0.2, 46),
+		"pit": Vector3(-4, pit_floor + 0.2, -4), "pit_a": Vector3(7, pit_floor + 4.4, -7),
+		"pit_b": Vector3(7, pit_floor + 8.3, 7), "pit_out": Vector3(13, 0.2, 7),
+		"top": Vector3(0, bal_y + 0.2, 0), "top_n": Vector3(0, bal_y + 0.2, 22),
+		"top_s": Vector3(0, bal_y + 0.2, -22), "top_w": Vector3(-22, bal_y + 0.2, 0), "top_e": Vector3(22, bal_y + 0.2, 0),
+		"rn": Vector3(0, ring_y + 0.2, 54), "rs": Vector3(0, ring_y + 0.2, -54),
+		"re": Vector3(54, ring_y + 0.2, 0), "rw": Vector3(-54, ring_y + 0.2, 0),
+		"gn": Vector3(0, gal_y + 0.2, 42), "gs": Vector3(0, gal_y + 0.2, -42),
+		"ge": Vector3(42, gal_y + 0.2, 0), "gw": Vector3(-42, gal_y + 0.2, 0),
+		"bn": Vector3(0, bal_y + 0.2, 28), "bs": Vector3(0, bal_y + 0.2, -28),
+		"be": Vector3(28, bal_y + 0.2, 0), "bw": Vector3(-28, bal_y + 0.2, 0),
+	}
+	for arm in [["n", false, 1.0], ["s", false, -1.0], ["e", true, 1.0], ["w", true, -1.0]]:
+		var side: String = arm[0]
+		var sg: float = arm[2]
+		var legs := [["R", 0.0, ring_y, -24.0 * sg, 30.0, 50.0], ["G", ring_y, gal_y, -18.0 * sg, 58.0, 48.0],
+			["B", gal_y, bal_y, -12.0 * sg, 48.0, 34.0]]
+		for leg in legs:
+			var tier: String = leg[0]
+			if arm[1]:
+				nodes[side + tier + "0"] = Vector3(leg[4] * sg, leg[1] + 0.2, leg[3])
+				nodes[side + tier + "1"] = Vector3(leg[5] * sg, leg[2] + 0.2, leg[3])
+			else:
+				nodes[side + tier + "0"] = Vector3(leg[3], leg[1] + 0.2, leg[4] * sg)
+				nodes[side + tier + "1"] = Vector3(leg[3], leg[2] + 0.2, leg[5] * sg)
+	return nodes
+
+static func _helix_edges() -> Array:
+	var edges := [
+		["cn", "cs"], ["cn", "cw"], ["cn", "ce"], ["cs", "cw"], ["cs", "ce"],
+		["cn", "hn"], ["cs", "hs"], ["cw", "hw"], ["ce", "he"],
+		["cn", "knw"], ["cn", "kne"], ["cs", "ksw"], ["cs", "kse"],
+		["cs", "pit"], ["pit", "pit_a"], ["pit_a", "pit_b"], ["pit_b", "pit_out"], ["pit_out", "ce"],
+		["top", "top_n"], ["top", "top_s"], ["top", "top_w"], ["top", "top_e"],
+		["top_n", "bn"], ["top_s", "bs"], ["top_w", "bw"], ["top_e", "be"],
+	]
+	for side in ["n", "s", "e", "w"]:
+		var hall: String = "h" + side
+		edges.append([hall, side + "R0"])
+		edges.append([side + "R0", side + "R1"])
+		edges.append([side + "R1", "r" + side])
+		edges.append(["r" + side, side + "G0"])
+		edges.append([side + "G0", side + "G1"])
+		edges.append([side + "G1", "g" + side])
+		edges.append(["g" + side, side + "B0"])
+		edges.append([side + "B0", side + "B1"])
+		edges.append([side + "B1", "b" + side])
+	for band in [["rn", "rs", "re", "rw"], ["gn", "gs", "ge", "gw"], ["bn", "bs", "be", "bw"]]:
+		edges.append([band[0], band[1]])
+		edges.append([band[1], band[3]])
+		edges.append([band[3], band[0]])
+		edges.append([band[0], band[2]])
+		edges.append([band[2], band[1]])
+	return edges
 
 static func _container(root: Node3D, centre: Vector3, along_x: bool, mat: StandardMaterial3D, stripe: Color) -> void:
 	var half := Vector3(6.0, 1.3, 1.3) if along_x else Vector3(1.3, 1.3, 6.0)
@@ -330,6 +446,9 @@ static func build_yard(root: Node3D) -> Dictionary:
 	# rises in two legs (about 18 and 15 degrees) with a landing between, so the climb is walked and
 	# not scrambled. The flights land on the deck edge they reach, never under the deck.
 	Builder._add_float(root, Vector3(-26, 11, -46), Vector2(12, 12))
+	# A loading arm off the south-west deck's outer edge, over the corner of the yard: flush with the
+	# deck, no step, and it puts the deck within sight of the corner containers.
+	Builder._add_float(root, Vector3(-35, 11, -46), Vector2(6, 6))
 	Builder._add_float(root, Vector3(37, 11, 46), Vector2(12, 10))
 	Builder._add_float(root, Vector3(8, 11, -46), Vector2(12, 10))
 	var flight := [
@@ -353,18 +472,30 @@ static func build_yard(root: Node3D) -> Dictionary:
 	# The upper connection: a walkway from the south-west deck across to the middle one.
 	Builder.add_ramp_x(root, "UpperWalk", Vector3(-20, 11, -46), Vector3(2, 11, -46), 3.2, tech)
 	ramps.append({"entry": Vector3(-20, 11, -46), "landing": Vector3(2, 11, -46)})
-	# Two floating platforms off the crane deck: one east of it, reached by an 18 degree ramp off
-	# its east edge, and one north over the lane, reached by a 22 degree ramp off the north edge.
-	# Each ramp lands on a platform edge, never under a deck (a ramp that ends in a deck finishes
-	# against its underside). They are cover above the crane and hang in air the ground never uses.
-	Builder._add_float(root, Vector3(25, 7.6, 0), Vector2(10, 8))
-	Builder.add_ramp_x(root, "CraneRampE", Vector3(12, deck_y, 0), Vector3(20, 7.6, 0), 4.5, tech)
-	ramps.append({"entry": Vector3(12, deck_y, 0), "landing": Vector3(20, 7.6, 0)})
-	Builder._add_float(root, Vector3(5, 9.0, -26), Vector2(9, 8))
-	Builder.add_ramp(root, "CraneRampN", Vector3(5, deck_y, -12), Vector3(5, 9.0, -22), 4.5, tech)
-	ramps.append({"entry": Vector3(5, deck_y, -12), "landing": Vector3(5, 9.0, -22)})
-	for pad_at in [Vector3(-26, 0.1, -2), Vector3(37, 0.1, 2), Vector3(8, 0.1, -2)]:
+	# The pad that feeds the south-west deck stands clear of that deck's flight: a pad two metres
+	# from a ramp's foot is something to snag on, for players and for the bots.
+	for pad_at in [Vector3(-19, 0.1, 2), Vector3(37, 0.1, 2), Vector3(8, 0.1, -12)]:
 		Builder._build_jump_pad_mesh(root, pad_at, tech, rust, Color(0.9, 0.55, 0.2))
+
+	# ---------------------------------------------------------------- the scrap towers
+	# Three more platforms beyond the decks: the gantry off the middle deck, the scaffold off the
+	# south-west one, and the perch out over the container lanes. They sit flush with the decks they
+	# hang from - the decks' own two-leg flights already do the climbing - so a new platform never
+	# starts a ramp inside a lane someone is walking up, and the bots are never baited up a flight
+	# that leads away from the fight. Each one overlaps the deck edge by half a metre: no gap, no
+	# step, nothing to snag on.
+	Builder._add_float(root, Vector3(6, 11, -53.5), Vector2(12, 7))
+	Builder._add_float(root, Vector3(-22, 11, -53.5), Vector2(10, 7))
+	Builder._add_float(root, Vector3(24, 11, 46), Vector2(6, 6))
+	# Rails only on the far edge: a rail across the near edge would wall off the deck it joins.
+	_box(root, "GantryRail", Vector3(0.0, 11.0, -56.65), Vector3(12.0, 11.9, -56.35), trim)
+	_box(root, "ScaffoldRail", Vector3(-27.0, 11.0, -56.65), Vector3(-17.0, 11.9, -56.35), trim)
+	# The perch: a small sniper deck hung off the north-east deck's inner side on a short catwalk,
+	# level with the deck it comes from, so it is walked to rather than climbed. It hangs over the
+	# container lanes, out of the line of the deck's own flight, which rises at x 37.
+	_box(root, "PerchWalk", Vector3(27.0, 10.5, 45.5), Vector3(31.0, 11.0, 47.5), tech)
+	for spot in [Vector3(6, 12.5, -53.5), Vector3(-22, 12.5, -53.5), Vector3(24, 12, 46)]:
+		Builder.add_arena_fill(root, spot, Color(0.95, 0.6, 0.25), 12.0)
 
 	for pos in [Vector3(0, 8, 0), Vector3(-26, 14, -46), Vector3(37, 14, 46), Vector3(8, 14, -46),
 			Vector3(-26, 9, -22), Vector3(37, 9, 22), Vector3(8, 9, -22), Vector3(-38, 6, 38), Vector3(38, 6, -38)]:
@@ -380,8 +511,8 @@ static func build_yard(root: Node3D) -> Dictionary:
 		"jump_pads": [
 			{"pos": Vector3(20, 0.1, 5), "target_deck": Vector3(8, deck_y, 5), "impulse": 14.0},
 			{"pos": Vector3(20, 0.1, -5), "target_deck": Vector3(8, deck_y, -5), "impulse": 14.0},
-			{"pos": Vector3(-26, 0.1, -2), "target_deck": Vector3(-26, 11, -44), "impulse": 16.0},
 			{"pos": Vector3(37, 0.1, 2), "target_deck": Vector3(37, 11, 44), "impulse": 16.0},
+			{"pos": Vector3(-19, 0.1, 2), "target_deck": Vector3(-26, 11, -44), "impulse": 17.0},
 			{"pos": Vector3(8, 0.1, -12), "target_deck": Vector3(8, 11, -44), "impulse": 16.0}],
 		"ramps": [{"entry": Vector3(-34, 0, 5), "landing": Vector3(-12, deck_y, 5)},
 			{"entry": Vector3(-34, 0, -5), "landing": Vector3(-12, deck_y, -5)}] + ramps,
@@ -394,6 +525,10 @@ static func build_yard(root: Node3D) -> Dictionary:
 			{"pos": Vector3(-4, 11.8, -46), "kind": "ammo"},
 			{"pos": Vector3(-26, 6.9, -22), "kind": "ammo"},
 			{"pos": Vector3(8, 6.9, -22), "kind": "health"},
+			{"pos": Vector3(6, 11.8, -53.5), "kind": "launcher"},
+			{"pos": Vector3(-22, 11.8, -53.5), "kind": "health"},
+			{"pos": Vector3(24, 11.8, 46), "kind": "sniper"},
+			{"pos": Vector3(24, 11.8, 46), "kind": "ammo"},
 			{"pos": Vector3(-33, 3.6, 11.0), "kind": "flak"},
 			{"pos": Vector3(33, 3.6, -11.0), "kind": "flak"},
 			{"pos": Vector3(-52, 0.8, -44), "kind": "health"},
@@ -406,13 +541,13 @@ static func build_yard(root: Node3D) -> Dictionary:
 			{"pos": Vector3(22, 0.8, -30), "kind": "health"},
 			{"pos": Vector3(22, 0.8, 30), "kind": "ammo"},
 			{"pos": Vector3(-22, 0.8, -30), "kind": "ammo"},
-			{"pos": Vector3(25, 8.4, 0), "kind": "sniper"},
-			{"pos": Vector3(5, 9.8, -26), "kind": "health"}],
+			{"pos": Vector3(27, 11.8, 46.5), "kind": "sniper"},
+			{"pos": Vector3(6, 12.3, -53.5), "kind": "health"}],
 		"portal_spot": Vector3(0, deck_y + 0.8, 0),
 		"weapon_spots": [Vector3(-33, 3.6, -11.0), Vector3(33, 3.6, 11.0), Vector3(-52, 0.7, 22),
 			Vector3(52, 0.7, -22), Vector3(0, 0.7, 14), Vector3(0, 0.7, -14), Vector3(-52, 0.7, -22), Vector3(52, 0.7, 22),
 			Vector3(-26, 11.7, -44), Vector3(37, 11.7, 44), Vector3(8, 11.7, -44), Vector3(-11, 11.7, -46),
-				Vector3(25, 8.3, 0), Vector3(5, 9.7, -26)],
+			Vector3(6, 11.7, -53.5), Vector3(-22, 11.7, -53.5), Vector3(24, 11.7, 46)],
 		"nav_reach": 1.2, "nav_replan": 0.5,
 		"nav_nodes": _yard_nodes(),
 		"nav_edges": _yard_edges(),
@@ -442,6 +577,9 @@ static func _yard_nodes() -> Dictionary:
 	nodes["mid1"] = Vector3(8, 6.2, -30)
 	nodes["mid"] = Vector3(8, 11.2, -44)
 	nodes["walk"] = Vector3(-9, 11.2, -46)
+	# The scrap towers: the gantry above the middle deck, the scaffold beside it, and the perch.
+	# The three new platforms hang off decks that are already on the graph, so they are left off it:
+	# a node out on a deck nobody has to cross only pulls the bots away from the fight.
 	return nodes
 
 static func _yard_edges() -> Array:
@@ -464,6 +602,9 @@ static func _yard_edges() -> Array:
 	edges.append(["mid1", "mid"])
 	edges.append(["sw", "walk"])
 	edges.append(["walk", "mid"])
+	# Up from the middle deck to the gantry, across to the scaffold, and off the north-east deck
+	# along the flight to the perch. Every platform is on the graph, so no deck is a sniper roost
+	# the bots can never reach.
 	return edges
 
 # ------------------------------------------------------------------ stone quarry
