@@ -348,6 +348,35 @@ func rifle(parent: Node3D, hot: Material) -> void:
 		screw(Vector3(-0.04, 0.028, z))
 	lamp(Vector3(-0.027, 0.06, 0.172), Vector3(0.008, 0.007, 0.008), Color(0.22, 0.5, 0.48))
 
+# The default sidearm: a short, square ion pistol. No stock, no handguard, no rail; a slide over a
+# frame, a grip under the back, one barrel with a hot tip, and a lamp on the side. Its muzzle is at
+# z -0.26, so the rifle slot's muzzle marker and flash are set there.
+func pistol(parent: Node3D, hot: Material) -> void:
+	var metal := surface("metal")
+	var steel := surface("steel")
+	var rubber := surface("grip")
+	# Slide and frame: one block of metal with the slide a little higher than the frame.
+	plate(metal, [Vector2(0.1, 0.012), Vector2(0.1, 0.062), Vector2(-0.2, 0.062), Vector2(-0.2, 0.012)], 0.05, PARKER)
+	plate(metal, [Vector2(0.09, -0.018), Vector2(0.09, 0.012), Vector2(-0.14, 0.012), Vector2(-0.14, -0.018)], 0.058, BLUED)
+	# Slide serrations at the back, and the ejection port.
+	for z in [0.06, 0.045, 0.03]:
+		block(metal, Vector3(0.0, 0.054, z), Vector3(0.052, 0.004, 0.006), SOOT, 0.001)
+	block(rubber, Vector3(0.026, 0.036, -0.05), Vector3(0.002, 0.018, 0.07), SOOT, 0.001)
+	# Grip under the back of the frame, with a guard and a trigger.
+	grip(-0.012, 0.075, rubber, RUBBER)
+	block(metal, Vector3(0, -0.035, -0.02), Vector3(0.038, 0.012, 0.05), BLUED, 0.002)
+	# Barrel and muzzle, with the hot tip.
+	tube(hot, 0.036, -0.18, -0.25, 0.011, BLUED)
+	tube(steel, 0.036, -0.13, -0.2, 0.008, PARKER)
+	muzzle(0.036, -0.245, -0.26, 0.016, 0.009)
+	# Front and rear sights.
+	block(metal, Vector3(0, 0.07, -0.17), Vector3(0.01, 0.014, 0.012), BLUED)
+	block(metal, Vector3(0, 0.07, 0.085), Vector3(0.028, 0.012, 0.018), BLUED)
+	# Screws on the frame and one small charge lamp.
+	for z in [-0.06, 0.02]:
+		screw(Vector3(0.027, 0.012, z), 0.0065)
+	lamp(Vector3(-0.027, 0.04, 0.02), Vector3(0.008, 0.007, 0.008), Color(0.22, 0.5, 0.48))
+
 func launcher(parent: Node3D, hot: Material) -> void:
 	var metal := surface("metal")
 	var steel := surface("steel")

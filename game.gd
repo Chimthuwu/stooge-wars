@@ -2676,18 +2676,19 @@ func _build_viewmodels() -> void:
 	# The guns themselves are modelled in gun_kit.gd; the barrels here can glow hot.
 	var kit := GunKit.new()
 	rifle_barrel_heat_mat = GunKit.heat()
-	kit.rifle(viewmodel_rifle, rifle_barrel_heat_mat)
+	# The default gun is the ion pistol: a short sidearm, so its muzzle sits well forward of the old rifle's.
+	kit.pistol(viewmodel_rifle, rifle_barrel_heat_mat)
 	kit.build(viewmodel_rifle)
 
 	var rifle_muzzle_marker := Marker3D.new()
 	rifle_muzzle_marker.name = "RifleMuzzleMarker"
-	rifle_muzzle_marker.position = Vector3(0, 0.02, -0.52)
+	rifle_muzzle_marker.position = Vector3(0, 0.036, -0.265)
 	viewmodel_rifle.add_child(rifle_muzzle_marker)
 
 	# Multi-axis 3D muzzle flash geometry for rifle
 	rifle_muzzle_flash_geo = Node3D.new()
 	rifle_muzzle_flash_geo.name = "RifleMuzzleFlashGeo"
-	rifle_muzzle_flash_geo.position = Vector3(0, 0.02, -0.53)
+	rifle_muzzle_flash_geo.position = Vector3(0, 0.036, -0.275)
 	rifle_muzzle_flash_geo.visible = false
 	viewmodel_rifle.add_child(rifle_muzzle_flash_geo)
 	_sprite_quad(rifle_muzzle_flash_geo, "cyan_flash", Vector2.ONE * 0.36)
