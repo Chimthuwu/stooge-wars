@@ -575,7 +575,8 @@ func _panel(row: int, sector: int) -> Array:
 		if style == 2:
 			rear = maxi(1, 5 - 2 * depth)
 		elif style == 4:
-			front = maxi(2, 5 - 2 * depth)
+			# A G-string: a slim front pouch that narrows to a strap, and the thin cord behind.
+			front = maxi(1, 3 - depth)
 		if style == 6:
 			front = 9
 		if row >= start and (row < start + band or sector < front or sector >= 16 - rear):
