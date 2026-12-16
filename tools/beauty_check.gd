@@ -734,6 +734,18 @@ func _run() -> void:
 			latex_alpha = true
 	_check("latex fabric preset is encoded on the fitted top", latex_alpha and latex_parts.anatomy.material_override is ShaderMaterial)
 	_clear(rig)
+	var lace_look := custom_look.duplicate()
+	lace_look[16] = 13
+	lace_look[53] = 9
+	var lace_parts := Fighter.build(rig, lace_look, null)
+	var lace_alpha := false
+	var lace_arr: Array = lace_parts.anatomy.mesh.surface_get_arrays(0)
+	var lace_cols: PackedColorArray = lace_arr[Mesh.ARRAY_COLOR]
+	for c in lace_cols:
+		if absf(c.a - 194.0 / 255.0) < 0.01:
+			lace_alpha = true
+	_check("lace fabric preset keeps its woven shader code", lace_alpha and lace_parts.anatomy.material_override is ShaderMaterial)
+	_clear(rig)
 	var under_look := custom_look.duplicate()
 	under_look[16] = 11
 	under_look[51] = 2
