@@ -7,6 +7,12 @@ const Navigation = preload("res://arena_navigation.gd")
 const Fighter = preload("res://fighter.gd")
 const Ut99Arena = preload("res://ut99_arena.gd")
 
+# The shrink and freeze rays (extras.gd). Shrunk: the body is drawn at SHRINK_SCALE and takes
+# SHRINK_TAKEN times the damage. Frozen: it moves at FREEZE_SPEED. The collision never changes.
+const SHRINK_SCALE := 0.4
+const SHRINK_TAKEN := 1.5
+const FREEZE_SPEED := 0.35
+
 # react: seconds of seeing you before it fires. spread: how far off it aims.
 const SKILLS := [
 	{"name": "CHILL", "react": 0.9, "rate": 1.8, "spread": 1.1, "bolt": 22.0, "damage": 8, "speed": 0.75, "dodge": 0.1},
@@ -50,6 +56,9 @@ var bot_strafe_dir := 1.0
 var bot_evasion_cooldown := 0.0
 var bot_fire_wait := 0.0
 var bot_glaive_out := 0    # alt-fire discipline: blades of the current volley not yet recalled
+var shrink_left := 0.0      # seconds left shrunk by a shrink ray
+var freeze_left := 0.0      # seconds left frozen by a freeze ray
+var frost: MeshInstance3D   # the icy veil shown while frozen
 var gun := 0  # the gun in hand: an index into game.WEAPON_NAMES; 0 rifle
 var arsenal: Array = [0]   # every gun picked up since the last death
 var hook_time := 0.0       # seconds left on a grapple swing
@@ -111,6 +120,12 @@ func respawn(at: Vector3) -> void:
 	bot.position = at
 	bot.velocity = Vector3.ZERO
 	bot.set_meta("health", 100)
+	shrink_left = 0.0
+	freeze_left = 0.0
+	if bot_rig:
+		bot_rig.scale = Vector3.ONE
+	if frost:
+		frost.visible = false
 	bot_fire_wait = randf_range(0.6, 1.4)
 	seen_for = 0.0
 	arsenal = [0]
@@ -130,7 +145,48 @@ func _hold(kind: int) -> void:
 			Vector3(1.8, 0.9, 1.4), Vector3(1.3, 1.6, 1.3), Vector3(2.4, 0.6, 1.0), Vector3(1.7, 1.7, 0.9)]
 		carbine.scale = shapes[clampi(kind, 0, shapes.size() - 1)]
 
+func shrink(seconds: float) -> void:
+	# A second ray refreshes the timer; the scale is only set once.
+	if shrink_left <= 0.0 and bot_rig:
+		bot_rig.scale = Vector3.ONE * SHRINK_SCALE
+	shrink_left = maxf(shrink_left, seconds)
+
+func freeze(seconds: float) -> void:
+	if not frost:
+		frost = MeshInstance3D.new()
+		var veil := SphereMesh.new()
+		veil.radius = 0.7
+		veil.height = 1.8
+		frost.mesh = veil
+		frost.position = Vector3(0, 0.9, 0)
+		frost.scale = Vector3(0.6, 1.0, 0.6)
+		frost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var pale := StandardMaterial3D.new()
+		pale.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pale.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pale.albedo_color = Color(0.7, 0.92, 1.0, 0.28)
+		frost.material_override = pale
+		bot.add_child(frost)
+	frost.visible = true
+	freeze_left = maxf(freeze_left, seconds)
+
+# Speed multiplier from the freeze ray: 1 when not frozen.
+func speed_factor() -> float:
+	return FREEZE_SPEED if freeze_left > 0.0 else 1.0
+
+# Runs the shrink and freeze timers down and puts the body back when they end.
+func effects_tick(delta: float) -> void:
+	if shrink_left > 0.0:
+		shrink_left -= delta
+		if shrink_left <= 0.0 and bot_rig:
+			bot_rig.scale = Vector3.ONE
+	if freeze_left > 0.0:
+		freeze_left -= delta
+		if freeze_left <= 0.0 and frost:
+			frost.visible = false
+
 func tick(delta: float) -> void:
+	effects_tick(delta)
 	bot_fire_wait = maxf(0.0, bot_fire_wait - delta)
 	retarget_in -= delta
 	if retarget_in <= 0.0 or not is_instance_valid(player) or not game.mp.hostile(id, game.mp.id_of(player)):
@@ -158,6 +214,8 @@ func _pick_target() -> void:
 	player = best
 
 func damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, visual_feedback: bool = true, attacker: int = 0) -> void:
+	if shrink_left > 0.0:
+		amount = ceili(amount * SHRINK_TAKEN)
 	Fighter.react(bot_parts, bot_jiggle, "elimination" if amount > 0 and int(bot.get_meta("health", 100)) - amount <= 0 else "damage")
 	if directional:
 		game._play_cue_3d("impact", origin)
@@ -563,8 +621,8 @@ func _update_bot(delta: float) -> void:
 		else:
 			bot_route_repath = 0.0
 
-		bot.velocity.x = direction.x * 5.6 * skill.speed
-		bot.velocity.z = direction.z * 5.6 * skill.speed
+		bot.velocity.x = direction.x * 5.6 * skill.speed * speed_factor()
+		bot.velocity.z = direction.z * 5.6 * skill.speed * speed_factor()
 	# Reactive Evasion logic: detect incoming rockets within 8m and trigger rapid lateral dodges or evasion jumps
 	bot_evasion_cooldown = maxf(0.0, bot_evasion_cooldown - delta)
 	var evading := false
@@ -599,8 +657,8 @@ func _update_bot(delta: float) -> void:
 			wait_delta.y = 0.0
 			if wait_delta.length() > 0.4:
 				var wd := wait_delta.normalized()
-				bot.velocity.x = wd.x * 4.0 * skill.speed
-				bot.velocity.z = wd.z * 4.0 * skill.speed
+				bot.velocity.x = wd.x * 4.0 * skill.speed * speed_factor()
+				bot.velocity.z = wd.z * 4.0 * skill.speed * speed_factor()
 			else:
 				bot.velocity.x = 0.0
 				bot.velocity.z = 0.0
@@ -636,8 +694,8 @@ func _update_bot(delta: float) -> void:
 			else:
 				bot_route_repath = 0.0
 
-			bot.velocity.x = direction.x * 5.6 * skill.speed
-			bot.velocity.z = direction.z * 5.6 * skill.speed
+			bot.velocity.x = direction.x * 5.6 * skill.speed * speed_factor()
+			bot.velocity.z = direction.z * 5.6 * skill.speed * speed_factor()
 		else:
 			# Active combat strafing perpendicular to the player line-of-sight with randomized direction switching (1.2–2.4s intervals)
 			bot_strafe_timer -= delta
@@ -661,8 +719,8 @@ func _update_bot(delta: float) -> void:
 				bot_strafe_dir = -bot_strafe_dir
 				strafe_vec = Vector3(-los_dir.z, 0, los_dir.x) * bot_strafe_dir
 
-			bot.velocity.x = strafe_vec.x * 6.4 * skill.speed
-			bot.velocity.z = strafe_vec.z * 6.4 * skill.speed
+			bot.velocity.x = strafe_vec.x * 6.4 * skill.speed * speed_factor()
+			bot.velocity.z = strafe_vec.z * 6.4 * skill.speed * speed_factor()
 
 	if not bot.is_on_floor():
 		bot.velocity.y -= game.arena_gravity * game.gravity_scale(bot.global_position) * delta

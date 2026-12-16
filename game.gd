@@ -76,16 +76,17 @@ const LAND_KEEP := [0.55, 0.2]      # share of speed kept on touchdown with no k
 const LAND_COAST := [6.0, 3.0]      # and never more than this
 
 # Weapons: 0 rifle, 1 launcher, 2 flak cannon, 3 sniper, 4 laser.
-const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER", "NAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN", "SUPER NAILGUN"]
+const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER", "NAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN", "SUPER NAILGUN", "PUMP SHOTGUN", "FLAMETHROWER", "LIGHTNING GUN", "SHRINKER", "FREEZER"]
 const PORTAL_GUN := 14   # its own gun: LMB places portal A, RMB (alt fire) portal B
 const DEV_SECRET_CODE := "#STOOGEDEVuwu"
-const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "saw": 10, "sticky": 11, "glaive": 12, "thump": 13, "supernail": 15}
-const WEAPON_AMMO := [-1, 8, 12, 6, 70, 6, 60, 14, 8, 3, 10, 6, 12, 8, -1, 40]   # open worlds: what one pickup gives
-const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210, 18, 180, 42, 24, 9, 30, 18, 36, 24, -1, 120]
+const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "saw": 10, "sticky": 11, "glaive": 12, "thump": 13, "supernail": 15,
+	"pump": 16, "flame": 17, "lightning": 18, "shrink": 19, "freeze": 20}
+const WEAPON_AMMO := [-1, 8, 12, 6, 70, 6, 60, 14, 8, 3, 10, 6, 12, 8, -1, 40, 8, 240, 12, 6, 6]   # open worlds: what one pickup gives
+const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210, 18, 180, 42, 24, 9, 30, 18, 36, 24, -1, 120, 24, 480, 36, 18, 18]
 const WEAPON_RESPAWN := 7.0
 # Right-click alternate fire, one line per gun (shown in the HUD on weapon switch).
 # LMB fire, RMB alt fire, MMB aim/scope, wheel cycles (settings.gd defaults).
-const ALT_HINTS := ["3-ROUND BURST", "AIRBURST ROCKET / DETONATE", "CONCENTRATED SLUG", "HOLD TO AIM / SCOPE", "CHARGED DISCHARGE (HOLD)", "OVERCHARGE PIERCE x5", "FOCUSED STREAM", "DOUBLE CHAIN", "SHORT-FUSE GRENADE", "RAPID PLASMA BOLTS", "AREA-DENIAL DISC", "DETONATE MINES", "RECALL ALL BLADES", "RADIAL PULSE", "PLACE PORTAL B", "3-NAIL SUPER BURST"]
+const ALT_HINTS := ["3-ROUND BURST", "AIRBURST ROCKET / DETONATE", "CONCENTRATED SLUG", "HOLD TO AIM / SCOPE", "CHARGED DISCHARGE (HOLD)", "OVERCHARGE PIERCE x5", "FOCUSED STREAM", "DOUBLE CHAIN", "SHORT-FUSE GRENADE", "RAPID PLASMA BOLTS", "AREA-DENIAL DISC", "DETONATE MINES", "RECALL ALL BLADES", "RADIAL PULSE", "PLACE PORTAL B", "3-NAIL SUPER BURST", "NONE", "NONE", "NONE", "NONE", "NONE"]
 const RIFLE_DAMAGE := 22    # 5 shots, 0.88 s: the baseline every pickup should beat somehow
 const SNIPER_DAMAGE := 100  # health never goes over 100, so this is always a one-shot kill
 const SNIPER_WAIT := 1.4

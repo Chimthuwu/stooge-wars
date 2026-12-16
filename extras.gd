@@ -10,24 +10,53 @@ extends RefCounted
 #   GLAIVE         a blade that flies out and comes back, cutting everyone it passes, both ways
 #   THUMPER        a short cone of force: hurts what is in front and throws you the other way
 # Slot 15 (index 14) is the portal gun, which lives in game.gd; its place here is a blank.
+# Slots 11 to 15 (kinds 16 to 20) are the five guns added after it:
+#   PUMP SHOTGUN   a pump-action fan of eight pellets, short reach, a slow pump between shots
+#   FLAMETHROWER   hold to fire: a cone of six flame lines, close range, quick
+#   LIGHTNING GUN  a jagged hitscan bolt that chains to up to three fighters near the first
+#   SHRINKER       rare. A hit shrinks the fighter to 40% for 8 s; it takes 1.5x damage while small
+#   FREEZER        rare. A hit slows the fighter to 35% speed for 4 s, with a frost veil
 # game.gd calls into this through a handful of hooks; the rest lives here.
 
 const Kit := preload("res://gun_kit.gd")
 
 const FIRST := 5
-const COUNT := 11
-const NAMES := ["NAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN", "SUPER NAILGUN"]
-const KINDS := {"supernail": 15, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "plasma_bolt": 9, "saw": 10, "saw_denial": 10, "sticky": 11, "glaive": 12, "thump": 13}
-const AMMO := [60, 60, 14, 8, 3, 10, 6, 12, 8, 0, 40]            # what one pickup gives in the open worlds
-const AMMO_MAX := [180, 180, 42, 24, 9, 30, 18, 36, 24, 0, 120]
-const WAIT := [0.12, 0.075, 0.5, 0.75, 2.1, 0.55, 0.6, 0.3, 0.9, 0.0, 0.9]
+const COUNT := 16
+const NAMES := ["NAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN", "SUPER NAILGUN",
+	"PUMP SHOTGUN", "FLAMETHROWER", "LIGHTNING GUN", "SHRINKER", "FREEZER"]
+const KINDS := {"supernail": 15, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "plasma_bolt": 9, "saw": 10, "saw_denial": 10, "sticky": 11, "glaive": 12, "thump": 13,
+	"pump": 16, "flame": 17, "lightning": 18, "shrink": 19, "freeze": 20}
+const AMMO := [60, 60, 14, 8, 3, 10, 6, 12, 8, 0, 40, 8, 240, 12, 6, 6]            # what one pickup gives in the open worlds
+const AMMO_MAX := [180, 180, 42, 24, 9, 30, 18, 36, 24, 0, 120, 24, 480, 36, 18, 18]
+const WAIT := [0.12, 0.075, 0.5, 0.75, 2.1, 0.55, 0.6, 0.3, 0.9, 0.0, 0.9, 0.85, 0.1, 0.2, 0.9, 0.9]
 const COLOURS := [Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2),
-	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.62, 0.74, 0.66), Color(0.75, 1.0, 0.55),]
-const CUES := ["sniper", "rifle", "laser", "rocket", "flak", "laser", "rocket", "rifle", "flak", "portal_fire", "rifle"]
-const REMOTE := 10   # on the wire, slot i is sent as REMOTE + i - FIRST
+	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.62, 0.74, 0.66), Color(0.75, 1.0, 0.55),
+	Color(0.9, 0.62, 0.3), Color(1.0, 0.5, 0.1), Color(0.7, 1.0, 1.0), Color(0.5, 1.0, 0.75), Color(0.6, 0.85, 1.0),]
+const CUES := ["sniper", "rifle", "laser", "rocket", "flak", "laser", "rocket", "rifle", "flak", "portal_fire", "rifle",
+	"rifle", "rocket", "portal_fire", "laser", "laser"]
+const REMOTE := 10   # on the wire, slot i is sent as REMOTE + i: the five new guns are 21 to 25
+# Slots with no alternate fire: the nailgun, the portal gun, the super nailgun and the five new guns.
+const NO_ALT := [0, 9, 10, 11, 12, 13, 14, 15]
 
-# What shows up as pickups. Plasma is the rare one and is picked apart from these.
-const POOL := ["rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump", "supernail"]
+# What shows up as pickups. Plasma is the rare one and is picked apart from these; so are the
+# shrinker and the freezer, which swap() hands out one time in a hundred each.
+const POOL := ["rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump", "supernail", "pump", "flame", "lightning"]
+
+const PUMP_PELLETS := 8
+const PUMP_DAMAGE := 5
+const PUMP_SPREAD := 0.07    # radians either side of where you look
+const PUMP_REACH := 22.0     # metres
+const FLAME_LINES := 6
+const FLAME_DAMAGE := 3
+const FLAME_SPREAD := 0.22   # radians: the cone's rim
+const FLAME_REACH := 7.0
+const FLAME_HISS := 0.3      # seconds between the flame's sound, so a held trigger does not drone
+const ZAP_DAMAGE := 20
+const ZAP_CHAIN := 3         # fighters it can jump on to after the first
+const ZAP_CHAIN_DAMAGE := 14
+const ZAP_REACH := 9.0       # metres between one hit and the next
+const SHRINK_TIME := 8.0     # seconds a shrunk fighter stays small (a second hit refreshes it)
+const FREEZE_TIME := 4.0     # seconds a frozen fighter stays slowed
 
 const GRENADE_BOUNCE := 0.85   # share of speed a grenadier grenade keeps per bounce (was 0.55)
 const GRENADE_FUSE := 2.4      # seconds (was 1.7): long enough to see the bouncing
@@ -51,8 +80,8 @@ const THUMP_DAMAGE := 80
 const THUMP_PUSH := 15.0
 const ALT_REMOTE := 40     # alternate-fire codes on the wire: ALT_REMOTE + weapon index
 # Alt-fire waits and ammo costs, by extras slot (rail, nailer, arc, grenade, plasma, saw, sticky, glaive, thump, portal).
-const ALT_WAIT := [1.1, 0.055, 0.95, 0.7, 0.16, 0.8, 0.0, 0.25, 1.4, 0.0, 0.0]
-const ALT_COST := [3, 1, 2, 1, 1, 1, 0, 0, 2, 0, 0]
+const ALT_WAIT := [1.1, 0.055, 0.95, 0.7, 0.16, 0.8, 0.0, 0.25, 1.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+const ALT_COST := [3, 1, 2, 1, 1, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]
 
 var game
 var models: Array = []
@@ -61,6 +90,7 @@ var bolts: Array = []     # everything in flight: grenades, balls, saws, mines a
 var glows: Dictionary = {}
 var beams: Dictionary = {}
 var ball_meshes: Dictionary = {}
+var flame_hiss := 0.0    # seconds until the flamethrower may sound again
 
 # ---------------------------------------------------------------- setup and looks
 
@@ -74,7 +104,8 @@ func setup(owner_game) -> void:
 		model.visible = false
 		game.viewmodel_container.add_child(model)
 		var kit := Kit.new()
-		call(["_nailgun", "_nailer", "_arc", "_grenadier", "_plasma", "_saw", "_sticky", "_glaive", "_thumper", "_none", "_supernail"][i], kit, COLOURS[i])
+		call(["_nailgun", "_nailer", "_arc", "_grenadier", "_plasma", "_saw", "_sticky", "_glaive", "_thumper", "_none", "_supernail",
+			"_pump", "_flamer", "_zapper", "_shrinker", "_freezer"][i], kit, COLOURS[i])
 		kit.build(model)
 		models.append(model)
 
@@ -136,6 +167,28 @@ func art(item: Node3D, kind: int) -> void:
 			game._pickup_part(art_node, Vector3(0, 0.05, 0.15), Vector3(0.26, 0.26, 0.5), dark)
 			game._pickup_part(art_node, Vector3(0, 0.05, -0.25), Vector3(0.5, 0.5, 0.12), lit)
 			game._pickup_part(art_node, Vector3(0, 0.05, -0.15), Vector3(0.36, 0.36, 0.1), steel)
+		11:
+			game._pickup_part(art_node, Vector3(0, 0.05, 0.1), Vector3(0.2, 0.22, 0.5), dark)
+			game._pickup_part(art_node, Vector3(0, 0.05, -0.35), Vector3(0.07, 0.07, 0.7), steel)
+			game._pickup_part(art_node, Vector3(0, -0.05, -0.3), Vector3(0.04, 0.04, 0.5), steel)
+			game._pickup_part(art_node, Vector3(0, -0.05, -0.12), Vector3(0.14, 0.12, 0.2), lit)
+		12:
+			game._pickup_part(art_node, Vector3(0, 0.05, 0.3), Vector3(0.16, 0.16, 0.36), steel)
+			game._pickup_part(art_node, Vector3(0, 0.05, -0.1), Vector3(0.05, 0.05, 0.6), dark)
+			game._pickup_part(art_node, Vector3(0, 0.05, -0.45), Vector3(0.1, 0.1, 0.1), lit)
+		13:
+			game._pickup_part(art_node, Vector3(0, 0.05, 0.12), Vector3(0.18, 0.2, 0.4), dark)
+			for x in [-0.08, 0.08]:
+				game._pickup_part(art_node, Vector3(x, 0.05, -0.3), Vector3(0.03, 0.03, 0.4), lit)
+			game._pickup_part(art_node, Vector3(0, 0.05, -0.1), Vector3(0.24, 0.04, 0.04), steel)
+		14:
+			game._pickup_part(art_node, Vector3(0, 0.0, 0.1), Vector3(0.12, 0.12, 0.4), dark)
+			game._pickup_part(art_node, Vector3(0, 0.05, -0.3), Vector3(0.5, 0.5, 0.1), steel)
+			game._pickup_part(art_node, Vector3(0, 0.05, -0.27), Vector3(0.34, 0.34, 0.05), lit)
+		15:
+			game._pickup_part(art_node, Vector3(0, 0.0, 0.0), Vector3(0.3, 0.3, 0.7), steel)
+			game._pickup_part(art_node, Vector3(0, 0.0, 0.3), Vector3(0.36, 0.36, 0.06), dark)
+			game._pickup_part(art_node, Vector3(0, 0.0, -0.4), Vector3(0.14, 0.14, 0.14), lit)
 		_:
 			game._pickup_part(art_node, Vector3(0, 0.05, 0.0), Vector3(0.34, 0.34, 0.9), dark)
 			game._pickup_part(art_node, Vector3(0, 0.05, -0.5), Vector3(0.28, 0.28, 0.2), lit)
@@ -161,6 +214,12 @@ func swap(kind: String, at: Vector3) -> String:
 		return kind
 	if roll < 4:
 		return "plasma"
+	# Rare: the shrinker and the freezer are not in POOL. One swapped pickup in a hundred each,
+	# against roughly four in a hundred for each common gun (about four times rarer).
+	if roll == 4:
+		return "shrink"
+	if roll == 5:
+		return "freeze"
 	return POOL[posmod(roll * 7 + int(at.x + at.z), POOL.size())]
 
 # ---------------------------------------------------------------- the models
@@ -288,11 +347,74 @@ func _thumper(kit, colour: Color) -> void:
 		kit.rod(steel, Vector3(x * 0.08, 0.05, 0.2), Vector3(x * 0.08, 0.05, -0.05), 0.014, Kit.BARE, 8)
 	kit.grip(-0.08, 0.22, rubber, Kit.RUBBER)
 
+func _pump(kit, colour: Color) -> void:
+	# A wooden stock and receiver, a long barrel, the tube magazine under it and a sliding forend.
+	var metal := Kit.surface("metal")
+	var steel := Kit.surface("steel")
+	var wood := Kit.surface("wood")
+	var rubber := Kit.surface("grip")
+	kit.block(wood, Vector3(0, 0.0, 0.16), Vector3(0.12, 0.13, 0.34), Kit.WALNUT)
+	kit.rod(steel, Vector3(0, 0.03, -0.04), Vector3(0, 0.03, -0.6), 0.03, Kit.BLUED, 10)
+	kit.rod(steel, Vector3(0, -0.04, -0.04), Vector3(0, -0.04, -0.46), 0.016, Kit.BLUED, 8)
+	kit.block(wood, Vector3(0, -0.04, -0.3), Vector3(0.075, 0.075, 0.2), Kit.WALNUT)
+	kit.block(metal, Vector3(0, 0.1, 0.12), Vector3(0.08, 0.05, 0.22), Kit.SOOT)
+	kit.lamp(Vector3(0, 0.125, 0.12), Vector3(0.05, 0.006, 0.18), colour)
+	kit.grip(-0.06, 0.2, rubber, Kit.RUBBER)
+
+func _flamer(kit, colour: Color) -> void:
+	# A fuel tank on the back, a wand out of the front, and a pilot light at the nozzle.
+	var metal := Kit.surface("metal")
+	var steel := Kit.surface("steel")
+	var rubber := Kit.surface("grip")
+	kit.rod(metal, Vector3(0, 0.05, 0.3), Vector3(0, 0.05, 0.06), 0.075, Kit.OXIDE, 14)
+	kit.rod(steel, Vector3(0, 0.02, 0.06), Vector3(0, 0.02, -0.46), 0.024, Kit.BLUED, 10)
+	kit.rod(steel, Vector3(0, 0.02, -0.46), Vector3(0, 0.02, -0.56), 0.036, Kit.BLUED, 12)
+	kit.lamp(Vector3(0, 0.02, -0.575), Vector3(0.05, 0.05, 0.02), colour)
+	kit.block(metal, Vector3(0, -0.02, 0.1), Vector3(0.12, 0.12, 0.2), Kit.SOOT)
+	kit.grip(-0.06, 0.2, rubber, Kit.RUBBER)
+
+func _zapper(kit, colour: Color) -> void:
+	# A twin-prong emitter: two bare prongs, three copper coils on the barrel, and a lit tip.
+	var metal := Kit.surface("metal")
+	var steel := Kit.surface("steel")
+	var rubber := Kit.surface("grip")
+	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.12, 0.12, 0.3), Kit.PARKER)
+	for x in [-0.05, 0.05]:
+		kit.rod(steel, Vector3(x, 0.02, -0.02), Vector3(x * 1.4, 0.02, -0.5), 0.012, Kit.BARE, 8)
+	for z in [-0.14, -0.26, -0.38]:
+		kit.block(metal, Vector3(0, 0.02, z), Vector3(0.14, 0.14, 0.02), Kit.COPPER)
+	kit.lamp(Vector3(0, 0.02, -0.52), Vector3(0.08, 0.08, 0.02), colour)
+	kit.grip(-0.065, 0.2, rubber, Kit.RUBBER)
+
+func _shrinker(kit, colour: Color) -> void:
+	# A round emitter dish on a short neck, with a glowing lens in its face.
+	var metal := Kit.surface("metal")
+	var steel := Kit.surface("steel")
+	var rubber := Kit.surface("grip")
+	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.11, 0.11, 0.3), Kit.OLIVE)
+	kit.rod(metal, Vector3(0, 0.02, -0.02), Vector3(0, 0.02, -0.12), 0.05, Kit.PARKER, 12)
+	kit.rod(steel, Vector3(0, 0.02, -0.12), Vector3(0, 0.02, -0.17), 0.13, Kit.BLUED, 18)
+	kit.lamp(Vector3(0, 0.02, -0.175), Vector3(0.14, 0.14, 0.02), colour)
+	kit.grip(-0.065, 0.2, rubber, Kit.RUBBER)
+
+func _freezer(kit, colour: Color) -> void:
+	# A pale canister with a radiator fin down its length, and a nozzle with a frost-blue tip.
+	var metal := Kit.surface("metal")
+	var steel := Kit.surface("steel")
+	var rubber := Kit.surface("grip")
+	kit.rod(metal, Vector3(0, 0.0, 0.16), Vector3(0, 0.0, -0.12), 0.08, Kit.BLUED, 14)
+	for i in 4:
+		kit.block(metal, Vector3(0, 0.0, 0.08 - i * 0.05), Vector3(0.26, 0.02, 0.02), Kit.SOOT)
+	kit.rod(steel, Vector3(0, 0.0, -0.12), Vector3(0, 0.0, -0.4), 0.025, Kit.BLUED, 10)
+	kit.lamp(Vector3(0, 0.0, -0.41), Vector3(0.05, 0.05, 0.02), colour)
+	kit.grip(-0.065, 0.2, rubber, Kit.RUBBER)
+
 # ---------------------------------------------------------------- firing
 
 func update(delta: float) -> void:
 	for i in COUNT:
 		waits[i] = maxf(0.0, waits[i] - delta)
+	flame_hiss = maxf(0.0, flame_hiss - delta)
 	for i in range(bolts.size() - 1, -1, -1):
 		if not _step(bolts[i], delta):
 			var node: Node3D = bolts[i].node
@@ -345,7 +467,11 @@ func fire(kind: int) -> void:
 		return
 	waits[slot] = WAIT[slot] * game._fire_rate()
 	game._share_shot(REMOTE + slot)
-	game._play_cue(CUES[slot])
+	if slot != 12:
+		game._play_cue(CUES[slot])
+	elif flame_hiss <= 0.0:
+		game._play_cue(CUES[slot])
+		flame_hiss = FLAME_HISS
 	_recoil(slot)
 	game._spend(kind)
 	var camera: Camera3D = game.camera
@@ -369,9 +495,92 @@ func fire(kind: int) -> void:
 			_thump(from, forward, true)
 		10:
 			_super_burst(from, basis, muzzle, true)
+		11:
+			_pump_shot(from, forward, muzzle)
+		12:
+			var aims := _spray_aims(forward, FLAME_LINES, FLAME_SPREAD, true)
+			for i in aims.size():
+				_hitscan(from, aims[i], muzzle, FLAME_DAMAGE, 2, _flame_colour(i), 0.05, 0.12, FLAME_REACH)
+		13:
+			var zap := _hitscan(from, forward, muzzle, ZAP_DAMAGE, 1, COLOURS[13], 0.02, 0.15, 400.0, true)
+			_arc_on(zap, from, ZAP_CHAIN, ZAP_REACH, ZAP_CHAIN_DAMAGE, COLOURS[13], true)
+		14:
+			_ray_effect(from, forward, muzzle, COLOURS[14], 0.03, 0.4, "shrink")
+		15:
+			_ray_effect(from, forward, muzzle, COLOURS[15], 0.03, 0.4, "freeze")
 		_:
 			_throw(slot, from, forward, true)
 	game._update_hud()
+
+# The directions a spray of shots goes in. Random inside a square of `spread` (a fan), or,
+# with `ring`, round the rim of a cone so the lines fan out evenly rather than bunching.
+func _spray_aims(forward: Vector3, count: int, spread: float, ring: bool) -> Array:
+	var side := forward.cross(Vector3.UP)
+	if side.length_squared() < 0.0001:
+		side = forward.cross(Vector3.RIGHT)
+	side = side.normalized()
+	var up := side.cross(forward).normalized()
+	var aims: Array = []
+	for k in count:
+		var offset: Vector3
+		if ring:
+			var a := k * TAU / count + randf_range(-0.4, 0.4)
+			offset = (side * cos(a) + up * sin(a)) * randf_range(0.2, 1.0) * spread
+		else:
+			offset = side * randf_range(-spread, spread) + up * randf_range(-spread, spread)
+		aims.append((forward + offset).normalized())
+	return aims
+
+# Flame lines alternate orange and yellow, so the fan reads as fire.
+func _flame_colour(i: int) -> Color:
+	return COLOURS[12] if i % 2 == 0 else Color(1.0, 0.85, 0.25)
+
+# What other players see of the new guns: the same pictures, never their damage.
+func _new_visual(slot: int, from: Vector3, forward: Vector3) -> void:
+	match slot:
+		11:
+			_spray_visual(from, forward, PUMP_PELLETS, PUMP_SPREAD, PUMP_REACH, 0.012, 0.09, false, [COLOURS[11]])
+		12:
+			_spray_visual(from, forward, FLAME_LINES, FLAME_SPREAD, FLAME_REACH, 0.05, 0.12, true, [COLOURS[12], Color(1.0, 0.85, 0.25)])
+		13:
+			_ray_effect(from, forward, from + forward * 0.8, COLOURS[13], 0.02, 0.15, "", true)
+		14:
+			_ray_effect(from, forward, from + forward * 0.8, COLOURS[14], 0.03, 0.4, "")
+		15:
+			_ray_effect(from, forward, from + forward * 0.8, COLOURS[15], 0.03, 0.4, "")
+
+# A ray to the first thing in its way. The beam is drawn from `muzzle`. With an effect name
+# ("shrink" or "freeze") and a fighter struck, that fighter gets the effect. Bots only: a
+# remote player's body is driven by their own machine, so there it is the picture alone.
+func _ray_effect(from: Vector3, forward: Vector3, muzzle: Vector3, colour: Color, width: float, life: float, effect: String = "", jag: bool = false, reach: float = 400.0) -> void:
+	var query := PhysicsRayQueryParameters3D.create(from + forward * 0.8, from + forward * reach)
+	query.exclude = [game.player.get_rid()]
+	var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
+	var end: Vector3 = from + forward * reach if hit.is_empty() else hit.position
+	_line(muzzle, end, colour, width, life, jag)
+	if hit.is_empty():
+		return
+	game._impact_effect(end, false, hit.get("normal", Vector3.UP))
+	if effect == "" or not game._is_enemy(hit.collider):
+		return
+	var victim = game.mp.bots.get(game.mp.id_of(hit.collider))
+	if victim == null:
+		return
+	if effect == "shrink":
+		victim.shrink(SHRINK_TIME)
+	elif effect == "freeze":
+		victim.freeze(FREEZE_TIME)
+
+# A spray of lines for the pump and the flame, as the others see them.
+func _spray_visual(from: Vector3, forward: Vector3, count: int, spread: float, reach: float, width: float, life: float, ring: bool, colours: Array) -> void:
+	var aims := _spray_aims(forward, count, spread, ring)
+	for i in aims.size():
+		_ray_effect(from, aims[i], from + aims[i] * 0.8, colours[i % colours.size()], width, life, "", false, reach)
+
+# The pump's eight pellets. Each is its own line; the first fighter in a line takes the pellet.
+func _pump_shot(from: Vector3, forward: Vector3, muzzle: Vector3) -> void:
+	for aim in _spray_aims(forward, PUMP_PELLETS, PUMP_SPREAD, false):
+		_hitscan(from, aim, muzzle, PUMP_DAMAGE, 1, COLOURS[11], 0.012, 0.09, PUMP_REACH)
 
 # Everything that flies, from where and which way it was fired. Shared by your own shots and others'.
 func _throw(slot: int, from: Vector3, forward: Vector3, mine: bool, alt: bool = false, owner: int = -1) -> void:
@@ -434,7 +643,7 @@ func _thump(from: Vector3, forward: Vector3, mine: bool) -> void:
 	game.player.velocity += -forward * THUMP_PUSH
 
 func _recoil(slot: int) -> void:
-	var heavy: float = [0.22, 0.04, 0.08, 0.14, 0.24, 0.1, 0.1, 0.08, 0.3, 0.0, 0.14][slot]
+	var heavy: float = [0.22, 0.04, 0.08, 0.14, 0.24, 0.1, 0.1, 0.08, 0.3, 0.0, 0.14, 0.3, 0.02, 0.1, 0.12, 0.12][slot]
 	game.viewmodel_recoil_pos = Vector3(randf_range(-0.01, 0.01), heavy * 0.25, heavy)
 	game.viewmodel_recoil_rot = heavy * 1.2
 	if is_instance_valid(game.viewmodel_flash_light):
@@ -442,19 +651,19 @@ func _recoil(slot: int) -> void:
 		game.viewmodel_flash_light.light_energy = 2.5 + heavy * 6.0
 
 # A line that can go through several fighters. Returns where it ended and the last body hit.
-func _hitscan(from: Vector3, forward: Vector3, muzzle: Vector3, damage: int, pierce: int, colour: Color, width: float, life: float) -> Dictionary:
+func _hitscan(from: Vector3, forward: Vector3, muzzle: Vector3, damage: int, pierce: int, colour: Color, width: float, life: float, reach: float = 400.0, jag: bool = false) -> Dictionary:
 	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
 	var skip := [game.player.get_rid()]
-	var end := from + forward * 400.0
+	var end := from + forward * reach
 	var last := {}
 	var hits := 0
 	var start := from
 	for step in pierce + 2:
-		var query := PhysicsRayQueryParameters3D.create(start, from + forward * 400.0)
+		var query := PhysicsRayQueryParameters3D.create(start, from + forward * reach)
 		query.exclude = skip
 		var hit := space.intersect_ray(query)
 		if hit.is_empty():
-			end = from + forward * 400.0
+			end = from + forward * reach
 			break
 		end = hit.position
 		last = hit
@@ -473,11 +682,12 @@ func _hitscan(from: Vector3, forward: Vector3, muzzle: Vector3, damage: int, pie
 			game._place_impact_mark(hit, damage > 60)
 			game._play_cue_3d("impact", end)
 		break
-	_beam(muzzle, end, colour, width, life)
+	_line(muzzle, end, colour, width, life, jag)
 	return last
 
 # The arc rifle's beam jumps on to the nearest other fighter within reach of where it landed.
-func _arc_on(struck: Dictionary, from: Vector3, count: int = 1, reach: float = 9.0, dmg: int = 26) -> void:
+# The lightning gun's chain is the same jump, drawn jagged.
+func _arc_on(struck: Dictionary, from: Vector3, count: int = 1, reach: float = 9.0, dmg: int = 26, colour: Color = Color(0.72, 0.35, 1.0), jag: bool = false) -> void:
 	if struck.is_empty() or not game._is_enemy(struck.collider):
 		return
 	var at: Vector3 = struck.position
@@ -496,9 +706,28 @@ func _arc_on(struck: Dictionary, from: Vector3, count: int = 1, reach: float = 9
 			return
 		var to: Vector3 = best.global_position + Vector3.UP * 0.8
 		game._damage_enemy(best, dmg, to, true)
-		_beam(at, to, COLOURS[2], 0.022, 0.14)
+		_line(at, to, colour, 0.022, 0.14, jag)
 		done[best.get_instance_id()] = true
 		at = to
+
+# A line for a beam or a bolt of lightning: straight, or (jag) broken into short pieces with a
+# little random kink at each joint, so it crackles rather than laser-points.
+func _line(a: Vector3, b: Vector3, colour: Color, width: float, life: float, jag: bool = false) -> void:
+	if not jag:
+		_beam(a, b, colour, width, life)
+		return
+	var along := b - a
+	var side := along.cross(Vector3.UP)
+	if side.length_squared() < 0.0001:
+		side = along.cross(Vector3.RIGHT)
+	side = side.normalized()
+	var up := side.cross(along).normalized()
+	var points: Array = [a]
+	for i in range(1, 6):
+		points.append(a + along * (float(i) / 6.0) + side * randf_range(-0.12, 0.12) + up * randf_range(-0.12, 0.12))
+	points.append(b)
+	for i in range(points.size() - 1):
+		_beam(points[i], points[i + 1], colour, width, life)
 
 func _launch(at: Vector3, velocity: Vector3, kind: String, mine: bool = true, life_override: float = 0.0, owner: int = -1) -> void:
 	var node := MeshInstance3D.new()
@@ -730,8 +959,8 @@ func _blast(at: Vector3, b: Dictionary) -> void:
 # glaive recall-all, thumper radial pulse.
 func alt_fire(kind: int) -> void:
 	var slot := kind - FIRST
-	if slot < 0 or slot >= COUNT or slot == 9 or slot == 0 or slot == 10:
-		return   # the nailgun and the super nailgun have no alternate fire
+	if slot < 0 or slot >= COUNT or slot in NO_ALT:
+		return   # the nailgun, the super nailgun and the five new guns have no alternate fire
 	if game.switch_state != game.SwitchState.NONE or waits[slot] > 0.0 or not (game.owned[kind] or game.warming):
 		return
 	var me: int = game.mp.me()
@@ -886,8 +1115,8 @@ func _step_saw_denial(b: Dictionary, node: Node3D, delta: float) -> bool:
 # Someone else's alternate fire: the same pictures, never their damage.
 func remote_alt(kind: int, from: Vector3, forward: Vector3, owner: int = -1) -> void:
 	var slot := kind - FIRST
-	if slot < 0 or slot >= COUNT:
-		return
+	if slot < 0 or slot >= 11:
+		return   # the five new guns have no alternate fire to show
 	game._play_cue_3d(CUES[slot], from)
 	if slot == 6:
 		for i in range(bolts.size() - 1, -1, -1):
@@ -921,12 +1150,18 @@ func remote(id: int, from: Vector3, forward: Vector3, owner: int = -1) -> void:
 	var slot := id - REMOTE
 	if slot < 0 or slot >= COUNT:
 		return
-	game._play_cue_3d(CUES[slot], from)
+	if slot != 12 or flame_hiss <= 0.0:
+		game._play_cue_3d(CUES[slot], from)
+		if slot == 12:
+			flame_hiss = FLAME_HISS
 	if slot == 8:
 		_thump(from, forward, false)
 		return
 	if slot == 10:
 		_super_visual(from, forward)
+		return
+	if slot >= 11:
+		_new_visual(slot, from, forward)
 		return
 	if slot >= 3:
 		_throw(slot, from, forward, false, false, owner)
