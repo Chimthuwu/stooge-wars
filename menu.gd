@@ -373,8 +373,7 @@ func maps_of(world: bool) -> Array:
 	# Journey is launched from its own entry and is not a place a room can be in.
 	if world:
 		return range(game.SKY, JOURNEY)
-	# The quarry is listed in the catalog but not built yet: no room can be put on it.
-	return range(0, game.SKY).filter(func(i): return i != MapCatalog.QUARRY)
+	return range(0, game.SKY)
 
 func map_info(index: int) -> Dictionary:
 	if index >= 0 and index < MAPS.size():
