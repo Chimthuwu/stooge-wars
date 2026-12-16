@@ -355,28 +355,37 @@ func pistol(parent: Node3D, hot: Material) -> void:
 	var metal := surface("metal")
 	var steel := surface("steel")
 	var rubber := surface("grip")
-	# Slide: a long blade that tapers toward the muzzle, with a squared frame under it.
-	plate(metal, [Vector2(0.13, 0.008), Vector2(0.13, 0.06), Vector2(-0.12, 0.07), Vector2(-0.28, 0.062), Vector2(-0.28, 0.008)], 0.05, PARKER, 0.0, 0.006)
-	plate(metal, [Vector2(0.11, -0.022), Vector2(0.11, 0.008), Vector2(-0.22, 0.008), Vector2(-0.22, -0.022)], 0.056, BLUED, 0.0, 0.005)
-	# An ion coil running along the top of the slide, lit from inside.
-	block(surface("lamp"), Vector3(0, 0.075, -0.035), Vector3(0.014, 0.004, 0.22), Color(0.2, 0.55, 0.5), 0.0)
+	var glow := surface("lamp")
+	var green := Color(0.42, 0.95, 0.22)
+	# The bore sits on y 0.032 (the muzzle marker in game.gd depends on it).
+	var bore_y := 0.032
+	# Slide: a squared blade, widest at the rear, its top easing down and its nose chamfered to the muzzle.
+	plate(metal, [Vector2(0.11, 0.010), Vector2(0.11, 0.058), Vector2(0.07, 0.066), Vector2(-0.12, 0.064), Vector2(-0.23, 0.057), Vector2(-0.29, 0.046), Vector2(-0.305, 0.032), Vector2(-0.29, 0.012)], 0.046, PARKER, 0.0, 0.005)
+	# Frame under the slide, with a cut-back at the front of the grip housing.
+	plate(metal, [Vector2(0.085, -0.014), Vector2(0.085, 0.010), Vector2(-0.22, 0.010), Vector2(-0.24, 0.002), Vector2(-0.24, -0.014)], 0.052, BLUED, 0.0, 0.006)
+	# Ion channel: a lit strip along each side of the slide, and vent slots in front of it.
+	for side in [-1.0, 1.0]:
+		block(glow, Vector3(side * 0.0235, bore_y + 0.006, -0.07), Vector3(0.003, 0.009, 0.15), green, 0.0)
+		for z in [0.05, 0.03, 0.01]:
+			block(surface("grip"), Vector3(side * 0.0235, bore_y + 0.014, z), Vector3(0.002, 0.007, 0.008), SOOT, 0.0005)
 	# Serrations at the back of the slide.
-	for z in [0.07, 0.085, 0.1]:
-		block(metal, Vector3(0.0, 0.062, z), Vector3(0.052, 0.004, 0.006), SOOT, 0.001)
+	for z in [0.075, 0.09]:
+		block(metal, Vector3(0.0, 0.0655, z), Vector3(0.05, 0.003, 0.006), SOOT, 0.001)
 	# Grip, raked back under the rear of the frame, and the trigger guard.
-	grip(-0.02, 0.085, rubber, RUBBER)
-	block(metal, Vector3(0, -0.038, -0.025), Vector3(0.036, 0.01, 0.05), BLUED, 0.002)
-	# Barrel with a steel shroud and a hot tip.
-	tube(steel, 0.032, -0.2, -0.3, 0.012, PARKER)
-	tube(hot, 0.032, -0.25, -0.33, 0.008, BLUED)
-	muzzle(0.032, -0.31, -0.33, 0.017, 0.009)
-	# Front and rear sights.
-	block(metal, Vector3(0, 0.082, -0.255), Vector3(0.012, 0.014, 0.012), BLUED)
-	block(metal, Vector3(0, 0.082, 0.1), Vector3(0.03, 0.012, 0.016), BLUED)
+	grip(-0.012, 0.045, rubber, RUBBER)
+	block(metal, Vector3(0, -0.005, -0.012), Vector3(0.018, 0.012, 0.012), BLUED, 0.002)
+	# Barrel: a steel shroud with a dark tip, a green emitter ring round the bore.
+	tube(steel, bore_y, -0.19, -0.30, 0.0125, PARKER)
+	tube(hot, bore_y, -0.24, -0.325, 0.0085, BLUED)
+	muzzle(bore_y, -0.31, -0.33, 0.0165, 0.0085)
+	rod(glow, Vector3(0, bore_y, -0.329), Vector3(0, bore_y, -0.336), 0.0172, green, 16)
+	# Sights: a notch at the back, a post at the front.
+	block(metal, Vector3(0, 0.072, 0.08), Vector3(0.02, 0.010, 0.014), BLUED)
+	block(metal, Vector3(0, 0.073, -0.27), Vector3(0.007, 0.011, 0.010), BLUED)
 	# Screws on the frame and one charge lamp.
-	for z in [-0.1, 0.02]:
-		screw(Vector3(0.028, 0.0, z), 0.0065)
-	lamp(Vector3(-0.028, 0.03, 0.0), Vector3(0.008, 0.007, 0.008), Color(0.22, 0.5, 0.48))
+	for z in [-0.1, 0.03]:
+		screw(Vector3(0.0265, 0.0, z), 0.0065)
+	lamp(Vector3(-0.0265, 0.03, 0.02), Vector3(0.008, 0.007, 0.008), green)
 
 func launcher(parent: Node3D, hot: Material) -> void:
 	var metal := surface("metal")

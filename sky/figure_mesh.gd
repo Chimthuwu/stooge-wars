@@ -562,6 +562,10 @@ func _panel(row: int, sector: int) -> Array:
 		elif ut == 3:
 			under_ok = (row >= 4 and row <= 11 and sector < 6) or row == 11 or (row in range(2, 10) and strap)
 			seam = row == 11
+		elif ut == 4:
+			# A lace bralette: a narrow cup with straps, the lace edge scalloped in trim colour.
+			under_ok = (row >= 5 and row <= 10 and sector < 6) or (row in range(2, 10) and strap)
+			seam = row == 10 and sector % 2 == 0
 		if under_ok:
 			covered = true
 			colour = under_col
@@ -575,8 +579,8 @@ func _panel(row: int, sector: int) -> Array:
 		var start := rise
 		var band := 1
 		var depth := maxi(0, row - rise)
-		var front := maxi(2, int([0, 7, 6, 8, 4, 6, 9, 7, 4, 1][style]) - depth)
-		var rear := maxi(1, int([0, 8, 5, 9, 1, 7, 9, 8, 2, 1][style]) - depth)
+		var front := maxi(2, int([0, 7, 6, 8, 4, 6, 9, 7, 4, 1, 7, 5][style]) - depth)
+		var rear := maxi(1, int([0, 8, 5, 9, 1, 7, 9, 8, 2, 1, 8, 3][style]) - depth)
 		if style == 2:
 			rear = maxi(1, 5 - 2 * depth)
 		elif style == 4:
@@ -592,6 +596,9 @@ func _panel(row: int, sector: int) -> Array:
 			thickness = FABRIC_OFFSET[fabric]
 			if row == start and style != 7:
 				colour = colour.lightened(0.16)
+			# Lace: the top edge of a lace brief is scalloped in trim colour, every other stitch.
+			if style == 10 and row == start and sector % 2 == 0:
+				colour = trim
 	if row >= bottom_start and bottom not in [8, 11]:
 		var high_cut := bottom in [1, 5, 7, 10]
 		if not high_cut or row == bottom_start or sector < 21 - row or sector > row - 8:
@@ -636,6 +643,9 @@ func _leg_panel(y: float, i: int, side_for_leg: int) -> Array:
 	if bottom in [8, 11]:
 		var style: int = 2 if bottom == 11 else look[52]
 		var edge := i if side_for_leg > 0 else (15 - i if i < 16 else 39 - i)
+		# A lace brief's leg edge: a scalloped trim on the lowest row of the cover, every other stitch.
+		if style == 10 and y > -0.22 and y <= -0.205 and (edge < 2 or edge >= 13) and i % 2 == 0:
+			return [fabric_colour(trim, fabric_under), FABRIC_OFFSET[fabric_under]]
 		# G-strings (4, 8, 9) have no thigh panel: the wings of a wide front were the flare on the thighs.
 		if (style == 6 and y >= -0.26) or (style and style not in [4, 8, 9] and y > -0.22 and (edge < 2 or edge >= (15 if style in [2, 4] else 13))):
 			var material: int = fabric_bottom if bottom == 11 else fabric_under
