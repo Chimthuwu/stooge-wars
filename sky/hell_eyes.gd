@@ -146,7 +146,7 @@ static func cluster(parent: Node, at: Vector3, out: Vector3, spread: float, coun
 
 # In the level, on their way up with you: few and hidden below, thick and unhidden at the top.
 static func place(level, root: Node3D) -> void:
-	# The grate you wake under. Something has its eye to it.
+	# The eye over the throne deck, in the dark where you wake: nothing stands between it and you.
 	cluster(root, level.at(0, 14.35, 0), Vector3.DOWN, 0.1, 1, 1.25, 1.0)
 	# The tunnel: in the corners, at knee height and over your head.
 	for e in [[-6.9, 2.2, -33.0, 1.0, 5], [6.9, 5.2, -50.0, -1.0, 7], [-6.9, 4.4, -72.0, 1.0, 9], [6.9, 1.4, -82.0, -1.0, 6], [-6.9, 5.8, -101.0, 1.0, 13]]:

@@ -99,7 +99,15 @@ func _physics_process(_delta: float) -> bool:
 				_check("stage gore rebuilds with identical vertices and extends below the slab",vertices == w.level.gore_stages[7].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] and rebuilt.mesh.get_aabb().position.y < -3.0)
 				rebuilt.free()
 				_check("twenty authored pads retain radius and launch velocity", w.level.stages.all(func(entry): return entry.recovery_pads.size() in [2,3]) and w.level.pads.size()==20 and w.level.pads.all(func(pad): return pad.radius == 2.6 and is_equal_approx(pad.impulse,sqrt(60.0*188))))
-				for origin in [Vector3(0,1.7,0),Vector3(0,1.7,-56),Vector3(0,2,-135),Vector3(-17,7,-145)]:
+				# The passage is still walled on its east side, even though its south mouth now opens on the deck.
+				var walled := true
+				for side in [1.0]:   # the west wall is open to the nook here
+					var along: Vector3 = w.level.start + Vector3(0, 1.7, -56)
+					var ray := PhysicsRayQueryParameters3D.create(along, along + Vector3(side * 12.0, 0, 0))
+					ray.exclude = [game.player.get_rid()]
+					walled = walled and not game.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+				_check("the north passage is walled on its east side at (0, 1.7, -56)", walled)
+				for origin in [Vector3(0,1.7,0),Vector3(0,2,-135),Vector3(-17,7,-145)]:
 					var enclosed := true
 					for elevation in [-0.12,0.0,0.28,1.35]:
 						for i in 48:
@@ -109,7 +117,10 @@ func _physics_process(_delta: float) -> bool:
 							ray.exclude = [game.player.get_rid()]
 							if game.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 								enclosed = false
-					_check("enclosing architecture intercepts sightlines at %s" % origin,enclosed)
+					if origin == Vector3(0, 1.7, 0):
+						_check("the throne deck is open: sightlines leave it at " + str(origin), not enclosed)
+					else:
+						_check("enclosing architecture intercepts sightlines at " + str(origin), enclosed)
 				# The hook does nothing until it is earned.
 				game.grapple_cooldown_left = 0.0
 				game._toggle_grapple()

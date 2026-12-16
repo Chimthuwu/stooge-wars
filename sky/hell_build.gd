@@ -1,5 +1,5 @@
 extends RefCounted
-# Journey's exterior in the Undercrypt's own stone. The crypt (sky/hell_crypt.gd) is the standard: the
+# Journey's exterior in the Undercrypt's own stone. The throne deck and the stone of sky/hell_stone.gd are the standard: the
 # same masonry shader, the same three stones (coursed STONE, dressed CUT, FLAG paving) and the same rule
 # that everything you can stand on is a plain box of collision with the drawn stone laid exactly over it.
 #
@@ -11,7 +11,7 @@ extends RefCounted
 # position, so the same call builds the same stone for everyone.
 
 const Sculpt = preload("res://sky/sculpt.gd")
-const Crypt = preload("res://sky/hell_crypt.gd")
+const Stone = preload("res://sky/hell_stone.gd")
 const Eyes = preload("res://sky/eyes.gd")
 
 const STONE := Color(0.27, 0.245, 0.22, 1.0)     # alpha 1: laid in courses
@@ -270,7 +270,7 @@ func finish() -> void:
 			var mesh := MeshInstance3D.new()
 			mesh.name = key
 			mesh.mesh = c.sc.to_mesh()
-			mesh.material_override = Crypt.masonry()
+			mesh.material_override = Stone.masonry()
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(mesh)
 		if c.body.get_child_count() == 0:

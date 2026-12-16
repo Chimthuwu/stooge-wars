@@ -89,18 +89,21 @@ func _physics_process(_d: float) -> bool:
 				var floor_y: float = w.level.start.y
 				_check("five seconds from the start the player never left the floor (%.2f to %.2f above it)" % [low - floor_y, high - floor_y], low > floor_y - 0.1 and high < floor_y + 1.5)
 				_check("and is standing", p.is_on_floor())
-				_check("under a vault or the shaft, inside the hall", Vector2(p.global_position.x - w.level.start.x, p.global_position.z - w.level.start.z).length() < 4.0)
-				for side in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK]:
-					var ray := PhysicsRayQueryParameters3D.create(w.level.start + Vector3.UP * 1.5 + side * 18.0, w.level.start + Vector3.UP * 1.5 + side * 34.0, 1)
+				_check("on the throne deck, near its middle", Vector2(p.global_position.x - w.level.start.x, p.global_position.z - w.level.start.z).length() < 4.0)
+				# The deck is open: nothing stands between its middle and the edge, in any of the four directions.
+				for side in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+					var ray := PhysicsRayQueryParameters3D.create(w.level.start + Vector3.UP * 1.5, w.level.start + Vector3.UP * 1.5 + side * 13.0, 1)
 					var hit: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(ray)
-					_check("the door to %s is shut" % side, not hit.is_empty() and hit.position.distance_to(w.level.start) < 29.0)
-				var out: Array = w.level.routes["awakening_gallery"]
-				var cell: Array = w.level.routes["awakening_alcove"]
-				var back := out.duplicate()
-				back.reverse()
-				var home := cell.duplicate()
+					_check("the court is open toward %s" % str(side), hit.is_empty())
+				# Round the court between the piers, out along the east causeway and back, and up the north passage.
+				var court: Array = [w.level.at(10, 0, 0), w.level.at(10, 0, 10), w.level.at(-10, 0, 10), w.level.at(-10, 0, -10), w.level.at(10, 0, -10), w.level.at(0, 0, 0)]
+				var causeway: Array = [w.level.at(0, 0, 0), w.level.at(20, 0, 0), w.level.at(30, 0, 0), w.level.at(40, 0, 0)]
+				var north: Array = [w.level.at(0, 0, 0), w.level.at(0, 0, -19), w.level.at(-4, 0, -29), w.level.at(-4, 0, -44)]
+				var home := causeway.duplicate()
 				home.reverse()
-				routes = [["up to the gallery", out], ["back down", back], ["into the cell", [w.level.at(0, 0, -11), w.level.at(-9.7, 0, -8)] + cell], ["out of the cell", home], ["out through the north door", [w.level.at(-9.7, 0, -8), w.level.at(0, 0, -11), w.level.at(0, 0, -19), w.level.at(0, 0, -27)]]]
+				var down := north.duplicate()
+				down.reverse()
+				routes = [["round the court", court], ["out along the east causeway", causeway], ["back from the causeway", home], ["up the north passage", north], ["back down the passage", down]]
 				step = 2
 		2:
 			if route.is_empty():
@@ -143,11 +146,14 @@ func _physics_process(_d: float) -> bool:
 				mark = frame
 				return false
 			game.health = 100
-			# Writing wants a wall in front of it.
+			# Writing wants a wall in front of it; the others want open ground ahead, so each is put where it needs.
 			p.rotation.y = 0.0
+			if kinds[0] != "writing":
+				p.global_position = w.level.at(0, 0.1, 4)
+				p.velocity = Vector3.ZERO
 			if kinds[0] == "writing":
-				p.global_position = w.level.at(-12, 0.1, 10)
-				p.rotation.y = deg_to_rad(60)
+				p.global_position = w.level.at(-15, 0.1, -4)   # the pier at the corner is the wall it writes on
+				p.rotation.y = 0.0   # facing the pier, straight ahead
 				if frame - mark < 60:
 					return false
 			stood = p.global_position

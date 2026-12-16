@@ -28,20 +28,20 @@ func _climb(name: String, stage: int, wait: int) -> void:
 	shots.append({"name": name, "stage": stage, "wait": wait})
 
 func _plan() -> void:
-	_hall("hall_01_waking", 0, 0, 0)
-	_hall("hall_02_left", 0, 0, 80)
-	_hall("hall_03_right", 0, 0, -80)
-	_hall("hall_04_behind", 0, 0, 180)
-	_hall("hall_05_from_south", 0, 16, 0, 4)
-	_hall("hall_06_north_door", 0, -11, 0, 4)
-	_hall("hall_07_alcove", -8, 10, 230)
-	_hall("hall_08_gallery", -2, -10, 60, 6)
-	_hall("hall_09_corner", 19, -19, -135, 4)
-	_hall("hall_10_from_gallery", -17, -13, -130, -8, 4.6)
-	_hall("hall_11_look_back", 0, -27, 180, 2)
+	_hall("deck_01_waking", 0, 0, 0)
+	_hall("deck_02_left", 0, 0, 80)
+	_hall("deck_03_right", 0, 0, -80)
+	_hall("deck_04_behind", 0, 0, 180)
+	_hall("deck_05_court_from_east", 12, 12, -135, 4)
+	_hall("deck_06_causeway_east", 18, 0, 90, 2)
+	_hall("deck_07_passage_north", 0, -18, 0, 2)
+	_hall("deck_08_piers", -11, -11, -45, 6)
+	_hall("deck_09_edge_south", 0, 21, 0, 3)
+	_hall("deck_10_eye_overhead", 0, 0.5, 0, 60)
+	_hall("deck_11_eye_in_floor", 0, 1.7, 0, -70)
 	_hall("hall_12_tunnel", 0, -21, 0, 0)
 	# Hallucinations, each started on purpose and caught a moment later.
-	for v in [["vision_01_ring", "ring", 0, 0, 0, 60], ["vision_02_writing", "writing", -12, 10, 60, 50], ["vision_03_behind", "behind", 0, -8, 0, 30], ["vision_04_blackout", "blackout", 0, 8, 0, 103], ["vision_05_rush", "rush", 0, 6, 0, 45], ["toy_01_wakes", "cymbal", 0, -8, 0, 70], ["toy_02_claps", "cymbal", 0, -8, 0, 260], ["toy_03_troop", "troop", 0, -9, 0, 200], ["toy_04_stick", "stick", 0, 2, 0, 150], ["toy_05_stick_near", "stick", 0, 4, 0, 330]]:
+	for v in [["vision_01_ring", "ring", 0, 0, 0, 60], ["vision_02_writing", "writing", -15, -4, 0, 50], ["vision_03_behind", "behind", 0, -8, 0, 30], ["vision_04_blackout", "blackout", 0, 8, 0, 103], ["vision_05_rush", "rush", 0, 6, 0, 45], ["toy_01_wakes", "cymbal", 0, -8, 0, 70], ["toy_02_claps", "cymbal", 0, -8, 0, 260], ["toy_03_troop", "troop", 0, -9, 0, 200], ["toy_04_stick", "stick", 0, 2, 0, 150], ["toy_05_stick_near", "stick", 0, 4, 0, 330]]:
 		_hall(v[0], v[2], v[3], v[4])
 		shots[-1]["vision"] = v[1]
 		shots[-1].wait = v[5]
@@ -53,10 +53,6 @@ func _plan() -> void:
 	_hall("ossuary_02", -4, -143, 0, 6)
 	_hall("tunnel_01", -3, -44, 0, 2)
 	_hall("tunnel_02", 0, -26, 0, 2)
-	_hall("hall_13_idol", 4.5, 4.5, -135, 3)
-	_hall("hall_14_crucified", 1.5, -8.5, -38, 0)
-	_hall("hall_15_seal", 0, 4.6, 0, -32)
-	_hall("hall_16_cell", -17, 26, 180, 0)
 	_climb("climb_01_first", 1, 190)
 	_climb("climb_02_middle", 10, 230)
 	_climb("climb_03_upper_alpha", 16, 230)
