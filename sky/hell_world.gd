@@ -255,7 +255,8 @@ func _blend_air(delta: float) -> void:
 	if campaign.arrived and game.camera.global_position.y >= 0.0:
 		air.background_mode = Environment.BG_SKY
 		return
-	var crypt: bool = campaign.state < Campaign.State.REVEALED or level.indoors(game.camera.global_position)
+	# Only the inside of the ruins is the close, green-grey air; the throne deck and the Expanse are open night.
+	var crypt: bool = level.indoors(game.camera.global_position)
 	# A dark night, not a black one: enough ambient and haze for the stone's own grain and the next
 	# platform to read, with the lamps, the lit edges and the eyes doing the rest.
 	var ambient := Color(0.30, 0.30, 0.45)

@@ -31,7 +31,8 @@ const Ascent = preload("res://sky/hell_ascent.gd")
 const Gore = preload("res://sky/hell_gore.gd")
 const Sculpt = preload("res://sky/sculpt.gd")
 const Profane = preload("res://sky/hell_profane.gd")
-const Crypt = preload("res://sky/hell_crypt.gd")
+const Stone = preload("res://sky/hell_stone.gd")
+const Build = preload("res://sky/hell_build.gd")
 
 var world
 var depths
@@ -79,8 +80,8 @@ func build(owner_world, throne_top: Vector3) -> void:
 	start = throne_top
 	rock_material = world.matte(ROCK)
 	climb_stone = _cut_stone()
-	bone_material = Crypt.stone_of(Vector3(0.25, 0.215, 0.175))
-	wall_material = Crypt.stone_of(Vector3(0.25, 0.23, 0.21))
+	bone_material = Stone.stone_of(Vector3(0.25, 0.215, 0.175))
+	wall_material = Stone.stone_of(Vector3(0.25, 0.23, 0.21))
 	edge_material = world.glow(RIM)
 	root = Node3D.new()
 	root.name = "HellLevel"
@@ -215,14 +216,48 @@ func _encounter(id: String, centre: Vector3, radius: float, defs: Array, boss :=
 
 # ---------------------------------------------------------------- the awakening
 
-# The crypt under the throne deck. Three sealed doors become shortcuts after the eastern
-# Ossuary gate opens. The fourth, the portal, leads into the drain.
+# The throne deck is where you come to, and it is open ground: no room round it. The Furnace Throne's own
+# deck (sky/depths.gd lays its collision, 44 m square, its top at `start`) is the first platform of the
+# world. Stone thresholds carry it out to the ways the Expanse leaves by, four cold lamps stand on the
+# piers that mark its court, and an eye is set into its floor, the one thing here that watches you.
 func _awakening() -> void:
-	Crypt.new().build(self, root)
+	var deck = Build.new(self, root, "Throne deck")
+	# The deck's edge is 22 m out; each way out starts at 25 m, so each threshold bridges the gap.
+	deck.deck("throne east", at(24, 0, 0), Vector2(5, 14), 2.0)
+	deck.deck("throne west", at(-24, 0, 0), Vector2(5, 14), 2.0)
+	deck.deck("throne south", at(0, 0, 24), Vector2(14, 5), 2.0)
+	# Piers at the corners of the court, two whole and two broken, so the middle of the deck is open to
+	# every way out and to the sky.
+	var piers := [[-15.0, -15.0, 9.0], [15.0, -15.0, 4.2], [-15.0, 15.0, 4.6], [15.0, 15.0, 9.5]]
+	for p in piers:
+		deck.wall("throne piers", at(p[0], p[2] * 0.5, p[1]), Vector3(2.4, p[2], 2.4), 0.0, Build.CUT)
+		deck.ornament("throne piers", at(p[0], p[2] + 0.35, p[1]), Vector3(3.0, 0.7, 3.0), 0.0, Build.CUT)
+		_throne_lamp(at(p[0], p[2] + 1.6, p[1]))
+	deck.finish()
+	# The eye in the floor, the court's well (sky/eyes.gd sigil), and a lidded eye over it.
+	var well := Eyes.sigil(9.0, Color(0.55, 0.28, 1.0), 0.85)
+	well.position = at(0, 0.08, 0)
+	well.set_meta("whole", true)   # the watched eye below is not to be merged into the batches
+	root.add_child(well)
+	var eye := Eyes.eye(2.6, Color(0.25, 1.0, 0.72), 1.0)
+	eye.set_meta("whole", true)
+	root.add_child(eye)
+	eye.position = at(0, 0.2, 0)
+	eye.rotation.y = 0.0
+	eyes.append({"node": eye, "open": 1.0})
 
-# What you wake to: the bier you were laid on, to your left, four braziers that light the floor and the
-# way north, a smear of blood from the bier to the door, and the crushed vault's low roof standing on
-# piers instead of hanging in the air.
+# A cold lamp on a pier top, hung from an iron cage with a flame in it. Not fire: witch-light.
+func _throne_lamp(p: Vector3) -> void:
+	var lamp := OmniLight3D.new()
+	lamp.position = p
+	lamp.light_color = WITCH
+	lamp.light_energy = 2.2
+	lamp.omni_range = 16.0
+	lamp.shadow_enabled = false
+	lamp.set_meta("energy", 2.2)
+	root.add_child(lamp)
+	lights.append(lamp)
+
 # ---------------------------------------------------------------- the north
 
 func _tunnel() -> void:
@@ -300,7 +335,7 @@ func _drain_loop() -> void:
 			masonry.plate(at(side*6.8,1.05,z),Vector3(1.5,2.3,1.8),Color(0.25,0.225,0.195),0.06)
 	var arch := Gore.node_for(masonry,"Burial arches")
 	node.add_child(arch)
-	arch.material_override = Crypt.masonry()
+	arch.material_override = Stone.masonry()
 	arch.create_trimesh_collision()
 	var residue = Sculpt.new(98)
 	Gore.growth(residue,at(22.4,2,-60),Vector3.LEFT,1.4)
@@ -402,7 +437,8 @@ func indoors(p: Vector3) -> bool:
 		var drain := rel.z>=-86 and rel.z<=-46 and rel.x>=8 and rel.x<=23
 		var shaft := absf(rel.z+72)<6 and rel.x>=23 and rel.x<40
 		return ((gallery or drain) and rel.y<9.5) or (shaft and rel.y<20)
-	return rel.y < 14 and (absf(rel.x)<24 and absf(rel.z)<24 or absf(rel.x+16)<5 and rel.z<35 and rel.z>23)
+	# The throne deck and everything out from it is open air: there is no room to be indoors in.
+	return false
 
 # ---------------------------------------------------------------- the east
 

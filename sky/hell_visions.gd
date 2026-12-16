@@ -24,7 +24,7 @@ const Beasts = preload("res://sky/hell_beasts.gd")
 const Sculpt = preload("res://sky/sculpt.gd")
 const Gore = preload("res://sky/hell_gore.gd")
 const Profane = preload("res://sky/hell_profane.gd")
-const Crypt = preload("res://sky/hell_crypt.gd")
+const Stone = preload("res://sky/hell_stone.gd")
 const Toys = preload("res://sky/hell_toys.gd")
 # The layer the world's creatures sit on, which is the layer a bullet stops on. A hallucination carries a
 # body on it and nothing else, so you can shoot the thing that is not there.
@@ -94,10 +94,10 @@ func setup(owner_world) -> void:
 	mat.shader = shader
 	screen.material = mat
 	screen.hide()
-	Crypt.set_madness(0.0, world.level.start.y)
+	Stone.set_madness(0.0, world.level.start.y)
 
 func _exit_tree() -> void:
-	Crypt.set_madness(0.0, 0.0)
+	Stone.set_madness(0.0, 0.0)
 
 func _climbing() -> bool:
 	return world.campaign.stage == "ascent"
@@ -141,7 +141,7 @@ func tick(delta: float) -> void:
 				next = randf_range(13.0, 27.0) * lerpf(1.25, 0.65, dread)
 				begin(_choose())
 	var strength: float = clampf(game.settings.hell_distortion * 1.6, 0.0, 1.0)
-	Crypt.set_madness(clampf(dread + shock * 0.3, 0.0, 1.0) * strength, world.level.start.y)
+	Stone.set_madness(clampf(dread + shock * 0.3, 0.0, 1.0) * strength, world.level.start.y)
 	screen.visible = strength > 0.0 and (dread > 0.02 or black > 0.0)
 	var mat: ShaderMaterial = screen.material
 	mat.set_shader_parameter("dread", dread * strength)
