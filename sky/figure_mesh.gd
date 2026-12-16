@@ -34,6 +34,7 @@ var fabric_top := 0
 var fabric_bottom := 0
 var fabric_under := 0
 var bottom_start := 15
+var pelvic_detail := false
 const FABRIC_OFFSET := [0.006, 0.0028, 0.0035, 0.0045, 0.0032, 0.0024, 0.005, 0.002, 0.004, 0.0026]
 const FABRIC_TIGHT := [false, true, true, false, true, true, false, true, false, true]
 
@@ -85,7 +86,7 @@ static func attach(rig: Node3D, parts: Dictionary, outfit: Array, frame: Diction
 	body.skin = bind
 	# Heads, backs, team colours, height scale and spring settings never change this mesh.
 	var detailed: bool = adult and outfit[0] in [5, 6, 7, 8, 9] and outfit[16] == 11
-	var pelvic: bool = adult and outfit[17] == 8 and outfit[19] == 0 and outfit[50] == 1
+	var pelvic: bool = adult and outfit[17] == 8 and outfit[19] == 0 and outfit[50] == 1 and outfit[52] == 0
 	var id := str([pelvic, outfit.slice(37, 42), outfit.slice(44, 50) if detailed else [], detailed, outfit[0], outfit[3], outfit[4], outfit[6], outfit.slice(16, 20),
 		outfit.slice(22, 29), outfit[30], outfit[31], outfit.slice(71, 76), outfit.slice(95), outfit[94] if outfit[16] == 9 else 0, outfit.slice(51, 56), outfit.slice(56, 62), outfit.slice(65, 68), outfit[70] if outfit.size() > 70 else 4,
 		adult and outfit[71] > 0])
@@ -133,7 +134,17 @@ func _join(prev: Array, ring: Array, colour: Color, offset := 0.0) -> void:
 		var j := (i + 1) % ring.size()
 		_quad(prev[i], prev[j], ring[j], ring[i], colour, offset)
 
+func _tri(a: int, b: int, c: int, colour: Color, offset := 0.0) -> void:
+	var n := (points[b] - points[a]).cross(points[c] - points[a]).normalized()
+	for k in [a, b, c]:
+		normals[k] += n
+	faces.append([[a, b, c], colour, offset])
+
 func _index(id: int, colour: Color, offset: float) -> int:
+	var is_skin := colour == skin
+	var at := points[id]
+	if is_skin:
+		colour = _skin_detail(at, colour)
 	var key := Vector3i(id, colour.to_rgba32(), roundi(offset * 10000.0))
 	if emitted.has(key):
 		return emitted[key]
@@ -143,10 +154,9 @@ func _index(id: int, colour: Color, offset: float) -> int:
 	var n := normals[id].normalized()
 	directions.append(n)
 	shades.append(colour)
-	var at := points[id]
 	var arm: bool = joint[0] in [2,3,4,5] or joint[1] in [2,3,4,5]
 	rest_xy.append(Vector2(at.x, at.y))
-	rest_zone.append(Vector2(at.z, (2.0 if arm else 1.0) if colour == skin else 0.0))
+	rest_zone.append(Vector2(at.z, (2.0 if arm else 1.0) if is_skin else 0.0))
 	bones.append_array([joint[0], joint[1], 0, 0])
 	weights.append_array([1.0 - joint[2], joint[2], 0, 0])
 	positions.append(points[id] + n * offset)
@@ -162,9 +172,9 @@ func _tailor() -> void:
 	var cuts := {}
 	for face in faces:
 		var ids: Array = face[0]
-		for i in 4:
+		for i in ids.size():
 			var a: int = ids[i]
-			var b: int = ids[(i + 1) % 4]
+			var b: int = ids[(i + 1) % ids.size()]
 			var edge := Vector2i(mini(a, b), maxi(a, b))
 			if borders.has(edge):
 				if borders[edge] != face[2]:
@@ -204,8 +214,11 @@ func _finish() -> ArrayMesh:
 		var ids: Array = face[0]
 		var colour: Color = face[1]
 		var offset: float = face[2]
-		_triangulate(_index(ids[0], colour, offset), _index(ids[1], colour, offset),
-			_index(ids[2], colour, offset), _index(ids[3], colour, offset))
+		if ids.size() == 3:
+			indices.append_array([_index(ids[0], colour, offset), _index(ids[2], colour, offset), _index(ids[1], colour, offset)])
+		else:
+			_triangulate(_index(ids[0], colour, offset), _index(ids[1], colour, offset),
+				_index(ids[2], colour, offset), _index(ids[3], colour, offset))
 	for hem in hems:
 		_triangulate(_index(hem[0], trim, hem[2]), _index(hem[1], trim, hem[2]),
 			_index(hem[1], trim, hem[3]), _index(hem[0], trim, hem[3]))
@@ -223,7 +236,43 @@ func _finish() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
 	return mesh
 
+# Soft-tissue relief is part of the connected cage, never an overlay. The front has a rounded
+# mons, two outer lips, a fine central cleft and a small hood. The back uses separate upper and
+# lower cheek lobes so the silhouette rolls into the thighs instead of reading as one broad pad.
+func _shape_pelvis(x: float, y: float, z: float, front: float, back: float) -> float:
+	if pelvic_detail:
+		var mons := exp(-pow(x / 0.072, 2.0) - pow((y + 0.103) / 0.036, 2.0))
+		var outer := exp(-pow((absf(x) - 0.027) / 0.017, 2.0) - pow((y + 0.148) / 0.041, 2.0))
+		var hood := exp(-pow(x / 0.011, 2.0) - pow((y + 0.126) / 0.013, 2.0))
+		var cleft := exp(-pow(x / 0.0055, 2.0) - pow((y + 0.157) / 0.039, 2.0))
+		z -= front * (0.007 * mons + 0.020 * outer + 0.0035 * hood)
+		z += front * 0.016 * cleft
+	var centre := hip(p) * 0.91
+	var upper := exp(-pow((absf(x) - centre) / 0.074, 2.0) - pow((y + 0.137) / 0.061, 2.0))
+	var lower := exp(-pow((absf(x) - centre * 0.96) / 0.066, 2.0) - pow((y + 0.174) / 0.037, 2.0))
+	z += back * (upper * (0.029 + 0.029 * p.glute) + lower * (0.008 + 0.008 * p.glute))
+	if pelvic_detail:
+		var cleft := exp(-pow(x / 0.007, 2.0) - pow((y + 0.158) / 0.065, 2.0))
+		var fold := exp(-pow((absf(x) - centre) / 0.068, 2.0) - pow((y + 0.177) / 0.010, 2.0))
+		z -= back * (0.022 * cleft + 0.007 * fold)
+	return z
+
+# Pigment follows the same rest positions as the relief. It is deliberately subtle: a rose tint
+# on the inner lips, a narrow cleft shadow and a soft rear cleft, all fading into the chosen skin.
+func _skin_detail(at: Vector3, colour: Color) -> Color:
+	if not pelvic_detail:
+		return colour
+	var pigment := skin.lerp([Color("702621"), Color("b05159"), Color("9b4b30"), Color("612d48"), Color("512f27")][look[48]], 0.55)
+	var front := smoothstep(0.025, 0.075, -at.z)
+	var inner := exp(-pow(at.x / 0.018, 2.0) - pow((at.y + 0.153) / 0.034, 2.0)) * front
+	var cleft := exp(-pow(at.x / 0.005, 2.0) - pow((at.y + 0.157) / 0.036, 2.0)) * front
+	colour = colour.lerp(pigment, inner * 0.84).darkened(cleft * 0.26)
+	var back := smoothstep(0.025, 0.075, at.z)
+	var rear_cleft := exp(-pow(at.x / 0.009, 2.0) - pow((at.y + 0.16) / 0.058, 2.0)) * back
+	return colour.darkened(rear_cleft * 0.20)
+
 func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge: Color, detailed := false, pelvic := false) -> ArrayMesh:
+	pelvic_detail = pelvic
 	look = outfit
 	top = look[16] if look[16] != 0 else [6, 5, 8, 3, 2][look[0] - 5]
 	bottom = look[17] if look[17] != 0 else [4, 3, 7, 5, 2][look[0] - 5]
@@ -234,9 +283,9 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 	# Per-layer colours and fabric presets (slots 51-67, 70). Customs fall back to the shared
 	# suit colour, so an old look renders exactly as it did.
 	var safe := look.size() > 70
-	fabric_top = clampi(int(look[53]), 0, 8) if safe else 0
-	fabric_bottom = clampi(int(look[54]), 0, 8) if safe else 0
-	fabric_under = clampi(int(look[55]), 0, 8) if safe else 0
+	fabric_top = clampi(int(look[53]), 0, 9) if safe else 0
+	fabric_bottom = clampi(int(look[54]), 0, 9) if safe else 0
+	fabric_under = clampi(int(look[55]), 0, 9) if safe else 0
 	top_col = packed_colour(look, 58, cloth)
 	bot_col = packed_colour(look, 59, cloth)
 	under_col = packed_colour(look, 60, cloth.darkened(0.15))
@@ -261,15 +310,17 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 	var form := chest(p)
 	var previous := []
 	var middle := []
+	var pelvic_rings := []
 	var samples := [0, 1, 2, 3, 4, 5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 12, 13, 14, 15, 16]
-	samples.append_array([16.5, 17, 17.5, 18] if pelvic else [17, 18])
+	samples.append_array([16.25, 16.5, 16.75, 17, 17.25, 17.5, 17.75, 18] if pelvic else [17, 18])
 	for sample in samples:
 		var row := ceili(sample)
 		var section: Array = profile[row]
 		if sample != row:
 			section = []
+			var blend: float = sample - floorf(sample)
 			for k in 3:
-				section.append(lerpf(profile[row - 1][k], profile[row][k], 0.5))
+				section.append(lerpf(profile[row - 1][k], profile[row][k], blend))
 		var ring := []
 		for i in 32:
 			var y: float = section[0]
@@ -303,16 +354,8 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 			var arc := exp(-0.96 * u * u)
 			var bust := roll * arc * smoothstep(0.0, 0.88, front)
 			x *= 1.0 + roll * smoothstep(0.0, 0.54, front) * (0.055 + 0.60 * form.z)
-			if pelvic:
-				# The camel toe: the pad rises, a cleft runs down its middle, and two ridges sit either side.
-				var pad := exp(-pow(x / 0.09, 2) - pow((y + 0.138) / 0.05, 2))
-				var cleft := exp(-pow(x / 0.02, 2) - pow((y + 0.14) / 0.058, 2))
-				var ridge := exp(-pow((absf(x) - 0.038) / 0.015, 2) - pow((y + 0.142) / 0.052, 2))
-				z -= 0.012 * pad * front
-				z -= 0.009 * ridge * front
-				z += 0.03 * cleft * front
 			var rear := exp(-pow((absf(x) - hip(p)) / 0.093, 2) - pow((y + 0.16) / 0.099, 2)) * back
-			z += rear * (0.023 + 0.024 * p.glute) - bust * form.z
+			z = _shape_pelvis(x, y, z, front, back) - bust * form.z
 			# Flatten the clavicle where it turns out from the neck.
 			if row == 2:
 				y -= 0.009 * pow(sin(a), 4)
@@ -324,6 +367,8 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 				ring.append(_vertex(point, 0, 12 + side, rear * 0.21 * smoothstep(0.0, 0.06, absf(x))))
 			else:
 				ring.append(_vertex(point, 0, 1, smoothstep(-0.09, 0.09, y)))
+		if pelvic and sample >= 15:
+			pelvic_rings.append(ring)
 		if row > 0:
 			for i in 32:
 				if row > 2 and row <= 6 and i % 16 in range(4, 12):
@@ -341,6 +386,8 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 		previous = ring
 		if sample == row:
 			rows.append(ring)
+	if pelvic:
+		_vulva_relief(pelvic_rings)
 	var saddle := []
 	for i in range(1, 8):
 		saddle.append(_vertex(Vector3(0, -0.245 + 0.085 * pow((i - 4) / 4.0, 2), lerpf(points[rows[-1][16]].z, points[rows[-1][0]].z, i / 8.0)), 0))
@@ -385,6 +432,52 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 						_quad(prev_ring[i], prev_ring[j], ring[j], ring[i], link_a if s % 2 == 0 else link_b)
 				prev_ring = ring
 	return _finish()
+
+# Fine external anatomy, seated in the connected pelvic surface. Each small form is closed and
+# weighted to the pelvis; the body beneath stays intact, so clothing and animation keep their seams.
+func _vulva_relief(rings: Array) -> void:
+	if rings.is_empty():
+		return
+	var anchor: int = rings[-1][0]
+	var joint: Array = joints[anchor]
+	var depth: float = (points[rings[-1][1]].z + points[rings[-1][31]].z) * 0.5
+	var pigment := skin.lerp([Color("702621"), Color("b05159"), Color("9b4b30"), Color("612d48"), Color("512f27")][look[48]], 0.34).lightened(0.015)
+	_anatomy_ellipsoid(Vector3(0, -0.148, depth - 0.004), Vector3(0.020, 0.034, 0.006), skin, joint, 0.014, 0.005)
+	_anatomy_ellipsoid(Vector3(0, -0.151, depth - 0.010), Vector3(0.0030, 0.021, 0.0020), pigment, joint, 0.003)
+	_anatomy_ellipsoid(Vector3(0, -0.126, depth - 0.009), Vector3(0.003, 0.002, 0.001), pigment.darkened(0.03), joint, 0.001)
+
+func _anatomy_ellipsoid(centre: Vector3, radii: Vector3, colour: Color, joint: Array, seat := 0.0, cleft := 0.0) -> void:
+	var previous := []
+	for r in range(1, 12):
+		var phi := -PI * 0.5 + PI * float(r) / 12.0
+		var ring := []
+		for i in 24:
+			var a := TAU * float(i) / 24.0
+			var point := centre + Vector3(radii.x * cos(phi) * cos(a), radii.y * sin(phi), radii.z * cos(phi) * sin(a) + seat * pow(maxf(0.0, -sin(phi)), 1.5))
+			point.z += cleft * exp(-pow(point.x / 0.0045, 2.0)) * maxf(0.0, -sin(a))
+			ring.append(_vertex(point, joint[0], joint[1], joint[2]))
+		if not previous.is_empty():
+			_join(previous, ring, colour)
+		previous = ring
+	var low := _vertex(centre + Vector3(0, -radii.y, seat), joint[0], joint[1], joint[2])
+	var high := _vertex(centre + Vector3(0, radii.y, 0), joint[0], joint[1], joint[2])
+	# The first and last latitude loops are recovered from the centre heights.
+	var first := []
+	var last := []
+	for i in 24:
+		var a := TAU * float(i) / 24.0
+		var phi_low := -PI * 0.5 + PI / 12.0
+		var phi_high := PI * 0.5 - PI / 12.0
+		var first_point := centre + Vector3(radii.x * cos(phi_low) * cos(a), radii.y * sin(phi_low), radii.z * cos(phi_low) * sin(a) + seat * pow(maxf(0.0, -sin(phi_low)), 1.5))
+		var last_point := centre + Vector3(radii.x * cos(phi_high) * cos(a), radii.y * sin(phi_high), radii.z * cos(phi_high) * sin(a) + seat * pow(maxf(0.0, -sin(phi_high)), 1.5))
+		first_point.z += cleft * exp(-pow(first_point.x / 0.0045, 2.0)) * maxf(0.0, -sin(a))
+		last_point.z += cleft * exp(-pow(last_point.x / 0.0045, 2.0)) * maxf(0.0, -sin(a))
+		first.append(_vertex(first_point, joint[0], joint[1], joint[2]))
+		last.append(_vertex(last_point, joint[0], joint[1], joint[2]))
+	for i in 24:
+		var j := (i + 1) % 24
+		_tri(low, first[j], first[i], colour)
+		_tri(high, last[i], last[j], colour)
 
 # Replace four quads per side. The outer boundary is the actual torso loop.
 # Each concentric ring inherits the centre's joint pair. The final fan
@@ -754,6 +847,15 @@ func _leg(loop: Array, side: int, bone: int) -> void:
 			var rx: float = minf(spec[1] * scale, x * 0.995)
 			rx = lerpf(rx, x * 0.99, smoothstep(-0.39, -0.19, y))
 			var at := Vector3(side * (x + sin(a) * rx), y, -side * cos(a) * spec[2] * scale + spec[3])
+			if y > -0.36:
+				var back := maxf(0.0, -side * cos(a))
+				var centre := hip(p) * 0.90
+				var cheek := exp(-pow((absf(at.x) - centre) / 0.070, 2.0) - pow((y + 0.19) / 0.065, 2.0))
+				var fade := 1.0 - smoothstep(-0.36, -0.21, y)
+				at.z += back * cheek * fade * (0.038 + 0.025 * p.glute)
+				if pelvic_detail:
+					var cleft := exp(-pow(at.x / 0.008, 2.0) - pow((y + 0.19) / 0.055, 2.0))
+					at.z -= back * cleft * fade * 0.010
 			if y > -0.31:
 				at.y -= 0.052 * maxf(-sin(a), 0.0) * smoothstep(-0.31, -0.21, y)
 				ring.append(_vertex(at, 0, bone, 1.0 - smoothstep(-0.31, -0.16, y)))
