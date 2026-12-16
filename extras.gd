@@ -503,12 +503,25 @@ func _arc_on(struck: Dictionary, from: Vector3, count: int = 1, reach: float = 9
 func _launch(at: Vector3, velocity: Vector3, kind: String, mine: bool = true, life_override: float = 0.0, owner: int = -1) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = _bolt_mesh(kind)
-	node.material_override = glow(KINDS[kind])
+	node.material_override = _grenade_steel() if kind == "grenade" else glow(KINDS[kind])
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = at
 	game.add_child(node)
 	var life: float = life_override if life_override > 0.0 else {"plasma": 4.0, "plasma_bolt": 2.5, "saw": 2.6, "saw_denial": 3.5, "sticky": 25.0, "glaive": 4.0}.get(kind, GRENADE_FUSE)
 	bolts.append({"node": node, "v": velocity, "kind": kind, "life": life, "mine": mine, "bounces": 0, "stuck": false, "arm": STICKY_ARM, "hits": {}, "owner": owner if owner >= 0 else (game.mp.me() if mine else -1)})
+
+# The grenade is a dark steel casing, not a glowing ball: the bang is the colour.
+func _grenade_steel() -> StandardMaterial3D:
+	if not glows.has("grenade_steel"):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.17, 0.18, 0.14)
+		material.metallic = 0.7
+		material.roughness = 0.35
+		material.emission_enabled = true
+		material.emission = Color(0.9, 0.35, 0.05)
+		material.emission_energy_multiplier = 0.25
+		glows["grenade_steel"] = material
+	return glows["grenade_steel"]
 
 func _bolt_mesh(kind: String) -> Mesh:
 	if not ball_meshes.has(kind):
@@ -676,10 +689,15 @@ func _step_glaive(b: Dictionary, node: Node3D, delta: float) -> bool:
 
 func _blast(at: Vector3, b: Dictionary) -> void:
 	var plasma: bool = b.kind == "plasma"
-	var radius: float = {"plasma": 7.0, "plasma_bolt": 3.5, "sticky": 4.5}.get(b.kind, 5.5)
-	var damage: float = {"plasma": 120.0, "plasma_bolt": 38.0, "sticky": 100.0}.get(b.kind, 85.0)
+	var radius: float = {"plasma": 7.0, "plasma_bolt": 3.5, "sticky": 4.5, "grenade": 9.5}.get(b.kind, 5.5)
+	var damage: float = {"plasma": 120.0, "plasma_bolt": 38.0, "sticky": 100.0, "grenade": 150.0}.get(b.kind, 85.0)
 	game._impact_effect(at, true, Vector3.UP, b.mine)
 	game._play_cue_3d("blast", at)
+	if b.kind == "grenade":
+		# A proper bang: a fireball column and a second thump under the first.
+		game._play_cue_3d("flak", at)
+		_beam(at, at + Vector3.UP * 5.0, Color(1.0, 0.55, 0.12), 1.1, 0.6)
+		_beam(at - Vector3.UP * 0.4, at + Vector3.UP * 0.4, Color(1.0, 0.85, 0.5), 2.2, 0.3)
 	if plasma:
 		game._play_cue_3d("flak", at)
 		_beam(at - Vector3.UP * radius * 0.3, at + Vector3.UP * radius * 0.3, COLOURS[4], 0.5, 0.35)
