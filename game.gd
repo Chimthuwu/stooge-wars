@@ -457,6 +457,11 @@ func _warm_up() -> void:
 	health = 100
 	_go_to_menu()
 
+# Pulsing light cache (see _process): the arena these were found in, its core light and its pad lights.
+var glow_root: Node3D
+var glow_core: Node
+var glow_pads: Array = []
+
 func _process(delta: float) -> void:
 	_look_with_stick(delta)
 	if dev_code_time_left > 0.0:
@@ -500,12 +505,15 @@ func _process(delta: float) -> void:
 		_update_hud()
 		
 		# Pulsing amber reactor core illumination in Reactor Foundry (energy >= 2.5 with 10m radius)
-		if arena_choice == 1 and is_instance_valid(arena_root):
-			var core_light: OmniLight3D = arena_root.find_child("ReactorCoreLight", true, false)
-			if is_instance_valid(core_light):
-				core_light.light_energy = 3.0 + sin(Time.get_ticks_msec() * 0.0035) * 0.45
-		if is_instance_valid(arena_root):
-			for pad_light in arena_root.find_children("PadGlow", "OmniLight3D", true, false):
+		# The pulsing lights are found once per arena, not by searching the whole arena tree every frame.
+		if is_instance_valid(arena_root) and arena_root != glow_root:
+			glow_root = arena_root
+			glow_core = arena_root.find_child("ReactorCoreLight", true, false) if arena_choice == 1 else null
+			glow_pads = arena_root.find_children("PadGlow", "OmniLight3D", true, false)
+		if is_instance_valid(glow_core) and arena_choice == 1:
+			glow_core.light_energy = 3.0 + sin(Time.get_ticks_msec() * 0.0035) * 0.45
+		for pad_light in glow_pads:
+			if is_instance_valid(pad_light):
 				pad_light.light_energy = 2.4 + sin(Time.get_ticks_msec() * 0.004) * 0.6
 	else:
 		if is_instance_valid(viewmodel_container):
@@ -1484,7 +1492,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var held: int = target_weapon if switch_state != SwitchState.NONE else selected_weapon
 		var number := -1
 		for i in WEAPON_NAMES.size():
-			if event.is_action_pressed("weapon_%d" % (i + 1)):
+			# Only guns with a key bound have a weapon_N action (the newest guns are wheel-only).
+			var action := "weapon_%d" % (i + 1)
+			if InputMap.has_action(action) and event.is_action_pressed(action):
 				number = i
 		if event.is_action_pressed("weapon_prev"):
 			_cycle_weapon(held, -1)
