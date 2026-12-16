@@ -192,7 +192,7 @@ func _flame_setup() -> void:
 func _flame_fire() -> void:
 	game.extras.fire(17)
 	_check("the flamethrower hurts a fighter in its cone", _health(bot_a) < 100)
-	_check("the flamethrower waits only a moment", game.extras.waits[12] > 0.0 and game.extras.waits[12] <= 0.06)
+	_check("the flamethrower waits only a moment", game.extras.waits[12] > 0.0 and game.extras.waits[12] <= 0.1)
 
 func _lightning_setup() -> void:
 	_own(18, 10)

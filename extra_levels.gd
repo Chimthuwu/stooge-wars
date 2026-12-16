@@ -474,6 +474,7 @@ static func _yard_edges() -> Array:
 
 const QUARRY_EDGE := 56.0
 const QUARRY_TOP := 4.0
+const QUARRY_TOP_EDGE := 22.0   # the plateau's half-width
 
 static func build_quarry(root: Node3D) -> Dictionary:
 	var floor_mat := Builder.quake_material("floor")
@@ -552,6 +553,17 @@ static func _quarry_nodes() -> Dictionary:
 		# Ground nodes at the plateau corners: a bot on the floor picks one of these, not a node on top.
 		"cne": Vector3(26, 0.2, -26), "cse": Vector3(26, 0.2, 26), "csw": Vector3(-26, 0.2, 26), "cnw": Vector3(-26, 0.2, -26),
 	}
+	# Ground nodes along each plateau edge. A bot beside the plateau must start from one of these:
+	# a plateau node is nearer in plan but cannot be reached on foot from the ground.
+	var edge := QUARRY_TOP_EDGE
+	nodes["gN_w"] = Vector3(-14, 0.2, -edge - 4.0)
+	nodes["gN_e"] = Vector3(14, 0.2, -edge - 4.0)
+	nodes["gS_w"] = Vector3(-14, 0.2, edge + 4.0)
+	nodes["gS_e"] = Vector3(14, 0.2, edge + 4.0)
+	nodes["gW_n"] = Vector3(-edge - 4.0, 0.2, -14)
+	nodes["gW_s"] = Vector3(-edge - 4.0, 0.2, 14)
+	nodes["gE_n"] = Vector3(edge + 4.0, 0.2, -14)
+	nodes["gE_s"] = Vector3(edge + 4.0, 0.2, 14)
 	for i in 3:
 		for j in 3:
 			nodes["p%d_%d" % [i, j]] = Vector3(-14 + 14 * i, QUARRY_TOP + 0.2, -14 + 14 * j)
@@ -562,6 +574,10 @@ static func _quarry_edges() -> Array:
 		["nw", "n"], ["n", "ne"], 		["ne", "e"], ["e", "se"], ["se", "s"], ["s", "sw"], ["sw", "w"], ["w", "nw"],
 		["cne", "ne"], ["cne", "n"], ["cne", "e"], ["cse", "se"], ["cse", "s"], ["cse", "e"],
 		["csw", "sw"], ["csw", "s"], ["csw", "w"], ["cnw", "nw"], ["cnw", "n"], ["cnw", "w"],
+		["gN_w", "gN_e"], ["gN_w", "fN"], ["gN_e", "fN"], ["gN_w", "cnw"], ["gN_e", "cne"],
+		["gS_w", "gS_e"], ["gS_w", "fS"], ["gS_e", "fS"], ["gS_w", "csw"], ["gS_e", "cse"],
+		["gW_n", "gW_s"], ["gW_n", "fW"], ["gW_s", "fW"], ["gW_n", "cnw"], ["gW_s", "csw"],
+		["gE_n", "gE_s"], ["gE_n", "fE"], ["gE_s", "fE"], ["gE_n", "cne"], ["gE_s", "cse"],
 		["n", "fN"], ["fN", "p1_0"], ["s", "fS"], ["fS", "p1_2"], ["w", "fW"], ["fW", "p0_1"], ["e", "fE"], ["fE", "p2_1"],
 	]
 	for i in 3:
