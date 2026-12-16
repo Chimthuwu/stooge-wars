@@ -76,7 +76,7 @@ const LAND_KEEP := [0.55, 0.2]      # share of speed kept on touchdown with no k
 const LAND_COAST := [6.0, 3.0]      # and never more than this
 
 # Weapons: 0 rifle, 1 launcher, 2 flak cannon, 3 sniper, 4 laser.
-const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER", "RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN"]
+const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER", "NAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN"]
 const PORTAL_GUN := 14   # its own gun: LMB places portal A, RMB (alt fire) portal B
 const DEV_SECRET_CODE := "#STOOGEDEVuwu"
 const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "saw": 10, "sticky": 11, "glaive": 12, "thump": 13}

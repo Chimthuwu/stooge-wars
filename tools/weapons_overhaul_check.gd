@@ -189,6 +189,16 @@ func _glaive_checks() -> void:
 			break
 	_check("all blades come home and free their slots", game.extras.bolts.filter(func(b): return b.kind == "glaive").is_empty())
 	_check("glaive HUD back to three free", game.extras.glaive_slots() == ["free", "free", "free"])
+	# Natural return: no recall, the player walks off while the blade is out. It must come back by itself.
+	game.extras.waits[7] = 0.0
+	game.extras.fire(12)
+	var walked := 0.0
+	var step_t := 0.0
+	while step_t < 8.0 and not game.extras.bolts.filter(func(b): return b.kind == "glaive").is_empty():
+		game.player.global_position += Vector3(6.0 * 0.016, 0, 0)
+		game.extras.update(0.016)
+		step_t += 0.016
+	_check("a glaive left alone comes back to a moving player (%.1f s)" % step_t, game.extras.bolts.filter(func(b): return b.kind == "glaive").is_empty())
 	# Sticky mines: alt detonates everything laid.
 	_own(11)
 	game.extras.fire(11)

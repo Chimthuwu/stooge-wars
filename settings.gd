@@ -22,7 +22,7 @@ const ACTIONS := [
 	["weapon_3", "FLAK", "k", KEY_3],
 	["weapon_4", "SNIPER", "k", KEY_4],
 	["weapon_5", "LASER", "k", KEY_5],
-	["weapon_6", "RAILGUN", "k", KEY_6],
+	["weapon_6", "NAILGUN", "k", KEY_6],
 	["weapon_7", "NAILER", "k", KEY_7],
 	["weapon_8", "ARC RIFLE", "k", KEY_8],
 	["weapon_9", "GRENADIER", "k", KEY_9],

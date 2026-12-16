@@ -1,6 +1,6 @@
 extends RefCounted
 # Nine more guns, slots 6 to 14 (indices 5 to 13):
-#   RAILGUN        a slow, hard hitscan that goes through up to three fighters
+#   NAILGUN        a quick stream of nails; alt-fire is the SUPER NAILGUN, a three-nail burst that goes through
 #   NAILER         a fast stream of light hits, held down
 #   ARC RIFLE      a violet beam that arcs on to a second target near the first
 #   GRENADIER      bouncing grenades on a fuse
@@ -16,11 +16,11 @@ const Kit := preload("res://gun_kit.gd")
 
 const FIRST := 5
 const COUNT := 10
-const NAMES := ["RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN"]
+const NAMES := ["NAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN"]
 const KINDS := {"rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "plasma_bolt": 9, "saw": 10, "saw_denial": 10, "sticky": 11, "glaive": 12, "thump": 13}
-const AMMO := [6, 60, 14, 8, 3, 10, 6, 12, 8, 0]            # what one pickup gives in the open worlds
-const AMMO_MAX := [18, 180, 42, 24, 9, 30, 18, 36, 24, 0]
-const WAIT := [1.6, 0.075, 0.5, 0.75, 2.1, 0.55, 0.6, 0.3, 0.9, 0.0]
+const AMMO := [60, 60, 14, 8, 3, 10, 6, 12, 8, 0]            # what one pickup gives in the open worlds
+const AMMO_MAX := [180, 180, 42, 24, 9, 30, 18, 36, 24, 0]
+const WAIT := [0.12, 0.075, 0.5, 0.75, 2.1, 0.55, 0.6, 0.3, 0.9, 0.0]
 const COLOURS := [Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2),
 	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.62, 0.74, 0.66),]
 const CUES := ["sniper", "rifle", "laser", "rocket", "flak", "laser", "rocket", "rifle", "flak", "portal_fire"]
@@ -31,7 +31,9 @@ const POOL := ["rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "t
 
 const GRENADE_BOUNCE := 0.85   # share of speed a grenadier grenade keeps per bounce (was 0.55)
 const GRENADE_FUSE := 2.4      # seconds (was 1.7): long enough to see the bouncing
-const RAIL_DAMAGE := 85      # two shots: the sniper is the one-shot gun
+const NAIL_DAMAGE := 16      # a stream of these, one nail per shot
+const SUPER_NAIL_DAMAGE := 48   # each of the three nails in a super burst
+const SUPER_NAIL_PIERCE := 4
 const SAW_SPEED := 34.0
 const SAW_BOUNCES := 4
 const SAW_DAMAGE := 55
@@ -49,8 +51,8 @@ const THUMP_DAMAGE := 80
 const THUMP_PUSH := 15.0
 const ALT_REMOTE := 40     # alternate-fire codes on the wire: ALT_REMOTE + weapon index
 # Alt-fire waits and ammo costs, by extras slot (rail, nailer, arc, grenade, plasma, saw, sticky, glaive, thump, portal).
-const ALT_WAIT := [2.6, 0.055, 0.95, 0.7, 0.16, 0.8, 0.0, 0.25, 1.4, 0.0]
-const ALT_COST := [2, 1, 2, 1, 1, 1, 0, 0, 2, 0]
+const ALT_WAIT := [1.1, 0.055, 0.95, 0.7, 0.16, 0.8, 0.0, 0.25, 1.4, 0.0]
+const ALT_COST := [3, 1, 2, 1, 1, 1, 0, 0, 2, 0]
 
 var game
 var models: Array = []
@@ -72,7 +74,7 @@ func setup(owner_game) -> void:
 		model.visible = false
 		game.viewmodel_container.add_child(model)
 		var kit := Kit.new()
-		call(["_rail", "_nailer", "_arc", "_grenadier", "_plasma", "_saw", "_sticky", "_glaive", "_thumper", "_none"][i], kit, COLOURS[i])
+		call(["_nailgun", "_nailer", "_arc", "_grenadier", "_plasma", "_saw", "_sticky", "_glaive", "_thumper", "_none"][i], kit, COLOURS[i])
 		kit.build(model)
 		models.append(model)
 
@@ -163,19 +165,19 @@ func swap(kind: String, at: Vector3) -> String:
 
 # ---------------------------------------------------------------- the models
 
-func _rail(kit, colour: Color) -> void:
+func _nailgun(kit, colour: Color) -> void:
+	# A nail gun: a rust-brown body, a magazine of nails on top, and one barrel housing that
+	# the nails leave from, with a lit feed strip down the side.
 	var metal := Kit.surface("metal")
 	var steel := Kit.surface("steel")
 	var rubber := Kit.surface("grip")
-	kit.block(metal, Vector3(0, 0.0, 0.12), Vector3(0.095, 0.13, 0.36), Kit.BLUED)
-	kit.block(metal, Vector3(0, 0.07, 0.0), Vector3(0.07, 0.04, 0.5), Kit.PARKER)
-	for x in [-0.034, 0.034]:
-		kit.rod(steel, Vector3(x, 0.02, 0.0), Vector3(x, 0.02, -0.66), 0.011, Kit.BARE, 10)
-	for i in 5:
-		kit.block(metal, Vector3(0, 0.02, -0.08 - i * 0.11), Vector3(0.11, 0.1, 0.022), Kit.SOOT)
-		kit.lamp(Vector3(0, 0.02, -0.108 - i * 0.11), Vector3(0.05, 0.05, 0.012), colour)
-	kit.grip(-0.065, 0.2, rubber, Kit.RUBBER)
-	kit.block(steel, Vector3(0, 0.1, -0.2), Vector3(0.03, 0.03, 0.2), Kit.BLUED)
+	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.12, 0.13, 0.36), Color(0.42, 0.26, 0.15))
+	kit.block(metal, Vector3(0, 0.11, 0.1), Vector3(0.09, 0.1, 0.2), Kit.SOOT)
+	for i in 4:
+		kit.lamp(Vector3(0, 0.11, 0.0 + i * 0.05), Vector3(0.05, 0.02, 0.012), Color(0.45, 0.42, 0.4))
+	kit.rod(steel, Vector3(0, 0.0, -0.04), Vector3(0, 0.0, -0.52), 0.035, Kit.BLUED, 10)
+	kit.lamp(Vector3(0.063, 0.0, 0.08), Vector3(0.008, 0.07, 0.16), colour)
+	kit.grip(-0.06, 0.2, rubber, Kit.RUBBER)
 
 func _nailer(kit, colour: Color) -> void:
 	var metal := Kit.surface("metal")
@@ -324,7 +326,9 @@ func fire(kind: int) -> void:
 	var muzzle := from + basis * Vector3(0.2 * (1.0 - game.aim_blend), -0.18, -0.9)
 	match slot:
 		0:
-			_hitscan(from, forward, muzzle, RAIL_DAMAGE, 3, COLOURS[0], 0.035, 0.5)
+			var nail_spread := 0.02
+			forward = (forward + basis.x * randf_range(-nail_spread, nail_spread) + basis.y * randf_range(-nail_spread, nail_spread)).normalized()
+			_hitscan(from, forward, muzzle, NAIL_DAMAGE, 1, COLOURS[0], 0.014, 0.1)
 		1:
 			var spread := 0.025
 			forward = (forward + basis.x * randf_range(-spread, spread) + basis.y * randf_range(-spread, spread)).normalized()
@@ -715,7 +719,11 @@ func alt_fire(kind: int) -> void:
 	var muzzle := from + basis * Vector3(0.2 * (1.0 - game.aim_blend), -0.18, -0.9)
 	match slot:
 		0:
-			_hitscan(from, forward, muzzle, 110, 5, COLOURS[0], 0.05, 0.5)
+			# The super nailgun: three nails fanned a little, each one going through several fighters.
+			for k in 3:
+				var fan := 0.03
+				var aim: Vector3 = (forward + basis.x * randf_range(-fan, fan) + basis.y * randf_range(-fan, fan)).normalized()
+				_hitscan(from, aim, muzzle, SUPER_NAIL_DAMAGE, SUPER_NAIL_PIERCE, COLOURS[0], 0.03, 0.4)
 		1:
 			var spread := 0.006
 			forward = (forward + basis.x * randf_range(-spread, spread) + basis.y * randf_range(-spread, spread)).normalized()
