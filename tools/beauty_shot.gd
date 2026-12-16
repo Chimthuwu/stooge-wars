@@ -8,7 +8,7 @@ extends SceneTree
 
 const Fighter = preload("res://fighter.gd")
 
-const NAMES := ["bodies", "figures", "front", "side", "rear", "catgirl", "alien", "outfits", "naked", "faces", "menu_character", "menu_body", "menu_wardrobe", "shoulders_natural", "shoulders_athletic", "shoulders_curvy", "shoulders_hourglass", "shoulders_bombshell"]
+const NAMES := ["bodies", "figures", "front", "side", "rear", "catgirl", "horns", "outfits", "naked", "faces", "menu_character", "menu_body", "menu_wardrobe", "shoulders_natural", "shoulders_athletic", "shoulders_curvy", "shoulders_hourglass", "shoulders_bombshell"]
 
 # The shoulder sweep: FIGURES indices for NATURAL, ATHLETIC, CURVY, HOURGLASS and BOMBSHELL, and the
 # three views each is shown from.
@@ -24,13 +24,17 @@ var view: SubViewport
 var stage: Node3D
 var camera: Camera3D
 
+func studio_only() -> bool:
+	return false
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	folder = args[0] if not args.is_empty() else folder
 	folder = ProjectSettings.globalize_path(folder)
 	DirAccess.make_dir_recursive_absolute(folder)
-	game = (load("res://Main.tscn") as PackedScene).instantiate()
-	root.add_child(game)
+	if not studio_only():
+		game = (load("res://Main.tscn") as PackedScene).instantiate()
+		root.add_child(game)
 	view = SubViewport.new()
 	view.size = Vector2i(900, 760)
 	view.own_world_3d = true
@@ -84,10 +88,14 @@ func _line(looks: Array, gap: float, turn := 0.5, pitch := -0.04, distance := 7.
 		paint.emission_enabled = true
 		paint.emission = paint.albedo_color
 		paint.emission_energy_multiplier = 1.0
-		Fighter.build(at, looks[i], paint)
+		var parts := Fighter.build(at, looks[i], paint, OS.get_cmdline_user_args().has("adult"))
+		_pose(parts, i)
 	camera.position = Vector3(0, 1.05, -distance)
 	camera.rotation = Vector3(pitch, PI, 0)
 	camera.fov = [38.0, 38.0, 34.0, 34.0, 34.0, 34.0, 34.0, 34.0, 30.0][clampi(step, 0, 8)]
+
+func _pose(_parts: Dictionary, _index: int) -> void:
+	pass
 
 func _setup() -> void:
 	settle = 0
@@ -116,8 +124,8 @@ func _setup() -> void:
 			_line([_look(9, 6, 13, {7: 1, 33: 1, 34: 1, 16: 1, 17: 1, 18: 3, 19: 0, 13: 7}),
 				_look(7, 5, 13, {7: 1, 33: 3, 34: 5, 8: 12, 16: 10, 17: 1, 18: 2, 19: 2})], 1.4, 0.25, -0.03, 5.0)
 		6:
-			_line([_look(8, 4, 13, {7: 2, 22: 10, 35: 1, 11: 8, 16: 5, 17: 3, 18: 3, 23: 3}),
-				_look(6, 3, 13, {7: 2, 22: 13, 35: 5, 11: 7, 16: 9, 17: 1, 18: 5, 23: 5})], 1.5, 0.3, -0.03, 5.0)
+			_line([_look(8, 4, 13, {7: 0, 22: 10, 35: 1, 11: 8, 16: 5, 17: 3, 18: 3, 23: 3}),
+				_look(6, 3, 13, {7: 0, 22: 13, 35: 5, 11: 7, 16: 9, 17: 1, 18: 5, 23: 5})], 1.5, 0.3, -0.03, 5.0)
 		7:
 			_line([
 				_look(9, 7, 13, {16: 3, 17: 2, 18: 2, 19: 2, 14: 3}),
@@ -131,7 +139,8 @@ func _setup() -> void:
 				_look(8, 6, 13, {16: 10, 17: 1, 18: 2, 19: 1})], 1.25, 0.2, -0.03, 7.6)
 		9:
 			_line([_look(9, 4, 13, {13: 1}), _look(9, 4, 13, {13: 3}), _look(9, 4, 13, {13: 6}),
-				_look(9, 4, 13, {13: 7}), _look(9, 4, 13, {13: 10})], 0.8, 0.0, 0.0, 4.8)
+				_look(9, 4, 13, {13: 7}), _look(9, 4, 13, {13: 10})], 0.5, 0.0, 0.0, 4.8)
+			camera.position.y = 1.46
 		10:
 			game.screen.open("character")
 		11:

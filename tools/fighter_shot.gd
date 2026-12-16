@@ -6,7 +6,7 @@ extends SceneTree
 const Fighter = preload("res://fighter.gd")
 
 const NAMES := ["bots_a", "bots_b", "bodies_male", "bodies_feminine", "figures", "figures_near", "heads", "backs",
-	"female_front", "female_side", "female_rear", "menu_main", "menu_character", "menu_play"]
+	"female_front", "female_side", "female_rear", "menu_main", "menu_character", "menu_play", "bridgeworks"]
 
 var game: Node
 var folder := "user://fightershots"
@@ -83,6 +83,19 @@ func _setup() -> void:
 		13:
 			game.screen.open_named("singleplayer_arena")
 
+		14:
+			game.arena_choice = MapCatalog.BRIDGEWORKS
+			game.mp.bot_count = 0
+			game._build_arena()
+			game.screen.visible = false
+			game.game_state = "playing"
+			for i in 4:
+				var rig := Node3D.new()
+				game.add_child(rig)
+				rig.position = Vector3(-8 + i * 1.7, 0.04, -35 + i)
+				var look := Fighter.clean([[0, 0, 0, 6, 12, 0, 0], [5, 9, 0, 5, 14, 3, 0], [1, 4, 0, 4, 13, 1, 0], [7, 12, 0, 8, 14, 1, 0]][i])
+				Fighter.build(rig, look, game.mp.material(Fighter.glow_of(look)))
+
 func _process(_delta: float) -> bool:
 	if game.warming:
 		return false
@@ -104,6 +117,9 @@ func _process(_delta: float) -> bool:
 		room.add_child(light)
 		_setup()
 		return false
+	if step == 14:
+		game.player.global_position = Vector3(-5, 0.1, -43)
+		game.camera.look_at(Vector3(-5, 1, -34), Vector3.UP)
 	if step < 11:
 		camera.make_current()
 		game.screen.visible = false

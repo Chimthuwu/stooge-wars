@@ -241,9 +241,43 @@ func _run() -> void:
 	menu.creator_tab = "wardrobe"
 	menu.open("character")
 	_check("the wardrobe still reaches every original slot (BACK, SUIT, ARMOUR, GLOW) and the new pieces", _button_named(menu, "back_forward") != null and _button_named(menu, "suit_forward") != null and _button_named(menu, "trim_forward") != null and _button_named(menu, "glow_forward") != null and _button_named(menu, "top_forward") != null and _button_named(menu, "bottom_forward") != null)
+	var prior_detail: bool = s.adult_detail
+	var prior_shape: Array = s.look.duplicate()
+	s.look = Fighter.clean([7, 13, 1, 5, 12, 0, 0])
+	s.look[16] = 11
+	s.adult_detail = false
+	menu.open("character")
+	var base_mesh: Mesh = menu.preview_parts.anatomy.mesh
+	var toggle := _button_named(menu, "adult_detail")
+	if toggle != null:
+		toggle.pressed.emit()
+	var loaded = load("res://settings.gd").new(game)
+	loaded.load_file()
+	_check("local adult detail toggle is saved and rebuilds the bare preview", toggle != null and s.adult_detail and loaded.adult_detail and menu.preview_parts.anatomy.mesh != base_mesh)
+	if loaded is Node:
+		loaded.free()
+	s.adult_detail = prior_detail
+	s.look = prior_shape
+	s.save()
 	menu.creator_tab = "species"
 	menu.open("character")
-	_check("the species tab keeps Human/Catgirl and standalone features", _button_named(menu, "species_forward") != null and Fighter.SPECIES == ["HUMAN", "CATGIRL"] and _button_named(menu, "ears_forward") != null and _button_named(menu, "tail_forward") != null and _button_named(menu, "horns_forward") != null and _button_named(menu, "whiskers_forward") != null and _button_named(menu, "skin_forward") != null)
+	_check("the species tab hides legacy species and keeps standalone features", _button_named(menu, "species_forward") == null and Fighter.SPECIES == ["HUMAN", "CATGIRL"] and _button_named(menu, "ears_forward") != null and _button_named(menu, "tail_forward") != null and _button_named(menu, "horns_forward") != null and menu.find_child("whiskers_toggle", true, false) != null and _button_named(menu, "skin_forward") != null)
+	var toggled := menu.find_child("whiskers_toggle", true, false) as CheckButton
+	var before_toggle: Array = s.look.duplicate()
+	toggled.button_pressed = not toggled.button_pressed
+	_check("whiskers only change slot 36", s.look.slice(0, 36) == before_toggle.slice(0, 36) and s.look[36] != before_toggle[36])
+	toggled.button_pressed = not toggled.button_pressed
+	var original_look: Array = s.look.duplicate()
+	s.look = Fighter.clean([6, 13, 1, 4, 5, 2, 0])
+	s.look[29] = 0
+	menu._refresh_preview()
+	var small_bounds: AABB = menu.preview_bounds
+	s.look[29] = 8
+	s.look[35] = 3
+	menu._refresh_preview()
+	_check("live slider refresh remeasures the posed fighter including headwear", menu.preview_bounds.size.y > small_bounds.size.y * 1.1)
+	s.look = original_look
+	menu._refresh_preview()
 	var camera: Camera3D = menu.preview_camera
 	var preview_box: AABB = menu._preview_model_bounds()
 	_check("preview bounds cover the built fighter with positive height", preview_box.size.y > 1.0 and preview_box.size.x > 0.2 and camera != null)
@@ -306,15 +340,51 @@ func _run() -> void:
 	wheel_down.pressed = true
 	menu._preview_input(wheel_down)
 	_check("preview wheel zoom respects its far limit", menu.preview_zoom == 1.55)
-	menu.creator_tab = "hair"
+	menu.creator_tab = "head"
 	menu.open("character")
-	_check("the hair tab has styles, hair and highlight colours", _button_named(menu, "hair_forward") != null and _button_named(menu, "hair_colour_forward") != null and _button_named(menu, "hair_second_forward") != null)
-	menu.creator_tab = "face"
+	_check("the hair section has styles, hair and highlight colours", _button_named(menu, "hair_forward") != null and _button_named(menu, "hair_colour_forward") != null and _button_named(menu, "hair_second_forward") != null)
+	_check("headwear is in Head", _button_named(menu, "headwear_forward") != null and _button_named(menu, "head_forward") != null)
 	menu.open("character")
-	_check("the face tab has eyes, expressions, makeup and lips", _button_named(menu, "eye_shape_forward") != null and _button_named(menu, "expression_forward") != null and _button_named(menu, "makeup_forward") != null and _button_named(menu, "lip_forward") != null)
-	menu.creator_tab = "physics"
+	_check("the face section has eyes, expressions, makeup and lips", _button_named(menu, "eye_shape_forward") != null and _button_named(menu, "expression_forward") != null and _button_named(menu, "makeup_forward") != null and _button_named(menu, "lip_forward") != null)
+	menu.creator_tab = "body"
 	menu.open("character")
-	_check("the physics tab exposes the bounce", _texts(menu).has("SECONDARY MOTION") and _texts(menu).has("BOUNCE"))
+	_check("Body exposes the bounce", _texts(menu).has("SECONDARY MOTION") and _texts(menu).has("BOUNCE"))
+	var saved_ink: int = game.settings.look[86]
+	var saved_pattern: int = game.settings.look[23]
+	game.settings.look[23] = 10
+	menu.creator_tab = "species"
+	menu.open("character")
+	var editor := _button_named(menu, "ink_hsv")
+	if editor:
+		editor.pressed.emit()
+		var field := menu.find_child("ink_hex", true, false) as LineEdit
+		if field:
+			field.text_submitted.emit("#3c79de")
+		_check("marking HEX updates the packed appearance", game.settings.look[86] == Fighter.pack_colour(Color("3c79de")))
+	else:
+		_check("marking HSV editor is reachable", false)
+	game.settings.look[86] = saved_ink
+	game.settings.look[23] = saved_pattern
+	menu.editing_colour = -1
+	menu.creator_tab = "body"
+	menu.open("character")
+	var live_rig: Node3D = menu.turntable
+	var bounce := menu.find_child("bounce_slider", true, false) as HSlider
+	var saved_bounce := bounce.value
+	bounce.value = 0
+	bounce.value = 8
+	_check("bounce changes live motion without replacing the rig", menu.turntable == live_rig and game.settings.look[32] == 8 and is_equal_approx(menu.preview_parts.tail.get_meta("gain"), 1.0))
+	bounce.value = saved_bounce
+	for mode in ["WALK", "RUN", "JUMP", "IDLE"]:
+		_button_named(menu, "preview_" + mode).pressed.emit()
+		for tick in 12:
+			menu._animate_preview(1.0 / 60.0)
+		var moving: bool = absf(menu.preview_parts.l_hip.rotation.x) > 0.01
+		_check(mode + " animates in place on the same rig", live_rig == menu.turntable and moving == (mode != "IDLE") and (menu.turntable.position.y > 0.0) == (mode == "JUMP"))
+		if mode == "JUMP":
+			for tick in 68:
+				menu._animate_preview(1.0 / 60.0)
+			_check("jump lands", menu.turntable.position.y == 0.0 and menu.preview_walk.air == 0.0)
 	menu.creator_tab = "body"
 	menu.open("character")
 	_button_named(menu, "DONE").pressed.emit()

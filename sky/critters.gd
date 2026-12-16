@@ -9,6 +9,7 @@ const Biomes = preload("res://sky/biomes.gd")
 const Bar = preload("res://sky/enemy_bar.gd")
 const Kinds = preload("res://sky/enemy_kinds.gd")
 const Shared = preload("res://sky/shared.gd")
+const Eyes = preload("res://sky/eyes.gd")
 const Beasts = preload("res://sky/hell_beasts.gd")
 const HellAI = preload("res://sky/hell_ai.gd")
 
@@ -702,6 +703,12 @@ func spawn(name: String, at: Vector3, on_wall: bool = false) -> Dictionary:
 		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var big: float = kind.get("big", 1.0)
 	visual.scale = Vector3.ONE * big
+	if kind.get("rig", "") == "cultist" and parts.has("head"):
+		# Where its face should be, an eye: the same mounted eye the visions have, set on every uniform.
+		var eye := Eyes.mounted(0.34, Color(0.7, 1.0, 0.9))
+		eye.position = Vector3(0, 0.14, -0.255)
+		eye.rotation.y = PI
+		parts.head.add_child(eye)
 	body.add_child(visual)
 	body.position = at
 	add_child(body)
@@ -1124,7 +1131,7 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 	if entry.has("parts"):
 		_pose(entry, delta)
 	# Staggered: for the length of the flash it neither moves nor bites.
-	if entry.flash > 0.0 and entry.rank <= 2:
+	if entry.flash > 0.0 and entry.rank <= 2 and not kind.get("steady", false):
 		return
 	var face := Vector3.ZERO     # which way to look
 	entry.wait = maxf(0.0, entry.wait - delta)
@@ -1132,7 +1139,7 @@ func _behave(entry: Dictionary, delta: float, chest: Vector3) -> void:
 		"boss":
 			_boss(entry, delta, chest, safe)
 			return
-		"imp", "crawl", "flay", "stomp", "gob", "lurk", "skitter", "hang", "still", "coil", "flit":
+		"imp", "crawl", "flay", "stomp", "gob", "lurk", "skitter", "hang", "still", "coil", "flit", "cult":
 			HellAI.step(self, entry, delta, chest)
 			return
 		"ride":
@@ -1586,7 +1593,7 @@ func _wound(entry: Dictionary, amount: float, by: int) -> void:
 	if entry.hp > 0.0:
 		_flinch(entry)
 		# The small and middling are knocked back by it.
-		if entry.rank <= 2:
+		if entry.rank <= 2 and not entry.kind.get("steady", false):
 			var from: Vector3 = game.camera.global_position
 			if by != game.mp.me() and game.mp.peers.has(by):
 				from = game.mp.peers[by].position

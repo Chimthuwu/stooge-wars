@@ -34,14 +34,15 @@ func build_home() -> void:
 # The arcologies: giants on the horizon. block x, block z, height, width.
 const GIANTS := [[-17, -21, 1250.0, 90.0], [24, 9, 1050.0, 70.0], [-25, 8, 1420.0, 100.0],
 	[5, 26, 950.0, 60.0], [11, -29, 1150.0, 80.0]]
-const FAR := 34              # blocks of silhouette each way
+const FAR := 34              # blocks of silhouette each way (the default; VIEW DISTANCE sets far_reach)
+var far_reach := FAR
 const FAR_ROWS := 3          # rows of it worked out each frame while moving
 
 var known: Dictionary = {}   # tower() results
 var far_walls: MultiMeshInstance3D
 var far_centre := Vector2i.ZERO
 var next_centre := Vector2i.ZERO
-var next_row := FAR + 1
+var next_row := FAR + 1   # past far_reach: nothing being worked out
 var next_items: Array = []
 
 # Which tower stands on a block: its top height, width and colour. Height 0 means a gap.
@@ -154,7 +155,7 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 				var finds := RandomNumberGenerator.new()
 				finds.seed = hash([SEED, "roofloot", key.x, key.z])
 				if finds.randf() < 0.45:
-					add_loot(middle + Vector3(-width * 0.32, here.top + 0.7, width * 0.32), ["launcher", "shotgun", "sniper", "flak", "laser"][finds.randi_range(0, 4)])
+					add_loot(middle + Vector3(-width * 0.32, here.top + 0.7, width * 0.32), ["launcher", "shotgun", "sniper", "laser", "rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump", "plasma"][finds.randi_range(0, 12)])
 				var roll := rng.randf()
 				if roll < 0.25:
 					pad(roof, Vector3(width * 0.25, 0.5, -width * 0.25), here.rim)
@@ -371,6 +372,16 @@ func _forest_tower(root: Node3D, key: Vector3i, here: Dictionary, middle: Vector
 			var angle := (k + grove.randf() * 0.6) * TAU / 7.0
 			var out := Vector3(cos(angle), 0, sin(angle))
 			_forest_part(root, "taper", middle + out * radius * 0.94 + Vector3(0, (floor_y + top_y) * 0.5, 0), Vector3(grove.randf_range(1.1, 2.0), top_y - floor_y, grove.randf_range(1.7, 2.8)), bark, Basis(Vector3.UP, -angle) * Basis(Vector3.BACK, grove.randf_range(-0.05, 0.05)))
+		# A climbing root follows a continuous helix across chunk seams.
+		var last_root := Vector3.ZERO
+		for j in 6:
+			var y := lerpf(floor_y,top_y,j/5.0)
+			var theta := y*0.047+phase
+			var pt := middle+Vector3(cos(theta),0,sin(theta))*(_trunk_radius(here,y,phase)+0.35)+Vector3.UP*y
+			if j:
+				var span_root := pt-last_root
+				_forest_part(root,"taper",(last_root+pt)*0.5,Vector3(0.84,span_root.length()+0.6,0.84),bark,Basis(Quaternion(Vector3.UP,span_root.normalized())))
+			last_root = pt
 		# Vines hanging down it, some of them leafy.
 		for k in 5:
 			var angle := grove.randf() * TAU
@@ -403,7 +414,7 @@ func _forest_tower(root: Node3D, key: Vector3i, here: Dictionary, middle: Vector
 			var tip := base + out * long * cos(pitch) + Vector3(0, long * sin(pitch), 0)
 			if Highways.hits(tip, Vector3(6.0, 6.0, 6.0)) or on_track(tip, Vector3(6.0, 6.0, 6.0)):
 				continue
-			_forest_part(root, "taper", (base + tip) * 0.5, Vector3(thick, long, thick), bark, Basis(Vector3.UP, -angle) * Basis(Vector3.BACK, pitch))
+			_forest_part(root, "taper", (base + tip) * 0.5, Vector3(thick, long, thick), bark, Basis(Quaternion(Vector3.UP,(tip-base).normalized())))
 			_leaf_cluster(root, tip + Vector3(0, 1.2, 0), grove.randf_range(3.4, 5.6), grove)
 			for b in 2:
 				var joint := base.lerp(tip, grove.randf_range(0.5, 0.75))
@@ -411,7 +422,7 @@ func _forest_tower(root: Node3D, key: Vector3i, here: Dictionary, middle: Vector
 				var short := grove.randf_range(3.0, 5.5)
 				var bend := grove.randf_range(0.15, 0.4)
 				var end := joint + side * short * cos(bend) + Vector3(0, short * sin(bend), 0)
-				_forest_part(root, "taper", (joint + end) * 0.5, Vector3(thick * 0.55, short, thick * 0.55), bark, Basis(Vector3.UP, -atan2(side.x, side.z)) * Basis(Vector3.BACK, bend))
+				_forest_part(root, "taper", (joint + end) * 0.5, Vector3(thick * 0.55, short, thick * 0.55), bark, Basis(Quaternion(Vector3.UP,(end-joint).normalized())))
 				_leaf_cluster(root, end, grove.randf_range(2.6, 4.2), grove)
 	# A collar of leaf out of short stubs partway up the tall ones: the trunk does not go bare between
 	# the branches.
@@ -425,7 +436,7 @@ func _forest_tower(root: Node3D, key: Vector3i, here: Dictionary, middle: Vector
 	if floor_y <= SURFACE_FROM + 0.01:
 		_forest_roots(root, middle, radius, floor_y, grove, bark)
 	# The canopy: layered masses over the roof, on the roof's own side of the trunk.
-	if roof_chunk and not (key.x == 0 and key.z == 0):
+	if roof_chunk and not (key.x == 0 and key.z == 0) and not _keep_roof_clear(middle):
 		_forest_canopy(root, middle, here, radius, grove)
 
 func _forest_roots(root: Node3D, middle: Vector3, radius: float, floor_y: float, grove: RandomNumberGenerator, bark: Material) -> void:
@@ -443,6 +454,9 @@ func _forest_roots(root: Node3D, middle: Vector3, radius: float, floor_y: float,
 		# A knuckle where the buttress meets what is under it, out of the same limb shape as the rest,
 		# so a chunk's whole tree still merges into two batches.
 		_forest_part(root, "taper", tip, Vector3(thick * 1.6, thick * 1.3, thick * 1.6), bark, Basis(Vector3.BACK, PI * 0.5))
+
+func _keep_roof_clear(_middle: Vector3) -> bool:
+	return false
 
 func _forest_canopy(root: Node3D, middle: Vector3, here: Dictionary, radius: float, grove: RandomNumberGenerator) -> void:
 	# A crown of clusters, four tiers widening downward, in three greens: the deep forest colour for
@@ -1013,13 +1027,13 @@ func _room(root: Node3D, middle: Vector3, width: float, floor_y: float, key: Vec
 	_room_marks(root, key, half, y0, mid_top)
 
 	# Things worth the climb.
-	var guns := ["launcher", "shotgun", "sniper", "flak", "laser"]
+	var guns := ["launcher", "shotgun", "sniper", "laser", "rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump", "plasma"]
 	if last:
-		add_loot(_p(half * 0.35 - 1.0, 0.0, mid_top + 0.8), guns[rng.randi_range(0, 4)])
+		add_loot(_p(half * 0.35 - 1.0, 0.0, mid_top + 0.8), guns[rng.randi_range(0, guns.size() - 1)])
 		add_loot(_p(-half + 1.6, half * 0.45, mid_top + 0.8), "ammo")
 		add_loot(_p(-half + 1.6, -half * 0.45, mid_top + 0.8), "ammo")
 	else:
-		add_loot(_p(-1.5, 0.0, mid_top + 0.8), guns[rng.randi_range(0, 4)] if rng.randf() < 0.5 else "ammo")
+		add_loot(_p(-1.5, 0.0, mid_top + 0.8), guns[rng.randi_range(0, guns.size() - 1)] if rng.randf() < 0.5 else "ammo")
 	if rng.randf() < 0.6:
 		add_loot(_p(half - 1.5, half - 2.0, y0 + 0.8), "health")
 
@@ -1216,12 +1230,30 @@ func blocked(at: Vector3, half: float) -> bool:
 func build_far() -> void:
 	far_walls = Far.batch(self, Far.box(), far_material)
 	var items: Array = []
-	for row in range(-FAR, FAR + 1):
+	far_reach = _far_reach()
+	next_row = far_reach + 1
+	for row in range(-far_reach, far_reach + 1):
 		_far_row(far_centre, row, items)
 	Far.fill(far_walls, items)
 	_build_giants()
 
 var far_trees := false
+
+func _far_reach() -> int:
+	var level := 2
+	if game and game.get("settings") and game.settings.get("view_distance") != null:
+		level = clampi(int(game.settings.view_distance), 0, 3)
+	return [22, 28, 34, 44][level]
+
+# A new reach is worked out over the next frames, like any move of the far field.
+func set_view_distance() -> void:
+	var reach := _far_reach()
+	if reach == far_reach or far_walls == null:
+		return
+	far_reach = reach
+	next_centre = Vector2i(centre.x, centre.z)
+	next_row = -far_reach
+	next_items = []
 
 func far_look(trees: bool) -> void:
 	if trees == far_trees or far_walls == null:
@@ -1234,28 +1266,28 @@ func far_look(trees: bool) -> void:
 
 # As you travel, the next field of silhouettes is worked out a little at a time.
 func update_far() -> void:
-	if next_row > FAR:
+	if next_row > far_reach:
 		var moved := (Vector2i(centre.x, centre.z) - far_centre).abs()
 		if moved.x < 5 and moved.y < 5:
 			return
 		next_centre = Vector2i(centre.x, centre.z)
-		next_row = -FAR
+		next_row = -far_reach
 		next_items = []
 	# Work rows until about 1.5 ms is spent (at least one), instead of a fixed count.
 	var began := Time.get_ticks_usec()
-	while next_row <= FAR:
+	while next_row <= far_reach:
 		_far_row(next_centre, next_row, next_items)
 		next_row += 1
 		if Time.get_ticks_usec() - began > 1500:
 			break
-	if next_row > FAR:
+	if next_row > far_reach:
 		far_centre = next_centre
 		Far.fill(far_walls, next_items)
 
 func _far_row(middle: Vector2i, row: int, items: Array) -> void:
 	var z := middle.y + row
-	for x in range(middle.x - FAR, middle.x + FAR + 1):
-		if Vector2(x - middle.x, row).length() > FAR:
+	for x in range(middle.x - far_reach, middle.x + far_reach + 1):
+		if Vector2(x - middle.x, row).length() > far_reach:
 			continue
 		var here := tower(x, z)
 		if here.top == 0.0:
@@ -1376,7 +1408,7 @@ func _playground(middle: Vector3, top: float, i: int) -> void:
 	var roof := block(self, middle + Vector3(0, top + 0.5, 0), Vector3(8, 1.0, 8), dark, i % 4)
 	pad(roof, Vector3(2.0, 0.5, 2.0), i % 4)
 	# The top of every spire is worth the climb.
-	add_loot(middle + Vector3(-2.2, top + 1.7, -2.2), ["launcher", "shotgun", "sniper", "flak", "laser"][i % 5])
+	add_loot(middle + Vector3(-2.2, top + 1.7, -2.2), ["launcher", "shotgun", "sniper", "laser", "rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump", "plasma"][i % 13])
 	for j in 6:
 		var angle := j * 1.15 + i
 		var at := middle + Vector3(cos(angle), 0, sin(angle)) * 11.0 + Vector3(0, top + 13.0 + j * 2.4, 0)

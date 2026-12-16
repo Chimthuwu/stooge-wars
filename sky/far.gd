@@ -10,6 +10,8 @@ render_mode cull_disabled;
 
 uniform vec3 near_min = vec3(0.0);
 uniform vec3 near_max = vec3(0.0);
+uniform vec3 column_min = vec3(0.0);   // a second cut: the tall column built over you as you look up
+uniform vec3 column_max = vec3(0.0);
 uniform vec3 tint = vec3(1.0);
 uniform vec4 mixes = vec4(0.0);  // jungle, rave, glitch, rain: each eased 0 to 1 by the world
 uniform vec4 mixes2 = vec4(0.0); // snow, psychedelic, arcade, horror
@@ -97,6 +99,9 @@ void vertex() {
 
 void fragment() {
 	if (all(greaterThan(real_at, near_min)) && all(lessThan(real_at, near_max))) {
+		discard;
+	}
+	if (all(greaterThan(real_at, column_min)) && all(lessThan(real_at, column_max))) {
 		discard;
 	}
 	vec3 silhouette = body.rgb;

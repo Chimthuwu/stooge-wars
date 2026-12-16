@@ -5,6 +5,7 @@ extends RefCounted
 const ArenaBuilder = preload("res://arena_builder.gd")
 const Navigation = preload("res://arena_navigation.gd")
 const Fighter = preload("res://fighter.gd")
+const Ut99Arena = preload("res://ut99_arena.gd")
 
 # react: seconds of seeing you before it fires. spread: how far off it aims.
 const SKILLS := [
@@ -48,6 +49,7 @@ var bot_strafe_timer := 1.6
 var bot_strafe_dir := 1.0
 var bot_evasion_cooldown := 0.0
 var bot_fire_wait := 0.0
+var bot_glaive_out := 0    # alt-fire discipline: blades of the current volley not yet recalled
 var gun := 0  # the gun in hand: an index into game.WEAPON_NAMES; 0 rifle
 var arsenal: Array = [0]   # every gun picked up since the last death
 var hook_time := 0.0       # seconds left on a grapple swing
@@ -58,7 +60,7 @@ var hook_line: Node3D
 # Which guns suit which range, best first. A bot swaps to the best one it owns.
 const FAR_GUNS := [3, 5, 4, 9]
 const NEAR_GUNS := [2, 10, 7, 6, 12]
-const MID_GUNS := [1, 5, 8, 6, 7, 9, 11, 13, 4, 15]
+const MID_GUNS := [1, 5, 8, 6, 7, 9, 11, 12, 13, 4]
 var lava_timer := 0.0
 var bot_route_mode := "direct"
 var bot_route_active := false
@@ -112,6 +114,7 @@ func respawn(at: Vector3) -> void:
 	bot_fire_wait = randf_range(0.6, 1.4)
 	seen_for = 0.0
 	arsenal = [0]
+	bot_glaive_out = 0
 	_end_hook()
 	hook_cooldown = randf_range(2.0, 5.0)
 	_hold(0)
@@ -155,6 +158,7 @@ func _pick_target() -> void:
 	player = best
 
 func damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, visual_feedback: bool = true, attacker: int = 0) -> void:
+	Fighter.react(bot_parts, bot_jiggle, "elimination" if amount > 0 and int(bot.get_meta("health", 100)) - amount <= 0 else "damage")
 	if directional:
 		game._play_cue_3d("impact", origin)
 	bot_flinch_pitch = -0.32 * clampf(amount / 30.0, 0.6, 1.5)
@@ -268,13 +272,21 @@ func _update_bot(delta: float) -> void:
 	if bot.global_position.y < game.void_y:
 		damage(1000)
 		return
-	if game.Lava.contains(game.arena_choice, bot.global_position):
+	var bot_hazard := Ut99Arena.hazard_at(game.arena_info, bot.global_position)
+	if game.Lava.contains(game.arena_choice, bot.global_position) or not bot_hazard.is_empty():
 		lava_timer -= delta
 		if lava_timer <= 0.0:
-			damage(game.Lava.DAMAGE)
+			damage(int(bot_hazard.get("damage", game.Lava.DAMAGE)))
 			lava_timer = game.Lava.TICK
+		if not bot_hazard.is_empty() and bot.is_on_floor():
+			bot.velocity.y = game.arena_jump
 	else:
 		lava_timer = game.Lava.FIRST_DELAY
+	for pad in game.teleports:
+		if pad.has("target") and bot.global_position.distance_to(pad.pos + Vector3.UP * 1.0) < float(pad.get("radius", 1.7)):
+			bot.global_position = pad.target + Vector3.UP * 0.2
+			bot.velocity = Vector3.ZERO
+			break
 	# Timers update
 	bot_jump_cooldown = maxf(0.0, bot_jump_cooldown - delta)
 	bot_route_repath = maxf(0.0, bot_route_repath - delta)
@@ -317,9 +329,10 @@ func _update_bot(delta: float) -> void:
 	var by := bot.global_position.y
 	var to_player := player.global_position - bot.global_position
 	var distance := to_player.length()
+	var strict_graph := bool(game.arena_info.get("strict_nav_graph", false))
 
 	# Drop-Down Re-engagement: When player drops back to ground floor (y < 2.2)
-	if py < 2.2 and by >= 2.2:
+	if not strict_graph and py < 2.2 and by >= 2.2:
 		_abort_bot_route("player_dropped")
 		# Step off ledge directly toward player
 		var drop_dir := Vector3(to_player.x, 0, to_player.z).normalized()
@@ -334,22 +347,68 @@ func _update_bot(delta: float) -> void:
 		return
 
 	var pursuit_target := player.global_position
+	var lift_wait := false
+	var nav_route_ok := false
 	# Any map that publishes a navigation graph is navigated. No map index is involved: a map that
 	# has no graph (or no graph to reach the player) falls back to walking straight at them.
 	var nodes: Dictionary = game.arena_info.get("nav_nodes", {})
 	var edges: Array = game.arena_info.get("nav_edges", [])
-	if not nodes.is_empty() and not edges.is_empty():
+	var directed_edges: Array = game.arena_info.get("nav_directed_edges", [])
+	if not nodes.is_empty() and (not edges.is_empty() or not directed_edges.is_empty()):
 		var start_id := Navigation.nearest_node(nodes, bot.global_position)
 		var goal_id := Navigation.nearest_node(nodes, player.global_position)
-		var route_ids := Navigation.route(nodes, edges, start_id, goal_id)
+		var route_ids := Navigation.route_directed(nodes, directed_edges, start_id, goal_id) if (strict_graph and not directed_edges.is_empty()) else Navigation.route(nodes, edges, start_id, goal_id)
+		if route_ids.is_empty() and strict_graph:
+			# The nearest node can be a directed dead end (a one-way drop landed the bot beside a
+			# ledge node it cannot climb back to). Fall back to the undirected graph rather than
+			# giving up and standing under the ledge.
+			route_ids = Navigation.route(nodes, edges, start_id, goal_id)
 		if route_ids.size() > 1:
-			var waypoint: Vector3 = nodes[route_ids[1]]
+			nav_route_ok = true
+			var next_id: String = str(route_ids[1])
+			var waypoint: Vector3 = nodes[next_id]
 			if bot.global_position.distance_to(waypoint) < float(game.arena_info.get("nav_reach", 1.0)) and route_ids.size() > 2:
-				waypoint = nodes[route_ids[2]]
+				# Only skip ahead to a waypoint roughly in front of the bot: skipping to one
+				# behind/sideways cuts corners across edges and voids the route stays clear of.
+				var beyond: Vector3 = nodes[str(route_ids[2])]
+				var heading := bot.global_position.direction_to(waypoint)
+				if heading.dot(bot.global_position.direction_to(beyond)) > 0.3:
+					next_id = str(route_ids[2])
+					waypoint = beyond
 			pursuit_target = waypoint
+			if strict_graph:
+				var nav_lifts: Dictionary = game.arena_info.get("nav_lifts", {})
+				if nav_lifts.has(next_id):
+					var mv: Dictionary = nav_lifts[next_id]
+					var mnode: Node3D = mv.node
+					var deck_y: float = mnode.position.y + float(mv.top_local_y)
+					var on_lift := Vector2(bot.global_position.x - mnode.position.x, bot.global_position.z - mnode.position.z).length() < float(mv.half_xz.x) + 0.25 and absf(bot.global_position.y - deck_y) < 1.3
+					if on_lift and route_ids.size() > 2:
+						var exit_pos: Vector3 = nodes[str(route_ids[2])]
+						if absf(deck_y - exit_pos.y) < 1.8:
+							pursuit_target = exit_pos
+						else:
+							pursuit_target = Vector3(mnode.position.x, deck_y, mnode.position.z)
+							lift_wait = true
+					elif absf(by - deck_y) > 2.2:
+						# Lift is not at our floor yet; wait safely at current exit node.
+						pursuit_target = nodes[str(route_ids[0])]
+						if bot.global_position.distance_to(pursuit_target) < 1.5:
+							lift_wait = true
+				elif nav_lifts.has(start_id) and route_ids.size() > 1:
+					var mv_cur: Dictionary = nav_lifts[start_id]
+					var mnode_cur: Node3D = mv_cur.node
+					var deck_cur_y: float = mnode_cur.position.y + float(mv_cur.top_local_y)
+					if absf(deck_cur_y - waypoint.y) > 1.8:
+						pursuit_target = Vector3(mnode_cur.position.x, deck_cur_y, mnode_cur.position.z)
+						lift_wait = true
 
-	# Tier traversal state machine:
-	if py >= 6.5 and by < 2.4: # Player is on elevated bridge deck or reactor platform
+	# Tier traversal state machine (legacy ramp/pad arenas only):
+	if strict_graph:
+		pass
+	elif not nav_route_ok and py >= 6.5 and by < 2.4: # Player is on elevated bridge deck or reactor platform.
+		# With a nav route to the player the flights themselves are the way up: diverting to a
+		# jump pad instead loops the bot pad->flight->pad and it never mounts the deck.
 		if not bot_route_active:
 			if bot_jump_cooldown <= 0.0:
 				# Route to nearest jump pad
@@ -386,7 +445,7 @@ func _update_bot(delta: float) -> void:
 					bot_route_landing = nearest_ramp.landing
 					bot_route_target = nearest_ramp.entry
 
-	elif py > 2.2 and by < 2.4: # Player is on mid-catwalks or cooling ring
+	elif not nav_route_ok and py > 2.2 and by < 2.4: # Player is on mid-catwalks or cooling ring
 		if not bot_route_active:
 			var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
 			if not nearest_ramp.is_empty() and bot.global_position.distance_to(nearest_ramp.entry) < 28.0:
@@ -399,7 +458,7 @@ func _update_bot(delta: float) -> void:
 				bot_route_landing = nearest_ramp.landing
 				bot_route_target = nearest_ramp.entry
 
-	elif py - by > 2.2 and not bot_route_active: # Both of us are up, and they are higher
+	elif not nav_route_ok and py - by > 2.2 and not bot_route_active: # Both of us are up, and they are higher
 		var nearest_ramp := _find_nearest_ramp(bot.global_position, player.global_position)
 		if not nearest_ramp.is_empty() and bot.global_position.distance_to(nearest_ramp.entry) < 28.0:
 			bot_route_mode = "ramp"
@@ -455,9 +514,12 @@ func _update_bot(delta: float) -> void:
 	if found > 0:
 		arsenal.append(found)
 		_hold(found)
-	elif arsenal.size() < 5 and not bot_route_active and distance > 4.0:
+	elif arsenal.size() < 9 and not bot_route_active and distance > 4.0:
 		var prize: Vector3 = game.weapon_in_sight(bot.global_position, arsenal)
-		if prize != Vector3.INF:
+		# A gun does not outrank a climb: on the Yard flights the visible guns sit on container
+		# roofs beside the lane, and chasing one mid-climb strands the bot on the roof under
+		# the deck it was climbing to. On level routes the detour stays (it breadcrumbs the map).
+		if prize != Vector3.INF and bot.global_position.distance_to(prize) < 30.0 and not (nav_route_ok and (pursuit_target.y - bot.global_position.y > 2.0 or py > 6.5)):
 			pursuit_target = prize
 			seeking = true
 
@@ -532,7 +594,17 @@ func _update_bot(delta: float) -> void:
 				break
 
 	if not evading:
-		if distance > 6.0 or sight_blocked or bot_route_active or seeking:
+		if lift_wait:
+			var wait_delta := pursuit_target - bot.global_position
+			wait_delta.y = 0.0
+			if wait_delta.length() > 0.4:
+				var wd := wait_delta.normalized()
+				bot.velocity.x = wd.x * 4.0 * skill.speed
+				bot.velocity.z = wd.z * 4.0 * skill.speed
+			else:
+				bot.velocity.x = 0.0
+				bot.velocity.z = 0.0
+		elif distance > 6.0 or sight_blocked or bot_route_active or seeking:
 			var direction := to_player.normalized()
 			var probe := PhysicsRayQueryParameters3D.create(eye, eye + direction * minf(distance, 4.0))
 			probe.exclude = [bot.get_rid(), player.get_rid()]
@@ -596,7 +668,9 @@ func _update_bot(delta: float) -> void:
 		bot.velocity.y -= game.arena_gravity * game.gravity_scale(bot.global_position) * delta
 	else:
 		bot.velocity.y = 0.0
-		if distance > 4.0 and (randf() < 0.008 or (bot.get_slide_collision_count() > 0 and randf() < 0.025)):
+		if (strict_graph or nav_route_ok) and not lift_wait and pursuit_target.y - by > 0.35 and pursuit_target.y - by < 2.3 and bot.global_position.distance_to(pursuit_target) < 4.5:
+			bot.velocity.y = game.arena_jump
+		elif distance > 4.0 and (randf() < 0.008 or (bot.get_slide_collision_count() > 0 and randf() < 0.025)):
 			bot.velocity.y = game.arena_jump * 0.85
 
 	bot.move_and_slide()
@@ -684,25 +758,6 @@ func _update_bot_procedural_rig(delta: float) -> void:
 		if is_instance_valid(bot_right_shoulder_pivot):
 			bot_right_shoulder_pivot.rotation.x = move_toward(bot_right_shoulder_pivot.rotation.x, 0.0, delta * 4.0)
 			bot_right_shoulder_pivot.rotation.z = 0.0
-	else:
-		# 2. Airborne leap-tuck pose during jump pad lifts and falls
-		bot_airborne_blend = move_toward(bot_airborne_blend, 1.0, delta * 4.5)
-		if is_instance_valid(bot_left_hip_pivot):
-			bot_left_hip_pivot.rotation.x = lerpf(bot_left_hip_pivot.rotation.x, -0.45, bot_airborne_blend)
-			bot_left_knee_pivot.rotation.x = lerpf(bot_left_knee_pivot.rotation.x, 0.85, bot_airborne_blend)
-			bot_left_foot_pivot.rotation.x = lerpf(bot_left_foot_pivot.rotation.x, 0.35, bot_airborne_blend)
-			bot_left_hip_pivot.rotation.z = lerpf(bot_left_hip_pivot.rotation.z, -0.15, bot_airborne_blend)
-		if is_instance_valid(bot_right_hip_pivot):
-			bot_right_hip_pivot.rotation.x = lerpf(bot_right_hip_pivot.rotation.x, -0.35, bot_airborne_blend)
-			bot_right_knee_pivot.rotation.x = lerpf(bot_right_knee_pivot.rotation.x, 0.75, bot_airborne_blend)
-			bot_right_foot_pivot.rotation.x = lerpf(bot_right_foot_pivot.rotation.x, 0.30, bot_airborne_blend)
-			bot_right_hip_pivot.rotation.z = lerpf(bot_right_hip_pivot.rotation.z, 0.15, bot_airborne_blend)
-		if is_instance_valid(bot_left_shoulder_pivot):
-			bot_left_shoulder_pivot.rotation.x = lerpf(bot_left_shoulder_pivot.rotation.x, -0.30, bot_airborne_blend)
-			bot_left_shoulder_pivot.rotation.z = lerpf(bot_left_shoulder_pivot.rotation.z, -0.35, bot_airborne_blend)
-		if is_instance_valid(bot_right_shoulder_pivot):
-			bot_right_shoulder_pivot.rotation.z = lerpf(bot_right_shoulder_pivot.rotation.z, 0.20, bot_airborne_blend)
-
 	# 3. Torso Aiming Tracking (aim pitch and independent torso aim yaw tracking the player)
 	var to_player := (player.global_position + Vector3(0, 1.4, 0)) - (bot.global_position + Vector3(0, 1.2, 0))
 	var h_dist := Vector2(to_player.x, to_player.z).length()
@@ -733,45 +788,92 @@ func _update_bot_procedural_rig(delta: float) -> void:
 	if is_instance_valid(player):
 		var away: float = bot.global_position.distance_to(player.global_position)
 		detail = 1.0 if away < 60.0 else (0.35 if away < 120.0 else 0.0)
-	Fighter.secondary(bot_parts, bot_jiggle, bot.velocity, delta, detail)
+	bot_jiggle.low_health = int(bot.get_meta("health", 100)) <= 25
+	bot_jiggle.aiming = absf(raw_yaw_offset) < 0.15 and h_dist < 24.0
+	if not on_floor or bot_jiggle.get("air", 0.0) > 0 or bot_jiggle.get("impact", 1.0) < 0.32:
+		Fighter.animate(bot_parts, bot_jiggle, bot.velocity, delta, detail)
+		bot_torso_pivot.rotation.x += aim_pitch + bot_flinch_pitch
+		bot_torso_pivot.rotation.y += aim_yaw + bot_flinch_yaw
+		bot_torso_pivot.position += bot_flinch_offset
+		if bot_parts.anatomy:
+			Fighter.Figure.sync(bot_parts)
+	else:
+		Fighter.secondary(bot_parts, bot_jiggle, bot.velocity, delta, detail)
 
 # What each gun does in a bot's hands, scaled by its skill.
 func _bot_fire(distance: float) -> void:
+	Fighter.react(bot_parts, bot_jiggle, "fire")
 	var hit: int = skill.damage
 	var fast: float = skill.bolt
+	# Alt fire, used on purpose: pattern of bolts and pauses changes, never at random range.
 	match gun:
 		1:
 			_bot_fire_plasma_bolt(mini(45, hit * 2), fast * 0.85, skill.spread, 2.4)
 		2:
 			if distance > 20.0:
 				_bot_fire_plasma_bolt(hit, fast, skill.spread, 1.0)
+			elif distance < 14.0 and randf() < 0.45:
+				# Alt slug: one concentrated shard instead of the wide burst.
+				_bot_fire_plasma_bolt(mini(70, hit * 4), 150.0, skill.spread * 0.5, 1.4)
 			else:
 				for i in 5:
 					_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.45)), fast, skill.spread + distance * 0.07, 0.6)
 		4:
-			# No beam for bots: a fast stream of light bolts.
-			_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.5)), fast * 1.8, skill.spread, 0.7)
+			if distance > 18.0 and randf() < 0.45:
+				# Alt charged discharge: slower to come, much heavier.
+				_bot_fire_plasma_bolt(mini(65, hit * 3), fast * 1.4, skill.spread * 0.7, 1.3)
+			else:
+				_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.5)), fast * 1.8, skill.spread, 0.7)
 		3:
 			_bot_fire_plasma_bolt(mini(75, hit * 3), 160.0, skill.spread * 0.6, 1.0)
 			game._play_cue_3d("sniper", bot.global_position + Vector3.UP)
 		5:
-			# Railgun: one hard, very fast bolt.
 			_bot_fire_plasma_bolt(mini(80, hit * 4), 190.0, skill.spread * 0.5, 1.0)
 		6:
-			# Nailer: a quick, weak stream.
 			_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.4)), fast * 1.6, skill.spread * 1.3, 0.6)
 		7:
 			_bot_fire_plasma_bolt(roundi(hit * 1.3), fast * 1.2, skill.spread, 0.9)
-		8, 11, 13:
-			# Lobbed explosives: slow, fat, heavy.
+		8:
 			_bot_fire_plasma_bolt(mini(60, hit * 3), fast * 0.55, skill.spread, 2.2)
+		11:
+			# Alt: lay the mines, then detonate them together — one heavy lobbed hit.
+			if randf() < 0.45:
+				_bot_fire_plasma_bolt(mini(55, roundi(hit * 2.5)), fast * 0.55, skill.spread, 2.0)
+			else:
+				_bot_fire_plasma_bolt(mini(60, hit * 3), fast * 0.55, skill.spread, 2.2)
+		13:
+			# Alt radial pulse at point blank: three bolts fanned all round the target line.
+			if distance < 8.0:
+				for i in 3:
+					_bot_fire_plasma_bolt(roundi(hit * 1.2), fast * 0.9, skill.spread + 1.2, 1.2)
+			else:
+				_bot_fire_plasma_bolt(mini(60, hit * 3), fast * 0.55, skill.spread, 2.2)
 		9:
 			_bot_fire_plasma_bolt(mini(55, roundi(hit * 2.5)), fast * 0.75, skill.spread, 2.0)
-		10, 12:
-			for i in 2:
+		10:
+			# Sawblade ricochets can come home: inside 3.5 m the bot throws a weak single instead.
+			if distance < 3.5:
+				_bot_fire_plasma_bolt(roundi(hit * 0.6), fast * 1.1, skill.spread, 1.0)
+			else:
+				for i in 2:
+					_bot_fire_plasma_bolt(roundi(hit * 1.1), fast * 1.1, skill.spread + distance * 0.04, 1.3)
+		12:
+			# Glaive alt discipline: throw a volley of two, then recall (a pause) before the next.
+			if bot_glaive_out >= 2:
+				bot_glaive_out = 0
+				bot_fire_wait = maxf(bot_fire_wait, 0.9)
 				_bot_fire_plasma_bolt(roundi(hit * 1.1), fast * 1.1, skill.spread + distance * 0.04, 1.3)
+			else:
+				bot_glaive_out += 1
+				for i in 2:
+					_bot_fire_plasma_bolt(roundi(hit * 1.1), fast * 1.1, skill.spread + distance * 0.04, 1.3)
 		_:
-			_bot_fire_plasma_bolt(hit, fast, skill.spread, 1.0)
+			if gun == 0 and distance > 22.0 and randf() < 0.5:
+				# Rifle alt burst at range: three aimed bolts in one pull.
+				for i in 3:
+					_bot_fire_plasma_bolt(hit, fast, skill.spread * 0.7, 0.9)
+			else:
+				_bot_fire_plasma_bolt(hit, fast, skill.spread, 1.0)
 
 # Swap to the best gun it owns for the range, with a short delay for the swap.
 func _choose_gun(distance: float) -> void:

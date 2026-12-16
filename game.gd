@@ -19,6 +19,7 @@ const FOUNDRY := MapCatalog.FOUNDRY
 const HELIX := MapCatalog.HELIX
 const YARD := MapCatalog.YARD
 const BASIN := MapCatalog.PSYCHOSIS_BASIN
+const DECK16 := MapCatalog.DECK16
 const CITY := MapCatalog.CITY_TO_MOON
 const JOURNEY := MapCatalog.JOURNEY
 const SKY := MapCatalog.SKY
@@ -26,6 +27,7 @@ const LAST_ARENA := MapCatalog.LAST
 const ARENA_COUNT := MapCatalog.ARENA_COUNT
 const WarmUp := preload("res://warm_up.gd")
 const Lava := preload("res://lava.gd")
+const Ut99Arena := preload("res://ut99_arena.gd")
 const Menu := preload("res://menu.gd")
 const Settings := preload("res://settings.gd")
 const Flyover := preload("res://menu_flyover.gd")
@@ -74,13 +76,16 @@ const LAND_KEEP := [0.55, 0.2]      # share of speed kept on touchdown with no k
 const LAND_COAST := [6.0, 3.0]      # and never more than this
 
 # Weapons: 0 rifle, 1 launcher, 2 flak cannon, 3 sniper, 4 laser.
-const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER", "RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN", "FRED'S GRENADE LAUNCHER"]
-const PORTAL_GUN := 14   # its own gun: left click places one portal, right click the other
+const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER", "RAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN"]
+const PORTAL_GUN := 14   # its own gun: LMB places portal A, RMB (alt fire) portal B
 const DEV_SECRET_CODE := "#STOOGEDEVuwu"
-const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "saw": 10, "sticky": 11, "glaive": 12, "thump": 13, "fred": 15}
-const WEAPON_AMMO := [-1, 8, 12, 6, 70, 6, 60, 14, 8, 3, 10, 6, 12, 8, -1, 4]   # open worlds: what one pickup gives
-const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210, 18, 180, 42, 24, 9, 30, 18, 36, 24, -1, 8]
+const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "saw": 10, "sticky": 11, "glaive": 12, "thump": 13}
+const WEAPON_AMMO := [-1, 8, 12, 6, 70, 6, 60, 14, 8, 3, 10, 6, 12, 8, -1]   # open worlds: what one pickup gives
+const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210, 18, 180, 42, 24, 9, 30, 18, 36, 24, -1]
 const WEAPON_RESPAWN := 7.0
+# Right-click alternate fire, one line per gun (shown in the HUD on weapon switch).
+# LMB fire, RMB alt fire, MMB aim/scope, wheel cycles (settings.gd defaults).
+const ALT_HINTS := ["3-ROUND BURST", "AIRBURST ROCKET / DETONATE", "CONCENTRATED SLUG", "", "CHARGED DISCHARGE (HOLD)", "OVERCHARGE PIERCE x5", "FOCUSED STREAM", "DOUBLE CHAIN", "SHORT-FUSE GRENADE", "RAPID PLASMA BOLTS", "AREA-DENIAL DISC", "DETONATE MINES", "RECALL ALL BLADES", "RADIAL PULSE", "PLACE PORTAL B"]
 const RIFLE_DAMAGE := 22    # 5 shots, 0.88 s: the baseline every pickup should beat somehow
 const SNIPER_DAMAGE := 100  # health never goes over 100, so this is always a one-shot kill
 const SNIPER_WAIT := 1.4
@@ -226,6 +231,12 @@ var dev_code_buffer := ""
 var dev_code_time_left := 0.0
 var sniper_wait := 0.0
 var laser_wait := 0.0
+var laser_charge := 0.0
+var rifle_burst_left := 0
+var rifle_burst_t := 0.0
+var alt_held_prev := false
+var charge_orb: Node3D
+var remote_rockets: Array = []
 var viewmodel_laser: Node3D
 var laser_glow_mat: StandardMaterial3D
 var laser_beam: Node3D           # your own beam, shown while fire is held
@@ -349,7 +360,7 @@ var viewmodel_portal: Node3D
 var portal_tip: MeshInstance3D
 var sky_portal_spot := Vector3.INF
 
-# True when the portal gun is in your hands: both mouse buttons place portals.
+# True when the portal gun is in your hands: LMB/RMB place portals, MMB does not aim it.
 func portal_ready() -> bool:
 	return has_portal and owned[PORTAL_GUN] and selected_weapon == PORTAL_GUN and switch_state == SwitchState.NONE
 
@@ -417,6 +428,8 @@ func _ready() -> void:
 	add_child(music)
 	_set_volume(master_volume)
 	_show_title()
+	if OS.get_cmdline_user_args().has("--astra-playtest"):
+		add_child(preload("res://tools/astra_play.gd").new())
 	if DisplayServer.get_name() != "headless":
 		_warm_up()
 
@@ -472,6 +485,7 @@ func _process(delta: float) -> void:
 		fury_time = maxf(0.0, fury_time - delta)
 		leap_time = maxf(0.0, leap_time - delta)
 		_hold_to_fire()
+		_update_alt_fire(delta)
 		
 		_update_weapon_switching(delta)
 		_update_barrel_heat(delta)
@@ -698,6 +712,141 @@ func _fire_selected() -> void:
 		return
 	[_fire, _fire_rocket, _fire_flak, _fire_sniper, _fire_laser][selected_weapon].call()
 
+func _fire_alt_selected() -> void:
+	if selected_weapon == PORTAL_GUN:
+		_shoot_portal(1)
+		return
+	if selected_weapon >= Extras.FIRST:
+		extras.alt_fire(selected_weapon)
+		return
+	match selected_weapon:
+		0:
+			_fire_rifle_alt()
+		1:
+			_fire_rocket_alt()
+		2:
+			_fire_flak_alt()
+		4:
+			pass  # charged discharge is released by _update_alt_fire
+		_: # sniper: middle-click scope is its alternate identity; alt fire stays empty
+			pass
+
+# Held alternate fire: automatic alt modes repeat through their waits, semi-auto
+# ones (rifle burst) start only on a fresh press, the laser charges while held.
+func _update_alt_fire(delta: float) -> void:
+	if rifle_burst_left > 0:
+		rifle_burst_t -= delta
+		if rifle_burst_t <= 0.0:
+			rifle_burst_t = 0.07
+			rifle_burst_left -= 1
+			if selected_weapon == 0:
+				_rifle_shot()
+	var alt_now: bool = Input.is_action_pressed("alt_fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and switch_state == SwitchState.NONE and not driving
+	var just: bool = alt_now and not alt_held_prev
+	alt_held_prev = alt_now
+	if selected_weapon == 4 and owned[4]:
+		if alt_now and laser_wait <= 0.0:
+			laser_charge = minf(1.0, laser_charge + delta)
+			_update_charge_orb()
+		elif laser_charge > 0.0 and not alt_now:
+			_laser_alt_release()
+		return
+	if laser_charge > 0.0:
+		laser_charge = 0.0
+		if is_instance_valid(charge_orb):
+			charge_orb.visible = false
+	if not alt_now or selected_weapon == PORTAL_GUN:
+		return
+	if selected_weapon == 0:
+		if just:
+			_fire_rifle_alt()
+		return
+	_fire_alt_selected()
+
+func _fire_rifle_alt() -> void:
+	if switch_state != SwitchState.NONE or fire_wait > 0.0 or rifle_burst_left > 0:
+		return
+	fire_wait = 0.55 * _fire_rate()
+	_share_shot(Extras.ALT_REMOTE + 0)
+	_rifle_shot()
+	rifle_burst_left = 2
+	rifle_burst_t = 0.07
+
+func _update_charge_orb() -> void:
+	if not is_instance_valid(charge_orb):
+		charge_orb = _sprite_quad(self, "glow", Vector2.ONE * 0.5)
+		charge_orb.name = "LaserChargeOrb"
+	var eye := camera.global_transform
+	charge_orb.global_position = eye.origin + eye.basis * Vector3(0.2 * (1.0 - aim_blend), -0.19, -0.75)
+	charge_orb.scale = Vector3.ONE * (0.25 + laser_charge * 1.1)
+	charge_orb.visible = true
+
+func _laser_alt_release() -> void:
+	var charge: float = laser_charge
+	laser_charge = 0.0
+	if is_instance_valid(charge_orb):
+		charge_orb.visible = false
+	if charge < 0.3 or switch_state != SwitchState.NONE or not owned[4]:
+		return
+	laser_wait = 0.9 * _fire_rate()
+	_share_shot(Extras.ALT_REMOTE + 4)
+	_play_cue("laser")
+	_trigger_weapon_recoil(4)
+	_spend(4, ceili(2.0 + 6.0 * charge))
+	var from := camera.global_position
+	var basis := camera.global_transform.basis
+	var forward := -basis.z
+	var query := PhysicsRayQueryParameters3D.create(from, from + forward * LASER_RANGE * 1.35)
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var end: Vector3 = from + forward * LASER_RANGE * 1.35 if hit.is_empty() else hit.position
+	var muzzle := from + basis * Vector3(0.2 * (1.0 - aim_blend), -0.19, -0.75)
+	_spawn_tracer_beam(muzzle, end)
+	if not hit.is_empty():
+		_spawn_impact_sparks(end, hit.get("normal", Vector3.UP), false)
+		if sky_world and is_instance_valid(sky_world):
+			sky_world.splash(end, 1.5)
+		if _is_enemy(hit.collider):
+			_damage_enemy(hit.collider, int(25.0 + 70.0 * charge), end, true)
+			_trigger_hitmarker()
+	_update_hud()
+
+func _fire_flak_alt() -> void:
+	if switch_state != SwitchState.NONE or flak_wait > 0.0 or not (owned[2] or warming):
+		return
+	flak_wait = 0.85 * _fire_rate()
+	flak_heat = minf(1.0, flak_heat + 0.8)
+	_play_cue("flak")
+	_share_shot(Extras.ALT_REMOTE + 2)
+	_trigger_weapon_recoil(2)
+	_spend(2, 2)
+	var origin := camera.global_position
+	var direction := -camera.global_transform.basis.z
+	var pellet := flak_shards[flak_shard_cursor]
+	flak_shard_cursor = (flak_shard_cursor + 1) % FLAK_POOL_SIZE
+	for index in range(flak_pellets.size() - 1, -1, -1):
+		if flak_pellets[index].node == pellet:
+			flak_pellets.remove_at(index)
+	pellet.global_position = origin
+	pellet.visible = true
+	flak_pellets.append({"node": pellet, "velocity": direction * 65.0, "life": 1.4, "bounces": 0, "origin": origin, "distance": 0.0, "burst": {"hitmarker": false}, "slug": true})
+	_update_hud()
+
+# Launcher alt: an airburst rocket; pressing alt again with one in flight detonates it.
+func _fire_rocket_alt() -> void:
+	for i in range(projectiles.size()):
+		if projectiles[i].get("alt", false):
+			var node: Node3D = projectiles[i].node
+			if is_instance_valid(node):
+				var at: Vector3 = node.global_position
+				node.queue_free()
+				projectiles.remove_at(i)
+				_resolve_rocket_impact(at, {}, null, 6.0, 95)
+			rocket_wait = maxf(rocket_wait, 0.35)
+			_share_shot(Extras.ALT_REMOTE + 1)
+			return
+	_fire_rocket(true)
+
 func _fire_rate() -> float:
 	return 0.35 if mayhem_time > 0.0 else 1.0
 
@@ -919,13 +1068,14 @@ func _physics_process(delta: float) -> void:
 	player.move_and_slide()
 	left_speed = Vector2(player.velocity.x, player.velocity.z).length()
 	_check_teleports(delta)
-	if Lava.contains(arena_choice, player.global_position):
+	var hazard := Ut99Arena.hazard_at(arena_info, player.global_position)
+	if Lava.contains(arena_choice, player.global_position) or not hazard.is_empty():
 		lava_timer -= delta
 		if lava_timer <= 0.0:
-			_player_damage(Lava.DAMAGE)
+			_player_damage(int(hazard.get("damage", Lava.DAMAGE)))
 			lava_timer = Lava.TICK
 			_play_cue_3d("impact", player.global_position)
-			_feedback("LAVA — GET OUT", 1.0, 2)
+			_feedback("SLIME — GET OUT" if not hazard.is_empty() else "LAVA — GET OUT", 1.0, 2)
 	else:
 		lava_timer = Lava.FIRST_DELAY
 	if player.global_position.y < void_y and arena_choice < SKY:
@@ -1336,7 +1486,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif number >= 0:
 			if owned[number]:
 				_request_weapon_switch(number)
-		elif event.is_action_pressed("aim") and portal_ready():
+		elif event.is_action_pressed("alt_fire") and portal_ready():
 			_shoot_portal(1)
 		elif event.is_action_pressed("fire") and portal_ready():
 			_shoot_portal(0)
@@ -1449,7 +1599,7 @@ func _apply_arena_grade(choice: int) -> void:
 		arena_key_light.light_energy = 1.55
 		arena_key_light.light_color = Color(1.0, 0.62, 0.38)
 	elif choice >= HELIX and choice < SKY:
-		var grade: Dictionary = PsychosisBasin.grade() if choice == BASIN else ExtraLevels.grade(choice)
+		var grade: Dictionary = Ut99Arena.grade() if choice == DECK16 else (PsychosisBasin.grade() if choice == BASIN else ExtraLevels.grade(choice))
 		arena_sky_material.energy_multiplier = grade.get("sky_energy", 0.7)
 		environment.ambient_light_color = grade.get("ambient", Color(0.424, 0.408, 0.379))
 		environment.fog_light_color = grade.get("fog", Color(0.037, 0.036, 0.033))
@@ -2038,6 +2188,8 @@ func _build_arena() -> void:
 		arena_info = ExtraLevels.build_yard(arena_root)
 	elif arena_choice == BASIN:
 		arena_info = PsychosisBasin.build(arena_root)
+	elif arena_choice == DECK16:
+		arena_info = Ut99Arena.build_deck16(arena_root)
 	else:
 		# An index no map owns builds nothing rather than quietly building a deleted arena.
 		push_error("No arena for map index %d" % arena_choice)
@@ -2075,7 +2227,7 @@ func fighter_count() -> int:
 
 # More people, more guns.
 func weapon_pickup_count(fighters: int) -> int:
-	return clampi(3 + fighters, 5, 15)
+	return clampi(9 + fighters * 2, 13, 28)
 
 # Called when people or bots come and go.
 func refresh_pickups() -> void:
@@ -2099,43 +2251,54 @@ func _place_pickups() -> void:
 # arena_info.weapon_spots, then places found beside its other pickups.
 func _with_weapons(specs: Array, fighters: int) -> Array:
 	var list := specs.duplicate()
-	var have := {"launcher": 0, "shotgun": 0, "sniper": 0, "laser": 0}
+	var have := {}
 	var total := 0
 	for spec in specs:
-		if have.has(spec.kind):
-			have[spec.kind] += 1
+		if WEAPON_KINDS.has(spec.kind):
+			have[spec.kind] = int(have.get(spec.kind, 0)) + 1
 			total += 1
 	var spots: Array = arena_info.get("weapon_spots", []).duplicate()
 	var need := maxi(weapon_pickup_count(fighters) - total, have.values().count(0))
 	if spots.size() < need:
 		spots.append_array(_spare_spots(specs, spots, need - spots.size()))
+	# The full roster rotates through every arena (shifted per map, so no two maps
+	# favour the same gun in the same corner); snipers take high spots, close-range
+	# guns take low ones. Spots are the map's own, topped up with validated floor
+	# beside its existing pickups by _spare_spots, so nothing lands in a wall.
+	var roster := ["launcher", "shotgun", "sniper", "laser", "rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump", "plasma"]
+	var shift := posmod(arena_choice * 5 + 3, roster.size())
+	var sequence: Array = []
+	for i in roster.size():
+		sequence.append(roster[posmod(shift + i, roster.size())])
 	for i in need:
 		if spots.is_empty():
 			break
-		var kind := "launcher"
-		for other in ["shotgun", "sniper", "laser"]:
-			if have[other] < have[kind]:
-				kind = other
+		var kind: String = sequence[i % sequence.size()]
 		var best := 0
-		# Snipers like it high up.
 		if kind == "sniper":
 			for j in spots.size():
 				if spots[j].y > spots[best].y:
 					best = j
+		elif kind in ["shotgun", "thump", "saw"]:
+			for j in spots.size():
+				if spots[j].y < spots[best].y:
+					best = j
 		list.append({"pos": spots[best], "kind": kind})
 		spots.remove_at(best)
-		have[kind] += 1
+		have[kind] = int(have.get(kind, 0)) + 1
 	var module := _portal_spot()
 	if module != Vector3.INF:
 		list.append({"pos": module, "kind": "portal"})
-	_add_fred(list)
+	_add_bonus_thumper(list)
 	return list
 
-# Fred's Grenade Launcher is rare: one, in the big arenas only (pickups spread over
-# FRED_SPAN metres or more), beside the pickup nearest the middle of the map.
-const FRED_SPAN := 110.0
-func _add_fred(list: Array) -> void:
+# The Thumper is guaranteed one home in the big arenas (pickups spread over
+# BONUS_SPAN metres or more), beside the pickup nearest the middle of the map.
+const BONUS_SPAN := 110.0
+func _add_bonus_thumper(list: Array) -> void:
 	if arena_choice >= SKY or list.size() < 2:
+		return
+	if list.any(func(spec): return spec.kind == "thump"):
 		return
 	var span := 0.0
 	var middle := Vector3.ZERO
@@ -2145,7 +2308,7 @@ func _add_fred(list: Array) -> void:
 	for p in spread:
 		for q in spread:
 			span = maxf(span, Vector2(p.x, p.z).distance_to(Vector2(q.x, q.z)))
-	if span < FRED_SPAN:
+	if span < BONUS_SPAN:
 		return
 	middle /= list.size()
 	var order := list.duplicate()
@@ -2153,7 +2316,7 @@ func _add_fred(list: Array) -> void:
 	for spec in order:
 		var spot: Array = _spare_spots([spec], list.map(func(s): return s.pos), 1)
 		if not spot.is_empty():
-			list.append({"pos": spot[0], "kind": "fred"})
+			list.append({"pos": spot[0], "kind": "thump"})
 			return
 
 # Floor next to an existing pickup, clear of walls, pads, lava and other pickups.
@@ -2175,7 +2338,8 @@ func _spare_spots(specs: Array, taken: Array, count: int) -> Array:
 				at.y = floor_hit.position.y + 0.7
 				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, at)).is_empty():
 					continue
-				if used.any(func(p): return p.distance_to(at) < 2.3) or jump_pads.any(func(pad): return pad.pos.distance_to(at) < 2.8) 						or Lava.contains(arena_choice, floor_hit.position):
+				if used.any(func(p): return p.distance_to(at) < 2.3) or jump_pads.any(func(pad): return pad.pos.distance_to(at) < 2.8) \
+						or Lava.contains(arena_choice, floor_hit.position) or not Ut99Arena.hazard_at(arena_info, floor_hit.position).is_empty():
 					continue
 				used.append(at)
 				found.append(at)
@@ -3083,6 +3247,9 @@ func _fire() -> void:
 		return
 	fire_wait = 0.22 * _fire_rate()
 	_share_shot(0)
+	_rifle_shot()
+
+func _rifle_shot() -> void:
 	_play_cue("rifle")
 	_trigger_weapon_recoil(0)
 	rifle_heat = minf(1.0, rifle_heat + 0.30)
@@ -3397,6 +3564,9 @@ func _remote_shot(weapon: int, from: Vector3, direction: Vector3, sender: int = 
 	if game_state != "playing" or direction.length_squared() < 0.01:
 		return
 	var forward := direction.normalized()
+	if weapon >= Extras.ALT_REMOTE:
+		_remote_alt_shot(weapon - Extras.ALT_REMOTE, from, forward, sender)
+		return
 	if weapon >= Extras.REMOTE:
 		extras.remote(weapon, from, forward)
 		return
@@ -3426,6 +3596,7 @@ func _remote_shot(weapon: int, from: Vector3, direction: Vector3, sender: int = 
 		rocket.position = from + forward * 0.9
 		ArenaBuilder.add_detail(rocket, "Warhead", Vector3.ZERO, Vector3(0.3, 0.3, 0.3), ArenaBuilder.palette_material("amber"))
 		var flight := create_tween().bind_node(rocket)
+		remote_rockets.append({"node": rocket, "tween": flight, "owner": sender})
 		flight.tween_property(rocket, "position", end, from.distance_to(end) / 24.0)
 		flight.tween_callback(func():
 			_impact_effect(end, true, Vector3.UP, false)
@@ -3436,19 +3607,59 @@ func _remote_shot(weapon: int, from: Vector3, direction: Vector3, sender: int = 
 	if not hit.is_empty():
 		_spawn_impact_sparks(end, hit.get("normal", Vector3.UP), false)
 
-func _fire_rocket() -> void:
+# Someone else's alternate fire: look and sound only, as with primary fire.
+func _remote_alt_shot(ak: int, from: Vector3, forward: Vector3, sender: int) -> void:
+	if ak >= Extras.FIRST:
+		extras.remote_alt(ak, from, forward, sender)
+		return
+	if ak == 1:
+		# Airburst detonation: blow the oldest of their tracked rockets where it hangs.
+		for i in range(remote_rockets.size() - 1, -1, -1):
+			var rr: Dictionary = remote_rockets[i]
+			if is_instance_valid(rr.get("node")) and int(rr.get("owner", -1)) == sender:
+				if rr.get("tween") != null and rr.tween is Tween and rr.tween.is_valid():
+					rr.tween.kill()
+				var at: Vector3 = rr.node.global_position
+				rr.node.queue_free()
+				remote_rockets.remove_at(i)
+				_impact_effect(at, true, Vector3.UP, false)
+				_play_cue_3d("blast", at)
+				return
+		_play_cue_3d("rocket", from)
+		_spawn_tracer_beam(from + forward * 0.8, from + forward * 14.0)
+		return
+	if ak == 4:
+		var shot := PhysicsRayQueryParameters3D.create(from + forward * 0.8, from + forward * LASER_RANGE * 1.35)
+		var struck := get_world_3d().direct_space_state.intersect_ray(shot)
+		var far: Vector3 = from + forward * LASER_RANGE * 1.35 if struck.is_empty() else struck.position
+		_play_cue_3d("laser", from)
+		_spawn_tracer_beam(from + forward * 0.8, far)
+		if not struck.is_empty():
+			_spawn_impact_sparks(far, struck.get("normal", Vector3.UP), false)
+		return
+	# Rifle burst and flak slug: a tracer picture.
+	var reach := 120.0
+	var query := PhysicsRayQueryParameters3D.create(from + forward * 0.8, from + forward * reach)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var end: Vector3 = from + forward * reach if hit.is_empty() else hit.position
+	_play_cue_3d("flak" if ak == 2 else "rifle", from)
+	_spawn_tracer_beam(from + forward * 0.8, end)
+	if not hit.is_empty():
+		_spawn_impact_sparks(end, hit.get("normal", Vector3.UP), false)
+
+func _fire_rocket(alt: bool = false) -> void:
 	if switch_state != SwitchState.NONE and not queued_rocket_fire:
 		return
 	if rocket_wait > 0.0 or not (owned[1] or warming):
 		return
-	rocket_wait = 0.85 * _fire_rate()
-	_share_shot(1)
+	rocket_wait = (1.25 if alt else 0.85) * _fire_rate()
+	_share_shot(Extras.ALT_REMOTE + 1 if alt else 1)
 	_play_cue("rocket")
 	launcher_heat = minf(1.0, launcher_heat + 0.65)
 	selected_weapon = 1
 	_switch_weapon_model(1)
 	_trigger_weapon_recoil(1)
-	_spend(1)
+	_spend(1, 2 if alt else 1)
 
 	var origin := camera.global_position
 	var forward := -camera.global_transform.basis.z
@@ -3457,25 +3668,28 @@ func _fire_rocket() -> void:
 	spawn_query.exclude = [player.get_rid()]
 	var spawn_hit := get_world_3d().direct_space_state.intersect_ray(spawn_query)
 	if not spawn_hit.is_empty():
-		_resolve_rocket_impact(spawn_hit.position, spawn_hit, null)
+		_resolve_rocket_impact(spawn_hit.position, spawn_hit, null, 6.0 if alt else ROCKET_RADIUS, 95 if alt else ROCKET_DAMAGE)
 		_update_hud()
 		return
 
 	var body := Node3D.new()
 	var mesh := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
-	sphere.radius = 0.22
-	sphere.height = 0.44
+	sphere.radius = 0.32 if alt else 0.22
+	sphere.height = 0.64 if alt else 0.44
 	mesh.mesh = sphere
-	mesh.material_override = ArenaBuilder.palette_material("amber")
+	mesh.material_override = ArenaBuilder.create_material(Color(1.0, 0.25, 0.55), 0.7, 0.3, Color(1.0, 0.25, 0.55), 2.0) if alt else ArenaBuilder.palette_material("amber")
 	body.add_child(mesh)
 	body.position = spawn_pos
 	add_child(body)
 
 	projectiles.append({
 		"node": body,
-		"velocity": forward * 24.0,
-		"life": 2.5,
+		"velocity": forward * (36.0 if alt else 24.0),
+		"life": 1.4 if alt else 2.5,
+		"alt": alt,
+		"radius": 6.0 if alt else ROCKET_RADIUS,
+		"damage": 95 if alt else ROCKET_DAMAGE,
 		"last_exhaust": spawn_pos
 	})
 	_arena_notice("LAUNCHER FIRED", 2.0, 2)
@@ -3601,7 +3815,7 @@ func _update_flak_pellets(delta: float) -> void:
 				_player_damage(5, pos, false, mp.me())
 				remove = true
 			elif _is_enemy(hit.collider):
-				var damage := maxi(2, roundi(9.0 - 0.35 * float(data.distance)))
+				var damage := maxi(24, roundi(82.0 - 0.18 * float(data.distance))) if data.get("slug", false) else maxi(2, roundi(9.0 - 0.35 * float(data.distance)))
 				_damage_enemy(hit.collider, damage, pos, false, not bot_feedback)
 				bot_feedback = true
 				var burst: Dictionary = data.burst
@@ -3712,7 +3926,7 @@ func _update_projectiles(delta: float) -> void:
 
 		if not hit.is_empty() or data.life <= 0:
 			var impact: Vector3 = finish if hit.is_empty() else hit.position
-			_resolve_rocket_impact(impact, hit, node)
+			_resolve_rocket_impact(impact, hit, node, float(data.get("radius", ROCKET_RADIUS)), int(data.get("damage", ROCKET_DAMAGE)))
 			node.queue_free()
 			projectiles.remove_at(i)
 			if game_state != "playing":
@@ -3721,7 +3935,7 @@ func _update_projectiles(delta: float) -> void:
 			node.global_position = finish
 			projectiles[i] = data
 
-func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D) -> void:
+func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D, radius: float = ROCKET_RADIUS, damage: int = ROCKET_DAMAGE) -> void:
 	var normal: Vector3 = hit.get("normal", Vector3.UP)
 	_impact_effect(impact, true, normal)
 	_place_impact_mark(hit, true)
@@ -3734,11 +3948,11 @@ func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D
 		var target: Vector3 = enemy.global_position + Vector3.UP * 0.8
 		var d := impact.distance_to(target)
 		if direct_target == enemy:
-			_damage_enemy(enemy, ROCKET_DAMAGE, impact, true)
+			_damage_enemy(enemy, damage, impact, true)
 			_trigger_hitmarker()
-		elif d < ROCKET_RADIUS:
+		elif d < radius:
 			if _blast_exposed(impact, target, enemy, normal):
-				_damage_enemy(enemy, int(ROCKET_DAMAGE * (1.0 - 0.7 * d / ROCKET_RADIUS)), impact, true)
+				_damage_enemy(enemy, int(damage * (1.0 - 0.7 * d / radius)), impact, true)
 				_trigger_hitmarker()
 			else:
 				_trigger_shield_hit(impact, target)
@@ -3750,9 +3964,9 @@ func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D
 
 	# Your own blast costs you 35% of it, less the further you are, as with the other explosives.
 	var near := 0.0 if direct_target == player else impact.distance_to(player_target)
-	if near < ROCKET_RADIUS:
+	if near < radius:
 		if direct_target == player or _blast_exposed(impact, player_target, player, normal):
-			_player_damage(int(ROCKET_DAMAGE * 0.35 * (1.0 - near / ROCKET_RADIUS)), impact, true)
+			_player_damage(int(damage * 0.35 * (1.0 - near / radius)), impact, true)
 		else:
 			_trigger_shield_hit(impact, player_target)
 	_arena_notice("BLAST IMPACT", 2.0, 2)
@@ -3908,6 +4122,15 @@ func _reset_weapons() -> void:
 	switch_state = SwitchState.NONE
 	switch_timer = 0.0
 	queued_rocket_fire = false
+	laser_charge = 0.0
+	rifle_burst_left = 0
+	rifle_burst_t = 0.0
+	if is_instance_valid(charge_orb):
+		charge_orb.visible = false
+	for rr in remote_rockets:
+		if is_instance_valid(rr.get("node")):
+			rr.node.queue_free()
+	remote_rockets.clear()
 	vm_switch_offset_y = 0.0
 	vm_switch_rot_x = 0.0
 	_switch_weapon_model(0)
@@ -3947,10 +4170,10 @@ func give_ammo() -> bool:
 	return true
 
 # Takes one round. An empty gun is thrown away.
-func _spend(kind: int) -> void:
+func _spend(kind: int, rounds: int = 1) -> void:
 	if warming or ammo[kind] < 0:
 		return
-	ammo[kind] = maxi(0, ammo[kind] - 1)
+	ammo[kind] = maxi(0, ammo[kind] - rounds)
 	if ammo[kind] == 0:
 		owned[kind] = false
 		_feedback(WEAPON_NAMES[kind] + " EMPTY", 2.0, 2)

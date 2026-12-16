@@ -8,17 +8,18 @@ class_name MapCatalog
 
 # Bumped whenever the numbering below changes. Rooms compare it before they trust a map index
 # from the other end of the connection.
-const VERSION := 2
+const VERSION := 3
 
 const BRIDGEWORKS := 0
 const FOUNDRY := 1
 const HELIX := 2
 const YARD := 3
 const PSYCHOSIS_BASIN := 4
-const CITY_TO_MOON := 5
-const JOURNEY := 6
+const DECK16 := 5
+const CITY_TO_MOON := 6
+const JOURNEY := 7
 
-const ARENA_COUNT := 5
+const ARENA_COUNT := 6
 const SKY := CITY_TO_MOON        # the open worlds start here
 const LAST := JOURNEY
 
@@ -28,6 +29,7 @@ const NAMES := [
 	"HELIX STATION",
 	"SALVAGE YARD",
 	"PSYCHOSIS BASIN",
+	"DECK 16",
 	"CITY TO MOON",
 	"JOURNEY",
 ]
@@ -38,15 +40,17 @@ const ABOUT := [
 	"An underground atrium: masonry, a black pit you can fight out of, a catwalk ring and a gallery.",
 	"Container lanes, a crane deck and a night scrapyard, with a few decks hanging over the lanes.",
 	"A violet lake under an ancient platform complex, watched.",
+	"Classic UT99 industrial arena: slime vats, twin lifts, sniper ledges and tight combat.",
 	"Tower City's dense core, highways, landmarks and train, with a direct climb to the moon.",
 	"You wake at the bottom. Nothing is explained.",
 ]
 
 # The maps a saved settings file may name, by the index it was written with. Removed arenas point
 # at Bridgeworks rather than being clamped into whatever now sits at their number.
-#   0 Bridgeworks 1 Foundry 2 Orbital Scaffold 3 Skyrig 4 Deadhall 5 Helix 6 Yard
-#   7 Facing Worlds 8 Deck 16 9 Phobos 10 Moon Ascent 11 City to Moon 12 Journey
-const LEGACY_MAPS := [0, 1, 0, 0, 0, 2, 3, 0, 0, 0, 0, 5, 6]
+# v1: 0 Bridgeworks 1 Foundry 2 Orbital Scaffold 3 Skyrig 4 Deadhall 5 Helix 6 Yard
+#     7 Facing Worlds 8 Deck 16 9 Phobos 10 Moon Ascent 11 City to Moon 12 Journey
+const LEGACY_MAPS_V1 := [0, 1, 0, 0, 0, 2, 3, 0, DECK16, 0, 0, CITY_TO_MOON, JOURNEY]
+const LEGACY_MAPS_V2 := [0, 1, 2, 3, 4, CITY_TO_MOON, JOURNEY]
 
 static func count() -> int:
 	return LAST + 1
@@ -89,10 +93,16 @@ static func all() -> Array:
 		list.append(i)
 	return list
 
-# A saved index from the previous numbering, mapped to what it means now.
-static func migrate(old_index: int) -> int:
-	if old_index >= 0 and old_index < LEGACY_MAPS.size():
-		return int(LEGACY_MAPS[old_index])
+# A saved index from a previous numbering, mapped to what it means now.
+static func migrate(old_index: int, from_version: int = 1) -> int:
+	if from_version <= 1:
+		if old_index >= 0 and old_index < LEGACY_MAPS_V1.size():
+			return int(LEGACY_MAPS_V1[old_index])
+		return BRIDGEWORKS
+	if from_version == 2:
+		if old_index >= 0 and old_index < LEGACY_MAPS_V2.size():
+			return int(LEGACY_MAPS_V2[old_index])
+		return BRIDGEWORKS
 	if valid(old_index):
 		return old_index
 	return BRIDGEWORKS

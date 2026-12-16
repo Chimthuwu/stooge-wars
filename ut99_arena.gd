@@ -1,0 +1,305 @@
+extends RefCounted
+# Classic UT99 arena loader & runtime controller (Deck 16 prototype).
+# Loads locally converted UT99 scenes from gitignored `res://ut99_imported/`,
+# wires twin StandOpenTimed elevator movers, teleporter visuals, slime hazard
+# volumes, pickups, spawns, and verified UT99 ReachSpec bot navigation.
+
+const Builder := preload("res://arena_builder.gd")
+const Navigation := preload("res://arena_navigation.gd")
+
+const DECK16_SCENE := "res://ut99_imported/dm_deck16/deck16.scn"
+const DECK16_META := "res://ut99_imported/dm_deck16/deck16_arena.json"
+
+class LiftController extends Node:
+	var movers: Array = []  # {"node": Node3D, "base": Vector3, "top": Vector3, "half_xz": Vector2, "top_local_y": float, "move_time": float, "stay_time": float, "t": float, "state": String, "wait": float}
+	var game
+
+	func _ready() -> void:
+		game = get_parent().get_parent()
+
+	func _physics_process(delta: float) -> void:
+		if not is_instance_valid(game):
+			return
+		var riders: Array = []
+		if is_instance_valid(game.player):
+			riders.append(game.player)
+		if game.mp:
+			for b in game.mp.bodies():
+				if b != game.player and is_instance_valid(b) and b.is_inside_tree():
+					riders.append(b)
+
+		for mv in movers:
+			var body: Node3D = mv.node
+			if not is_instance_valid(body):
+				continue
+			var top_y: float = body.position.y + mv.top_local_y
+			var half_xz: Vector2 = mv.half_xz
+			var rider_on := false
+			var bot_waiting_top := false
+
+			for r in riders:
+				var rp: Vector3 = r.global_position
+				if absf(rp.x - body.position.x) <= half_xz.x + 0.35 and absf(rp.z - body.position.z) <= half_xz.y + 0.35:
+					if absf(rp.y - top_y) <= 1.25:
+						rider_on = true
+				# If a bot is waiting at the top doorway for this lift, summon it up.
+				if r != game.player:
+					var top_world_y: float = mv.base.y + mv.top.y + mv.top_local_y
+					if absf(rp.y - top_world_y) < 1.5 and Vector2(rp.x - body.position.x, rp.z - body.position.z).length() < half_xz.x + 4.5:
+						bot_waiting_top = true
+
+			match mv.state:
+				"idle":
+					if rider_on or bot_waiting_top:
+						mv.state = "rising"
+				"rising":
+					mv.t = minf(1.0, mv.t + delta / maxf(0.1, mv.move_time))
+					if mv.t >= 1.0:
+						mv.state = "open"
+						mv.wait = mv.stay_time
+				"open":
+					mv.wait -= delta
+					if mv.wait <= 0.0:
+						mv.state = "lowering"
+				"lowering":
+					mv.t = maxf(0.0, mv.t - delta / maxf(0.1, mv.move_time))
+					if mv.t <= 0.0:
+						mv.state = "idle"
+
+			var new_pos: Vector3 = mv.base.lerp(mv.base + mv.top, mv.t)
+			body.position = new_pos
+			# Riders are carried by the AnimatableBody3D's own platform motion. Carrying them
+			# again here by hand moved them twice per frame and launched them off the lift.
+
+
+static func grade() -> Dictionary:
+	return {
+		"sky_energy": 0.3,
+		"ambient": Color(0.20, 0.24, 0.19),
+		"fog": Color(0.03, 0.05, 0.03),
+		"fog_density": 0.0035,
+		"light_a": Color(0.72, 0.82, 0.68),
+		"light_energy": 0.55,
+		"exposure": 1.0,
+	}
+
+
+static func hazard_at(arena_info: Dictionary, pos: Vector3) -> Dictionary:
+	for box in arena_info.get("hazard_boxes", []):
+		var bmin: Vector3 = box["min"]
+		var bmax: Vector3 = box["max"]
+		if pos.x >= bmin.x and pos.x <= bmax.x and pos.y >= bmin.y and pos.y <= bmax.y and pos.z >= bmin.z and pos.z <= bmax.z:
+			return box
+	return {}
+
+
+static func build_deck16(root: Node3D) -> Dictionary:
+	if not ResourceLoader.exists(DECK16_SCENE) or not FileAccess.file_exists(DECK16_META):
+		push_warning("UT99 Deck 16 local assets not found in res://ut99_imported/dm_deck16/. Run tools/ut99_convert.py and tools/ut99_import.gd locally.")
+		return _build_missing_stub(root)
+
+	var packed: PackedScene = ResourceLoader.load(DECK16_SCENE)
+	var scene_inst := packed.instantiate()
+	root.add_child(scene_inst)
+
+	var meta_text := FileAccess.get_file_as_string(DECK16_META)
+	var data = JSON.parse_string(meta_text)
+	if not (data is Dictionary):
+		return _build_missing_stub(root)
+
+	# Wire Twin Elevators (StandOpenTimed movers)
+	var lift_ctrl := LiftController.new()
+	lift_ctrl.name = "Deck16Lifts"
+	var movers_node := scene_inst.get_node_or_null("SpecialFeatures/Movers")
+	var lift_infos: Array = []
+	for mv in data.get("movers", []):
+		var mnode: Node3D = movers_node.get_node_or_null(str(mv["name"])) if movers_node else null
+		if not mnode:
+			continue
+		var keys: Array = mv.get("keys", [])
+		var top_off := Vector3.ZERO
+		if keys.size() >= 2:
+			var k1: Array = keys[1]
+			top_off = Vector3(float(k1[0]), float(k1[1]), float(k1[2]))
+		var base := Vector3(float(mv["pos"][0]), float(mv["pos"][1]), float(mv["pos"][2]))
+		var hxz: Array = mv.get("half_xz", [3.3, 3.3])
+		var half_xz := Vector2(float(hxz[0]), float(hxz[1]))
+		var top_local_y := float(mv.get("top_local_y", 0.1))
+		var entry := {
+			"name": str(mv["name"]),
+			"node": mnode,
+			"base": base,
+			"top": top_off,
+			"half_xz": half_xz,
+			"top_local_y": top_local_y,
+			"move_time": float(mnode.get_meta("move_time", 1.75)),
+			"stay_time": float(mnode.get_meta("stay_open_time", 4.0)),
+			"t": 0.0,
+			"state": "idle",
+			"wait": 0.0,
+		}
+		lift_ctrl.movers.append(entry)
+		lift_infos.append(entry)
+	root.add_child(lift_ctrl)
+
+	# Teleporters & glowing pad visuals
+	var teleports: Array = []
+	var tp_mat := Builder.neon_material(Color(0.25, 0.95, 0.45), 2.4)
+	for tp in data.get("teleporters", []):
+		var p_arr: Array = tp["pos"]
+		var pos := Vector3(float(p_arr[0]), float(p_arr[1]), float(p_arr[2]))
+		_add_teleporter_visual(root, pos, tp_mat)
+		if tp.has("target"):
+			var t_arr: Array = tp["target"]
+			var target := Vector3(float(t_arr[0]), float(t_arr[1]), float(t_arr[2]))
+			teleports.append({"pos": pos, "target": target, "radius": 1.9})
+
+	# Spawns
+	var spawns: Array = []
+	for s_arr in data.get("spawns", []):
+		spawns.append(Vector3(float(s_arr[0]), float(s_arr[1]), float(s_arr[2])))
+
+	# Pickups & extra weapon spots
+	var pickups: Array = []
+	var weapon_spots: Array = []
+	for pk in data.get("pickups", []):
+		var p_arr: Array = pk["pos"]
+		var pos := Vector3(float(p_arr[0]), float(p_arr[1]), float(p_arr[2]))
+		pickups.append({"pos": pos, "kind": str(pk["kind"]), "fixed": bool(pk.get("fixed", true))})
+		if pk["kind"] in ["launcher", "shotgun", "sniper", "laser", "plasma", "nailer", "rail", "arc", "grenade", "saw", "sticky", "glaive", "thump"]:
+			weapon_spots.append(pos)
+
+	# Slime hazard boxes (inset slightly from ceiling/walls, top just below Goop3 surface)
+	var hazard_boxes: Array = []
+	for z in data.get("zones", []):
+		var dps := float(z.get("damage_per_sec", 35.0))
+		for box in z.get("boxes", []):
+			var bmin := Vector3(float(box["min"][0]), float(box["min"][1]), float(box["min"][2]))
+			var bmax := Vector3(float(box["max"][0]), float(box["max"][1]), float(box["max"][2]))
+			# Trim top slightly below surface rim and keep non-zero thickness
+			if bmax.y - bmin.y > 0.35:
+				bmax.y -= 0.15
+			hazard_boxes.append({"min": bmin, "max": bmax, "damage": maxi(8, roundi(dps * 0.4))})
+
+	# Navigation graph (both undirected edges for connectivity check & directed edges for routing)
+	var nav_nodes := {}
+	var raw_nav: Dictionary = data.get("nav_nodes", {})
+	for nid in raw_nav:
+		var a: Array = raw_nav[nid]
+		nav_nodes[str(nid)] = Vector3(float(a[0]), float(a[1]), float(a[2]))
+
+	var nav_classes: Dictionary = data.get("nav_classes", {})
+	var directed_edges: Array = []
+	var undirected_edges: Array = []
+	var seen_undir := {}
+	for e in data.get("directed_edges", []):
+		var f_id := str(e["from"])
+		var t_id := str(e["to"])
+		if not nav_nodes.has(f_id) or not nav_nodes.has(t_id):
+			continue
+		directed_edges.append({
+			"from": f_id,
+			"to": t_id,
+			"flags": int(e.get("flags", 1)),
+			"special": bool(e.get("special", false)),
+		})
+		var key := "%s|%s" % [f_id, t_id] if f_id < t_id else "%s|%s" % [t_id, f_id]
+		if not seen_undir.has(key):
+			seen_undir[key] = true
+			undirected_edges.append([f_id, t_id])
+
+	# Map LiftCenter nodes to their physical Mover node
+	var nav_lifts := {}
+	for nid in nav_nodes:
+		if str(nav_classes.get(nid, "")) == "LiftCenter":
+			var np: Vector3 = nav_nodes[nid]
+			var best_mv = null
+			var best_d := 8.0
+			for mv in lift_infos:
+				var d := Vector2(np.x - mv.base.x, np.z - mv.base.z).length()
+				if d < best_d:
+					best_d = d
+					best_mv = mv
+			if best_mv != null:
+				nav_lifts[nid] = best_mv
+
+	var m_info: Dictionary = data.get("meta", {})
+	return {
+		"player_spawn": spawns[0] if not spawns.is_empty() else Vector3(0, 1, 0),
+		"bot_spawn": spawns[1] if spawns.size() > 1 else Vector3(4, 1, 0),
+		"spawn_points": spawns,
+		"gravity": 15.0,
+		"jump": 7.6,
+		"air_jump": 7.6,
+		"dodge_speed": 10.0,
+		"dodge_time": 0.20,
+		"dodge_cooldown": 0.8,
+		"jump_pads": [],
+		"ramps": [],
+		"pickups": pickups,
+		"portal_spot": Vector3(0, -100, 0),  # Deck16 uses UT99 teleporters; omit floating portal module
+		"weapon_spots": weapon_spots,
+		"teleports": teleports,
+		"hazard_boxes": hazard_boxes,
+		"nav_reach": 1.6,
+		"nav_replan": 0.4,
+		"nav_nodes": nav_nodes,
+		"nav_edges": undirected_edges,
+		"nav_directed_edges": directed_edges,
+		"nav_classes": nav_classes,
+		"nav_lifts": nav_lifts,
+		"strict_nav_graph": true,
+		"void_y": float(m_info.get("void_y", -14.0)),
+		"bot_speed": Navigation.BOT_SPEED,
+		"bot_strafe_speed": Navigation.BOT_STRAFE_SPEED,
+	}
+
+
+static func _add_teleporter_visual(root: Node3D, pos: Vector3, mat: StandardMaterial3D) -> void:
+	var pad := MeshInstance3D.new()
+	pad.name = "TeleporterPad"
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.05
+	cyl.bottom_radius = 1.25
+	cyl.height = 0.14
+	pad.mesh = cyl
+	pad.position = pos + Vector3(0, 0.07, 0)
+	pad.material_override = mat
+	root.add_child(pad)
+
+	var light := OmniLight3D.new()
+	light.name = "TeleporterGlow"
+	light.position = pos + Vector3(0, 1.0, 0)
+	light.light_color = Color(0.3, 1.0, 0.5)
+	light.light_energy = 1.4
+	light.omni_range = 7.0
+	light.shadow_enabled = false
+	root.add_child(light)
+
+
+static func _build_missing_stub(root: Node3D) -> Dictionary:
+	var floor_mat := Builder.palette_material("carbon")
+	Builder.add_box(root, "StubFloor", Vector3(0, -0.5, 0), Vector3(44, 1, 44), floor_mat)
+	var spawns := [
+		Vector3(-14, 0.5, -14), Vector3(14, 0.5, 14), Vector3(-14, 0.5, 14),
+		Vector3(14, 0.5, -14), Vector3(0, 0.5, -16), Vector3(0, 0.5, 16),
+	]
+	var nav := {
+		"c": Vector3(0, 0.2, 0), "n": Vector3(0, 0.2, -14), "s": Vector3(0, 0.2, 14),
+		"w": Vector3(-14, 0.2, 0), "e": Vector3(14, 0.2, 0),
+		"nw": Vector3(-14, 0.2, -14), "ne": Vector3(14, 0.2, -14),
+		"sw": Vector3(-14, 0.2, 14), "se": Vector3(14, 0.2, 14),
+	}
+	var edges := [
+		["c", "n"], ["c", "s"], ["c", "w"], ["c", "e"],
+		["n", "nw"], ["n", "ne"], ["s", "sw"], ["s", "se"],
+		["w", "nw"], ["w", "sw"], ["e", "ne"], ["e", "se"],
+	]
+	return {
+		"player_spawn": spawns[0], "bot_spawn": spawns[1], "spawn_points": spawns,
+		"gravity": 15.0, "jump": 7.6, "air_jump": 7.6,
+		"pickups": [{"pos": Vector3(0, 0.7, 0), "kind": "health"}],
+		"weapon_spots": [Vector3(-6, 0.7, 0), Vector3(6, 0.7, 0), Vector3(0, 0.7, -6), Vector3(0, 0.7, 6)],
+		"nav_nodes": nav, "nav_edges": edges, "void_y": -6.0,
+		"bot_speed": Navigation.BOT_SPEED, "bot_strafe_speed": Navigation.BOT_STRAFE_SPEED,
+	}

@@ -14,7 +14,8 @@ const ACTIONS := [
 	["crouch", "CROUCH / SLIDE", "k", KEY_C],
 	["grapple", "GRAPPLE (HOLD)", "k", KEY_Q],
 	["fire", "FIRE", "m", MOUSE_BUTTON_LEFT],
-	["aim", "AIM", "m", MOUSE_BUTTON_RIGHT],
+	["alt_fire", "ALT FIRE", "m", MOUSE_BUTTON_RIGHT],
+	["aim", "AIM", "m", MOUSE_BUTTON_MIDDLE],
 	["flashlight", "FLASHLIGHT", "k", KEY_F],
 	["weapon_1", "RIFLE", "k", KEY_1],
 	["weapon_2", "LAUNCHER", "k", KEY_2],
@@ -31,7 +32,6 @@ const ACTIONS := [
 	["weapon_13", "GLAIVE", "k", KEY_B],
 	["weapon_14", "THUMPER", "k", KEY_G],
 	["weapon_15", "PORTAL GUN", "k", KEY_V],
-	["weapon_16", "FRED'S GRENADE LAUNCHER", "k", KEY_N],
 	["weapon_next", "NEXT WEAPON", "m", MOUSE_BUTTON_WHEEL_DOWN],
 	["weapon_prev", "LAST WEAPON", "m", MOUSE_BUTTON_WHEEL_UP],
 ]
@@ -45,17 +45,24 @@ const PRESETS := ["LOW", "MEDIUM", "HIGH", "ULTRA", "CUSTOM"]
 const MSAA := ["OFF", "2X", "4X"]
 # A preset sets shadows, effects, lighting, textures, MSAA index and render scale together.
 const PRESET_VALUES := [
-	{"shadows": 0, "effects": 1, "lighting": 1, "textures": 1, "msaa": 0, "scale": 0.75},
-	{"shadows": 1, "effects": 2, "lighting": 2, "textures": 2, "msaa": 0, "scale": 1.0},
-	{"shadows": 2, "effects": 3, "lighting": 3, "textures": 3, "msaa": 1, "scale": 1.0},
-	{"shadows": 3, "effects": 3, "lighting": 3, "textures": 3, "msaa": 2, "scale": 1.0},
+	{"shadows": 0, "effects": 1, "lighting": 1, "textures": 1, "msaa": 0, "scale": 0.75, "view": 0, "detail": 0},
+	{"shadows": 1, "effects": 2, "lighting": 2, "textures": 2, "msaa": 0, "scale": 1.0, "view": 1, "detail": 1},
+	{"shadows": 2, "effects": 3, "lighting": 3, "textures": 3, "msaa": 1, "scale": 1.0, "view": 2, "detail": 2},
+	{"shadows": 3, "effects": 3, "lighting": 3, "textures": 3, "msaa": 2, "scale": 1.0, "view": 3, "detail": 3},
 ]
+# The open world's distances. VIEW DISTANCE: how far the silhouettes reach and the camera sees.
+# CITY DETAIL: how many fully built chunks stand round you. Even the lowest keeps every wall near
+# you (sky/base.gd only ever cuts silhouettes away over chunks that are built).
+const DISTANCES := ["NEAR", "MEDIUM", "FAR", "EXTREME"]
+const VIEW_FAR := [4000.0, 6000.0, 10000.0, 14000.0]
+# Shadow reach of the key light, by SHADOWS: a longer reach for a sharper map.
+const SHADOW_REACH := [60.0, 110.0, 150.0, 240.0]
 # Joypad defaults. "jb" is a button, "ja" an axis with a sign (+1 or -1): [kind, index, sign].
 const PAD_DEFAULTS := {
 	"move_forward": ["ja", JOY_AXIS_LEFT_Y, -1], "move_back": ["ja", JOY_AXIS_LEFT_Y, 1],
 	"move_left": ["ja", JOY_AXIS_LEFT_X, -1], "move_right": ["ja", JOY_AXIS_LEFT_X, 1],
 	"jump": ["jb", JOY_BUTTON_A, 0], "sprint": ["jb", JOY_BUTTON_LEFT_STICK, 0], "crouch": ["jb", JOY_BUTTON_B, 0],
-	"grapple": ["jb", JOY_BUTTON_LEFT_SHOULDER, 0], "fire": ["ja", JOY_AXIS_TRIGGER_RIGHT, 1], "aim": ["ja", JOY_AXIS_TRIGGER_LEFT, 1],
+	"grapple": ["jb", JOY_BUTTON_LEFT_SHOULDER, 0], "fire": ["ja", JOY_AXIS_TRIGGER_RIGHT, 1], "aim": ["ja", JOY_AXIS_TRIGGER_LEFT, 1], "alt_fire": ["jb", JOY_BUTTON_RIGHT_STICK, 0],
 	"flashlight": ["jb", JOY_BUTTON_X, 0], "weapon_next": ["jb", JOY_BUTTON_RIGHT_SHOULDER, 0], "weapon_prev": ["jb", JOY_BUTTON_Y, 0],
 }
 # Right stick look: its own actions, so the game reads one input system for everything.
@@ -77,6 +84,8 @@ var lighting := 3
 var textures := 3
 var msaa := 0
 var render_scale := 1.0
+var view_distance := 2    # an index into DISTANCES
+var detail_distance := 2  # an index into DISTANCES
 var controller_sensitivity := 2.6
 var deadzone := 0.2
 var vibration := true
@@ -85,6 +94,7 @@ var hell_distortion := 0.55
 var music_volume := 0.5
 var last_arena := 0      # the arena and the open world you picked last
 var last_world := -1
+var adult_detail := false
 var look: Array = Fighter.default_look()   # your character, see fighter.gd
 
 func _init(owner_game) -> void:
@@ -205,6 +215,8 @@ func set_preset(index: int) -> void:
 		textures = values.textures
 		msaa = values.msaa
 		render_scale = values.scale
+		view_distance = values.view
+		detail_distance = values.detail
 	apply_graphics()
 
 # Changing one choice leaves the preset as CUSTOM.
@@ -257,6 +269,15 @@ func apply_graphics() -> void:
 	viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(msaa, 0, 2)]
 	viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
 	viewport.anisotropic_filtering_level = [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_16X][clampi(textures, 0, 3)]
+	if is_instance_valid(game.arena_key_light):
+		game.arena_key_light.directional_shadow_max_distance = SHADOW_REACH[clampi(shadows, 0, 3)]
+	# The open world reads these when it builds; one already built takes them now.
+	var world = game.get("sky_world")
+	if is_instance_valid(world) and world.has_method("_apply_detail"):
+		world._apply_detail()
+		world.centre = Vector3i(99999, 0, 0)   # refill the queue round you with the new rings
+		if world.has_method("set_view_distance"):
+			world.set_view_distance()
 	viewport.texture_mipmap_bias = [1.0, 0.5, 0.0, 0.0][clampi(textures, 0, 3)]
 
 # The game decides what vibrates: a hit on you, a landing.
@@ -296,6 +317,10 @@ func load_file() -> void:
 			var saved = file.get_value("keys", id, 0)  # a null default would log an error
 			if saved is Array and saved.size() == 2:
 				bindings[id] = [str(saved[0]), int(saved[1])]
+		# Weapons overhaul: aim moved from right-click to middle-click, so a saved
+		# right-click aim becomes middle-click and right-click is free for ALT FIRE.
+		if bindings.get("aim") == ["m", MOUSE_BUTTON_RIGHT]:
+			bindings["aim"] = ["m", MOUSE_BUTTON_MIDDLE]
 		game.master_volume = clampf(float(file.get_value("audio", "master", game.master_volume)), 0.0, 1.0)
 		music_volume = clampf(float(file.get_value("audio", "music", music_volume)), 0.0, 1.0)
 		hell_flashes = clampf(file.get_value("presentation","hell_flashes",hell_flashes),0,1)
@@ -314,9 +339,12 @@ func load_file() -> void:
 		textures = clampi(int(file.get_value("graphics", "textures", textures)), 0, 3)
 		msaa = clampi(int(file.get_value("graphics", "msaa", msaa)), 0, 2)
 		render_scale = clampf(float(file.get_value("graphics", "render_scale", render_scale)), 0.5, 1.0)
+		view_distance = clampi(int(file.get_value("graphics", "view_distance", view_distance)), 0, DISTANCES.size() - 1)
+		detail_distance = clampi(int(file.get_value("graphics", "detail_distance", detail_distance)), 0, DISTANCES.size() - 1)
 		controller_sensitivity = clampf(float(file.get_value("controller", "sensitivity", controller_sensitivity)), 0.5, 6.0)
 		deadzone = clampf(float(file.get_value("controller", "deadzone", deadzone)), 0.05, 0.6)
 		vibration = bool(file.get_value("controller", "vibration", vibration))
+		adult_detail = file.get_value("display", "adult_detail", false) == true
 		look = Fighter.clean(file.get_value("look", "fighter", look))
 		for id in pad:
 			var saved = file.get_value("pad", id, 0)
@@ -342,9 +370,9 @@ func load_match() -> void:
 	var saved_last_arena := int(file.get_value("match", "last_arena", last_arena))
 	var saved_last_world := int(file.get_value("match", "last_world", last_world))
 	if schema < MapCatalog.VERSION:
-		saved_map = MapCatalog.migrate(saved_map)
-		saved_last_arena = MapCatalog.migrate(saved_last_arena)
-		saved_last_world = MapCatalog.migrate(saved_last_world)
+		saved_map = MapCatalog.migrate(saved_map, schema)
+		saved_last_arena = MapCatalog.migrate(saved_last_arena, schema)
+		saved_last_world = MapCatalog.migrate(saved_last_world, schema)
 	game.arena_choice = saved_map if MapCatalog.valid(saved_map) else MapCatalog.BRIDGEWORKS
 	last_arena = saved_last_arena if MapCatalog.is_arena(saved_last_arena) else MapCatalog.BRIDGEWORKS
 	last_world = saved_last_world if (saved_last_world == -1 or MapCatalog.is_open_world(saved_last_world)) else MapCatalog.CITY_TO_MOON
@@ -379,6 +407,8 @@ func save() -> void:
 	file.set_value("graphics", "textures", textures)
 	file.set_value("graphics", "msaa", msaa)
 	file.set_value("graphics", "render_scale", render_scale)
+	file.set_value("graphics", "view_distance", view_distance)
+	file.set_value("graphics", "detail_distance", detail_distance)
 	file.set_value("match", "arena", game.arena_choice)
 	file.set_value("match", "last_arena", last_arena)
 	file.set_value("match", "last_world", last_world)
@@ -388,6 +418,7 @@ func save() -> void:
 	file.set_value("controller", "vibration", vibration)
 	for id in pad:
 		file.set_value("pad", id, pad[id])
+	file.set_value("display", "adult_detail", adult_detail)
 	file.set_value("look", "fighter", look)
 	file.set_value("presentation","hell_flashes",hell_flashes)
 	file.set_value("presentation","hell_distortion",hell_distortion)

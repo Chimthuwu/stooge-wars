@@ -176,6 +176,7 @@ func build_landmark() -> void:
 	add_child(life)
 	_roof_rewards()
 	_special_platforms()
+	districts.build(self)
 	# The starter set, on the home roof in plain sight.
 	for spec in [[Vector3(-6, 1.2, -6), "health"], [Vector3(6, 1.2, -6), "ammo"], [Vector3(-6, 1.2, 6), "launcher"], [Vector3(6, 1.2, 6), "shotgun"]]:
 		starter.append({"pos": home + spec[0], "kind": spec[1]})
@@ -191,6 +192,7 @@ const SPECIAL_SITES := [[Biomes.PSYCH, Vector2i(-3, 3)], [Biomes.PSYCH, Vector2i
 	[Biomes.JUNGLE, Vector2i(5, 1)], [Biomes.JUNGLE, Vector2i(-2, -5)]]
 const SPECIAL_TOP := Vector2(150.0, 520.0)   # low enough to reach from the roofs, high enough to see
 
+var districts := preload("res://sky/city_districts.gd").new()
 var special_platforms: Array = []            # [biome, the spot you land on] for tests and the map
 
 func _special_platforms() -> void:
@@ -372,12 +374,16 @@ func add_loot(at: Vector3, kind: String, fixed: bool = false) -> void:
 func setup(owner_game) -> Dictionary:
 	var info: Dictionary = super.setup(owner_game)
 	info.pickups.append_array(starter)
+	if not hostile():
+		districts.build_interchange(false)
+		info.jump_pads.append_array(districts.launches)
 	return info
 
 # ---------------------------------------------------------------- moving parts
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	districts.tick(delta)
 	if bay_lift:
 		bay_clock += delta
 		var f := 0.5 - 0.5 * cos(bay_clock * TAU / 14.0)
@@ -385,3 +391,9 @@ func _physics_process(delta: float) -> void:
 
 func nearest_vehicle(at: Vector3):
 	return vehicles.nearest(at) if vehicles else null
+
+func _keep_roof_clear(middle: Vector3) -> bool:
+	for site in districts.sites:
+		if Vector2(site.base.x-middle.x,site.base.z-middle.z).length_squared() < 4:
+			return true
+	return false

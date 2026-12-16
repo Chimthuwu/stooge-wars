@@ -24,7 +24,7 @@ const AROUND := 3        # chunks built each side
 const UP_DOWN := 3       # chunks kept above; the fall direction gets extra lead
 const FALL_AHEAD := 10   # chunks kept below while falling quickly (140 m)
 const LOOK_DOWN := 6     # chunks kept below while looking steeply down (84 m)
-const LOOK_DOWN_HIGH := 14  # and, looking down from high up, enough rows to reach the floor (616 m)
+const LOOK_DOWN_HIGH := 14  # and, looking down from high up, a deeper column of detailed geometry (196 m)
 const PER_FRAME := 8     # normal chunk-build budget
 const FALL_FRAME_BUDGET := 16 # extra build budget when a fast fall needs ground sooner
 const CAMERA_FAR := 10000.0
@@ -53,6 +53,22 @@ var game
 var chunks: Dictionary = {}   # Vector3i -> Node3D
 var waiting: Array = []
 var centre := Vector3i(99999, 0, 0)
+# The rings actually kept, from the CITY DETAIL setting (settings.gd): the constants are the default.
+var around := AROUND
+var up_down := UP_DOWN
+# The far layer is cut away only over chunks that are really built (see _fit_cut): inclusive chunk keys.
+var cut_lo := Vector3i.ZERO
+var cut_hi := Vector3i(-1, -1, -1)   # lo > hi: nothing is cut
+var column_lo := Vector3i.ZERO     # a second box: the tall column over you while you look up
+var column_hi := Vector3i(-1, -1, -1)
+var cut_dirty := true
+var held_down := UP_DOWN      # rows below kept a while after you stop looking down (no rebuild churn)
+var held_until := 0
+var held_up := UP_DOWN        # and rows above, after looking up or falling past them
+var held_up_until := 0
+var last_up := UP_DOWN
+var looking_up := false
+const LOOK_UP_HIGH := 12      # looking up beside a tower: up to 168 m of it built above you
 var peak := HOME_HEIGHT
 var home := Vector3(0, HOME_HEIGHT, 0)  # where you start: the top of this surface
 var dark: StandardMaterial3D
@@ -206,9 +222,9 @@ func setup(owner_game) -> Dictionary:
 		critters = Critters.new()
 		add_child(critters)
 		critters.setup(self)
+	_apply_detail()
 	_stream(home, 27)
-	if waiting.is_empty():
-		_cut_far()
+	_fit_cut()
 	_rebuild_platform_skin_batch()
 	base_info = {
 		"gravity": 30.0, "jump": 11.5, "air_jump": 10.0, "glide_fall": 3.0, "glide_seconds": 8.0,
@@ -236,7 +252,7 @@ func setup(owner_game) -> Dictionary:
 			if rests % 2 == 0:
 				base_info.pickups.append({"pos": step.at + Vector3(2, 0.7, 0), "kind": "health"})
 			if rests % 3 == 2:
-				base_info.pickups.append({"pos": step.at + Vector3(-2, 0.7, 0), "kind": ["sniper", "launcher", "laser", "shotgun"][(rests / 3) % 4]})
+				base_info.pickups.append({"pos": step.at + Vector3(-2, 0.7, 0), "kind": ["sniper", "launcher", "laser", "shotgun", "rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump", "plasma"][(rests / 3) % 13]})
 			rests += 1
 	for layer in [paths, depths, space]:
 		if layer:
@@ -436,7 +452,7 @@ func _blend_air(delta: float) -> void:
 	air.fog_density = lerpf(air.fog_density, want, step)
 	# 1 buries the sky in the fog colour, for caverns.
 	air.fog_sky_affect = lerpf(air.fog_sky_affect, over.get("sky_cover", 0.0), step)
-	game.camera.far = over.get("far", CAMERA_FAR)
+	game.camera.far = over.get("far", _camera_far())
 	var vivid := Journey.vivid(eye, home, on_moon or (layer != null and layer == space))
 	var sky: ShaderMaterial = Air.sky_material(look_index)
 	sky.set_shader_parameter("wild", vivid)
@@ -494,14 +510,112 @@ func _blend_air(delta: float) -> void:
 		sheet.position.z = eye.z
 
 # Cuts the silhouettes away where the real things stand.
+# The far layer (sky/far.gd) throws its silhouettes away inside one box, where the real chunks
+# stand. That box used to be the box of chunks *wanted*, moved only once every one of them was
+# built; while you fell or flew the queue never emptied, the box stayed behind, and chunks inside it
+# were freed as they fell out of range: a hole with neither the real wall nor its silhouette, right
+# beside you. Now the box is the largest one round you whose every chunk is built, refitted as chunks
+# come and go, and no chunk inside it is freed. Outside it the silhouettes stand in.
 func _cut_far() -> void:
-	var low := Vector3(centre - Vector3i(AROUND, _down_lookahead(), AROUND)) * CHUNK
-	var high := Vector3(centre + Vector3i(AROUND + 1, UP_DOWN + 1, AROUND + 1)) * CHUNK
+	if not far_material:
+		return
+	_cut_box("near_min", "near_max", cut_lo, cut_hi)
+	_cut_box("column_min", "column_max", column_lo, column_hi)
+
+func _cut_box(low_name: String, high_name: String, lo: Vector3i, hi: Vector3i) -> void:
+	if lo.x > hi.x:
+		far_material.set_shader_parameter(low_name, Vector3.ZERO)
+		far_material.set_shader_parameter(high_name, Vector3.ZERO)
+		return
+	var low := Vector3(lo) * CHUNK
+	var high := Vector3(hi + Vector3i.ONE) * CHUNK
 	# The silhouettes' real things only stand between these heights.
 	low.y = maxf(low.y, SURFACE_FROM)
 	high.y = minf(high.y, floorf(TOP / CHUNK.y + 1.0) * CHUNK.y)
-	far_material.set_shader_parameter("near_min", low)
-	far_material.set_shader_parameter("near_max", high)
+	far_material.set_shader_parameter(low_name, low)
+	far_material.set_shader_parameter(high_name, high)
+
+func _built(lo: Vector3i, hi: Vector3i) -> bool:
+	for x in range(lo.x, hi.x + 1):
+		for y in range(lo.y, hi.y + 1):
+			for z in range(lo.z, hi.z + 1):
+				if not chunks.has(Vector3i(x, y, z)):
+					return false
+	return true
+
+# Grows a box out from your own chunk, one face at a time, while every chunk on the new face is
+# built, up to the rings wanted. If your own chunk is not built yet nothing is cut.
+func _fit_cut() -> void:
+	cut_dirty = false
+	var none := [Vector3i.ZERO, Vector3i(-1, -1, -1)]
+	var ring: Array = none
+	var column: Array = none
+	if chunks.has(centre):
+		ring = _grow_box(centre - Vector3i(around, mini(last_down, LOOK_DOWN), around), centre + Vector3i(around, up_down, around))
+		# Cut only completely built cells, with a narrower column for both steep views.
+		if last_up > up_down or last_down > LOOK_DOWN:
+			column = _grow_box(centre - Vector3i(1, last_down, 1), centre + Vector3i(1, last_up, 1))
+	cut_lo = ring[0]
+	cut_hi = ring[1]
+	column_lo = column[0]
+	column_hi = column[1]
+	_cut_far()
+
+func _grow_box(want_lo: Vector3i, want_hi: Vector3i) -> Array:
+	var lo := centre
+	var hi := centre
+	# A face that met a missing chunk stays stuck: growing the box sideways only makes that face
+	# bigger, and it still holds the same missing chunk.
+	var stuck := [false, false, false, false, false, false]
+	var grew := true
+	while grew:
+		grew = false
+		for axis in [1, 0, 2]:
+			if not stuck[axis * 2] and lo[axis] > want_lo[axis]:
+				var face_lo := lo
+				var face_hi := hi
+				face_lo[axis] = lo[axis] - 1
+				face_hi[axis] = lo[axis] - 1
+				if _built(face_lo, face_hi):
+					lo[axis] -= 1
+					grew = true
+				else:
+					stuck[axis * 2] = true
+			if not stuck[axis * 2 + 1] and hi[axis] < want_hi[axis]:
+				var face_lo := lo
+				var face_hi := hi
+				face_lo[axis] = hi[axis] + 1
+				face_hi[axis] = hi[axis] + 1
+				if _built(face_lo, face_hi):
+					hi[axis] += 1
+					grew = true
+				else:
+					stuck[axis * 2 + 1] = true
+	return [lo, hi]
+
+func _in_cut(key: Vector3i) -> bool:
+	return _inside(key, cut_lo, cut_hi) or _inside(key, column_lo, column_hi)
+
+static func _inside(key: Vector3i, lo: Vector3i, hi: Vector3i) -> bool:
+	return key.x >= lo.x and key.x <= hi.x and key.y >= lo.y and key.y <= hi.y and key.z >= lo.z and key.z <= hi.z
+
+# VIEW DISTANCE (settings.gd): how far the camera sees in the open world.
+func _camera_far() -> float:
+	if game and game.get("settings") and game.settings.get("view_distance") != null:
+		return game.settings.VIEW_FAR[clampi(int(game.settings.view_distance), 0, 3)]
+	return CAMERA_FAR
+
+# A world with a far field of its own refills it at the new reach (sky/tower_city.gd).
+func set_view_distance() -> void:
+	pass
+
+# CITY DETAIL (settings.gd): how many chunks are built each way and above.
+func _apply_detail() -> void:
+	var level := 2
+	if game and game.get("settings") and game.settings.get("detail_distance") != null:
+		level = clampi(int(game.settings.detail_distance), 0, 3)
+	around = [2, 3, 3, 4][level]
+	up_down = [3, 3, 3, 4][level]
 
 # How hard you are looking down, 0 level .. 1 straight down. Smooth, so the fog follows the tilt.
 func _look_down() -> float:
@@ -512,7 +626,12 @@ func _look_down() -> float:
 
 func _down_lookahead() -> int:
 	if game and is_instance_valid(game.player) and game.player.velocity.y < -8.0:
-		return FALL_AHEAD
+		# About two and a half seconds of the fall ahead, at the speed you are falling now.
+		var projected := clampi(ceili(-game.player.velocity.y * 2.5 / CHUNK.y), FALL_AHEAD, LOOK_DOWN_HIGH)
+		# A slow descent must not cut the visible column short when looking down.
+		if is_instance_valid(game.camera) and game.camera.global_basis.z.y > 0.5:
+			projected = maxi(projected, clampi(ceili((game.camera.global_position.y - SURFACE_FROM) / CHUNK.y), LOOK_DOWN, LOOK_DOWN_HIGH))
+		return projected
 	# Looking steeply down, the real city is kept further below you (about 100 m instead of
 	# 42 m), so the plain far silhouettes start well past the first thing you see. From high up
 	# the rows follow the height: a roof or the climb has the ground hundreds of metres below,
@@ -524,10 +643,21 @@ func _down_lookahead() -> int:
 		if looking_down:
 			var eye: float = game.camera.global_position.y
 			return clampi(ceili((eye - SURFACE_FROM) / CHUNK.y), LOOK_DOWN, LOOK_DOWN_HIGH)
-	return UP_DOWN
+	return up_down
 
 var looking_down := false
 var last_down := UP_DOWN
+
+# Rows kept above you. Looking steeply up, the real tower is built up to its top (or LOOK_UP_HIGH rows),
+# so a facade does not end in its silhouette a few storeys over your head.
+func _up_lookahead() -> int:
+	if game and is_instance_valid(game.camera) and game.camera.is_inside_tree():
+		var pitch: float = -game.camera.global_transform.basis.z.y
+		looking_up = pitch > (0.3 if looking_up else 0.5)
+		if looking_up:
+			var eye: float = game.camera.global_position.y
+			return clampi(ceili((TOP - eye) / CHUNK.y), up_down, maxi(up_down, LOOK_UP_HIGH))
+	return up_down
 
 # Rockets and bullets that land on a monkey.
 func splash(at: Vector3, radius: float) -> void:
@@ -552,11 +682,10 @@ func _process(_delta: float) -> void:
 	if not loot.is_empty():
 		game.take_sky_loot(loot)
 		loot.clear()
-	# Only once the new chunks are all there, so no gap shows.
-	if waiting.is_empty():
-		_cut_far()
-		if ground_skin_dirty:
-			_rebuild_platform_skin_batch()
+	if cut_dirty:
+		_fit_cut()
+	if waiting.is_empty() and ground_skin_dirty:
+		_rebuild_platform_skin_batch()
 	update_far()
 	_blend_air(_delta)
 	for part in [paths, depths, space, wonder]:
@@ -598,6 +727,9 @@ func _process(_delta: float) -> void:
 			if contact.get_normal().y < 0.65:
 				continue
 			var floor_body := contact.get_collider()
+			# A map swap or streamed chunk can retire the previous physics contact.
+			if not is_instance_valid(floor_body):
+				continue
 			if was_on_floor and last_fate_floor == floor_body.get_instance_id():
 				break
 			last_fate_floor = floor_body.get_instance_id()
@@ -654,34 +786,60 @@ func _process(_delta: float) -> void:
 		peak = player.position.y
 		dropping = true
 		_stream(player.position, 10000)
-		_cut_far()
+		_fit_cut()
 		game._narrate("AROUND AGAIN", 1.6, 2)
 
 # Builds what is near and drops what is far.
-func _stream(around: Vector3, budget: int) -> void:
-	var here := Vector3i((around / CHUNK).floor())
+func _stream(at: Vector3, budget: int) -> void:
+	var here := Vector3i((at / CHUNK).floor())
 	var down := _down_lookahead()
-	if here != centre or down != last_down:
+	var up := _up_lookahead()
+	var now := Time.get_ticks_msec()
+	if down >= held_down or now > held_until:
+		held_down = down
+		held_until = now + 4000
+	# Falling, the rows you have just passed are kept a while: a look back up finds them built.
+	var passed := up
+	if game and is_instance_valid(game.player) and game.player.velocity.y < -8.0:
+		passed = maxi(up, centre.y - here.y + held_up) if centre.x != 99999 else up
+	if passed >= held_up or now > held_up_until:
+		held_up = mini(maxi(passed, up), LOOK_UP_HIGH)
+		held_up_until = now + 4000
+	if here != centre or down != last_down or up != last_up:
 		last_down = down
+		last_up = up
 		centre = here
 		waiting.clear()
-		for x in range(-AROUND, AROUND + 1):
-			for y in range(-_down_lookahead(), UP_DOWN + 1):
-				for z in range(-AROUND, AROUND + 1):
+		for x in range(-around, around + 1):
+			for y in range(-down, up + 1):
+				for z in range(-around, around + 1):
+					# Above the usual rows only the column round you is built: the towers you stand
+					# beside, whose facades you look up. Further off the silhouettes stand in.
+					if (y > up_down or y < -LOOK_DOWN) and (absi(x) > 1 or absi(z) > 1):
+						continue
 					var key := here + Vector3i(x, y, z)
 					if not chunks.has(key):
 						waiting.append(key)
-		# Nearest first.
-		waiting.sort_custom(func(a, b): return (a - here).length_squared() > (b - here).length_squared())
+		# Nearest first, in metres (a chunk is three times wider than it is tall), measured from where
+		# you will be in half a second: a fall or a flight is built ahead of you, not behind.
+		var ahead := at
+		if game and is_instance_valid(game.player):
+			ahead += game.player.velocity * 0.5
+		waiting.sort_custom(func(a, b): return (Vector3(a) * CHUNK + CHUNK * 0.5).distance_squared_to(ahead) > (Vector3(b) * CHUNK + CHUNK * 0.5).distance_squared_to(ahead))
+		_fit_cut()
 		for key in chunks.keys():
-			if abs(key.x - here.x) > AROUND + 1 or key.y > here.y + UP_DOWN + 1 \
-				or key.y < here.y - _down_lookahead() - 1 or abs(key.z - here.z) > AROUND + 1:
+			if _in_cut(key):
+				continue
+			var inner: bool = absi(key.x - here.x) <= 1 and absi(key.z - here.z) <= 1
+			if abs(key.x - here.x) > around + 1 or key.y > here.y + (maxi(up, held_up) if inner else up_down) + 1 \
+				or key.y < here.y - (maxi(down, held_down) if inner else mini(LOOK_DOWN, maxi(down, held_down))) - 1 or abs(key.z - here.z) > around + 1:
 				chunks[key].queue_free()
 				chunks.erase(key)
 	var deadline := Time.get_ticks_usec() + (3500 if budget <= FALL_FRAME_BUDGET else 1000000000)
 	while budget > 0 and not waiting.is_empty():
 		var key: Vector3i = waiting.pop_back()
 		build_chunk(key)
+		cut_dirty = true
 		budget -= 1
 		if Time.get_ticks_usec() >= deadline:
 			break
@@ -873,7 +1031,7 @@ func _open(trap: Dictionary, won: bool) -> void:
 	if not won:
 		return
 	game._play_cue_3d("portal_through", trap.at)
-	var kinds := ["health", "ammo", "launcher", "shotgun", "sniper", "flak", "laser"]
+	var kinds := ["health", "ammo", "launcher", "shotgun", "sniper", "flak", "laser", "rail", "arc", "grenade", "saw", "sticky", "glaive", "thump"]
 	game._spawn_pickups([{"pos": trap.at + Vector3(0, 0.7, 0), "kind": kinds[randi() % kinds.size()]}])
 
 # ---------------------------------------------------------------- the biome's look

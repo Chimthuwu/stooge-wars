@@ -1,4 +1,4 @@
-extends "res://sky/base.gd"
+extends "res://sky/city_world.gd"
 # Crawling Out of Hell: a separate mode that starts at the bottom of the Depths (platform -1000, the
 # Furnace Throne). It reuses the Depths layer (sky/depths.gd) for its dark, its fire and the throne,
 # with the descent already open, and adds an authored level (sky/hell_level.gd), deliberate enemy
@@ -26,6 +26,10 @@ const REGION_AIR := {
 	"THE PALE REACH": [Color(0.55, 0.57, 0.6), Color(0.13, 0.14, 0.16), Color(0.055, 0.06, 0.075)],
 }
 const Visions = preload("res://sky/hell_visions.gd")
+const Director = preload("res://sky/hell_director.gd")
+const Percussion = preload("res://sky/hell_percussion.gd")
+var director                  # one budget for every hallucination that interrupts (sky/hell_director.gd)
+var percussion                # the five-clap monkey (sky/hell_percussion.gd)
 const Eyes = preload("res://sky/hell_eyes.gd")
 var psychosis
 var visions
@@ -46,9 +50,11 @@ func look_point() -> Vector3:
 	return level.at(-3,1.7,-27) if level else super.look_point()
 
 func uses_paths() -> bool:
-	return false
+	return true
 
 func region_name() -> String:
+	if campaign and campaign.arrived and game.player.position.y >= 0.0:
+		return super.region_name()
 	if campaign and campaign.state < Campaign.State.REVEALED:
 		return "THE UNDERCRYPT"
 	return depths.region_name(game.player.global_position) if is_instance_valid(game.player) else ""
@@ -117,6 +123,10 @@ func setup(owner_game) -> Dictionary:
 	campaign.setup(self, level)
 	weather = Weather.new()
 	weather.setup(self)
+	director = Director.new()
+	director.setup(self)
+	percussion = Percussion.new()
+	percussion.setup(self)
 	psychosis = Psychosis.new()
 	psychosis.setup(self)
 	visions = Visions.new()
@@ -129,7 +139,7 @@ func setup(owner_game) -> Dictionary:
 	peak = spawn.y
 	info.player_spawn = spawn
 	info.bot_spawn = spawn + Vector3(0, 0, -6)
-	info.pickups = level.pickups.duplicate()
+	info.pickups = level.pickups.duplicate() + info.pickups
 	info["jump_pads"] = level.pads
 	info["grapple"] = false
 	info["hell_start"] = spawn
@@ -181,6 +191,20 @@ func _process(delta: float) -> void:
 		_wake()
 	if campaign:
 		campaign.tick(delta)
+	if director:
+		director.tick(delta)
+	if percussion:
+		percussion.tick(delta)
+	if campaign and campaign.arrived and game.player.position.y >= 0.0:
+		psychosis.glass.hide()
+		weather.ash.visible = false
+		weather.embers.visible = false
+		weather.rain.visible = false
+		weather.wind.volume_db = move_toward(weather.wind.volume_db, -80.0, delta * 24)
+		weather.drone.volume_db = move_toward(weather.drone.volume_db, -80.0, delta * 24)
+		wonder.visible = true
+		return
+	wonder.visible = false
 	if weather:
 		weather.tick(delta)
 	if psychosis:
@@ -190,18 +214,47 @@ func _process(delta: float) -> void:
 	if eyes:
 		eyes.tick(delta)
 
+# The level and the parts of it that know about it refer to each other: let go of them with the world,
+# or a second Journey keeps the first one's level alive.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and level:
+		level.expanse = null
+		level.alternatives = null
+		level.reality = null
+	if what == NOTIFICATION_PREDELETE and percussion:
+		percussion.world = null
+	if what == NOTIFICATION_PREDELETE and director:
+		director.world = null
+
+# The parts of the world that move (sky/hell_reality.gd) are moved with the physics, so whoever stands on
+# them is carried and what is drawn is always what is solid.
+func _physics_process(delta: float) -> void:
+	if is_instance_valid(game) and is_instance_valid(game.player) and game.player.position.y > HIDE_SURFACE:
+		super._physics_process(delta)
+	if level and level.alternatives:
+		level.alternatives.physics_tick(delta)
+	if level and level.reality:
+		level.reality.physics_tick(delta)
+	if level and level.expanse:
+		level.expanse.tick(delta)
+
 # A shot lands where the gun says it did, hallucinations included: the figures in the fits are given a
 # body for this alone, and a hit ends them (sky/hell_visions.shaken).
 func splash(at: Vector3, radius: float) -> void:
 	super.splash(at, radius)
 	if visions:
 		visions.shaken(at, radius)
+	if percussion:
+		percussion.shaken(at, radius)
 
 func _blend_air(delta: float) -> void:
 	super._blend_air(delta)
 	if not campaign or not game.camera:
 		return
 	var air: Environment = game.world_environment.environment
+	if campaign.arrived and game.camera.global_position.y >= 0.0:
+		air.background_mode = Environment.BG_SKY
+		return
 	var crypt: bool = campaign.state < Campaign.State.REVEALED or level.indoors(game.camera.global_position)
 	# A dark night, not a black one: enough ambient and haze for the stone's own grain and the next
 	# platform to read, with the lamps, the lit edges and the eyes doing the rest.

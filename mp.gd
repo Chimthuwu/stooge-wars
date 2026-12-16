@@ -102,10 +102,11 @@ func color_of(id: int) -> Color:
 	var index := id - FIRST_BOT if id >= FIRST_BOT else 0
 	return FFA_COLORS[posmod(index, FFA_COLORS.size())]
 
-func material(color: Color) -> StandardMaterial3D:
-	if not materials.has(color):
-		materials[color] = game.ArenaBuilder.create_material(color, 0.3, 0.5, color, 1.1 if teams_mode else 0.75)
-	return materials[color]
+func material(color: Color, energy: float = -1.0) -> StandardMaterial3D:
+	var key := str([color, energy])
+	if not materials.has(key):
+		materials[key] = game.ArenaBuilder.create_material(color, 0.3, 0.5, color, energy if energy >= 0.0 else (1.1 if teams_mode else 0.75))
+	return materials[key]
 
 func body_of(id: int):
 	if id == me():
@@ -190,11 +191,11 @@ func refresh() -> void:
 			if bots.has(id):
 				bots[id].team = team
 				bots[id].skill = Bot.SKILLS[skill]
-				bots[id].paint(material(color_of_bot(i, team)))
+				bots[id].paint(material(color_of_bot(i, team), Fighter.emission_of(Fighter.bot_look(i))))
 			else:
 				var bot = Bot.new()
 				bots[id] = bot
-				bot.setup(game, id, team, skill, BOT_NAMES[i], material(color_of_bot(i, team)))
+				bot.setup(game, id, team, skill, BOT_NAMES[i], material(color_of_bot(i, team), Fighter.emission_of(Fighter.bot_look(i))))
 				scores[id] = int(scores.get(id, 0))
 	else:
 		for id in bots:
@@ -273,6 +274,7 @@ func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool =
 	else:
 		if directional:
 			game._play_cue_3d("impact", origin)
+		_react_peer(victim, "damage")
 		var owner_id := host_id if peers[victim].bot else victim
 		send({"t": "hit", "to": owner_id, "v": victim, "by": attacker, "d": amount, "o": [origin.x, origin.y, origin.z]})
 
@@ -282,9 +284,15 @@ func died(victim: int, by: int) -> void:
 		send({"t": "dead", "v": victim, "by": by})
 	_record(victim, by)
 
+func _react_peer(id: int, event: String) -> void:
+	if peers.has(id) and peers[id].has("parts") and peers[id].has("walk"):
+		Fighter.react(peers[id].parts, peers[id].walk, event)
+
 func _record(victim: int, by: int) -> void:
+	_react_peer(victim, "defeat")
 	var scored := by > 0 and hostile(by, victim) and fighters().has(by)
 	if scored:
+		_react_peer(by, "elimination")
 		scores[by] = int(scores.get(by, 0)) + 1
 		if teams_mode:
 			team_scores[clampi(team_of(by), 0, 1)] += 1
@@ -682,6 +690,7 @@ func _receive(m: Dictionary) -> void:
 		"portal_clear":
 			game.portals.drop(from)
 		"fx":
+			_react_peer(from, "fire")
 			game._remote_shot(int(m.get("w", 0)), _vector(m.get("o")), _vector(m.get("d")), from)
 		"hit":
 			if not _in_match():
@@ -720,13 +729,14 @@ func _remove_peer(id: int) -> void:
 # Puts a body of this look on someone, in place of whatever they wore.
 func _dress_peer(id: int, look: Array) -> void:
 	var p: Dictionary = peers[id]
-	if p.look == look:
+	if p.look == look and p.get("adult_detail", false) == game.settings.adult_detail:
 		return
 	p.look = look
 	for child in p.rig.get_children():
 		p.rig.remove_child(child)
 		child.queue_free()
-	p.parts = Fighter.build(p.rig, look, material(color_of(id)))
+	p.adult_detail = game.settings.adult_detail
+	p.parts = Fighter.build(p.rig, look, material(color_of(id), Fighter.emission_of(look)), p.adult_detail)
 	p.height = Fighter.height_of(look)
 	p.walk = {}
 	_paint_peer(id)

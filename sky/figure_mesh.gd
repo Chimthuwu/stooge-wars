@@ -1,0 +1,748 @@
+extends RefCounted
+# A ring cage in torso space. Arms start on open loops in the rib cage and the two
+# legs share a saddle. The existing animated pivots drive a flat skin palette.
+const BONES := ["hips", "torso", "r_shoulder", "r_elbow", "l_shoulder", "l_elbow",
+	"r_hip", "r_knee", "l_hip", "l_knee", "r_bust", "l_bust", "r_glute", "l_glute"]
+const ORIGIN := Vector3(0, 0.88, 0)
+static var cache := {}
+var points := PackedVector3Array()
+var normals := PackedVector3Array()
+var joints := []
+var faces := []
+var emitted := {}
+var hems := []
+var positions := PackedVector3Array()
+var rest_xy := PackedVector2Array()
+var rest_zone := PackedVector2Array()
+var shades := PackedColorArray()
+var directions := PackedVector3Array()
+var bones := PackedInt32Array()
+var weights := PackedFloat32Array()
+var indices := PackedInt32Array()
+var p: Dictionary
+var look: Array
+var skin: Color
+var cloth: Color
+var trim: Color
+var top: int
+var bottom: int
+var top_col: Color
+var bot_col: Color
+var chain_allowed := false
+var under_col: Color
+var fabric_top := 0
+var fabric_bottom := 0
+var fabric_under := 0
+var bottom_start := 15
+const FABRIC_OFFSET := [0.006, 0.0028, 0.0035, 0.0045, 0.0032, 0.0024, 0.005, 0.002, 0.004, 0.0026]
+const FABRIC_TIGHT := [false, true, true, false, true, true, false, true, false, true]
+
+static func packed_colour(l: Array, slot: int, fallback: Color) -> Color:
+	if slot < l.size() and int(l[slot]) > 0:
+		var v := clampi(int(l[slot]) - 1, 0, 16777215)
+		return Color8((v >> 16) & 255, (v >> 8) & 255, v & 255)
+	return fallback
+
+func fabric_colour(colour: Color, fabric: int) -> Color:
+	var c := colour
+	c.a = 194.0 / 255.0 if fabric == 9 else (200.0 + 6.0 * clampi(fabric, 0, 8)) / 255.0
+	return c
+
+static func socket(frame: Dictionary) -> float:
+	return 0.232 * frame.wide * frame.shoulder
+
+# Lateral centre, height and forward relief in metres relative to the torso.
+# Keep the same attachment under animation even for stacked extreme presets.
+static func chest(frame: Dictionary) -> Vector3:
+	var size := log(1.0 + frame.bust)
+	var load_factor := size / (size + 1.0)
+	var lateral: float = 0.068 + 0.024 * load_factor + 0.015 * frame.get("spacing", 0.0)
+	var height: float = 0.218 - 0.054 * load_factor + 0.021 * frame.get("chest_height", 0.0)
+	height += 0.009 * frame.get("firmness", 0.0)
+	var depth: float = (0.018 + 0.157 * size / (1.0 + 0.26 * size)) * (1.0 + 0.23 * frame.get("projection", 0.0))
+	return Vector3(lateral * frame.wide, height, depth)
+
+static func hip(frame: Dictionary) -> float:
+	return 0.096 * frame.wide * (1.0 + 0.47 * log(frame.hip) + 0.12 * (frame.thigh - 1.0))
+
+static func attach(rig: Node3D, parts: Dictionary, outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge: Color, material: Material, adult: bool) -> void:
+	var skeleton := Skeleton3D.new()
+	skeleton.name = "AnatomyRig"
+	skeleton.position = ORIGIN
+	rig.add_child(skeleton)
+	var bind := Skin.new()
+	for key in BONES:
+		var i := skeleton.add_bone(key)
+		# Elbows have a carry pose at build time. Bind to the straight arm.
+		var at := _relative(parts[key], rig).origin
+		if key.ends_with("_elbow"):
+			at = Vector3(socket(frame) * (1 if key == "r_elbow" else -1), 0.10, 0)
+		bind.add_bind(i, Transform3D(Basis.IDENTITY, -at))
+	var body := MeshInstance3D.new()
+	body.name = "ConnectedAnatomy"
+	skeleton.add_child(body)
+	body.skeleton = NodePath("..")
+	body.skin = bind
+	# Heads, backs, team colours, height scale and spring settings never change this mesh.
+	var detailed: bool = adult and outfit[0] in [5, 6, 7, 8, 9] and outfit[16] == 11
+	var pelvic: bool = adult and outfit[17] == 8 and outfit[19] == 0 and outfit[50] == 1
+	var id := str([pelvic, outfit.slice(37, 42), outfit.slice(44, 50) if detailed else [], detailed, outfit[0], outfit[3], outfit[4], outfit[6], outfit.slice(16, 20),
+		outfit.slice(22, 29), outfit[30], outfit[31], outfit.slice(71, 76), outfit.slice(95), outfit[94] if outfit[16] == 9 else 0, outfit.slice(51, 56), outfit.slice(56, 62), outfit.slice(65, 68), outfit[70] if outfit.size() > 70 else 4,
+		adult and outfit[71] > 0])
+	if not cache.has(id):
+		if cache.size() >= 48:
+			cache.erase(cache.keys()[0])
+		var builder = new()
+		builder.chain_allowed = adult and outfit[16] in [9, 11]
+		cache[id] = builder.build(outfit, frame, colour, fabric, edge, detailed, pelvic)
+	body.mesh = cache[id]
+	body.material_override = material
+	parts.anatomy = body
+	parts.torso_mesh = body
+	sync(parts)
+
+static func _relative(node: Node3D, rig: Node3D) -> Transform3D:
+	var pose := node.transform
+	var parent := node.get_parent()
+	while parent != rig:
+		pose = parent.transform * pose
+		parent = parent.get_parent()
+	pose.origin -= ORIGIN
+	return pose
+
+static func sync(parts: Dictionary) -> void:
+	var skel := parts.anatomy.get_parent() as Skeleton3D
+	var rig := skel.get_parent() as Node3D
+	for i in BONES.size():
+		skel.set_bone_pose(i, _relative(parts[BONES[i]], rig))
+
+func _vertex(point: Vector3, a: int, b := 0, blend := 0.0) -> int:
+	points.append(point)
+	normals.append(Vector3.ZERO)
+	joints.append([a, b, blend])
+	return points.size() - 1
+
+func _quad(a: int, b: int, c: int, d: int, colour: Color, offset := 0.0) -> void:
+	var n := (points[c] - points[a]).cross(points[d] - points[b]).normalized()
+	for k in [a, b, c, d]:
+		normals[k] += n
+	faces.append([[a, b, c, d], colour, offset])
+
+func _join(prev: Array, ring: Array, colour: Color, offset := 0.0) -> void:
+	for i in ring.size():
+		var j := (i + 1) % ring.size()
+		_quad(prev[i], prev[j], ring[j], ring[i], colour, offset)
+
+func _index(id: int, colour: Color, offset: float) -> int:
+	var key := Vector3i(id, colour.to_rgba32(), roundi(offset * 10000.0))
+	if emitted.has(key):
+		return emitted[key]
+	var index := positions.size()
+	emitted[key] = index
+	var joint: Array = joints[id]
+	var n := normals[id].normalized()
+	directions.append(n)
+	shades.append(colour)
+	var at := points[id]
+	var arm: bool = joint[0] in [2,3,4,5] or joint[1] in [2,3,4,5]
+	rest_xy.append(Vector2(at.x, at.y))
+	rest_zone.append(Vector2(at.z, (2.0 if arm else 1.0) if colour == skin else 0.0))
+	bones.append_array([joint[0], joint[1], 0, 0])
+	weights.append_array([1.0 - joint[2], joint[2], 0, 0])
+	positions.append(points[id] + n * offset)
+	return index
+
+func _triangulate(a: int, b: int, c: int, d: int) -> void:
+	indices.append_array([a, c, b, a, d, c])
+
+# Relax the cut line in the surface itself. Skin and fabric share each moved
+# point and joint pair, including at diagonal leg openings and necklines.
+func _tailor() -> void:
+	var borders := {}
+	var cuts := {}
+	for face in faces:
+		var ids: Array = face[0]
+		for i in 4:
+			var a: int = ids[i]
+			var b: int = ids[(i + 1) % 4]
+			var edge := Vector2i(mini(a, b), maxi(a, b))
+			if borders.has(edge):
+				if borders[edge] != face[2]:
+					hems.append([a, b, borders[edge], face[2]])
+					if not cuts.has(a):
+						cuts[a] = []
+					if not cuts.has(b):
+						cuts[b] = []
+					cuts[a].append(b)
+					cuts[b].append(a)
+				borders.erase(edge)
+			else:
+				borders[edge] = face[2]
+	var before := points.duplicate()
+	for id in cuts:
+		var neighbours: Array = cuts[id]
+		if neighbours.size() != 2:
+			continue
+		var mid := (before[neighbours[0]] + before[neighbours[1]]) * 0.5
+		var delta := mid - before[id]
+		var normal := normals[id].normalized()
+		# Limit tangential adjustments on the more closely spaced upper rings.
+		var allowance := lerpf(0.025, 0.016, smoothstep(0.04, 0.10, before[id].y))
+		# Round corners in the local tangent plane. Limit the shift by the
+		# shorter incident edge to prevent folds around narrow straps.
+		var shortest := minf(before[id].distance_to(before[neighbours[0]]), before[id].distance_to(before[neighbours[1]]))
+		var shift := (delta.slide(normal) * 0.88).limit_length(minf(allowance, shortest * 0.45))
+		# Round stepped panel corners without pulling the front inward.
+		if before[id].y > 0.09 and before[id].z < 0.0:
+			shift.z = minf(shift.z, 0.0) if absf(before[id].x) > 0.115 else 0.0
+		points[id] += shift
+
+func _finish() -> ArrayMesh:
+	_tailor()
+	# Cull covered skin. Close the difference in thickness only along cut edges.
+	for face in faces:
+		var ids: Array = face[0]
+		var colour: Color = face[1]
+		var offset: float = face[2]
+		_triangulate(_index(ids[0], colour, offset), _index(ids[1], colour, offset),
+			_index(ids[2], colour, offset), _index(ids[3], colour, offset))
+	for hem in hems:
+		_triangulate(_index(hem[0], trim, hem[2]), _index(hem[1], trim, hem[2]),
+			_index(hem[1], trim, hem[3]), _index(hem[0], trim, hem[3]))
+	var data := []
+	data.resize(Mesh.ARRAY_MAX)
+	data[Mesh.ARRAY_VERTEX] = positions
+	data[Mesh.ARRAY_NORMAL] = directions
+	data[Mesh.ARRAY_COLOR] = shades
+	data[Mesh.ARRAY_TEX_UV] = rest_xy
+	data[Mesh.ARRAY_TEX_UV2] = rest_zone
+	data[Mesh.ARRAY_BONES] = bones
+	data[Mesh.ARRAY_WEIGHTS] = weights
+	data[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+	return mesh
+
+func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge: Color, detailed := false, pelvic := false) -> ArrayMesh:
+	look = outfit
+	top = look[16] if look[16] != 0 else [6, 5, 8, 3, 2][look[0] - 5]
+	bottom = look[17] if look[17] != 0 else [4, 3, 7, 5, 2][look[0] - 5]
+	p = frame
+	skin = colour
+	cloth = fabric
+	trim = edge
+	# Per-layer colours and fabric presets (slots 51-67, 70). Customs fall back to the shared
+	# suit colour, so an old look renders exactly as it did.
+	var safe := look.size() > 70
+	fabric_top = clampi(int(look[53]), 0, 8) if safe else 0
+	fabric_bottom = clampi(int(look[54]), 0, 8) if safe else 0
+	fabric_under = clampi(int(look[55]), 0, 8) if safe else 0
+	top_col = packed_colour(look, 58, cloth)
+	bot_col = packed_colour(look, 59, cloth)
+	under_col = packed_colour(look, 60, cloth.darkened(0.15))
+	var waist_off := clampi(roundi((float(look[70]) - 4.0) / 2.0), -2, 2) if safe else 0
+	bottom_start = 16 + waist_off if bottom in [9] else (14 + waist_off if bottom == 10 else 15 + waist_off)
+	var w: float = p.wide
+	var h: float = hip(p) * 2.04
+	var waist: float = w * (0.086 + 0.056 * p.waist)
+	var shoulder: float = socket(p)
+	# Height, half breadth and depth. Rows 2..6 frame the arm openings.
+	var profile := [
+		[0.50, 0.054, 0.056], [0.445, 0.068, 0.068], [0.396, shoulder * 0.82, 0.095],
+		[0.367, shoulder * 0.86, 0.109], [0.334, shoulder * 0.87, 0.119], [0.29, 0.178 * w, 0.122],
+		[0.245, 0.171 * w, 0.120], [0.21, 0.17 * w, 0.119], [0.17, 0.166 * w, 0.118],
+		[0.135, 0.161 * w, 0.113], [0.11, 0.155 * w, 0.109], [0.084, lerpf(0.153 * w, waist, 0.36), 0.106],
+		[0.05, lerpf(0.15 * w, waist, 0.74), 0.102], [0.015, waist, 0.10],
+		[-0.02, lerpf(waist, h, 0.12), 0.104], [-0.05, lerpf(waist, h, 0.36), 0.111],
+		[-0.088, lerpf(waist, h, 0.69), 0.119], [-0.13, h * 0.96, 0.125], [-0.16, h, 0.124]]
+	var rows := []
+	# Extra samples through the lower curve only. Preserve the authored row
+	# numbers used by the arm sockets, panel cuts and skirt.
+	var form := chest(p)
+	var previous := []
+	var middle := []
+	var samples := [0, 1, 2, 3, 4, 5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 12, 13, 14, 15, 16]
+	samples.append_array([16.5, 17, 17.5, 18] if pelvic else [17, 18])
+	for sample in samples:
+		var row := ceili(sample)
+		var section: Array = profile[row]
+		if sample != row:
+			section = []
+			for k in 3:
+				section.append(lerpf(profile[row - 1][k], profile[row][k], 0.5))
+		var ring := []
+		for i in 32:
+			var y: float = section[0]
+			var a := TAU * i / 32
+			# Shape the strap in the shared surface instead of stepping between sectors.
+			if (look[52] or bottom == 11) and row in range(11, 18) and sample == row:
+				var rise := clampi((13 if look[52] == 3 and bottom != 11 else 15) - roundi((look[73] - 4) * 0.5), 12, 17)
+				var side_curve := pow(sin(a), 2.0)
+				var lift: float = (look[75] - 4) * 0.004 * side_curve
+				var bias: float = (4 - look[74]) * 0.002
+				var distance := row - rise
+				if distance in [-1, 0]:
+					y += lift + (bias if distance == 0 else -bias)
+				elif distance in [-2, 1]:
+					y += lift * 0.5
+			var x: float = sin(a) * section[1]
+			var z: float = -cos(a) * section[2] * w
+			var front := maxf(0, cos(a))
+			var back := maxf(0, -cos(a))
+			# Carry the two apex loops with the contour. Keep the shoulder openings,
+			# centre seam and waist fixed when spacing or height changes.
+			var zone := smoothstep(0.08, 0.18, y) * (1.0 - smoothstep(0.21, 0.334, y)) * smoothstep(0.35, 0.93, front)
+			y += zone * (form.y - 0.19)
+			x += signf(x) * zone * smoothstep(0.0, 0.062 * w, absf(x)) * (form.x - 0.067 * w)
+			var upper: float = 0.134 + 0.022 * p.fullness - 0.009 * p.firmness
+			var lower: float = 0.082 + 0.009 * p.fullness + 0.009 * p.firmness
+			var level: float = (y - form.y) / (upper if y > form.y else lower)
+			var roll := exp(-0.49 * level * level - (0.43 if level < 0 else 0.30) * pow(level, 4))
+			var breadth: float = (0.077 + 0.011 * p.fullness) * w + form.z * 0.077
+			var u := (absf(x) - form.x) / breadth
+			var arc := exp(-0.96 * u * u)
+			var bust := roll * arc * smoothstep(0.0, 0.88, front)
+			x *= 1.0 + roll * smoothstep(0.0, 0.54, front) * (0.055 + 0.60 * form.z)
+			if pelvic:
+				var pad := exp(-pow(x / 0.078, 2) - pow((y + 0.138) / 0.046, 2))
+				z -= 0.014 * pad * front
+			var rear := exp(-pow((absf(x) - hip(p)) / 0.093, 2) - pow((y + 0.16) / 0.099, 2)) * back
+			z += rear * (0.023 + 0.024 * p.glute) - bust * form.z
+			# Flatten the clavicle where it turns out from the neck.
+			if row == 2:
+				y -= 0.009 * pow(sin(a), 4)
+			var point := Vector3(x, y, z)
+			var side := 0 if x > 0 else 1
+			if y > 0.09:
+				ring.append(_vertex(point, 1, 10 + side, bust * 0.54 * smoothstep(0.09, 0.15, y) * smoothstep(0.0, 0.055, absf(x))))
+			elif y < -0.09:
+				ring.append(_vertex(point, 0, 12 + side, rear * 0.21 * smoothstep(0.0, 0.06, absf(x))))
+			else:
+				ring.append(_vertex(point, 0, 1, smoothstep(-0.09, 0.09, y)))
+		if row > 0:
+			for i in 32:
+				if row > 2 and row <= 6 and i % 16 in range(4, 12):
+					continue
+				if detailed and sample in [7.5, 8] and i in [1, 2, 29, 30]:
+					continue
+				var j := (i + 1) % 32
+				var panel := _panel(row, mini(i, 31 - i))
+				_quad(previous[i], previous[j], ring[j], ring[i], panel[0], panel[1])
+		if sample == 7.5:
+			middle = ring
+		if detailed and sample == 8:
+			for at in [2, 30]:
+				_relief(rows[7], middle, ring, at, form.z)
+		previous = ring
+		if sample == row:
+			rows.append(ring)
+	var saddle := []
+	for i in range(1, 8):
+		saddle.append(_vertex(Vector3(0, -0.245 + 0.085 * pow((i - 4) / 4.0, 2), lerpf(points[rows[-1][16]].z, points[rows[-1][0]].z, i / 8.0)), 0))
+	_arm(rows, 8, 1, 2)
+	_arm(rows, 24, -1, 4)
+	_leg(rows[-1].slice(0, 17) + saddle, 1, 6)
+	saddle.reverse()
+	_leg(rows[-1].slice(16)+[rows[-1][0]] + saddle, -1, 8)
+	_skirt(rows)
+	if top == 9:
+		var metal := fabric_colour(packed_colour(look, 94, Color("ccd5e2")), 8)
+		for anchor in [rows[5][3], rows[5][29], rows[13][0]]:
+			_harness_ring(anchor, metal)
+
+	# Chest chain between the two bust centres: a catenary of link rings whose bone weights
+	# interpolate between the bust bones, so the sag follows secondary motion through the
+	# skeleton instead of a second simulation that could drift or oscillate. Shown with
+	# bare/harness tops, where it lies on skin rather than clipping a shell.
+	if chain_allowed and look[71] > 0 and not middle.is_empty():
+		var lp: Vector3 = points[middle[2]]
+		var rp: Vector3 = points[middle[30]]
+		var lj: Array = joints[middle[2]]
+		var rj: Array = joints[middle[30]]
+		var steel: Color = packed_colour(look, 67, Color("d5deea"))
+		var link_a := _metal(steel)
+		var link_b := _metal(steel.darkened(0.25))
+		for layer in look[71]:
+			var prev_ring := []
+			var segs := 20
+			for s in segs + 1:
+				var t := float(s) / float(segs)
+				var c: Vector3 = lp.lerp(rp, t)
+				var sag := sin(t * PI)
+				c.y -= sag * (0.024 + look[72] * 0.005 + layer * 0.018)
+				c.z -= sag * 0.014
+				var ring := []
+				for off in [Vector3(0, 0.0018, 0), Vector3(0, 0, 0.0018), Vector3(0, -0.0018, 0), Vector3(0, 0, -0.0018)]:
+					ring.append(_vertex(c + off * _jewel_size(), int(lj[1]), int(rj[1]), t))
+				if not prev_ring.is_empty():
+					for i in 4:
+						var j := (i + 1) % 4
+						_quad(prev_ring[i], prev_ring[j], ring[j], ring[i], link_a if s % 2 == 0 else link_b)
+				prev_ring = ring
+	return _finish()
+
+# Replace four quads per side. The outer boundary is the actual torso loop.
+# Each concentric ring inherits the centre's joint pair. The final fan
+# reuses the original centre so there is no overlay or hidden skin.
+func _relief(upper: Array, mid: Array, lower: Array, at: int, size: float) -> void:
+	var loop := [upper[at - 1], upper[at], upper[at + 1], mid[at + 1],
+		lower[at + 1], lower[at], lower[at - 1], mid[at - 1]]
+	var centre: int = mid[at]
+	var origin := points[centre]
+	var along := (points[loop[3]] - points[loop[7]]).normalized()
+	var normal := along.cross(points[loop[5]] - points[loop[1]]).normalized()
+	var down := normal.cross(along)
+	# Fit the ellipse inside the surrounding patch even at the shortest
+	# row spacing. The raised centre and jewellery share its bone weights.
+	var radius: float = (0.012 + 0.029 * size) * (0.63 + 0.093 * look[44])
+	var width := minf(radius * [1.0, 0.82, 1.18][look[45]], minf(origin.distance_to(points[loop[3]]), origin.distance_to(points[loop[7]])) * 0.84)
+	var height := minf(radius * [1.0, 1.14, 0.82][look[45]], minf(origin.distance_to(points[loop[1]]), origin.distance_to(points[loop[5]])) * 0.88)
+	var pigment := skin.lerp([Color("702621"), Color("b05159"), Color("9b4b30"), Color("612d48"), Color("512f27")][look[48]], 0.25 if look[48] == 0 else 0.56).darkened(0.14)
+	var joint: Array = joints[centre]
+	var cap: float = 0.17 + 0.043 * look[46]
+	var lift: float = 0.0022 + 0.00078 * look[47]
+	for spec in [[1.0, 0.0, skin], [0.86, 0.00045, skin.lerp(pigment, 0.5)],
+			[0.68, 0.00085, pigment], [cap, 0.0011, pigment],
+			[cap * 0.82, lift * 0.86, pigment.darkened(0.07)], [cap * 0.57, lift, pigment]]:
+		var ring := []
+		for i in 8:
+			var a := (i - 3) * TAU / 8
+			var tangent := along * width * cos(a) + down * height * sin(a)
+			var point: Vector3 = origin + tangent * spec[0] + normal * spec[1]
+			ring.append(_vertex(point, joint[0], joint[1], joint[2]))
+		_join(loop, ring, spec[2])
+		loop = ring
+	var steel := _metal(packed_colour(look, 67, Color("d5deea")))
+	if look[49] == 3:
+		# Stud: the raised centre itself is the jewellery, in the chosen metal finish.
+		points[centre] += normal * (lift + 0.0035 * _jewel_size())
+		for i in range(0, 8, 2):
+			_quad(loop[i], loop[i + 1], loop[(i + 2) % 8], centre, steel)
+	else:
+		points[centre] += normal * (lift + 0.00035)
+		for i in range(0, 8, 2):
+			_quad(loop[i], loop[i + 1], loop[(i + 2) % 8], centre, pigment)
+	if look[49] == 1:
+		_bar(origin + normal * (0.0014 + lift * 0.53), along, down, normal, width * cap + 0.003, joint, steel)
+	elif look[49] in [2, 4]:
+		# Ring: a closed loop hanging through the apex in the down/normal plane, built from
+		# short bar segments so every link shares the centre's bone weights and rides the
+		# secondary motion exactly with the skin.
+		var rr: float = (width * cap + 0.004) * _jewel_size()
+		var centre_p: Vector3 = origin + normal * (lift * 0.6) - down * rr * 0.25
+		var prev_p := Vector3.ZERO
+		for s in 9:
+			var a1 := TAU * float(s) / 8.0
+			var pt: Vector3 = centre_p + (down * cos(a1) + normal * sin(a1)) * rr
+			if s > 0:
+				var mid_p: Vector3 = (prev_p + pt) * 0.5
+				var radial: Vector3 = (mid_p - centre_p).normalized()
+				_bar(mid_p, (pt - prev_p).normalized(), radial, along, prev_p.distance_to(pt) * 0.5, joint, steel)
+			prev_p = pt
+		if look[49] == 4:
+			_bar(centre_p + down * (rr + 0.006), down, along, normal, 0.006, joint, steel)
+
+# The entire fitting uses the joint pair of its strap anchor.
+func _harness_ring(anchor: int, metal: Color) -> void:
+	var n := normals[anchor].normalized()
+	var right := Vector3.UP.cross(n).normalized()
+	var up := n.cross(right)
+	var origin: Vector3 = points[anchor] + n * (FABRIC_OFFSET[fabric_top] + 0.004)
+	var joint: Array = joints[anchor]
+	var first := []
+	var previous := []
+	for i in 24:
+		var a := TAU * i / 24.0
+		var radial := right * cos(a) + up * sin(a)
+		var loop := []
+		for k in 8:
+			var b := TAU * k / 8.0
+			var pt := origin + radial * (0.015 + 0.003 * cos(b)) + n * 0.003 * sin(b)
+			loop.append(_vertex(pt, joint[0], joint[1], joint[2]))
+		if i == 0:
+			first = loop
+		else:
+			_join(previous, loop, metal)
+		previous = loop
+	_join(previous, first, metal)
+
+func _jewel_size() -> float:
+	return 0.6 + 0.1 * look[95]
+
+func _metal(colour: Color) -> Color:
+	var result := fabric_colour(colour.darkened(0.55) if look[96] == 2 else colour, 8)
+	if look[96] == 1:
+		result.a = 188.0 / 255.0
+	return result
+
+func _bar(origin: Vector3, along: Vector3, down: Vector3, normal: Vector3, span: float, joint: Array, steel := Color("d5deea")) -> void:
+	var loop := []
+	for spec in [[-span - 0.002, 0.00045], [-span - 0.001, 0.0018], [-span, 0.0021],
+			[-span + 0.0017, 0.001], [span - 0.0017, 0.001], [span, 0.0021],
+			[span + 0.001, 0.0018], [span + 0.002, 0.00045]]:
+		var ring := []
+		for i in 8:
+			var a := TAU * i / 8
+			var point: Vector3 = origin + along * spec[0] + (down * cos(a) + normal * sin(a)) * spec[1] * _jewel_size()
+			ring.append(_vertex(point, joint[0], joint[1], joint[2]))
+		if not loop.is_empty():
+			_join(loop, ring, steel)
+		loop = ring
+
+# Sector 0 is centre front, 8 the side seam and 15 centre back.
+# Layer order per quad: outer top, then undergarment where the top leaves skin, then bottom
+# garment (which wins at the waist), then undergarment waistband where the bottom is low-rise.
+# Garment colours carry the fabric code in alpha (see Fighter.weighted_material).
+func _panel(row: int, sector: int) -> Array:
+	var strap := sector in [2, 3, 12, 13]
+	var seam := false
+	var covered := false
+	var colour := top_col
+	var thickness: float = FABRIC_OFFSET[fabric_top]
+	var fabric := fabric_top
+	match top:
+		1, 2, 6, 10:
+			var start := 6 if sector in [1, 2, 3] else 7
+			covered = (row >= start and row <= 10 and sector < 6) or row == 10
+			if top == 2:
+				covered = covered or (row in range(2, 10) and sector in [1, 2, 13, 14]) or row == 11
+			elif top == 6:
+				covered = covered or (strap and row in range(2, 10)) or row == 11
+				colour = trim.darkened(0.14) if sector < 5 else top_col
+				thickness = 0.014
+			elif top == 10:
+				covered = covered or row in range(8, 12)
+				colour = skin.lerp(top_col, 0.62)
+			else:
+				covered = covered or (row in range(2, 10) and sector in [3, 12])
+			seam = row == 10 or sector == 0 or (top == 6 and sector in [2, 3] and row < 6)
+			if top == 6 and sector < 5 and row > 6 and row < 10:
+				colour = trim.darkened(0.05 * (row - 6)) if sector != 0 else top_col
+				seam = false
+		3:
+			covered = row >= (6 if sector != 0 else 7) and row <= 15
+			seam = row in [6, 15] or sector in [0, 4, 11, 15]
+		4, 5, 7, 13:
+			covered = (row >= 6 or (row >= 2 and strap)) and row <= (11 if top == 4 else 15)
+			if top == 5:
+				covered = row >= 2
+				colour = top_col.darkened(0.35) if sector > 3 else top_col
+			seam = row == 11 if top == 4 else sector in [5, 10] or row == 15
+			if top == 5:
+				seam = seam or row == 2 or (row in [4, 5, 6] and sector == 6 - row)
+			if top == 7 and row < 7 and sector in [0, 15]:
+				covered = false
+		8:
+			covered = row in range(7, 13)
+			seam = row == 7 or (sector in [0, 15] and row == 8)
+		9:
+			covered = row in [8, 9, 10, 14] or (row >= 2 and row < 11 and strap)
+			covered = covered or (row in [11, 12, 13] and sector in [13 - row, row + 2])
+			seam = row == 10
+		12:   # bandeau: a straight band across the chest, no straps
+			covered = (row >= 7 and row <= 10 and sector < 6) or row == 10
+			seam = row == 10 or sector == 5
+	# Undergarment layer: fills only where the outer top leaves skin. Straps stay visible
+	# beneath revealing tops; a bustier or sport bra shows its own panel and band.
+	if not covered and look.size() > 51:
+		var ut: int = look[51]
+		var under_ok := false
+		if ut == 1:
+			under_ok = (row in [10, 11] and sector < 6) or (row in range(2, 10) and sector in [3, 12])
+			seam = row == 10
+		elif ut == 2:
+			under_ok = row >= 6 and row <= 11 and (sector < 6 or row == 11)
+			seam = row == 11 or sector == 0
+		elif ut == 3:
+			under_ok = (row >= 4 and row <= 11 and sector < 6) or row == 11 or (row in range(2, 10) and strap)
+			seam = row == 11
+		if under_ok:
+			covered = true
+			colour = under_col
+			thickness = FABRIC_OFFSET[fabric_under]
+			fabric = fabric_under
+	# The waistband wraps every sector. Front and back taper independently
+	# down to the shared saddle, continuing onto the two leg loops below.
+	var style: int = 2 if bottom == 11 else look[52]
+	if not covered and style and row >= 12:
+		var rise := clampi((13 if style == 3 else 15) - roundi((look[73] - 4) * 0.5), 12, 17)
+		var start := rise
+		var band := 1
+		var depth := maxi(0, row - rise)
+		var front := maxi(2, int([0, 7, 6, 8, 4, 6, 9, 7][style]) - depth)
+		var rear := maxi(1, int([0, 8, 5, 9, 1, 7, 9, 8][style]) - depth)
+		if style == 2:
+			rear = maxi(1, 5 - 2 * depth)
+		elif style == 4:
+			front = maxi(2, 5 - 2 * depth)
+		if style == 6:
+			front = 9
+		if row >= start and (row < start + band or sector < front or sector >= 16 - rear):
+			covered = true
+			seam = false
+			colour = bot_col if bottom == 11 else under_col
+			fabric = fabric_bottom if bottom == 11 else fabric_under
+			thickness = FABRIC_OFFSET[fabric]
+			if row == start and style != 7:
+				colour = colour.lightened(0.16)
+	if row >= bottom_start and bottom not in [8, 11]:
+		var high_cut := bottom in [1, 5, 7, 10]
+		if not high_cut or row == bottom_start or sector < 21 - row or sector > row - 8:
+			covered = true
+			colour = bot_col if bottom in [9, 12] else bot_col.darkened(0.22)
+			thickness = FABRIC_OFFSET[fabric_bottom] * (3.0 if bottom == 9 else 1.333)
+			fabric = fabric_bottom
+			seam = row == bottom_start or (bottom == 5 and row == bottom_start + 1) or (bottom in [9, 12] and sector == 8)
+	if covered:
+		# Tension creasing: tight fabrics pull into the hip flexion rows and read at the side
+		# seam; relaxed denim (loose trousers) stays smooth. Offset-only, on the shared points,
+		# so skin and garment never separate.
+		if FABRIC_TIGHT[fabric] and row >= 12:
+			thickness += 0.0016 * sin(sector * 1.93 + row * 2.41)
+			if sector == 8 and row >= 15 and bottom in [9,12] and row >= bottom_start:
+				seam = true
+		return [fabric_colour(trim if seam else colour, fabric), thickness]
+	return [skin, 0.0]
+
+func _leg_panel(y: float, i: int, side_for_leg: int) -> Array:
+	var boots: int = look[18]
+	var hosiery: int = look[19]
+	var shaft: float = [-0.65, -0.56, -1.0, -0.30, -0.78, -1.0][boots]
+	if y >= -0.31 and bottom in [2, 3, 4, 6]:
+		return [fabric_colour(trim if bottom == 3 and y < -0.3 else bot_col.darkened(0.22), fabric_bottom), 0.008]
+	if y <= shaft:
+		return [fabric_colour(trim if y > shaft - 0.035 else bot_col.darkened(0.42), fabric_bottom), 0.009]
+	# Trousers and latex pants run down the leg (jeans cropped above the boot shaft, latex to
+	# the ankle). Loose denim stands off the leg; tight latex hugs it, with tension creases
+	# and a defined side seam. Both inherit the leg bone weights, so they follow the stride.
+	if bottom in [9, 12] and y >= (-0.62 if bottom == 9 else -0.92):
+		var belt_y := y < -0.56 if bottom == 9 else false
+		var seam_line: bool = i == 8 or belt_y
+		var crease := 0.0
+		if FABRIC_TIGHT[fabric_bottom] or bottom == 12:
+			crease = 0.0016 * sin(i * 1.31 + y * 34.0) if y > -0.4 else 0.0
+		var legacy: float = FABRIC_OFFSET[fabric_bottom] * (3.0 if bottom == 9 else 1.0)
+		return [fabric_colour(trim if seam_line else bot_col, fabric_bottom), legacy + crease]
+	if bottom == 6:
+		var leg_crease := 0.0016 * sin(i * 1.31 + y * 34.0) if FABRIC_TIGHT[fabric_bottom] and y > -0.4 else 0.0
+		return [fabric_colour(trim if i == 8 else bot_col.darkened(0.22), fabric_bottom), 0.006 + leg_crease]
+	if bottom in [8, 11]:
+		var style: int = 2 if bottom == 11 else look[52]
+		var edge := i if side_for_leg > 0 else (15 - i if i < 16 else 39 - i)
+		if (style == 6 and y >= -0.26) or (style and y > -0.22 and (edge < 2 or edge >= (15 if style in [2, 4] else 13))):
+			var material: int = fabric_bottom if bottom == 11 else fabric_under
+			return [fabric_colour(bot_col if bottom == 11 else under_col, material), FABRIC_OFFSET[material]]
+	if hosiery > 0 and y <= [0.0, -0.20, -0.30, -0.26, -0.49][hosiery]:
+		var tint := 0.8
+		if hosiery == 3:
+			tint = 0.56 if (i + roundi(y * 24)) % 2 == 0 else 0.16
+		return [skin.lerp(bot_col.darkened(0.52), tint), 0.003]
+	if bottom in [1, 5, 7, 10, 11] and y > -0.23 and (i < 2 or i >= 14):
+		return [fabric_colour(bot_col.darkened(0.22), fabric_bottom), 0.006]
+	return [skin, 0.0]
+
+func _skirt(rows: Array) -> void:
+	if bottom not in [2, 4, 7]:
+		return
+	var prev := []
+	for row in [15, 16, 17, 18, 19, 20]:
+		var ring := []
+		for i in 32:
+			var point: Vector3 = points[rows[mini(18, row)][i]]
+			var angle := TAU * i / 32
+			var flare := maxf(0, row - 16) * 0.016
+			if bottom == 4 and i % 4 == 0:
+				flare *= 0.6
+			point += Vector3(sin(angle), 0, -cos(angle)) * (0.011 + flare)
+			if row > 18:
+				point.y -= (row - 18)*[0.0, 0.0, 0.053, 0.0, 0.081, 0.0, 0.0, 0.076 + 0.041 * sin(angle)][bottom]
+			var weight := smoothstep(16, 21, row) * 0.54
+			ring.append(_vertex(point, 0, 6 if i <= 16 else 8, weight))
+		if row > 15:
+			for i in 32:
+				if bottom == 7 and i in [3, 4] and row > 18:
+					continue
+				var j := (i + 1) % 32
+				var colour := trim if row == 16 else bot_col.darkened(0.16 * (i % 2))
+				if bottom == 4:
+					colour = bot_col if i % 4 == 0 else trim.darkened(0.12 * (i % 3))
+				_quad(prev[i], prev[j], ring[j], ring[i], fabric_colour(colour, fabric_bottom))
+		prev = ring
+
+func _arm(rows: Array, start: int, side: int, bone: int) -> void:
+	var loop := []
+	for i in 4:
+		loop.append(rows[2][start + i])
+	for i in 4:
+		loop.append(rows[2 + i][start + 4])
+	for i in 8:
+		loop.append(rows[6][start + 4 - i])
+	for i in 4:
+		loop.append(rows[6 - i][start - 4])
+	for i in 4:
+		loop.append(rows[2][start - 4 + i])
+	var t: float = 0.55 + 0.45 * p.thick
+	# Roll the top of the shoulder into the upper arm. The inner edge drops into the axilla.
+	# Centre height, lateral/depth radii, ring tilt, arm influence, centre offset.
+	# The upper rings turn around the deltoid. The inner edge drops faster so
+	# it clears the chest before the elbow starts to flex.
+	for spec in [[0.323, 0.025, 0.076, 0.065, 0.50, -0.026],
+			[0.309, 0.043, 0.074, 0.066, 0.66, -0.014],
+			[0.294, 0.055, 0.071, 0.062, 0.77, -0.006],
+			[0.272, 0.061, 0.068, 0.052, 0.91, 0.0],
+			[0.233, 0.057, 0.061, 0.029, 1, 0.003],
+			[0.191, 0.051, 0.057, 0, 1, 0.006],
+			[0.141, 0.043, 0.047, 0, 1, 0.009],
+			[0.10, 0.039, 0.04, 0, 1, 0.011],
+			[0.065, 0.043, 0.046, 0, 1, 0.010],
+			[0.022, 0.041, 0.042, 0, 1, 0.007],
+			[-0.04, 0.032, 0.033, 0, 1, 0.005],
+			[-0.101, 0.027, 0.027, 0, 1, 0.004],
+			[-0.14, 0.03, 0.03, 0, 1, 0.003]]:
+		var ring := []
+		var y: float = spec[0]
+		for i in 24:
+			var a := TAU * i / 24
+			var x: float = socket(p) + spec[5]
+			var at := Vector3(side * (x + cos(a) * spec[1] * t), y + cos(a) * spec[3], side * sin(a) * spec[2] * t)
+			if y > 0.2:
+				ring.append(_vertex(at, 1, bone, spec[4]))
+			else:
+				ring.append(_vertex(at, bone, bone + 1, 1.0 - smoothstep(0.045, 0.155, y)))
+		var sleeve: bool = (top == 8 and y in [0.233, 0.191]) or (top == 5 and y > 0.23)
+		var armour: bool = top == 6 and y > 0.23
+		if armour:
+			_join(loop, ring, fabric_colour(trim if y in [0.323, 0.233] else top_col.darkened(0.18), fabric_top), 0.013)
+		else:
+			_join(loop, ring, fabric_colour(top_col, fabric_top) if sleeve else skin, 0.005 if sleeve else 0.0)
+		loop = ring
+
+func _leg(loop: Array, side: int, bone: int) -> void:
+	var t: float = 0.62 + 0.38 * p.thigh
+	var calf: float = 0.73 + 0.27 * p.thick
+	for spec in [[-0.217, 0.104, 0.122, 0.012], [-0.26, 0.099, 0.11, 0.006],
+			[-0.306, 0.093, 0.102, 0], [-0.366, 0.079, 0.087, -0.004],
+			[-0.423, 0.062, 0.069, -0.005], [-0.461, 0.055, 0.061, -0.008],
+			[-0.49, 0.054, 0.06, -0.006], [-0.52, 0.051, 0.052, 0.002],
+			[-0.56, 0.055, 0.061, 0.013], [-0.6, 0.057, 0.065, 0.017],
+			[-0.66, 0.049, 0.054, 0.014], [-0.73, 0.035, 0.04, 0.006],
+			[-0.787, 0.032, 0.035, 0], [-0.819, 0.033, 0.036, 0]]:
+		var ring := []
+		var y: float = spec[0]
+		var scale := lerpf(calf, t, smoothstep(-0.48, -0.3, y))
+		for i in 24:
+			var a := TAU * (i - 2) / 24
+			var x := hip(p)
+			var rx: float = minf(spec[1] * scale, x * 0.995)
+			rx = lerpf(rx, x * 0.99, smoothstep(-0.39, -0.19, y))
+			var at := Vector3(side * (x + sin(a) * rx), y, -side * cos(a) * spec[2] * scale + spec[3])
+			if y > -0.31:
+				at.y -= 0.052 * maxf(-sin(a), 0.0) * smoothstep(-0.31, -0.21, y)
+				ring.append(_vertex(at, 0, bone, 1.0 - smoothstep(-0.31, -0.16, y)))
+			else:
+				ring.append(_vertex(at, bone, bone + 1, 1.0 - smoothstep(-0.54, -0.42, y)))
+		for i in 24:
+			var j := (i + 1) % 24
+			var panel := _leg_panel(y, i, side)
+			_quad(loop[i], loop[j], ring[j], ring[i], panel[0], panel[1])
+		loop = ring

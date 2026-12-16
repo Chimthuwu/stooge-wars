@@ -417,6 +417,7 @@ uniform vec3 albedo2 : source_color = vec3(0.09, 0.26, 0.10);
 uniform vec3 tint = vec3(1.0);
 uniform float grow = 0.0;
 void vertex() {
+	VERTEX.x += 0.038*sin(TIME*1.4+MODEL_MATRIX[3].x*0.36+VERTEX.y*2.0)*UV.y;
 	VERTEX *= max(grow, 0.001);
 }
 void fragment() {

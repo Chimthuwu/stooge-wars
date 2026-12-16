@@ -137,8 +137,9 @@ func _park() -> Vector3:
 			# Down in the lower chamber: the route in is a hole, the route out is the ramp chain.
 			return Vector3(-4.0, -7.6, -4.0)
 		MapCatalog.YARD:
-			# Up on the south-west deck over the lanes, which is only reachable by the ramps.
-			return Vector3(-46.0, 11.4, -46.0)
+			# Up on the south-west deck over the lanes (the flight lands on its edge at x -26),
+			# which is only reachable by the ramps.
+			return Vector3(-26.0, 11.4, -46.0)
 		MapCatalog.PSYCHOSIS_BASIN:
 			# Out on the north platform, over the water.
 			return Vector3(0.0, 6.3, -63.0)

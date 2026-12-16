@@ -23,7 +23,7 @@ const METAL := Color(0.17, 0.16, 0.19, 0.8)      # dark metallic growth
 const EMBER := Color(0.34, 0.85, 0.66, 0.0)     # cold light from inside
 const SICK := Color(0.55, 0.3, 0.9, 0.0)        # violet light
 
-const LOOKS := ["hell_imp", "hell_crawler", "flayed", "abomination", "spitter", "stalker", "archfiend", "hound", "mourner", "priest", "skitter", "harvestman", "mantis", "centipede", "deathmoth"]
+const LOOKS := ["hell_imp", "hell_crawler", "flayed", "abomination", "spitter", "stalker", "archfiend", "hound", "mourner", "priest", "skitter", "harvestman", "mantis", "centipede", "deathmoth", "cultist"]
 
 static var rigs: Dictionary = {}
 static var materials: Dictionary = {}
@@ -851,6 +851,52 @@ static func _mourner() -> Array:
 	return [["body", "", Vector3.ZERO, body], ["head", "body", v(0, 1.5, -0.3), head], ["jaw", "head", v(0, 1.42, -0.6), jaw],
 		["arm_l", "body", v(-0.26, 1.2, -0.1), arms[0]], ["arm_r", "body", v(0.26, 1.2, -0.1), arms[1]]]
 
+# ---------------------------------------------------------------- the cultist
+# The hooded figure of the visions (sky/hell_tricks._hooded), given a body: the same robe, the same hood
+# and the same dark where a face should be, with a living eye in it (critters.spawn mounts it on the
+# head). The visions stay untouchable; this is the one that walks. Taller than you, and slow, and it does
+# not stop. Under the sleeves are hands that are too long, and it raises them before it uses them.
+# Origin: the middle of its body (critters' sphere); its feet are at -1.1.
+static func _cultist() -> Array:
+	var cloth := Color(0.035, 0.03, 0.06, 1.0)
+	var fold := Color(0.05, 0.042, 0.075, 1.0)
+	var void_face := Color(0.004, 0.0, 0.008, 1.0)
+	var skin := Color(0.5, 0.48, 0.52, 0.7)
+	var body = Sculpt.new(131.0)
+	var f := -1.1
+	body.tube([[v(0, f, 0), 0.58, 0.48], [v(0, f + 0.6, 0), 0.38, 0.31], [v(0, f + 1.35, 0), 0.33, 0.24], [v(0, f + 1.75, 0), 0.36, 0.24], [v(0, f + 1.95, 0), 0.11, 0.11]], cloth, 12, 0.1)
+	for k in 14:          # the hem, dragged and torn
+		var a := k * TAU / 14.0
+		var l := 0.1 + 0.25 * _r(k + 40)
+		body.tube([[v(cos(a) * 0.3, f + 0.8, sin(a) * 0.24), 0.02, 0.02], [v(cos(a) * 0.5, f + 0.15, sin(a) * 0.42), 0.06, 0.03], [v(cos(a) * 0.6, f - l * 0.2, sin(a) * 0.5), 0.0, 0.0]], fold if k % 2 else cloth, 4, 0.08)
+	# A cord at the waist, and something hung from it that clicks when it walks.
+	var waist: Array = []
+	for k in 13:
+		var a := k * TAU / 12.0
+		waist.append([v(cos(a) * 0.36, f + 1.05 + sin(a * 2.0) * 0.02, sin(a) * 0.28), 0.025, 0.025])
+	body.tube(waist, BONE, 4, 0.0)
+	for k in 3:
+		var x := -0.1 + k * 0.1
+		body.tube([[v(x, f + 1.05, -0.28), 0.01, 0.01], [v(x * 1.2, f + 0.7 - 0.08 * k, -0.33), 0.008, 0.008]], BONE, 3, 0.0)
+		body.blob(v(x * 1.2, f + 0.66 - 0.08 * k, -0.34), v(0.035, 0.045, 0.035), BONE, 0.1, 3, 6)
+	var head = Sculpt.new(132.0)
+	head.blob(v(0, f + 2.12, 0.03), v(0.25, 0.3, 0.26), cloth, 0.06, 5, 10)
+	head.tube([[v(0, f + 2.38, 0.12), 0.1, 0.1], [v(0, f + 2.46, 0.26), 0.05, 0.05], [v(0, f + 2.42, 0.36), 0.0, 0.0]], cloth, 6, 0.05)   # the hood's point, fallen back
+	head.blob(v(0, f + 2.09, -0.13), v(0.16, 0.2, 0.11), void_face, 0.0, 4, 9)
+	var arms: Array = []
+	for s in [-1.0, 1.0]:
+		var arm = Sculpt.new(133.0 + s)
+		arm.tube([[v(s * 0.3, f + 1.7, 0), 0.12, 0.12], [v(s * 0.42, f + 1.2, -0.05), 0.11, 0.1], [v(s * 0.36, f + 0.85, -0.18), 0.16, 0.14]], cloth, 7, 0.1)
+		_shreds(arm, v(s * 0.36, f + 0.88, -0.18), 5, 0.4, 0.2, fold, 133.0 + s)
+		var wrist := v(s * 0.36, f + 0.82, -0.2)
+		arm.tube([[wrist, 0.03, 0.03], [wrist + v(0, -0.18, -0.03), 0.026, 0.024]], skin, 6, 0.03)
+		for i in 4:
+			var x := (i - 1.5) * 0.022
+			arm.tube([[wrist + v(x, -0.2, -0.03), 0.01, 0.01], [wrist + v(x * 1.6, -0.42, -0.06), 0.009, 0.009], [wrist + v(x * 1.8, -0.62 - 0.04 * (i % 2), -0.02), 0.0, 0.0]], skin, 4, 0.02)
+		arms.append(arm)
+	return [["body", "", Vector3.ZERO, body], ["head", "body", v(0, f + 1.95, 0), head],
+		["arm_l", "body", v(-0.3, f + 1.72, 0), arms[0]], ["arm_r", "body", v(0.3, f + 1.72, 0), arms[1]]]
+
 static func _r(i: int) -> float:
 	return fposmod(sin(i * 12.9898) * 43758.5453, 1.0)
 
@@ -952,6 +998,7 @@ static func _spec(look: String) -> Array:
 		"hound": return _hound()
 		"mourner": return _mourner()
 		"priest": return _priest()
+		"cultist": return _cultist()
 	return Bugs.spec(look)
 
 # The part list for a look, built once: [name, parent, local pivot, mesh].
@@ -1088,6 +1135,14 @@ static func animate(look: String, parts: Dictionary, gait: float, speed: float, 
 			body.position.y = breath * 2.0 - sin(gait) * 0.03 * speed
 			_swing(parts.head, 0.3 + twitch * 0.1, sin(t * 0.4) * 0.35, 0.1 * sin(t * 0.3))
 			_swing(parts.jaw, 0.06 + wind * 0.9 + strike * 0.5 + breath * 4.0)
+		"cultist":
+			# It does not hurry. Its arms come up out of the sleeves, and then they come down.
+			var s := sin(gait * 0.6)
+			_swing(parts.arm_l, -wind * 2.4 + strike * 2.9 + s * 0.08 * speed, 0, 0.06 + wind * 0.35)
+			_swing(parts.arm_r, -wind * 2.4 + strike * 2.9 - s * 0.08 * speed, 0, -0.06 - wind * 0.35)
+			body.rotation = Vector3(-wind * 0.12 + strike * 0.22, 0, s * 0.03 * speed)
+			body.position.y = breath * 1.2 - absf(s) * 0.03 * speed
+			_swing(parts.head, 0.08 - wind * 0.2 + twitch * 0.04, sin(t * 0.3) * 0.08, sin(t * 0.21) * 0.05)
 		"priest":
 			var s := sin(gait * 0.9)
 			_swing(parts.arm_l, 0.1 - wind * 1.3 + s * 0.15 * speed, 0, 0.1 + wind * 0.4)
