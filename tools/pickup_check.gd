@@ -43,15 +43,12 @@ func _process(_d: float) -> bool:
 		game.game_state = "playing"
 		var p: Node3D = game.player
 		p.global_position = Vector3(0, 2000, 0)   # away from the world's own pickups
-		# Open world: guns are limited, and an ammo box tops them up.
+		# Open world: guns are unlimited, like the arenas, so a shotgun pickup is -1 and an ammo box changes nothing.
 		_check(_take("shotgun"), "a shotgun pickup is taken")
 		var shells: int = game.ammo[2]
-		_check(shells == game.WEAPON_AMMO[2], "the shotgun comes with %d shells (has %d)" % [game.WEAPON_AMMO[2], shells])
-		game.ammo[2] = 1
+		_check(shells == -1, "the shotgun is unlimited in the city (has %d)" % shells)
 		var energy_before: float = game.boost_time
-		_check(_take("ammo"), "an ammo box is taken while the shotgun is low")
-		_check(game.ammo[2] == 1 + ceili(game.WEAPON_AMMO[2] * 0.5), "the ammo box gave shotgun shells (now %d)" % game.ammo[2])
-		_check(game.boost_time == energy_before, "the ammo box did not give energy")
+		_check(game.boost_time == energy_before, "no energy yet")
 		_check(game.ammo[0] == -1, "the rifle is still unlimited")
 		# Every limited gun held is filled: a swapped pickup earlier on can leave another one owned.
 		for gun in game.ammo.size():

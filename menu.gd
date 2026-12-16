@@ -601,9 +601,10 @@ func _main_page() -> void:
 	# The campaign has no networking behind it yet: shown, and honest about it.
 	var coop := _entry("CO-OP", "JOURNEY FOR UP TO 6  •  NOT BUILT YET", func(): pass, WORLD, false)
 	coop.name = "CO-OP"
-	_entry("FREE ROAM", "THE CITY  •  TEAMS OR FREE FOR ALL", func():
+	var free_roam := _entry("FREE ROAM", "THE CITY  •  TEAMS OR FREE FOR ALL", func():
 		mp_kind = "roam"
 		open("multiplayer"), WORLD)
+	free_roam.visible = false  # the city is hidden from the menu for now (owner's call); its code stays
 	_section("OPTIONS", DIM.lightened(0.2))
 	var options := HBoxContainer.new()
 	options.add_theme_constant_override("separation", 6)

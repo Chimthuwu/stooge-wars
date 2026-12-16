@@ -88,8 +88,9 @@ func _run() -> void:
 	# ---------------------------------------------------------------- the main menu
 	menu.open("main")
 	var all: Array = _texts(menu)
-	for wanted in ["SINGLEPLAYER", "MULTIPLAYER", "OPTIONS", "JOURNEY", "ARENA", "CO-OP", "FREE ROAM", "SOUND", "GRAPHICS", "CONTROLS", "EXIT"]:
+	for wanted in ["SINGLEPLAYER", "MULTIPLAYER", "OPTIONS", "JOURNEY", "ARENA", "CO-OP", "SOUND", "GRAPHICS", "CONTROLS", "EXIT"]:
 		_check("main menu has %s" % wanted, all.has(wanted))
+	_check("FREE ROAM is hidden from the main menu (owner's call)", not all.has("FREE ROAM") and _button_named(menu, "FREE ROAM") == null or (_button_named(menu, "FREE ROAM") != null and not _button_named(menu, "FREE ROAM").visible))
 	_check("the old OPEN WORLD entry is gone", not all.has("OPEN WORLD") and not all.has("ARENA MATCH"))
 	_check("ARENA appears twice (singleplayer and multiplayer)", all.count("ARENA") == 2)
 	var coop := _button_named(menu, "CO-OP")

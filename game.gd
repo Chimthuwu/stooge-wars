@@ -4159,7 +4159,8 @@ func _cycle_weapon(from: int, step: int) -> void:
 
 # False when there was nothing to take.
 func give_weapon(kind: int) -> bool:
-	var limited := arena_choice >= SKY
+	# Every gun is unlimited in the arenas and in the city, like the arenas (owner: the city plays as an arena does).
+	var limited := false
 	var fresh := not owned[kind]
 	if not fresh and (not limited or ammo[kind] >= WEAPON_AMMO_MAX[kind]):
 		return false
