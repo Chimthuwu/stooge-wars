@@ -8,7 +8,7 @@ class_name MapCatalog
 
 # Bumped whenever the numbering below changes. Rooms compare it before they trust a map index
 # from the other end of the connection.
-const VERSION := 3
+const VERSION := 4
 
 const BRIDGEWORKS := 0
 const FOUNDRY := 1
@@ -16,10 +16,11 @@ const HELIX := 2
 const YARD := 3
 const PSYCHOSIS_BASIN := 4
 const DECK16 := 5
-const CITY_TO_MOON := 6
-const JOURNEY := 7
+const QUARRY := 6
+const CITY_TO_MOON := 7
+const JOURNEY := 8
 
-const ARENA_COUNT := 6
+const ARENA_COUNT := 7
 const SKY := CITY_TO_MOON        # the open worlds start here
 const LAST := JOURNEY
 
@@ -30,6 +31,7 @@ const NAMES := [
 	"SALVAGE YARD",
 	"PSYCHOSIS BASIN",
 	"DECK 16",
+	"STONE QUARRY",
 	"CITY TO MOON",
 	"JOURNEY",
 ]
@@ -41,6 +43,7 @@ const ABOUT := [
 	"Container lanes, a crane deck and a night scrapyard, with a few decks hanging over the lanes.",
 	"A violet lake under an ancient platform complex, watched.",
 	"Classic UT99 industrial arena: slime vats, twin lifts, sniper ledges and tight combat.",
+	"The largest arena: a 120 m quarry floor and a stone plateau in the middle, up four ramps.",
 	"Tower City's dense core, highways, landmarks and train, with a direct climb to the moon.",
 	"You wake at the bottom. Nothing is explained.",
 ]
@@ -51,6 +54,8 @@ const ABOUT := [
 #     7 Facing Worlds 8 Deck 16 9 Phobos 10 Moon Ascent 11 City to Moon 12 Journey
 const LEGACY_MAPS_V1 := [0, 1, 0, 0, 0, 2, 3, 0, DECK16, 0, 0, CITY_TO_MOON, JOURNEY]
 const LEGACY_MAPS_V2 := [0, 1, 2, 3, 4, CITY_TO_MOON, JOURNEY]
+# v3: the same arenas as now, but the quarry was not there, so Journey and City to Moon moved up one.
+const LEGACY_MAPS_V3 := [0, 1, 2, 3, 4, DECK16, CITY_TO_MOON, JOURNEY]
 
 static func count() -> int:
 	return LAST + 1
@@ -102,6 +107,10 @@ static func migrate(old_index: int, from_version: int = 1) -> int:
 	if from_version == 2:
 		if old_index >= 0 and old_index < LEGACY_MAPS_V2.size():
 			return int(LEGACY_MAPS_V2[old_index])
+		return BRIDGEWORKS
+	if from_version == 3:
+		if old_index >= 0 and old_index < LEGACY_MAPS_V3.size():
+			return int(LEGACY_MAPS_V3[old_index])
 		return BRIDGEWORKS
 	if valid(old_index):
 		return old_index

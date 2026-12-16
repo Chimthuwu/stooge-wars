@@ -353,6 +353,16 @@ static func build_yard(root: Node3D) -> Dictionary:
 	# The upper connection: a walkway from the south-west deck across to the middle one.
 	Builder.add_ramp_x(root, "UpperWalk", Vector3(-20, 11, -46), Vector3(2, 11, -46), 3.2, tech)
 	ramps.append({"entry": Vector3(-20, 11, -46), "landing": Vector3(2, 11, -46)})
+	# Two floating platforms off the crane deck: one east of it, reached by an 18 degree ramp off
+	# its east edge, and one north over the lane, reached by a 22 degree ramp off the north edge.
+	# Each ramp lands on a platform edge, never under a deck (a ramp that ends in a deck finishes
+	# against its underside). They are cover above the crane and hang in air the ground never uses.
+	Builder._add_float(root, Vector3(25, 7.6, 0), Vector2(10, 8))
+	Builder.add_ramp_x(root, "CraneRampE", Vector3(12, deck_y, 0), Vector3(20, 7.6, 0), 4.5, tech)
+	ramps.append({"entry": Vector3(12, deck_y, 0), "landing": Vector3(20, 7.6, 0)})
+	Builder._add_float(root, Vector3(5, 9.0, -26), Vector2(9, 8))
+	Builder.add_ramp(root, "CraneRampN", Vector3(5, deck_y, -12), Vector3(5, 9.0, -22), 4.5, tech)
+	ramps.append({"entry": Vector3(5, deck_y, -12), "landing": Vector3(5, 9.0, -22)})
 	for pad_at in [Vector3(-26, 0.1, -2), Vector3(37, 0.1, 2), Vector3(8, 0.1, -2)]:
 		Builder._build_jump_pad_mesh(root, pad_at, tech, rust, Color(0.9, 0.55, 0.2))
 
@@ -395,11 +405,14 @@ static func build_yard(root: Node3D) -> Dictionary:
 			{"pos": Vector3(-22, 0.8, 30), "kind": "health"},
 			{"pos": Vector3(22, 0.8, -30), "kind": "health"},
 			{"pos": Vector3(22, 0.8, 30), "kind": "ammo"},
-			{"pos": Vector3(-22, 0.8, -30), "kind": "ammo"}],
+			{"pos": Vector3(-22, 0.8, -30), "kind": "ammo"},
+			{"pos": Vector3(25, 8.4, 0), "kind": "sniper"},
+			{"pos": Vector3(5, 9.8, -26), "kind": "health"}],
 		"portal_spot": Vector3(0, deck_y + 0.8, 0),
 		"weapon_spots": [Vector3(-33, 3.6, -11.0), Vector3(33, 3.6, 11.0), Vector3(-52, 0.7, 22),
 			Vector3(52, 0.7, -22), Vector3(0, 0.7, 14), Vector3(0, 0.7, -14), Vector3(-52, 0.7, -22), Vector3(52, 0.7, 22),
-			Vector3(-26, 11.7, -44), Vector3(37, 11.7, 44), Vector3(8, 11.7, -44), Vector3(-11, 11.7, -46)],
+			Vector3(-26, 11.7, -44), Vector3(37, 11.7, 44), Vector3(8, 11.7, -44), Vector3(-11, 11.7, -46),
+				Vector3(25, 8.3, 0), Vector3(5, 9.7, -26)],
 		"nav_reach": 1.2, "nav_replan": 0.5,
 		"nav_nodes": _yard_nodes(),
 		"nav_edges": _yard_edges(),
@@ -451,4 +464,110 @@ static func _yard_edges() -> Array:
 	edges.append(["mid1", "mid"])
 	edges.append(["sw", "walk"])
 	edges.append(["walk", "mid"])
+	return edges
+
+# ------------------------------------------------------------------ stone quarry
+# The largest arena: a 120 m quarry floor with open ground on every side and a stone plateau in the
+# middle, 4 m up, reached by four ramps (one from each side, about 12 degrees each). Pillars on the
+# plateau are the cover; the plateau's edge is the only high ground, so every fight is on the floor
+# or on the plateau, and the bots walk the ramps as the nav graph says they should.
+
+const QUARRY_EDGE := 56.0
+const QUARRY_TOP := 4.0
+
+static func build_quarry(root: Node3D) -> Dictionary:
+	var floor_mat := Builder.quake_material("floor")
+	var stone := Builder.quake_material("stone")
+	var rust := Builder.quake_material("rust")
+	var trim := Builder.quake_material("trim")
+	var half := 60
+	for x in range(-half, half, 20):
+		for z in range(-half, half, 20):
+			_box(root, "Ground", Vector3(x, -0.5, z), Vector3(x + 20, 0, z + 20), floor_mat)
+	Builder.add_wall(root, "FenceW", "x", -half - 0.5, -half + 0.5, -half, half, -1, 7, [], stone)
+	Builder.add_wall(root, "FenceE", "x", half - 0.5, half + 0.5, -half, half, -1, 7, [], stone)
+	Builder.add_wall(root, "FenceS", "z", -half - 0.5, -half + 0.5, -half, half, -1, 7, [], stone)
+	Builder.add_wall(root, "FenceN", "z", half - 0.5, half + 0.5, -half, half, -1, 7, [], stone)
+
+	# The plateau, its four ramps and the pillars on it.
+	_box(root, "Plateau", Vector3(-22, -0.5, -22), Vector3(22, QUARRY_TOP, 22), stone)
+	var ramps: Array = [
+		{"entry": Vector3(0, 0, -40), "landing": Vector3(0, QUARRY_TOP, -22)},
+		{"entry": Vector3(0, 0, 40), "landing": Vector3(0, QUARRY_TOP, 22)},
+		{"entry": Vector3(-40, 0, 0), "landing": Vector3(-22, QUARRY_TOP, 0)},
+		{"entry": Vector3(40, 0, 0), "landing": Vector3(22, QUARRY_TOP, 0)},
+	]
+	for route in ramps:
+		var entry: Vector3 = route.entry
+		var landing: Vector3 = route.landing
+		if absf(entry.z) > absf(entry.x):
+			Builder.add_ramp(root, "QuarryRamp", entry, landing, 6.0, stone, trim)
+		else:
+			Builder.add_ramp_x(root, "QuarryRamp", entry, landing, 6.0, stone)
+	for p in [Vector3(-12, 0, -12), Vector3(12, 0, -12), Vector3(-12, 0, 12), Vector3(12, 0, 12)]:
+		_box(root, "Pillar", Vector3(p.x - 1.5, QUARRY_TOP, p.z - 1.5), Vector3(p.x + 1.5, 8.0, p.z + 1.5), rust)
+	for pos in [Vector3(-30, 6, -30), Vector3(30, 6, 30), Vector3(0, 9, 0)]:
+		Builder.add_arena_fill(root, pos, Color(1.0, 0.82, 0.6), 30.0)
+	Builder.join_tiles(root, floor_mat, 20.0)
+
+	var spawns := [Vector3(-50, 1.0, -50), Vector3(50, 1.0, 50), Vector3(-50, 1.0, 50), Vector3(50, 1.0, -50),
+		Vector3(0, 1.0, -50), Vector3(0, 1.0, 50), Vector3(-50, 1.0, 0), Vector3(50, 1.0, 0)]
+	return {
+		"player_spawn": spawns[0], "bot_spawn": spawns[1], "spawn_points": spawns,
+		"gravity": 15.0, "jump": 7.6, "air_jump": 7.6,
+		"dodge_speed": 10.0, "dodge_time": 0.20, "dodge_cooldown": 0.8,
+		"jump_pads": [],
+		"ramps": ramps,
+		"pickups": [
+			{"pos": Vector3(0, QUARRY_TOP + 0.8, -6), "kind": "sniper"},
+			{"pos": Vector3(0, QUARRY_TOP + 0.8, 6), "kind": "launcher"},
+			{"pos": Vector3(-16, QUARRY_TOP + 0.8, -16), "kind": "flak"},
+			{"pos": Vector3(16, QUARRY_TOP + 0.8, 16), "kind": "health"},
+			{"pos": Vector3(-44, 0.8, 44), "kind": "ammo"},
+			{"pos": Vector3(44, 0.8, -44), "kind": "health"},
+			{"pos": Vector3(-30, 0.8, -30), "kind": "shotgun"},
+			{"pos": Vector3(30, 0.8, 30), "kind": "shotgun"},
+			{"pos": Vector3(-52, 0.8, 0), "kind": "ammo"},
+			{"pos": Vector3(52, 0.8, 0), "kind": "ammo"},
+			{"pos": Vector3(0, 0.8, -50), "kind": "flak"},
+			{"pos": Vector3(0, 0.8, 50), "kind": "flak"},
+		],
+		"portal_spot": Vector3(0, QUARRY_TOP + 0.8, 0),
+		"weapon_spots": [Vector3(-14, 0.7, -30), Vector3(14, 0.7, 30), Vector3(-30, 0.7, 14), Vector3(30, 0.7, -14),
+			Vector3(0, QUARRY_TOP + 0.7, 0), Vector3(-40, 0.7, -40), Vector3(40, 0.7, 40), Vector3(-44, 0.7, 0)],
+		"nav_reach": 1.2, "nav_replan": 0.5,
+		"nav_nodes": _quarry_nodes(),
+		"nav_edges": _quarry_edges(),
+		"bot_speed": Navigation.BOT_SPEED, "bot_strafe_speed": Navigation.BOT_STRAFE_SPEED
+	}
+
+# The ring of ground nodes, the feet of the four ramps, and a 3x3 grid on the plateau. Every edge
+# runs in the open or up a ramp; none crosses the plateau's footprint at ground level.
+static func _quarry_nodes() -> Dictionary:
+	var e := QUARRY_EDGE
+	var nodes := {
+		"ne": Vector3(e, 0.2, -e), "se": Vector3(e, 0.2, e), "sw": Vector3(-e, 0.2, e), "nw": Vector3(-e, 0.2, -e),
+		"n": Vector3(0, 0.2, -e), "s": Vector3(0, 0.2, e), "w": Vector3(-e, 0.2, 0), "e": Vector3(e, 0.2, 0),
+		"fN": Vector3(0, 0.2, -44), "fS": Vector3(0, 0.2, 44), "fW": Vector3(-44, 0.2, 0), "fE": Vector3(44, 0.2, 0),
+		# Ground nodes at the plateau corners: a bot on the floor picks one of these, not a node on top.
+		"cne": Vector3(26, 0.2, -26), "cse": Vector3(26, 0.2, 26), "csw": Vector3(-26, 0.2, 26), "cnw": Vector3(-26, 0.2, -26),
+	}
+	for i in 3:
+		for j in 3:
+			nodes["p%d_%d" % [i, j]] = Vector3(-14 + 14 * i, QUARRY_TOP + 0.2, -14 + 14 * j)
+	return nodes
+
+static func _quarry_edges() -> Array:
+	var edges := [
+		["nw", "n"], ["n", "ne"], 		["ne", "e"], ["e", "se"], ["se", "s"], ["s", "sw"], ["sw", "w"], ["w", "nw"],
+		["cne", "ne"], ["cne", "n"], ["cne", "e"], ["cse", "se"], ["cse", "s"], ["cse", "e"],
+		["csw", "sw"], ["csw", "s"], ["csw", "w"], ["cnw", "nw"], ["cnw", "n"], ["cnw", "w"],
+		["n", "fN"], ["fN", "p1_0"], ["s", "fS"], ["fS", "p1_2"], ["w", "fW"], ["fW", "p0_1"], ["e", "fE"], ["fE", "p2_1"],
+	]
+	for i in 3:
+		for j in 3:
+			if i < 2:
+				edges.append(["p%d_%d" % [i, j], "p%d_%d" % [i + 1, j]])
+			if j < 2:
+				edges.append(["p%d_%d" % [i, j], "p%d_%d" % [i, j + 1]])
 	return edges

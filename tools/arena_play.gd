@@ -11,7 +11,7 @@ extends SceneTree
 
 const Navigation := preload("res://arena_navigation.gd")
 const MAPS := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX,
-	MapCatalog.YARD, MapCatalog.PSYCHOSIS_BASIN]
+	MapCatalog.YARD, MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY]
 const SECONDS := 60.0
 
 var game: Node
@@ -143,6 +143,9 @@ func _park() -> Vector3:
 		MapCatalog.PSYCHOSIS_BASIN:
 			# Out on the north platform, over the water.
 			return Vector3(0.0, 6.3, -63.0)
+		MapCatalog.QUARRY:
+			# Up on the stone plateau, which only the four ramps reach.
+			return Vector3(0.0, 4.4, 0.0)
 	return Vector3.ZERO
 
 func _judge(body) -> void:
