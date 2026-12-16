@@ -1,4 +1,7 @@
 extends RefCounted
+# Deck 16's pickups as the owner wants them: a pickup of kind "from" at "pos" becomes "to".
+# Positions are the imported level's own (sniper at (29.1, 24.2, 20.7) is kept: the high one, over the ramps).
+const DECK16_KIND_FIXES := [{"from": "sniper", "to": "thump", "pos": Vector3(-36.687, 16.109, 53.0)}]
 # Classic UT99 arena loader & runtime controller (Deck 16 prototype).
 # Loads locally converted UT99 scenes from gitignored `res://ut99_imported/`,
 # wires twin StandOpenTimed elevator movers, teleporter visuals, slime hazard
@@ -165,7 +168,12 @@ static func build_deck16(root: Node3D) -> Dictionary:
 	for pk in data.get("pickups", []):
 		var p_arr: Array = pk["pos"]
 		var pos := Vector3(float(p_arr[0]), float(p_arr[1]), float(p_arr[2]))
-		pickups.append({"pos": pos, "kind": str(pk["kind"]), "fixed": bool(pk.get("fixed", true))})
+		var kind := str(pk["kind"])
+		# One sniper is kept, on the high spot over the ramps; the other becomes a thumper.
+		for fix in DECK16_KIND_FIXES:
+			if kind == fix["from"] and pos.distance_to(fix["pos"]) < 0.5:
+				kind = fix["to"]
+		pickups.append({"pos": pos, "kind": kind, "fixed": bool(pk.get("fixed", true))})
 		if pk["kind"] in ["launcher", "shotgun", "sniper", "laser", "plasma", "nailer", "rail", "arc", "grenade", "saw", "sticky", "glaive", "thump"]:
 			weapon_spots.append(pos)
 
