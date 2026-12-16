@@ -328,6 +328,24 @@ static func add_ramp(parent: Node3D, label: String, entry: Vector3, landing: Vec
 				var stripe_mat := palette_material("carbon")
 				add_detail(parent, label + "Stripe", center + normal * 0.31 + along + Vector3(side * (width * 0.5 - 0.25), 0, 0), Vector3(0.48, 0.03, 0.28), stripe_mat, rotation)
 
+# Support walls under a ramp's two long edges, from its slab down to the ground: a body cannot slide
+# in under an open slab and be pinned there. The walls go from the foot to the landing, under the
+# slab's own angle, and reach a little past the ground at the foot (buried, so nothing to step on).
+static func add_ramp_skirts(parent: Node3D, label: String, entry: Vector3, landing: Vector3, width: float, mat: StandardMaterial3D) -> void:
+	var delta := landing - entry
+	var angle := atan(-delta.y / delta.z)
+	var normal := Vector3(0, cos(angle), sin(angle))
+	var slope := Vector3(0, delta.y, delta.z).normalized()
+	var run := delta.length()
+	# From 3 m up the slope to the landing: the foot stays open, and the underside is high enough
+	# to stand under only past that point, so the walls close the gap a body could be pinned in.
+	var start := 3.0
+	var mid := entry + slope * ((start + run) * 0.5)
+	var rotation := Vector3(angle, 0, 0)
+	for side in [-1.0, 1.0]:
+		var at := mid + Vector3(side * (width * 0.5 - 0.15), 0, 0) - normal * 1.2
+		add_box(parent, label + "Skirt", at, Vector3(0.3, 2.6, run - start), mat, rotation)
+
 # Visual-only detail box (no collision)
 # Overhead metal that is meant to be hooked, not walked into. It lives on a layer of its own: the
 # grapple ray looks at it, players, bots, bullets and pickups never collide with it. The visible
@@ -496,6 +514,10 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 	# Approach the catwalk ends from outside their footprint (3.5m over 11m).
 	add_ramp(root, "WestServiceRamp", Vector3(-22, 0, -29), Vector3(-22, 3.5, -18), 5.0, brushed_steel, hazard_orange)
 	add_ramp(root, "EastServiceRamp", Vector3(22, 0, 29), Vector3(22, 3.5, 18), 5.0, brushed_steel, hazard_orange)
+	# The slabs are open underneath: a bot walking across the ground beside one slid under its
+	# edge and was pinned against the underside. Support walls close both sides from the ground up.
+	add_ramp_skirts(root, "WestServiceRamp", Vector3(-22, 0, -29), Vector3(-22, 3.5, -18), 5.0, brushed_steel)
+	add_ramp_skirts(root, "EastServiceRamp", Vector3(22, 0, 29), Vector3(22, 3.5, 18), 5.0, brushed_steel)
 
 	# 4. Elevated Transit Bridge (y = 7.0m) with High Vantage Perches (y = 9.0m)
 	# Central Bridge Deck: top surface at y=7.0m (center y=6.65, thickness 0.7m)

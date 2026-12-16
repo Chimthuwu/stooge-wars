@@ -56,6 +56,14 @@ var bot_strafe_dir := 1.0
 var bot_evasion_cooldown := 0.0
 var bot_fire_wait := 0.0
 var bot_glaive_out := 0    # alt-fire discipline: blades of the current volley not yet recalled
+var start_hold := 0.0         # seconds until the route start is chosen again
+var stuck_clock := 0.0
+var stuck_anchor := Vector3.ZERO
+var stuck_time := 0.0          # seconds the bot has been going nowhere while it has a route
+var route_hold := 0.0          # seconds until the cached route is searched again
+var route_cache: Array = []
+var route_key_cache := ""
+var start_hold_id := ""
 var shrink_left := 0.0      # seconds left shrunk by a shrink ray
 var freeze_left := 0.0      # seconds left frozen by a freeze ray
 var frost: MeshInstance3D   # the icy veil shown while frozen
@@ -324,6 +332,37 @@ func _abort_bot_route(reason: String = "") -> void:
 	elif reason == "ramp_obstruction":
 		bot_route_repath = 0.0 # Force immediate tangent probe re-evaluation around cover
 
+# The node a bot starts its route from: the nearest one it can see in a straight line. A bot that
+# stands behind a container block has the nearest node on the far side of it; the route would walk
+# straight into the block and stop, so the nearest clear node is taken instead.
+func _start_node(nodes: Dictionary, from: Vector3) -> String:
+	var ranked: Array = []
+	for id in nodes:
+		var point: Vector3 = nodes[id]
+		var delta := point - from
+		ranked.append([Vector3(delta.x, delta.y * 2.0, delta.z).length(), str(id)])
+	ranked.sort_custom(func(a, b): return a[0] < b[0])
+	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+	# Nodes at the bot's own level first: a node on a ramp or catwalk above it is near in plan, and
+	# the bot cannot step up to it from the floor.
+	var level: Array = []
+	var other: Array = []
+	for entry in ranked:
+		if absf(nodes[entry[1]].y - from.y) <= 1.0:
+			level.append(entry)
+		else:
+			other.append(entry)
+	ranked = level + other
+	for index in mini(ranked.size(), 8):
+		var id: String = ranked[index][1]
+		var target: Vector3 = nodes[id] + Vector3(0, 0.5, 0)
+		# Solid world only: grapple-only trusses and pickups are not in the way of a walk.
+		var query := PhysicsRayQueryParameters3D.create(from + Vector3(0, 0.5, 0), target, 1)
+		query.exclude = [bot.get_rid()]
+		if space.intersect_ray(query).is_empty():
+			return id
+	return ranked[0][1] if not ranked.is_empty() else ""
+
 func _update_bot(delta: float) -> void:
 	if not is_instance_valid(bot):
 		return
@@ -413,14 +452,42 @@ func _update_bot(delta: float) -> void:
 	var edges: Array = game.arena_info.get("nav_edges", [])
 	var directed_edges: Array = game.arena_info.get("nav_directed_edges", [])
 	if not nodes.is_empty() and (not edges.is_empty() or not directed_edges.is_empty()):
-		var start_id := Navigation.nearest_node(nodes, bot.global_position)
+		# The start node is worth a few ray casts, not one every frame: it is kept for 0.4 s.
+		# Stuck (no speed while it has somewhere to go for over a second): start from the nearest
+		# node it can see instead, so it climbs out of a corner a route walked it into.
+		# Progress, not speed: a bot pushing against a wall has speed and goes nowhere.
+		stuck_clock += delta
+		if stuck_clock >= 1.0:
+			if bot.global_position.distance_to(stuck_anchor) < 0.6:
+				stuck_time += stuck_clock
+			else:
+				stuck_time = 0.0
+			stuck_anchor = bot.global_position
+			stuck_clock = 0.0
+		start_hold -= delta
+		if start_hold <= 0.0 or not nodes.has(start_hold_id):
+			start_hold_id = _start_node(nodes, bot.global_position) if stuck_time > 1.0 else Navigation.nearest_node(nodes, bot.global_position)
+			start_hold = 0.4
+		var start_id := start_hold_id
 		var goal_id := Navigation.nearest_node(nodes, player.global_position)
-		var route_ids := Navigation.route_directed(nodes, directed_edges, start_id, goal_id) if (strict_graph and not directed_edges.is_empty()) else Navigation.route(nodes, edges, start_id, goal_id)
-		if route_ids.is_empty() and strict_graph:
-			# The nearest node can be a directed dead end (a one-way drop landed the bot beside a
-			# ledge node it cannot climb back to). Fall back to the undirected graph rather than
-			# giving up and standing under the ledge.
-			route_ids = Navigation.route(nodes, edges, start_id, goal_id)
+		# A route is a search over the whole graph (Deck 16 has 251 nodes). It is redone when the
+		# bot's start node changes or after half a second, not on every frame.
+		var route_key := start_id + ">" + goal_id
+		route_hold -= delta
+		var route_ids: Array = []
+		var passed_waypoint := route_cache.size() > 1 and bot.global_position.distance_to(nodes.get(str(route_cache[1]), bot.global_position)) < float(game.arena_info.get("nav_reach", 1.0)) * 1.5
+		if route_hold > 0.0 and route_key == route_key_cache and not passed_waypoint:
+			route_ids = route_cache
+		else:
+			route_ids = Navigation.route_directed(nodes, directed_edges, start_id, goal_id) if (strict_graph and not directed_edges.is_empty()) else Navigation.route(nodes, edges, start_id, goal_id)
+			if route_ids.is_empty() and strict_graph:
+				# The nearest node can be a directed dead end (a one-way drop landed the bot beside a
+				# ledge node it cannot climb back to). Fall back to the undirected graph rather than
+				# giving up and standing under the ledge.
+				route_ids = Navigation.route(nodes, edges, start_id, goal_id)
+			route_cache = route_ids
+			route_key_cache = route_key
+			route_hold = 0.25
 		if route_ids.size() > 1:
 			nav_route_ok = true
 			var next_id: String = str(route_ids[1])
