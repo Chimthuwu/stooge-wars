@@ -24,12 +24,18 @@ const SHOTS := {
 		["yard_perch", Vector3(10, 14, 46), Vector3(24, 11, 46), "the perch off the north-east deck"],
 		["yard_lanes", Vector3(0, 3, 0), Vector3(30, 2, 22), "container lanes"],
 		["yard_crane", Vector3(-20, 8, -16), Vector3(0, 5, 0), "the crane deck"],
+		["yard_floats", Vector3(-6, 13, 12), Vector3(18, 6, -4), "the two floating platforms off the crane deck"],
 	],
 	MapCatalog.PSYCHOSIS_BASIN: [
 		["basin_wide", Vector3(0, 22, 80), Vector3(0, 6, -20), "the basin, the lake and the arch"],
 		["basin_deck", Vector3(18, 4, 18), Vector3(0, 8, -10), "the main deck"],
 		["basin_outer", Vector3(64, 7, 0), Vector3(0, 6, -40), "from the east platform, over the water"],
 		["basin_lake", Vector3(-20, 2, -40), Vector3(30, -6, 20), "the lake surface"],
+	],
+	MapCatalog.QUARRY: [
+		["quarry_overview", Vector3(-62, 34, -62), Vector3(0, 2, 0), "the quarry floor, the plateau and the four ramps"],
+		["quarry_plateau", Vector3(-34, 9, -34), Vector3(0, 4, 0), "the plateau and its pillars, from the north-west"],
+		["quarry_ring", Vector3(40, 2.2, 40), Vector3(-10, 4, -10), "the open floor, from the south-east corner"],
 	],
 	MapCatalog.FOUNDRY: [
 		["foundry_core", Vector3(-22, 6, -22), Vector3(0, 5, 0), "the reactor floor"],
