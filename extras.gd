@@ -15,19 +15,19 @@ extends RefCounted
 const Kit := preload("res://gun_kit.gd")
 
 const FIRST := 5
-const COUNT := 10
-const NAMES := ["NAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN"]
-const KINDS := {"rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "plasma_bolt": 9, "saw": 10, "saw_denial": 10, "sticky": 11, "glaive": 12, "thump": 13}
-const AMMO := [60, 60, 14, 8, 3, 10, 6, 12, 8, 0]            # what one pickup gives in the open worlds
-const AMMO_MAX := [180, 180, 42, 24, 9, 30, 18, 36, 24, 0]
-const WAIT := [0.12, 0.075, 0.5, 0.75, 2.1, 0.55, 0.6, 0.3, 0.9, 0.0]
+const COUNT := 11
+const NAMES := ["NAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN", "SUPER NAILGUN"]
+const KINDS := {"supernail": 15, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "plasma_bolt": 9, "saw": 10, "saw_denial": 10, "sticky": 11, "glaive": 12, "thump": 13}
+const AMMO := [60, 60, 14, 8, 3, 10, 6, 12, 8, 0, 40]            # what one pickup gives in the open worlds
+const AMMO_MAX := [180, 180, 42, 24, 9, 30, 18, 36, 24, 0, 120]
+const WAIT := [0.12, 0.075, 0.5, 0.75, 2.1, 0.55, 0.6, 0.3, 0.9, 0.0, 0.9]
 const COLOURS := [Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2),
-	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.62, 0.74, 0.66),]
-const CUES := ["sniper", "rifle", "laser", "rocket", "flak", "laser", "rocket", "rifle", "flak", "portal_fire"]
+	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.62, 0.74, 0.66), Color(0.75, 1.0, 0.55),]
+const CUES := ["sniper", "rifle", "laser", "rocket", "flak", "laser", "rocket", "rifle", "flak", "portal_fire", "rifle"]
 const REMOTE := 10   # on the wire, slot i is sent as REMOTE + i - FIRST
 
 # What shows up as pickups. Plasma is the rare one and is picked apart from these.
-const POOL := ["rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump"]
+const POOL := ["rail", "nailer", "arc", "grenade", "saw", "sticky", "glaive", "thump", "supernail"]
 
 const GRENADE_BOUNCE := 0.85   # share of speed a grenadier grenade keeps per bounce (was 0.55)
 const GRENADE_FUSE := 2.4      # seconds (was 1.7): long enough to see the bouncing
@@ -51,8 +51,8 @@ const THUMP_DAMAGE := 80
 const THUMP_PUSH := 15.0
 const ALT_REMOTE := 40     # alternate-fire codes on the wire: ALT_REMOTE + weapon index
 # Alt-fire waits and ammo costs, by extras slot (rail, nailer, arc, grenade, plasma, saw, sticky, glaive, thump, portal).
-const ALT_WAIT := [1.1, 0.055, 0.95, 0.7, 0.16, 0.8, 0.0, 0.25, 1.4, 0.0]
-const ALT_COST := [3, 1, 2, 1, 1, 1, 0, 0, 2, 0]
+const ALT_WAIT := [1.1, 0.055, 0.95, 0.7, 0.16, 0.8, 0.0, 0.25, 1.4, 0.0, 0.0]
+const ALT_COST := [3, 1, 2, 1, 1, 1, 0, 0, 2, 0, 0]
 
 var game
 var models: Array = []
@@ -74,7 +74,7 @@ func setup(owner_game) -> void:
 		model.visible = false
 		game.viewmodel_container.add_child(model)
 		var kit := Kit.new()
-		call(["_nailgun", "_nailer", "_arc", "_grenadier", "_plasma", "_saw", "_sticky", "_glaive", "_thumper", "_none"][i], kit, COLOURS[i])
+		call(["_nailgun", "_nailer", "_arc", "_grenadier", "_plasma", "_saw", "_sticky", "_glaive", "_thumper", "_none", "_supernail"][i], kit, COLOURS[i])
 		kit.build(model)
 		models.append(model)
 
@@ -101,7 +101,7 @@ func art(item: Node3D, kind: int) -> void:
 	var steel := ArenaBuilderRef.palette_material("light_steel")
 	var lit := glow(kind)
 	match slot:
-		0:
+		0, 10:
 			game._pickup_part(art_node, Vector3(0, 0.05, -0.05), Vector3(0.12, 0.12, 1.3), steel)
 			for z in [-0.5, -0.3, -0.1, 0.1]:
 				game._pickup_part(art_node, Vector3(0, 0.05, z), Vector3(0.24, 0.24, 0.04), lit)
@@ -307,6 +307,35 @@ func reset() -> void:
 	bolts.clear()
 	waits.fill(0.0)
 
+# The super nailgun: three nails fanned a little, each going through up to four fighters.
+func _super_burst(from: Vector3, basis: Basis, muzzle: Vector3, mine: bool) -> void:
+	var forward := -basis.z
+	for k in 3:
+		var fan := 0.03
+		var aim: Vector3 = (forward + basis.x * randf_range(-fan, fan) + basis.y * randf_range(-fan, fan)).normalized()
+		_hitscan(from, aim, muzzle, SUPER_NAIL_DAMAGE, SUPER_NAIL_PIERCE, COLOURS[10], 0.03, 0.4)
+
+# What other players see of a super burst: three lines, no damage.
+func _super_visual(from: Vector3, forward: Vector3) -> void:
+	for k in 3:
+		var aim: Vector3 = (forward + Vector3(randf_range(-0.03, 0.03), randf_range(-0.03, 0.03), 0.0)).normalized()
+		var query := PhysicsRayQueryParameters3D.create(from + aim * 0.8, from + aim * 400.0)
+		var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
+		var end: Vector3 = from + aim * 400.0 if hit.is_empty() else hit.position
+		_beam(from + aim * 0.8, end, COLOURS[10], 0.03, 0.4)
+
+func _supernail(kit, colour: Color) -> void:
+	# Twin barrels on a heavy frame, the way the old rail gun sat, with two lit ports.
+	var metal := Kit.surface("metal")
+	var steel := Kit.surface("steel")
+	var rubber := Kit.surface("grip")
+	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.13, 0.14, 0.4), Color(0.3, 0.3, 0.34))
+	for x in [-0.04, 0.04]:
+		kit.rod(steel, Vector3(x, 0.02, -0.02), Vector3(x, 0.02, -0.62), 0.016, Kit.BLUED, 10)
+	kit.block(metal, Vector3(0, 0.1, 0.1), Vector3(0.1, 0.06, 0.24), Kit.SOOT)
+	kit.lamp(Vector3(0, 0.14, 0.1), Vector3(0.06, 0.006, 0.2), colour)
+	kit.grip(-0.065, 0.2, rubber, Kit.RUBBER)
+
 func fire(kind: int) -> void:
 	var slot := kind - FIRST
 	if game.switch_state != game.SwitchState.NONE or waits[slot] > 0.0 or not (game.owned[kind] or game.warming):
@@ -338,6 +367,8 @@ func fire(kind: int) -> void:
 			_arc_on(struck, from)
 		8:
 			_thump(from, forward, true)
+		10:
+			_super_burst(from, basis, muzzle, true)
 		_:
 			_throw(slot, from, forward, true)
 	game._update_hud()
@@ -403,7 +434,7 @@ func _thump(from: Vector3, forward: Vector3, mine: bool) -> void:
 	game.player.velocity += -forward * THUMP_PUSH
 
 func _recoil(slot: int) -> void:
-	var heavy: float = [0.22, 0.04, 0.08, 0.14, 0.24, 0.1, 0.1, 0.08, 0.3, 0.0][slot]
+	var heavy: float = [0.22, 0.04, 0.08, 0.14, 0.24, 0.1, 0.1, 0.08, 0.3, 0.0, 0.14][slot]
 	game.viewmodel_recoil_pos = Vector3(randf_range(-0.01, 0.01), heavy * 0.25, heavy)
 	game.viewmodel_recoil_rot = heavy * 1.2
 	if is_instance_valid(game.viewmodel_flash_light):
@@ -681,8 +712,8 @@ func _blast(at: Vector3, b: Dictionary) -> void:
 # glaive recall-all, thumper radial pulse.
 func alt_fire(kind: int) -> void:
 	var slot := kind - FIRST
-	if slot < 0 or slot >= COUNT or slot == 9:
-		return
+	if slot < 0 or slot >= COUNT or slot == 9 or slot == 0 or slot == 10:
+		return   # the nailgun and the super nailgun have no alternate fire
 	if game.switch_state != game.SwitchState.NONE or waits[slot] > 0.0 or not (game.owned[kind] or game.warming):
 		return
 	var me: int = game.mp.me()
@@ -718,12 +749,6 @@ func alt_fire(kind: int) -> void:
 	var forward := -basis.z
 	var muzzle := from + basis * Vector3(0.2 * (1.0 - game.aim_blend), -0.18, -0.9)
 	match slot:
-		0:
-			# The super nailgun: three nails fanned a little, each one going through several fighters.
-			for k in 3:
-				var fan := 0.03
-				var aim: Vector3 = (forward + basis.x * randf_range(-fan, fan) + basis.y * randf_range(-fan, fan)).normalized()
-				_hitscan(from, aim, muzzle, SUPER_NAIL_DAMAGE, SUPER_NAIL_PIERCE, COLOURS[0], 0.03, 0.4)
 		1:
 			var spread := 0.006
 			forward = (forward + basis.x * randf_range(-spread, spread) + basis.y * randf_range(-spread, spread)).normalized()
@@ -861,6 +886,9 @@ func remote_alt(kind: int, from: Vector3, forward: Vector3, owner: int = -1) -> 
 	if slot == 8:
 		_thump_radial(from, false)
 		return
+	if slot == 10:
+		_super_visual(from, forward)
+		return
 	if slot >= 3:
 		_throw(slot, from, forward, false, true, owner)
 		return
@@ -878,6 +906,9 @@ func remote(id: int, from: Vector3, forward: Vector3, owner: int = -1) -> void:
 	game._play_cue_3d(CUES[slot], from)
 	if slot == 8:
 		_thump(from, forward, false)
+		return
+	if slot == 10:
+		_super_visual(from, forward)
 		return
 	if slot >= 3:
 		_throw(slot, from, forward, false, false, owner)

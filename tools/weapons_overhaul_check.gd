@@ -74,10 +74,10 @@ func _own(kind: int) -> void:
 	game.laser_wait = 0.0
 
 func _roster_checks() -> void:
-	_check("15 weapons remain, Fred removed", game.WEAPON_NAMES.size() == 15 and not game.WEAPON_NAMES.has("FRED'S GRENADE LAUNCHER"))
+	_check("16 weapons, Fred removed", game.WEAPON_NAMES.size() == 16 and not game.WEAPON_NAMES.has("FRED'S GRENADE LAUNCHER"))
 	_check("no fred kind anywhere", not game.WEAPON_KINDS.has("fred"))
 	var extras_names: Array = game.extras.NAMES
-	_check("extras roster has no Fred", extras_names.size() == 10 and not extras_names.has("FRED'S GRENADE LAUNCHER"))
+	_check("extras roster has no Fred", extras_names.size() == 11 and not extras_names.has("FRED'S GRENADE LAUNCHER"))
 	var aim_ok := false
 	var alt_ok := false
 	var fred_binding := false
@@ -144,7 +144,11 @@ func _alt_checks() -> void:
 	# Extras alt smoke: every slot fires or acts without a crash, with its own state.
 	_own(5)
 	game.extras.alt_fire(5)
-	_check("railgun alt overcharge fires", game.extras.waits[0] > 0.0)
+	_check("nailgun has no alt fire (the super nailgun is its own gun)", game.extras.waits[0] == 0.0)
+	game.owned[15] = true
+	game.ammo[15] = 40
+	game.extras.fire(15)
+	_check("the super nailgun fires its three-nail burst", game.extras.waits[10] > 0.0)
 	_own(6)
 	game.extras.alt_fire(6)
 	_check("nailer alt stream fires", game.extras.waits[1] > 0.0)
