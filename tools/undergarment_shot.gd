@@ -2,11 +2,12 @@ extends SceneTree
 # Close-ups of the female undergarments, in a real window (diagnostic, no pass/fail):
 #   godot --path . --audio-driver Dummy --resolution 1280x720 --script res://tools/undergarment_shot.gd -- <output folder>
 # One body (feminine, bare outer top and bottom, so only the undergarment shows), framed on the hips,
-# for every UNDER_BOTTOMS style from front, side and rear. Files: <style index>_<view>.png.
+# for every UNDER_BOTTOMS style from front, side and rear, then every UNDER_TOPS style (t<top index>_<view>.png).
 
 const Fighter = preload("res://fighter.gd")
 
-const STYLES := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+const STYLES := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+const TOPS := [1, 2, 3, 4]   # undergarment tops, bottom left bare
 const VIEWS := {"front": 0.0, "side": PI * 0.5, "rear": PI}
 const SETTLE_FRAMES := 6
 
@@ -49,9 +50,12 @@ func _initialize() -> void:
 		view.add_child(light)
 	for style in STYLES:
 		for name in VIEWS.keys():
-			jobs.append([style, name])
+			jobs.append([style, name, 0])
+	for top in TOPS:
+		for name in VIEWS.keys():
+			jobs.append([0, name, top])
 
-func _build(style: int, turn: float) -> void:
+func _build(style: int, turn: float, top_style := 0) -> void:
 	for child in stage.get_children():
 		stage.remove_child(child)
 		child.queue_free()
@@ -61,7 +65,7 @@ func _build(style: int, turn: float) -> void:
 	look[1] = 13       # the bare face
 	look[16] = 11      # outer top: BARE
 	look[17] = 8       # outer bottom: BARE
-	look[51] = 0       # no undergarment top
+	look[51] = top_style # the undergarment top under test (0 for none)
 	look[52] = style   # the undergarment bottom under test
 	look = Fighter.clean(look)
 	var at := Node3D.new()
@@ -84,13 +88,13 @@ func _process(_delta: float) -> bool:
 		return true
 	if settle == 0:
 		var job: Array = jobs[0]
-		_build(job[0], VIEWS[job[1]])
+		_build(job[0], VIEWS[job[1]], job[2])
 	settle += 1
 	if settle < SETTLE_FRAMES:
 		return false
 	RenderingServer.force_draw(false)
 	var job: Array = jobs.pop_front()
-	var path := folder.path_join("%d_%s.png" % [job[0], job[1]])
+	var path := folder.path_join(("t%d_%s.png" % [job[2], job[1]]) if job[2] > 0 else ("%d_%s.png" % [job[0], job[1]]))
 	view.get_texture().get_image().save_png(path)
 	print(path)
 	settle = 0

@@ -741,6 +741,28 @@ func _run() -> void:
 	var under_parts := Fighter.build(rig, under_look, null)
 	_check("a bustier underlayer draws real geometry in its own colour", scan_colour.call(under_parts.anatomy.mesh, Color(0, 1, 0), 0.08, -10.0))
 	_clear(rig)
+	# The appended lingerie: a lace bralette, a lace brief and a bikini cut build, and the lace
+	# brief's trim is drawn (the trim colour is set apart from the underlayer's own colour).
+	var lace_look := custom_look.duplicate()
+	lace_look[16] = 11
+	lace_look[51] = 4
+	lace_look[60] = Fighter.pack_colour(Color(0.0, 1.0, 0.0))
+	lace_look[57] = Fighter.pack_colour(Color(1.0, 0.0, 1.0))
+	var lace_parts := Fighter.build(rig, lace_look, null)
+	_check("a lace bralette draws real geometry in its underlayer colour", scan_colour.call(lace_parts.anatomy.mesh, Color(0, 1, 0), 0.08, -10.0))
+	_clear(rig)
+	for style in [10, 11]:
+		var brief_look := custom_look.duplicate()
+		brief_look[16] = 11
+		brief_look[17] = 8
+		brief_look[52] = style
+		brief_look[60] = Fighter.pack_colour(Color(0.0, 1.0, 0.0))
+		brief_look[57] = Fighter.pack_colour(Color(1.0, 0.0, 1.0))
+		var brief_parts := Fighter.build(rig, brief_look, null)
+		_check("undergarment bottom %d draws real geometry" % style, scan_colour.call(brief_parts.anatomy.mesh, Color(0, 1, 0), 0.08, -10.0))
+		if style == 10:
+			_check("a lace brief has trim-coloured lace along its waistband", scan_colour.call(brief_parts.anatomy.mesh, Color(1, 0, 1), 0.12, -10.0))
+		_clear(rig)
 	var jeans_look := custom_look.duplicate()
 	jeans_look[17] = 9
 	jeans_look[52] = 3
