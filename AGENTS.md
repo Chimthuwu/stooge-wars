@@ -203,3 +203,14 @@ Run one: `godot --headless --path . --script res://tools/<name>.gd`. A test that
 Jungle city cost (RX 6600, 1280x720, `tools/city_perf.gd`, this build): start roof 74 fps plain / 84 jungle (draw calls 592 / 572); dense core 108 / 115, psychosis 98, hellscape 106 (draws 487 / 415 / 515 / 515); hall interior 71 / 83; looking down 41 / 41 at 1088 / 1607 draws. The look-down view is the one where every chunk's trees are on screen: 658 tree batches at two per chunk, where a chunk used to carry up to six (2291 draws in the run recorded in `f367688`). Trees are one bark and one leaf-card material per chunk; see `BIOME_TRANSFORMATIONS.md` for the table. Frame rates move a few fps between runs, and a different chunk count moves the plain column with it, so compare the columns of one run. The plain city's triangles are unchanged (the tree-shaped far mesh is only used while Jungle is on). The web build has not been measured.
 
 There is no measured cost for the five-arena roster yet: the last arena measurement was Moon Ascent, which has been removed. `tools/arena_check.gd` reports node and body counts per map; a frame-rate figure still has to be taken.
+
+## Windows Desktop Build Shortcut — Required
+
+The owner plays the Windows build from a desktop shortcut. Keep it working permanently:
+
+- Maintain `C:\Users\Serge\Desktop\Stooge Wars.lnk`. Never delete or rename it without a verified replacement already in place, and never point it at a temporary agent worktree or a disposable build directory.
+- The shortcut must point to the persistent launcher `tools\launch-stooge-wars.cmd` in this repository (via `cmd.exe /c`), not directly at a build executable. The launcher starts the stable build at `Z:\GITHUB\Arena PewPew builds\IonCircuit.exe`, reports a useful error if that file is missing, and sets the working directory to `Z:\GITHUB\Arena PewPew builds`.
+- Rebuilds replace that stable exe in place (export with `godot --headless --path . --export-release "Windows Desktop" "Z:\GITHUB\Arena PewPew builds\IonCircuit.exe"`). Keep the previous working exe as `IonCircuit-previous.exe` in the same folder before overwriting it, so a failed export never leaves the shortcut pointing at a broken build.
+- The shortcut's working directory must be `Z:\GITHUB\Arena PewPew builds`.
+- After updating the build or the shortcut, verify the target exists and actually launch the game through the shortcut itself. Do not claim it works from the `.lnk` file merely existing.
+- Whenever a build is produced or the shortcut/launcher is touched, report: the build output location, the launcher location, the shortcut's target, whether the shortcut was updated, and whether launching through it was actually verified.
