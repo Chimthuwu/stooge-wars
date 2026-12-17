@@ -43,7 +43,15 @@ const STUCK_WAIT := 3.0
 const BOOST_MAX := 3.0
 const BOOST_DELAY := 1.0
 const BOOST_REFILL := 0.5
-const BOOST_KICK := 1.5
+const BOOST_KICK := 2.8
+const BOOST_SHOVE := 9.0         # m/s gained the instant the boost lights
+# The car can fly for a little and then glide. The meter only comes back on the ground.
+const FLY_MAX := 2.2
+const FLY_REFILL := 0.3
+const FLY_CLIMB := 8.0
+const GLIDE_FALL := 4.0
+const AIR_STEER := 0.8
+const ROLL_DECEL := 2.2          # nobody at the wheel: it keeps rolling rather than braking itself
 const WALL_Y := 0.6
 const BUMP_HARM := 14.0
 const WRECK_SHOW := 4.0
@@ -57,7 +65,7 @@ const SLEEP_AFTER := 1.0
 const SPECS := {
 	"car": {
 		"name": "INTERCEPTOR", "health": 450.0, "mass": 1.0, "ride": 0.7,
-		"top": 34.0, "boost_top": 44.0, "reverse": 12.0, "accel": 15.0, "brake": 30.0, "handbrake": 9.0,
+		"top": 34.0, "boost_top": 58.0, "reverse": 12.0, "accel": 15.0, "brake": 30.0, "handbrake": 9.0,
 		"coast": 3.0, "drag": 0.012, "turn": 1.9, "turn_full": 9.0, "top_loss": 0.25,
 		"grip": 7.5, "drift_grip": 1.6, "k": 36.0, "c": 6.6, "align": 8.0, "lean": 0.07,
 		"probes": [Vector3(-0.82, 0, -1.6), Vector3(0.82, 0, -1.6), Vector3(-0.82, 0, 1.6), Vector3(0.82, 0, 1.6)],
@@ -68,7 +76,7 @@ const SPECS := {
 	},
 	"bike": {
 		"name": "WRAITH", "health": 200.0, "mass": 0.45, "ride": 0.55,
-		"top": 40.0, "boost_top": 50.0, "reverse": 8.0, "accel": 19.0, "brake": 32.0, "handbrake": 10.0,
+		"top": 40.0, "boost_top": 66.0, "reverse": 8.0, "accel": 19.0, "brake": 32.0, "handbrake": 10.0,
 		"coast": 3.0, "drag": 0.01, "turn": 3.2, "turn_full": 6.0, "top_loss": 0.2,
 		"grip": 12.0, "drift_grip": 2.5, "k": 49.0, "c": 8.4, "align": 10.0, "lean": 0.8,
 		"probes": [Vector3(0, 0, -1.05), Vector3(-0.26, 0, 0.9), Vector3(0.26, 0, 0.9)],
@@ -272,6 +280,10 @@ class HoverVehicle extends CharacterBody3D:
 	var boost: float:
 		get:
 			return boost_meter
+	var fly_meter := FLY_MAX
+	var flying := false
+	var gliding := false
+	var _was_boosting := false
 	var yaw_rate := 0.0
 	var recoveries := 0
 	var last_hit: Dictionary = {}
@@ -370,11 +382,11 @@ class HoverVehicle extends CharacterBody3D:
 	func speed() -> float:
 		return velocity.dot(-global_transform.basis.z)
 
-	func drive(delta: float, input: Vector2, burst: bool, brake: bool) -> void:
+	func drive(delta: float, input: Vector2, burst: bool, brake: bool, lift: bool = false) -> void:
 		if not local_control or not alive or _step_frame == Engine.get_physics_frames():
 			return
 		wake()
-		_step(delta, clampf(-input.y, -1.0, 1.0), clampf(input.x, -1.0, 1.0), burst, brake, true)
+		_step(delta, clampf(-input.y, -1.0, 1.0), clampf(input.x, -1.0, 1.0), burst, brake, true, lift)
 
 	func coast(delta: float) -> void:
 		if not local_control or not alive or _step_frame == Engine.get_physics_frames():
@@ -406,8 +418,11 @@ class HoverVehicle extends CharacterBody3D:
 		_damage_fx()
 		_look(delta)
 
-	func _step(dt: float, throttle: float, steer: float, burst: bool, brake: bool, driven: bool) -> void:
+	func _step(dt: float, throttle: float, steer: float, burst: bool, brake: bool, driven: bool, lift: bool = false) -> void:
 		_step_frame = Engine.get_physics_frames()
+		var can_lift: bool = lift and driven and kind == CAR
+		flying = can_lift and fly_meter > 0.0
+		gliding = can_lift and not flying and not grounded
 		_throttle = throttle
 		var b := global_transform.basis.orthonormalized()
 		var up := b.y
@@ -427,7 +442,9 @@ class HoverVehicle extends CharacterBody3D:
 		reach *= 1.0 - float(spec["top_loss"]) * clampf((mag - top * 0.5) / (top * 0.5), 0.0, 1.0)
 		if brake and mag > 8.0:
 			reach *= 1.3
-		if not grounded:
+		if flying or gliding:
+			reach *= AIR_STEER
+		elif not grounded:
 			reach *= AIR_TURN
 		var turn_to := -steer * float(spec["turn"]) * reach * signf(along)
 		if upright <= OVERTURNED:
@@ -443,7 +460,9 @@ class HoverVehicle extends CharacterBody3D:
 
 		var v := velocity
 		var g := Vector3.DOWN * GRAVITY
-		if grounded:
+		if grounded and not flying:
+			if kind == CAR:
+				fly_meter = minf(FLY_MAX, fly_meter + FLY_REFILL * dt)
 			# In the hull's frame: forward, sideways and along its up. The velocity turns with the
 			# hull, so it follows the ground's slope; the spring works along up only.
 			var gn := g.dot(new_up)
@@ -464,6 +483,21 @@ class HoverVehicle extends CharacterBody3D:
 			f = _drive_speed(f, throttle, burst, brake, dt, driven)
 			l *= exp(-float(spec["drift_grip"] if brake else spec["grip"]) * dt)
 			v = fwd * f + right * l + new_up * n
+		elif flying or gliding:
+			boosting = false
+			var level := Vector3(fwd.x, 0, fwd.z).normalized()
+			var flat := Vector3(v.x, 0, v.z)
+			var f := flat.dot(level)
+			if flying:
+				fly_meter = maxf(0.0, fly_meter - dt)
+				if throttle > 0.05:
+					f = move_toward(f, maxf(f, top), float(spec["accel"]) * dt)
+				v.y = move_toward(v.y, FLY_CLIMB, 45.0 * dt)
+			else:
+				f = move_toward(f, 0.0, 1.5 * dt)
+				v.y = maxf(v.y + g.y * dt, -GLIDE_FALL)
+			flat = flat.lerp(level * f, 1.0 - exp(-3.0 * dt))
+			v = Vector3(flat.x, v.y, flat.z)
 		else:
 			v += g * dt
 			boosting = false
@@ -489,6 +523,9 @@ class HoverVehicle extends CharacterBody3D:
 			top = spec["boost_top"]
 			boost_meter = maxf(0.0, boost_meter - dt)
 			_boost_rest = BOOST_DELAY
+			if not _was_boosting and f > 2.0:
+				f = minf(f + BOOST_SHOVE, top)
+		_was_boosting = boosting
 		if throttle > 0.05:
 			if f < -0.5:
 				f = move_toward(f, 0.0, float(spec["brake"]) * dt)
@@ -506,8 +543,8 @@ class HoverVehicle extends CharacterBody3D:
 				f = move_toward(f, throttle * float(spec["reverse"]), float(spec["accel"]) * 0.8 * dt)
 		else:
 			var decel: float = float(spec["coast"]) + float(spec["drag"]) * absf(f)
-			if not driven:
-				decel += 3.0
+			if not driven and absf(f) > 1.5:
+				decel = ROLL_DECEL
 			if absf(f) < 1.5:
 				decel += 4.0   # holds it still when parked, on a slope too
 			f = move_toward(f, 0.0, decel * dt)
@@ -862,6 +899,9 @@ class HoverVehicle extends CharacterBody3D:
 		yaw_rate = 0.0
 		boost_meter = BOOST_MAX
 		boosting = false
+		fly_meter = FLY_MAX
+		flying = false
+		gliding = false
 		_flip_time = 0.0
 		_stuck_time = 0.0
 		_prev_forward = 0.0

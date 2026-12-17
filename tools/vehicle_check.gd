@@ -27,13 +27,14 @@ class Driver extends Node:
 	var input := Vector2.ZERO
 	var boost := false
 	var brake := false
+	var lift := false
 
 	func _ready() -> void:
 		process_physics_priority = -10
 
 	func _physics_process(delta: float) -> void:
 		if target != null and is_instance_valid(target) and target.alive:
-			target.drive(delta, input, boost, brake)
+			target.drive(delta, input, boost, brake, lift)
 
 var world: Node3D
 var manager
@@ -108,6 +109,7 @@ func _release() -> void:
 	driver.input = Vector2.ZERO
 	driver.boost = false
 	driver.brake = false
+	driver.lift = false
 
 # Height of a point above whatever is under it, or INF when there is nothing within 30 m.
 func _above_ground(at: Vector3, skip: Array) -> float:
@@ -550,6 +552,24 @@ func _run() -> void:
 
 	# ---- freeing the manager leaves nothing behind
 	_release()
+	# Flight, glide and rolling on without a driver.
+	_release()
+	_place(car, Vector3(-52, 0, 52), 0.0)
+	await _ticks(_seconds(1.5))
+	var floor_y: float = car.global_position.y
+	_drive(car, Vector2.ZERO)
+	driver.lift = true
+	await _ticks(_seconds(1.6))
+	var up_y: float = car.global_position.y
+	_check(up_y - floor_y > 6.0, "the car flies while jump is held (+%.1f m)" % (up_y - floor_y))
+	await _ticks(_seconds(1.2))
+	_check(car.fly_meter <= 0.0, "the flight runs out")
+	await _ticks(_seconds(0.8))
+	_check(car.velocity.y < 0.0 and car.velocity.y > -Vehicles.GLIDE_FALL - 0.5, "then it glides down slowly (%.1f m/s)" % car.velocity.y)
+	_release()
+	_place(car, Vector3(0, 0, 52), PI * 0.5, 30.0)
+	await _ticks(_seconds(1.5))
+	_check(Vector2(car.velocity.x, car.velocity.z).length() > 20.0, "with nobody driving it keeps rolling (%.1f m/s after 1.5 s)" % Vector2(car.velocity.x, car.velocity.z).length())
 	manager.queue_free()
 	manager = null
 	await _ticks(3)

@@ -211,6 +211,10 @@ func _draw_vehicle() -> void:
 	if boost != null and boost_max != null and float(boost_max) > 0.0:
 		draw_rect(Rect2(at + Vector2(14, 40), Vector2(222, 3)), Color(ENERGY, 0.16))
 		draw_rect(Rect2(at + Vector2(14, 40), Vector2(222 * clampf(float(boost) / float(boost_max), 0.0, 1.0), 3)), ENERGY)
+	if ride.kind != "bike" and riding.seat == 0:
+		var fly: float = clampf(float(ride.fly_meter) / 2.2, 0.0, 1.0)
+		draw_rect(Rect2(at + Vector2(14, 45), Vector2(222, 3)), Color(BONE, 0.14))
+		draw_rect(Rect2(at + Vector2(14, 45), Vector2(222 * fly, 3)), Color(BONE, 0.9))
 
 # Only the gun in your hands; the others are specks.
 func _draw_weapon() -> void:

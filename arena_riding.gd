@@ -17,7 +17,8 @@ const Navigation := preload("res://arena_navigation.gd")
 const REACH := 4.5            # how close you must stand to a seat to take it
 const SEND_EVERY := 0.05      # transform updates from the machine that simulates a vehicle
 const REST_EVERY := 1.0       # ...and how often for one that is standing still
-const BAIL_SPEED := 22.0      # faster than this, you cannot get out
+const BAIL_HOP := 6.0         # upward speed when you jump out of a moving vehicle
+const BOOST_FOV := 17.0       # how far the view opens up while the boost is lit
 const CHASE := {"car": [7.5, 2.4], "bike": [5.2, 1.7]}   # chase camera distance and height above the eye
 const GUN := {"car": [0.12, 16, 220.0], "bike": [0.10, 12, 200.0]}   # driver cannon: seconds a shot, damage, range
 const ENTER_CHECK := 9.0      # the host's limit on how far a requester may stand from a vehicle
@@ -125,15 +126,21 @@ func toggle_camera() -> void:
 func leave() -> void:
 	if not riding():
 		return
-	if absf(ride.speed()) > BAIL_SPEED:
-		game._feedback("TOO FAST TO GET OUT", 1.2, 2)
-		return
+	var motion: Vector3 = ride.velocity
+	var moving := motion.length() > 8.0
 	var spot: Vector3 = ride.safe_exit(seat)
 	if spot == Vector3.INF:
-		game._feedback("NO ROOM TO GET OUT HERE", 1.2, 2)
-		return
+		if not moving:
+			game._feedback("NO ROOM TO GET OUT HERE", 1.2, 2)
+			return
+		# Off a ramp or mid-flight there is no ground beside it: out over the roof.
+		spot = ride.global_position + Vector3.UP * 2.2
 	var vid: int = ride.vid
 	_alight_to(spot)
+	if moving:
+		# You keep most of its speed and the vehicle carries on without you.
+		game.player.velocity = Vector3(motion.x * 0.8, maxf(motion.y, 0.0) + BAIL_HOP, motion.z * 0.8)
+		game.air_momentum = true
 	manager.vacate(mp.me())
 	if mp.connected() and not mp.authority():
 		_send({"t": "vl", "v": vid})
@@ -205,7 +212,8 @@ func _board(vehicle, wanted_seat: int) -> void:
 	var role := "DRIVING" if seat == 0 else ("GUNNER" if seat == 2 else "PASSENGER")
 	var keys := "%s GET OUT  •  %s SEAT  •  %s CAMERA" % [_key("use"), _key("seat"), _key("camera")]
 	if seat == 0:
-		game._feedback("%s  •  W/S GO AND BRAKE  •  A/D STEER  •  %s BOOST  •  FIRE CANNON  •  %s" % [role, _key("sprint"), keys], 4.0, 2)
+		var fly := "  •  %s FLY, HOLD TO GLIDE" % _key("jump") if vehicle.kind != "bike" else ""
+		game._feedback("%s  •  W/S GO AND BRAKE  •  A/D STEER  •  %s BOOST%s  •  FIRE CANNON  •  %s" % [role, _key("sprint"), fly, keys], 4.0, 2)
 	else:
 		game._feedback("%s  •  YOUR GUNS WORK FROM HERE  •  %s" % [role, keys], 3.0, 2)
 
@@ -224,6 +232,7 @@ func _alight_to(spot: Vector3) -> void:
 	player.velocity = Vector3.ZERO
 	game.camera.position = Vector3(0, game.STAND_EYE, 0)
 	game.camera.rotation.x = 0.0
+	game.camera.fov = game.HIP_FOV
 	if is_instance_valid(rig):
 		rig.queue_free()
 	rig = null
@@ -260,7 +269,10 @@ func physics(delta: float) -> bool:
 		return false
 	if seat == 0 and ride.local_control and ride.alive:
 		var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		ride.drive(delta, input, Input.is_action_pressed("sprint"), Input.is_action_pressed("jump") or Input.is_action_pressed("crouch"))
+		# In the car jump is the flight and crouch the handbrake; the bike brakes on either.
+		var car: bool = ride.kind != "bike"
+		var brake: bool = Input.is_action_pressed("crouch") or (not car and Input.is_action_pressed("jump"))
+		ride.drive(delta, input, Input.is_action_pressed("sprint"), brake, car and Input.is_action_pressed("jump"))
 	var player: CharacterBody3D = game.player
 	var at: Transform3D = ride.seat_transform(seat)
 	player.global_position = at.origin
@@ -280,6 +292,8 @@ func frame(delta: float) -> void:
 		return
 	hint = ""
 	var camera: Camera3D = game.camera
+	var open_up: float = BOOST_FOV if seat == 0 and ride.boosting else 0.0
+	camera.fov = lerpf(camera.fov, game.HIP_FOV + open_up, minf(1.0, delta * 7.0))
 	var eye := Vector3(0, game.STAND_EYE, 0)
 	if third_person:
 		var setting: Array = CHASE.get(ride.kind, CHASE.car)
