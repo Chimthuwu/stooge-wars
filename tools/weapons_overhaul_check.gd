@@ -215,7 +215,7 @@ func _glaive_checks() -> void:
 	_check("sticky alt detonates deployed mines", laid == 2 and game.extras.bolts.filter(func(b): return b.kind == "sticky").size() == 0)
 
 func _arena_pickups() -> void:
-	for arena in MapCatalog.ARENA_COUNT:
+	for arena in MapCatalog.arenas():
 		game.arena_choice = arena
 		game._build_arena()
 		game._place_pickups()

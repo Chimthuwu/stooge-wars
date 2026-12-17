@@ -664,7 +664,9 @@ func bot_tick(bot, delta: float) -> bool:
 	var target = bot.player
 	var far: float = INF if target == null or target == bot.bot or not is_instance_valid(target) else vehicle.global_position.distance_to(target.global_position)
 	# Out when the fight is close, when the vehicle is about to go, or on a small arena's whim.
-	if int(mine[1]) == 0 and (far < 22.0 and absf(vehicle.speed()) < 8.0 or vehicle.health < vehicle.max_health * 0.2):
+	# Out when the road has run out under a target on another level (a roof or a walkway): it is a walk from here.
+	var road_ended: bool = bool(plan.get("arrived", false)) and absf(vehicle.speed()) < 8.0
+	if int(mine[1]) == 0 and (far < 22.0 and absf(vehicle.speed()) < 8.0 or road_ended or vehicle.health < vehicle.max_health * 0.2):
 		var spot: Vector3 = vehicle.safe_exit(int(mine[1]))
 		if spot != Vector3.INF:
 			manager.vacate(bot.id)
@@ -726,6 +728,7 @@ func _bot_drive(bot, vehicle, plan: Dictionary, delta: float) -> void:
 			continue
 		aim = point
 		break
+	plan.arrived = bool(game.arena_info.get("road_only", false)) and not nodes.is_empty() and plan.route.is_empty() and absf(goal.y - vehicle.global_position.y) > 5.0 and Vector2(goal.x - vehicle.global_position.x, goal.z - vehicle.global_position.z).length() > 22.0
 	var flat := Vector3(aim.x - vehicle.global_position.x, 0, aim.z - vehicle.global_position.z)
 	var forward: Vector3 = -vehicle.global_transform.basis.z
 	forward.y = 0.0

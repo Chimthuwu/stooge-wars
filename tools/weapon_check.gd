@@ -4,7 +4,7 @@ extends SceneTree
 #   godot --headless --path . --script res://tools/weapon_check.gd
 
 const GUNS := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
-const ARENAS := MapCatalog.ARENA_COUNT
+const ARENAS := MapCatalog.ARENA_COUNT  # ids; loops use MapCatalog.arenas()
 
 var game: Node
 var frame := 0
@@ -118,7 +118,7 @@ func _hold_target() -> void:
 	target.bot.velocity = Vector3.ZERO
 
 func _pickups() -> void:
-	for arena in ARENAS:
+	for arena in MapCatalog.arenas():
 		game.arena_choice = arena
 		game._build_arena()
 		game._place_pickups()

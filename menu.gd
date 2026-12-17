@@ -22,6 +22,9 @@ const MAPS := [
 	{"name": "DECK 16", "about": "Classic UT99 industrial arena: slime vats, twin lifts, sniper ledges and tight combat."},
 	{"name": "STONE QUARRY", "about": "The largest arena: a 120 m quarry floor and a stone plateau in the middle, up four ramps."},
 	{"name": "DUSTBOWL DIVIDE", "about": "Wide open ground made for the vehicles."},
+	{"name": "LOWLINE", "about": "A housing district under the expressway: night market, court, murals and a boulevard loop. Vehicles."},
+	{"name": "BLACKWATER LOCK", "about": "A flood-control complex at night: crest road, drained chamber, pump galleries and a maintenance gantry. Vehicles."},
+	{"name": "VICE DISTRICT", "about": "Neon boulevard, casino strip and an underground bypass: three ways to run. Vehicles."},
 	{"name": "CITY TO MOON", "about": "Tower City's dense core, highways, landmarks and train, with a direct climb to the moon."},
 	{"name": "JOURNEY", "about": "You wake at the bottom. Nothing is explained."},
 ]
@@ -390,7 +393,7 @@ func maps_of(world: bool) -> Array:
 	# Journey is launched from its own entry and is not a place a room can be in.
 	if world:
 		return range(game.SKY, JOURNEY)
-	return range(0, game.SKY)
+	return MapCatalog.arenas()
 
 func map_info(index: int) -> Dictionary:
 	if index >= 0 and index < MAPS.size():

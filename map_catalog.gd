@@ -8,7 +8,7 @@ class_name MapCatalog
 
 # Bumped whenever the numbering below changes. Rooms compare it before they trust a map index
 # from the other end of the connection.
-const VERSION := 5
+const VERSION := 6
 
 const BRIDGEWORKS := 0
 const FOUNDRY := 1
@@ -18,10 +18,13 @@ const PSYCHOSIS_BASIN := 4
 const DECK16 := 5
 const QUARRY := 6
 const DUSTBOWL := 7
-const CITY_TO_MOON := 8
-const JOURNEY := 9
+const LOWLINE := 8
+const BLACKWATER_LOCK := 9
+const VICE_DISTRICT := 10
+const CITY_TO_MOON := 11
+const JOURNEY := 12
 
-const ARENA_COUNT := 8
+const ARENA_COUNT := 11
 const SKY := CITY_TO_MOON        # the open worlds start here
 const LAST := JOURNEY
 
@@ -34,6 +37,9 @@ const NAMES := [
 	"DECK 16",
 	"STONE QUARRY",
 	"DUSTBOWL DIVIDE",
+	"LOWLINE",
+	"BLACKWATER LOCK",
+	"VICE DISTRICT",
 	"CITY TO MOON",
 	"JOURNEY",
 ]
@@ -47,6 +53,9 @@ const ABOUT := [
 	"Classic UT99 industrial arena: slime vats, twin lifts, sniper ledges and tight combat.",
 	"A 400 m open-pit quarry at dusk: terraces, haul roads, a crusher plant, tunnels and a bridge over the pit. Vehicles.",
 	"Two walled bases across a dry riverbed, with a mesa road, the badlands and a broken dam between. Vehicles.",
+	"A housing district under the expressway: night market, court, murals and a boulevard loop. Vehicles.",
+	"A flood-control complex at night: crest road, drained chamber, pump galleries and a maintenance gantry. Vehicles.",
+	"Neon boulevard, casino strip and an underground bypass: three ways to run. Vehicles.",
 	"Tower City's dense core, highways, landmarks and train, with a direct climb to the moon.",
 	"You wake at the bottom. Nothing is explained.",
 ]
@@ -61,8 +70,12 @@ const LEGACY_MAPS_V2 := [0, 1, 2, 3, 4, CITY_TO_MOON, JOURNEY]
 const LEGACY_MAPS_V3 := [0, 1, 2, 3, 4, DECK16, CITY_TO_MOON, JOURNEY]
 # v4: the same arenas and the 120 m quarry, without Dustbowl Divide, so the open worlds moved up one.
 const LEGACY_MAPS_V4 := [0, 1, 2, 3, 4, DECK16, QUARRY, CITY_TO_MOON, JOURNEY]
+# v5: the arenas ended at Dustbowl (7); City to Moon was 8 and Journey 9.
+const LEGACY_MAPS_V5 := [0, 1, 2, 3, 4, DECK16, QUARRY, DUSTBOWL, CITY_TO_MOON, JOURNEY]
+# Reserved arena slots with no world behind them yet.
+const UPCOMING_ARENAS := [BLACKWATER_LOCK, VICE_DISTRICT]
 # The large arenas, built for the hover car and bike as well as on foot.
-const VEHICLE_MAPS := [QUARRY, DUSTBOWL]
+const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE]
 
 static func count() -> int:
 	return LAST + 1
@@ -80,7 +93,7 @@ static func has_vehicles(index: int) -> bool:
 	return index in VEHICLE_MAPS
 
 static func is_arena(index: int) -> bool:
-	return index >= 0 and index < ARENA_COUNT
+	return index >= 0 and index < ARENA_COUNT and index not in UPCOMING_ARENAS
 
 static func is_open_world(index: int) -> bool:
 	return index >= SKY and index <= LAST
@@ -93,7 +106,8 @@ static func room_worlds() -> Array:
 static func arenas() -> Array:
 	var list: Array = []
 	for i in ARENA_COUNT:
-		list.append(i)
+		if is_arena(i):
+			list.append(i)
 	return list
 
 static func worlds() -> Array:
@@ -125,6 +139,10 @@ static func migrate(old_index: int, from_version: int = 1) -> int:
 	if from_version == 4:
 		if old_index >= 0 and old_index < LEGACY_MAPS_V4.size():
 			return int(LEGACY_MAPS_V4[old_index])
+		return BRIDGEWORKS
+	if from_version == 5:
+		if old_index >= 0 and old_index < LEGACY_MAPS_V5.size():
+			return int(LEGACY_MAPS_V5[old_index])
 		return BRIDGEWORKS
 	if valid(old_index):
 		return old_index

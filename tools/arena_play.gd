@@ -11,7 +11,7 @@ extends SceneTree
 
 const Navigation := preload("res://arena_navigation.gd")
 const MAPS := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX,
-	MapCatalog.YARD, MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL]
+	MapCatalog.YARD, MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL, MapCatalog.LOWLINE]
 const SECONDS := 60.0
 
 var game: Node
@@ -149,6 +149,9 @@ func _park() -> Vector3:
 		MapCatalog.DUSTBOWL:
 			# The west base's sniper roost: stairs, a roof and a ramp up from the hall.
 			return Vector3(-194.0, 15.2, -37.0)
+		MapCatalog.LOWLINE:
+			# The radio roof at 14 m: the walkway, then one of two stairs.
+			return Vector3(77.0, 14.2, -13.0)
 	return Vector3.ZERO
 
 func _judge(body) -> void:

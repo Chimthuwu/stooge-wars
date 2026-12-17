@@ -52,6 +52,10 @@ func _process(_delta: float) -> bool:
 		if index >= MAPS:
 			_finish()
 			return true
+		if not MapCatalog.is_arena(index):
+			_check("reserved map %d is not offered" % index, not MapCatalog.arenas().has(index))
+			index += 1
+			return false
 		game.arena_choice = index
 		game.mp.bot_count = 0
 		game._build_arena()

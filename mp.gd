@@ -132,7 +132,7 @@ func _do_admin(op: String, value) -> void:
 	var number := int(value) if (value is int or value is float or value is bool) else 0
 	match op:
 		"map":
-			if number >= 0 and number < game.SKY:
+			if MapCatalog.is_arena(number):
 				game.switch_map(number)
 		"bots":
 			configure(teams_mode, number, skill)

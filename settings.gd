@@ -382,8 +382,9 @@ func load_match() -> void:
 	if schema < MapCatalog.VERSION:
 		saved_map = MapCatalog.migrate(saved_map, schema)
 		saved_last_arena = MapCatalog.migrate(saved_last_arena, schema)
-		saved_last_world = MapCatalog.migrate(saved_last_world, schema)
-	game.arena_choice = saved_map if MapCatalog.valid(saved_map) else MapCatalog.BRIDGEWORKS
+		if saved_last_world != -1:
+			saved_last_world = MapCatalog.migrate(saved_last_world, schema)
+	game.arena_choice = saved_map if (MapCatalog.is_arena(saved_map) or MapCatalog.is_open_world(saved_map)) else MapCatalog.BRIDGEWORKS
 	last_arena = saved_last_arena if MapCatalog.is_arena(saved_last_arena) else MapCatalog.BRIDGEWORKS
 	last_world = saved_last_world if (saved_last_world == -1 or MapCatalog.is_open_world(saved_last_world)) else MapCatalog.CITY_TO_MOON
 	_note_arena()

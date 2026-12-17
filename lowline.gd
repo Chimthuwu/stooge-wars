@@ -1,0 +1,420 @@
+extends RefCounted
+# LOWLINE: a lived-in housing district under an expressway, 420 m by 360 m of play, at night.
+# Original layout for the hover car, the hover bike and people on foot.
+#
+#   x west (-) to east (+), z north (-) to south (+). Street 0 m, walkway 7 m, roofs 14 m.
+#
+#   boulevard   a 16 m loop on x = +-158 and z = +-125, corners cut, enclosed by a perimeter wall
+#   bus depot   a 12 m roofed cut across the middle (z -48) joining both sides of the boulevard,
+#               with an office behind each of its two pedestrian doors
+#   night market  (-52, 24): stalls round the edge, crates in the middle, and an 8 m alley north
+#               of it that only a bike or a person is meant to take (it is not in the vehicle graph)
+#   court       (54, 42): low cover round a caged court, an apartment on three sides and two
+#               parallel foot alleys back to the market
+#   radio roof  (77, -13) at 14 m: a walkway at 7 m with stairs at both ends, then two separate
+#               routes up (the walkway's own stair, and a balcony stair on the east face)
+#   motor pools (-122, 95) and (122, -95): walled yards, a car and two bikes each, with a service
+#               lane to the boulevard and a separate foot exit toward the middle
+#
+# Everything here is plain boxes with box collision, laid out deterministically.
+
+const Builder := preload("res://arena_builder.gd")
+const Navigation := preload("res://arena_navigation.gd")
+
+const EDGE := Vector2(208.0, 178.0)
+const VOID_Y := -12.0
+const ROOF := 14.0
+const WALK := 7.0
+
+const ASPHALT := Color(0.13, 0.14, 0.16)
+const CONCRETE := Color(0.20, 0.21, 0.23)
+const PATCH := Color(0.27, 0.27, 0.28)
+const BRICK := Color(0.26, 0.19, 0.17)
+const DOOR := Color(0.18, 0.30, 0.30)
+const STEELC := Color(0.16, 0.17, 0.19)
+const AMBER := Color(1.0, 0.62, 0.22)
+const CYAN := Color(0.30, 0.85, 1.0)
+const MURAL := [Color(0.62, 0.20, 0.30), Color(0.20, 0.45, 0.55), Color(0.70, 0.52, 0.18), Color(0.34, 0.26, 0.55)]
+
+# Apartment blocks, sealed boxes: x0, x1, z0, z1, height.
+const BLOCKS := [
+	[66, 92, -28, -2, 14],        # radio block
+	[-138, -100, -110, -70, 14], [-138, -100, -30, 10, 14], [-138, -100, 40, 70, 14],
+	[-100, -84, 4, 46, 14],
+	[-66, -56, -36, -2, 14], [-48, -38, -36, -2, 14],
+	[-100, -60, 56, 88, 14], [-44, -10, 56, 88, 14],
+	[38, 70, 56, 80, 14], [74, 100, 28, 60, 14], [4, 30, 40, 66, 14],
+	[118, 138, -30, 0, 14], [104, 138, 20, 60, 14], [104, 138, 70, 105, 14],
+	[-100, -60, -112, -76, 14], [-30, 30, -112, -76, 14], [50, 100, -112, -76, 14],
+]
+
+static var _mats := {}
+
+static func grade() -> Dictionary:
+	return {
+		"sky_energy": 0.45,
+		"ambient": Color(0.30, 0.34, 0.44),
+		"fog": Color(0.05, 0.07, 0.10),
+		"fog_density": 0.0045,
+		"exposure": 1.2,
+		"glow": 0.42,
+		"light_a": Color(0.55, 0.68, 0.95),
+		"light_energy": 0.9,
+		"light_rotation": Vector3(-48.0, 40.0, 0.0),
+	}
+
+# A dark city sky with a sodium haze at the horizon.
+static func sky() -> Texture2D:
+	if _mats.has("sky"):
+		return _mats["sky"]
+	var image := Image.create(256, 128, false, Image.FORMAT_RGB8)
+	for y in 128:
+		var up := 1.0 - float(y) / 64.0
+		var col := Color(0.30, 0.18, 0.12).lerp(Color(0.02, 0.04, 0.09), clampf(up * 1.6, 0.0, 1.0)) if up >= 0.0 else Color(0.06, 0.05, 0.05)
+		for x in 256:
+			image.set_pixel(x, y, col)
+	var texture := ImageTexture.create_from_image(image)
+	_mats["sky"] = texture
+	return texture
+
+static func _m(color: Color, metallic: float = 0.1, rough: float = 0.85, glow: float = 0.0) -> StandardMaterial3D:
+	var key := [color, metallic, rough, glow]
+	if not _mats.has(key):
+		_mats[key] = Builder.create_material(color, metallic, rough, color if glow > 0.0 else Color.BLACK, glow)
+	return _mats[key]
+
+class Site extends RefCounted:
+	var root: Node3D
+	var spawns: Array = []
+	var pickups: Array = []
+	var spots: Array = []
+	var ramps: Array = []
+	var stairs: Array = []
+	var nav: Dictionary = {}
+	var edges: Array = []
+	var vnodes: Dictionary = {}
+	var vedges: Array = []
+	var vspawns: Array = []
+	var n := 0
+
+	func node(id: String, at: Vector3) -> void:
+		nav[id] = at
+
+	func chain(ids: Array) -> void:
+		for i in ids.size() - 1:
+			edges.append([ids[i], ids[i + 1]])
+
+	func vnode(id: String, at: Vector3) -> void:
+		vnodes[id] = at
+
+	func vchain(ids: Array) -> void:
+		for i in ids.size() - 1:
+			vedges.append([ids[i], ids[i + 1]])
+
+# ------------------------------------------------------------------ the build
+
+static func build(root: Node3D) -> Dictionary:
+	var site := Site.new()
+	site.root = root
+	_ground(site)
+	_blocks(site)
+	_depot(site)
+	_market(site)
+	_court(site)
+	_radio(site)
+	for k in 2:
+		_pool(site, k)
+	_expressway(site)
+	_graphs(site)
+	_loot(site)
+	_lamps(site)
+	Builder.join_details(root)
+	var fence := Builder.Fence.new()
+	fence.name = "Fence"
+	fence.half = EDGE
+	fence.top = 60.0
+	root.add_child(fence)
+	var spawn_list: Array = site.spawns
+	return {
+		"player_spawn": spawn_list[0], "bot_spawn": spawn_list[1], "spawn_points": spawn_list,
+		"gravity": 15.0, "jump": 7.6, "air_jump": 7.6,
+		"dodge_speed": 10.0, "dodge_time": 0.20, "dodge_cooldown": 0.8,
+		"jump_pads": [],
+		"ramps": site.ramps, "stairs": site.stairs,
+		"pickups": site.pickups,
+		"portal_spot": Vector3(0, 0.8, 20),
+		"weapon_spots": site.spots,
+		"nav_reach": 1.6, "nav_replan": 0.5,
+		"nav_nodes": site.nav, "nav_edges": site.edges,
+		"strict_nav_graph": true,
+		"void_y": VOID_Y,
+		"bot_speed": Navigation.BOT_SPEED, "bot_strafe_speed": Navigation.BOT_STRAFE_SPEED,
+		"vehicle_spawns": site.vspawns,
+		"vehicle_nodes": site.vnodes, "vehicle_edges": site.vedges,
+		"vehicle_jumps": [],
+		"vehicle_respawn": 20.0,
+		"large": true,
+		# Cars stop at the road: a bot goes the rest of the way on foot when the target is on another level.
+		"road_only": true,
+	}
+
+static func _box(site: Site, x0: float, x1: float, z0: float, z1: float, y0: float, y1: float, mat: StandardMaterial3D) -> void:
+	site.n += 1
+	Builder.add_box(site.root, "Lowline%d" % site.n, Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5),
+		Vector3(x1 - x0, y1 - y0, z1 - z0), mat)
+
+static func _trim(site: Site, x0: float, x1: float, z0: float, z1: float, y0: float, y1: float, mat: StandardMaterial3D) -> void:
+	site.n += 1
+	Builder.add_detail(site.root, "LowlineTrim%d" % site.n, Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5),
+		Vector3(x1 - x0, y1 - y0, z1 - z0), mat)
+
+# Four walls and a roof round a room, with one door gap in the named side ("n","s","e","w").
+static func _room(site: Site, x0: float, x1: float, z0: float, z1: float, h: float, side: String, c: float, w: float, mat: StandardMaterial3D) -> void:
+	var t := 0.6
+	var openings := func(s: String) -> Array:
+		return [{"lo": c - w * 0.5, "hi": c + w * 0.5, "top": 3.2}] if s == side else []
+	Builder.add_wall(site.root, "RoomN", "z", z0, z0 + t, x0, x1, 0.0, h, openings.call("n"), mat)
+	Builder.add_wall(site.root, "RoomS", "z", z1 - t, z1, x0, x1, 0.0, h, openings.call("s"), mat)
+	Builder.add_wall(site.root, "RoomW", "x", x0, x0 + t, z0, z1, 0.0, h, openings.call("w"), mat)
+	Builder.add_wall(site.root, "RoomE", "x", x1 - t, x1, z0, z1, 0.0, h, openings.call("e"), mat)
+	_box(site, x0, x1, z0, z1, h, h + 0.4, mat)
+
+static func _ground(site: Site) -> void:
+	Builder.add_box(site.root, "Street", Vector3(0, -0.5, 0), Vector3(420, 1, 360), _m(ASPHALT, 0.2, 0.55))
+	# Wet-looking patches and lane paint, flat on the road and not solid.
+	for sx in [-1.0, 1.0]:
+		_trim(site, sx * 158.0 - 0.15, sx * 158.0 + 0.15, -117, 117, 0.0, 0.03, _m(Color(0.7, 0.65, 0.4)))
+	for sz in [-1.0, 1.0]:
+		_trim(site, -150, 150, sz * 125.0 - 0.15, sz * 125.0 + 0.15, 0.0, 0.03, _m(Color(0.7, 0.65, 0.4)))
+	_trim(site, -34, 34, -48.15, -47.85, 0.0, 0.03, _m(Color(0.7, 0.65, 0.4)))
+	for patch in [Vector4(-20, 70, 14, 9), Vector4(60, 100, 10, 7), Vector4(-90, -20, 12, 8), Vector4(20, 10, 9, 14)]:
+		_trim(site, patch.x - patch.z, patch.x + patch.z, patch.y - patch.w, patch.y + patch.w, 0.0, 0.025, _m(PATCH, 0.4, 0.3))
+	# The perimeter wall, outside the boulevard.
+	var wall := _m(CONCRETE)
+	_box(site, -176, 176, -142, -138, 0, 12, wall)
+	_box(site, -176, 176, 138, 142, 0, 12, wall)
+	_box(site, -176, -172, -138, 138, 0, 12, wall)
+	_box(site, 172, 176, -138, 138, 0, 12, wall)
+	# Murals on the wall's inner face: one flat colour field each.
+	for i in 8:
+		var x := -140.0 + i * 40.0
+		_trim(site, x, x + 22, -137.9, -137.8, 2.0, 7.0, _m(MURAL[i % 4], 0.0, 0.9))
+		_trim(site, x, x + 22, 137.8, 137.9, 2.0, 7.0, _m(MURAL[(i + 2) % 4], 0.0, 0.9))
+
+static func _blocks(site: Site) -> void:
+	var i := 0
+	for b in BLOCKS:
+		var mat := _m(BRICK.lerp(CONCRETE, 0.25 * (i % 3)))
+		_box(site, b[0], b[1], b[2], b[3], 0, b[4], mat)
+		# Lit windows in two bands on the two long faces, and a cyan sign by the door side.
+		var win := _m(AMBER, 0.0, 0.5, 1.4)
+		for band in 2:
+			var y := 3.0 + band * 4.5
+			for x in range(int(b[0]) + 3, int(b[1]) - 3, 6):
+				if (x + band + i) % 3 != 0:
+					_trim(site, x, x + 2.2, b[2] - 0.05, b[2], y, y + 1.6, win)
+					_trim(site, x, x + 2.2, b[3], b[3] + 0.05, y, y + 1.6, win)
+		_trim(site, (b[0] + b[1]) * 0.5 - 2, (b[0] + b[1]) * 0.5 + 2, b[3], b[3] + 0.1, 8.5, 9.1, _m(CYAN, 0.0, 0.4, 1.6))
+		i += 1
+
+static func _depot(site: Site) -> void:
+	var mat := _m(CONCRETE)
+	# Two long walls with a door each, a roof 6 m up, open at both ends to the boulevard.
+	Builder.add_wall(site.root, "DepotN", "z", -55.5, -54.5, -40, 40, 0.0, 6.0, [{"lo": -30.0, "hi": -26.0, "top": 3.2}], mat)
+	Builder.add_wall(site.root, "DepotS", "z", -41.5, -40.5, -40, 40, 0.0, 6.0, [{"lo": 28.0, "hi": 32.0, "top": 3.2}], mat)
+	_box(site, -40, 40, -55.5, -40.5, 6.0, 6.6, mat)
+	# Offices behind the doors.
+	_room(site, -38, -22, -66, -55.5, 4.0, "s", -28.0, 4.0, mat)
+	_room(site, 22, 38, -40.5, -30, 4.0, "n", 30.0, 4.0, mat)
+	for x in [-30.0, -10.0, 10.0, 30.0]:
+		_trim(site, x - 1.5, x + 1.5, -47.2, -46.8, 5.6, 5.8, _m(Color(0.75, 0.82, 0.9), 0.0, 0.4, 1.8))
+
+static func _market(site: Site) -> void:
+	var stall := _m(Color(0.30, 0.22, 0.18))
+	var awn := _m(Color(0.55, 0.22, 0.30), 0.0, 0.9)
+	# Stalls down the west and east edges and along the south, with a 5 m lane through the middle.
+	for k in 7:
+		var z := 6.0 + k * 6.0
+		_box(site, -82, -78, z, z + 4, 0, 2.4, stall)
+		_trim(site, -83, -76, z - 0.5, z + 4.5, 2.4, 2.7, awn)
+		_box(site, -26, -22, z, z + 4, 0, 2.4, stall)
+		_trim(site, -28, -21, z - 0.5, z + 4.5, 2.4, 2.7, awn)
+	# Crates in the middle, offset so the lane bends: a chicane for a bike.
+	_box(site, -62, -57, 14, 18, 0, 1.4, stall)
+	_box(site, -47, -42, 22, 26, 0, 1.4, stall)
+	_box(site, -62, -57, 30, 34, 0, 1.4, stall)
+	_box(site, -47, -42, 38, 42, 0, 1.4, stall)
+	_box(site, -60, -56, 4, 6, 0, 2.0, stall)
+
+static func _court(site: Site) -> void:
+	var cover := _m(Color(0.26, 0.28, 0.30))
+	# Low cover round the court with four 6 m entrances, and the court's own floor.
+	_trim(site, 38, 70, 31, 53, 0.0, 0.04, _m(Color(0.20, 0.34, 0.30), 0.3, 0.5))
+	for e in [[38, 70, 31, 32], [38, 70, 52, 53]]:
+		_box(site, e[0], e[0] + 12, e[2], e[3], 0, 1.3, cover)
+		_box(site, e[1] - 12, e[1], e[2], e[3], 0, 1.3, cover)
+	_box(site, 38, 39, 31, 40, 0, 1.3, cover)
+	_box(site, 38, 39, 44, 53, 0, 1.3, cover)
+	_box(site, 69, 70, 31, 40, 0, 1.3, cover)
+	_box(site, 69, 70, 44, 53, 0, 1.3, cover)
+	# Hoops, standing as posts.
+	for x in [42.0, 66.0]:
+		_trim(site, x - 0.15, x + 0.15, 41.85, 42.15, 0, 3.4, _m(STEELC, 0.6, 0.4))
+		_trim(site, x - 0.9, x + 0.9, 41.9, 42.1, 3.3, 3.5, _m(Color(0.9, 0.9, 0.9)))
+
+static func _stairs(site: Site, label: String, bottom: Vector3, top: Vector3, width: float) -> void:
+	Builder.add_stairs(site.root, label, bottom, top, width, _m(CONCRETE.lightened(0.1)))
+	site.stairs.append({"entry": bottom, "landing": top})
+
+static func _radio(site: Site) -> void:
+	var deck := _m(CONCRETE.lightened(0.08))
+	# The walkway at 7 m on three posts, with its pad beside the radio block.
+	_box(site, 14, 56, -14, -10, WALK - 0.4, WALK, deck)
+	_box(site, 56, 66, -20, -3, WALK - 0.4, WALK, deck)
+	for x in [24.0, 40.0, 60.0]:
+		_box(site, x - 0.4, x + 0.4, -12.4, -11.6, 0, WALK - 0.4, _m(STEELC, 0.5, 0.5))
+	_box(site, 56, 57, -20, -19, 0, WALK - 0.4, _m(STEELC, 0.5, 0.5))
+	_box(site, 65, 66, -4, -3, 0, WALK - 0.4, _m(STEELC, 0.5, 0.5))
+	# West end down to the street, and the pad's own stair down, south.
+	_stairs(site, "WalkwayWestStairs", Vector3(-2, 0, -12), Vector3(14, WALK, -12), 3.0)
+	_stairs(site, "PadSouthStairs", Vector3(58, 0, 13), Vector3(58, WALK, -3), 3.0)
+	# Route 1 to the roof: up from the pad, onto a landing at 14 m flush with the roof's edge.
+	_box(site, 56, 66, -34, -20.5, ROOF - 0.5, ROOF, deck)
+	_box(site, 56, 57, -34, -33, 0, ROOF - 0.5, _m(STEELC, 0.5, 0.5))
+	_stairs(site, "RoofStairsA", Vector3(62, WALK, -4.5), Vector3(62, ROOF, -20.5), 3.0)
+	# Route 2: a balcony on the east face, reached from the street, then its own stair.
+	_box(site, 92, 98, -22, -3, WALK - 0.4, WALK, deck)
+	_box(site, 97, 98, -22, -21, 0, WALK - 0.4, _m(STEELC, 0.5, 0.5))
+	_box(site, 97, 98, -4, -3, 0, WALK - 0.4, _m(STEELC, 0.5, 0.5))
+	_stairs(site, "BalconyStairs", Vector3(114, 0, -10), Vector3(98, WALK, -10), 3.0)
+	_box(site, 92, 98, -34, -20.5, ROOF - 0.5, ROOF, deck)
+	_box(site, 97, 98, -34, -33, 0, ROOF - 0.5, _m(STEELC, 0.5, 0.5))
+	_stairs(site, "RoofStairsB", Vector3(95, WALK, -4.5), Vector3(95, ROOF, -20.5), 3.0)
+	# Parapet with gaps for the stair landings, and the mast.
+	var para := _m(CONCRETE)
+	_box(site, 66, 92, -28, -27.4, ROOF, ROOF + 1.1, para)
+	_box(site, 66, 92, -2.6, -2, ROOF, ROOF + 1.1, para)
+	_box(site, 91.4, 92, -27.4, -2.6, ROOF, ROOF + 1.1, para)
+	_box(site, 66, 66.6, -27.4, -2.6, ROOF, ROOF + 1.1, para)
+	_box(site, 78, 80, -16, -14, ROOF, ROOF + 1.5, para)
+	_trim(site, 78.6, 79.4, -15.4, -14.6, ROOF + 1.5, ROOF + 14.0, _m(STEELC, 0.7, 0.4))
+	_trim(site, 78.3, 79.7, -15.7, -14.3, ROOF + 13.0, ROOF + 14.2, _m(Color(1, 0.1, 0.1), 0.0, 0.4, 3.0))
+
+static func _pool(site: Site, k: int) -> void:
+	var s := -1.0 if k == 0 else 1.0
+	var cz := 95.0 if k == 0 else -95.0
+	var cx := 122.0 * s
+	var mat := _m(STEELC.lightened(0.05))
+	# Yard walls on the north and south, a pedestrian exit through the inner end, and a roofed bay.
+	_box(site, minf(cx - 28.0, cx + 28.0), maxf(cx - 28.0, cx + 28.0), cz - 12.5, cz - 11.5, 0, 5, mat)
+	_box(site, minf(cx - 28.0, cx + 28.0), maxf(cx - 28.0, cx + 28.0), cz + 11.5, cz + 12.5, 0, 5, mat)
+	var inner := cx - 16.0 * s
+	var gate_c := 8.0 if k == 0 else -8.0
+	Builder.add_wall(site.root, "PoolGate", "x", inner - 0.5, inner + 0.5, cz - 12.0, cz + 12.0, 0.0, 5.0, [{"lo": cz + gate_c - 2.0, "hi": cz + gate_c + 2.0, "top": 3.2}], mat)
+	var yaw := -PI * 0.5 if k == 0 else PI * 0.5
+	var out := -1.0 if k == 0 else 1.0     # toward the boulevard
+	site.vspawns.append({"kind": "car", "pos": Vector3(cx + out * 4.0, 0.0, cz), "yaw": yaw})
+	site.vspawns.append({"kind": "bike", "pos": Vector3(cx + out * 4.0, 0.0, cz - 7.0), "yaw": yaw})
+	site.vspawns.append({"kind": "bike", "pos": Vector3(cx + out * 4.0, 0.0, cz + 7.0), "yaw": yaw})
+	# Four infantry spawns in the yard's corners, off the lane.
+	for p in [Vector2(8, -9), Vector2(8, 9), Vector2(18, -9), Vector2(18, 9)]:
+		site.spawns.append(Vector3(cx + out * p.x, 0.2, cz + p.y))
+	_trim(site, cx - 4, cx + 4, cz - 0.1, cz + 0.1, 0.0, 0.03, _m(CYAN, 0.0, 0.5, 1.2))
+
+static func _expressway(site: Site) -> void:
+	# A landmark, not a road: a deck over the district's north edge on posts outside every lane.
+	var deck := _m(CONCRETE.darkened(0.2))
+	_trim(site, -210, 210, -160, -142, 22.0, 24.6, deck)
+	for x in range(-180, 181, 60):
+		_box(site, x - 1.5, x + 1.5, -157.5, -154.5, 0, 22.0, deck)
+	_trim(site, -210, 210, -160, -159.6, 24.6, 25.6, _m(STEELC, 0.5, 0.5))
+
+static func _lamps(site: Site) -> void:
+	for p in [Vector3(-52, 5, 24), Vector3(54, 6, 42), Vector3(0, 5.2, -48), Vector3(77, 16, -13), Vector3(-158, 7, 0), Vector3(158, 7, 0),
+			Vector3(0, 7, -125), Vector3(0, 7, 125), Vector3(-122, 6, 95), Vector3(122, 6, -95), Vector3(20, 6, -12)]:
+		Builder.add_arena_fill(site.root, p, Color(1.0, 0.7, 0.4) if p.y < 9.0 else CYAN, 26.0)
+
+# ------------------------------------------------------------------ graphs and loot
+
+static func _loot(site: Site) -> void:
+	# Four more spawns, one at each infantry hub, off the lanes.
+	for p in [Vector3(-30, 0.2, 14), Vector3(-72, 0.2, 52), Vector3(34, 0.2, 36), Vector3(84, 0.2, 14)]:
+		site.spawns.append(p)
+	# Interleave so the first two are on opposite sides (west pool, east pool), then the rest.
+	var west: Array = site.spawns.slice(0, 4)
+	var east: Array = site.spawns.slice(4, 8)
+	var hubs: Array = site.spawns.slice(8, 12)
+	site.spawns = [west[0], east[0], west[1], east[1], west[2], east[2], west[3], east[3]] + hubs
+	var spots := [
+		Vector3(-30, 0.8, -62), Vector3(30, 0.8, -35), Vector3(-70, 0.8, 24), Vector3(-30, 0.8, 24),
+		Vector3(46, 0.8, 36), Vector3(54, 0.8, 36), Vector3(8, 0.8, 8), Vector3(8, 0.8, 34),
+		Vector3(77, ROOF + 0.8, -13), Vector3(62, WALK + 0.8, -12), Vector3(30, WALK + 0.8, -12),
+		Vector3(-54, 0.8, -20), Vector3(100, 0.8, 8), Vector3(-90, 0.8, 100), Vector3(84, 0.8, -60), Vector3(0, 0.8, 100),
+	]
+	for i in spots.size():
+		site.spots.append(spots[i])
+	site.pickups.append({"pos": Vector3(77, ROOF + 0.8, -10), "kind": "sniper"})
+	site.pickups.append({"pos": Vector3(50, 0.8, 48), "kind": "health"})
+	site.pickups.append({"pos": Vector3(-30, 0.8, -63), "kind": "health"})
+	site.pickups.append({"pos": Vector3(-118, 0.8, 85), "kind": "health"})
+	site.pickups.append({"pos": Vector3(118, 0.8, -85), "kind": "health"})
+	site.pickups.append({"pos": Vector3(30, 0.8, -35), "kind": "ammo"})
+	site.pickups.append({"pos": Vector3(-72, 0.8, 8), "kind": "ammo"})
+	site.pickups.append({"pos": Vector3(-30, 0.8, 30), "kind": "shotgun"})
+	site.pickups.append({"pos": Vector3(54, 0.8, 38), "kind": "launcher"})
+
+static func _graphs(site: Site) -> void:
+	# ---------------- vehicles: the boulevard loop with its corners cut, the depot cut, two pool spurs
+	var loop := [
+		["n_w", -138, -125], ["n_a", -80, -125], ["n_m", 0, -125], ["n_b", 80, -125], ["n_e", 138, -125],
+		["ne_s", 158, -105], ["e_dep", 158, -48], ["e_m", 158, 0], ["e_pool", 158, -95],
+		["e_s", 158, 60], ["se_n", 158, 105], ["s_e", 138, 125], ["s_b", 80, 125], ["s_m", 0, 125], ["s_a", -80, 125],
+		["s_w", -138, 125], ["sw_n", -158, 105], ["w_pool", -158, 95], ["w_m", -158, 0], ["w_dep", -158, -48],
+		["nw_s", -158, -105]]
+	for p in loop:
+		site.vnode(p[0], Vector3(p[1], 0.3, p[2]))
+	site.vchain(["n_w", "n_a", "n_m", "n_b", "n_e", "ne_s", "e_pool", "e_dep", "e_m", "e_s", "se_n", "s_e", "s_b", "s_m", "s_a", "s_w",
+		"sw_n", "w_pool", "w_m", "w_dep", "nw_s", "n_w"])
+	for p in [["d_w2", -100, -48], ["d_w1", -45, -48], ["d_m", 0, -48], ["d_e1", 45, -48], ["d_e2", 100, -48]]:
+		site.vnode(p[0], Vector3(p[1], 0.3, p[2]))
+	site.vchain(["w_dep", "d_w2", "d_w1", "d_m", "d_e1", "d_e2", "e_dep"])
+	# The pool spurs: out of the yard, a turnaround at the junction.
+	site.vnode("pw_in", Vector3(-124, 0.3, 95))
+	site.vnode("pw_out", Vector3(-142, 0.3, 95))
+	site.vchain(["pw_in", "pw_out", "w_pool"])
+	site.vnode("pe_in", Vector3(124, 0.3, -95))
+	site.vnode("pe_out", Vector3(142, 0.3, -95))
+	site.vchain(["pe_in", "pe_out", "e_pool"])
+	# ---------------- on foot
+	var flat := {
+		"pw_a": [-132, 87], "pw_b": [-132, 103], "pw_c": [-116, 87], "pw_d": [-116, 103], "pw_gate": [-106, 103],
+		"pe_a": [132, -87], "pe_b": [132, -103], "pe_c": [116, -87], "pe_d": [116, -103], "pe_gate": [106, -103],
+		"s_hub": [-72, 96], "e_hub": [104, -70], "alley_w": [-72, 52], "stall_s": [-30, 14], "dep_n": [-28, -50], "dep_m": [0, -48], "dep_we": [-44, -48], "dep_ws": [-42, -39], "dep_sw": [-32, -38],
+		"off_n": [-30, -60], "dep_s": [30, -44], "off_s": [30, -35], "mk_w": [-72, 24], "mk_c": [-52, 24], "mk_e": [-30, 24],
+		"alley_a": [-10, 10], "alley_b": [-10, 34], "ct_w": [32, 38], "ct_c": [54, 42], "ct_e": [66, 42], "ct_n": [54, 26],
+		"w_gr": [-2, -12], "p_gr": [58, 13], "e_gr": [114, -10], "n_lane": [-52, -42], "ml_n": [-52, 0], "r_hub": [84, 14]}
+	for id in flat:
+		site.node(id, Vector3(flat[id][0], 0.2, flat[id][1]))
+	site.node("w_top", Vector3(14, WALK + 0.2, -12))
+	site.node("w_mid", Vector3(40, WALK + 0.2, -12))
+	site.node("pad", Vector3(60, WALK + 0.2, -12))
+	site.node("pad_s", Vector3(58, WALK + 0.2, -3))
+	site.node("a_top", Vector3(62, ROOF + 0.2, -22))
+	site.node("roof", Vector3(77, ROOF + 0.2, -13))
+	site.node("b_top", Vector3(95, ROOF + 0.2, -22))
+	site.node("bal", Vector3(95, WALK + 0.2, -10))
+	site.node("bal_s", Vector3(95, WALK + 0.2, -4.5))
+	site.node("bal_e", Vector3(98, WALK + 0.2, -10))
+	site.chain(["pw_a", "pw_c", "pw_d", "pw_b", "pw_a"])
+	site.chain(["pw_c", "pw_gate", "s_hub", "alley_w", "mk_w", "mk_c", "mk_e", "stall_s", "alley_a", "alley_b", "ct_w", "ct_c", "ct_e"])
+	site.chain(["ct_c", "ct_n", "ct_w"])
+	site.chain(["mk_c", "ml_n", "n_lane", "dep_we", "dep_n", "dep_m", "dep_s", "off_s"])
+	site.chain(["dep_n", "off_n"])
+	site.chain(["dep_we", "dep_ws", "dep_sw", "w_gr", "w_top", "w_mid", "pad", "a_top", "roof", "b_top", "bal_s", "bal", "bal_e", "e_gr"])
+	site.chain(["pad", "pad_s", "p_gr", "ct_w"])
+	site.chain(["roof", "r_hub"])
+	site.chain(["pe_a", "pe_c", "pe_d", "pe_b", "pe_a"])
+	site.chain(["pe_c", "pe_gate", "e_hub", "e_gr"])
+	site.chain(["r_hub", "p_gr"])
+	site.chain(["alley_a", "w_gr"])
+	site.chain(["r_hub", "e_gr"])
