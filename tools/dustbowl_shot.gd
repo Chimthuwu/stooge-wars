@@ -14,6 +14,7 @@ const Dust := preload("res://dustbowl_divide.gd")
 
 # [file, where the feet are, what the camera looks at, what it shows]. A y of NAN stands on the ground.
 var views := [
+	["dust_cliff_eye", Vector3(-62, NAN, -82), Vector3(-88, 17, -130), "the eye in the mesa cliff"],
 	["dust_west_overview", Vector3(-246, 62, 70), Vector3(-60, 0, -20), "the west base and the divide beyond, from high over the west"],
 	["dust_east_overview", Vector3(246, 62, -70), Vector3(60, 0, 20), "the east base and the divide beyond, from high over the east"],
 	["dust_riverbed", Vector3(-6, NAN, -150), Vector3(12, -7.5, -96), "the riverbed lane at a driver's eye, heading south"],

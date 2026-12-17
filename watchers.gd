@@ -60,6 +60,7 @@ var seed_base := 0
 var walls: Dictionary = {}      # cell -> eye node, or null when there is none there
 var queue: Array = []
 var sky: MeshInstance3D
+var no_sky := false              # the map has a great eye of its own, built into it
 var age := 0.0
 
 static func haunt(owner_game, parent: Node, map: int, open_world: bool):
@@ -69,11 +70,13 @@ static func haunt(owner_game, parent: Node, map: int, open_world: bool):
 	made.seed_base = map
 	if open_world:
 		made.cell = 34.0
+	made.no_sky = map == MapCatalog.QUARRY or map == MapCatalog.DUSTBOWL
 	parent.add_child(made)
 	return made
 
 func _ready() -> void:
 	sky = Eyes.eye(120.0, Color(0.55, 0.95, 0.8))
+	sky.visible = not no_sky
 	add_child(sky)
 
 func _physics_process(delta: float) -> void:

@@ -760,6 +760,7 @@ static func build(root: Node3D) -> Dictionary:
 	_tunnels(site)
 	_riverbed(site)
 	_head(site)
+	_cliff_eye(site)
 	_pump_house(site)
 	_rig(site)
 	_badlands(site)
@@ -1411,6 +1412,70 @@ static func _head(site: Site) -> void:
 	site.pickups.append({"pos": on_ground(HEAD.x, HEAD.z - 14.0, 0.8), "kind": "flak"})
 	site.spots.append(on_ground(HEAD.x - 18.0, HEAD.z - 4.0, 0.7))
 	site.spots.append(on_ground(HEAD.x + 20.0, HEAD.z + 6.0, 0.7))
+
+# ------------------------------------------------------------------ the eye in the mesa
+
+# The map's great eye, cut into a buttress of the mesa cliff and looking south over the divide:
+# carved lids and brow, rust weeping from the lower lid, lamps at its foot for after dark.
+const CLIFF_EYE_X := -86.0
+
+static func _cliff_eye(site: Site) -> void:
+	var front := mesa_edge(CLIFF_EYE_X) + 7.0
+	var w := 32.0
+	var h := 14.0
+	var c := Vector3(CLIFF_EYE_X, 19.0, front)
+	var stone := Color(0.80, 0.68, 0.52)
+	var dark := Color(0.15, 0.10, 0.08)
+	# The buttress, in strata, stepping back as it rises.
+	var y := ground(CLIFF_EYE_X, front) - 3.0
+	var layer := 0
+	while y < 34.0:
+		var tall := 3.2 + float((layer * 5) % 3) * 0.7
+		var over := y > c.y + h * 0.5 + 3.0
+		var back := 1.5 if over else 0.0
+		var wide := 54.0 - (8.0 if over else 0.0)
+		site.box("rock", Vector3(c.x, y + tall * 0.5, front - back - 7.0), Vector3(wide + float(layer % 2) * 1.4, tall, 14.0), ROCK.darkened(0.16 if layer % 3 == 1 else 0.03))
+		y += tall
+		layer += 1
+	for side: float in [-1.0, 1.0]:
+		site.geo.blob("rock", Vector3(c.x + side * 28.0, 12.0, front - 5.0), Vector3(8.0, 15.0, 8.0), ROCK, 610 + int(side))
+	# The socket, then lids and brow as carved blocks along the two arcs.
+	for i in 24:
+		var u := -1.0 + 2.0 * (i + 0.5) / 24.0
+		var top := h * 0.5 * (1.0 - u * u)
+		site.geo.box("rock", c + Vector3(u * w * 0.5, top * 0.075, 0.12), Vector3(w / 24.0 + 0.06, maxf(top * 1.85, 0.1), 0.25), dark)
+	for arc in [[1.0, 1.25, 1.8], [-0.85, 1.1, 1.4], [1.0, 2.0, 1.2]]:
+		var sgn: float = arc[0]
+		var grow: float = arc[1]
+		for i in 16:
+			var u0 := -1.0 + 2.0 * i / 16.0
+			var u1 := -1.0 + 2.0 * (i + 1) / 16.0
+			var p0 := Vector3(u0 * w * 0.5 * (1.0 + (grow - 1.0) * 0.3), sgn * h * 0.5 * grow * (1.0 - u0 * u0), 0)
+			var p1 := Vector3(u1 * w * 0.5 * (1.0 + (grow - 1.0) * 0.3), sgn * h * 0.5 * grow * (1.0 - u1 * u1), 0)
+			var mid := (p0 + p1) * 0.5
+			var depth := 1.3 if grow < 2.0 else 2.1
+			site.geo.box("rock", c + mid + Vector3(0, 0, depth * 0.5), Vector3((p1 - p0).length() + 0.25, arc[2], depth), stone.darkened(0.12 if i % 3 == 0 else 0.0), Basis(Vector3.BACK, atan2(p1.y - p0.y, p1.x - p0.x)))
+	for i in 7:
+		var x := -9.6 + i * 3.2
+		var lid := -h * 0.5 * 0.85 * (1.0 - pow(x / (w * 0.5), 2.0))
+		var long := 3.5 + float((i * 7) % 5) * 1.5
+		site.geo.box("rock", c + Vector3(x, lid - long * 0.5 - 0.8, 0.12), Vector3(0.65, long, 0.2), RUST)
+	for i in 9:
+		var u := -0.8 + 1.6 * i / 8.0
+		var p := Vector3(u * w * 0.5 * 1.08, h * 0.5 * 1.25 * (1.0 - u * u) + 1.4, 0)
+		site.geo.box("rock", c + p + Vector3(0, 0, 0.55), Vector3(0.6, 2.5, 1.1), stone.darkened(0.2), Basis(Vector3.BACK, -u * 0.6))
+	var eye := Eyes.mounted(15.0, Color(0.95, 0.62, 0.25))
+	eye.name = "DustbowlEye"
+	eye.transform = Transform3D(Basis().scaled(Vector3.ONE * 24.5), c + Vector3(0, 0.2, 0.32))
+	site.root.add_child(eye)
+	for side: float in [-1.0, 1.0]:
+		var foot := Vector3(c.x + side * 11.0, 0, front + 12.0)
+		foot.y = ground(foot.x, foot.z)
+		var head_y := foot.y + 9.0
+		site.geo.box("metal", Vector3(foot.x, foot.y + 4.5, foot.z), Vector3(0.35, 9.0, 0.35), STEEL)
+		site.geo.box("lamp", Vector3(foot.x, head_y, foot.z - 0.3), Vector3(1.3, 0.7, 0.3), Color(1.0, 0.78, 0.5))
+		site.solid(Vector3(foot.x, foot.y + 4.5, foot.z), Vector3(0.35, 9.0, 0.35))
+		site.light(Vector3(foot.x, head_y + 2.0, foot.z - 3.0), Color(1.0, 0.68, 0.4), 26.0)
 
 # ------------------------------------------------------------------ west middle: the pump house
 
