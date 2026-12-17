@@ -1,8 +1,10 @@
-extends "res://sky/base.gd"
+extends "res://sky/city_world.gd"
 # Crawling Out of Hell: a separate mode that starts at the bottom of the Depths (platform -1000, the
 # Furnace Throne). It reuses the Depths layer (sky/depths.gd) for its dark, its fire and the throne,
 # with the descent already open, and adds an authored level (sky/hell_level.gd), deliberate enemy
 # encounters and a guardian (sky/hell_campaign.gd). No grapple until platform zero.
+# It inherits City to Moon's real city generator rather than the empty base world: the surface is
+# hidden while the crypt and the climb are below it, and streams in around platform 0 on arrival.
 const Campaign = preload("res://sky/hell_campaign.gd")
 const Level = preload("res://sky/hell_level.gd")
 const Weather = preload("res://sky/hell_weather.gd")

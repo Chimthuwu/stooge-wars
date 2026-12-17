@@ -32,6 +32,7 @@ const Gore = preload("res://sky/hell_gore.gd")
 const Sculpt = preload("res://sky/sculpt.gd")
 const Profane = preload("res://sky/hell_profane.gd")
 const Crypt = preload("res://sky/hell_crypt.gd")
+const Cult = preload("res://sky/hell_cult.gd")
 
 var world
 var depths
@@ -55,6 +56,8 @@ var gate := Node3D.new()
 var gore_spiral: Array[MeshInstance3D] = []
 var gore_stages: Array[MeshInstance3D] = []
 var lights: Array = []
+var cult                            # the authored cult world outside the waking crypt
+var zero_approaches: Array = []     # three distinct ways onto platform zero
 var watch := Node3D.new()          # eyes and circles: not merged, they move
 var eyes: Array = []               # {node, at, open}: the ones in the walls, which shut when stared at
 var swarm_spots: Array = []        # floors where beetles sit until you come near
@@ -86,18 +89,24 @@ func build(owner_world, throne_top: Vector3) -> void:
 	root.add_child(seals)
 	_slab(root,"north sill",at(0,0,-23),Vector2(14,4))
 	_threshold()
+	# The crypt is untouched; everything beyond the threshold is now the authored cult world, with
+	# deliberate rooms and two real exit topologies rather than a run of repeated passages.
+	cult = Cult.new()
+	cult.build(self)
 	_chainworks()
 	_drowned()
 	_domain()
 	_ascent()
 	_stages()
+	cult.build_zero()
+	zero_approaches = cult.zero_approaches
 	_landmarks()
 	_storytelling()
 	_gore()
 	_witchery()
 	_watchers()
 	_horrors()
-	world.Batch.merge(root, [ascent_root, seals, gate, watch] + stage_nodes)
+	world.Batch.merge(root, [ascent_root, seals, gate, watch, cult.watch_root] + stage_nodes + cult.dynamic_nodes())
 
 # ---------------------------------------------------------------- pieces
 
@@ -391,7 +400,10 @@ func indoors(p: Vector3) -> bool:
 		var gallery := absf(rel.x)<8 or (rel.z>=-64 and rel.z<=-48 and rel.x>=-31 and rel.x<0)
 		var drain := rel.z>=-86 and rel.z<=-46 and rel.x>=8 and rel.x<=23
 		var shaft := absf(rel.z+72)<6 and rel.x>=23 and rel.x<40
-		return ((gallery or drain) and rel.y<9.5) or (shaft and rel.y<20)
+		# The cult rooms keep the close, watched air of the crypt instead of fading to the open night
+		# every time a bridge crosses a bay.
+		var cult_rooms := rel.x >= 8 and rel.x <= 140 and rel.z >= -120 and rel.z <= -30 and rel.y < 22
+		return ((gallery or drain or cult_rooms) and rel.y<9.5) or (shaft and rel.y<20) or (cult_rooms and rel.y < 22)
 	return rel.y < 14 and (absf(rel.x)<24 and absf(rel.z)<24 or absf(rel.x+16)<5 and rel.z<35 and rel.z>23)
 
 # ---------------------------------------------------------------- the east

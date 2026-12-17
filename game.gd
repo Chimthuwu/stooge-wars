@@ -406,7 +406,7 @@ func _ready() -> void:
 	# Behind the menu is the real City to Moon; the chosen arena is built when you pick one.
 	menu_city = DisplayServer.get_name() != "headless"
 	if menu_city:
-		arena_choice = 10
+		arena_choice = CITY
 	_build_arena()
 	flyover = Flyover.new()
 	add_child(flyover)

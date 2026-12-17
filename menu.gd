@@ -96,7 +96,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		keep_rooms = false
 	# The main menu sits over the city; coming back from an arena preview builds it again.
 	if next_page == "main" and game.menu_city and game.arena_choice != game.CITY and not game.mp.connected():
-		game._set_arena(10)
+		game._set_arena(game.CITY)
 	var scrolled := scroller.scroll_vertical if next_page == page and is_instance_valid(scroller) else 0
 	page = next_page
 	note = message
