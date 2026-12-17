@@ -47,6 +47,21 @@ static func surface(kind: String) -> StandardMaterial3D:
 	surfaces[kind] = material
 	return material
 
+# Untextured, for hardware that should look new: the colour is all in the vertices.
+static func clean(metallic: float, roughness: float) -> StandardMaterial3D:
+	var key := "clean %.2f %.2f" % [metallic, roughness]
+	if surfaces.has(key):
+		return surfaces[key]
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.metallic = metallic
+	material.metallic_specular = 0.6 if roughness < 0.9 else 0.08
+	material.roughness = roughness
+	material.emission_enabled = true
+	material.emission = Color(0.03, 0.032, 0.036) if roughness < 0.9 else Color.BLACK
+	surfaces[key] = material
+	return material
+
 # A barrel that can glow when hot: the same shader as bare steel, with its own glow.
 static func heat() -> StandardMaterial3D:
 	var material: StandardMaterial3D = surface("steel").duplicate()
@@ -352,40 +367,52 @@ func rifle(parent: Node3D, hot: Material) -> void:
 # frame, a grip under the back, one barrel with a hot tip, and a lamp on the side. Its muzzle is at
 # z -0.33, so the rifle slot's muzzle marker and flash are set there.
 func pistol(parent: Node3D, hot: Material) -> void:
-	var metal := surface("metal")
-	var steel := surface("steel")
-	var rubber := surface("grip")
+	var metal := clean(0.55, 0.34)
+	var poly := clean(0.0, 1.0)
 	var glow := surface("lamp")
-	var green := Color(0.42, 0.95, 0.22)
+	var green := Color(0.5, 1.0, 0.2)
+	var steel_light := Color(0.50, 0.53, 0.58)
+	var steel_dark := Color(0.20, 0.215, 0.245)
+	var black := Color(0.028, 0.03, 0.035)
 	# The bore sits on y 0.032 (the muzzle marker in game.gd depends on it).
 	var bore_y := 0.032
-	# Slide: a squared blade, widest at the rear, its top easing down and its nose chamfered to the muzzle.
-	plate(metal, [Vector2(0.11, 0.010), Vector2(0.11, 0.058), Vector2(0.07, 0.066), Vector2(-0.12, 0.064), Vector2(-0.23, 0.057), Vector2(-0.29, 0.046), Vector2(-0.305, 0.032), Vector2(-0.29, 0.012)], 0.046, PARKER, 0.0, 0.005)
-	# Frame under the slide, with a cut-back at the front of the grip housing.
-	plate(metal, [Vector2(0.085, -0.014), Vector2(0.085, 0.010), Vector2(-0.22, 0.010), Vector2(-0.24, 0.002), Vector2(-0.24, -0.014)], 0.052, BLUED, 0.0, 0.006)
-	# Ion channel: a lit strip along each side of the slide, and vent slots in front of it.
+	# Slide: slim, brushed gunmetal, chamfered at both ends, with a dark rib along the top.
+	plate(metal, [Vector2(0.082, 0.014), Vector2(0.082, 0.044), Vector2(0.068, 0.054), Vector2(-0.215, 0.054), Vector2(-0.248, 0.042), Vector2(-0.248, 0.014)], 0.036, steel_light, 0.0, 0.007)
+	plate(metal, [Vector2(0.05, 0.053), Vector2(0.05, 0.060), Vector2(-0.19, 0.060), Vector2(-0.205, 0.053)], 0.015, steel_dark, 0.0, 0.002)
+	# Frame: darker, running under the slide and out into a chin below the coils.
+	plate(metal, [Vector2(0.078, -0.012), Vector2(0.078, 0.015), Vector2(-0.305, 0.015), Vector2(-0.312, 0.006), Vector2(-0.285, -0.006), Vector2(-0.19, -0.018), Vector2(-0.02, -0.018)], 0.031, steel_dark, 0.0, 0.005)
+	# The ion cell, seen through a slot in each side of the slide.
 	for side in [-1.0, 1.0]:
-		block(glow, Vector3(side * 0.0235, bore_y + 0.006, -0.07), Vector3(0.003, 0.009, 0.15), green, 0.0)
-		for z in [0.05, 0.03, 0.01]:
-			block(surface("grip"), Vector3(side * 0.0235, bore_y + 0.014, z), Vector3(0.002, 0.007, 0.008), SOOT, 0.0005)
-	# Serrations at the back of the slide.
-	for z in [0.075, 0.09]:
-		block(metal, Vector3(0.0, 0.0655, z), Vector3(0.05, 0.003, 0.006), SOOT, 0.001)
-	# Grip, raked back under the rear of the frame, and the trigger guard.
-	grip(-0.012, 0.045, rubber, RUBBER)
-	block(metal, Vector3(0, -0.005, -0.012), Vector3(0.018, 0.012, 0.012), BLUED, 0.002)
-	# Barrel: a steel shroud with a dark tip, a green emitter ring round the bore.
-	tube(steel, bore_y, -0.19, -0.30, 0.0125, PARKER)
-	tube(hot, bore_y, -0.24, -0.325, 0.0085, BLUED)
-	muzzle(bore_y, -0.31, -0.33, 0.0165, 0.0085)
-	rod(glow, Vector3(0, bore_y, -0.329), Vector3(0, bore_y, -0.336), 0.0172, green, 16)
-	# Sights: a notch at the back, a post at the front.
-	block(metal, Vector3(0, 0.072, 0.08), Vector3(0.02, 0.010, 0.014), BLUED)
-	block(metal, Vector3(0, 0.073, -0.27), Vector3(0.007, 0.011, 0.010), BLUED)
-	# Screws on the frame and one charge lamp.
-	for z in [-0.1, 0.03]:
-		screw(Vector3(0.0265, 0.0, z), 0.0065)
-	lamp(Vector3(-0.0265, 0.03, 0.02), Vector3(0.008, 0.007, 0.008), green)
+		block(poly, Vector3(side * 0.0175, 0.033, -0.105), Vector3(0.003, 0.019, 0.15), black, 0.001)
+		for i in 5:
+			block(glow, Vector3(side * 0.0188, 0.033, -0.051 - i * 0.027), Vector3(0.0025, 0.010, 0.019), green, 0.001)
+		# Slide serrations.
+		for i in 4:
+			block(poly, Vector3(side * 0.018, 0.031, 0.062 - i * 0.012), Vector3(0.0028, 0.026, 0.0045), black, 0.001)
+	# Barrel: a hot core through three lit coils, ending in a crown.
+	tube(hot, bore_y, -0.24, -0.318, 0.0085, BLUED)
+	for i in 3:
+		var z := -0.258 - i * 0.022
+		rod(glow, Vector3(0, bore_y, z), Vector3(0, bore_y, z - 0.008), 0.0165, green, 20)
+	lathe(metal, Vector3(0, bore_y, -0.314), [Vector2(0, 0.015), Vector2(0.004, 0.019), Vector2(0.015, 0.019), Vector2(0.019, 0.015), Vector2(0.019, 0.007), Vector2(0.008, 0.006)], steel_light, ALONG, 20)
+	# Grip: short and raked, black polymer, with a lit seam at the butt.
+	plate(poly, [Vector2(0.004, -0.012), Vector2(0.074, -0.012), Vector2(0.088, -0.035), Vector2(0.116, -0.118), Vector2(0.056, -0.132), Vector2(0.032, -0.06), Vector2(0.012, -0.036)], 0.033, black, 0.0, 0.009)
+	for side in [-1.0, 1.0]:
+		plate(poly, [Vector2(0.03, -0.035), Vector2(0.071, -0.033), Vector2(0.097, -0.108), Vector2(0.061, -0.117)], 0.004, Color(0.07, 0.075, 0.085), side * 0.0175, 0.0015)
+	plate(glow, [Vector2(0.056, -0.131), Vector2(0.116, -0.117), Vector2(0.118, -0.125), Vector2(0.058, -0.139)], 0.028, green, 0.0, 0.002)
+	plate(poly, [Vector2(0.054, -0.138), Vector2(0.119, -0.123), Vector2(0.122, -0.137), Vector2(0.059, -0.153)], 0.035, black, 0.0, 0.004)
+	# Trigger guard and trigger.
+	var guard := [Vector3(0, -0.016, -0.062), Vector3(0, -0.05, -0.052), Vector3(0, -0.056, -0.008), Vector3(0, -0.046, 0.026)]
+	for i in guard.size() - 1:
+		rod(metal, guard[i], guard[i + 1], 0.0042, steel_dark, 8)
+	rod(metal, Vector3(0, -0.016, -0.016), Vector3(0, -0.040, -0.006), 0.0038, steel_light, 8)
+	# Sights with tritium dots, and a hammer.
+	for x in [-0.010, 0.010]:
+		block(metal, Vector3(x, 0.061, 0.066), Vector3(0.009, 0.016, 0.014), black, 0.002)
+		block(glow, Vector3(x, 0.064, 0.0735), Vector3(0.0042, 0.0042, 0.0015), green, 0.0005)
+	block(metal, Vector3(0, 0.063, -0.203), Vector3(0.006, 0.015, 0.012), black, 0.0015)
+	block(glow, Vector3(0, 0.066, -0.1966), Vector3(0.0038, 0.0038, 0.0015), green, 0.0005)
+	plate(metal, [Vector2(0.078, 0.022), Vector2(0.094, 0.040), Vector2(0.101, 0.035), Vector2(0.088, 0.010)], 0.010, steel_dark, 0.0, 0.002)
 
 func launcher(parent: Node3D, hot: Material) -> void:
 	var metal := surface("metal")
