@@ -13,7 +13,7 @@ const Navigation := preload("res://arena_navigation.gd")
 const Builder := preload("res://arena_builder.gd")
 
 const MAPS := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX, MapCatalog.YARD,
-	MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY]
+	MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL]
 const CLIMB := 7.0      # seconds allowed to get up a flight
 const DESCEND := 7.0
 const APPROACH := 1.2   # metres of flat floor before the foot (some flights start at a ledge)
@@ -164,7 +164,8 @@ func _run(flight: Dictionary) -> float:
 # being put inside the wall, which would fail for the test's own reason.
 func _about(flight: Dictionary, offset: float) -> void:
 	var along: Vector3 = _along(flight)
-	var at: Vector3 = flight.from + along * offset
+	# The approach is measured back from the foot, the landing on from the top.
+	var at: Vector3 = (flight.from if offset < 0.0 else flight.to) + along * offset
 	var floor_y: float = flight.from.y if offset < 0.0 else flight.to.y
 	if offset < 0.0 and not _has_floor(at, floor_y):
 		at = flight.from - along * 0.4

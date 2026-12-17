@@ -452,7 +452,7 @@ static func build_yard(root: Node3D) -> Dictionary:
 	Builder._add_float(root, Vector3(37, 11, 46), Vector2(12, 10))
 	Builder._add_float(root, Vector3(8, 11, -46), Vector2(12, 10))
 	var flight := [
-		[Vector3(-26, 0.1, -4), Vector3(-26, 6.0, -22), Vector3(-26, 11, -40)],
+		[Vector3(-26, 0.1, -8.4), Vector3(-26, 6.0, -22), Vector3(-26, 11, -40)],   # foot clear of RampB (z -7.25)
 		[Vector3(37, 0.1, 4), Vector3(37, 6.0, 22), Vector3(37, 11, 41)],
 		[Vector3(8, 0.1, -14), Vector3(8, 6.0, -30), Vector3(8, 11, -41)],
 	]
@@ -567,7 +567,7 @@ static func _yard_nodes() -> Dictionary:
 			nodes["n%d_%d" % [i, j]] = Vector3(YARD_X[i], 0, YARD_Z[j])
 	# The decks over the lanes, the flights up to them, and the walkway between two of them. Each
 	# flight stands in a clear lane and its nodes follow the ramp, not a straight line over the top.
-	nodes["sw0"] = Vector3(-26, 0.2, -4)
+	nodes["sw0"] = Vector3(-26, 0.2, -8.4)
 	nodes["sw1"] = Vector3(-26, 6.2, -22)
 	nodes["sw"] = Vector3(-26, 11.2, -44)
 	nodes["ne0"] = Vector3(37, 0.2, 4)
