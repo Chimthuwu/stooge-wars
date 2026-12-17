@@ -311,7 +311,7 @@ static func _pool(site: Site, k: int) -> void:
 	var inner := cx - 16.0 * s
 	var gate_c := 8.0 if k == 0 else -8.0
 	Builder.add_wall(site.root, "PoolGate", "x", inner - 0.5, inner + 0.5, cz - 12.0, cz + 12.0, 0.0, 5.0, [{"lo": cz + gate_c - 2.0, "hi": cz + gate_c + 2.0, "top": 3.2}], mat)
-	var yaw := -PI * 0.5 if k == 0 else PI * 0.5
+	var yaw := PI * 0.5 if k == 0 else -PI * 0.5   # facing the boulevard: forward is -z at yaw 0
 	var out := -1.0 if k == 0 else 1.0     # toward the boulevard
 	site.vspawns.append({"kind": "car", "pos": Vector3(cx + out * 4.0, 0.0, cz), "yaw": yaw})
 	site.vspawns.append({"kind": "bike", "pos": Vector3(cx + out * 4.0, 0.0, cz - 7.0), "yaw": yaw})
@@ -392,7 +392,7 @@ static func _graphs(site: Site) -> void:
 		"s_hub": [-72, 96], "e_hub": [104, -70], "alley_w": [-72, 52], "stall_s": [-30, 14], "dep_n": [-28, -50], "dep_m": [0, -48], "dep_we": [-44, -48], "dep_ws": [-42, -39], "dep_sw": [-32, -38],
 		"off_n": [-30, -60], "dep_s": [30, -44], "off_s": [30, -35], "mk_w": [-72, 24], "mk_c": [-52, 24], "mk_e": [-30, 24],
 		"alley_a": [-10, 10], "alley_b": [-10, 34], "ct_w": [32, 38], "ct_c": [54, 42], "ct_e": [66, 42], "ct_n": [54, 26],
-		"w_gr": [-2, -12], "p_gr": [58, 13], "e_gr": [114, -10], "n_lane": [-52, -42], "ml_n": [-52, 0], "r_hub": [84, 14]}
+		"w_gr": [-2, -12], "p_gr": [58, 13], "e_gr": [114, -10], "bal_foot": [96, -12], "n_lane": [-52, -42], "ml_n": [-52, 0], "r_hub": [84, 14]}
 	for id in flat:
 		site.node(id, Vector3(flat[id][0], 0.2, flat[id][1]))
 	site.node("w_top", Vector3(14, WALK + 0.2, -12))
@@ -418,3 +418,4 @@ static func _graphs(site: Site) -> void:
 	site.chain(["r_hub", "p_gr"])
 	site.chain(["alley_a", "w_gr"])
 	site.chain(["r_hub", "e_gr"])
+	site.chain(["e_gr", "bal_foot"])

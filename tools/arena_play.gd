@@ -11,7 +11,7 @@ extends SceneTree
 
 const Navigation := preload("res://arena_navigation.gd")
 const MAPS := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX,
-	MapCatalog.YARD, MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL, MapCatalog.LOWLINE]
+	MapCatalog.YARD, MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL, MapCatalog.LOWLINE, MapCatalog.BLACKWATER_LOCK, MapCatalog.VICE_DISTRICT]
 const SECONDS := 60.0
 
 var game: Node
@@ -152,6 +152,12 @@ func _park() -> Vector3:
 		MapCatalog.LOWLINE:
 			# The radio roof at 14 m: the walkway, then one of two stairs.
 			return Vector3(77.0, 14.2, -13.0)
+		MapCatalog.BLACKWATER_LOCK:
+			# The gantry's middle, at 6 m: stairs from either bank.
+			return Vector3(0.0, 6.2, 0.0)
+		MapCatalog.VICE_DISTRICT:
+			# The casino mezzanine at 8 m, up a lobby stair.
+			return Vector3(-31.0, 8.2, -48.0)
 	return Vector3.ZERO
 
 func _judge(body) -> void:

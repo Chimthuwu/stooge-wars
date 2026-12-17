@@ -73,9 +73,9 @@ const LEGACY_MAPS_V4 := [0, 1, 2, 3, 4, DECK16, QUARRY, CITY_TO_MOON, JOURNEY]
 # v5: the arenas ended at Dustbowl (7); City to Moon was 8 and Journey 9.
 const LEGACY_MAPS_V5 := [0, 1, 2, 3, 4, DECK16, QUARRY, DUSTBOWL, CITY_TO_MOON, JOURNEY]
 # Reserved arena slots with no world behind them yet.
-const UPCOMING_ARENAS := [BLACKWATER_LOCK, VICE_DISTRICT]
+const UPCOMING_ARENAS := []
 # The large arenas, built for the hover car and bike as well as on foot.
-const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE]
+const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE, BLACKWATER_LOCK, VICE_DISTRICT]
 
 static func count() -> int:
 	return LAST + 1

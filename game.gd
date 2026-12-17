@@ -2277,6 +2277,10 @@ func _build_arena() -> void:
 		arena_info = _build_large(LARGE_MAPS[MapCatalog.DUSTBOWL])
 	elif arena_choice == MapCatalog.LOWLINE:
 		arena_info = _build_large(LARGE_MAPS[MapCatalog.LOWLINE])
+	elif arena_choice == MapCatalog.BLACKWATER_LOCK:
+		arena_info = _build_large(LARGE_MAPS[MapCatalog.BLACKWATER_LOCK])
+	elif arena_choice == MapCatalog.VICE_DISTRICT:
+		arena_info = _build_large(LARGE_MAPS[MapCatalog.VICE_DISTRICT])
 	else:
 		# An index no map owns builds nothing rather than quietly building a deleted arena.
 		push_error("No arena for map index %d" % arena_choice)
@@ -2310,7 +2314,7 @@ func _build_arena() -> void:
 
 # The large vehicle arenas each live in their own file.
 # The big vehicle maps live in scripts of their own, loaded when first wanted.
-const LARGE_MAPS := {MapCatalog.QUARRY: "res://quarry_expanse.gd", MapCatalog.DUSTBOWL: "res://dustbowl_divide.gd", MapCatalog.LOWLINE: "res://lowline.gd"}
+const LARGE_MAPS := {MapCatalog.QUARRY: "res://quarry_expanse.gd", MapCatalog.DUSTBOWL: "res://dustbowl_divide.gd", MapCatalog.LOWLINE: "res://lowline.gd", MapCatalog.BLACKWATER_LOCK: "res://blackwater_lock.gd", MapCatalog.VICE_DISTRICT: "res://vice_district.gd"}
 
 func _large_script(choice: int):
 	if not LARGE_MAPS.has(choice) or not ResourceLoader.exists(LARGE_MAPS[choice]):

@@ -13,7 +13,7 @@ const Navigation := preload("res://arena_navigation.gd")
 const Builder := preload("res://arena_builder.gd")
 
 const MAPS := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX, MapCatalog.YARD,
-	MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL, MapCatalog.LOWLINE]
+	MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL, MapCatalog.LOWLINE, MapCatalog.BLACKWATER_LOCK, MapCatalog.VICE_DISTRICT]
 const CLIMB := 7.0      # seconds allowed to get up a flight
 const DESCEND := 7.0
 const APPROACH := 1.2   # metres of flat floor before the foot (some flights start at a ledge)
