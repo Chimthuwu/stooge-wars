@@ -907,6 +907,9 @@ static func dress_material(kind: String) -> StandardMaterial3D:
 		"violet": mat = create_material(Color(0.16, 0.03, 0.22), 0.0, 0.6, VIOLET, 2.2)
 		"blink": mat = create_material(Color(0.25, 0.02, 0.01), 0.0, 0.6, FLAK, 2.6)
 		"flicker": mat = create_material(Color(0.2, 0.18, 0.12), 0.0, 0.6, Color(0.9, 0.86, 0.6), 1.6)
+		"magenta": mat = create_material(Color(0.28, 0.01, 0.15), 0.0, 0.6, Color(1.0, 0.1, 0.6), 2.6)
+		"cyan": mat = create_material(Color(0.01, 0.2, 0.24), 0.0, 0.6, Color(0.05, 0.9, 1.0), 2.2)
+		"puddle": mat = create_material(Color(0.012, 0.012, 0.022), 0.85, 0.06)
 		"tower", "window", "window_cold":
 			mat = StandardMaterial3D.new()
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1353,6 +1356,40 @@ static func _dress_foundry(root: Node3D) -> void:
 		_crate_face(kit, Vector3(spot.x, 1.25, spot.y), 3.6, "amber")
 	_floor_wear(kit, 48.0, 80, func(at: Vector3) -> bool: return absf(absf(at.x) - 32.0) < 6.0 or absf(absf(at.z) - 32.0) < 6.0)
 	_skyline(kit, 64.0, -2.0, Vector2(20.0, 48.0), 32, true)
+	kit.commit()
+
+static func dress_yard(root: Node3D) -> void:
+	var kit := _kit(root, 37)
+	var signs := ["ORGANS BOUGHT", "SCRAP  CASH", "NO REFUNDS", "STOOGE CORP", "OBEY", "CHROME DOC", "NOODLES 24H", "DEBT IS LOVE"]
+	var lit := [Color(1.0, 0.2, 0.7), Color(0.15, 0.95, 1.0), Color(0.75, 1.0, 0.2), Color(1.0, 0.5, 0.1)]
+	var bay := 0
+	for out in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		var side := Vector3(absf(out.z), 0, absf(out.x))
+		for i in 8:
+			var u := -49.0 + i * 14.0
+			_wall_bay(kit, -out * 59.5 + side * u, out, 11.6, 7.0, bay)
+			if i % 4 != 3:
+				kit.sign(-out * 58.8 + side * u + Vector3(0, 5.6, 0), out, signs[bay % signs.size()], lit[bay % lit.size()], 0.75)
+			bay += 1
+		# A strip of neon along the top of the fence, and a billboard standing over it.
+		kit.box(-out * 59.4 + Vector3(0, 7.08, 0), side * 119.0 + Vector3(0.12, 0.12, 0.12), "magenta" if out.x != 0.0 else "cyan")
+		var board: Vector3 = -out * 61.5 + side * 16.0 + Vector3(0, 15.5, 0)
+		kit.sign(board, out, ["STOOGE CORP", "ORGANS BOUGHT", "OBEY", "NOODLES 24H"][bay / 8 - 1], lit[bay / 8 - 1], 4.2)
+		for leg in [-9.0, 9.0]:
+			kit.tube(board + side * leg + Vector3(0, -16.5, -0.0) - out * 0.4, board + side * leg - out * 0.4, 0.3, "dark")
+	# Cables slung across the lanes, high enough to stay out of the fight, with lamps hanging off them.
+	for i in 9:
+		var x := -48.0 + i * 12.0
+		for pair in [[-58.0, -20.0], [-20.0, 20.0], [20.0, 58.0]]:
+			kit.cable(Vector3(x, 16.5, pair[0]), Vector3(x + 5.0, 16.0, pair[1]), 2.2, 0.05)
+			var mid := Vector3(x + 2.5, 13.55, (pair[0] + pair[1]) * 0.5)
+			kit.box(mid, Vector3(0.14, 0.9, 0.14), ["magenta", "cyan", "amber"][i % 3])
+	# Standing water.
+	for i in 46:
+		var at := Vector3(kit.rng.randf_range(-55, 55), 0.022, kit.rng.randf_range(-55, 55))
+		kit.box(at, Vector3(kit.rng.randf_range(1.8, 6.5), 0.012, kit.rng.randf_range(1.2, 3.8)), "puddle", Vector3(0, kit.rng.randf() * TAU, 0))
+	_floor_wear(kit, 56.0, 110, func(_at: Vector3) -> bool: return false)
+	_skyline(kit, 76.0, -2.0, Vector2(28.0, 78.0), 46, true)
 	kit.commit()
 
 # The two arenas over nothing: what holds the decks up, markings on them, and a city far below.

@@ -19,6 +19,13 @@ static func grade(choice: int) -> Dictionary:
 			"fog": Color(0.05, 0.035, 0.075), "fog_density": 0.006,
 			"light_a": Color(0.66, 0.58, 0.92), "light_energy": 1.0, "exposure": 1.25
 		}
+	if choice == YARD:
+		# Sodium smog and neon: purple air, cold fill, everything a bit wet.
+		return {
+			"sky_energy": 0.35, "ambient": Color(0.42, 0.34, 0.56),
+			"fog": Color(0.105, 0.035, 0.13), "fog_density": 0.0075,
+			"light_a": Color(0.86, 0.66, 1.0), "light_energy": 1.15, "exposure": 1.22
+		}
 	return {
 		"sky_energy": 0.8, "ambient": Color(0.5, 0.46, 0.4),
 		"fog": Color(0.1, 0.08, 0.06), "fog_density": 0.003,
@@ -372,19 +379,82 @@ static func _container(root: Node3D, centre: Vector3, along_x: bool, mat: Standa
 	var rib := Vector3(half.x + 0.05, half.y * 0.15, half.z + 0.05)
 	_box(root, "ContainerBand", centre + Vector3(0, half.y * 0.55, 0) - rib, centre + Vector3(0, half.y * 0.55, 0) + rib, Builder.neon_material(stripe, 0.8), false)
 
+static var _yard_materials: Dictionary = {}
+
+# The yard's own surfaces, painted once: wet asphalt, stained concrete and corrugated steel.
+static func _yard_material(kind: String, tint: Color) -> StandardMaterial3D:
+	var key := "%s %s" % [kind, tint]
+	if _yard_materials.has(key):
+		return _yard_materials[key]
+	var n := 128
+	var albedo := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var normal := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var broad := FastNoiseLite.new()
+	broad.seed = kind.hash()
+	broad.frequency = 0.025
+	var fine := FastNoiseLite.new()
+	fine.seed = kind.hash() + 1
+	fine.frequency = 0.19
+	var a := broad.get_seamless_image(n, n)
+	var b := fine.get_seamless_image(n, n)
+	for y in n:
+		for x in n:
+			var big := a.get_pixel(x, y).r
+			var small := b.get_pixel(x, y).r
+			var shade := 0.62 + 0.55 * big + 0.3 * (small - 0.5)
+			var colour := Color(shade, shade, shade)
+			var tilt := Vector2.ZERO
+			match kind:
+				"container":
+					var ridge := sin(x * TAU / 16.0)
+					shade = 0.72 + 0.2 * ridge + 0.25 * (small - 0.5)
+					colour = Color(shade, shade, shade)
+					# Rust bleeding through, heaviest where the broad noise pools.
+					var rot := smoothstep(0.52, 0.72, big + 0.18 * (small - 0.5))
+					var under := Color(0.30, 0.12, 0.045) / Color(maxf(tint.r, 0.06), maxf(tint.g, 0.06), maxf(tint.b, 0.06))
+					colour = colour.lerp(under, rot * 0.8)
+					tilt.x = cos(x * TAU / 16.0) * 0.55
+				"wall":
+					if x % 64 < 2 or y % 42 < 2:
+						colour = colour.darkened(0.55)
+					colour = colour.darkened(0.35 * smoothstep(0.5, 0.8, big))
+					tilt = Vector2(small - 0.5, big - 0.5) * 0.5
+				"asphalt":
+					if small > 0.72:
+						colour = colour.lightened(0.18)
+					tilt = Vector2(small - 0.5, small - 0.5) * 0.7
+			colour.a = 1.0
+			albedo.set_pixel(x, y, colour)
+			var up := Vector3(-tilt.x, tilt.y, 1.0).normalized()
+			normal.set_pixel(x, y, Color(up.x * 0.5 + 0.5, up.y * 0.5 + 0.5, up.z * 0.5 + 0.5))
+	albedo.generate_mipmaps()
+	normal.generate_mipmaps(true)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	mat.albedo_texture = ImageTexture.create_from_image(albedo)
+	mat.normal_enabled = true
+	mat.normal_texture = ImageTexture.create_from_image(normal)
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3.ONE * (0.42 if kind == "container" else 0.16 if kind == "wall" else 0.3)
+	mat.roughness = 0.34 if kind == "asphalt" else 0.62
+	mat.metallic = 0.45 if kind == "container" else 0.1
+	_yard_materials[key] = mat
+	return mat
+
 static func build_yard(root: Node3D) -> Dictionary:
 	# A night scrapyard, now 120 m across: four container lanes instead of two, a bigger crane
 	# deck, and three decks hanging over the lanes with a walkway joining two of them. The
 	# containers, the crane, the mast and the scrapyard air are the map's own; only the size and
 	# the height are new.
-	var floor_mat := Builder.quake_material("floor")
-	var rust := Builder.quake_material("rust")
-	var tech := Builder.quake_material("tech")
-	var crate := Builder.quake_material("crate")
-	var stone := Builder.quake_material("stone")
-	var trim := Builder.quake_material("trim")
-	var amber := Color(1.0, 0.62, 0.2)
-	var teal := Color(0.2, 0.8, 0.8)
+	var floor_mat := _yard_material("asphalt", Color(0.20, 0.20, 0.25))
+	var rust := Builder.quake_material("rust", Color(0.62, 0.5, 0.55))
+	var tech := Builder.quake_material("tech", Color(0.5, 0.5, 0.62))
+	var crate := Builder.quake_material("crate", Color(0.55, 0.48, 0.55))
+	var stone := _yard_material("wall", Color(0.25, 0.23, 0.29))
+	var trim := Builder.quake_material("trim", Color(0.5, 0.42, 0.55))
+	var amber := Color(1.0, 0.16, 0.62)
+	var teal := Color(0.1, 0.9, 1.0)
 	var half := 60
 
 	for x in range(-half, half, 20):
@@ -396,10 +466,10 @@ static func build_yard(root: Node3D) -> Dictionary:
 	Builder.add_wall(root, "FenceN", "z", half - 0.5, half + 0.5, -half, half, -1, 7, [], stone)
 
 	# Four rows of containers, stacked one to three high, with crossings between the blocks.
-	var colours := [Color(0.62, 0.22, 0.12), Color(0.18, 0.36, 0.5), Color(0.55, 0.45, 0.15), Color(0.3, 0.42, 0.25)]
+	var colours := [Color(0.42, 0.11, 0.09), Color(0.08, 0.22, 0.30), Color(0.40, 0.28, 0.07), Color(0.20, 0.13, 0.28)]
 	var cmats: Array = []
 	for c in colours:
-		cmats.append(Builder.create_material(c, 0.3, 0.7))
+		cmats.append(_yard_material("container", c))
 	var n := 0
 	for row_z in [-38.0, -14.0, 14.0, 38.0]:
 		for block in [[-54.0, -30.0], [-22.0, 4.0], [12.0, 34.0], [40.0, 54.0]]:
@@ -501,6 +571,7 @@ static func build_yard(root: Node3D) -> Dictionary:
 			Vector3(-26, 9, -22), Vector3(37, 9, 22), Vector3(8, 9, -22), Vector3(-38, 6, 38), Vector3(38, 6, -38)]:
 		Builder.add_arena_fill(root, pos, amber if pos.y > 7.0 else Color(0.85, 0.75, 0.6), 20.0)
 	Builder.join_tiles(root, floor_mat, 20.0)
+	Builder.dress_yard(root)
 
 	var spawns := [Vector3(-52, 1.0, 0), Vector3(52, 1.0, 0), Vector3(0, 1.0, -52), Vector3(0, 1.0, 52),
 		Vector3(-44, 1.0, -44), Vector3(44, 1.0, 44), Vector3(-44, 1.0, 44), Vector3(44, 1.0, -44)]
