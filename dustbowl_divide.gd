@@ -472,7 +472,8 @@ static func materials() -> Dictionary:
 	metal.metallic = 0.3
 	var lamp := Builder.create_material(Color(0.45, 0.25, 0.08), 0.0, 0.6, Color(1.0, 0.62, 0.28), 2.4)
 	var made := {"terrain": terrain, "rock": rock, "concrete": concrete, "metal": metal, "lamp": lamp,
-		"blink": Builder.dress_material("blink")}
+		"blink": Builder.dress_material("blink"),
+		"neon_cyan": Builder.dress_material("cyan"), "neon_magenta": Builder.dress_material("magenta")}
 	_textures["materials"] = made
 	return made
 
@@ -768,7 +769,11 @@ static func build(root: Node3D) -> Dictionary:
 	_horizon(site)
 	_graph(site)
 	_power_line(site)
-	site.geo.commit(root, mats, ["lamp", "blink"])
+	_town(site)
+	site.geo.commit(root, mats, ["lamp", "blink", "neon_cyan", "neon_magenta"])
+	var day: Node = load("res://dustbowl_sky.gd").new()
+	day.name = "DustbowlSky"
+	root.add_child(day)
 	var fence := Builder.Fence.new()
 	fence.name = "Fence"
 	fence.half = EDGE
@@ -1476,6 +1481,104 @@ static func _cliff_eye(site: Site) -> void:
 		site.geo.box("lamp", Vector3(foot.x, head_y, foot.z - 0.3), Vector3(1.3, 0.7, 0.3), Color(1.0, 0.78, 0.5))
 		site.solid(Vector3(foot.x, foot.y + 4.5, foot.z), Vector3(0.35, 9.0, 0.35))
 		site.light(Vector3(foot.x, head_y + 2.0, foot.z - 3.0), Color(1.0, 0.68, 0.4), 26.0)
+
+# ------------------------------------------------------------------ the port town
+
+# Low domed houses, moisture towers and signs scattered over the open ground, in clusters: what makes
+# the divide a place people live in. Nothing is put where a route, a spawn or a pickup already is.
+static func _town_clear(site: Site, p: Vector2, room: float) -> bool:
+	if absf(p.x) > EDGE.x - 14.0 or absf(p.y) > EDGE.y - 14.0:
+		return false
+	var h := ground(p.x, p.y)
+	for offset in [Vector2(room, 0), Vector2(-room, 0), Vector2(0, room), Vector2(0, -room)]:
+		if absf(ground(p.x + offset.x, p.y + offset.y) - h) > 1.3:
+			return false
+	for sx: float in [-1.0, 1.0]:
+		if absf(p.x - sx * BASE_X) < 56.0 and absf(p.y) < 58.0:
+			return false
+	if p.distance_to(PUMP) < 30.0 + room or p.distance_to(RIG) < 32.0 + room or p.distance_to(Vector2(HEAD.x, HEAD.z)) < 28.0:
+		return false
+	if absf(p.x - CLIFF_EYE_X) < 36.0 and p.y < -88.0:
+		return false
+	for point in site.spawns:
+		if Vector2(point.x, point.z).distance_to(p) < room + 4.0:
+			return false
+	for item in site.pickups:
+		if Vector2(item.pos.x, item.pos.z).distance_to(p) < room + 3.0:
+			return false
+	for point in site.spots:
+		if Vector2(point.x, point.z).distance_to(p) < room + 2.5:
+			return false
+	for graph in [[site.nav, site.edges, 2.2], [site.vnodes, site.vedges, 4.5]]:
+		var nodes: Dictionary = graph[0]
+		for edge in graph[1]:
+			var a: Vector3 = nodes[edge[0]]
+			var b: Vector3 = nodes[edge[1]]
+			var flat_a := Vector2(a.x, a.z)
+			var ab := Vector2(b.x, b.z) - flat_a
+			var t := clampf((p - flat_a).dot(ab) / maxf(ab.length_squared(), 0.01), 0.0, 1.0)
+			if p.distance_to(flat_a + ab * t) < room + float(graph[2]):
+				return false
+	return true
+
+static func _town(site: Site) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90417
+	var adobe := [Color(0.84, 0.72, 0.55), Color(0.78, 0.63, 0.47), Color(0.88, 0.79, 0.64), Color(0.70, 0.56, 0.43)]
+	var centres := [Vector2(-135, 62), Vector2(135, -62), Vector2(-70, 110), Vector2(70, -105), Vector2(-135, -72), Vector2(135, 78),
+		Vector2(55, 120), Vector2(-48, -112), Vector2(-178, 130), Vector2(178, -128), Vector2(182, 138), Vector2(-188, -105)]
+	var taken: Array = []
+	var index := 0
+	for centre: Vector2 in centres:
+		var made := 0
+		for attempt in 70:
+			if made >= 4:
+				break
+			var r := rng.randf_range(3.0, 5.6)
+			var p := centre + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, 34.0)
+			if not _town_clear(site, p, r + 1.0):
+				continue
+			var crowded := false
+			for other: Vector3 in taken:
+				if Vector2(other.x, other.y).distance_to(p) < other.z + r + 2.5:
+					crowded = true
+			if crowded:
+				continue
+			taken.append(Vector3(p.x, p.y, r))
+			made += 1
+			index += 1
+			var base := Vector3(p.x, ground(p.x, p.y) - 0.6, p.y)
+			var tint: Color = adobe[index % 4]
+			var wall := rng.randf_range(2.6, 3.6)
+			site.geo.prism("concrete", base, r, r * 0.95, wall + 0.6, 14, tint)
+			site.geo.blob("concrete", base + Vector3(0, wall + 0.6, 0), Vector3(r * 0.95, r * 0.55, r * 0.95), tint.lightened(0.06), 900 + index, 0.0, 14, 7, 0.02)
+			site.solid_cyl(base, r, wall + 0.6 + r * 0.42)
+			# A doorway with a lit seam over it, and small warm windows round the wall.
+			var face := rng.randf() * TAU
+			var out := Vector3(sin(face), 0, cos(face))
+			var turn := Basis(Vector3.UP, face)
+			site.geo.box("metal", base + out * r + Vector3(0, 1.75, 0), Vector3(1.5, 2.3, 0.5), Color(0.10, 0.07, 0.06), turn)
+			site.geo.box(["neon_cyan", "neon_magenta", "lamp"][index % 3], base + out * (r + 0.1) + Vector3(0, 3.05, 0), Vector3(1.9, 0.13, 0.45), Color.WHITE, turn)
+			for k in 3:
+				var a := face + 1.3 + k * 1.55
+				var side := Vector3(sin(a), 0, cos(a))
+				site.geo.box("lamp", base + side * (r * 0.985) + Vector3(0, 2.45, 0), Vector3(0.75, 0.55, 0.3), Color.WHITE, Basis(Vector3.UP, a))
+			if made == 1:
+				# Each cluster has a moisture tower: a mast with fins and a light on top.
+				for tries in 12:
+					var q := p + Vector2.from_angle(rng.randf() * TAU) * (r + rng.randf_range(3.0, 7.0))
+					if not _town_clear(site, q, 1.2):
+						continue
+					var foot := Vector3(q.x, ground(q.x, q.y) - 0.3, q.y)
+					var tall := rng.randf_range(7.5, 11.5)
+					site.geo.prism("metal", foot, 0.42, 0.22, tall, 8, Color(0.55, 0.50, 0.43))
+					for f in 4:
+						site.geo.box("metal", foot + Vector3(0, tall * (0.45 + f * 0.12), 0), Vector3(2.1 - f * 0.3, 0.14, 0.55), Color(0.40, 0.36, 0.31), Basis(Vector3.UP, f * 0.8))
+					site.geo.box(["neon_magenta", "neon_cyan"][index % 2], foot + Vector3(0, tall + 0.35, 0), Vector3(0.28, 0.9, 0.28), Color.WHITE)
+					site.solid_cyl(foot, 0.45, tall)
+					break
+		if made > 0 and site.root.get_child_count() < 4000:
+			site.light(Vector3(centre.x, ground(centre.x, centre.y) + 6.0, centre.y), Color(1.0, 0.60, 0.32), 30.0)
 
 # ------------------------------------------------------------------ west middle: the pump house
 

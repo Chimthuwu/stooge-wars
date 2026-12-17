@@ -14,6 +14,10 @@ const Dust := preload("res://dustbowl_divide.gd")
 
 # [file, where the feet are, what the camera looks at, what it shows]. A y of NAN stands on the ground.
 var views := [
+	["dust_night_eye", Vector3(-62, NAN, -82), Vector3(-88, 17, -130), "the eye at night", 250.0],
+	["dust_night_town", Vector3(-104, NAN, 40), Vector3(-138, 3, 66), "a cluster of houses at night", 250.0],
+	["dust_dusk_town", Vector3(-104, NAN, 40), Vector3(-138, 3, 66), "a cluster of houses at sunset", 125.0],
+	["dust_late_wide", Vector3(20, NAN, 118), Vector3(100, 12, 40), "the rig in late afternoon", 10.0],
 	["dust_cliff_eye", Vector3(-62, NAN, -82), Vector3(-88, 17, -130), "the eye in the mesa cliff"],
 	["dust_west_overview", Vector3(-246, 62, 70), Vector3(-60, 0, -20), "the west base and the divide beyond, from high over the west"],
 	["dust_east_overview", Vector3(246, 62, -70), Vector3(60, 0, 20), "the east base and the divide beyond, from high over the east"],
@@ -81,6 +85,10 @@ func _process(_delta: float) -> bool:
 		game.camera.make_current()
 	if item[0] == "view":
 		game.camera.look_at(item[3], Vector3.UP)
+		var day: Node = game.arena_root.get_node_or_null("DustbowlSky")
+		if day:
+			day.frozen = true
+			day.clock = item[5] if item.size() > 5 else 20.0
 	else:
 		game.camera.global_rotation = Vector3(0, item[2], 0)
 	held += 1
