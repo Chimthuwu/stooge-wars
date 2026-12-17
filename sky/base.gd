@@ -24,7 +24,7 @@ const AROUND := 3        # chunks built each side
 const UP_DOWN := 3       # chunks kept above; the fall direction gets extra lead
 const FALL_AHEAD := 10   # chunks kept below while falling quickly (140 m)
 const LOOK_DOWN := 6     # chunks kept below while looking steeply down (84 m)
-const LOOK_DOWN_HIGH := 14  # and, looking down from high up, enough rows to reach the floor (616 m)
+const LOOK_DOWN_HIGH := 14  # and, looking down from high up, a deeper column of detailed geometry (196 m)
 const PER_FRAME := 8     # normal chunk-build budget
 const FALL_FRAME_BUDGET := 16 # extra build budget when a fast fall needs ground sooner
 const CAMERA_FAR := 10000.0
@@ -551,10 +551,10 @@ func _fit_cut() -> void:
 	var ring: Array = none
 	var column: Array = none
 	if chunks.has(centre):
-		ring = _grow_box(centre - Vector3i(around, last_down, around), centre + Vector3i(around, up_down, around))
-		# The tall column over you, when looking up: its own box.
-		if last_up > up_down:
-			column = _grow_box(centre - Vector3i(1, 0, 1), centre + Vector3i(1, last_up, 1))
+		ring = _grow_box(centre - Vector3i(around, mini(last_down, LOOK_DOWN), around), centre + Vector3i(around, up_down, around))
+		# Cut only completely built cells, with a narrower column for both steep views.
+		if last_up > up_down or last_down > LOOK_DOWN:
+			column = _grow_box(centre - Vector3i(1, last_down, 1), centre + Vector3i(1, last_up, 1))
 	cut_lo = ring[0]
 	cut_hi = ring[1]
 	column_lo = column[0]
@@ -815,7 +815,7 @@ func _stream(at: Vector3, budget: int) -> void:
 				for z in range(-around, around + 1):
 					# Above the usual rows only the column round you is built: the towers you stand
 					# beside, whose facades you look up. Further off the silhouettes stand in.
-					if y > up_down and (absi(x) > 1 or absi(z) > 1):
+					if (y > up_down or y < -LOOK_DOWN) and (absi(x) > 1 or absi(z) > 1):
 						continue
 					var key := here + Vector3i(x, y, z)
 					if not chunks.has(key):
@@ -832,7 +832,7 @@ func _stream(at: Vector3, budget: int) -> void:
 				continue
 			var inner: bool = absi(key.x - here.x) <= 1 and absi(key.z - here.z) <= 1
 			if abs(key.x - here.x) > around + 1 or key.y > here.y + (maxi(up, held_up) if inner else up_down) + 1 \
-				or key.y < here.y - maxi(down, held_down) - 1 or abs(key.z - here.z) > around + 1:
+				or key.y < here.y - (maxi(down, held_down) if inner else mini(LOOK_DOWN, maxi(down, held_down))) - 1 or abs(key.z - here.z) > around + 1:
 				chunks[key].queue_free()
 				chunks.erase(key)
 	var deadline := Time.get_ticks_usec() + (3500 if budget <= FALL_FRAME_BUDGET else 1000000000)
