@@ -2778,7 +2778,7 @@ func _build_viewmodels() -> void:
 	# The default gun is the ion pistol: a short sidearm, so its muzzle sits well forward of the old rifle's.
 	kit.pistol(viewmodel_rifle, rifle_barrel_heat_mat)
 	# Brought in from the rifle's rest corner so the whole sidearm reads on screen.
-	viewmodel_rifle.position = Vector3(-0.05, 0.11, 0.06)
+	viewmodel_rifle.position = Vector3(-0.055, 0.145, 0.015)
 	kit.build(viewmodel_rifle)
 
 	var rifle_muzzle_marker := Marker3D.new()

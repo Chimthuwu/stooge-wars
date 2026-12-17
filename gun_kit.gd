@@ -413,6 +413,39 @@ func pistol(parent: Node3D, hot: Material) -> void:
 	block(metal, Vector3(0, 0.063, -0.203), Vector3(0.006, 0.015, 0.012), black, 0.0015)
 	block(glow, Vector3(0, 0.066, -0.1966), Vector3(0.0038, 0.0038, 0.0015), green, 0.0005)
 	plate(metal, [Vector2(0.078, 0.022), Vector2(0.094, 0.040), Vector2(0.101, 0.035), Vector2(0.088, 0.010)], 0.010, steel_dark, 0.0, 0.002)
+	_pistol_hand()
+
+# The gloved right hand on the pistol: palm on the right of the grip, three fingers round the front,
+# the index in the trigger guard, the thumb up the left side, and a sleeve running off the screen.
+func _pistol_hand() -> void:
+	var leather := clean(0.0, 1.0)
+	var glove := Color(0.038, 0.04, 0.046)
+	var seam := Color(0.065, 0.07, 0.078)
+	var sleeve := Color(0.06, 0.082, 0.038)
+	var green := Color(0.5, 1.0, 0.2)
+	# Palm and the back of the hand.
+	plate(leather, [Vector2(0.022, -0.018), Vector2(0.092, -0.008), Vector2(0.128, -0.045), Vector2(0.142, -0.108), Vector2(0.092, -0.132), Vector2(0.050, -0.112)], 0.030, glove, 0.030, 0.011)
+	plate(leather, [Vector2(0.070, -0.012), Vector2(0.104, -0.014), Vector2(0.140, -0.100), Vector2(0.108, -0.112)], 0.052, glove, 0.008, 0.012)
+	for i in 3:
+		var y := -0.057 - i * 0.026
+		var z := 0.022 + i * 0.012
+		var r := 0.0115 - i * 0.0008
+		var path := [Vector3(0.036, y - 0.006, z + 0.040), Vector3(0.030, y, z + 0.006), Vector3(0.013, y + 0.002, z - 0.011), Vector3(-0.013, y + 0.003, z - 0.011), Vector3(-0.026, y + 0.003, z + 0.008), Vector3(-0.024, y + 0.003, z + 0.030)]
+		for k in path.size() - 1:
+			var along: Vector3 = (path[k + 1] - path[k]).normalized() * r * 0.45
+			rod(leather, path[k] - along, path[k + 1] + along, r, glove if k % 2 == 0 else seam, 10)
+	var index := [Vector3(0.034, -0.030, 0.052), Vector3(0.028, -0.031, 0.008), Vector3(0.018, -0.033, -0.022), Vector3(-0.002, -0.035, -0.024)]
+	var thumb := [Vector3(0.012, -0.018, 0.094), Vector3(-0.020, -0.016, 0.072), Vector3(-0.026, -0.006, 0.030), Vector3(-0.024, -0.001, -0.012)]
+	for path in [index, thumb]:
+		for k in path.size() - 1:
+			var along: Vector3 = (path[k + 1] - path[k]).normalized() * 0.005
+			rod(leather, path[k] - along, path[k + 1] + along, 0.0115 - k * 0.0008, glove if k % 2 == 0 else seam, 10)
+	# Wrist, cuff and forearm.
+	var wrist := Vector3(0.026, -0.092, 0.122)
+	var arm := Vector3(0.30, -0.62, 0.72).normalized()
+	lathe(leather, wrist - arm * 0.02, [Vector2(0, 0.031), Vector2(0.055, 0.033), Vector2(0.075, 0.036)], glove, arm, 16)
+	lathe(surface("lamp"), wrist + arm * 0.043, [Vector2(0, 0.0368), Vector2(0.006, 0.0372)], green, arm, 16)
+	lathe(leather, wrist + arm * 0.05, [Vector2(0, 0.040), Vector2(0.008, 0.046), Vector2(0.045, 0.048), Vector2(0.055, 0.044), Vector2(0.42, 0.058)], sleeve, arm, 16)
 
 func launcher(parent: Node3D, hot: Material) -> void:
 	var metal := surface("metal")
