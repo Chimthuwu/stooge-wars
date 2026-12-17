@@ -4,6 +4,19 @@
 const MAX_ROOM = 6;
 const MAX_PAYLOAD = 4096;
 const FROM_SERVER_ONLY = new Set(['hi', 'join', 'leave', 'host', 'full', 'denied', 'pong']);
+// Every message a client may send. Anything else is dropped here rather than relayed.
+const CLIENT_TYPES = new Set([
+  'ping', 's', 'bs', 'fx', 'hit', 'dead', 'portal', 'portal_clear', 'arena', 'cfg', 'rules', 'sync', 'restart', 'sc', 'end',
+  'cs', 'ce', 'cd', 'cr', 'mh', 'mm', 'ml',
+  've', 'vl', 'vo', 'vsync', 'vt', 'vh', 'vd', 'vx', 'vr',
+]);
+// Only the longest-standing player (the host) speaks for the match, the bots and the vehicles. The
+// clients check this too; refusing here keeps a modified client from even reaching the others.
+const HOST_ONLY = new Set(['bs', 'cfg', 'rules', 'sync', 'restart', 'sc', 'end', 'ml', 'vo', 'vsync', 'vd', 'vx', 'vr']);
+// Per connection: a bucket of messages that refills at RATE a second up to BURST. A full room at the
+// normal rates sends about 20 position updates, 20 for each vehicle it drives and a few shots a second.
+const RATE = 160;
+const BURST = 320;
 
 const clean = (name) => (name || '').toLowerCase().replace(/[^\w-]/g, '').slice(0, 24) || 'lobby';
 
@@ -13,7 +26,24 @@ async function digest(text) {
 }
 
 export class Room {
-  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; this.buckets = new Map(); }
+
+  host() {
+    const ids = this.players().map((p) => p.id);
+    return ids.length ? Math.min(...ids) : 0;
+  }
+
+  // False when this connection has sent more than its share lately.
+  allowed(id) {
+    const now = Date.now();
+    const bucket = this.buckets.get(id) ?? { tokens: BURST, at: now };
+    bucket.tokens = Math.min(BURST, bucket.tokens + ((now - bucket.at) / 1000) * RATE);
+    bucket.at = now;
+    const ok = bucket.tokens >= 1;
+    if (ok) bucket.tokens -= 1;
+    this.buckets.set(id, bucket);
+    return ok;
+  }
 
   players(exceptId) {
     return this.ctx.getWebSockets()
@@ -83,11 +113,14 @@ export class Room {
     if (!id || typeof data !== 'string' || data.length > MAX_PAYLOAD) return;
     let m;
     try { m = JSON.parse(data); } catch { return; }
-    if (!m || typeof m.t !== 'string' || FROM_SERVER_ONLY.has(m.t)) return;
+    if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.t !== 'string' || FROM_SERVER_ONLY.has(m.t)) return;
+    if (!CLIENT_TYPES.has(m.t) || !this.allowed(id)) return;
     if (m.t === 'ping') { socket.send(JSON.stringify({ t: 'pong', at: Number(m.at) || 0 })); return; }
+    const host = this.host();
+    if (HOST_ONLY.has(m.t) && id !== host) return;
     m.from = id; // stamped here, so nobody can speak as somebody else
     // Only the host's choice counts, as it does for the other players.
-    if (m.t === 'arena' && id === Math.min(...this.players().map((p) => p.id))) await this.ctx.storage.put('arena', m.a | 0);
+    if (m.t === 'arena' && id === host) await this.ctx.storage.put('arena', m.a | 0);
     if (m.to) {
       const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === (m.to | 0));
       try { target?.send(JSON.stringify(m)); } catch { /* gone */ }
@@ -100,6 +133,7 @@ export class Room {
   left(socket) {
     const id = socket.deserializeAttachment()?.id;
     if (!id) return;
+    this.buckets.delete(id);
     const rest = this.players(id).map((p) => p.id);
     if (!rest.length) return;
     this.broadcast({ t: 'leave', id }, id);

@@ -34,6 +34,7 @@ const Flyover := preload("res://menu_flyover.gd")
 const Music := preload("res://music.gd")
 const Portals := preload("res://portals.gd")
 const GunKit := preload("res://gun_kit.gd")
+const Riding := preload("res://arena_riding.gd")
 const PORTAL_RESPAWN := 45.0
 
 const VIEWMODEL_LAYER := 2
@@ -341,6 +342,7 @@ func get_bot_spawn() -> Vector3:
 	return best + Vector3.UP * 0.3
 
 var mp
+var riding   # arena_riding.gd: the arena vehicles, as the player, the bots and the room see them
 var lock_grace := 0.0
 var warming := false
 var player_shape: CollisionShape3D
@@ -413,11 +415,13 @@ func _ready() -> void:
 	_make_player()
 	mp = Multiplayer.new()
 	mp.game = self
+	riding = Riding.new(self)
+	add_child(riding)
 	settings.load_match()
 	# Behind the menu is the real City to Moon; the chosen arena is built when you pick one.
 	menu_city = DisplayServer.get_name() != "headless"
 	if menu_city:
-		arena_choice = 10
+		arena_choice = CITY
 	_build_arena()
 	flyover = Flyover.new()
 	add_child(flyover)
@@ -508,9 +512,9 @@ func _process(delta: float) -> void:
 		# The pulsing lights are found once per arena, not by searching the whole arena tree every frame.
 		if is_instance_valid(arena_root) and arena_root != glow_root:
 			glow_root = arena_root
-			glow_core = arena_root.find_child("ReactorCoreLight", true, false) if arena_choice == 1 else null
+			glow_core = arena_root.find_child("ReactorCoreLight", true, false) if arena_choice == FOUNDRY else null
 			glow_pads = arena_root.find_children("PadGlow", "OmniLight3D", true, false)
-		if is_instance_valid(glow_core) and arena_choice == 1:
+		if is_instance_valid(glow_core) and arena_choice == FOUNDRY:
 			glow_core.light_energy = 3.0 + sin(Time.get_ticks_msec() * 0.0035) * 0.45
 		for pad_light in glow_pads:
 			if is_instance_valid(pad_light):
@@ -528,6 +532,7 @@ func _process(delta: float) -> void:
 	_update_scope()
 	_update_laser(delta)
 	_update_landing_marker()
+	riding.frame(delta)
 
 	notice_time = maxf(0.0, notice_time - delta)
 	damage_notice_left = maxf(0.0, damage_notice_left - delta)
@@ -708,6 +713,9 @@ func _update_energy(delta: float, input_dir: Vector2) -> void:
 		exhausted = false
 
 func _hold_to_fire() -> void:
+	if riding.driver_controls():
+		riding.fire_cannon(get_process_delta_time())
+		return
 	if selected_weapon == PORTAL_GUN or driving:
 		return
 	if switch_state != SwitchState.NONE or not Input.is_action_pressed("fire") or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -752,7 +760,7 @@ func _update_alt_fire(delta: float) -> void:
 			rifle_burst_left -= 1
 			if selected_weapon == 0:
 				_rifle_shot()
-	var alt_now: bool = Input.is_action_pressed("alt_fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and switch_state == SwitchState.NONE and not driving
+	var alt_now: bool = Input.is_action_pressed("alt_fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and switch_state == SwitchState.NONE and not driving and not riding.driver_controls()
 	var just: bool = alt_now and not alt_held_prev
 	alt_held_prev = alt_now
 	if selected_weapon == 4 and owned[4]:
@@ -808,7 +816,7 @@ func _laser_alt_release() -> void:
 	var basis := camera.global_transform.basis
 	var forward := -basis.z
 	var query := PhysicsRayQueryParameters3D.create(from, from + forward * LASER_RANGE * 1.35)
-	query.exclude = [player.get_rid()]
+	query.exclude = own_rids()
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var end: Vector3 = from + forward * LASER_RANGE * 1.35 if hit.is_empty() else hit.position
 	var muzzle := from + basis * Vector3(0.2 * (1.0 - aim_blend), -0.19, -0.75)
@@ -903,6 +911,8 @@ func _physics_process(delta: float) -> void:
 		if pickups_wait == 0:
 			_place_pickups()
 	if game_state != "playing":
+		return
+	if riding.physics(delta):
 		return
 	if driving and is_instance_valid(driving):
 		_drive_vehicle(delta)
@@ -1106,13 +1116,40 @@ func _toggle_vehicle() -> void:
 	if driving:
 		_exit_vehicle()
 		return
+	if riding.active():
+		riding.use()
+		return
+	# The city's cars and trucks are still one player's: they are not simulated for a room.
 	if mp.connected():
-		_feedback("VEHICLES ARE SINGLE-PLAYER IN THIS BUILD", 2.0, 2)
+		_feedback("CITY CARS ARE SINGLE-PLAYER IN THIS BUILD", 2.0, 2)
 		return
 	if sky_world and sky_world.has_method("nearest_vehicle"):
 		var found = sky_world.nearest_vehicle(player.global_position)
 		if found:
 			_enter_vehicle(found)
+
+# What your own shots and rays pass through: you, and the vehicle you sit in.
+func own_rids() -> Array:
+	var list := [player.get_rid()]
+	if riding and riding.riding():
+		list.append(riding.ride.get_rid())
+	return list
+
+func map_has_vehicles(index: int) -> bool:
+	return MapCatalog.has_vehicles(index)
+
+func _reset_vehicles() -> void:
+	riding.reset()
+
+func _leave_vehicle_now() -> void:
+	riding.leave_now()
+
+# mp.gd: a newcomer needs the seating and the vehicles' health.
+func share_vehicles(to: int) -> void:
+	riding.share(to)
+
+func host_changed() -> void:
+	riding.host_changed()
 
 func _enter_vehicle(car) -> void:
 	_release_grapple()
@@ -1257,7 +1294,7 @@ func _toggle_grapple() -> void:
 	_play_cue("grapple_fire")
 	var origin := camera.global_position
 	var query := PhysicsRayQueryParameters3D.create(origin, origin - camera.global_transform.basis.z * GRAPPLE_RANGE)
-	query.exclude = [player.get_rid()]
+	query.exclude = own_rids()
 	# The world, plus the grapple-only layer that hookable metal hangs on.
 	query.collision_mask = 1 | ArenaBuilder.GRAPPLE_LAYER
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -1473,9 +1510,16 @@ func _grant_dev_loadout() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _handle_dev_secret_input(event):
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E and game_state == "playing":
-		_toggle_vehicle()
-		return
+	if game_state == "playing" and not event.is_echo():
+		if event.is_action_pressed("use"):
+			_toggle_vehicle()
+			return
+		if event.is_action_pressed("seat"):
+			riding.change_seat()
+			return
+		if event.is_action_pressed("camera"):
+			riding.toggle_camera()
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if game_state == "playing":
 			game_state = "paused"
@@ -1488,9 +1532,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			if is_instance_valid(viewmodel_container):
 				viewmodel_container.visible = true
 	
-	if game_state == "playing" and not event.is_echo() and not driving:
+	if game_state == "playing" and not event.is_echo() and not driving and not riding.driver_controls():
 		var held: int = target_weapon if switch_state != SwitchState.NONE else selected_weapon
 		var number := -1
+		# Fifteen guns have a key of their own; the rest are reached with next and last weapon.
 		for i in WEAPON_NAMES.size():
 			# Only guns with a key bound have a weapon_N action (the newest guns are wheel-only).
 			var action := "weapon_%d" % (i + 1)
@@ -1511,7 +1556,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			aim_toggled = not aim_toggled
 		elif event.is_action_pressed("fire") and switch_state == SwitchState.NONE:
 			_fire_selected()
-		elif event.is_action_pressed("grapple"):
+		elif event.is_action_pressed("grapple") and not riding.riding():
 			grapple_requested = true
 		elif event.is_action_pressed("move_left"):
 			_dodge_tap(KEY_A)
@@ -2164,6 +2209,7 @@ func _spawn_rocket_exhaust(pos: Vector3) -> void:
 	tween.chain().tween_callback(exhaust.queue_free)
 
 func _build_arena() -> void:
+	riding.forget()
 	if driving:
 		driving = null
 		if is_instance_valid(player):
@@ -2211,7 +2257,9 @@ func _build_arena() -> void:
 	elif arena_choice == DECK16:
 		arena_info = Ut99Arena.build_deck16(arena_root)
 	elif arena_choice == MapCatalog.QUARRY:
-		arena_info = ExtraLevels.build_quarry(arena_root)
+		arena_info = _build_large("res://quarry_expanse.gd")
+	elif arena_choice == MapCatalog.DUSTBOWL:
+		arena_info = _build_large("res://dustbowl_divide.gd")
 	else:
 		# An index no map owns builds nothing rather than quietly building a deleted arena.
 		push_error("No arena for map index %d" % arena_choice)
@@ -2235,12 +2283,20 @@ func _build_arena() -> void:
 	ramps.assign(arena_info.get("ramps", []))
 	teleports.assign(arena_info.get("teleports", []))
 	teleport_cooldown = 0.0
+	riding.build(arena_info)
 	# The level's own pickups at once; the guns follow when its floors are solid.
 	pickup_fighters = -1
 	_spawn_pickups(arena_info.get("pickups", []))
 	# The open worlds list all their own. Placing them again would throw away
 	# everything found while streaming.
 	pickups_wait = 3 if arena_choice < SKY else 0
+
+# The large vehicle arenas each live in their own file.
+func _build_large(path: String) -> Dictionary:
+	if ResourceLoader.exists(path):
+		return load(path).build(arena_root)
+	push_warning("%s is missing; building the small quarry instead" % path)
+	return ExtraLevels.build_quarry(arena_root)
 
 func fighter_count() -> int:
 	if not mp:
@@ -3113,10 +3169,14 @@ func _set_arena(choice: int) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			_show_overlay("PAUSED", "Click resume to carry on")
 
+# Play again / restart: the host (or a player alone) starts everyone over. A client in a room cannot
+# restart the host's match; it goes back to playing the one that is running.
 func _play_again() -> void:
-	mp.reset_scores()
-	if mp.connected():
-		mp.send({"t": "restart"})
+	if not mp.can_control_match():
+		if not mp.match_over:
+			_start_match()
+		return
+	mp.restart_match()
 	_start_match()
 
 func _on_room_changed() -> void:
@@ -3215,7 +3275,12 @@ func _start_match() -> void:
 	damage_notice_left = 0.0
 	if not mp.connected():
 		mp.reset_scores()
+		mp.begin_match()
+	elif mp.authority() and mp.match_over:
+		# A host starting from the menu after a finished match starts everyone's next one.
+		mp.restart_match()
 	hud_ui.kills.clear()
+	_reset_vehicles()
 	selected_weapon = 0
 	target_weapon = 0
 	switch_state = SwitchState.NONE
@@ -3284,7 +3349,7 @@ func _rifle_shot() -> void:
 
 	var from := camera.global_position
 	var query := PhysicsRayQueryParameters3D.create(from, from + -camera.global_transform.basis.z * 120.0)
-	query.exclude = [player.get_rid()]
+	query.exclude = own_rids()
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var muzzle_pos := _get_rifle_muzzle_pos()
 	
@@ -3330,7 +3395,7 @@ func _fire_sniper() -> void:
 	var muzzle := from + basis * Vector3(0.2 * (1.0 - aim_blend), -0.18, -0.9)
 	_spend(3)
 	var query := PhysicsRayQueryParameters3D.create(from, from + forward * SNIPER_RANGE)
-	query.exclude = [player.get_rid()]
+	query.exclude = own_rids()
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var end: Vector3 = from + forward * SNIPER_RANGE if hit.is_empty() else hit.position
 	_spawn_sniper_trail(muzzle, end)
@@ -3356,7 +3421,7 @@ func _fire_laser() -> void:
 	viewmodel_recoil_pos = Vector3(randf_range(-0.003, 0.003), randf_range(-0.003, 0.003), 0.015)
 	var from := camera.global_position
 	var query := PhysicsRayQueryParameters3D.create(from, from - camera.global_transform.basis.z * LASER_RANGE)
-	query.exclude = [player.get_rid()]
+	query.exclude = own_rids()
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	_spend(4)
 	if not hit.is_empty():
@@ -3690,7 +3755,7 @@ func _fire_rocket(alt: bool = false) -> void:
 	var forward := -camera.global_transform.basis.z
 	var spawn_pos := origin + forward * 0.85
 	var spawn_query := PhysicsRayQueryParameters3D.create(origin, spawn_pos)
-	spawn_query.exclude = [player.get_rid()]
+	spawn_query.exclude = own_rids()
 	var spawn_hit := get_world_3d().direct_space_state.intersect_ray(spawn_query)
 	if not spawn_hit.is_empty():
 		_resolve_rocket_impact(spawn_hit.position, spawn_hit, null, 6.0 if alt else ROCKET_RADIUS, 95 if alt else ROCKET_DAMAGE)
@@ -3823,7 +3888,7 @@ func _update_flak_pellets(delta: float) -> void:
 			if id != mp.me() and not mp.hostile(mp.me(), id):
 				skip.append(mp.body_of(id).get_rid())
 		if data.bounces == 0:
-			skip.append(player.get_rid())
+			skip.append_array(own_rids())
 		query.exclude = skip
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		data.distance += start.distance_to(finish if hit.is_empty() else hit.position)
@@ -3945,7 +4010,7 @@ func _update_projectiles(delta: float) -> void:
 			data.last_exhaust = finish
 
 		var query := PhysicsRayQueryParameters3D.create(start, finish)
-		query.exclude = [player.get_rid()]
+		query.exclude = own_rids()
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		data.life -= delta
 
@@ -3969,6 +4034,7 @@ func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D
 	var direct_target: Object = hit.get("collider") if not hit.is_empty() else null
 
 	# Full damage on a direct hit, falling to 30% at the edge of the blast, like the grenadier.
+	riding.splash(impact, radius, damage, mp.me())
 	for enemy in _enemies():
 		var target: Vector3 = enemy.global_position + Vector3.UP * 0.8
 		var d := impact.distance_to(target)
@@ -4019,6 +4085,11 @@ func _update_bot_projectiles(delta: float) -> void:
 		for id in mp.fighters():
 			if shooter == 0 or id == shooter or not mp.hostile(shooter, id):
 				skip.append(mp.body_of(id).get_rid())
+		# A bot shooting from a vehicle does not hit the vehicle it sits in.
+		if shooter != 0 and riding.active():
+			var seat: Array = riding.manager.seat_of(shooter)
+			if not seat.is_empty() and riding.manager.by_id(seat[0]):
+				skip.append(riding.manager.by_id(seat[0]).get_rid())
 		query.exclude = skip
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		data.life -= delta
@@ -4028,7 +4099,7 @@ func _update_bot_projectiles(delta: float) -> void:
 				var impact: Vector3 = hit.position
 				var normal: Vector3 = hit.get("normal", Vector3.UP)
 				_spawn_impact_sparks(impact, normal, false)
-				if mp.id_of(hit.collider) != 0:
+				if mp.id_of(hit.collider) != 0 or Riding.is_vehicle(hit.collider):
 					mp.hurt(shooter, hit.collider, int(data.get("damage", 14)), data.get("origin", impact), true)
 				else:
 					_play_cue_3d("impact", impact)
@@ -4056,6 +4127,8 @@ func _enemies() -> Array:
 	return mp.enemies_of(mp.me())
 
 func _is_enemy(body) -> bool:
+	if Riding.is_vehicle(body):
+		return body.alive and riding.hostile_to(body, mp.me())
 	var id: int = mp.id_of(body)
 	return id != 0 and mp.hostile(mp.me(), id)
 
@@ -4097,6 +4170,7 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 	_update_hud()
 
 func _restore_player_spawn() -> void:
+	riding.leave_now()
 	player.position = mp.spawn_point(mp.me())
 	_refill()
 	player.velocity = Vector3.ZERO
@@ -4217,28 +4291,68 @@ func _reset_player_jump() -> void:
 	player_jump_cooldown = 0.0
 	_reset_movement()
 
-func _check_end() -> void:
-	var limit: int = mp.frag_limit()
+# Ends the match when a limit is reached. `forced` ends it now (the time limit ran out, or the host
+# chose END MATCH). Only the host or a player alone decides; everyone else follows the host's "end".
+# With no frag limit, kills never end a match.
+func _check_end(forced: bool = false) -> void:
+	if arena_choice >= SKY or not mp.authority() or mp.match_over:
+		return
+	if not forced:
+		var limit: int = mp.frag_limit()
+		if limit <= 0:
+			return
+		if mp.teams_mode:
+			if mp.team_scores[0] < limit and mp.team_scores[1] < limit:
+				return
+		elif int(mp.scores.get(_leader(), 0)) < limit:
+			return
+	mp.end_match()
+	_show_result()
+
+# The host (or a player alone) ends the match now, whatever the limits.
+func end_match_now() -> void:
+	if mp.can_control_match() and (game_state == "playing" or game_state == "paused"):
+		_check_end(true)
+
+func _leader() -> int:
+	var top := 0
+	for id in mp.fighters():
+		if top == 0 or int(mp.scores.get(id, 0)) > int(mp.scores.get(top, 0)):
+			top = id
+	return top
+
+# The result screen, from the scores as they stand (the host's, on a client).
+func _show_result() -> void:
+	if arena_choice >= SKY:
+		return
+	_leave_vehicle_now()
 	var won := false
+	var draw := false
 	var summary := ""
 	if mp.teams_mode:
-		if mp.team_scores[0] < limit and mp.team_scores[1] < limit:
-			return
-		won = mp.team_scores[mp.my_team] >= limit
+		draw = mp.team_scores[0] == mp.team_scores[1]
+		won = not draw and mp.team_scores[mp.my_team] > mp.team_scores[1 - mp.my_team]
 		summary = "NEON GREEN  %d   —   %d  NEON PURPLE" % [mp.team_scores[0], mp.team_scores[1]]
 	else:
-		var top := 0
+		var top := _leader()
+		var best := int(mp.scores.get(top, 0))
+		var tied := 0
 		for id in mp.fighters():
-			if int(mp.scores.get(id, 0)) > int(mp.scores.get(top, 0)):
-				top = id
-		if int(mp.scores.get(top, 0)) < limit:
-			return
-		won = top == mp.me()
-		summary = "%s WON WITH %d   •   YOU GOT %d" % [mp.name_of(top), mp.scores[top], int(mp.scores.get(mp.me(), 0))]
+			if int(mp.scores.get(id, 0)) == best:
+				tied += 1
+		draw = tied > 1
+		won = not draw and top == mp.me()
+		summary = ("DRAW AT %d" % best if draw else "%s WON WITH %d" % [mp.name_of(top), best]) + "   •   YOU GOT %d" % int(mp.scores.get(mp.me(), 0))
+	summary += "\n" + _clock_text(mp.match_clock) + " PLAYED"
 	game_state = "finished"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_play_cue("victory" if won else "defeat")
-	_show_overlay("VICTORY" if won else "DEFEAT", summary + "\nClick to play again")
+	var heading := "DRAW" if draw else ("VICTORY" if won else "DEFEAT")
+	_show_overlay(heading, summary + ("" if mp.can_control_match() else "\nWaiting for the host to start again"))
+
+static func _clock_text(seconds: float) -> String:
+	var s := maxi(0, int(seconds))
+	return "%d:%02d" % [s / 60, s % 60]
 
 func _update_pickups(delta: float) -> void:
 	for i in range(pickups.size()):

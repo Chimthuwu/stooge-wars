@@ -554,7 +554,7 @@ func _new_visual(slot: int, from: Vector3, forward: Vector3) -> void:
 # remote player's body is driven by their own machine, so there it is the picture alone.
 func _ray_effect(from: Vector3, forward: Vector3, muzzle: Vector3, colour: Color, width: float, life: float, effect: String = "", jag: bool = false, reach: float = 400.0) -> void:
 	var query := PhysicsRayQueryParameters3D.create(from + forward * 0.8, from + forward * reach)
-	query.exclude = [game.player.get_rid()]
+	query.exclude = game.own_rids()
 	var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
 	var end: Vector3 = from + forward * reach if hit.is_empty() else hit.position
 	_line(muzzle, end, colour, width, life, jag)
@@ -653,7 +653,7 @@ func _recoil(slot: int) -> void:
 # A line that can go through several fighters. Returns where it ended and the last body hit.
 func _hitscan(from: Vector3, forward: Vector3, muzzle: Vector3, damage: int, pierce: int, colour: Color, width: float, life: float, reach: float = 400.0, jag: bool = false) -> Dictionary:
 	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
-	var skip := [game.player.get_rid()]
+	var skip: Array = game.own_rids()
 	var end := from + forward * reach
 	var last := {}
 	var hits := 0
@@ -827,7 +827,7 @@ func _step(b: Dictionary, delta: float) -> bool:
 func _ray(start: Vector3, finish: Vector3, hits_player: bool = false) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(start, finish)
 	if not hits_player:
-		query.exclude = [game.player.get_rid()]
+		query.exclude = game.own_rids()
 	return game.get_world_3d().direct_space_state.intersect_ray(query)
 
 # Straight on, off every wall, until it bites someone or runs out of bounces.
@@ -935,6 +935,7 @@ func _blast(at: Vector3, b: Dictionary) -> void:
 		return
 	if plasma and game.sky_world and is_instance_valid(game.sky_world):
 		game.sky_world.splash(at, radius)   # the open worlds' creatures feel the whole of it
+	game.riding.splash(at, radius, damage, game.mp.me())
 	for enemy in game._enemies():
 		if not is_instance_valid(enemy):
 			continue

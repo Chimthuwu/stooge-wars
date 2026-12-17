@@ -111,6 +111,7 @@ func _draw() -> void:
 	if game.scoped:
 		_draw_sight()
 	_draw_vitals()
+	_draw_vehicle()
 	_draw_weapon()
 	_draw_ping()
 	# Down the sight, only what keeps you alive stays up.
@@ -187,6 +188,29 @@ func _draw_vitals() -> void:
 	draw_rect(Rect2(at + Vector2(14, 58), Vector2(222 * clampf(game.energy / 100.0, 0.0, 1.0), 4)), energy)
 	if not label.is_empty():
 		_text(at + Vector2(24, -7), label, 13, energy)
+
+# In a vehicle: its name, your seat, its health and the boost left. On foot beside one: how to get in.
+func _draw_vehicle() -> void:
+	var riding = game.riding
+	if riding == null:
+		return
+	if not riding.riding():
+		if not riding.hint.is_empty():
+			_text(Vector2(size.x * 0.5, size.y * 0.5 + 64), riding.hint, 18, BONE, 1)
+		return
+	var ride = riding.ride
+	var at := Vector2(22, size.y - 150)
+	var share: float = clampf(ride.health / maxf(1.0, ride.max_health), 0.0, 1.0)
+	var color := HEALTH if share > 0.5 else (HURT if share > 0.25 else BLOOD.lightened(0.15 + 0.2 * sin(clock * 8.0)))
+	_slab(Rect2(at, Vector2(250, 50)), color, 9.0)
+	_text(at + Vector2(14, 20), riding.vehicle_name() + "  •  " + riding.seat_name(), 13, Color(BONE, 0.85))
+	draw_rect(Rect2(at + Vector2(14, 28), Vector2(222, 7)), Color(color, 0.16))
+	draw_rect(Rect2(at + Vector2(14, 28), Vector2(222 * share, 7)), color)
+	var boost = ride.get("boost")
+	var boost_max = ride.get("boost_max")
+	if boost != null and boost_max != null and float(boost_max) > 0.0:
+		draw_rect(Rect2(at + Vector2(14, 40), Vector2(222, 3)), Color(ENERGY, 0.16))
+		draw_rect(Rect2(at + Vector2(14, 40), Vector2(222 * clampf(float(boost) / float(boost_max), 0.0, 1.0), 3)), ENERGY)
 
 # Only the gun in your hands; the others are specks.
 func _draw_weapon() -> void:
@@ -275,7 +299,14 @@ func _draw_score() -> void:
 	_slab(Rect2(middle - 70, 10, 140, 38), Color(ACID, 0.7), 10.0)
 	_text(Vector2(middle - 40, 40), str(left), 30, left_color, 1, digits)
 	_text(Vector2(middle + 40, 40), str(right), 30, right_color, 1, digits)
-	_text(Vector2(middle, 34), str(mp.frag_limit()), 14, Color(BONE, 0.55), 1)
+	# The frag target between the scores, only when there is one; under them the time left (or the
+	# time played, in a match with no time limit).
+	if mp.frag_limit() > 0:
+		_text(Vector2(middle, 34), str(mp.frag_limit()), 14, Color(BONE, 0.55), 1)
+	var left_s: float = mp.time_left()
+	var clock: String = game._clock_text(left_s if left_s >= 0.0 else mp.match_clock)
+	var urgent: bool = left_s >= 0.0 and left_s < 60.0
+	_text(Vector2(middle, 64), clock, 14, HURT if urgent else Color(BONE, 0.5 if left_s < 0.0 else 0.8), 1, digits)
 	if not left_name.is_empty():
 		_text(Vector2(middle - 80, 34), left_name, 13, left_color, 2)
 	if not right_name.is_empty():

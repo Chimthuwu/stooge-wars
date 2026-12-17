@@ -51,6 +51,22 @@ var peers: Dictionary = {}   # id -> {body, rig, tag, team, playing, position, y
 var bots: Dictionary = {}    # id -> Bot, only on the machine that runs them
 var scores: Dictionary = {}  # id -> frags
 var team_scores := [0, 0]
+
+# Match rules. 0 means no limit: an unlimited match only ends when the host ends it.
+const FRAG_LIMITS := [0, 10, 20, 30, 50, 100]
+const TIME_LIMITS := [0, 5, 10, 15, 20, 30]   # minutes
+const SCORE_EVERY := 2.0    # how often the host restates scores and the clock
+var frag_cap := 0
+var time_cap := 0           # minutes
+var vehicles_on := true
+var match_clock := 0.0      # seconds played in this match; the host's is the truth
+var match_id := 0           # the host counts restarts, so a late result from an old match is ignored
+var match_over := false
+var score_wait := 0.0
+# Each fighter's deaths, numbered by whoever owns them, so a repeated or late message never
+# scores the same death twice.
+var deaths: Dictionary = {}       # id -> deaths this machine has sent for it (its own and its bots)
+var deaths_seen: Dictionary = {}  # id -> the highest death number received
 var materials: Dictionary = {}
 var monkeys: Dictionary = {} # key -> [damage, when]: shared hits on the open worlds' monkeys
 
@@ -71,8 +87,97 @@ func player_count() -> int:
 			count += 1
 	return count
 
+# 0 when there is no frag limit.
 func frag_limit() -> int:
-	return 20 if teams_mode else 10
+	return frag_cap
+
+# Seconds left, or -1 when there is no time limit.
+func time_left() -> float:
+	if time_cap <= 0:
+		return -1.0
+	return maxf(0.0, time_cap * 60.0 - match_clock)
+
+func rules_text() -> String:
+	var frags := "NO FRAG LIMIT" if frag_cap <= 0 else "FIRST TO %d" % frag_cap
+	var time := "NO TIME LIMIT" if time_cap <= 0 else "%d MIN" % time_cap
+	return frags + "  •  " + time
+
+# Only the host (or a player alone) decides when a match ends or starts again.
+func can_control_match() -> bool:
+	return authority()
+
+func set_rules(frags: int, minutes: int, vehicles: bool, share: bool = true) -> void:
+	frag_cap = frags if frags in FRAG_LIMITS else 0
+	time_cap = minutes if minutes in TIME_LIMITS else 0
+	vehicles_on = vehicles
+	if share and connected() and authority():
+		send({"t": "rules", "fl": frag_cap, "tl": time_cap, "vh": vehicles_on})
+	changed.emit()
+
+func _take_rules(m: Dictionary) -> void:
+	set_rules(int(m.get("fl", 0)), int(m.get("tl", 0)), bool(m.get("vh", true)), false)
+
+# The host's account of the match, for anyone who missed a message or joined late.
+func _score_message() -> Dictionary:
+	var list := []
+	for id in scores:
+		list.append([id, scores[id]])
+	return {"t": "sc", "scores": list, "ts": team_scores, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over}
+
+func _take_scores(m: Dictionary) -> void:
+	var list = m.get("scores", [])
+	if list is Array:
+		scores.clear()
+		for entry in list:
+			if entry is Array and entry.size() == 2:
+				scores[int(entry[0])] = maxi(0, int(entry[1]))
+	var ts = m.get("ts")
+	if ts is Array and ts.size() == 2:
+		team_scores = [maxi(0, int(ts[0])), maxi(0, int(ts[1]))]
+	match_clock = maxf(0.0, float(m.get("clk", match_clock)))
+
+# Runs the match clock. Only the host's clock can end the match; everyone else's is corrected
+# by the host's score messages.
+func tick_match(delta: float) -> void:
+	if match_over:
+		return
+	match_clock += delta
+	if not authority():
+		return
+	if connected():
+		score_wait -= delta
+		if score_wait <= 0.0:
+			score_wait = SCORE_EVERY
+			send(_score_message())
+	if time_cap > 0 and match_clock >= time_cap * 60.0:
+		game._check_end(true)
+
+# A new match: the clock and the death numbers start again.
+func begin_match() -> void:
+	match_clock = 0.0
+	match_over = false
+	score_wait = 0.0
+	deaths_seen.clear()
+
+# The host ends the match for everyone, with its own scores.
+func end_match() -> void:
+	if not authority() or match_over:
+		return
+	match_over = true
+	if connected():
+		var message := _score_message()
+		message.t = "end"
+		send(message)
+
+# The host starts the match again for everyone.
+func restart_match() -> void:
+	if not authority():
+		return
+	match_id += 1
+	reset_scores()
+	begin_match()
+	if connected():
+		send({"t": "restart", "mid": match_id})
 
 func team_of(id: int) -> int:
 	if id == me():
@@ -155,7 +260,7 @@ func configure(teams: bool, count: int, level: int, share: bool = true) -> void:
 	bot_count = clampi(count, 0, MAX_BOTS)
 	skill = clampi(level, 0, Bot.SKILLS.size() - 1)
 	if share and connected() and authority():
-		send({"t": "cfg", "tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams})
+		send({"t": "cfg", "tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams, "fl": frag_cap, "tl": time_cap, "vh": vehicles_on})
 	refresh()
 
 func set_bot_team(index: int, team: int) -> void:
@@ -239,7 +344,7 @@ func spawn_point(id: int) -> Vector3:
 				points.append(point)
 	# Not in the foundry's channels, and not on a jump pad that throws you at once.
 	var safe := points.filter(func(p: Vector3):
-		return not game.Lava.contains(game.arena_choice, Vector3(p.x, -0.3 if game.arena_choice == 1 else p.y, p.z)) 			and not game.jump_pads.any(func(pad): return p.distance_to(pad.pos) < 2.5))
+		return not game.Lava.contains(game.arena_choice, Vector3(p.x, -0.3 if game.arena_choice == game.FOUNDRY else p.y, p.z)) 			and not game.jump_pads.any(func(pad): return p.distance_to(pad.pos) < 2.5))
 	if not safe.is_empty():
 		points = safe
 	var best: Vector3 = home
@@ -264,6 +369,10 @@ func spawn_point(id: int) -> Vector3:
 
 # One fighter hurt another. Whoever owns the victim applies it.
 func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool = false, feedback: bool = true) -> void:
+	# A vehicle's health is the host's; arena_riding.gd sends the hit there.
+	if game.riding and game.riding.is_vehicle(body):
+		game.riding.hit(body, amount, attacker, origin)
+		return
 	var victim := id_of(body)
 	if victim == 0:
 		return
@@ -280,8 +389,9 @@ func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool =
 
 # Called by the machine that owns the victim.
 func died(victim: int, by: int) -> void:
+	deaths[victim] = int(deaths.get(victim, 0)) + 1
 	if connected():
-		send({"t": "dead", "v": victim, "by": by})
+		send({"t": "dead", "v": victim, "by": by, "n": deaths[victim], "mid": match_id})
 	_record(victim, by)
 
 func _react_peer(id: int, event: String) -> void:
@@ -290,7 +400,7 @@ func _react_peer(id: int, event: String) -> void:
 
 func _record(victim: int, by: int) -> void:
 	_react_peer(victim, "defeat")
-	var scored := by > 0 and hostile(by, victim) and fighters().has(by)
+	var scored := by > 0 and hostile(by, victim) and fighters().has(by) and not match_over
 	if scored:
 		_react_peer(by, "elimination")
 		scores[by] = int(scores.get(by, 0)) + 1
@@ -300,7 +410,8 @@ func _record(victim: int, by: int) -> void:
 			game._feedback("%s ELIMINATED" % name_of(victim), 2.0, 3)
 			game._play_cue("elimination")
 	game.hud_ui.add_kill(name_of(by) if scored else "", color_of(by) if scored else Color.WHITE, name_of(victim), color_of(victim))
-	if game.game_state == "playing" or game.game_state == "paused":
+	# Only the host's scores can end a match; a client's copy may be a message behind.
+	if authority() and (game.game_state == "playing" or game.game_state == "paused"):
 		game._check_end()
 
 # ---------------------------------------------------------------- open world monkeys
@@ -395,11 +506,23 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_poll(delta)
+	# The clock stops for a pause alone; online the match carries on, as the bots do.
+	if game.arena_choice < game.SKY and (game.game_state == "playing" or (connected() and game.game_state == "paused")) and not game.warming:
+		tick_match(delta)
 	for id in peers:
 		var p: Dictionary = peers[id]
 		var body: CharacterBody3D = p.body
 		body.visible = p.playing
 		body.collision_layer = 1 if p.playing else 0
+		# Someone in a vehicle seat is placed and posed by arena_riding.gd, not walked along their trail.
+		if p.playing and game.riding and game.riding.is_seated(id):
+			var vehicle = game.riding.manager.by_id(game.riding.manager.seat_of(id)[0])
+			if vehicle and vehicle.kind != "bike":
+				body.collision_layer = 0
+			p.trail.clear()
+			p.offset = INF
+			p.was = body.position
+			continue
 		if p.playing:
 			_place_peer(p)
 			# Walk the legs by how far they have really moved.
@@ -567,7 +690,10 @@ func _receive(m: Dictionary) -> void:
 				for id in scores:
 					list.append([id, scores[id]])
 				send({"t": "sync", "to": int(m.id), "scores": list, "ts": team_scores, "a": game.arena_choice, "cv": MapCatalog.VERSION,
-					"tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams})
+					"tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams,
+					"fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over})
+				if game.has_method("share_vehicles"):
+					game.share_vehicles(int(m.id))
 			if authority():
 				# Nor what has happened to the monkeys (the newest, to fit one message).
 				var hurt_ones := []
@@ -581,6 +707,8 @@ func _receive(m: Dictionary) -> void:
 		"leave":
 			var id := int(m.id)
 			game.portals.drop(id)
+			if authority() and game.riding:
+				game.riding.peer_left(id)
 			if peers.has(id):
 				_remove_peer(id)
 				scores.erase(id)
@@ -588,9 +716,15 @@ func _receive(m: Dictionary) -> void:
 				refresh()
 		"host":
 			host_id = int(m.id)
+			if authority():
+				# The bots' deaths are numbered by whoever runs them: carry on from the last number seen.
+				for id in deaths_seen:
+					deaths[id] = maxi(int(deaths.get(id, 0)), int(deaths_seen[id]))
 			refresh()
 			if authority() and _in_match():
 				respawn_bots()
+			if game.has_method("host_changed"):
+				game.host_changed()
 		"sync":
 			if from != host_id:
 				return
@@ -601,12 +735,32 @@ func _receive(m: Dictionary) -> void:
 			if ts is Array and ts.size() == 2:
 				team_scores = [int(ts[0]), int(ts[1])]
 			_take_bot_teams(m.get("bt"))
+			_take_rules(m)
+			match_id = int(m.get("mid", match_id))
+			match_clock = maxf(0.0, float(m.get("clk", 0.0)))
+			match_over = bool(m.get("over", false))
 			configure(bool(m.get("tm", false)), int(m.get("n", 0)), int(m.get("k", 1)), false)
 			game._set_arena(int(m.get("a", 0)))
 		"cfg":
 			if from == host_id:
 				_take_bot_teams(m.get("bt"))
+				if m.has("fl"):
+					_take_rules(m)
 				configure(bool(m.get("tm", false)), int(m.get("n", 0)), int(m.get("k", 1)), false)
+		"rules":
+			if from == host_id:
+				_take_rules(m)
+		"sc":
+			if from == host_id and int(m.get("mid", -1)) == match_id and not match_over:
+				_take_scores(m)
+		"end":
+			# The host's result, with the host's scores. One from a match that has since restarted is stale.
+			if from != host_id or int(m.get("mid", -1)) != match_id:
+				return
+			_take_scores(m)
+			match_over = true
+			if _in_match():
+				game._show_result()
 		"arena":
 			if from == host_id:
 				var before: int = game.arena_choice
@@ -656,6 +810,9 @@ func _receive(m: Dictionary) -> void:
 			for id in peers.keys():
 				if peers[id].bot and not seen.has(id):
 					_remove_peer(id)
+		"ve", "vl", "vo", "vsync", "vt", "vh", "vd", "vx", "vr":
+			if game.riding and (from == host_id or peers.has(from)):
+				game.riding.receive(m, from)
 		"cs", "ce", "cd", "cr":
 			if game.arena_choice >= game.SKY and is_instance_valid(game.sky_world) and game.sky_world.critters:
 				game.sky_world.critters.net.receive(m, from)
@@ -708,6 +865,14 @@ func _receive(m: Dictionary) -> void:
 		"dead":
 			var victim := int(m.get("v", 0))
 			if victim == from or (from == host_id and victim >= FIRST_BOT):
+				# The same death told twice, or one from before a restart, scores nothing.
+				var number := int(m.get("n", 0))
+				if m.has("mid") and int(m.mid) != match_id:
+					return
+				if m.has("n"):
+					if number <= int(deaths_seen.get(victim, 0)):
+						return
+					deaths_seen[victim] = number
 				var body = body_of(victim)
 				if body:
 					game._spawn_elimination_burst(body.position, true)
@@ -716,7 +881,9 @@ func _receive(m: Dictionary) -> void:
 			# Only the host decides when a match starts over.
 			if from != host_id:
 				return
+			match_id = int(m.get("mid", match_id + 1))
 			reset_scores()
+			begin_match()
 			if game.game_state != "title":
 				game._start_match()
 
