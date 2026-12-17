@@ -1663,7 +1663,12 @@ func _apply_arena_grade(choice: int) -> void:
 		arena_key_light.light_energy = 1.55
 		arena_key_light.light_color = Color(1.0, 0.62, 0.38)
 	elif choice >= HELIX and choice < SKY:
+		var large = _large_script(choice)
 		var grade: Dictionary = Ut99Arena.grade() if choice == DECK16 else (PsychosisBasin.grade() if choice == BASIN else ExtraLevels.grade(choice))
+		if large and large.has_method("grade"):
+			grade = large.grade()
+		if large and large.has_method("sky"):
+			arena_sky_material.panorama = large.sky()
 		arena_sky_material.energy_multiplier = grade.get("sky_energy", 0.7)
 		environment.ambient_light_color = grade.get("ambient", Color(0.424, 0.408, 0.379))
 		environment.fog_light_color = grade.get("fog", Color(0.037, 0.036, 0.033))
@@ -1671,7 +1676,7 @@ func _apply_arena_grade(choice: int) -> void:
 		environment.ambient_light_energy = 1.15
 		environment.tonemap_exposure = grade.get("exposure", 1.2)
 		environment.glow_intensity = grade.get("glow", 0.48)
-		arena_key_light.rotation_degrees = Vector3(-52, -28, 0)
+		arena_key_light.rotation_degrees = grade.get("light_rotation", Vector3(-52, -28, 0))
 		arena_key_light.light_energy = grade.get("light_energy", 1.2)
 		arena_key_light.light_color = grade.get("light_a", Color(0.8, 0.8, 0.8))
 	else:
@@ -2257,9 +2262,9 @@ func _build_arena() -> void:
 	elif arena_choice == DECK16:
 		arena_info = Ut99Arena.build_deck16(arena_root)
 	elif arena_choice == MapCatalog.QUARRY:
-		arena_info = _build_large("res://quarry_expanse.gd")
+		arena_info = _build_large(LARGE_MAPS[MapCatalog.QUARRY])
 	elif arena_choice == MapCatalog.DUSTBOWL:
-		arena_info = _build_large("res://dustbowl_divide.gd")
+		arena_info = _build_large(LARGE_MAPS[MapCatalog.DUSTBOWL])
 	else:
 		# An index no map owns builds nothing rather than quietly building a deleted arena.
 		push_error("No arena for map index %d" % arena_choice)
@@ -2292,6 +2297,14 @@ func _build_arena() -> void:
 	pickups_wait = 3 if arena_choice < SKY else 0
 
 # The large vehicle arenas each live in their own file.
+# The big vehicle maps live in scripts of their own, loaded when first wanted.
+const LARGE_MAPS := {MapCatalog.QUARRY: "res://quarry_expanse.gd", MapCatalog.DUSTBOWL: "res://dustbowl_divide.gd"}
+
+func _large_script(choice: int):
+	if not LARGE_MAPS.has(choice) or not ResourceLoader.exists(LARGE_MAPS[choice]):
+		return null
+	return load(LARGE_MAPS[choice])
+
 func _build_large(path: String) -> Dictionary:
 	if ResourceLoader.exists(path):
 		return load(path).build(arena_root)
@@ -2534,6 +2547,12 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 			item.add_child(tag)
 		if arena_choice >= SKY:
 			_beacon(item, base, spec.kind)
+		elif arena_info.get("large", false):
+			# On a big map the pickups' small parts are not drawn from far off and cast no shadow:
+			# 25 of them across 500 m were ~650 draw calls.
+			for part in item.find_children("*", "GeometryInstance3D", true, false):
+				part.visibility_range_end = 90.0
+				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pickup_nodes.append(item)
 		pickups.append({"node": item, "kind": spec.kind, "timer": 0.0, "origin": spec.pos})
 

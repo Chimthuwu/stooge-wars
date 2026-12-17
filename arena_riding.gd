@@ -708,7 +708,7 @@ func _bot_drive(bot, vehicle, plan: Dictionary, delta: float) -> void:
 	while not plan.route.is_empty():
 		var point: Vector3 = nodes[str(plan.route[0])]
 		if Vector2(point.x - vehicle.global_position.x, point.z - vehicle.global_position.z).length() < 9.0:
-			plan.route.pop_front()
+			plan.passed = str(plan.route.pop_front())
 			continue
 		aim = point
 		break
@@ -734,7 +734,15 @@ func _bot_drive(bot, vehicle, plan: Dictionary, delta: float) -> void:
 		steer = 1.0
 		if float(plan.stuck) > 3.0:
 			plan.stuck = 0.0
-	vehicle.drive(delta, Vector2(steer, -throttle), flat.length() > 60.0 and absf(steer) < 0.3, false)
+	# A jump on the route (the dam's gap) is taken flat out and on boost, or not at all.
+	var leaping := false
+	if not plan.route.is_empty():
+		for jump in game.arena_info.get("vehicle_jumps", []):
+			if str(jump[0]) == str(plan.get("passed", "")) and str(jump[1]) == str(plan.route[0]):
+				leaping = true
+	if leaping:
+		throttle = 1.0
+	vehicle.drive(delta, Vector2(steer, -throttle), leaping or (flat.length() > 60.0 and absf(steer) < 0.3), false)
 
 # Whether a seated bot should aim and fire this tick (the driver's cannon or a passenger's gun).
 func bot_can_fire(bot) -> bool:

@@ -11,7 +11,7 @@ extends SceneTree
 
 const Navigation := preload("res://arena_navigation.gd")
 const MAPS := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX,
-	MapCatalog.YARD, MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY]
+	MapCatalog.YARD, MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL]
 const SECONDS := 60.0
 
 var game: Node
@@ -119,7 +119,7 @@ func _bot_body():
 # corner can be 150 m from the target on the two big maps, which the clock, not the route, decides.
 func _place_bot() -> void:
 	var body = _bot_body()
-	var spawns: Array = game.arena_info.get("spawns", [])
+	var spawns: Array = game.arena_info.get("spawn_points", [])
 	if body == null or spawns.is_empty():
 		return
 	var spot: Vector3 = spawns[0].position if spawns[0] is Node3D else spawns[0]
@@ -146,6 +146,9 @@ func _park() -> Vector3:
 		MapCatalog.QUARRY:
 			# Up on the stone plateau, which only the four ramps reach.
 			return Vector3(0.0, 4.4, 0.0)
+		MapCatalog.DUSTBOWL:
+			# The west base's sniper roost: stairs, a roof and a ramp up from the hall.
+			return Vector3(-194.0, 15.2, -37.0)
 	return Vector3.ZERO
 
 func _judge(body) -> void:
