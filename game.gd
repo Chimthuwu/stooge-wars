@@ -419,9 +419,12 @@ func _ready() -> void:
 	add_child(riding)
 	settings.load_match()
 	# Behind the menu is the real City to Moon; the chosen arena is built when you pick one.
-	menu_city = DisplayServer.get_name() != "headless"
+	menu_city = DisplayServer.get_name() != "headless" and settings.menu_live_city
 	if menu_city:
 		arena_choice = CITY
+	elif DisplayServer.get_name() != "headless" and (arena_choice >= SKY or arena_choice == DECK16 or MapCatalog.has_vehicles(arena_choice)):
+		# Nothing shows this arena until one is picked, so start on one that builds in a moment.
+		arena_choice = MapCatalog.BRIDGEWORKS
 	_build_arena()
 	flyover = Flyover.new()
 	add_child(flyover)
@@ -468,6 +471,8 @@ var glow_pads: Array = []
 
 func _process(delta: float) -> void:
 	_look_with_stick(delta)
+	# Behind the still picture there is nothing to draw.
+	get_viewport().disable_3d = not warming and is_instance_valid(screen) and screen.still_showing()
 	if dev_code_time_left > 0.0:
 		dev_code_time_left -= delta
 		if dev_code_time_left <= 0.0:

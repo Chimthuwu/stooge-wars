@@ -168,7 +168,22 @@ func _left_width() -> float:
 		return clampf(size.x * 0.56, 400.0, 620.0)
 	return 600.0
 
+var still: TextureRect
+
+# True while the front end is covered by the picture of the city rather than a live scene.
+func still_showing() -> bool:
+	return visible and is_instance_valid(still) and still.is_inside_tree()
+
 func _backdrop() -> void:
+	still = null
+	if game.game_state == "title" and not game.menu_city and not page in ["play", "pause", "finished"] and DisplayServer.get_name() != "headless":
+		still = TextureRect.new()
+		still.texture = load("res://art/menu_city.jpg")
+		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		still.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		still.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(still)
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color = Color(0, 0, 0, 0.22 if page == "main" else (0.38 if is_instance_valid(game.flyover) and game.flyover.active else 0.62))
@@ -1887,6 +1902,9 @@ func _graphics_page() -> void:
 		_cycle("fps", "FRAME LIMIT", settings.FPS_CAPS.map(func(f): return "UNLIMITED" if f == 0 else "%d FPS" % f), settings.fps_cap, func(i):
 			settings.fps_cap = i
 			settings.apply_display())
+	if not OS.has_feature("web"):
+		_cycle("menu_city", "MENU BACKGROUND (NEXT LAUNCH)", ["PICTURE (FAST)", "LIVE CITY (SLOW)"], 1 if settings.menu_live_city else 0, func(i):
+			settings.menu_live_city = i == 1)
 	_gap(6)
 	_cycle("preset", "QUALITY PRESET", settings.PRESETS, settings.quality, func(i):
 		settings.set_preset(mini(i, 3)))

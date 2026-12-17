@@ -80,6 +80,8 @@ var ambient_volume := 1.0
 var display_mode := 0
 var resolution := 0
 var vsync := true
+# Off by default: the live city costs tens of seconds to load and a full 3D scene to sit in.
+var menu_live_city := false
 var fps_cap := 0
 var quality := 2          # an index into PRESETS; 4 once a single choice is changed
 var shadows := 2
@@ -335,6 +337,7 @@ func load_file() -> void:
 		display_mode = clampi(int(file.get_value("graphics", "display_mode", display_mode)), 0, DISPLAY_MODES.size() - 1)
 		resolution = clampi(int(file.get_value("graphics", "resolution", resolution)), 0, RESOLUTIONS.size() - 1)
 		vsync = bool(file.get_value("graphics", "vsync", vsync))
+		menu_live_city = bool(file.get_value("graphics", "menu_live_city", menu_live_city))
 		fps_cap = clampi(int(file.get_value("graphics", "fps_cap", fps_cap)), 0, FPS_CAPS.size() - 1)
 		quality = clampi(int(file.get_value("graphics", "quality", quality)), 0, PRESETS.size() - 1)
 		shadows = clampi(int(file.get_value("graphics", "shadows", shadows)), 0, 3)
@@ -406,6 +409,7 @@ func save() -> void:
 	file.set_value("graphics", "display_mode", display_mode)
 	file.set_value("graphics", "resolution", resolution)
 	file.set_value("graphics", "vsync", vsync)
+	file.set_value("graphics", "menu_live_city", menu_live_city)
 	file.set_value("graphics", "fps_cap", fps_cap)
 	file.set_value("graphics", "quality", quality)
 	file.set_value("graphics", "shadows", shadows)
