@@ -53,6 +53,11 @@ const GLIDE_FALL := 4.0
 const AIR_STEER := 0.8
 const ROLL_DECEL := 2.2          # nobody at the wheel: it keeps rolling rather than braking itself
 const WALL_Y := 0.6
+# Taken at speed, ground that falls away steeper than this is a cliff: the vehicle leaves it and
+# flies, instead of pitching its nose down the face and hugging the rock to the bottom.
+const LAUNCH_SPEED := 14.0
+const LAUNCH_DROP := 0.57        # sine of the fall-away angle, about 35 degrees
+const LAUNCH_MIN_AIR := 0.25     # seconds before the probes may catch it again
 const BUMP_HARM := 14.0
 const WRECK_SHOW := 4.0
 const WRECK_RIDE := 0.3
@@ -274,6 +279,8 @@ class HoverVehicle extends CharacterBody3D:
 	var ground_distance := 0.0
 	var _min_distance := 9.0
 	var ground_normal := Vector3.UP
+	var _launched := false
+	var _launch_time := 0.0
 	var boost_meter := BOOST_MAX
 	var boosting := false
 	var boost_max := BOOST_MAX       # for the HUD: boost / boost_max
@@ -428,6 +435,7 @@ class HoverVehicle extends CharacterBody3D:
 		var up := b.y
 		var upright := up.dot(Vector3.UP)
 		_probe(b, upright)
+		_launch(dt, upright)
 		# The hull leans to the ground under it (or levels slowly in the air), then turns.
 		var new_up := up
 		if upright > OVERTURNED:
@@ -514,6 +522,31 @@ class HoverVehicle extends CharacterBody3D:
 		_accel = clampf((nf - _prev_forward) / dt, -40.0, 40.0)
 		_prev_forward = nf
 		_watch(dt, throttle)
+
+	func _launch(dt: float, upright: float) -> void:
+		if _launched:
+			_launch_time += dt
+			var landed: bool = grounded and _launch_time > LAUNCH_MIN_AIR and _min_distance < float(spec["ride"]) + 0.2
+			if landed or flying or upright <= OVERTURNED or (grounded and _min_distance < MIN_CLEAR + 0.1):
+				_launched = false
+			else:
+				grounded = false
+			return
+		if not grounded or flying:
+			return
+		var flat := Vector3(velocity.x, 0.0, velocity.z)
+		if flat.length() < LAUNCH_SPEED:
+			return
+		var ahead := flat.normalized()
+		var space := get_world_3d().direct_space_state
+		var from := global_position + ahead * (float((spec["half"] as Vector3).z) + 1.2) + Vector3.UP * PROBE_UP
+		_ray.from = from
+		_ray.to = from + Vector3.DOWN * (PROBE_UP + PROBE_LEN + 2.0)
+		var hit := space.intersect_ray(_ray)
+		if hit.is_empty() or (hit.normal as Vector3).dot(ahead) > LAUNCH_DROP:
+			_launched = true
+			_launch_time = 0.0
+			grounded = false
 
 	func _drive_speed(f: float, throttle: float, burst: bool, brake: bool, dt: float, driven: bool) -> float:
 		boosting = false
