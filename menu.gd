@@ -21,6 +21,7 @@ const MAPS := [
 	{"name": "PSYCHOSIS BASIN", "about": "A violet lake under an ancient platform complex, watched."},
 	{"name": "DECK 16", "about": "Classic UT99 industrial arena: slime vats, twin lifts, sniper ledges and tight combat."},
 	{"name": "STONE QUARRY", "about": "The largest arena: a 120 m quarry floor and a stone plateau in the middle, up four ramps."},
+	{"name": "DUSTBOWL DIVIDE", "about": "Wide open ground made for the vehicles."},
 	{"name": "CITY TO MOON", "about": "Tower City's dense core, highways, landmarks and train, with a direct climb to the moon."},
 	{"name": "JOURNEY", "about": "You wake at the bottom. Nothing is explained."},
 ]
@@ -130,6 +131,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		"character": _character_page()
 		"pause": _pause_page()
 		"finished": _finished_page()
+		"match": _match_page()
 	if not focused.is_empty():
 		var again := find_child(focused, true, false)
 		if again is Control:
@@ -138,7 +140,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		scroller.set_deferred("scroll_vertical", scrolled)
 	# The city flight shows behind every page of the front end, not behind the pause menu.
 	if is_instance_valid(game.flyover):
-		game.flyover.set_active(game.game_state == "title" and game.arena_choice == game.CITY and not page in ["pause", "finished"])
+		game.flyover.set_active(game.game_state == "title" and game.arena_choice == game.CITY and not page in ["pause", "finished", "match"])
 
 # For tests and screenshots: a page by name, with the choices that lead to it.
 func open_named(name: String) -> void:
@@ -176,7 +178,7 @@ func still_showing() -> bool:
 
 func _backdrop() -> void:
 	still = null
-	if game.game_state == "title" and not game.menu_city and not page in ["play", "pause", "finished"] and DisplayServer.get_name() != "headless":
+	if game.game_state == "title" and not game.menu_city and not page in ["play", "pause", "finished", "match"] and DisplayServer.get_name() != "headless":
 		still = TextureRect.new()
 		still.texture = load("res://art/menu_city.jpg")
 		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -2073,6 +2075,8 @@ func _pause_page() -> void:
 		_label(column, "XYZ   X %0.1f   Y %0.1f   Z %0.1f" % [position.x, position.y, position.z], 14, DIM, true)
 	_gap(6)
 	_primary("RESUME", game._overlay_primary).grab_focus()
+	if not world and mp.can_admin():
+		_button(column, "MATCH CONTROLS  •  MAP, BOTS, RULES", func(): open("match")).name = "match_controls"
 	# Only the host (or a player alone) restarts or ends a match; everyone else follows.
 	if mp.can_control_match():
 		if world:
@@ -2086,10 +2090,75 @@ func _pause_page() -> void:
 	if not OS.has_feature("web"):
 		_button(column, "QUIT", func(): get_tree().quit())
 
+# The running match, changed from inside it: for the host and anyone the host has given controls.
+func _match_page() -> void:
+	var mp = game.mp
+	if not mp.can_admin():
+		page = "pause"
+		_pause_page()
+		return
+	if not mp.changed.is_connected(_match_changed):
+		mp.changed.connect(_match_changed)
+	_title("MATCH CONTROLS", 38, "You are the host." if mp.authority() else "The host has given you these.")
+	_label(column, "MAP  •  PICKING ONE MOVES EVERYBODY AND STARTS OVER", 13, DIM, true)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	column.add_child(grid)
+	for index in maps_of(false):
+		var choice: int = index
+		var b := _button(grid, map_info(choice).name, func():
+			game._overlay_primary()
+			mp.admin("map", choice), 32, 15)
+		b.name = "match_map_%d" % choice
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if choice == game.arena_choice:
+			for state in ["normal", "hover", "focus", "pressed"]:
+				b.add_theme_stylebox_override(state, _style(Color(ARENA, 0.35), ARENA, 8))
+	_gap(4)
+	_choice("match_bots", "BOTS", str(mp.bot_count), func(step):
+		mp.admin("bots", posmod(mp.bot_count + step, mp.MAX_BOTS + 1)))
+	_choice("match_skill", "BOT SKILL", mp.Bot.SKILLS[mp.skill].name, func(step):
+		mp.admin("skill", posmod(mp.skill + step, mp.Bot.SKILLS.size())))
+	_choice("match_teams", "MODE", "TEAMS" if mp.teams_mode else "FREE FOR ALL", func(_step):
+		mp.admin("teams", not mp.teams_mode))
+	_choice("match_frags", "FRAG LIMIT", frag_label(mp.frag_cap), func(step):
+		mp.admin("frags", _step_in(mp.FRAG_LIMITS, mp.frag_cap, step)))
+	_choice("match_time", "TIME LIMIT", time_label(mp.time_cap), func(step):
+		mp.admin("time", _step_in(mp.TIME_LIMITS, mp.time_cap, step)))
+	_choice("match_vehicles", "VEHICLES", "ON" if mp.vehicles_on else "OFF", func(_step):
+		mp.admin("vehicles", not mp.vehicles_on))
+	if mp.connected():
+		_choice("match_cheats", "CONSOLE CHEATS", "ON" if mp.cheats_on else "OFF", func(_step):
+			mp.admin("cheats", not mp.cheats_on))
+	if mp.connected() and mp.authority():
+		_gap(4)
+		_label(column, "WHO ELSE CAN USE THESE", 13, DIM, true)
+		if mp.humans().is_empty():
+			_label(column, "Nobody else is in the room yet.", 14, DIM)
+		for other in mp.humans():
+			var id: int = other
+			var has: bool = id in mp.admins
+			_button(column, "%s  •  %s" % [mp.name_of(id), "HAS CONTROLS  (TAKE BACK)" if has else "GIVE CONTROLS"], func():
+				mp.set_admin(id, not has), 32, 15).name = "match_grant_%d" % id
+	_gap(4)
+	_button(column, "RESTART MATCH", func():
+		game._overlay_primary()
+		mp.admin("restart"), 34, 16)
+	_button(column, "BACK", func(): open("pause"), 34, 16).grab_focus()
+	_label(column, "Press ` or F1 in a match for the console.", 12, DIM)
+
+func _match_changed() -> void:
+	if visible and page == "match":
+		open.call_deferred("match")
+
 func _finished_page() -> void:
 	_title(heading, 80, note)
 	if game.mp.can_control_match():
 		_primary("PLAY AGAIN", game._play_again).grab_focus()
+	elif game.mp.can_admin():
+		_primary("PLAY AGAIN", func(): game.mp.admin("restart")).grab_focus()
 	else:
 		_label(column, "THE HOST STARTS THE NEXT MATCH", 15, DIM, true)
 	_button(column, "MAIN MENU", game._go_to_menu)

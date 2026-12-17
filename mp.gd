@@ -59,6 +59,8 @@ const SCORE_EVERY := 2.0    # how often the host restates scores and the clock
 var frag_cap := 0
 var time_cap := 0           # minutes
 var vehicles_on := true
+var admins: Array = []      # people the host has let change the map, the bots and the rules
+var cheats_on := false      # whether the console's cheats work for everyone in the room
 var match_clock := 0.0      # seconds played in this match; the host's is the truth
 var match_id := 0           # the host counts restarts, so a late result from an old match is ignored
 var match_over := false
@@ -105,6 +107,73 @@ func rules_text() -> String:
 # Only the host (or a player alone) decides when a match ends or starts again.
 func can_control_match() -> bool:
 	return authority()
+
+# ---------------------------------------------------------------- match controls
+
+func can_admin() -> bool:
+	return authority() or my_id in admins
+
+func humans() -> Array:
+	var out := []
+	for id in peers:
+		if not peers[id].bot:
+			out.append(id)
+	out.sort()
+	return out
+
+# A change to the running match. The host makes it; anyone with controls asks the host to.
+func admin(op: String, value = null) -> void:
+	if authority():
+		_do_admin(op, value)
+	elif my_id in admins:
+		send({"t": "adm", "to": host_id, "op": op, "v": value})
+
+func _do_admin(op: String, value) -> void:
+	var number := int(value) if (value is int or value is float or value is bool) else 0
+	match op:
+		"map":
+			if number >= 0 and number < game.SKY:
+				game.switch_map(number)
+		"bots":
+			configure(teams_mode, number, skill)
+		"skill":
+			configure(teams_mode, bot_count, number)
+		"teams":
+			configure(number != 0, bot_count, skill)
+		"frags":
+			set_rules(number, time_cap, vehicles_on)
+		"time":
+			set_rules(frag_cap, number, vehicles_on)
+		"vehicles":
+			if (number != 0) != vehicles_on:
+				set_rules(frag_cap, time_cap, number != 0)
+				game.switch_map(game.arena_choice)
+		"cheats":
+			cheats_on = number != 0
+			_share_admins()
+			game._feedback("CHEATS ARE " + ("ON" if cheats_on else "OFF"), 3.0, 3)
+			changed.emit()
+		"restart":
+			game._play_again()
+		"end":
+			game.end_match_now()
+
+func set_admin(id: int, allowed: bool) -> void:
+	if not authority():
+		return
+	admins.erase(id)
+	if allowed and peers.has(id) and not peers[id].bot:
+		admins.append(id)
+	_share_admins()
+	changed.emit()
+
+func _share_admins(to: int = 0) -> void:
+	if not connected() or not authority():
+		return
+	var message := {"t": "admins", "l": admins, "ch": cheats_on}
+	if to > 0:
+		message.to = to
+	send(message)
 
 func set_rules(frags: int, minutes: int, vehicles: bool, share: bool = true) -> void:
 	frag_cap = frags if frags in FRAG_LIMITS else 0
@@ -471,6 +540,8 @@ func leave() -> void:
 		_remove_peer(id)
 	reset_scores()
 	monkeys.clear()
+	admins.clear()
+	cheats_on = false
 	problem = ""
 	refresh()
 
@@ -694,6 +765,7 @@ func _receive(m: Dictionary) -> void:
 					"fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over})
 				if game.has_method("share_vehicles"):
 					game.share_vehicles(int(m.id))
+			_share_admins(int(m.id))
 			if authority():
 				# Nor what has happened to the monkeys (the newest, to fit one message).
 				var hurt_ones := []
@@ -707,6 +779,7 @@ func _receive(m: Dictionary) -> void:
 		"leave":
 			var id := int(m.id)
 			game.portals.drop(id)
+			admins.erase(id)
 			if authority() and game.riding:
 				game.riding.peer_left(id)
 			if peers.has(id):
@@ -761,9 +834,22 @@ func _receive(m: Dictionary) -> void:
 			match_over = true
 			if _in_match():
 				game._show_result()
+		"adm":
+			if authority() and from in admins and peers.has(from):
+				_do_admin(str(m.get("op", "")), m.get("v"))
+		"admins":
+			if from == host_id and m.get("l") is Array:
+				var had := my_id in admins
+				admins = m.l.map(func(x): return int(x))
+				cheats_on = bool(m.get("ch", false))
+				if (my_id in admins) != had:
+					game._feedback("THE HOST GAVE YOU MATCH CONTROLS  •  ESC" if not had else "THE HOST TOOK BACK MATCH CONTROLS", 4.0, 3)
+				changed.emit()
 		"arena":
 			if from == host_id:
 				var before: int = game.arena_choice
+				if bool(m.get("r", false)) and int(m.get("a", -1)) == before:
+					game._reload_arena()
 				game._set_arena(int(m.get("a", 0)))
 				if game.arena_choice != before and _in_match():
 					game._feedback("HOST MOVED TO " + game.screen.map_label(game.arena_choice), 3.0, 3)

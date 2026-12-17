@@ -342,6 +342,7 @@ func get_bot_spawn() -> Vector3:
 	return best + Vector3.UP * 0.3
 
 var mp
+var console   # console.gd
 var riding   # arena_riding.gd: the arena vehicles, as the player, the bots and the room see them
 var lock_grace := 0.0
 var warming := false
@@ -435,6 +436,8 @@ func _ready() -> void:
 	mp.refresh()
 	music = Music.new()
 	add_child(music)
+	console = load("res://console.gd").new(self)
+	add_child(console)
 	_set_volume(master_volume)
 	_show_title()
 	if OS.get_cmdline_user_args().has("--astra-playtest"):
@@ -918,6 +921,8 @@ func _physics_process(delta: float) -> void:
 	if game_state != "playing":
 		return
 	if riding.physics(delta):
+		return
+	if console and console.physics(delta):
 		return
 	if driving and is_instance_valid(driving):
 		_drive_vehicle(delta)
@@ -3260,6 +3265,29 @@ func _toggle_arena() -> void:
 		_reset_player_jump()
 		mp.respawn_bots.call_deferred()
 
+# Builds the arena you are already in again (the vehicles setting changed, say).
+func _reload_arena() -> void:
+	var playing := game_state == "playing" or game_state == "paused"
+	arena_choice = posmod(arena_choice - 1, LAST_ARENA + 1)
+	_toggle_arena()
+	if playing:
+		_restore_player_spawn()
+
+# The host moving a running match to another map (or the same one, built afresh): everyone
+# follows, and the match starts over.
+func switch_map(choice: int) -> void:
+	if not mp.authority():
+		return
+	var same := choice == arena_choice
+	if same:
+		_reload_arena()
+	else:
+		_set_arena(choice)
+	if mp.connected():
+		mp.send({"t": "arena", "a": arena_choice, "r": same, "cv": MapCatalog.VERSION})
+	settings.save()
+	_play_again()
+
 func _overlay_primary() -> void:
 	if game_state == "paused":
 		game_state = "playing"
@@ -4160,6 +4188,8 @@ func _damage_enemy(body, amount: int, origin: Vector3 = Vector3.ZERO, directiona
 	mp.hurt(mp.me(), body, amount, origin, directional, visual_feedback)
 
 func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, attacker: int = 0) -> void:
+	if amount > 0 and console and console.god_on():
+		return
 	health -= amount
 	if amount > 0:
 		settings.rumble(0.3, clampf(amount / 40.0, 0.2, 1.0), 0.25)

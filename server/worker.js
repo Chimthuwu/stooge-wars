@@ -7,12 +7,13 @@ const FROM_SERVER_ONLY = new Set(['hi', 'join', 'leave', 'host', 'full', 'denied
 // Every message a client may send. Anything else is dropped here rather than relayed.
 const CLIENT_TYPES = new Set([
   'ping', 's', 'bs', 'fx', 'hit', 'dead', 'portal', 'portal_clear', 'arena', 'cfg', 'rules', 'sync', 'restart', 'sc', 'end',
+  'adm', 'admins',
   'cs', 'ce', 'cd', 'cr', 'mh', 'mm', 'ml',
   've', 'vl', 'vo', 'vsync', 'vt', 'vh', 'vd', 'vx', 'vr',
 ]);
 // Only the longest-standing player (the host) speaks for the match, the bots and the vehicles. The
 // clients check this too; refusing here keeps a modified client from even reaching the others.
-const HOST_ONLY = new Set(['bs', 'cfg', 'rules', 'sync', 'restart', 'sc', 'end', 'ml', 'vo', 'vsync', 'vd', 'vx', 'vr']);
+const HOST_ONLY = new Set(['admins', 'bs', 'cfg', 'rules', 'sync', 'restart', 'sc', 'end', 'ml', 'vo', 'vsync', 'vd', 'vx', 'vr']);
 // Per connection: a bucket of messages that refills at RATE a second up to BURST. A full room at the
 // normal rates sends about 20 position updates, 20 for each vehicle it drives and a few shots a second.
 const RATE = 160;
