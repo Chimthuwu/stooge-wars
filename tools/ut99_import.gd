@@ -6,6 +6,7 @@ extends SceneTree
 # (deck16.scn) with separate WorldGeometry, Collision, Lighting, SpawnLocations,
 # Pickups, and SpecialFeatures groups, plus snapped deck16_arena.json metadata.
 
+const DeckSkin := preload("res://tools/deck16_skin.gd")
 const SLUG := "dm_deck16"
 const CHUNK_SIZE := 16.0
 
@@ -131,7 +132,7 @@ func _initialize() -> void:
 		var omni := OmniLight3D.new()
 		omni.name = "Light_%d" % light_idx
 		omni.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
-		omni.light_color = Color(float(c[0]), float(c[1]), float(c[2])).lerp(Color.WHITE, 0.12)
+		omni.light_color = DeckSkin.lamp_color(omni.position)
 		omni.light_energy = clampf(float(lt.get("intensity", 1.0)) * 0.55, 0.25, 1.6)
 		omni.omni_range = clampf(float(lt.get("range", 8.0)) * 1.7, 5.0, 18.0)
 		omni.omni_attenuation = 1.2
@@ -383,43 +384,8 @@ func _snap_floor_area(space: PhysicsDirectSpaceState3D, p: Vector3, max_drop: fl
 	return best
 
 
-func _make_material(tex_dir: String, tex_name: String, surf: Dictionary, tex_cache: Dictionary) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.roughness = 0.85
-	mat.metallic = 0.05
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	var tex: Texture2D = null
-	if tex_name != "untextured":
-		if not tex_cache.has(tex_name):
-			var png_path := "%s/%s.png" % [tex_dir, tex_name]
-			if FileAccess.file_exists(png_path):
-				var img := Image.load_from_file(ProjectSettings.globalize_path(png_path))
-				if img:
-					img.generate_mipmaps()
-					tex_cache[tex_name] = ImageTexture.create_from_image(img)
-		tex = tex_cache.get(tex_name, null)
-	if tex:
-		mat.albedo_texture = tex
-	else:
-		mat.albedo_color = Color(0.35, 0.35, 0.38)
-
-	if bool(surf.get("two_sided", false)):
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	if bool(surf.get("masked", false)):
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		mat.alpha_scissor_threshold = 0.5
-	elif bool(surf.get("translucent", false)):
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(0.55, 1.0, 0.45, 0.78) if tex_name == "Goop3" else Color(1, 1, 1, 0.65)
-		mat.emission_enabled = true
-		mat.emission = Color(0.18, 0.75, 0.12)
-		mat.emission_texture = tex
-		mat.emission_energy_multiplier = 0.85
-	elif bool(surf.get("modulated", false)):
-		mat.blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-	if bool(surf.get("unlit", false)):
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	return mat
+func _make_material(_tex_dir: String, tex_name: String, surf: Dictionary, tex_cache: Dictionary) -> StandardMaterial3D:
+	return DeckSkin.material(tex_name, surf, tex_cache)
 
 
 func _build_mesh_from_buckets(buckets: Dictionary, mat_cache: Dictionary) -> ArrayMesh:

@@ -78,12 +78,13 @@ class LiftController extends Node:
 static func grade() -> Dictionary:
 	return {
 		"sky_energy": 0.3,
-		"ambient": Color(0.20, 0.24, 0.19),
-		"fog": Color(0.03, 0.05, 0.03),
+		"ambient": Color(0.42, 0.36, 0.72),
+		"fog": Color(0.045, 0.020, 0.090),
 		"fog_density": 0.0035,
-		"light_a": Color(0.72, 0.82, 0.68),
-		"light_energy": 0.55,
-		"exposure": 1.0,
+		"light_a": Color(0.66, 0.60, 1.0),
+		"light_energy": 0.85,
+		"exposure": 1.35,
+		"glow": 0.72,
 	}
 
 
