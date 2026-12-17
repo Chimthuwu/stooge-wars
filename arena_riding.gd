@@ -193,7 +193,8 @@ func _board(vehicle, wanted_seat: int) -> void:
 	else:
 		player.collision_layer = 0
 	player.collision_mask = 0
-	vehicle.add_collision_exception_with(player)
+	# The vehicle and you stop colliding, and its hover probes look through you.
+	vehicle.attach_body(wanted_seat, player)
 	third_person = seat == 0
 	last_yaw = vehicle.global_rotation.y
 	if not switching:
@@ -211,7 +212,9 @@ func _board(vehicle, wanted_seat: int) -> void:
 func _alight_to(spot: Vector3) -> void:
 	var player: CharacterBody3D = game.player
 	if riding():
+		ride.detach_body(seat)
 		ride.remove_collision_exception_with(player)
+		player.remove_collision_exception_with(ride)
 	ride = null
 	seat = -1
 	# Feet on the ground with the collision back on: never left floating or collisionless.
@@ -232,10 +235,13 @@ func _alight_to(spot: Vector3) -> void:
 func _make_rig() -> void:
 	if is_instance_valid(rig):
 		rig.queue_free()
+	# The seat transform goes on this holder; Fighter.build scales the figure inside it by height.
 	rig = Node3D.new()
 	rig.name = "SeatedSelf"
 	game.add_child(rig)
-	rig_parts = Fighter.build(rig, game.settings.look, mp.material(mp.color_of(mp.me()), Fighter.emission_of(game.settings.look)), game.settings.adult_detail)
+	var figure := Node3D.new()
+	rig.add_child(figure)
+	rig_parts = Fighter.build(figure, game.settings.look, mp.material(mp.color_of(mp.me()), Fighter.emission_of(game.settings.look)), game.settings.adult_detail)
 
 func _key(action: String) -> String:
 	var events := InputMap.action_get_events(action) if InputMap.has_action(action) else []
@@ -434,6 +440,8 @@ func _follow_seating() -> void:
 func _update_control() -> void:
 	if not active():
 		return
+	# Only the host runs the respawn clocks; everyone else waits for its "vr".
+	manager.auto_respawn = mp.authority()
 	for vehicle in manager.all():
 		vehicle.local_control = _controller(vehicle) == mp.me() or (not mp.connected())
 
@@ -458,11 +466,10 @@ func _place_seated() -> void:
 		if vehicle == null or body == null or not is_instance_valid(body):
 			continue
 		still[id] = vid
-		if not seated_peers.has(id):
-			vehicle.add_collision_exception_with(body)
-			if body.has_meta("seat_layer") == false:
-				body.set_meta("seat_layer", body.collision_layer)
-		seated_peers[id] = vid
+		var where := [vid, int(entry[1])]
+		if seated_peers.get(id, []) != where:
+			vehicle.attach_body(int(entry[1]), body)
+		seated_peers[id] = where
 		body.global_transform = vehicle.seat_transform(int(entry[1]))
 		body.velocity = Vector3.ZERO
 		# A bot keeps its body's layer for shots on the bike and loses it in the car.
@@ -475,10 +482,11 @@ func _place_seated() -> void:
 		if still.has(id):
 			continue
 		var body = mp.body_of(id)
-		var vehicle = manager.by_id(int(seated_peers[id]))
+		var vehicle = manager.by_id(int(seated_peers[id][0]))
 		if body and is_instance_valid(body):
 			if vehicle:
 				vehicle.remove_collision_exception_with(body)
+				body.remove_collision_exception_with(vehicle)
 			if mp.bots.has(id):
 				body.collision_layer = 1
 			body.rotation = Vector3(0, body.rotation.y, 0)
@@ -552,6 +560,11 @@ func peer_left(id: int) -> void:
 
 func host_changed() -> void:
 	_update_control()
+	# A new host inherits the wrecks the old one was timing: start their clocks here.
+	if active() and mp.authority():
+		for vehicle in manager.all():
+			if not vehicle.alive and not manager._timers.has(vehicle.vid):
+				manager._timers[vehicle.vid] = manager.respawn_time
 
 # Messages about vehicles. Each must name this map and this catalog, or it is about another game.
 func receive(m: Dictionary, from: int) -> void:
@@ -613,8 +626,7 @@ func receive(m: Dictionary, from: int) -> void:
 				vehicle.wreck(int(m.get("by", 0)))
 		"vr":
 			if from == mp.host_id and vehicle and not vehicle.alive:
-				vehicle.revive(vehicle.spawn if "spawn" in vehicle else vehicle.global_transform)
-				_update_control()
+				manager.respawn(vid)
 
 # ---------------------------------------------------------------- bots
 

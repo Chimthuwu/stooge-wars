@@ -1,0 +1,1614 @@
+extends Node3D
+# Hover vehicles for the large arena maps (the contract is docs/vehicles/CONTRACT.md).
+#
+# The manager reads `vehicle_spawns` from the arena info and makes one HoverVehicle per entry; the
+# entry's index is the vehicle id on every machine. It owns the seat table, the wrecks and the
+# respawn clock.
+#
+# A HoverVehicle hovers, it does not fly. Downward probes under the hull find the ground, a spring
+# and a damper hold the hull at its ride height over it, the hull leans to the plane under it, and
+# with nothing under the probes it falls under gravity. Nothing ever pushes it up except the spring,
+# and the spring only pushes while there is ground within reach.
+#
+# Only the machine that simulates a vehicle (local_control) moves it, on the fixed physics step:
+# drive() from the driver's code, coast() (or the vehicle itself) when nobody drives. A copy with
+# local_control off never simulates: it plays back buffered net_state() snapshots 100 ms behind.
+#
+# Two original designs: the INTERCEPTOR, a stainless 1980s wedge with gull-wing door lines, a
+# louvred rear window and a raised gunner's seat on the rear deck (three seats), and the WRAITH, a
+# narrow long-nosed hover bike for one exposed rider. Each is one mesh of four surfaces (painted
+# metal, glass, lamps, hover pads): four draw calls.
+
+const ArenaBuilder := preload("res://arena_builder.gd")
+
+const CAR := "car"
+const BIKE := "bike"
+const EMPTY := 0                # an empty seat (fighter ids start at 1)
+
+const GRAVITY := 18.0
+const PROBE_UP := 0.6           # probes start this far above the hull floor
+const PROBE_LEN := 2.5          # and reach this far below it: beyond that the vehicle is in the air
+const LOOKAHEAD := 0.06         # seconds of travel the probes look ahead (they meet a ramp early)
+const SLOPE_GRAVITY := 0.5      # share of the along-slope pull felt while hovering (arcade climbing)
+const MAX_RISE := 5.0           # upward speed off the ground plane the spring may give, extended
+const MAX_PUSH_RISE := 12.0     # ...and while compressed below ride height (a ramp's foot)
+const MAX_VY := 16.0            # world vertical speed cap: no ramp lip throws it into the sky
+const MIN_CLEAR := 0.3          # the hull floor is never let closer to the ground than this
+const AIR_ALIGN := 1.2
+const AIR_TURN := 0.3
+const STEER_RESPONSE := 10.0
+const OVERTURNED := 0.3
+const FLIP_WAIT := 2.0
+const STUCK_WAIT := 3.0
+const BOOST_MAX := 3.0
+const BOOST_DELAY := 1.0
+const BOOST_REFILL := 0.5
+const BOOST_KICK := 1.5
+const WALL_Y := 0.6
+const BUMP_HARM := 14.0
+const WRECK_SHOW := 4.0
+const WRECK_RIDE := 0.3
+const INTERP_DELAY := 0.1
+const MAX_EXTRAP := 0.25
+const TELEPORT := 20.0
+const SNAP_KEEP := 32
+const SLEEP_AFTER := 1.0
+
+const SPECS := {
+	"car": {
+		"name": "INTERCEPTOR", "health": 450.0, "mass": 1.0, "ride": 0.7,
+		"top": 34.0, "boost_top": 44.0, "reverse": 12.0, "accel": 15.0, "brake": 30.0, "handbrake": 9.0,
+		"coast": 3.0, "drag": 0.012, "turn": 1.9, "turn_full": 9.0, "top_loss": 0.25,
+		"grip": 7.5, "drift_grip": 1.6, "k": 36.0, "c": 6.6, "align": 8.0, "lean": 0.07,
+		"probes": [Vector3(-0.82, 0, -1.6), Vector3(0.82, 0, -1.6), Vector3(-0.82, 0, 1.6), Vector3(0.82, 0, 1.6)],
+		"box": Vector3(2.0, 1.12, 4.5), "box_at": Vector3(0, 0.80, 0),
+		"seats": [Vector3(-0.40, -0.24, 0.26), Vector3(0.40, -0.24, 0.26), Vector3(0.0, 0.28, 1.66)],
+		"eye": Vector3(0, 1.45, -0.04), "chase": Vector2(7.5, 2.9), "half": Vector3(1.05, 0.0, 2.3),
+		"pad": Color(0.35, 0.9, 1.0),
+	},
+	"bike": {
+		"name": "WRAITH", "health": 200.0, "mass": 0.45, "ride": 0.55,
+		"top": 40.0, "boost_top": 50.0, "reverse": 8.0, "accel": 19.0, "brake": 32.0, "handbrake": 10.0,
+		"coast": 3.0, "drag": 0.01, "turn": 3.2, "turn_full": 6.0, "top_loss": 0.2,
+		"grip": 12.0, "drift_grip": 2.5, "k": 49.0, "c": 8.4, "align": 10.0, "lean": 0.8,
+		"probes": [Vector3(0, 0, -1.05), Vector3(-0.26, 0, 0.9), Vector3(0.26, 0, 0.9)],
+		"box": Vector3(0.64, 0.66, 2.9), "box_at": Vector3(0, 0.55, -0.15),
+		"seats": [Vector3(0.0, 0.12, 0.30)],
+		"eye": Vector3(0, 1.36, -0.22), "chase": Vector2(5.2, 2.1), "half": Vector3(0.36, 0.0, 1.6),
+		"pad": Color(0.75, 0.4, 1.0),
+	},
+}
+
+signal destroyed(vid: int, by: int, occupants: Array)
+signal respawned(vid: int)
+
+var game = null
+var vehicles: Array = []
+var respawn_time := 20.0
+var void_y := -50.0
+var auto_respawn := true        # a client following the host's `vr` messages turns this off
+var _timers := {}               # vid -> seconds until it comes back
+
+# ---------------------------------------------------------------- manager
+
+func setup(game_ref, info: Dictionary) -> void:
+	for v in vehicles:
+		if is_instance_valid(v):
+			remove_child(v)
+			v.free()
+	vehicles.clear()
+	_timers.clear()
+	game = game_ref
+	respawn_time = float(info.get("vehicle_respawn", 20.0))
+	void_y = float(info.get("void_y", -50.0))
+	var list: Array = info.get("vehicle_spawns", [])
+	for i in list.size():
+		var entry: Dictionary = list[i]
+		var kind := String(entry.get("kind", CAR))
+		if kind != CAR and kind != BIKE:
+			kind = CAR
+		var ride: float = SPECS[kind]["ride"]
+		var pos: Vector3 = entry.get("pos", Vector3.ZERO)
+		var at := Transform3D(Basis(Vector3.UP, float(entry.get("yaw", 0.0))), pos + Vector3.UP * ride)
+		var v := HoverVehicle.new()
+		v.configure(self, i, kind, at, void_y)
+		add_child(v)
+		v.global_transform = at
+		vehicles.append(v)
+
+func all() -> Array:
+	return vehicles.duplicate()
+
+func by_id(vid: int):
+	if vid < 0 or vid >= vehicles.size():
+		return null
+	return vehicles[vid]
+
+func nearest_seat(at: Vector3, reach := 4.0) -> Dictionary:
+	var best := {}
+	var best_d := reach
+	for v in vehicles:
+		if not v.alive or not v.visible or v.global_position.distance_to(at) > reach + 5.0:
+			continue
+		for i in v.seats.size():
+			if int(v.seats[i]["occupant"]) != EMPTY:
+				continue
+			var d: float = v.seat_point(i).distance_to(at)
+			if d <= best_d:
+				best_d = d
+				best = {"vehicle": v, "seat": i}
+	return best
+
+func seat_of(fighter: int) -> Array:
+	if fighter == EMPTY:
+		return []
+	for v in vehicles:
+		for i in v.seats.size():
+			if int(v.seats[i]["occupant"]) == fighter:
+				return [v.vid, i]
+	return []
+
+func occupy(vid: int, seat: int, fighter: int) -> bool:
+	var v = by_id(vid)
+	if v == null or not v.alive or seat < 0 or seat >= v.seats.size() or fighter == EMPTY:
+		return false
+	var held := int(v.seats[seat]["occupant"])
+	if held == fighter:
+		return true
+	if held != EMPTY:
+		return false
+	vacate(fighter)
+	v.set_occupant(seat, fighter)
+	return true
+
+func vacate(fighter: int) -> void:
+	if fighter == EMPTY:
+		return
+	for v in vehicles:
+		for i in v.seats.size():
+			if int(v.seats[i]["occupant"]) == fighter:
+				v.set_occupant(i, EMPTY)
+
+func occupancy() -> Array:
+	var out: Array = []
+	for v in vehicles:
+		for i in v.seats.size():
+			var who := int(v.seats[i]["occupant"])
+			if who != EMPTY:
+				out.append([v.vid, i, who])
+	return out
+
+func set_occupancy(list: Array) -> void:
+	var want := {}
+	for entry in list:
+		if entry is Array and entry.size() >= 3:
+			want[Vector2i(int(entry[0]), int(entry[1]))] = int(entry[2])
+	for v in vehicles:
+		for i in v.seats.size():
+			v.set_occupant(i, int(want.get(Vector2i(v.vid, i), EMPTY)))
+
+func clear() -> void:
+	for v in vehicles:
+		for i in v.seats.size():
+			v.set_occupant(i, EMPTY)
+
+# Match restart: every seat empty, no respawn pending, every vehicle whole at its own spawn. Emits
+# neither `destroyed` nor `respawned`.
+func reset_all() -> void:
+	clear()
+	_timers.clear()
+	for v in vehicles:
+		v.revive(v.spawn)
+
+# Brings one back now, at its spawn (a client applying the host's `vr`, or the timer below).
+func respawn(vid: int) -> void:
+	var v = by_id(vid)
+	if v == null:
+		return
+	_timers.erase(vid)
+	v.revive(v.spawn)
+	respawned.emit(vid)
+
+# Pose helper for callers that only hold the manager script.
+static func pose_seated(parts: Dictionary, bike: bool) -> void:
+	HoverVehicle.pose_seated(parts, bike)
+
+func _wrecked(v, by: int) -> void:
+	var held: Array = []
+	for i in v.seats.size():
+		var who := int(v.seats[i]["occupant"])
+		if who != EMPTY:
+			held.append(who)
+		v.set_occupant(i, EMPTY)
+	if auto_respawn:
+		_timers[v.vid] = respawn_time
+	destroyed.emit(v.vid, by, held)
+
+func _physics_process(delta: float) -> void:
+	if _timers.is_empty():
+		return
+	for vid in _timers.keys():
+		_timers[vid] -= delta
+		if _timers[vid] > 0.0:
+			continue
+		var v = by_id(vid)
+		if v == null:
+			_timers.erase(vid)
+		elif v.spawn_clear():
+			respawn(vid)
+		else:
+			_timers[vid] = 1.0   # something is parked on the spawn: try again shortly
+
+# ---------------------------------------------------------------- the vehicle
+
+class HoverVehicle extends CharacterBody3D:
+	var vid := -1
+	var kind := "car"
+	var seats: Array = []
+	var health := 1.0
+	var max_health := 1.0
+	var alive := true
+	var local_control := true
+	var spawn := Transform3D()
+	var manager = null
+	var spec: Dictionary = {}
+	var void_y := -50.0
+
+	var visual: Node3D
+	var skin: MeshInstance3D
+	var surfaces: Dictionary = {}
+	var pad_mat: StandardMaterial3D
+	var glow_light: OmniLight3D
+	var shape_node: CollisionShape3D
+
+	# Simulation state, readable for tests and the HUD.
+	var grounded := false
+	var ground_distance := 0.0
+	var _min_distance := 9.0
+	var ground_normal := Vector3.UP
+	var boost_meter := BOOST_MAX
+	var boosting := false
+	var boost_max := BOOST_MAX       # for the HUD: boost / boost_max
+	var boost: float:
+		get:
+			return boost_meter
+	var yaw_rate := 0.0
+	var recoveries := 0
+	var last_hit: Dictionary = {}
+	var last_by := -1
+	var scrapes := 0
+
+	var _step_frame := -1
+	var _flip_time := 0.0
+	var _stuck_time := 0.0
+	var _boost_rest := 0.0
+	var _throttle := 0.0
+	var _prev_forward := 0.0
+	var _accel := 0.0
+	var _sleep := 0.0
+	var _asleep := false
+	var _bump_wait := 0.0
+	var _time := 0.0
+	var _ray: PhysicsRayQueryParameters3D
+	var _exclude: Array[RID] = []
+	var _bodies := {}
+	var _hit_ok: Array = []
+	var _hit_at: Array = []
+	var _shape_q: PhysicsShapeQueryParameters3D
+	var _capsule_q: PhysicsShapeQueryParameters3D
+	var _lean := 0.0
+	var _pitch := 0.0
+	var _fx_shown := -1
+	# Remote playback.
+	var _snaps: Array = []
+	var _clock := 0.0
+	var _offset := 0.0
+	var _has_offset := false
+	# Damage and the wreck.
+	var _smoke: CPUParticles3D
+	var _fire: CPUParticles3D
+	var _sparks: CPUParticles3D
+	var _debris: CPUParticles3D
+	var _flash: OmniLight3D
+	var _ball: MeshInstance3D
+	var _wreck_time := -1.0
+
+	func configure(owner_manager, id: int, kind_name: String, at: Transform3D, fall_y: float) -> void:
+		manager = owner_manager
+		vid = id
+		kind = kind_name
+		spec = SPECS[kind]
+		spawn = at
+		void_y = fall_y
+		name = "%s%d" % [String(spec["name"]).capitalize(), id]
+		add_to_group("arena_vehicle")
+		collision_layer = 1
+		collision_mask = 1
+		motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+		floor_snap_length = 0.0
+		safe_margin = 0.04
+		process_physics_priority = 50   # after the game's own step, which calls drive()
+		max_health = spec["health"]
+		health = max_health
+		seats = []
+		for p in spec["seats"]:
+			seats.append({"local": p, "driver": seats.is_empty(), "occupant": EMPTY})
+		shape_node = CollisionShape3D.new()
+		shape_node.name = "Hull"
+		var box := BoxShape3D.new()
+		box.size = spec["box"]
+		shape_node.shape = box
+		shape_node.position = spec["box_at"]
+		add_child(shape_node)
+		visual = Node3D.new()
+		visual.name = "Visual"
+		add_child(visual)
+		var made: Array = Looks.mesh_of(kind)
+		skin = MeshInstance3D.new()
+		skin.name = "Body"
+		skin.mesh = made[0]
+		surfaces = made[1]
+		visual.add_child(skin)
+		pad_mat = (Looks.material("pad") as StandardMaterial3D).duplicate()
+		skin.set_surface_override_material(surfaces["pad"], pad_mat)
+		glow_light = OmniLight3D.new()
+		glow_light.name = "PadGlow"
+		glow_light.light_color = spec["pad"]
+		glow_light.omni_range = 3.2 if kind == CAR else 2.4
+		glow_light.light_energy = 0.9
+		glow_light.shadow_enabled = false
+		glow_light.position = Vector3(0, -0.2, 0)
+		visual.add_child(glow_light)
+		_ray = PhysicsRayQueryParameters3D.new()
+		_ray.collision_mask = 1
+		_hit_ok.resize(spec["probes"].size())
+		_hit_at.resize(spec["probes"].size())
+		_refresh_exclude()
+
+	# -------------------------------------------------------------- driving
+
+	func speed() -> float:
+		return velocity.dot(-global_transform.basis.z)
+
+	func drive(delta: float, input: Vector2, burst: bool, brake: bool) -> void:
+		if not local_control or not alive or _step_frame == Engine.get_physics_frames():
+			return
+		wake()
+		_step(delta, clampf(-input.y, -1.0, 1.0), clampf(input.x, -1.0, 1.0), burst, brake, true)
+
+	func coast(delta: float) -> void:
+		if not local_control or not alive or _step_frame == Engine.get_physics_frames():
+			return
+		if _asleep:
+			# Parked and settled: look again now and then, in case something moved under it.
+			_step_frame = Engine.get_physics_frames()
+			if (Engine.get_physics_frames() + vid) % 30 != 0:
+				return
+		_step(delta, 0.0, 0.0, false, false, false)
+		var settled: bool = grounded and velocity.length() < 0.05 and absf(yaw_rate) < 0.01 \
+			and absf(ground_distance - float(spec["ride"])) < 0.05
+		_sleep = _sleep + delta if settled else 0.0
+		_asleep = _sleep > SLEEP_AFTER
+
+	func wake() -> void:
+		_asleep = false
+		_sleep = 0.0
+
+	func _physics_process(delta: float) -> void:
+		_time += delta
+		_bump_wait = maxf(0.0, _bump_wait - delta)
+		if not alive:
+			_wreck_tick(delta)
+		elif not local_control:
+			_follow(delta)
+		elif _step_frame != Engine.get_physics_frames():
+			coast(delta)
+		_damage_fx()
+		_look(delta)
+
+	func _step(dt: float, throttle: float, steer: float, burst: bool, brake: bool, driven: bool) -> void:
+		_step_frame = Engine.get_physics_frames()
+		_throttle = throttle
+		var b := global_transform.basis.orthonormalized()
+		var up := b.y
+		var upright := up.dot(Vector3.UP)
+		_probe(b, upright)
+		# The hull leans to the ground under it (or levels slowly in the air), then turns.
+		var new_up := up
+		if upright > OVERTURNED:
+			var target := ground_normal if grounded else Vector3.UP
+			# Faster at speed: at 34 m/s the foot of a 20 degree ramp is behind you in a tenth of a second.
+			var rate: float = float(spec["align"]) + 0.6 * absf(velocity.dot(-b.z)) if grounded else AIR_ALIGN
+			new_up = up.lerp(target, 1.0 - exp(-rate * dt)).normalized()
+		var along := velocity.dot(-b.z)
+		var mag := absf(along)
+		var top: float = spec["top"]
+		var reach := clampf(mag / float(spec["turn_full"]), 0.0, 1.0)
+		reach *= 1.0 - float(spec["top_loss"]) * clampf((mag - top * 0.5) / (top * 0.5), 0.0, 1.0)
+		if brake and mag > 8.0:
+			reach *= 1.3
+		if not grounded:
+			reach *= AIR_TURN
+		var turn_to := -steer * float(spec["turn"]) * reach * signf(along)
+		if upright <= OVERTURNED:
+			turn_to = 0.0
+		yaw_rate = lerpf(yaw_rate, turn_to, 1.0 - exp(-STEER_RESPONSE * dt))
+		var fwd := -b.z
+		fwd -= new_up * fwd.dot(new_up)
+		if fwd.length_squared() < 1e-4:
+			fwd = new_up.cross(b.x)
+		fwd = fwd.normalized().rotated(new_up, yaw_rate * dt)
+		var right := fwd.cross(new_up).normalized()
+		global_transform.basis = Basis(right, new_up, -fwd).orthonormalized()
+
+		var v := velocity
+		var g := Vector3.DOWN * GRAVITY
+		if grounded:
+			# In the hull's frame: forward, sideways and along its up. The velocity turns with the
+			# hull, so it follows the ground's slope; the spring works along up only.
+			var gn := g.dot(new_up)
+			var f := v.dot(fwd)
+			var l := v.dot(right)
+			var n := v.dot(new_up)
+			var pull := (g - new_up * gn) * SLOPE_GRAVITY * dt
+			f += pull.dot(fwd)
+			l += pull.dot(right)
+			var push: float = -gn + float(spec["k"]) * (float(spec["ride"]) - ground_distance) - float(spec["c"]) * n
+			n += (gn + maxf(push, 0.0)) * dt
+			if _min_distance < MIN_CLEAR:
+				# The bump stop: never let the hull reach the ground. Lifted by position, not
+				# speed, so it cannot become a launch.
+				move_and_collide(new_up * (MIN_CLEAR - _min_distance))
+				n = maxf(n, 0.0)
+			n = minf(n, MAX_PUSH_RISE if ground_distance < float(spec["ride"]) else MAX_RISE)
+			f = _drive_speed(f, throttle, burst, brake, dt, driven)
+			l *= exp(-float(spec["drift_grip"] if brake else spec["grip"]) * dt)
+			v = fwd * f + right * l + new_up * n
+		else:
+			v += g * dt
+			boosting = false
+		if not boosting:
+			_boost_rest -= dt
+			if _boost_rest <= 0.0:
+				boost_meter = minf(BOOST_MAX, boost_meter + BOOST_REFILL * dt)
+		v.y = minf(v.y, MAX_VY)
+		velocity = v
+		var before := v
+		move_and_slide()
+		_collide(before, fwd)
+		var nf := velocity.dot(fwd)
+		_accel = clampf((nf - _prev_forward) / dt, -40.0, 40.0)
+		_prev_forward = nf
+		_watch(dt, throttle)
+
+	func _drive_speed(f: float, throttle: float, burst: bool, brake: bool, dt: float, driven: bool) -> float:
+		boosting = false
+		var top: float = spec["top"]
+		if driven and burst and throttle > 0.1 and boost_meter > 0.0:
+			boosting = true
+			top = spec["boost_top"]
+			boost_meter = maxf(0.0, boost_meter - dt)
+			_boost_rest = BOOST_DELAY
+		if throttle > 0.05:
+			if f < -0.5:
+				f = move_toward(f, 0.0, float(spec["brake"]) * dt)
+			else:
+				var target := throttle * top
+				if f < target:
+					var a: float = float(spec["accel"]) * (1.0 - 0.65 * clampf(f / top, 0.0, 1.0)) * (BOOST_KICK if boosting else 1.0)
+					f = minf(f + a * dt, target)
+				else:
+					f = move_toward(f, target, (float(spec["coast"]) + float(spec["drag"]) * f) * dt * 2.0)
+		elif throttle < -0.05:
+			if f > 0.5:
+				f = move_toward(f, 0.0, float(spec["brake"]) * dt)
+			else:
+				f = move_toward(f, throttle * float(spec["reverse"]), float(spec["accel"]) * 0.8 * dt)
+		else:
+			var decel: float = float(spec["coast"]) + float(spec["drag"]) * absf(f)
+			if not driven:
+				decel += 3.0
+			if absf(f) < 1.5:
+				decel += 4.0   # holds it still when parked, on a slope too
+			f = move_toward(f, 0.0, decel * dt)
+		if brake:
+			f = move_toward(f, 0.0, float(spec["handbrake"]) * dt)
+		return f
+
+	# Casts the probes down from the hull. Sets grounded, ground_distance (from the hull floor, the
+	# mean of the hits) and ground_normal (the plane through the hits, or their mean normal).
+	func _probe(b: Basis, upright: float) -> void:
+		grounded = false
+		_min_distance = 9.0
+		if upright <= OVERTURNED or not is_inside_tree():
+			return
+		var space := get_world_3d().direct_space_state
+		var up := b.y
+		var ahead := Vector3(velocity.x, 0.0, velocity.z) * LOOKAHEAD
+		if ahead.length() > 2.0:
+			ahead = ahead.normalized() * 2.0
+		var probes: Array = spec["probes"]
+		var hits := 0
+		var dsum := 0.0
+		var nsum := Vector3.ZERO
+		for i in probes.size():
+			var origin: Vector3 = global_position + b * (probes[i] as Vector3) + ahead
+			var from := origin + up * PROBE_UP
+			_ray.from = from
+			_ray.to = origin - up * PROBE_LEN
+			var hit := space.intersect_ray(_ray)
+			_hit_ok[i] = not hit.is_empty()
+			if hit.is_empty():
+				continue
+			_hit_at[i] = hit.position
+			var d := from.distance_to(hit.position) - PROBE_UP
+			dsum += d
+			_min_distance = minf(_min_distance, d)
+			nsum += hit.normal
+			hits += 1
+		if hits == 0:
+			return
+		grounded = true
+		ground_distance = dsum / hits
+		var n := nsum.normalized()
+		if hits == probes.size():
+			var plane := Vector3.ZERO
+			if probes.size() == 4:
+				plane = (_hit_at[0] - _hit_at[3]).cross(_hit_at[1] - _hit_at[2])
+			else:
+				plane = (_hit_at[1] - _hit_at[0]).cross(_hit_at[2] - _hit_at[0])
+			if plane.length_squared() > 1e-6:
+				plane = plane.normalized()
+				if plane.dot(up) < 0.0:
+					plane = -plane
+				if plane.dot(Vector3.UP) > 0.5:
+					n = (plane * 0.7 + n * 0.3).normalized()
+		ground_normal = n
+
+	# A wall takes speed off by how squarely it is hit: head-on is a stop, a glancing scrape keeps
+	# most of it (move_and_slide has already slid it along) and turns the nose along the wall.
+	# Another vehicle is a collision between two bodies: both are pushed and both can be hurt.
+	func _collide(before: Vector3, fwd: Vector3) -> void:
+		for i in get_slide_collision_count():
+			var hit := get_slide_collision(i)
+			var other = hit.get_collider()
+			var nrm := hit.get_normal()
+			if other is HoverVehicle:
+				_bump(other, nrm, before)
+				continue
+			# Floating move_and_slide() moves along the surface but leaves velocity alone: take the
+			# part going into the surface off here.
+			var into_now := velocity.dot(nrm)
+			if into_now < 0.0:
+				velocity -= nrm * into_now
+			if absf(nrm.y) > WALL_Y:
+				scrapes += 1   # the hull itself touched a floor: the cushion should have prevented it
+				continue
+			var flat_n := Vector3(nrm.x, 0.0, nrm.z).normalized()
+			var flat_f := Vector3(fwd.x, 0.0, fwd.z).normalized()
+			var square := absf(flat_f.dot(flat_n))
+			var was := Vector2(before.x, before.z).length()
+			velocity *= 1.0 - 0.45 * square
+			var into := -before.dot(flat_n)
+			if square > 0.7 and into > 3.0:
+				velocity += flat_n * into * 0.12
+			last_hit = {"square": square, "before": was, "after": Vector2(velocity.x, velocity.z).length(),
+				"frame": Engine.get_physics_frames()}
+			var flat_v := Vector3(velocity.x, 0.0, velocity.z)
+			if square < 0.8 and before.dot(fwd) > 2.0 and flat_v.length() > 1.0:
+				var angle := flat_f.signed_angle_to(flat_v.normalized(), Vector3.UP)
+				global_transform.basis = global_transform.basis.rotated(Vector3.UP, angle * 0.3).orthonormalized()
+			wake()
+			break
+
+	func _bump(other, nrm: Vector3, before: Vector3) -> void:
+		if _bump_wait > 0.0 or other._bump_wait > 0.0:
+			return
+		var closing: float = (before - other.velocity).dot(-nrm)
+		if closing <= 0.5:
+			return
+		var m1: float = spec["mass"]
+		var m2: float = other.spec["mass"]
+		var j := closing * 1.25 / (1.0 / m1 + 1.0 / m2)
+		velocity += nrm * (before.dot(nrm) - velocity.dot(nrm) + j / m1)
+		if other.local_control and other.alive:
+			other.velocity -= nrm * (j / m2)
+			other.wake()
+		_bump_wait = 0.25
+		other._bump_wait = 0.25
+		wake()
+		if closing > BUMP_HARM:
+			var harm := (closing - BUMP_HARM) * 5.0
+			var mine := int(seats[0]["occupant"])
+			var theirs := int(other.seats[0]["occupant"])
+			damage(harm * m2 / (m1 + m2), theirs, global_position)
+			if other.local_control:
+				other.damage(harm * m1 / (m1 + m2), mine, other.global_position)
+
+	func _watch(dt: float, throttle: float) -> void:
+		if global_position.y < void_y:
+			wreck(-1)
+			return
+		var upright := global_transform.basis.y.dot(Vector3.UP)
+		_flip_time = _flip_time + dt if upright < OVERTURNED else 0.0
+		_stuck_time = _stuck_time + dt if absf(throttle) > 0.3 and absf(speed()) < 1.0 else 0.0
+		if _flip_time > FLIP_WAIT or _stuck_time > STUCK_WAIT:
+			recover()
+
+	# Upright, nose where it was pointing, lifted clear, still.
+	func recover() -> void:
+		var fwd := -global_transform.basis.z
+		fwd.y = 0.0
+		if fwd.length_squared() < 0.01:
+			fwd = global_transform.basis.y
+			fwd.y = 0.0
+		if fwd.length_squared() < 0.01:
+			fwd = Vector3.FORWARD
+		var basis_up := Basis(Vector3.UP, atan2(-fwd.x, -fwd.z))
+		var at := global_position + Vector3.UP * 1.5
+		for lift in [1.5, 3.0, 4.5, 6.0]:
+			at = global_position + Vector3.UP * lift
+			if _clear_at(Transform3D(basis_up, at)):
+				break
+		global_transform = Transform3D(basis_up, at)
+		velocity = Vector3.ZERO
+		yaw_rate = 0.0
+		_flip_time = 0.0
+		_stuck_time = 0.0
+		_prev_forward = 0.0
+		recoveries += 1
+		wake()
+
+	func _clear_at(at: Transform3D) -> bool:
+		if not is_inside_tree():
+			return true
+		if _shape_q == null:
+			_shape_q = PhysicsShapeQueryParameters3D.new()
+			_shape_q.shape = shape_node.shape
+			_shape_q.collision_mask = 1
+		_shape_q.exclude = _exclude
+		_shape_q.transform = at * Transform3D(Basis(), shape_node.position)
+		return get_world_3d().direct_space_state.intersect_shape(_shape_q, 1).is_empty()
+
+	func spawn_clear() -> bool:
+		return _clear_at(spawn)
+
+	# -------------------------------------------------------------- seats
+
+	func set_occupant(seat: int, fighter: int) -> void:
+		if seat < 0 or seat >= seats.size():
+			return
+		if int(seats[seat]["occupant"]) == fighter:
+			return
+		seats[seat]["occupant"] = fighter
+		if fighter == EMPTY:
+			detach_body(seat)
+		wake()
+
+	# The occupant's own physics body: the vehicle and it stop colliding with each other and the
+	# probes look through it. The lead calls this after occupy() (a bike rider would otherwise sit in
+	# the bike's collider); vacate() and a wreck undo it.
+	func attach_body(seat: int, body: PhysicsBody3D) -> void:
+		if body == null or seat < 0 or seat >= seats.size():
+			return
+		detach_body(seat)
+		_bodies[seat] = body
+		add_collision_exception_with(body)
+		body.add_collision_exception_with(self)
+		_refresh_exclude()
+
+	func detach_body(seat: int) -> void:
+		if not _bodies.has(seat):
+			return
+		var body = _bodies[seat]
+		_bodies.erase(seat)
+		if is_instance_valid(body):
+			remove_collision_exception_with(body)
+			body.remove_collision_exception_with(self)
+		_refresh_exclude()
+
+	func _refresh_exclude() -> void:
+		_exclude = [get_rid()]
+		for seat in _bodies:
+			if is_instance_valid(_bodies[seat]):
+				_exclude.append(_bodies[seat].get_rid())
+		_ray.exclude = _exclude
+
+	func seat_transform(seat: int) -> Transform3D:
+		var local: Vector3 = seats[clampi(seat, 0, seats.size() - 1)]["local"]
+		return visual.global_transform * Transform3D(Basis(), local)
+
+	# Roughly where the seated hips are: what nearest_seat measures to.
+	func seat_point(seat: int) -> Vector3:
+		return seat_transform(seat) * Vector3(0, 0.72, 0)
+
+	func eye(seat: int) -> Vector3:
+		return seat_transform(seat) * (spec["eye"] as Vector3)
+
+	func chase_point(seat: int) -> Vector3:
+		var back := global_transform.basis.z
+		back.y = 0.0
+		if back.length_squared() < 0.01:
+			back = Vector3.BACK
+		var far: Vector2 = spec["chase"]
+		var lift := far.y + (0.5 if seat == 2 else 0.0)
+		return global_position + back.normalized() * far.x + Vector3.UP * lift
+
+	# Somewhere a standing player fits: beside their own door first, then the other side, behind,
+	# in front. Clear of everything, on ground, and reachable from the seat without a wall between.
+	func safe_exit(seat: int) -> Vector3:
+		if not is_inside_tree():
+			return Vector3.INF
+		var space := get_world_3d().direct_space_state
+		var b := global_transform.basis
+		var side := Vector3(b.x.x, 0.0, b.x.z).normalized()
+		var ahead := Vector3(-b.z.x, 0.0, -b.z.z).normalized()
+		var half: Vector3 = spec["half"]
+		var out_side := half.x + 0.8
+		var out_end := half.z + 0.9
+		var local: Vector3 = seats[clampi(seat, 0, seats.size() - 1)]["local"]
+		var first := -1.0 if local.x < -0.1 else 1.0
+		var along := ahead * -local.z
+		var spots: Array = [side * first * out_side + along, -side * first * out_side + along, -ahead * out_end, ahead * out_end]
+		if kind == CAR and seat == 2:
+			spots = [-ahead * out_end, side * out_side - ahead * 1.4, -side * out_side - ahead * 1.4, ahead * out_end]
+		if _capsule_q == null:
+			var capsule := CapsuleShape3D.new()
+			capsule.radius = 0.45
+			capsule.height = 1.8
+			_capsule_q = PhysicsShapeQueryParameters3D.new()
+			_capsule_q.shape = capsule
+			_capsule_q.collision_mask = 1
+		_capsule_q.exclude = _exclude
+		var from := seat_point(seat)
+		for off in spots:
+			var base: Vector3 = global_position + off
+			_ray.from = base + Vector3.UP * 1.5
+			_ray.to = base + Vector3.DOWN * 3.5
+			var ground := space.intersect_ray(_ray)
+			if ground.is_empty() or (ground.normal as Vector3).y < 0.7:
+				continue
+			var feet: Vector3 = ground.position
+			var middle := feet + Vector3.UP * 0.96
+			_capsule_q.transform = Transform3D(Basis(), middle)
+			if not space.intersect_shape(_capsule_q, 1).is_empty():
+				continue
+			_ray.from = from
+			_ray.to = middle
+			if not space.intersect_ray(_ray).is_empty():
+				continue
+			return feet + Vector3.UP * 0.05
+		return Vector3.INF
+
+	# Bends a Fighter rig (fighter.gd parts) into a seat. Every value is set absolutely, and only the
+	# joints and axes Fighter.animate also sets, so it can run every frame and a later animate()
+	# takes the body straight back. The hip joint is kept at its nominal height whatever the
+	# fighter's height, so the hips land on the seat.
+	static func pose_seated(parts: Dictionary, bike: bool) -> void:
+		var rig = parts.hips.get_parent()
+		var tall: float = rig.scale.y if rig is Node3D and rig.scale.y > 0.3 else 1.0
+		var drop := 0.72 * (1.0 - 1.0 / tall)
+		parts.torso.position.y = 0.88 - drop
+		parts.hips.position.y = -drop
+		if parts.get("tail") != null:
+			parts.tail.position.y = 0.7 - drop
+		parts.torso.rotation.y = 0.0
+		if bike:
+			parts.torso.rotation.x = -0.72
+		else:
+			parts.torso.rotation.x = 0.1
+		for key in ["l", "r"]:
+			var out := -1.0 if key == "l" else 1.0
+			var hip: Node3D = parts[key + "_hip"]
+			hip.position.y = 0.72 - drop
+			if bike:
+				hip.rotation.x = 1.2
+				hip.rotation.z = out * 0.3
+				parts[key + "_knee"].rotation.x = -1.95
+				parts[key + "_foot"].rotation.x = 0.75
+				parts[key + "_shoulder"].rotation.x = 1.8
+				parts[key + "_elbow"].rotation.x = 0.15
+			else:
+				hip.rotation.x = 1.62
+				hip.rotation.z = out * 0.06
+				parts[key + "_knee"].rotation.x = -1.15
+				parts[key + "_foot"].rotation.x = -0.47
+		if not bike:
+			# Hands forward: the left on the yoke, the gun arm as it carries.
+			parts.l_shoulder.rotation.x = 0.75
+			parts.l_elbow.rotation.x = 0.55
+			parts.r_shoulder.rotation.x = 0.35
+			parts.r_elbow.rotation.x = 1.25
+
+	# -------------------------------------------------------------- damage and the wreck
+
+	func damage(amount: float, by: int, at: Vector3) -> void:
+		if not alive or amount <= 0.0:
+			return
+		health = maxf(0.0, health - amount)
+		last_by = by
+		wake()
+		if _sparks != null and at.is_finite():
+			_sparks.global_position = at
+		if health <= 0.0:
+			wreck(by)
+
+	func wreck(by: int) -> void:
+		if not alive:
+			return
+		alive = false
+		health = 0.0
+		last_by = by
+		boosting = false
+		_wreck_time = 0.0
+		_snaps.clear()
+		wake()
+		_char(true)
+		_explode()
+		if local_control:
+			velocity = velocity * 0.4 + Vector3.UP * 4.0
+		if manager != null:
+			manager._wrecked(self, by)
+
+	func revive(at: Transform3D) -> void:
+		alive = true
+		health = max_health
+		last_by = -1
+		_wreck_time = -1.0
+		visible = true
+		shape_node.set_deferred("disabled", false)
+		global_transform = at
+		velocity = Vector3.ZERO
+		yaw_rate = 0.0
+		boost_meter = BOOST_MAX
+		boosting = false
+		_flip_time = 0.0
+		_stuck_time = 0.0
+		_prev_forward = 0.0
+		_accel = 0.0
+		_lean = 0.0
+		_pitch = 0.0
+		_snaps.clear()
+		_has_offset = false
+		last_hit = {}
+		_char(false)
+		if _flash != null:
+			_flash.visible = false
+			_ball.visible = false
+		if _debris != null:
+			_debris.emitting = false
+		_fx_shown = -1
+		_damage_fx()
+		wake()
+
+	func _char(burnt: bool) -> void:
+		skin.set_surface_override_material(surfaces["body"], Looks.material("char") if burnt else null)
+		skin.set_surface_override_material(surfaces["light"], Looks.material("dead") if burnt else null)
+		skin.set_surface_override_material(surfaces["pad"], Looks.material("dead") if burnt else pad_mat)
+		glow_light.visible = not burnt
+
+	func _explode() -> void:
+		if _flash == null:
+			_flash = OmniLight3D.new()
+			_flash.name = "Flash"
+			_flash.light_color = Color(1.0, 0.6, 0.25)
+			_flash.omni_range = 14.0
+			_flash.position = Vector3(0, 1.0, 0)
+			add_child(_flash)
+			_ball = MeshInstance3D.new()
+			_ball.name = "Fireball"
+			_ball.mesh = Looks.ball_mesh()
+			_ball.position = Vector3(0, 0.8, 0)
+			add_child(_ball)
+			_debris = Looks.debris()
+			_debris.position = Vector3(0, 0.8, 0)
+			add_child(_debris)
+		_flash.visible = true
+		_ball.visible = true
+		_debris.restart()
+		_debris.emitting = true
+
+	func _wreck_tick(dt: float) -> void:
+		_wreck_time += dt
+		if _flash != null and _flash.visible:
+			var k := _wreck_time / 0.7
+			_flash.light_energy = maxf(0.0, 10.0 * (1.0 - k))
+			_ball.scale = Vector3.ONE * lerpf(0.6, 3.4, minf(k * 1.6, 1.0)) * maxf(0.0, 1.0 - k * k)
+			if k >= 1.0:
+				_flash.visible = false
+				_ball.visible = false
+		if not visible:
+			return
+		if _wreck_time > WRECK_SHOW:
+			visible = false
+			shape_node.set_deferred("disabled", true)
+			velocity = Vector3.ZERO
+			return
+		if local_control:
+			# Dead hull: no drive, a weak cushion, friction, and gravity.
+			var b := global_transform.basis.orthonormalized()
+			_probe(b, b.y.dot(Vector3.UP))
+			var v := velocity + Vector3.DOWN * GRAVITY * dt
+			if grounded and ground_distance < WRECK_RIDE + 0.3:
+				var lift := (WRECK_RIDE - ground_distance) * 40.0 - v.y * 6.0 + GRAVITY
+				v.y += maxf(lift, 0.0) * dt
+			var flat := Vector2(v.x, v.z)
+			flat = flat.move_toward(Vector2.ZERO, 8.0 * dt)
+			v.x = flat.x
+			v.z = flat.y
+			velocity = v
+			move_and_slide()
+			if global_position.y < void_y - 30.0:
+				velocity = Vector3.ZERO
+
+	# Smoke and sparks under half health, fire under a quarter, all of it on a wreck. Reads the
+	# current health every tick, so a client whose health is set by the host shows the same.
+	func _damage_fx() -> void:
+		var frac := health / maxf(max_health, 1.0)
+		var level := 0
+		if not alive:
+			level = 3 if visible and _wreck_time < WRECK_SHOW else 0
+		elif frac < 0.25:
+			level = 2
+		elif frac < 0.5:
+			level = 1
+		if level == _fx_shown:
+			return
+		_fx_shown = level
+		if level >= 1 and _smoke == null:
+			_smoke = Looks.smoke()
+			_smoke.position = Vector3(0, 0.9, -1.4 if kind == CAR else -0.6)
+			visual.add_child(_smoke)
+			_sparks = Looks.sparks()
+			_sparks.position = Vector3(0, 0.6, 0)
+			visual.add_child(_sparks)
+		if level >= 2 and _fire == null:
+			_fire = Looks.fire()
+			_fire.position = Vector3(0, 0.85, -1.3 if kind == CAR else -0.5)
+			visual.add_child(_fire)
+		if _smoke != null:
+			_smoke.emitting = level >= 1
+			_sparks.emitting = level == 1 or level == 2
+		if _fire != null:
+			_fire.emitting = level >= 2
+
+	# -------------------------------------------------------------- the network
+
+	func net_state() -> Array:
+		var p := global_position
+		var q := global_transform.basis.orthonormalized().get_rotation_quaternion()
+		var vv := velocity
+		return [snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001),
+			snappedf(q.x, 0.0001), snappedf(q.y, 0.0001), snappedf(q.z, 0.0001), snappedf(q.w, 0.0001),
+			snappedf(vv.x, 0.01), snappedf(vv.y, 0.01), snappedf(vv.z, 0.01), snappedf(health, 0.1)]
+
+	func apply_net_state(state: Array, stamp_s: float) -> void:
+		if state.size() < 11:
+			return
+		if alive:
+			health = clampf(float(state[10]), 0.0, max_health)
+		if local_control or not alive:
+			return
+		var snap := {"t": stamp_s, "p": Vector3(state[0], state[1], state[2]),
+			"q": Quaternion(state[3], state[4], state[5], state[6]).normalized(),
+			"v": Vector3(state[7], state[8], state[9])}
+		var est := _clock - stamp_s
+		if not _has_offset or est < _offset:
+			_offset = est
+			_has_offset = true
+		if not _snaps.is_empty():
+			var last: Dictionary = _snaps[-1]
+			if stamp_s <= float(last["t"]):
+				# Late or repeated: slot it in where it belongs, or drop a duplicate.
+				for i in _snaps.size():
+					var t: float = _snaps[i]["t"]
+					if is_equal_approx(t, stamp_s):
+						return
+					if t > stamp_s:
+						_snaps.insert(i, snap)
+						return
+				return
+			if (snap["p"] as Vector3).distance_to(last["p"]) > TELEPORT:
+				_snaps.clear()
+		_snaps.append(snap)
+		while _snaps.size() > SNAP_KEEP:
+			_snaps.pop_front()
+		if _snaps.size() == 1:
+			global_transform = Transform3D(Basis(snap["q"]), snap["p"])
+			velocity = snap["v"]
+
+	# Plays back the buffer INTERP_DELAY behind the newest stamp time we can expect, so there are
+	# nearly always two snapshots either side; past the last one it carries on along its velocity
+	# for a moment, then holds.
+	func _follow(dt: float) -> void:
+		_clock += dt
+		if _snaps.is_empty():
+			return
+		_offset += dt * 0.01   # lets the latency estimate creep back up; a fresh packet pulls it down
+		var rt := _clock - _offset - INTERP_DELAY
+		while _snaps.size() > 2 and float(_snaps[1]["t"]) <= rt:
+			_snaps.pop_front()
+		var a: Dictionary = _snaps[0]
+		var p: Vector3 = a["p"]
+		var q: Quaternion = a["q"]
+		var vv: Vector3 = a["v"]
+		if rt > float(a["t"]):
+			var last := a
+			if _snaps.size() > 1:
+				var b: Dictionary = _snaps[1]
+				if rt <= float(b["t"]):
+					var w := (rt - float(a["t"])) / maxf(float(b["t"]) - float(a["t"]), 0.0001)
+					p = (a["p"] as Vector3).lerp(b["p"], w)
+					q = (a["q"] as Quaternion).slerp(b["q"], w)
+					vv = (a["v"] as Vector3).lerp(b["v"], w)
+					last = {}
+				else:
+					last = b
+			if not last.is_empty():
+				var ahead := minf(rt - float(last["t"]), MAX_EXTRAP)
+				p = (last["p"] as Vector3) + (last["v"] as Vector3) * ahead
+				q = last["q"]
+				vv = last["v"]
+		var old_fwd := -global_transform.basis.z
+		global_transform = Transform3D(Basis(q), p)
+		velocity = vv
+		var new_fwd := -global_transform.basis.z
+		yaw_rate = lerpf(yaw_rate, old_fwd.signed_angle_to(new_fwd, Vector3.UP) / dt, 0.3)
+		var nf := vv.dot(new_fwd)
+		_accel = lerpf(_accel, clampf((nf - _prev_forward) / dt, -40.0, 40.0), 0.3)
+		_prev_forward = nf
+		_throttle = clampf(_accel / 10.0, 0.0, 1.0)
+		grounded = true
+
+	# -------------------------------------------------------------- the look
+
+	# Bank, pitch and bob go on the visual child, never on the body: the bike leans into a turn as
+	# far as the turn asks (the angle a real one would take), the car rolls a little outwards, the
+	# nose dips under braking and lifts under power, and an idle hull breathes on its cushion.
+	func _look(dt: float) -> void:
+		var f := speed()
+		var lat := yaw_rate * f
+		var lean_to := 0.0
+		var most: float = spec["lean"]
+		if kind == BIKE:
+			lean_to = clampf(atan2(lat, 9.8), -most, most)
+		else:
+			lean_to = clampf(-lat * 0.004, -most, most)
+		if not grounded:
+			lean_to *= 0.5
+		_lean = lerpf(_lean, lean_to, 1.0 - exp(-6.0 * dt))
+		var pitch_to := clampf(_accel * (0.005 if kind == CAR else 0.004), -0.08, 0.06) if alive else 0.0
+		_pitch = lerpf(_pitch, pitch_to, 1.0 - exp(-5.0 * dt))
+		var idle := clampf(1.0 - absf(f) / 8.0, 0.0, 1.0) if alive else 0.0
+		visual.position = Vector3(0, sin(_time * 2.4 + float(vid)) * 0.03 * idle, 0)
+		visual.rotation = Vector3(_pitch, 0.0, _lean + (0.1 if not alive else 0.0))
+		if alive:
+			var pulse := 0.85 + 0.15 * sin(_time * 13.0 + float(vid)) + 0.5 * maxf(_throttle, 0.0) + (0.6 if boosting else 0.0)
+			var base: Color = spec["pad"]
+			pad_mat.albedo_color = Color(base.r * pulse * 1.4, base.g * pulse * 1.4, base.b * pulse * 1.4)
+			glow_light.light_energy = 0.8 * pulse
+
+# ---------------------------------------------------------------- building meshes
+
+# Faces go in by material ("body" painted metal with vertex colours, "glass", "light" unlit vertex
+# colours, "pad" the hover glow) and come out as one ArrayMesh with a surface per material.
+class Kit:
+	const KEYS := ["body", "glass", "light", "pad"]
+	var tools := {}
+	var counts := {}
+
+	func _init() -> void:
+		for key in KEYS:
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tools[key] = st
+			counts[key] = 0
+
+	# a, b, c counter-clockwise seen from outside. Godot's front faces are clockwise.
+	func tri(key: String, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
+		var n := (b - a).cross(c - a)
+		if n.length_squared() < 1e-12:
+			return
+		n = n.normalized()
+		var st: SurfaceTool = tools[key]
+		for p in [a, c, b]:
+			st.set_color(col)
+			st.set_normal(n)
+			st.add_vertex(p)
+		counts[key] += 3
+
+	# A convex polygon, turned to face `out`.
+	func poly(key: String, pts: Array, col: Color, out: Vector3) -> void:
+		if pts.size() < 3:
+			return
+		var n := Vector3.ZERO
+		for i in pts.size():
+			var p: Vector3 = pts[i]
+			var q: Vector3 = pts[(i + 1) % pts.size()]
+			n += Vector3((p.y - q.y) * (p.z + q.z), (p.z - q.z) * (p.x + q.x), (p.x - q.x) * (p.y + q.y))
+		var list := pts
+		if n.dot(out) < 0.0:
+			list = pts.duplicate()
+			list.reverse()
+		for i in range(1, list.size() - 1):
+			tri(key, list[0], list[i], list[i + 1], col)
+
+	func quad(key: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, centre: Vector3) -> void:
+		poly(key, [a, b, c, d], col, (a + b + c + d) * 0.25 - centre)
+
+	func quad_in(key: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, centre: Vector3) -> void:
+		poly(key, [a, b, c, d], col, centre - (a + b + c + d) * 0.25)
+
+	func box(key: String, centre: Vector3, size: Vector3, col: Color, basis := Basis()) -> void:
+		var h := size * 0.5
+		var c: Array = []
+		for i in 8:
+			c.append(centre + basis * Vector3(h.x * (1.0 if i & 1 else -1.0), h.y * (1.0 if i & 2 else -1.0), h.z * (1.0 if i & 4 else -1.0)))
+		for f in [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]:
+			quad(key, c[f[0]], c[f[1]], c[f[2]], c[f[3]], col, centre)
+
+	# A square-section bar from a to b.
+	func beam(key: String, a: Vector3, b: Vector3, w: float, h: float, col: Color, up_hint := Vector3.UP) -> void:
+		var axis := b - a
+		var length := axis.length()
+		if length < 1e-4:
+			return
+		var z := axis / length
+		var x := up_hint.cross(z)
+		if x.length_squared() < 1e-6:
+			x = Vector3.RIGHT.cross(z)
+		x = x.normalized()
+		var y := z.cross(x).normalized()
+		box(key, (a + b) * 0.5, Vector3(w, h, length), col, Basis(x, y, z))
+
+	func cyl(key: String, centre: Vector3, axis: Vector3, r: float, length: float, seg: int, col: Color, cap_col := Color(-1, 0, 0)) -> void:
+		var z := axis.normalized()
+		var x := (Vector3.UP if absf(z.y) < 0.9 else Vector3.RIGHT).cross(z).normalized()
+		var y := z.cross(x)
+		var a := centre - z * length * 0.5
+		var b := centre + z * length * 0.5
+		var ring: Array = []
+		for i in seg:
+			var t := TAU * float(i) / float(seg)
+			ring.append(x * cos(t) * r + y * sin(t) * r)
+		for i in seg:
+			var p: Vector3 = ring[i]
+			var q: Vector3 = ring[(i + 1) % seg]
+			quad(key, a + p, a + q, b + q, b + p, col, centre)
+		var cc := col if cap_col.r < 0.0 else cap_col
+		var bottom: Array = []
+		var top: Array = []
+		for p in ring:
+			bottom.append(a + p)
+			top.append(b + p)
+		poly(key, bottom, cc, -z)
+		poly(key, top, cc, z)
+
+	func commit() -> Array:
+		var mesh := ArrayMesh.new()
+		var map := {}
+		for key in KEYS:
+			if counts[key] == 0:
+				continue
+			map[key] = mesh.get_surface_count()
+			(tools[key] as SurfaceTool).commit(mesh)
+			mesh.surface_set_material(map[key], Looks.material(key))
+		return [mesh, map]
+
+class Looks:
+	static var meshes := {}
+	static var mats := {}
+
+	const STEEL := Color(0.84, 0.85, 0.87)
+	const STEEL_LOW := Color(0.6, 0.61, 0.63)
+	const BLACK := Color(0.06, 0.06, 0.07)
+	const TRIM := Color(0.17, 0.17, 0.19)
+	const INSIDE := Color(0.1, 0.1, 0.11)
+	const SEAT := Color(0.32, 0.07, 0.07)
+	const GRAPHITE := Color(0.15, 0.16, 0.19)
+	const SPINE := Color(0.7, 0.71, 0.74)
+	const HEAD := Color(0.92, 0.97, 1.0)
+	const CYAN := Color(0.3, 0.95, 1.0)
+	const AMBER := Color(1.0, 0.55, 0.1)
+	const RED := Color(1.0, 0.1, 0.22)
+	const VIOLET := Color(0.75, 0.35, 1.0)
+	const WHITE := Color(1, 1, 1)
+
+	static func mesh_of(kind: String) -> Array:
+		if not meshes.has(kind):
+			var kit := Kit.new()
+			if kind == CAR:
+				_car(kit)
+			else:
+				_bike(kit)
+			meshes[kind] = kit.commit()
+		return meshes[kind]
+
+	static func material(key: String) -> Material:
+		if mats.has(key):
+			return mats[key]
+		var m: StandardMaterial3D
+		match key:
+			"body":
+				m = ArenaBuilder.create_material(Color(1, 1, 1), 0.7, 0.3)
+				m.vertex_color_use_as_albedo = true
+				m.normal_scale = 0.25          # a fine grain, not the arena's coarse plate relief
+				m.uv1_scale = Vector3(2.5, 2.5, 2.5)
+			"glass":
+				m = StandardMaterial3D.new()
+				m.albedo_color = Color(0.1, 0.17, 0.22, 0.5)
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				m.metallic = 0.4
+				m.roughness = 0.06
+			"light":
+				m = StandardMaterial3D.new()
+				m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				m.vertex_color_use_as_albedo = true
+				m.albedo_color = Color(1.5, 1.5, 1.5)
+			"pad":
+				m = StandardMaterial3D.new()
+				m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				m.vertex_color_use_as_albedo = true
+				m.albedo_color = Color(1.2, 1.2, 1.2)
+			"char":
+				m = ArenaBuilder.create_material(Color(0.17, 0.15, 0.14), 0.15, 0.95)
+				m.vertex_color_use_as_albedo = true
+			"dead":
+				m = StandardMaterial3D.new()
+				m.albedo_color = Color(0.05, 0.04, 0.04)
+				m.roughness = 1.0
+			"smoke":
+				m = _billboard(Color(0.22, 0.21, 0.21, 0.55), false)
+			"fire":
+				m = _billboard(Color(1.0, 0.5, 0.12, 0.9), true)
+			"spark":
+				m = _billboard(Color(1.0, 0.8, 0.35, 1.0), true)
+			"ball":
+				m = StandardMaterial3D.new()
+				m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				m.albedo_color = Color(1.0, 0.55, 0.15, 0.85)
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			_:
+				m = ArenaBuilder.create_material(Color(0.1, 0.1, 0.1), 0.2, 0.9)
+		mats[key] = m
+		return m
+
+	static func _billboard(col: Color, add: bool) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.vertex_color_use_as_albedo = true
+		m.albedo_color = col
+		if add:
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		return m
+
+	static func _quad(size: float, key: String) -> QuadMesh:
+		var q := QuadMesh.new()
+		q.size = Vector2(size, size)
+		q.material = material(key)
+		return q
+
+	static func _fade(a: Color, b: Color) -> Gradient:
+		var g := Gradient.new()
+		g.set_color(0, a)
+		g.set_color(1, b)
+		return g
+
+	static func smoke() -> CPUParticles3D:
+		var p := CPUParticles3D.new()
+		p.name = "Smoke"
+		p.amount = 24
+		p.lifetime = 2.2
+		p.local_coords = false
+		p.mesh = _quad(0.9, "smoke")
+		p.direction = Vector3.UP
+		p.spread = 18.0
+		p.initial_velocity_min = 1.2
+		p.initial_velocity_max = 2.6
+		p.gravity = Vector3(0, 0.8, 0)
+		p.scale_amount_min = 0.6
+		p.scale_amount_max = 1.8
+		p.color_ramp = _fade(Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.0))
+		p.emitting = false
+		return p
+
+	static func fire() -> CPUParticles3D:
+		var p := CPUParticles3D.new()
+		p.name = "Fire"
+		p.amount = 22
+		p.lifetime = 0.6
+		p.local_coords = false
+		p.mesh = _quad(0.6, "fire")
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		p.emission_box_extents = Vector3(0.4, 0.1, 0.4)
+		p.direction = Vector3.UP
+		p.spread = 12.0
+		p.initial_velocity_min = 1.0
+		p.initial_velocity_max = 2.4
+		p.gravity = Vector3(0, 2.5, 0)
+		p.scale_amount_min = 0.5
+		p.scale_amount_max = 1.3
+		p.color_ramp = _fade(Color(1, 0.9, 0.5, 1), Color(0.8, 0.15, 0.05, 0))
+		p.emitting = false
+		return p
+
+	static func sparks() -> CPUParticles3D:
+		var p := CPUParticles3D.new()
+		p.name = "Sparks"
+		p.amount = 10
+		p.lifetime = 0.5
+		p.explosiveness = 0.4
+		p.local_coords = false
+		p.mesh = _quad(0.08, "spark")
+		p.direction = Vector3.UP
+		p.spread = 70.0
+		p.initial_velocity_min = 3.0
+		p.initial_velocity_max = 7.0
+		p.gravity = Vector3(0, -GRAVITY, 0)
+		p.emitting = false
+		return p
+
+	static func debris() -> CPUParticles3D:
+		var p := CPUParticles3D.new()
+		p.name = "Debris"
+		p.amount = 16
+		p.lifetime = 1.6
+		p.one_shot = true
+		p.explosiveness = 1.0
+		p.local_coords = false
+		var box := BoxMesh.new()
+		box.size = Vector3(0.22, 0.08, 0.3)
+		box.material = material("char")
+		p.mesh = box
+		p.direction = Vector3.UP
+		p.spread = 75.0
+		p.initial_velocity_min = 6.0
+		p.initial_velocity_max = 13.0
+		p.angular_velocity_min = -540.0
+		p.angular_velocity_max = 540.0
+		p.particle_flag_rotate_y = true
+		p.gravity = Vector3(0, -GRAVITY, 0)
+		p.emitting = false
+		return p
+
+	static func ball_mesh() -> SphereMesh:
+		var s := SphereMesh.new()
+		s.radius = 1.0
+		s.height = 2.0
+		s.radial_segments = 16
+		s.rings = 8
+		s.material = material("ball")
+		return s
+
+	# ------------------------------------------------------------ INTERCEPTOR
+	# x across (2.1 m), y up from the hull floor, z along (4.6 m), the nose at -z.
+
+	static func _ring(z: float, wb: float, yb: float, wc: float, yc: float, wt: float, yt: float) -> Array:
+		return [Vector3(-wt, yt, z), Vector3(-wc, yc, z), Vector3(-(wc - 0.02), yc - 0.07, z), Vector3(-wb, yb, z),
+			Vector3(wb, yb, z), Vector3(wc - 0.02, yc - 0.07, z), Vector3(wc, yc, z), Vector3(wt, yt, z)]
+
+	static func _car(kit: Kit) -> void:
+		var stations := [
+			_ring(-2.30, 0.78, 0.22, 0.86, 0.40, 0.74, 0.46),
+			_ring(-1.95, 0.90, 0.10, 1.00, 0.44, 0.90, 0.56),
+			_ring(-0.85, 0.94, 0.08, 1.05, 0.47, 0.94, 0.74),
+			_ring(1.15, 0.94, 0.08, 1.05, 0.49, 0.95, 0.84),
+			_ring(2.05, 0.92, 0.12, 1.03, 0.50, 0.93, 0.86),
+			_ring(2.30, 0.86, 0.22, 0.96, 0.50, 0.88, 0.84),
+		]
+		# The wedge: flat facets between stations, a black rubbing strip along the crease, black
+		# bumpers at both ends, the underside dark, and the top left open over the cabin.
+		for s in range(stations.size() - 1):
+			var r0: Array = stations[s]
+			var r1: Array = stations[s + 1]
+			var centre := Vector3(0, 0.45, (r0[0].z + r1[0].z) * 0.5)
+			for k in 8:
+				if k == 7 and s == 2:
+					continue
+				var k2 := (k + 1) % 8
+				var col := STEEL
+				match k:
+					1, 5:
+						col = BLACK
+					2, 4:
+						col = BLACK if s == 0 or s == 4 else STEEL_LOW
+					3:
+						col = TRIM
+				kit.quad("body", r0[k], r0[k2], r1[k2], r1[k], col, centre)
+		kit.poly("body", stations[0], STEEL, Vector3.FORWARD)
+		kit.poly("body", stations[5], TRIM, Vector3.BACK)
+
+		# The greenhouse: a raked windscreen, flat door glass, a louvred rear window and a steel roof.
+		var bfl := Vector3(-0.90, 0.745, -0.82)
+		var brl := Vector3(-0.92, 0.835, 1.12)
+		var rfl := Vector3(-0.64, 1.38, -0.04)
+		var rrl := Vector3(-0.66, 1.40, 0.60)
+		var bfr := _mx(bfl)
+		var brr := _mx(brl)
+		var rfr := _mx(rfl)
+		var rrr := _mx(rrl)
+		var cab := Vector3(0, 1.0, 0.2)
+		kit.quad("glass", bfl, bfr, rfr, rfl, WHITE, cab)
+		kit.quad("glass", bfl, rfl, rrl, brl, WHITE, cab)
+		kit.quad("glass", bfr, rfr, rrr, brr, WHITE, cab)
+		kit.quad("glass", rrl, rrr, brr, brl, WHITE, cab)
+		kit.quad("body", rfl, rfr, rrr, rrl, STEEL, cab)
+		for side in [-1.0, 1.0]:
+			var m := func(p: Vector3) -> Vector3: return Vector3(p.x * -side, p.y, p.z)
+			# Pillars and rails.
+			kit.beam("body", m.call(bfl), m.call(rfl), 0.07, 0.05, STEEL, Vector3(side, 0.3, 0))
+			kit.beam("body", m.call(rfl), m.call(rrl), 0.06, 0.05, STEEL, Vector3(side, 0.6, 0))
+			kit.beam("body", m.call(rrl), m.call(brl), 0.10, 0.05, STEEL, Vector3(side, 0.3, 0))
+			kit.beam("body", m.call(bfl) + Vector3(0, -0.01, 0), m.call(brl) + Vector3(0, -0.01, 0), 0.05, 0.04, BLACK)
+			# The gull-wing door: its window frame's B-post, the seams down the body side, the sill,
+			# and the hinge line along the roof beside the centre.
+			var x: float = -side
+			kit.beam("body", Vector3(x * 0.805, 1.115, 0.50), Vector3(x * 0.68, 1.39, 0.52), 0.05, 0.04, STEEL, Vector3(side, 0.3, 0))
+			for z in [-0.55, 0.62]:
+				kit.beam("body", Vector3(x * 0.955, 0.12, z), Vector3(x * 1.062, 0.44, z), 0.018, 0.018, BLACK, Vector3(0, 0, 1))
+				kit.beam("body", Vector3(x * 1.062, 0.47, z), Vector3(x * 0.965, 0.78, z), 0.018, 0.018, BLACK, Vector3(0, 0, 1))
+			kit.beam("body", Vector3(x * 0.965, 0.14, -0.55), Vector3(x * 0.965, 0.14, 0.62), 0.02, 0.02, BLACK)
+			kit.beam("body", Vector3(x * 0.16, 1.41, -0.03), Vector3(x * 0.16, 1.42, 0.59), 0.025, 0.012, BLACK)
+			kit.box("body", Vector3(x * 1.0, 0.64, 0.38), Vector3(0.03, 0.035, 0.2), BLACK)
+			# Mirror on the door's front corner.
+			kit.box("body", Vector3(x * 1.02, 0.86, -0.62), Vector3(0.18, 0.09, 0.12), STEEL)
+			# Vents over the hover pads, where wheel arches would be.
+			for z in [-1.52, 1.55]:
+				var vent := [Vector3(x * 1.063, 0.24, z - 0.42), Vector3(x * 1.063, 0.24, z + 0.42),
+					Vector3(x * 1.07, 0.41, z + 0.32), Vector3(x * 1.07, 0.41, z - 0.32)]
+				kit.poly("body", vent, BLACK, Vector3(x, 0, 0))
+				for i in 4:
+					var vz: float = z - 0.24 + 0.16 * i
+					kit.beam("body", Vector3(x * 1.075, 0.27, vz), Vector3(x * 1.078, 0.39, vz), 0.02, 0.03, TRIM, Vector3(0, 0, 1))
+			# Running lights: cyan along the nose corners, amber side markers at both ends.
+			kit.box("light", Vector3(x * 0.95, 0.42, -2.0), Vector3(0.04, 0.05, 0.22), AMBER)
+			kit.box("light", Vector3(x * 0.99, 0.44, 2.12), Vector3(0.04, 0.05, 0.18), AMBER)
+			kit.box("light", Vector3(x * 0.82, 0.40, -2.25), Vector3(0.12, 0.06, 0.06), AMBER)
+			# Twin rectangular headlamps each side in a black surround.
+			kit.box("body", Vector3(x * 0.5, 0.36, -2.305), Vector3(0.52, 0.13, 0.02), BLACK)
+			kit.box("light", Vector3(x * 0.38, 0.36, -2.315), Vector3(0.2, 0.08, 0.02), HEAD)
+			kit.box("light", Vector3(x * 0.62, 0.36, -2.315), Vector3(0.2, 0.08, 0.02), HEAD)
+		# Grille slot between the lamps and the cyan strip under it.
+		kit.box("body", Vector3(0, 0.36, -2.305), Vector3(0.42, 0.06, 0.02), BLACK)
+		kit.box("light", Vector3(0, 0.26, -2.29), Vector3(1.3, 0.035, 0.03), CYAN)
+		# Louvres over the rear window.
+		for i in 7:
+			var t := (float(i) + 0.5) / 7.0
+			var y := lerpf(1.40, 0.835, t) + 0.035
+			var z := lerpf(0.60, 1.12, t) + 0.015
+			var w := lerpf(0.64, 0.9, t)
+			kit.beam("body", Vector3(-w, y, z), Vector3(w, y, z), 0.05, 0.02, BLACK, Vector3(0, 1, -0.9))
+
+		# Inside: a dark tub (faces turned inwards), the dash, a yoke, two oxblood seats.
+		var tub := Vector3(0, 0.45, 0.15)
+		var lo := 0.12
+		var hi := 0.8
+		var zf := -0.84
+		var zr := 1.14
+		kit.quad_in("body", Vector3(-0.9, lo, zf), Vector3(0.9, lo, zf), Vector3(0.9, lo, zr), Vector3(-0.9, lo, zr), INSIDE, tub)
+		for x in [-0.9, 0.9]:
+			kit.quad_in("body", Vector3(x, lo, zf), Vector3(x, lo, zr), Vector3(x, hi, zr), Vector3(x, hi, zf), INSIDE, tub)
+		kit.quad_in("body", Vector3(-0.9, lo, zf), Vector3(0.9, lo, zf), Vector3(0.9, 0.74, zf), Vector3(-0.9, 0.74, zf), INSIDE, tub)
+		kit.quad_in("body", Vector3(-0.9, lo, zr), Vector3(0.9, lo, zr), Vector3(0.9, 0.84, zr), Vector3(-0.9, 0.84, zr), INSIDE, tub)
+		kit.box("body", Vector3(0, 0.64, -0.67), Vector3(1.76, 0.18, 0.34), INSIDE)
+		kit.box("light", Vector3(-0.4, 0.735, -0.56), Vector3(0.42, 0.02, 0.07), CYAN)
+		kit.box("light", Vector3(0.32, 0.735, -0.56), Vector3(0.22, 0.02, 0.05), AMBER)
+		kit.beam("body", Vector3(-0.4, 0.66, -0.6), Vector3(-0.4, 0.70, -0.42), 0.05, 0.05, TRIM)
+		kit.box("body", Vector3(-0.4, 0.70, -0.40), Vector3(0.34, 0.06, 0.04), TRIM)
+		kit.box("body", Vector3(0, 0.3, 0.12), Vector3(0.2, 0.3, 0.9), INSIDE)
+		for x in [-0.4, 0.4]:
+			kit.box("body", Vector3(x, 0.24, 0.26), Vector3(0.5, 0.14, 0.52), SEAT)
+			kit.box("body", Vector3(x, 0.62, 0.58), Vector3(0.5, 0.62, 0.12), SEAT, Basis(Vector3.RIGHT, 0.22))
+			kit.box("body", Vector3(x, 1.0, 0.68), Vector3(0.28, 0.18, 0.1), SEAT, Basis(Vector3.RIGHT, 0.22))
+
+		# The gunner's pit on the rear deck, its steel coaming, the seat back, and the rear wing.
+		var pit_y := 0.875
+		kit.quad("body", Vector3(-0.42, pit_y, 1.26), Vector3(0.42, pit_y, 1.26), Vector3(0.42, pit_y, 1.98), Vector3(-0.42, pit_y, 1.98), BLACK, Vector3(0, 0, 1.6))
+		for pair in [[Vector3(-0.45, 0.9, 1.24), Vector3(0.45, 0.9, 1.24)], [Vector3(-0.45, 0.9, 2.0), Vector3(0.45, 0.9, 2.0)],
+				[Vector3(-0.45, 0.9, 1.24), Vector3(-0.45, 0.9, 2.0)], [Vector3(0.45, 0.9, 1.24), Vector3(0.45, 0.9, 2.0)]]:
+			kit.beam("body", pair[0], pair[1], 0.06, 0.06, STEEL)
+		kit.box("body", Vector3(0, 0.93, 1.78), Vector3(0.48, 0.1, 0.42), SEAT)
+		kit.box("body", Vector3(0, 1.2, 2.0), Vector3(0.5, 0.52, 0.1), SEAT, Basis(Vector3.RIGHT, 0.18))
+		for x in [-0.72, 0.72]:
+			kit.beam("body", Vector3(x, 0.86, 2.12), Vector3(x, 1.24, 2.2), 0.06, 0.12, BLACK, Vector3(0, 0, 1))
+			kit.box("body", Vector3(x * 1.3, 1.2, 2.2), Vector3(0.04, 0.24, 0.4), BLACK)
+		kit.box("body", Vector3(0, 1.27, 2.21), Vector3(1.9, 0.05, 0.34), STEEL, Basis(Vector3.RIGHT, -0.08))
+		# Louvred deck beside the pit.
+		for x in [-0.7, 0.7]:
+			for i in 5:
+				var z := 1.34 + 0.13 * i
+				kit.beam("body", Vector3(x - 0.17, 0.875, z), Vector3(x + 0.17, 0.875, z), 0.05, 0.025, BLACK)
+		# Tail: the thrust light bar, louvres above it, twin thrust nozzles below.
+		kit.box("light", Vector3(0, 0.62, 2.31), Vector3(1.66, 0.09, 0.03), RED)
+		for i in 3:
+			kit.box("body", Vector3(0, 0.71 + 0.04 * i, 2.305), Vector3(1.5, 0.018, 0.02), BLACK)
+		for x in [-0.45, 0.45]:
+			kit.cyl("body", Vector3(x, 0.34, 2.31), Vector3.BACK, 0.12, 0.16, 12, TRIM)
+			kit.cyl("light", Vector3(x, 0.34, 2.39), Vector3.BACK, 0.08, 0.02, 12, CYAN)
+
+		# Four hover pads under the corners: a dark housing and a glowing disc and rim.
+		for x in [-0.8, 0.8]:
+			for z in [-1.55, 1.55]:
+				kit.cyl("body", Vector3(x, 0.07, z), Vector3.UP, 0.36, 0.12, 16, TRIM)
+				kit.cyl("pad", Vector3(x, -0.01, z), Vector3.UP, 0.29, 0.05, 16, CYAN)
+				kit.cyl("pad", Vector3(x, 0.035, z), Vector3.UP, 0.37, 0.025, 16, CYAN)
+
+	static func _mx(p: Vector3) -> Vector3:
+		return Vector3(-p.x, p.y, p.z)
+
+	# ------------------------------------------------------------ WRAITH
+	# A narrow hull, the nose 1.7 m ahead of the saddle, a pad under the nose and one under the tail.
+
+	static func _bike(kit: Kit) -> void:
+		var spec := [
+			[-1.70, 0.05, 0.44, 0.48, 0.52],
+			[-1.30, 0.17, 0.30, 0.48, 0.62],
+			[-0.80, 0.25, 0.20, 0.50, 0.78],
+			[-0.35, 0.27, 0.17, 0.50, 0.86],
+			[0.05, 0.21, 0.19, 0.44, 0.66],
+			[0.60, 0.23, 0.20, 0.46, 0.70],
+			[1.05, 0.25, 0.26, 0.52, 0.88],
+			[1.35, 0.15, 0.36, 0.56, 0.84],
+		]
+		var rings: Array = []
+		for s in spec:
+			var z: float = s[0]
+			var w: float = s[1]
+			rings.append([Vector3(-w * 0.55, s[4], z), Vector3(-w, s[3], z), Vector3(-w * 0.7, s[2], z),
+				Vector3(w * 0.7, s[2], z), Vector3(w, s[3], z), Vector3(w * 0.55, s[4], z)])
+		for s in range(rings.size() - 1):
+			var r0: Array = rings[s]
+			var r1: Array = rings[s + 1]
+			var centre := Vector3(0, 0.48, (r0[0].z + r1[0].z) * 0.5)
+			for k in 6:
+				var k2 := (k + 1) % 6
+				var col := GRAPHITE
+				match k:
+					5:
+						col = SPINE
+					2:
+						col = TRIM
+				kit.quad("body", r0[k], r0[k2], r1[k2], r1[k], col, centre)
+		kit.poly("body", rings[0], SPINE, Vector3.FORWARD)
+		kit.poly("body", rings[7], TRIM, Vector3.BACK)
+		# Glow lines down each flank, the headlamp slit, the tail lamp.
+		for x in [-1.0, 1.0]:
+			var a: Vector3 = rings[1][4 if x > 0 else 1]
+			var b: Vector3 = rings[3][4 if x > 0 else 1]
+			var c: Vector3 = rings[6][4 if x > 0 else 1]
+			kit.beam("light", a + Vector3(x * 0.012, 0, 0), b + Vector3(x * 0.012, 0, 0), 0.02, 0.025, VIOLET)
+			kit.beam("light", b + Vector3(x * 0.012, 0, 0), c + Vector3(x * 0.012, 0, 0), 0.02, 0.025, VIOLET)
+		kit.box("light", Vector3(0, 0.57, -1.36), Vector3(0.22, 0.035, 0.1), HEAD, Basis(Vector3.RIGHT, 0.28))
+		kit.box("light", Vector3(0, 0.74, 1.355), Vector3(0.18, 0.05, 0.02), RED)
+		# Saddle and its tail cowl.
+		kit.box("body", Vector3(0, 0.71, 0.3), Vector3(0.34, 0.08, 0.7), SEAT)
+		kit.box("body", Vector3(0, 0.82, 0.72), Vector3(0.3, 0.16, 0.12), SEAT, Basis(Vector3.RIGHT, 0.4))
+		# Handlebars on a riser, grips, and a short screen ahead of them.
+		kit.beam("body", Vector3(0, 0.84, -0.42), Vector3(0, 0.99, -0.42), 0.07, 0.07, TRIM)
+		kit.beam("body", Vector3(-0.36, 1.0, -0.36), Vector3(0, 0.99, -0.42), 0.04, 0.04, TRIM)
+		kit.beam("body", Vector3(0.36, 1.0, -0.36), Vector3(0, 0.99, -0.42), 0.04, 0.04, TRIM)
+		for x in [-0.36, 0.36]:
+			kit.beam("body", Vector3(x * 0.8, 1.0, -0.37), Vector3(x * 1.08, 1.0, -0.35), 0.06, 0.06, BLACK)
+		var sl := Vector3(-0.2, 0.83, -0.74)
+		var tl := Vector3(-0.15, 1.13, -0.58)
+		kit.quad("glass", sl, _mx(sl), _mx(tl), tl, WHITE, Vector3(0, 0.9, -0.4))
+		kit.beam("body", tl, _mx(tl), 0.025, 0.025, SPINE)
+		# Foot pegs and the twin exhausts with their glow.
+		for x in [-1.0, 1.0]:
+			kit.beam("body", Vector3(x * 0.2, 0.34, 0.2), Vector3(x * 0.36, 0.34, 0.22), 0.05, 0.05, TRIM)
+			kit.cyl("body", Vector3(x * 0.12, 0.5, 1.36), Vector3.BACK, 0.075, 0.26, 10, TRIM)
+			kit.cyl("light", Vector3(x * 0.12, 0.5, 1.495), Vector3.BACK, 0.05, 0.02, 10, VIOLET)
+			# Rear fins.
+			var fin := [Vector3(x * 0.24, 0.5, 0.75), Vector3(x * 0.34, 0.42, 1.25), Vector3(x * 0.34, 0.62, 1.32), Vector3(x * 0.25, 0.78, 1.0)]
+			kit.poly("body", fin, SPINE, Vector3(x, 0, 0))
+			kit.poly("body", fin, SPINE, Vector3(-x, 0, 0))
+		# The pads: a round one under the nose, a wide one under the tail.
+		kit.cyl("body", Vector3(0, 0.17, -1.05), Vector3.UP, 0.27, 0.12, 16, TRIM)
+		kit.cyl("pad", Vector3(0, 0.095, -1.05), Vector3.UP, 0.21, 0.04, 16, VIOLET)
+		kit.cyl("pad", Vector3(0, 0.13, -1.05), Vector3.UP, 0.28, 0.02, 16, VIOLET)
+		kit.box("body", Vector3(0, 0.17, 0.88), Vector3(0.68, 0.12, 0.52), TRIM)
+		kit.box("pad", Vector3(0, 0.095, 0.88), Vector3(0.58, 0.04, 0.42), VIOLET)
+		kit.box("pad", Vector3(0, 0.13, 0.88), Vector3(0.7, 0.02, 0.54), VIOLET)

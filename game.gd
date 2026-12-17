@@ -1527,8 +1527,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if game_state == "playing" and not event.is_echo() and not driving and not riding.driver_controls():
 		var held: int = target_weapon if switch_state != SwitchState.NONE else selected_weapon
 		var number := -1
+		# Fifteen guns have a key of their own; the rest are reached with next and last weapon.
 		for i in WEAPON_NAMES.size():
-			if event.is_action_pressed("weapon_%d" % (i + 1)):
+			if InputMap.has_action("weapon_%d" % (i + 1)) and event.is_action_pressed("weapon_%d" % (i + 1)):
 				number = i
 		if event.is_action_pressed("weapon_prev"):
 			_cycle_weapon(held, -1)
