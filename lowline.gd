@@ -20,6 +20,7 @@ extends RefCounted
 
 const Builder := preload("res://arena_builder.gd")
 const Navigation := preload("res://arena_navigation.gd")
+const Layout := preload("res://arena_site.gd")
 const Art := preload("res://arena_art.gd")
 
 const EDGE := Vector2(208.0, 178.0)
@@ -112,8 +113,9 @@ static func build(root: Node3D) -> Dictionary:
 	_graphs(site)
 	_loot(site)
 	_lamps(site)
-	Art.dress(root, "lowline")
-	Builder.join_details(root)
+	Art.dress(root, "lowline", Layout.road_segments(site.vnodes, site.vedges))
+	_street_life(root)
+	Layout.join_static(root, 120.0)
 	var fence := Builder.Fence.new()
 	fence.name = "Fence"
 	fence.half = EDGE
@@ -166,12 +168,6 @@ static func _room(site: Site, x0: float, x1: float, z0: float, z1: float, h: flo
 
 static func _ground(site: Site) -> void:
 	Builder.add_box(site.root, "Street", Vector3(0, -0.5, 0), Vector3(420, 1, 360), _m(ASPHALT, 0.2, 0.55))
-	# Wet-looking patches and lane paint, flat on the road and not solid.
-	for sx in [-1.0, 1.0]:
-		_trim(site, sx * 158.0 - 0.15, sx * 158.0 + 0.15, -117, 117, 0.0, 0.03, _m(Color(0.7, 0.65, 0.4)))
-	for sz in [-1.0, 1.0]:
-		_trim(site, -150, 150, sz * 125.0 - 0.15, sz * 125.0 + 0.15, 0.0, 0.03, _m(Color(0.7, 0.65, 0.4)))
-	_trim(site, -34, 34, -48.15, -47.85, 0.0, 0.03, _m(Color(0.7, 0.65, 0.4)))
 	for patch in [Vector4(-20, 70, 14, 9), Vector4(60, 100, 10, 7), Vector4(-90, -20, 12, 8), Vector4(20, 10, 9, 14)]:
 		_trim(site, patch.x - patch.z, patch.x + patch.z, patch.y - patch.w, patch.y + patch.w, 0.0, 0.025, _m(PATCH, 0.4, 0.3))
 	# The perimeter wall, outside the boulevard.
@@ -185,6 +181,65 @@ static func _ground(site: Site) -> void:
 		var x := -140.0 + i * 40.0
 		_trim(site, x, x + 22, -137.9, -137.8, 2.0, 7.0, _m(MURAL[i % 4], 0.0, 0.9))
 		_trim(site, x, x + 22, 137.8, 137.9, 2.0, 7.0, _m(MURAL[(i + 2) % 4], 0.0, 0.9))
+
+# Street-facing details keep the facade shader's upper windows exposed.
+static func _street_life(root: Node3D) -> void:
+	var iron := _m(STEELC, 0.52, 0.52)
+	var enamel := _m(Color("698c87"), 0.36, 0.56)
+	var bulb := _m(AMBER, 0, 0.45, 1.3)
+	var tube := _m(CYAN, 0, 0.45, 1.2)
+	var cream := _m(Color("d5bd8c"))
+	for i in BLOCKS.size():
+		var b: Array = BLOCKS[i]
+		var width: float = b[1] - b[0]
+		var f := Layout.Facade.new(root, Vector3((b[0] + b[1]) * 0.5, 0, b[3]))
+		f.panel(0, 3.32, 0.12, width, 0.34, 0.36, enamel)
+		f.panel(0, 13.6, 0.13, width, 0.5, 0.44, iron)
+		for side in [-1, 1]:
+			f.panel(side * (width * 0.5 - 0.6), 7, 0.08, 0.65, 14, 0.22, iron)
+		# Projecting window bays, with mismatched shades and sill repairs.
+		for bay in range(4, int(width) - 3, 8):
+			var x := bay - width * 0.5
+			var y := 5.2 if (bay + i) % 3 else 11.3
+			f.panel(x, y, 0.12, 5, 2.9, 0.33, iron)
+			f.panel(x, y, 0.31, 4.4, 2.15, 0.08, bulb if (bay + i) % 5 == 0 else enamel)
+			f.panel(x, y, 0.4, 0.16, 2.3, 0.19, iron)
+			f.panel(x, y - 1.25, 0.35, 5.4, 0.32, 0.79, cream)
+	for side: int in [-1, 1]:
+		var depot := Layout.Facade.new(root, Vector3(40 * side, 0, -48), side * PI / 2)
+		depot.panel(0, 6.28, 0.1, 15, 0.6, 0.44, iron)
+		depot.sign_text("LOWLINE   /   TRANSIT", Vector3(0, 6.3, 0.35), 0.63, CYAN)
+		for x in range(4, 40, 8):
+			depot.panel(0, 5.8, x - 40, 13, 0.32, 0.48, iron)
+			depot.panel(0, 5.59, x - 40, 8, 0.14, 0.18, tube)
+		# Slatted sunset and a painted row of rooftops on the boulevard.
+		for j in 7:
+			var wall := Layout.Facade.new(root, Vector3(172 * side, 0, -114 + j * 38), -side * PI / 2)
+			wall.panel(0, 4, 0.05, 32, 7, 0.14, _m(MURAL[j % 4]))
+			for row in range(-5, 6):
+				wall.panel(-6, 4 + row * 0.52, 0.16, sqrt(36 - row * row), 0.42, 0.09, cream)
+			for col in 14:
+				var h := 1.1 + posmod(5 * col + j, 9) * 0.4
+				wall.panel(-13 + col * 2, 0.5 + h * 0.5, 0.23, 1.96, h, 0.08, iron)
+			wall.panel(0, 7.7, 0.25, 33, 0.38, 0.62, enamel)
+			wall.panel(0, 7.47, 0.43, 9, 0.13, 0.18, tube)
+		for i in 7:
+			var stall := Layout.Facade.new(root, Vector3(-78 if side > 0 else -26, 0, 8 + i * 6), side * PI / 2)
+			var paint := _m(MURAL[(i + side) % 4])
+			stall.panel(0, 1.46, 0.035, 3.8, 1.8, 0.12, iron)
+			stall.panel(0, 0.85, 0.16, 3.9, 0.16, 0.39, enamel)
+			for j in 8:
+				stall.panel(j * 0.44 - 1.54, 1.16, 0.15, 0.29, 0.42, 0.12, paint if j % 3 else cream)
+				stall.panel(j * 0.62 - 2.17, 2.48, 2, 0.61, 0.51, 0.09, paint if j % 2 else cream)
+			stall.panel(0, 2.26, 0.17, 3.65, 0.1, 0.22, bulb)
+			stall.sign_text(["NOODLES", "REPAIRS", "TEA", "RADIO"][i % 4], Vector3(0, 1.84, 0.12), 0.46, AMBER)
+	var court := Layout.Facade.new(root, Vector3(54, 0.06, 42))
+	court.panel(0, 0, 0, 0.15, 0.018, 19, cream)
+	for sign_x in [-1, 1]:
+		court.panel(0, 0, sign_x * 9.6, 29, 0.018, 0.18, cream)
+		court.panel(12 * sign_x, 3.62, 0, 0.14, 1.07, 2.1, cream)
+		for z in [-3, 3]:
+			court.panel(11 * sign_x, 0, z, 7, 0.018, 0.15, cream)
 
 static func _blocks(site: Site) -> void:
 	var i := 0

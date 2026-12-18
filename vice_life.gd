@@ -609,35 +609,6 @@ static func build(s) -> Life:
 	Venues.commuters(life.crowd, rng)
 	return life
 
-# Everything that stands still is drawn in batches, by surface and by 90 m patch. Collision stays.
-static func join(root: Node3D) -> void:
-	var groups: Dictionary = {}
-	for piece: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		var mat: Material = piece.material_override
-		if mat == null or piece.get_child_count() > 0 or not piece.visible:
-			continue
-		if mat is StandardMaterial3D and mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
-			continue
-		var at := piece.transform
-		var up: Node = piece.get_parent()
-		while up != root:
-			at = (up as Node3D).transform * at
-			up = up.get_parent()
-		var key := [floori(at.origin.x / 90.0), floori(at.origin.z / 90.0), mat]
-		if not groups.has(key):
-			var tool := SurfaceTool.new()
-			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-			groups[key] = tool
-		groups[key].append_from(piece.mesh, 0, at)
-		piece.get_parent().remove_child(piece)
-		piece.free()
-	for key in groups:
-		var node := MeshInstance3D.new()
-		node.name = "Joined"
-		node.mesh = groups[key].commit()
-		node.material_override = key[2]
-		root.add_child(node)
-
 # The moving things that must not be re-surfaced, and the node that drives everything.
 static func start(s, life: Life) -> void:
 	_train(s, life)

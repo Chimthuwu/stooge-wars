@@ -116,8 +116,79 @@ static func build(root: Node3D) -> Dictionary:
 	fence.half = EDGE
 	fence.top = 60.0
 	root.add_child(fence)
-	Art.dress(root, "blackwater")
+	Art.dress(root, "blackwater", Site.road_segments(s.vnodes, s.vedges))
+	_lockworks(s)
+	Site.join_static(root, 160.0)
 	return s.info(-24.0)
+
+# Face plates stay on the existing gate slabs. Put the lifting machinery
+# behind the perimeter so the bank between the gate and wall stays playable.
+static func _lockworks(s: Site) -> void:
+	var iron := s.m(Color("283440"), 0.55, 0.55)
+	var zinc := s.m(Color("82949a"), 0.45, 0.47)
+	var ochre := s.m(Color("c07931"), 0.38, 0.63)
+	var tide := s.m(Color("1c3539"), 0.15, 0.38)
+	var lamp := s.m(Color("ffaf53"), 0.0, 0.4, 1.45)
+	var cold := s.m(Color("bceaf0"), 0.0, 0.4, 1.25)
+	for side: float in [-1.0, 1.0]:
+		var yaw := PI if side > 0 else 0.0
+		var gate := Site.Facade.new(s.root, Vector3(0, FLOOR, side * 146), yaw)
+		var lift := Site.Facade.new(s.root, Vector3(0, 0, side * 202), yaw)
+		lift.panel(0, 33, 0, 84, 6, 9, iron)
+		lift.panel(0, 35, 4.6, 84, 0.7, 0.4, ochre)
+		for x in range(-36, 37, 6):
+			lift.panel(x, 32.1, 4.6, 4.9, 1.6, 0.25, cold if x % 18 == 0 else zinc)
+		for k: float in [-1.0, 1.0]:
+			lift.panel(k * 32, 21, 0, 13, 42, 15, zinc)
+			lift.panel(k * 32, 23, 7.5, 8, 36, 1, iron)
+			lift.panel(k * 32, 38, 8, 5, 0.55, 0.5, lamp)
+			gate.panel(k * 28, 9, 0.12, 4, 18, 0.32, iron)
+			gate.panel(k * 28, 9, 0.32, 1.8, 18, 0.16, ochre)
+			for i in 8:
+				gate.panel(k * 28, 2 * i + 1, 0.44, 1.55 if i % 2 == 0 else 0.8, 0.28, 0.12, cold)
+		for x in range(-24, 25, 8):
+			gate.panel(x, 8.5, 0.06, 0.85, 17, 0.2, iron)
+			gate.panel(x, 15, 0.23, 0.3, 2.4, 0.18, lamp)
+		for y in [4, 9, 13, 17]:
+			gate.panel(0, y, 0.22, 52, 0.65, 0.24, zinc)
+		gate.panel(0, 11, 0.36, 16, 3.4, 0.24, iron)
+		gate.sign_text("SLUICE  01" if side < 0 else "SLUICE  02", Vector3(0, 11, 0.51), 2.2, Color("f1dec0"))
+		# Wet lower courses with uneven streaks left by the falling water.
+		for x in range(-140, 141, 20):
+			if absi(x) < 40:
+				continue
+			var wall := Site.Facade.new(s.root, Vector3(x, FLOOR, side * 150), yaw)
+			wall.panel(0, 1.6, 0.025, 19.94, 3.2, 0.06, tide)
+			wall.panel(0, 5, 0.1, 1.4, 10, 0.26, iron)
+			for i in 4:
+				var h := 0.3 + posmod(x + i * 7, 11) * 0.13
+				wall.panel(-8 + i * 5, 3.2 + h * 0.5, 0.02, 0.45 + i * 0.46, h, 0.05, tide)
+		for cx in [-85, 85]:
+			var f := Site.Facade.new(s.root, Vector3(cx, FLOOR, side * 15), PI - yaw)
+			f.panel(0, 15.2, 0.12, 36, 0.65, 0.38, iron)
+			f.panel(0, 5, 0.16, 7.4, 2.7, 0.36, iron)
+			f.sign_text("PUMP  W" if cx < 0 else "PUMP  E", Vector3(0, 5, 0.37), 1.2, Color("ffcb73"))
+			f.panel(0, 3.62, 0.39, 5.5, 0.33, 0.2, lamp)
+			for k: float in [-1.0, 1.0]:
+				f.panel(k * 2.85, 1.85, 0.08, 0.64, 3.7, 0.2, ochre)
+				f.panel(k * 10.6, 1.6, 0.03, 14.6, 3.2, 0.08, tide)
+				f.panel(k * 16.5, 7.5, 0.14, 1.2, 15, 0.4, zinc)
+				f.panel(k * 10, 9, 0.04, 10, 5, 0.16, iron)
+				for i in 6:
+					f.panel(k * 10, 7 + i * 0.75, 0.22, 9.5, 0.24, 0.38, zinc)
+				f.panel(k * 10, 11.1, 0.19, 8.8, 0.22, 0.18, cold)
+		# Longitudinal girders and expansion joints below the crossing.
+		var deck := Site.Facade.new(s.root, Vector3(0, 0, -65 + side * 8), PI - yaw)
+		deck.panel(0, -0.53, 0.05, 320, 0.83, 0.12, iron)
+		for x in range(-150, 151, 10):
+			deck.panel(x, -0.53, 0.14, 0.45, 0.94, 0.19, zinc)
+		var lower := Site.Facade.new(s.root, Vector3(0, FLOOR, 65 + side * 7))
+		for x in range(-110, 111, 10):
+			lower.panel(x, 0.015, 0, 8.5, 0.04, 0.32, ochre)
+		for x in range(-150, 151, 30):
+			var edge := Site.Facade.new(s.root, Vector3(x, GANTRY, side * 2.3))
+			edge.panel(0, 0.015, 0, 28, 0.04, 0.22, ochre)
+			edge.panel(0, -0.36, side * 0.2, 29.96, 0.48, 0.22, iron)
 
 static func Builder_fill(s, p: Vector3) -> void:
 	Site.Builder.add_arena_fill(s.root, p, Color(1.0, 0.45, 0.35) if p.y < 2.0 else Color(0.8, 0.9, 1.0), 28.0)
