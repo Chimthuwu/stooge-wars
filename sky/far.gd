@@ -3,6 +3,45 @@ extends RefCounted
 # chunks. It is made from the same numbers as the real pieces and is cut away wherever
 # the real ones are, so a silhouette turns into the thing itself as you come up to it.
 
+# One elevation for a solid chunk and its distant stand-in. Coordinates are in metres
+# from the tower centreline and world datum, so a storey continues across chunk cuts.
+const FACADE := """
+varying vec3 elevation; // horizontal distance, face width, design
+vec3 facade_vertex(vec3 point, vec3 axis, vec3 origin, vec2 span) {
+	vec2 across = abs(axis.zx);
+	return vec3(dot(point.xz - origin.xz, across), dot(span, across), hash(floor(origin.xz)));
+}
+
+float facade(float height, float distance_m, float weight, inout vec3 stone, inout vec3 light) {
+	float style = elevation.z;
+	float width = max(elevation.y, 1.0);
+	float bays = max(2.0, floor(width / mix(2.6, 4.2, style)));
+	vec2 cell = vec2((elevation.x / width + 0.5) * bays, height / 3.5);
+	vec2 f = fract(cell);
+	vec2 edge = min(f, 1.0 - f);
+	float detail = 1.0 - smoothstep(120.0, 425.0, distance_m);
+	float pier = smoothstep(0.04, 0.065, edge.x);
+	float belt = step(0.5, mod(floor(cell.y), floor(5.0 + style * 5.0)));
+	float recess = pier * belt * smoothstep(0.14, 0.19, edge.y);
+	float glass = recess * smoothstep(mix(0.10, 0.27, style), mix(0.13, 0.30, style), edge.x)
+			* smoothstep(0.22, 0.25, edge.y);
+	float mullion = 1.0 - smoothstep(0.012, 0.033, abs(f.x - 0.5));
+	glass *= 1.0 - mullion * (1.0 - smoothstep(25.0, 95.0, distance_m));
+	float room = hash(floor(cell) + floor(style * 197.0));
+	float occupied = smoothstep(0.75, 0.87, room);
+	vec3 lamp = mix(vec3(0.95, 0.55, 0.22), vec3(0.35, 0.66, 0.87), step(0.54, style));
+	vec3 pane = vec3(0.033, 0.056, 0.078) * (0.7 + f.y * 0.9 + room * 0.4);
+	float lip = smoothstep(0.04, 0.09, f.y) * (1.0 - smoothstep(0.09, 0.15, f.y));
+	vec3 frame = stone * (1.08 - 0.47 * recess - 0.23 * (1.0 - belt) + 0.38 * lip);
+	stone = mix(stone, mix(frame, pane, glass), detail * weight);
+	// At long range, whole banks of floors replace subpixel windows.
+	float bank = smoothstep(0.72, 0.87, hash(vec2(floor(height / 15.0), floor(style * 197.0))));
+	float distant = (0.006 + bank * 0.076) * (1.0 - smoothstep(530.0, 1300.0, distance_m));
+	light += lamp * weight * mix(distant, glass * occupied * (0.27 + 0.20 * f.y), detail);
+	return glass * weight * detail;
+}
+"""
+
 const CODE := """
 shader_type spatial;
 // Both sides: a shape cut part away must not show as a see-through shell.
@@ -28,6 +67,7 @@ varying float dist;    // metres from the camera (VERTEX alone is only the size 
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
+""" + FACADE + """
 void vertex() {
 	body = INSTANCE_CUSTOM;
 	deck_uv = VERTEX.xz;
@@ -87,6 +127,7 @@ void vertex() {
 	real_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	high = point.y * size.y;
+	elevation = facade_vertex(real_at, NORMAL, MODEL_MATRIX[3].xyz, size.xz);
 	flat_face = abs(NORMAL.y);
 	// Where a real wall stands over the same surface (the ring of chunks kept just past the cut,
 	// and chunks still being built) the real one must win the depth test, or the two fight and
@@ -143,14 +184,16 @@ void fragment() {
 		if (size.y * 0.5 - high < clamp(dist * 0.0011, 0.14, 0.9)) {
 			light = COLOR.rgb * COLOR.a * 0.6;
 		}
-		// Scattered lit windows, which are what give the distance its size.
 		if (body.a > 0.5 && body.a < 1.5) {
-			vec2 cell = vec2(floor((at.x + at.z) / 2.5), floor(at.y / 3.5));
-			if (fade >= 0.5) {
-				light += vec3(0.42, 0.28, 0.12) * 0.03;  // far off: a steady faint glow
-			} else if (hash(cell) > 0.985 + 0.012 * mixes.x && fract(at.y / 3.5) < 0.4) {
-				light += vec3(0.42, 0.28, 0.12);
-			}
+			float plain = max(0.0, 1.0 - mixes.x - mixes.y - mixes.z - mixes2.y - mixes2.z - mixes2.w);
+			float d = length(real_at - CAMERA_POSITION_WORLD);
+			float glass = facade(real_at.y, d, plain, ALBEDO, light);
+			ROUGHNESS -= glass * 0.65;
+			SPECULAR += glass * 0.42;
+			// Cool, low-contrast silhouettes on the horizon. Leave the biome fog in charge.
+			float haze = smoothstep(330.0, 1250.0, d) * plain;
+			ALBEDO = mix(ALBEDO, vec3(0.14, 0.15, 0.19) * tint, haze * 0.62);
+			light += vec3(0.018, 0.025, 0.044) * haze;
 		}
 	}
 	// A burnt skyline still has heat in it: embers scattered through the distance, sparse and dull.

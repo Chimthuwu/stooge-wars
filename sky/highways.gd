@@ -26,6 +26,7 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform vec3 tint = vec3(1.0);
 uniform float migration = 0.0;
+uniform sampler2D aggregate : filter_linear_mipmap, repeat_enable;
 varying vec3 facing;
 varying vec2 where;
 void vertex() {
@@ -33,20 +34,34 @@ void vertex() {
 	where = UV;
 }
 void fragment() {
-	float up = step(0.9, abs(facing.y));
+	float up = step(0.9, facing.y);
+	float crossroad = abs(where.y);
+	float near_weight = 1.0 - smoothstep(45.0, 185.0, length(VERTEX));
+	float grit = texture(aggregate, where * 0.45).r;
+	float stain = texture(aggregate, where * vec2(0.024, 0.14)).r;
+	float wear = clamp(stain * 0.65 + grit * 0.35, 0.0, 1.0);
 	float dash = step(fract(where.x / 9.0), 0.5);
-	float lane = (1.0 - step(0.1, abs(abs(where.y) - 4.1))) * dash;
-	float edge = 1.0 - step(0.14, abs(abs(where.y) - 6.7));
-	float paint = max(lane, edge) * up;
-	float wear = fract(sin(floor(where.x * 0.5) * 12.9898 + floor(where.y) * 78.233) * 43758.5453);
-	vec3 tarmac = vec3(0.075, 0.075, 0.082) * (0.85 + 0.3 * wear);
-	ALBEDO = mix(tarmac, vec3(0.72, 0.7, 0.62), paint) * tint;
+	float lane = (1.0 - smoothstep(0.085, 0.12, abs(crossroad - 4.1))) * dash;
+	float edge = 1.0 - smoothstep(0.11, 0.16, abs(crossroad - 6.7));
+	float median = 1.0 - smoothstep(0.07, 0.11, abs(crossroad - 0.82));
+	float paint = max(max(lane, edge), median) * up * (0.48 + 0.52 * smoothstep(0.25, 0.55, wear));
+	// Paired wheel paths follow each lane around the loop. Water sits in the
+	// polished strips, with dust and contact shadow against the concrete.
+	float offset = min(abs(crossroad - 5.4), abs(crossroad - 2.8));
+	float rubber = (1.0 - smoothstep(0.08, 0.36, abs(offset - 0.75 + (stain - 0.5) * 0.2))) * up;
+	float gutter = (1.0 - smoothstep(0.4, 1.25, crossroad)) + smoothstep(6.35, 7.0, crossroad);
+	float joint = (1.0 - smoothstep(0.035, 0.115, abs(fract(where.x / 27.0) - 0.5) * 27.0)) * near_weight;
+	vec3 tarmac = vec3(0.085, 0.089, 0.099) * (0.34 + grit * 0.75 + stain * 0.64);
+	tarmac *= 1.0 - rubber * 0.34 - gutter * 0.45 * up;
+	vec3 stripe = mix(vec3(0.71, 0.70, 0.64), vec3(0.93, 0.55, 0.12), median);
+	ALBEDO = mix(tarmac, stripe, paint) * (1.0 - joint * 0.75) * tint;
 	float verge = smoothstep(4.5,7.2,abs(where.y)+sin(where.x*0.4)*0.58+wear);
 	float tracks = abs(sin(where.y*1.3+sin(where.x*0.14)*0.4));
 	vec3 soil = mix(vec3(0.18,0.082,0.032),vec3(0.37,0.21,0.086),wear*0.46+tracks*0.43);
 	ALBEDO = mix(ALBEDO,mix(soil,vec3(0.066,0.19,0.023),verge),migration);
-	ROUGHNESS = 0.92;
-	EMISSION = vec3(0.72, 0.7, 0.62) * paint * 0.12 * tint * (1.0-migration);
+	ROUGHNESS = mix(0.91 - rubber * 0.29 - paint * 0.15, 0.92, migration);
+	NORMAL = normalize(NORMAL - vec3(dFdx(grit), dFdy(grit), 0.0) * near_weight * up * 0.36);
+	EMISSION = stripe * paint * 0.12 * tint * (1.0-migration);
 }
 """
 
@@ -145,6 +160,7 @@ static func sample(loop: Dictionary, s: float) -> Dictionary:
 
 var world
 var cars: Array = []            # per loop: every car, {lane, offset, pace, forward, mm, i, pos}
+static var aggregate: ImageTexture
 var road_material: ShaderMaterial
 var clock := 0.0
 var cooldown := 0.0
@@ -159,6 +175,15 @@ func build(owner_world) -> void:
 	shader.code = ROAD_CODE
 	road_material = ShaderMaterial.new()
 	road_material.shader = shader
+	if not aggregate:
+		var noise := FastNoiseLite.new()
+		noise.seed = 433
+		noise.frequency = 0.33
+		noise.fractal_octaves = 3
+		var grain := noise.get_seamless_image(128, 128)
+		grain.generate_mipmaps()
+		aggregate = ImageTexture.create_from_image(grain)
+	road_material.set_shader_parameter("aggregate", aggregate)
 	var wall: StandardMaterial3D = world.matte(world.concrete.albedo_color)
 	wall.albedo_texture = Batch.grain()
 	wall.uv1_triplanar = true

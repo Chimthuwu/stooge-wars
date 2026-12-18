@@ -18,6 +18,7 @@ const TRACK_Z := -330.0
 const TRACK_REACH := 210.0
 var rail_car: AnimatableBody3D
 var concrete_types: Array[StandardMaterial3D] = []
+var facades: Array[StandardMaterial3D] = []
 var window_light: StandardMaterial3D
 
 func build_home() -> void:
@@ -26,6 +27,10 @@ func build_home() -> void:
 	concrete = matte(Color(0.21, 0.195, 0.178))
 	for shade in [Color(0.275,0.242,0.196), Color(0.145,0.162,0.182), Color(0.247,0.181,0.142)]:
 		concrete_types.append(matte(shade))
+		# Only the uninterrupted tower trunks. Halls, train cutouts and roofs keep bare concrete.
+		var facade := matte(shade)
+		facade.set_meta("facade", true)
+		facades.append(facade)
 	window_light = glow(Color(0.55, 0.36, 0.14))
 	home = Vector3(22, HOME_HEIGHT, 22)
 	look_index = 0
@@ -130,6 +135,8 @@ func fill_chunk(root: Node3D, corner: Vector3, key: Vector3i, rng: RandomNumberG
 				_room(root, middle, width, floor_y, key, _room_slot(here, key, floor_y, upper, ceiling, width), here)
 				roomed = true
 			else:
+				if here.has("style"):
+					skin = facades[here.style]
 				block(root, middle + Vector3(0, (floor_y + upper) * 0.5, 0), Vector3(width, upper - floor_y, width), skin)
 			# Lit floors, a thin band on each face.
 			for i in 1:
