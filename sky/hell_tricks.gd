@@ -69,8 +69,7 @@ static func _hooded(seed_of: float) -> Node3D:
 	var sc = Sculpt.new(seed_of)
 	var cloth := Color(0.035, 0.03, 0.06, 1.0)
 	sc.tube([[Vector3(0, 0, 0), 0.52, 0.42], [Vector3(0, 0.6, 0), 0.34, 0.27], [Vector3(0, 1.35, 0), 0.3, 0.2], [Vector3(0, 1.75, 0), 0.33, 0.2], [Vector3(0, 1.95, 0), 0.1, 0.1]], cloth, 10, 0.14)
-	sc.blob(Vector3(0, 2.12, 0.03), Vector3(0.24, 0.29, 0.25), cloth, 0.08, 5, 10)
-	sc.blob(Vector3(0, 2.09, -0.13), Vector3(0.15, 0.19, 0.11), Color(0.004, 0.0, 0.008, 1.0), 0.0, 4, 9)
+	preload("res://sky/hell_build.gd").vestments(sc, sc, Transform3D.IDENTITY, cloth, Color(0.26, 0.26, 0.34))
 	for side in [-1.0, 1.0]:
 		sc.tube([[Vector3(side * 0.3, 1.68, 0), 0.11, 0.11], [Vector3(side * 0.42, 1.15, -0.08), 0.09, 0.09], [Vector3(side * 0.1, 1.0, -0.36), 0.04, 0.04]], cloth, 6, 0.15)
 	var node := Gore.node_for(sc, "Vigil")

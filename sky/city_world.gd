@@ -143,7 +143,15 @@ func build_far() -> void:
 		var tall := rng.randf_range(200.0, 760.0)
 		var wide := rng.randf_range(24.0, 70.0)
 		var at := Vector3(home.x + cos(angle) * out, tall * 0.5, home.z + sin(angle) * out)
-		items.append(Far.item(at, Vector3(wide, tall, wide), Color(0.2, 0.17, 0.21), 0.0, Color.TRANSPARENT, true))
+		# Break the flat roof line with offset mechanical penthouses on the inner
+		# silhouettes. Same MultiMesh and cut as the walls, no streamed nodes.
+		var cool := smoothstep(330.0, 1400.0, out)
+		var skin := Color(0.23, 0.19, 0.17).lerp(Color(0.13, 0.16, 0.23), cool)
+		items.append(Far.item(at, Vector3(wide, tall, wide), skin, 0.0, Color.TRANSPARENT, true))
+		if out < 1150.0 and i % 3 != 0:
+			var crown := wide * (0.34 if i % 3 == 1 else 0.84)
+			var offset := Vector3(wide * 0.12, (tall + crown) * 0.5 - 0.5, 0.0)
+			items.append(Far.item(at + offset, Vector3(wide * 0.64, crown, wide * 0.67), skin.darkened(0.24)))
 	skyline_walls = Far.batch(self, Far.box(), far_material)
 	Far.fill(skyline_walls, items)
 

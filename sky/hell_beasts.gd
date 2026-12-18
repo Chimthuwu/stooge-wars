@@ -858,9 +858,8 @@ static func _mourner() -> Array:
 # not stop. Under the sleeves are hands that are too long, and it raises them before it uses them.
 # Origin: the middle of its body (critters' sphere); its feet are at -1.1.
 static func _cultist() -> Array:
-	var cloth := Color(0.035, 0.03, 0.06, 1.0)
-	var fold := Color(0.05, 0.042, 0.075, 1.0)
-	var void_face := Color(0.004, 0.0, 0.008, 1.0)
+	var cloth := Color(0.082, 0.067, 0.125, 1.0)
+	var fold := Color(0.16, 0.145, 0.21, 1.0)
 	var skin := Color(0.5, 0.48, 0.52, 0.7)
 	var body = Sculpt.new(131.0)
 	var f := -1.1
@@ -880,9 +879,7 @@ static func _cultist() -> Array:
 		body.tube([[v(x, f + 1.05, -0.28), 0.01, 0.01], [v(x * 1.2, f + 0.7 - 0.08 * k, -0.33), 0.008, 0.008]], BONE, 3, 0.0)
 		body.blob(v(x * 1.2, f + 0.66 - 0.08 * k, -0.34), v(0.035, 0.045, 0.035), BONE, 0.1, 3, 6)
 	var head = Sculpt.new(132.0)
-	head.blob(v(0, f + 2.12, 0.03), v(0.25, 0.3, 0.26), cloth, 0.06, 5, 10)
-	head.tube([[v(0, f + 2.38, 0.12), 0.1, 0.1], [v(0, f + 2.46, 0.26), 0.05, 0.05], [v(0, f + 2.42, 0.36), 0.0, 0.0]], cloth, 6, 0.05)   # the hood's point, fallen back
-	head.blob(v(0, f + 2.09, -0.13), v(0.16, 0.2, 0.11), void_face, 0.0, 4, 9)
+	preload("res://sky/hell_build.gd").vestments(body, head, Transform3D(Basis.IDENTITY, Vector3.UP * f), cloth, BONE)
 	var arms: Array = []
 	for s in [-1.0, 1.0]:
 		var arm = Sculpt.new(133.0 + s)

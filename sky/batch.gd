@@ -67,6 +67,8 @@ static func _add(piece: Node3D, here: Transform3D, groups: Dictionary) -> bool:
 		var kind := _flat_kind(material)
 		if kind >= 0:
 			colour = material.albedo_color
+			if material.has_meta("facade"):
+				colour.a = 0.5  # opaque batch, spare channel flags solid tower walls
 			material = flat[kind]
 	elif material is ShaderMaterial and material.shader.code.contains("uniform float sway"):
 		# A trip material that neither sways nor jitters does not care about the shape.
@@ -190,6 +192,7 @@ varying vec3 wnorm;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
+""" + preload("res://sky/far.gd").FACADE + """
 float vnoise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
@@ -212,6 +215,7 @@ void vertex() {
 		VERTEX += inverse(mat3(MODEL_MATRIX)) * shove;
 	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	elevation = facade_vertex(wpos, NORMAL, origin, vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[2].xyz)));
 }
 
 void fragment() {
@@ -247,6 +251,13 @@ void fragment() {
 	vec3 glow = vec3(0.0);
 	float rough = mix(0.8, 1.0, clamp(weather.r * 1.15, 0.0, 1.0));
 	float spec = mix(0.4, 0.6, soil);
+	float glass = 0.0;
+	if (COLOR.a < 0.75 && side > 0.9) {
+		float plain = max(0.0, 1.0 - jungle - rave - glitch - mixes2.y - mixes2.z - mixes2.w);
+		glass = facade(wpos.y, length(VERTEX), plain, col, glow);
+		rough = mix(rough, 0.28, glass);
+		spec = mix(spec, 0.48, glass);
+	}
 	if (jungle > 0.001) {
 		// The wall under the tree is bark, not moss paint: long fissures up it, broad ridges between
 		// them, and moss only where water would sit, in the joints and on upward faces. The greens
@@ -342,7 +353,7 @@ void fragment() {
 	// Relief: the grain and the soiling read as a height field, so a big face catches the light
 	// unevenly. Screen-space and only near enough to see, so it cannot crawl at a distance.
 	float hgt = weather.r * 0.5 + soil * 0.5;
-	NORMAL = normalize(NORMAL - vec3(dFdx(hgt), dFdy(hgt), 0.0) * (1.0 - smoothstep(45.0, 220.0, length(VERTEX))) * side * 11.0);
+	NORMAL = normalize(NORMAL - vec3(dFdx(hgt), dFdy(hgt), 0.0) * (1.0 - smoothstep(45.0, 220.0, length(VERTEX))) * side * (1.0 - glass) * 11.0);
 	ALBEDO = col;
 	EMISSION = glow;
 	ROUGHNESS = rough;

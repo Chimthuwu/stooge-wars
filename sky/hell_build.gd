@@ -166,6 +166,11 @@ func wall(key: String, middle: Vector3, size: Vector3, turn := 0.0, colour := ST
 	var basis := Basis(Vector3.UP, turn)
 	solid(key, middle, size, basis)
 	stone_box(key, middle, size, basis, shade(CUT, 0.9), colour, 2.4)
+	# Square arcade piers carry the arch on stepped capitals above head height.
+	if size.y >= 5.0 and size.x <= 1.6 and is_equal_approx(size.x, size.z):
+		var top := middle + Vector3.UP * (size.y * 0.5)
+		ornament(key, top - Vector3.UP * 0.55, Vector3(size.x + 0.20, 0.16, size.z + 0.20), turn, IRON)
+		ornament(key, top - Vector3.UP * 0.25, Vector3(size.x + 0.46, 0.46, size.z + 0.46), turn)
 
 # Drawn only (no collision): for things above head height or below every walk.
 func ornament(key: String, middle: Vector3, size: Vector3, turn := 0.0, colour := CUT) -> void:
@@ -186,7 +191,14 @@ func parapet(key: String, a: Vector3, b: Vector3, salt: float, tall := 1.05, gap
 		var turn := atan2(flat.x, flat.z)
 		var high := tall * (0.75 + 0.35 * rand(salt * 2.0 + i, 1.0))
 		var size := Vector3(0.55, high, run.length() / count - 0.12)
-		wall(key, p + Vector3(0, high * 0.5, 0), size, turn, CUT)
+		var basis := Basis(Vector3.UP, turn)
+		solid(key, p + Vector3.UP * (high * 0.5), size, basis)
+		# Course and cap fit the old outline. A drip groove below the coping
+		# gives the broken edge a readable profile in the rain.
+		var cap := minf(0.17, high * 0.25)
+		var shaft := high - cap
+		stone_box(key, p + Vector3.UP * (shaft * 0.5), Vector3(0.48, shaft, size.z), basis, IRON, STONE)
+		stone_box(key, p + Vector3.UP * (high - cap * 0.5), Vector3(size.x, cap, size.z), basis, CUT, CUT)
 
 # A round arch of separate stones between two springing points (drawn only). `out` is the way through.
 func arch(key: String, left: Vector3, right: Vector3, rise: float, deep: float, thick: float, salt: float) -> void:
@@ -203,17 +215,33 @@ func arch(key: String, left: Vector3, right: Vector3, rise: float, deep: float, 
 		var p0 := mid + along * half * t0 + Vector3.UP * rise * sqrt(maxf(0.0, 1.0 - t0 * t0))
 		var p1 := mid + along * half * t1 + Vector3.UP * rise * sqrt(maxf(0.0, 1.0 - t1 * t1))
 		var c := (p0 + p1) * 0.5
-		var n := (c - (mid - Vector3.UP * rise * 0.2)).normalized()
+		var n := (c - mid).normalized()
 		var tone := shade(CUT, 0.8 + 0.35 * rand(i + salt, salt))
-		var step := 0.02 + 0.06 * rand(i * 3.0 + salt, 2.0)
-		var q0 := p0 + n * (thick + step)
-		var q1 := p1 + n * (thick + step)
-		var inside := c - n * 0.2
+		# Radial joints meet on the same ray. Close the underside as well:
+		# the player sees the soffit looking up from the foot of each arch.
+		var q0 := p0 + (p0 - mid).normalized() * (thick + 0.05)
+		var q1 := p1 + (p1 - mid).normalized() * (thick + 0.05)
+		var inside := c + n * (thick * 0.5)
+		quad(s, p0 - through, p1 - through, p1 + through, p0 + through, shade(tone, 0.68), inside)
 		quad(s, q0 - through, q0 + through, q1 + through, q1 - through, tone, inside)
-		quad(s, p0 - through, q0 - through, q1 - through, p1 - through, tone, inside)
-		quad(s, p0 + through, q0 + through, q1 + through, p1 + through, tone, inside)
-		quad(s, p0 - through, p0 + through, q0 + through, q0 - through, shade(tone, 0.6), inside)
-		quad(s, p1 - through, p1 + through, q1 + through, q1 - through, shade(tone, 0.6), inside)
+		for sign_z in [-1.0, 1.0]:
+			var out: Vector3 = through * sign_z
+			if deep < 1.0: # distant bridge undercrofts
+				quad(s, p0 + out, q0 + out, q1 + out, p1 + out, tone, inside)
+				continue
+			var lip := out.normalized() * (0.19 if i * 2 == stones - 1 else 0.065)
+			var a := p0.lerp(q0, 0.15) + out + lip
+			var d := p1.lerp(q1, 0.15) + out + lip
+			quad(s, p0 + out, a, d, p1 + out, shade(tone, 1.25), inside)
+			quad(s, a, q0 + out, q1 + out, d, tone, inside)
+			if i == 0 or i * 2 == stones - 1:
+				s._tri(p0 + out, a, q0 + out, IRON, IRON, IRON, inside)
+			if i == stones - 1 or i * 2 == stones - 1:
+				s._tri(p1 + out, d, q1 + out, IRON, IRON, IRON, inside)
+		if i == 0:
+			quad(s, p0 - through, p0 + through, q0 + through, q0 - through, shade(tone, 0.6), inside)
+		if i == stones - 1:
+			quad(s, p1 - through, p1 + through, q1 + through, q1 - through, shade(tone, 0.6), inside)
 
 # A column hanging down into the dark from under a deck: solid (you can land on nothing but the deck above
 # it, but nobody flies through it either), drawn as an eight-sided drum in courses that frays at its foot.
@@ -228,6 +256,58 @@ func pier(key: String, top: Vector3, depth: float, wide: float) -> void:
 		path.append([top - Vector3(0, depth * u, 0), r, r, shade(STONE, 0.75 + 0.25 * rand(i, top.z))])
 	path.append([top - Vector3(0, depth + wide * 1.2, 0), 0.0, 0.0])
 	s.tube(path, STONE, 8, 0.03)
+
+# The cult wears the carving's profile. Author in metres facing -Z, then bake straight
+# into the statue batch or the existing body and head parts, retaining the eye socket.
+static func vestments(body, head, frame: Transform3D, cloth: Color, trim: Color) -> void:
+	var shadow := Color(0.006, 0.004, 0.012, cloth.a)
+	var ridge := shade(cloth, 1.45)
+	# A pointed opening with a turned lip. The first two rings line the hollow,
+	# so they face the viewer even on the single-sided stone material.
+	var sections := [
+		[0.0, 0.0, -0.10, shadow], [0.19, 0.19, -0.24, shadow],
+		[0.215, 0.21, -0.29, trim], [0.25, 0.24, -0.26, ridge],
+		[0.30, 0.29, 0.025, cloth], [0.20, 0.21, 0.225, cloth],
+		[0.0, 0.0, 0.33, shade(cloth, 0.65)]]
+	var previous := PackedVector3Array()
+	for j in sections.size():
+		var row: Array = sections[j]
+		var ring := PackedVector3Array()
+		for i in 16:
+			var a := TAU * i / 16.0
+			var crown := maxf(0.0, cos(a))
+			var x: float = sin(a) * row[0] * (1.0 - 0.28 * crown)
+			var y: float = 2.10 + row[1] * (cos(a) + 0.28 * pow(crown, 8.0))
+			ring.append(frame * Vector3(x, y, row[2] - crown * 0.065))
+		if j > 0:
+			var inside := frame * Vector3(0, 2.1, 0.0 if j >= 3 else 0.65)
+			var c: Color = row[3]
+			for i in 16:
+				var n := (i + 1) % 16
+				head._tri(previous[i], previous[n], ring[n], c, c, c, inside)
+				head._tri(previous[i], ring[n], ring[i], c, c, c, inside)
+		previous = ring
+
+	# Scalloped capelet. Each pleat runs down to a double edge, longer in front.
+	previous.clear()
+	for row in [[0.18, 0.17, 1.99, cloth], [0.49, 0.31, 1.73, ridge],
+			[0.53, 0.35, 1.56, cloth], [0.54, 0.36, 1.52, trim], [0.43, 0.27, 1.50, shadow]]:
+		var ring := PackedVector3Array()
+		for i in 24:
+			var a := TAU * i / 24.0
+			var fold := 1.0 if i % 2 == 0 else 0.9
+			var drop := 0.18 * pow(maxf(cos(a), 0.0), 4.0) if row[2] < 1.9 else 0.0
+			ring.append(frame * Vector3(sin(a) * row[0] * fold, row[2] - drop, -cos(a) * row[1] * fold))
+		if not previous.is_empty():
+			var inside := frame * Vector3(0, 1.62, 0)
+			for i in 24:
+				var n := (i + 1) % 24
+				var c := shade(row[3], 1.0 if i % 2 == 0 else 0.7)
+				body._tri(previous[i], previous[n], ring[n], c, c, c, inside)
+				body._tri(previous[i], ring[n], ring[i], c, c, c, inside)
+		previous = ring
+	var k := frame.basis.x.length()
+	body.blob(frame * Vector3(0, 1.54, -0.33), Vector3(0.068, 0.09, 0.068) * k, trim, 0.0, 3, 6)
 
 # A hooded figure in stone, standing on `foot`, facing `facing` (horizontal), `tall` metres high, with a
 # real watching eye where the face would be. Solid at the base only (a plinth to walk round).
@@ -247,8 +327,7 @@ func hooded(key: String, foot: Vector3, facing: Vector3, tall: float, plinth := 
 		foot = foot + Vector3(0, 0.6 * k, 0)
 		at = func(x: float, y: float, z: float) -> Vector3: return foot + (r * x + Vector3.UP * y + f * z) * k
 	s.tube([[at.call(0, 0, 0), 0.6 * k, 0.5 * k], [at.call(0, 0.6, 0), 0.38 * k, 0.32 * k], [at.call(0, 1.35, 0), 0.32 * k, 0.24 * k], [at.call(0, 1.75, 0), 0.36 * k, 0.26 * k], [at.call(0, 1.95, 0), 0.12 * k, 0.12 * k]], robe, 12, 0.04)
-	s.blob(at.call(0, 2.12, -0.03), Vector3(0.27, 0.31, 0.28) * k, robe, 0.04, 5, 10)
-	s.blob(at.call(0, 2.09, 0.12), Vector3(0.16, 0.2, 0.1) * k, DARK, 0.0, 4, 9)
+	vestments(s, s, Transform3D(Basis(r, Vector3.UP, -f).scaled(Vector3.ONE * k), foot), robe, BONE)
 	for side in [-1.0, 1.0]:
 		s.tube([[at.call(side * 0.32, 1.68, 0), 0.12 * k, 0.12 * k], [at.call(side * 0.44, 1.15, 0.1), 0.1 * k, 0.1 * k], [at.call(side * 0.1, 1.0, 0.36), 0.05 * k, 0.05 * k]], robe, 6, 0.05)
 	var eye := Eyes.mounted(0.34 * k, Color(0.7, 1.0, 0.9))
