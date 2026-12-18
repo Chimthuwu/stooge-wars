@@ -264,6 +264,10 @@ Jungle city cost (RX 6600, 1280x720, `tools/city_perf.gd`, this build): start ro
 
 There is no measured cost for the five-arena roster yet: the last arena measurement was Moon Ascent, which has been removed. `tools/arena_check.gd` reports node and body counts per map; a frame-rate figure still has to be taken.
 
+## Releases and self-update
+
+The Windows game updates itself (`updater.gd`) from the latest GitHub release. **Publish only with `bash tools/release.sh "notes"`** from a pushed main: it stamps `version.txt`, tags `build-<commit count>-<sha>`, exports Windows and web, deploys the web build and uploads `StoogeWars-windows.zip`. A release made by hand without that tag and stamp is ignored by friends' games.
+
 ## Required Windows delivery
 
 For every playable release or build update, export Windows Desktop from verified clean main with the 18 local soundtrack files in music/. The existing web build music directory can supply those files when absent from Git. Record the source SHA and executable hash. Refresh the existing `C:\Users\Serge\Desktop\Stooge Wars.lnk` in place. Keep its name and location. Set TargetPath to the verified release (normally `Z:\GITHUB\stooge-characters\.godot\StoogeWars.exe`), WorkingDirectory to `Z:\GITHUB\stooge-characters` and clear any legacy wrapper arguments. Read the properties back, launch through that shortcut and verify the running executable, responsive game window and startup log before reporting delivery. Never redirect to a development wrapper or create a second shortcut.

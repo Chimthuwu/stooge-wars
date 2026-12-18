@@ -9,3 +9,4 @@ music/
 .testruns/
 # Locally converted UT99 assets/scenes (extracted from user's own UT99 install).
 ut99_imported/
+version.txt

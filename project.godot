@@ -29,6 +29,10 @@ config/name.claude_test="Stooge Wars - CLAUDE test"
 config/use_custom_user_dir.claude_test=true
 config/custom_user_dir_name.claude_test="StoogeWars-CLAUDE"
 
+[autoload]
+
+Updater="*res://updater.gd"
+
 [display]
 
 window/size/viewport_width=1280
