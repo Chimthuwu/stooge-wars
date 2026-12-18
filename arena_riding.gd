@@ -24,7 +24,13 @@ const CHASE := {"car": [7.5, 2.4], "bike": [5.2, 1.7]}   # chase camera distance
 const GUN := {"car": [0.12, 16, 220.0], "bike": [0.10, 12, 200.0]}   # driver cannon: seconds a shot, damage, range
 const ENTER_CHECK := 9.0      # the host's limit on how far a requester may stand from a vehicle
 
+const Gore := preload("res://gore.gd")
+const RUNOVER_SPEED := 9.0   # m/s: slower than this a vehicle only shoves
+const BLAST_REACH := 8.0     # how far a vehicle going up hurts
+
 var game
+var gore
+var _struck := {}            # body -> seconds before it can be run over again
 var mp
 var manager = null          # arena_vehicles.gd for the arena being played, or null
 var ride = null             # the vehicle you sit in
@@ -44,6 +50,68 @@ func _init(owner_game) -> void:
 	game = owner_game
 	mp = owner_game.mp
 	name = "Riding"
+	process_physics_priority = -1   # look for people ahead before the hull touches them
+
+# Blood is for every map, not just the ones with vehicles; it lives beside this.
+func _ready() -> void:
+	gore = Gore.new()
+	gore.game = game
+	game.add_child.call_deferred(gore)
+
+func _clean_up() -> void:
+	_struck.clear()
+	if gore != null and gore.is_inside_tree():
+		gore.clear()
+
+# Whoever is in the way of a moving vehicle with a driver. The machine driving it decides.
+func _physics_process(delta: float) -> void:
+	for key in _struck.keys():
+		_struck[key] -= delta
+		if _struck[key] <= 0.0:
+			_struck.erase(key)
+	if not active() or not game.game_state in ["playing", "paused"]:
+		return
+	for vehicle in manager.all():
+		var driver := int(vehicle.seats[0]["occupant"])
+		var speed: float = vehicle.velocity.length()
+		if not vehicle.alive or not vehicle.local_control or driver == 0 or speed < RUNOVER_SPEED:
+			continue
+		var harm := int(clampf((speed - 6.0) * 12.0, 30.0, 1000.0))
+		for id in mp.fighters():
+			if id != driver and mp.hostile(driver, id) and manager.seat_of(id).is_empty():
+				_run_down(vehicle, mp.body_of(id), driver, harm)
+		for crowd in get_tree().get_nodes_in_group("civilians"):
+			for person in crowd.people:
+				if person.alive and person.visible:
+					_run_down(vehicle, person, driver, harm)
+
+func _run_down(vehicle, body, driver: int, harm: int) -> void:
+	if body == null or not is_instance_valid(body) or _struck.has(body):
+		return
+	var local: Vector3 = vehicle.global_transform.affine_inverse() * (body.global_position + Vector3.UP * 0.9)
+	var half: Vector3 = vehicle.spec["half"]
+	var ahead: float = half.z + 0.5 + vehicle.velocity.length() * 0.05
+	if absf(local.x) > half.x + 0.55 or absf(local.y) > 1.7 or absf(local.z) > ahead:
+		return
+	_struck[body] = 0.8
+	game._play_cue_3d("gore", body.global_position)
+	mp.hurt(driver, body, harm, vehicle.global_position)
+
+# A vehicle going up takes the neighbourhood with it (and can set off the next one).
+func _blast(at: Vector3, by: int, occupants: Array) -> void:
+	if not active() or (mp.connected() and not mp.authority()):
+		return
+	var from := maxi(by, 0)
+	for id in mp.fighters():
+		var body = mp.body_of(id)
+		if body == null or occupants.has(id) or (from > 0 and id != from and not mp.hostile(from, id)):
+			continue
+		var d: float = at.distance_to(body.global_position + Vector3.UP * 0.9)
+		if d < BLAST_REACH:
+			mp.hurt(from, body, int(lerpf(170.0, 35.0, d / BLAST_REACH)), at)
+	for crowd in get_tree().get_nodes_in_group("civilians"):
+		crowd.splash(at, BLAST_REACH, 120)
+	splash(at, 6.0, 130.0, from)
 
 # ---------------------------------------------------------------- arena lifetime
 
@@ -73,11 +141,13 @@ func forget() -> void:
 	sent.clear()
 	seated_peers.clear()
 	bot_plans.clear()
+	_clean_up()
 
 # A match starts (or starts again): everyone on foot, every vehicle back at its spawn.
 func reset() -> void:
 	leave_now()
 	bot_plans.clear()
+	_clean_up()
 	if manager:
 		if manager.has_method("reset_all"):
 			manager.reset_all()
@@ -415,6 +485,9 @@ func _destroyed(vid: int, by: int, occupants: Array) -> void:
 		_send({"t": "vx", "v": vid, "by": by, "o": occupants})
 	var vehicle = manager.by_id(vid) if active() else null
 	var where: Vector3 = vehicle.global_position if vehicle else game.player.global_position
+	if vehicle and where.y > manager.void_y + 2.0:
+		game._play_cue_3d("blast", where)
+		_blast.call_deferred(where, by, occupants)
 	# Whoever was inside dies with it, credited to whoever wrecked it. Each machine kills its own.
 	for fighter in occupants:
 		var id := int(fighter)

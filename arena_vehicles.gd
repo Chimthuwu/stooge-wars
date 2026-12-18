@@ -18,6 +18,7 @@ extends Node3D
 # (painted metal, matte trim, glass, lamps and hover pads).
 
 const ArenaBuilder := preload("res://arena_builder.gd")
+const Blast := preload("res://vehicle_blast.gd")
 
 const CAR := "car"
 const BIKE := "bike"
@@ -1153,6 +1154,7 @@ class HoverVehicle extends CharacterBody3D:
 		_ball.visible = true
 		_debris.restart()
 		_debris.emitting = true
+		Blast.burst(self, kind == BIKE)
 
 	func _wreck_tick(dt: float) -> void:
 		_wreck_time += dt

@@ -283,7 +283,24 @@ static func _home(site: Site, b: Array, wall: StandardMaterial3D, index: int) ->
 	_box(site, x1 - 3.2, x1 - 1.0, z0 + 1.0, z0 + 2.2, 0, 1.0, wood)
 	_box(site, x1 - 3.5, x1 - 1.5, z0 + 4.0, z0 + 5.5, 0, 0.75, wood)
 	_trim(site, x0 + 1, x0 + 4, z0 + 0.65, z0 + 0.8, 2.4, 2.55, _m(AMBER, 0, 0.5, 1.3))
-	Builder.add_arena_fill(site.root, Vector3(cx, 3.6, z0 + 4), Color(1.0, 0.68, 0.38), 10.0)
+	if x1 - x0 > 18.0 and z1 - z0 > 18.0:
+		# Divide larger ground floors into two rooms, with a clear doorway.
+		var middle := (z0 + z1) * 0.5
+		_box(site, cx - 0.18, cx + 0.18, z0 + 0.5, middle - 1.6, 0, 3.5, wall)
+		_box(site, cx - 0.18, cx + 0.18, middle + 1.6, z1 - 0.5, 0, 3.5, wall)
+		_trim(site, cx - 0.24, cx + 0.24, middle - 1.6, middle + 1.6, 3.0, 3.5, wood)
+	if index % 3 == 0:
+		_box(site, x1 - 4.5, x1 - 1.2, z1 - 3.0, z1 - 1.0, 0, 0.9, wood)
+		_trim(site, x1 - 4.2, x1 - 1.5, z1 - 3.1, z1 - 2.95, 1.2, 2.6, cloth)
+	elif index % 3 == 1:
+		_box(site, x0 + 1.0, x0 + 2.0, z1 - 5.0, z1 - 1.0, 0, 2.1, wood)
+		for j in 3:
+			_trim(site, x0 + 1.9, x0 + 2.05, z1 - 4.7, z1 - 1.3, 0.65 + j * 0.5, 0.75 + j * 0.5, cloth)
+	else:
+		_box(site, x1 - 4.0, x1 - 1.0, z1 - 3.0, z1 - 1.2, 0, 0.75, cloth)
+		_box(site, x1 - 3.2, x1 - 1.8, z1 - 4.6, z1 - 3.5, 0, 0.6, wood)
+	if index % 2 == 0:
+		Builder.add_arena_fill(site.root, Vector3(cx, 3.6, z0 + 4), Color(1.0, 0.68, 0.38), 10.0)
 
 
 # A neighbourhood canteen above a communal cellar, reached by a gentle flight.
