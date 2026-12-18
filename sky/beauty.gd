@@ -6,6 +6,10 @@ static func v(x: float, y: float, z: float) -> Vector3:
 static func hand(s, skin: Color) -> void:
 	s.tube([[v(0, -0.192, 0), 0.028, 0.028], [v(0, -0.225, 0), 0.034, 0.042],
 		[v(0, -0.257, -0.003), 0.032, 0.041], [v(0, -0.28, -0.009), 0.022, 0.032]], skin, 10)
+	for i in 4:
+		var z := -0.032 + 0.019 * i
+		s.tube([[v(0, -0.25, z), 0.029, 0.01], [v(0, -0.275, z), 0.026, 0.011],
+			[v(0, -0.285 + 0.002*i, z), 0.018, 0.008, skin.darkened(0.14)]], skin, 6)
 	s.tube([[v(0, -0.217, -0.027), 0.019, 0.016], [v(0, -0.243, -0.045), 0.016, 0.015],
 		[v(0, -0.258, -0.041), 0.01, 0.011]], skin, 7)
 
@@ -79,7 +83,11 @@ static func _eye_patch(s, x: float, y: float, width: float, height: float, depth
 		var point := _orbit(x + width * cos(angle),
 			y + height * sin(angle) * (1.0 - 0.32 * absf(cos(angle)) if almond else 1.0), depth)
 		if i > 0:
-			s._tri(centre, previous, point, colour, colour, colour, inside)
+			var upper := colour.darkened(0.32)
+			var lower := colour.lightened(0.08)
+			var a := lower.lerp(upper, clampf((previous.y-y)/height*0.5+0.5, 0.0, 1.0))
+			var b := lower.lerp(upper, clampf((point.y-y)/height*0.5+0.5, 0.0, 1.0))
+			s._tri(centre, previous, point, colour, a, b, inside)
 		previous = point
 
 static func face(s, g, look: Array, pa: Dictionary) -> void:
@@ -136,9 +144,10 @@ static func face(s, g, look: Array, pa: Dictionary) -> void:
 			var height := (0.013 if half else 0.021) * tall
 			var slit: bool = shape in [2, 3, 4] or look[7] == 1
 			_eye_patch(s, x, y, radius, height, 0.002, Color(0.92, 0.9, 0.86), true)
-			_eye_patch(s, x, y, 0.016 * wide, height * 0.9, 0.005, eye)
-			_eye_patch(s, x, y, 0.003 if slit else 0.008, height * 0.64, 0.008, lash)
-			g.blob(_orbit(x + 0.005, y + 0.005, 0.012), v(0.004, 0.004, 0.003), Color.WHITE, 0.0, 2, 5)
+			_eye_patch(s, x, y, 0.017 * wide, height * 0.96, 0.005, eye.darkened(0.62))
+			_eye_patch(s, x, y, 0.014 * wide, height * 0.81, 0.0065, eye)
+			_eye_patch(s, x, y, 0.003 if slit else 0.008, height * 0.64, 0.009, lash)
+			_eye_patch(s, x + 0.005, y + height*0.34, 0.0054, 0.0054, 0.012, Color.WHITE)
 			var lid := []
 			for i in 7:
 				var u := (i - 3) / 3.0
@@ -228,9 +237,10 @@ static func _fringe(s, hair: Color, highlight: Color, cropped: bool) -> void:
 	for i in range(-3, 4):
 		var x := i * 0.032
 		var end := 0.245 - 0.014 * cos(i * 1.7) + (0.02 if cropped else 0.0)
-		s.tube([[v(x * 0.4, 0.34, -0.04), 0.028, 0.025],
-			[v(x, 0.287, -0.122 + absf(x) * 0.29), 0.033, 0.025],
-			[v(x - 0.012, end, -0.142 + absf(x) * 0.32), 0.009, 0.008]], hair.lerp(highlight, 0.12 * (i % 2)), 7)
+		var lock := hair.lerp(highlight, 0.14 * absf(i % 2))
+		s.tube([[v(x * 0.4, 0.34, -0.04), 0.028, 0.025, lock.darkened(0.28)],
+			[v(x, 0.287, -0.122 + absf(x) * 0.29), 0.033, 0.025, lock.lightened(0.09)],
+			[v(x - 0.012, end, -0.142 + absf(x) * 0.32), 0.006, 0.005]], lock, 7)
 
 static func hair(s, g, look: Array, pa: Dictionary) -> void:
 	var style: int = look[8]

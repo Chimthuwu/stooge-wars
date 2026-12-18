@@ -105,6 +105,8 @@ const IVORY := Color(0.78, 0.73, 0.6)
 
 static var cache: Dictionary = {}
 static var suit_material_shared: StandardMaterial3D
+static var skin_material_shared: StandardMaterial3D
+static var hair_material_shared: StandardMaterial3D
 static var weighted_material_shared: ShaderMaterial
 
 static func suit_material() -> StandardMaterial3D:
@@ -122,6 +124,27 @@ static func suit_material() -> StandardMaterial3D:
 		made.emission = Color(0.035, 0.037, 0.045)
 		suit_material_shared = made
 	return suit_material_shared
+
+# Cosmetics reuse the same vertex palette and draw count. The broad, soft
+# highlight on the face should match the skinned neck below it.
+static func _finish(key: String, look: Array) -> Material:
+	if key in ["hair", "tail"]:
+		if not hair_material_shared:
+			hair_material_shared = suit_material().duplicate()
+			hair_material_shared.metallic = 0.0
+			hair_material_shared.roughness = 0.54
+			hair_material_shared.rim = 0.26
+			hair_material_shared.rim_tint = 0.78
+		return hair_material_shared
+	if key in ["skull", "face"] or (is_feminine(look[0]) and key in ["l_fore", "r_fore", "head"]):
+		if not skin_material_shared:
+			skin_material_shared = suit_material().duplicate()
+			skin_material_shared.metallic = 0.0
+			skin_material_shared.metallic_specular = 0.33
+			skin_material_shared.roughness = 0.68
+			skin_material_shared.rim_enabled = false
+		return skin_material_shared
+	return suit_material()
 
 # The weighted feminine body is one mesh whose vertex colours carry both the garment colour and,
 # in the alpha channel, a fabric code (skin 255; presets 200 + 6*index). This shader turns that
@@ -174,12 +197,25 @@ float motif(vec2 q) {
 }
 void fragment() {
 	ALBEDO = COLOR.rgb;
-	float rough = 0.58;
+	float rough = 0.68;
 	float metal = 0.0;
-	float spec = 0.5;
+	float spec = 0.33;
+	RIM = 0.0;
+	RIM_TINT = 0.8;
 	int code = int(COLOR.a * 255.0 + 0.5);
 	if (code >= 200 && code < 254) {
 		int f = (code - 200) / 6;
+		// Rest-space folds under tension at the waist and behind the knees.
+		// Filter out the whole band once the ridges become subpixel.
+		if (f == 0 || f == 1 || f == 6) {
+			float flank = abs(UV.x) + 0.35 * UV2.x;
+			float waist = 1.0 - smoothstep(0.0, 0.105, abs(UV.y - 0.014));
+			float knee = (1.0 - smoothstep(0.0, 0.085, abs(UV.y + 0.48))) * smoothstep(0.0, 0.04, UV2.x);
+			float wave = 118.0 * UV.y + 3.0 * sin(flank * 20.0 + UV.y * 9.0);
+			float relief = (waist + knee) * (1.0 - smoothstep(0.8, 2.5, fwidth(wave)));
+			ALBEDO *= 1.0 + (sin(wave) * 0.085 - 0.035) * relief;
+			RIM = 0.13;
+		}
 		if (f == 0) { rough = 0.92; spec = 0.22; }
 		else if (f == 1) { rough = 0.68; spec = 0.45; }
 		else if (f == 2) { rough = 0.16; metal = 0.05; spec = 0.95; }
@@ -616,7 +652,7 @@ static func _dress(parent: Node3D, key: String, look: Array, paint: Material, bu
 		var node := MeshInstance3D.new()
 		node.name = key + ("Suit" if i == 0 else "Glow")
 		node.mesh = cache[id][i]
-		node.material_override = suit_material() if i == 0 else paint
+		node.material_override = _finish(key, look) if i == 0 else paint
 		if i == 1:
 			node.set_meta("team_colour", true)
 		else:
@@ -747,6 +783,7 @@ static func set_motion(parts: Dictionary, level: int) -> void:
 # motion rides on top of it, so a remote body bounces exactly as a local one does.
 static func animate(parts: Dictionary, state: Dictionary, velocity: Vector3, delta: float, detail: float = 1.0) -> void:
 	var speed := Vector2(velocity.x, velocity.z).length()
+	parts.head.rotation.x = 0.0  # release the bike sightline on dismount
 	var vy := velocity.y
 	var last: float = state.get("jump_vy", 0.0)
 	var landed := last < -1.5 and absf(vy) < 0.1
@@ -779,19 +816,27 @@ static func animate(parts: Dictionary, state: Dictionary, velocity: Vector3, del
 	state.phase = state.get("phase", 0.0) + delta * speed * 2.2
 	var local_v: Vector3 = parts.hips.get_parent().basis.orthonormalized().inverse() * velocity
 	var lateral := clampf(local_v.x / 7.0, -1.0, 1.0)
-	var swing: float = sin(state.phase) * 0.52 * clampf(speed / 6.0, 0.0, 1.0)
+	var drive := clampf(speed / 6.0, 0.0, 1.0)
+	var swing: float = sin(state.phase) * 0.52 * drive
+	var forward := clampf(-local_v.z / maxf(speed, 0.1), -1.0, 1.0)
+	var across := clampf(local_v.x / maxf(speed, 0.1), -1.0, 1.0)
+	var recovery: float = cos(state.phase) * drive
 	for side in ["l", "r"]:
 		var sign_side := 1.0 if side == "l" else -1.0
 		var s := swing * sign_side
 		var lead: float = sign_side * (0.24 + stride * 0.35) * tuck * (-1.0 if local_v.z > 0.5 else 1.0)
-		parts[side + "_hip"].rotation.z = lateral * state.air * 0.21
-		var thigh := lerpf(s, 0.12, state.air) + 0.44 * tuck + lead + bend - 0.13 * extension
-		var knee := lerpf(maxf(0.0, -s), -0.27, state.air) - 0.76 * tuck - 2.0 * bend + 0.18 * extension
+		# Bend on recovery, extend through stance. Keep the carry arm on
+		# its original phase so that the barrel follows the same path.
+		var lift := maxf(0.0, recovery * sign_side) * (0.45 + 0.32 * stride)
+		var spread := s * across
+		parts[side + "_hip"].rotation.z = lerpf(spread * 0.38, lateral * 0.21, state.air)
+		var thigh := lerpf(s * forward + lift * 0.62, 0.12, state.air) + 0.44 * tuck + lead + bend - 0.13 * extension
+		var knee := lerpf(-lift, -0.27, state.air) - 0.76 * tuck - 2.0 * bend + 0.18 * extension
 		parts[side + "_hip"].rotation.x = thigh
 		parts[side + "_knee"].rotation.x = knee
-		parts[side + "_foot"].rotation.x = lerpf(-s * 0.25, -0.04, state.air) + bend - 0.27 * extension + tuck * 0.18
+		parts[side + "_foot"].rotation.x = lerpf(-s * forward * 0.52 + 0.23 * lift, -0.04, state.air) + bend - 0.27 * extension + tuck * 0.18
 		parts[side + "_shoulder"].rotation.x = -s * 0.2 - lead * 0.52 + bend * 0.4
-	parts.l_shoulder.rotation.x += 0.55 * extension + 0.36 * tuck - 0.42 * push
+	parts.l_shoulder.rotation.x += (0.2 - forward * 0.65) * swing * (1.0 - state.air) + 0.55 * extension + 0.36 * tuck - 0.42 * push
 	parts.l_elbow.rotation.x = 0.45 + 0.53 * tuck + 0.24 * load
 	parts.r_elbow.rotation.x = 1.25 + 0.14 * tuck
 	secondary(parts, state, velocity, delta, detail)
@@ -983,14 +1028,26 @@ static func _torso(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color
 	g.plate(v(0, -0.065, -0.135 * w), v(0.075, 0.045, 0.02), Color.WHITE, 0.0)
 	match body:
 		0:
-			s.tube([[v(0, 0.406, 0), 0.213 * w, 0.155], [v(0, 0.36, -0.01), 0.284 * w, 0.18],
-				[v(0, 0.244, -0.018), 0.254 * w, 0.178], [v(0, 0.162, -0.01), 0.22 * w, 0.154]], trim, 12)
+			# Rolled plate over a recessed flexible seal. Match the chevron to the
+			# chest taper, including at the narrow end of the shoulder slider.
+			s.loft([[v(0, 0.415, 0), 0.21*w, 0.15, dark], [v(0, 0.395, 0), 0.254*w, 0.17, trim.lightened(0.16)],
+				[v(0, 0.355, -0.01), 0.285*w, 0.185], [v(0, 0.245, -0.018), 0.263*w, 0.184],
+				[v(0, 0.19, -0.01), 0.238*w, 0.172], [v(0, 0.17, -0.01), 0.222*w, 0.155, trim.darkened(0.42)]], trim, 12)
+			s.loft([[v(0, 0.463, 0), 0.137*w, 0.112], [v(0, 0.444, 0), 0.19*w, 0.144],
+				[v(0, 0.408, 0), 0.227*w, 0.162, BLACK]], trim.darkened(0.28), 12)
 			for i in 2:
-				var y := 0.15 - i * 0.08
-				s.tube([[v(0, y, 0), 0.222 * w, 0.161], [v(0, y - 0.067, 0), 0.196 * w, 0.148]], trim.darkened(0.18 + i * 0.16), 12)
+				var y := 0.154 - i * 0.087
+				var shade := trim.darkened(0.22 + i * 0.14)
+				s.loft([[v(0, y, 0), (0.22-i*0.015)*w, 0.16, BLACK],
+					[v(0, y-0.013, -0.006), (0.23-i*0.015)*w, 0.173, shade.lightened(0.12)],
+					[v(0, y-0.066, -0.006), (0.213-i*0.015)*w, 0.162],
+					[v(0, y-0.077, 0), (0.2-i*0.015)*w, 0.15, dark]], shade, 12)
 			for side in [-1, 1]:
-				g.tube([[v(0, 0.24, -0.199), 0.014, 0.012], [v(side * 0.11, 0.32, -0.175), 0.012, 0.012],
-					[v(side * 0.16, 0.33, -0.15), 0.009, 0.009]], Color.WHITE, 5)
+				var x: float = side * w
+				s.tube([[v(0, 0.243, -0.201), 0.032, 0.022], [v(x*0.113, 0.32, -0.176), 0.029, 0.022],
+					[v(x*0.202, 0.345, -0.129), 0.023, 0.018]], dark, 6)
+				g.tube([[v(0, 0.242, -0.222), 0.013, 0.012], [v(x*0.113, 0.32, -0.196), 0.012, 0.012],
+					[v(x*0.183, 0.34, -0.157), 0.009, 0.009]], Color.WHITE, 5)
 		1:
 			s.loft([[v(0, 0.415, 0), 0.24 * w, 0.203], [v(0, 0.36, -0.02), 0.287 * w, 0.236],
 				[v(0, 0.20, -0.017), 0.26 * w, 0.235], [v(0, 0.146, 0), 0.219 * w, 0.2, trim.darkened(0.24)]], trim, 10)
@@ -1066,6 +1123,9 @@ static func _upper_arm(s, g, look: Array, p: Dictionary, pa: Dictionary, side: f
 		var big := 1.0 if body == 0 else 1.55
 		s.tube([[v(0, 0.094 * big, 0), 0.064 * big, 0.068 * big], [v(0, 0.055, 0), 0.113 * big, 0.132 * big],
 			[v(side * 0.015, -0.025, 0), 0.11 * big, 0.13 * big], [v(side * 0.015, -0.043, 0), 0.10 * big, 0.116 * big, trim.darkened(0.33)]], trim, 10)
+		s.loft([[v(side*0.012, -0.035, 0), 0.104*big, 0.123*big],
+			[v(side*0.012, -0.057, 0), 0.11*big, 0.126*big, trim.darkened(0.42)],
+			[v(side*0.012, -0.074, 0), 0.09*big, 0.104*big]], BLACK, 10)
 		g.plate(v(side * 0.025, 0.094 * big, 0), v(0.05 * big, 0.015, 0.12 * big), Color.WHITE, 0.0, v(0, 0, side * -0.25))
 		if body == 1:
 			for i in 3:
@@ -1094,8 +1154,10 @@ static func _forearm(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Col
 	if body == 3:
 		s.tube([[v(0, -0.02, 0), 0.06, 0.06], [v(0, -0.19, 0), 0.095, 0.095]], suit, 8)   # wide sleeve
 	else:
-		s.tube([[v(0, -0.07, 0), 0.066 * t, 0.066 * t], [v(0, -0.18, 0), 0.058 * t, 0.058 * t]], trim, 8)
-		g.plate(v(0, -0.12, -0.064 * t), v(0.025, 0.07, 0.012), Color.WHITE, 0.0)
+		s.loft([[v(0, -0.054, 0), 0.061*t, 0.06*t, BLACK], [v(0, -0.075, 0), 0.074*t, 0.073*t],
+			[v(0, -0.158, 0), 0.062*t, 0.064*t], [v(0, -0.171, 0), 0.056*t, 0.057*t, BLACK],
+			[v(0, -0.19, 0), 0.057*t, 0.057*t, trim.darkened(0.25)]], trim, 10)
+		g.plate(v(0, -0.12, -0.07 * t), v(0.025, 0.07, 0.012), Color.WHITE, 0.0)
 	Beauty.hand(s, BLACK)
 
 static func _thigh(s, _g, look: Array, p: Dictionary, pa: Dictionary, suit: Color, trim: Color) -> void:
@@ -1127,7 +1189,8 @@ static func _shin(s, g, look: Array, p: Dictionary, pa: Dictionary, side: float,
 		[v(0, -0.21, 0.005), 0.06 * t, 0.064 * t], [v(0, -0.34, 0), 0.046 * t, 0.047 * t]], suit.darkened(0.25), 10)
 	if body == 0 or body == 1:
 		s.tube([[v(0, -0.06, -0.008), 0.08 * t, 0.084 * t], [v(0, -0.2, -0.006), 0.082 * t, 0.09 * t], [v(0, -0.31, 0), 0.062 * t, 0.064 * t]], trim, 8)
-		s.blob(v(0, -0.005, -0.055 * t), v(0.058, 0.062, 0.042), trim.darkened(0.3), 0.08, 3, 7)
+		s.loft([[v(0, 0.059, -0.05*t), 0.048*t, 0.04*t], [v(0, 0.018, -0.068*t), 0.079*t, 0.052*t],
+			[v(0, -0.022, -0.066*t), 0.072*t, 0.048*t], [v(0, -0.061, -0.058*t), 0.044*t, 0.042*t, BLACK]], trim.darkened(0.27), 8)
 		g.plate(v(side * 0.02, -0.17, -0.094 * t), v(0.02, 0.11, 0.012), Color.WHITE, 0.0, v(0, 0, side * 0.18))
 	else:
 		for i in 3:
@@ -1150,7 +1213,12 @@ static func _boot(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color,
 static func _head(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color, trim: Color) -> void:
 	var kind: int = look[1]
 	var neck_colour: Color = pa.skin if is_feminine(look[0]) else BLACK
-	s.tube([[v(0, -0.02, 0), 0.062, 0.062], [v(0, 0.07, 0), 0.056, 0.056]], neck_colour, 8)   # neck
+	if is_feminine(look[0]):
+		# Start inside the weighted collar, then carry the neck into the jaw.
+		s.loft([[v(0, 0, 0), 0.052, 0.053*p.wide], [v(0, 0.035, 0), 0.055, 0.057*p.wide],
+			[v(0, 0.067, 0.004), 0.052, 0.054], [v(0, 0.107, 0.002), 0.057, 0.058]], neck_colour, 32)
+	else:
+		s.tube([[v(0, -0.02, 0), 0.062, 0.062], [v(0, 0.09, 0), 0.056, 0.056]], neck_colour, 10)
 	if kind == 13:
 		_head_extras(s, g, look, p, pa, suit, trim)
 		return
@@ -1159,10 +1227,21 @@ static func _head(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color,
 			s.loft([[v(0, 0.32, 0), 0.065, 0.084], [v(0, 0.28, 0), 0.135, 0.14],
 				[v(0, 0.225, 0), 0.155, 0.17], [v(0, 0.12, 0.018), 0.14, 0.143],
 				[v(0, 0.046, 0), 0.10, 0.093]], trim, 12)
-			s.plate(v(0, 0.165, -0.135), v(0.21, 0.085, 0.07), BLACK, 0.04)
-			g.plate(v(0, 0.175, -0.172), v(0.17, 0.028, 0.012), Color.WHITE, 0.0)
-			s.plate(v(0, 0.085, -0.12), v(0.13, 0.06, 0.08), suit.darkened(0.2), 0.08)
-			s.plate(v(0, 0.33, 0.02), v(0.03, 0.035, 0.2), suit, 0.05)
+			# Wrap the visor around the temples, with a raised brow and separate respirator.
+			s.loft([[v(0, 0.228, -0.058), 0.14, 0.109, trim.lightened(0.17)],
+				[v(0, 0.208, -0.065), 0.15, 0.124, suit], [v(0, 0.195, -0.064), 0.145, 0.118, BLACK],
+				[v(0, 0.141, -0.057), 0.137, 0.118], [v(0, 0.125, -0.05), 0.119, 0.111, suit]], BLACK, 16)
+			g.tube([[v(-0.101, 0.178, -0.147), 0.009, 0.009], [v(-0.052, 0.17, -0.176), 0.013, 0.009],
+				[v(0, 0.165, -0.183), 0.015, 0.01], [v(0.052, 0.17, -0.176), 0.013, 0.009],
+				[v(0.101, 0.178, -0.147), 0.009, 0.009]], Color.WHITE, 6)
+			s.loft([[v(0, 0.133, -0.102), 0.076, 0.048], [v(0, 0.104, -0.111), 0.086, 0.066],
+				[v(0, 0.059, -0.096), 0.068, 0.061, suit.darkened(0.35)]], suit, 8)
+			for i in 3:
+				s.plate(v(0, 0.103-i*0.014, -0.177+i*0.006), v(0.071-i*0.009, 0.007, 0.012), BLACK, 0)
+			for side in [-1, 1]:
+				s.tube([[v(side*0.122, 0.157, 0), 0.073, 0.072], [v(side*0.16, 0.157, 0), 0.067, 0.066],
+					[v(side*0.17, 0.157, 0), 0.05, 0.05, suit]], trim.darkened(0.2), 8)
+			s.loft([[v(0, 0.333, 0.012), 0.031, 0.071], [v(0, 0.29, 0.012), 0.042, 0.128]], suit, 8)
 		1:   # gas mask
 			s.blob(v(0, 0.17, 0.015), v(0.14, 0.16, 0.15), suit.darkened(0.3), 0.04, 5, 10)
 			s.blob(v(0, 0.14, -0.09), v(0.105, 0.115, 0.08), BLACK, 0.03, 4, 9)
@@ -1356,7 +1435,9 @@ static func _gun(s, g) -> void:
 	var steel := Color(0.17, 0.18, 0.21)
 	s.plate(v(0, 0.0, 0.01), v(0.07, 0.1, 0.34), steel, 0.04)
 	s.plate(v(0, -0.02, 0.21), v(0.055, 0.08, 0.12), steel.darkened(0.3), 0.05)   # stock
-	s.plate(v(0, -0.09, 0.07), v(0.04, 0.1, 0.055), BLACK, 0.05, v(0.25, 0, 0))   # grip
+	# Offset grip meets the palm without shifting the gameplay muzzle.
+	s.loft([[v(0.026, 0.028, 0), 0.023, 0.028], [v(0.036, -0.025, 0.002), 0.022, 0.026],
+		[v(0.036, -0.063, 0.011), 0.024, 0.03, steel]], BLACK, 8)
 	s.plate(v(0, -0.085, -0.07), v(0.045, 0.11, 0.065), steel.lightened(0.15), 0.04, v(-0.2, 0, 0))
 	s.tube([[v(0, 0.012, -0.15), 0.026, 0.026], [v(0, 0.012, -0.4), 0.02, 0.02]], steel.lightened(0.25), 8)
 	for z in [-0.36, -0.3, -0.24]:

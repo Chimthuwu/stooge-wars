@@ -16,8 +16,8 @@ extends Node3D
 #
 # Two original designs: the INTERCEPTOR, a stainless 1980s wedge with gull-wing door lines, a
 # louvred rear window and a raised gunner's seat on the rear deck (three seats), and the WRAITH, a
-# narrow long-nosed hover bike for one exposed rider. Each is one mesh of four surfaces (painted
-# metal, glass, lamps, hover pads): four draw calls.
+# narrow long-nosed hover bike for one exposed rider. Each is one cached mesh with five surfaces
+# (painted metal, matte trim, glass, lamps and hover pads).
 
 const ArenaBuilder := preload("res://arena_builder.gd")
 
@@ -916,6 +916,7 @@ class HoverVehicle extends CharacterBody3D:
 		if parts.get("tail") != null:
 			parts.tail.position.y = 0.7 - drop
 		parts.torso.rotation.y = 0.0
+		parts.head.rotation.x = 0.52 if bike else 0.0
 		if bike:
 			parts.torso.rotation.x = -0.72
 		else:
@@ -925,10 +926,12 @@ class HoverVehicle extends CharacterBody3D:
 			var hip: Node3D = parts[key + "_hip"]
 			hip.position.y = 0.72 - drop
 			if bike:
-				hip.rotation.x = 1.2
-				hip.rotation.z = out * 0.3
-				parts[key + "_knee"].rotation.x = -1.95
-				parts[key + "_foot"].rotation.x = 0.75
+				# Splay at the hip so the boots land outside the narrow saddle.
+				var bend := 1.63 + (tall - 1.0) * 1.4
+				hip.rotation.x = 1.09
+				hip.rotation.z = out * 0.61
+				parts[key + "_knee"].rotation.x = -bend
+				parts[key + "_foot"].rotation.x = bend - 1.09
 				parts[key + "_shoulder"].rotation.x = 1.8
 				parts[key + "_elbow"].rotation.x = 0.15
 			else:
@@ -1009,6 +1012,7 @@ class HoverVehicle extends CharacterBody3D:
 
 	func _char(burnt: bool) -> void:
 		skin.set_surface_override_material(surfaces["body"], Looks.material("char") if burnt else null)
+		skin.set_surface_override_material(surfaces["trim"], Looks.material("char") if burnt else null)
 		skin.set_surface_override_material(surfaces["light"], Looks.material("dead") if burnt else null)
 		skin.set_surface_override_material(surfaces["pad"], Looks.material("dead") if burnt else pad_mat)
 		glow_light.visible = not burnt
@@ -1209,7 +1213,7 @@ class HoverVehicle extends CharacterBody3D:
 		visual.position = Vector3(0, sin(_time * 2.4 + float(vid)) * 0.03 * idle, 0)
 		visual.rotation = Vector3(_pitch, 0.0, _lean + (0.1 if not alive else 0.0))
 		if alive:
-			var pulse := 0.85 + 0.15 * sin(_time * 13.0 + float(vid)) + 0.5 * maxf(_throttle, 0.0) + (0.6 if boosting else 0.0)
+			var pulse := 0.78 + 0.06 * sin(_time * 5.0 + float(vid)) + 0.42 * maxf(_throttle, 0.0) + (0.55 if boosting else 0.0)
 			var base: Color = spec["pad"]
 			pad_mat.albedo_color = Color(base.r * pulse * 1.4, base.g * pulse * 1.4, base.b * pulse * 1.4)
 			glow_light.light_energy = 0.8 * pulse
@@ -1219,7 +1223,7 @@ class HoverVehicle extends CharacterBody3D:
 # Faces go in by material ("body" painted metal with vertex colours, "glass", "light" unlit vertex
 # colours, "pad" the hover glow) and come out as one ArrayMesh with a surface per material.
 class Kit:
-	const KEYS := ["body", "glass", "light", "pad"]
+	const KEYS := ["body", "glass", "light", "pad", "trim"]
 	var tools := {}
 	var counts := {}
 
@@ -1310,6 +1314,45 @@ class Kit:
 		poly(key, bottom, cc, -z)
 		poly(key, top, cc, z)
 
+	# Press a raised lip and an inset bed into an existing convex panel.
+	# The perimeter sits on the hull, the dark bed just clears its skin.
+	func intake(edge: Array, normal: Vector3, depth: float, lip: Color) -> void:
+		var centre := Vector3.ZERO
+		for p in edge:
+			centre += p
+		centre /= edge.size()
+		var previous := edge
+		for step in [Vector2(0.88, 1.0), Vector2(0.76, 0.18)]:
+			var ring := []
+			for p in edge:
+				ring.append(centre.lerp(p, step.x) + normal * depth * step.y)
+			for i in edge.size():
+				var j := (i + 1) % edge.size()
+				poly("body", [previous[i], previous[j], ring[j], ring[i]], lip if step.y == 1.0 else Looks.TRIM, normal)
+			previous = ring
+		poly("trim", previous, Looks.BLACK, normal)
+
+	# Flared exhaust bell with a recessed throat on the existing throttle surface.
+	func nozzle(at: Vector3, radius: float, length: float) -> void:
+		var previous := []
+		for section in [Vector2(0.85, 0), Vector2(1, 0.78), Vector2(0.94, 1), Vector2(0.72, 1), Vector2(0.56, 0.68)]:
+			var ring := []
+			for i in 12:
+				var angle := TAU * i / 12.0
+				ring.append(at + Vector3(cos(angle)*radius*section.x, sin(angle)*radius*section.x, length*section.y))
+			if not previous.is_empty():
+				for i in 12:
+					var j := (i + 1) % 12
+					var shade := Looks.STEEL_LOW if section.y == 1.0 else Looks.TRIM
+					if section.y == 0.78 and i % 2 == 0:
+						shade = Looks.GRAPHITE.lightened(0.24)
+					var outward: Vector3 = (ring[i] - at).slide(Vector3.BACK)
+					if section.y == 0.68:
+						outward = -outward
+					poly("body", [previous[i], previous[j], ring[j], ring[i]], shade, outward + Vector3.BACK*0.01)
+			previous = ring
+		poly("pad", previous, Looks.WHITE, Vector3.BACK)
+
 	func commit() -> Array:
 		var mesh := ArrayMesh.new()
 		var map := {}
@@ -1325,8 +1368,8 @@ class Looks:
 	static var meshes := {}
 	static var mats := {}
 
-	const STEEL := Color(0.84, 0.85, 0.87)
-	const STEEL_LOW := Color(0.6, 0.61, 0.63)
+	const STEEL := Color(0.68, 0.73, 0.79)
+	const STEEL_LOW := Color(0.42, 0.47, 0.53)
 	const BLACK := Color(0.06, 0.06, 0.07)
 	const TRIM := Color(0.17, 0.17, 0.19)
 	const INSIDE := Color(0.1, 0.1, 0.11)
@@ -1356,10 +1399,15 @@ class Looks:
 		var m: StandardMaterial3D
 		match key:
 			"body":
-				m = ArenaBuilder.create_material(Color(1, 1, 1), 0.7, 0.3)
+				m = ArenaBuilder.create_material(Color(1, 1, 1), 0.56, 0.38)
 				m.vertex_color_use_as_albedo = true
 				m.normal_scale = 0.25          # a fine grain, not the arena's coarse plate relief
 				m.uv1_scale = Vector3(2.5, 2.5, 2.5)
+			"trim":
+				m = StandardMaterial3D.new()
+				m.vertex_color_use_as_albedo = true
+				m.roughness = 0.86
+				m.metallic_specular = 0.28
 			"glass":
 				m = StandardMaterial3D.new()
 				m.albedo_color = Color(0.1, 0.17, 0.22, 0.5)
@@ -1543,7 +1591,7 @@ class Looks:
 						col = BLACK if s == 0 or s == 4 else STEEL_LOW
 					3:
 						col = TRIM
-				kit.quad("body", r0[k], r0[k2], r1[k2], r1[k], col, centre)
+				kit.quad("trim" if col == BLACK else "body", r0[k], r0[k2], r1[k2], r1[k], col, centre)
 		kit.poly("body", stations[0], STEEL, Vector3.FORWARD)
 		kit.poly("body", stations[5], TRIM, Vector3.BACK)
 
@@ -1581,25 +1629,38 @@ class Looks:
 			kit.box("body", Vector3(x * 1.0, 0.64, 0.38), Vector3(0.03, 0.035, 0.2), BLACK)
 			# Mirror on the door's front corner.
 			kit.box("body", Vector3(x * 1.02, 0.86, -0.62), Vector3(0.18, 0.09, 0.12), STEEL)
-			# Vents over the hover pads, where wheel arches would be.
+			# Pressed louvres follow the rake of the hood between stations 1 and 2.
+			var hood := Vector3(0, 1, -0.18 / 1.10).normalized()
+			kit.intake([Vector3(x*0.23, 0.599, -1.72), Vector3(x*0.58, 0.599, -1.72),
+				Vector3(x*0.76, 0.714, -1.02), Vector3(x*0.28, 0.714, -1.02)], hood, 0.054, STEEL_LOW)
+			for i in 4:
+				var z := -1.56 + i*0.128
+				var y := 0.586 + (z+1.95)*0.18/1.10
+				kit.beam("body", Vector3(x*(0.31+i*0.009), y, z), Vector3(x*(0.56+i*0.03), y, z), 0.054, 0.022, STEEL_LOW, hood)
+			# Armoured ducts above the four lift units. Follow the hull's
+			# angled lower panel instead of hanging a flat grille off the side.
 			for z in [-1.52, 1.55]:
-				var vent := [Vector3(x * 1.063, 0.24, z - 0.42), Vector3(x * 1.063, 0.24, z + 0.42),
-					Vector3(x * 1.07, 0.41, z + 0.32), Vector3(x * 1.07, 0.41, z - 0.32)]
-				kit.poly("body", vent, BLACK, Vector3(x, 0, 0))
-				for i in 4:
-					var vz: float = z - 0.24 + 0.16 * i
-					kit.beam("body", Vector3(x * 1.075, 0.27, vz), Vector3(x * 1.078, 0.39, vz), 0.02, 0.03, TRIM, Vector3(0, 0, 1))
+				kit.intake([Vector3(x*0.963, 0.165, z - 0.43), Vector3(x*0.963, 0.165, z + 0.43),
+					Vector3(x*1.046, 0.41, z + 0.32), Vector3(x*1.046, 0.41, z - 0.32)],
+					Vector3(x, -0.28, 0).normalized(), 0.074, STEEL)
+				for i in 5:
+					var vz: float = z - 0.24 + 0.12 * i
+					kit.beam("body", Vector3(x*1.018, 0.20, vz), Vector3(x*1.078, 0.37, vz+0.045), 0.025, 0.045, STEEL_LOW, Vector3.BACK)
+			kit.beam("trim", Vector3(x*0.983, 0.136, -1.05), Vector3(x*0.983, 0.136, 1.09), 0.064, 0.08, TRIM)
 			# Running lights: cyan along the nose corners, amber side markers at both ends.
 			kit.box("light", Vector3(x * 0.95, 0.42, -2.0), Vector3(0.04, 0.05, 0.22), AMBER)
 			kit.box("light", Vector3(x * 0.99, 0.44, 2.12), Vector3(0.04, 0.05, 0.18), AMBER)
 			kit.box("light", Vector3(x * 0.82, 0.40, -2.25), Vector3(0.12, 0.06, 0.06), AMBER)
-			# Twin rectangular headlamps each side in a black surround.
-			kit.box("body", Vector3(x * 0.5, 0.36, -2.305), Vector3(0.52, 0.13, 0.02), BLACK)
-			kit.box("light", Vector3(x * 0.38, 0.36, -2.315), Vector3(0.2, 0.08, 0.02), HEAD)
-			kit.box("light", Vector3(x * 0.62, 0.36, -2.315), Vector3(0.2, 0.08, 0.02), HEAD)
-		# Grille slot between the lamps and the cyan strip under it.
-		kit.box("body", Vector3(0, 0.36, -2.305), Vector3(0.42, 0.06, 0.02), BLACK)
-		kit.box("light", Vector3(0, 0.26, -2.29), Vector3(1.3, 0.035, 0.03), CYAN)
+			# Separate reflector wells and a cool running strip inside one fascia.
+			kit.intake([Vector3(x*0.215, 0.276, -2.301), Vector3(x*0.754, 0.276, -2.301),
+				Vector3(x*0.806, 0.435, -2.301), Vector3(x*0.20, 0.435, -2.301)], Vector3.FORWARD, 0.024, TRIM)
+			for lens in [0.396, 0.604]:
+				kit.box("light", Vector3(x*lens, 0.367, -2.312), Vector3(0.165, 0.054, 0.009), HEAD)
+			kit.box("light", Vector3(x*0.505, 0.311, -2.313), Vector3(0.39, 0.014, 0.01), CYAN)
+		kit.box("trim", Vector3(0, 0.36, -2.305), Vector3(0.40, 0.125, 0.014), BLACK)
+		for i in 3:
+			kit.box("body", Vector3(0, 0.315+i*0.043, -2.317), Vector3(0.37, 0.012, 0.012), STEEL_LOW)
+		kit.box("trim", Vector3(0, 0.239, -2.263), Vector3(1.54, 0.045, 0.12), TRIM)
 		# Louvres over the rear window.
 		for i in 7:
 			var t := (float(i) + 0.5) / 7.0
@@ -1626,7 +1687,7 @@ class Looks:
 		kit.box("body", Vector3(-0.4, 0.70, -0.40), Vector3(0.34, 0.06, 0.04), TRIM)
 		kit.box("body", Vector3(0, 0.3, 0.12), Vector3(0.2, 0.3, 0.9), INSIDE)
 		for x in [-0.4, 0.4]:
-			kit.box("body", Vector3(x, 0.24, 0.26), Vector3(0.5, 0.14, 0.52), SEAT)
+			kit.box("trim", Vector3(x, 0.24, 0.26), Vector3(0.5, 0.14, 0.52), SEAT)
 			kit.box("body", Vector3(x, 0.62, 0.58), Vector3(0.5, 0.62, 0.12), SEAT, Basis(Vector3.RIGHT, 0.22))
 			kit.box("body", Vector3(x, 1.0, 0.68), Vector3(0.28, 0.18, 0.1), SEAT, Basis(Vector3.RIGHT, 0.22))
 
@@ -1648,17 +1709,19 @@ class Looks:
 				var z := 1.34 + 0.13 * i
 				kit.beam("body", Vector3(x - 0.17, 0.875, z), Vector3(x + 0.17, 0.875, z), 0.05, 0.025, BLACK)
 		# Tail: the thrust light bar, louvres above it, twin thrust nozzles below.
-		kit.box("light", Vector3(0, 0.62, 2.31), Vector3(1.66, 0.09, 0.03), RED)
-		for i in 3:
-			kit.box("body", Vector3(0, 0.71 + 0.04 * i, 2.305), Vector3(1.5, 0.018, 0.02), BLACK)
-		for x in [-0.45, 0.45]:
-			kit.cyl("body", Vector3(x, 0.34, 2.31), Vector3.BACK, 0.12, 0.16, 12, TRIM)
-			kit.cyl("light", Vector3(x, 0.34, 2.39), Vector3.BACK, 0.08, 0.02, 12, CYAN)
+		for side in [-1, 1]:
+			kit.box("trim", Vector3(side*0.486, 0.61, 2.31), Vector3(0.78, 0.18, 0.029), BLACK)
+			for i in 5:
+				kit.box("light", Vector3(side*(0.215 + 0.136*i), 0.61, 2.33), Vector3(0.111, 0.085, 0.02), RED)
+			kit.nozzle(Vector3(side*0.49, 0.368, 2.295), 0.145, 0.105)
+			for x in [0.12, 0.245, 0.74]:
+				kit.box("body", Vector3(side*x, 0.336, 2.326), Vector3(0.035, 0.218, 0.088), STEEL_LOW, Basis(Vector3.RIGHT, -0.34))
 
 		# Four hover pads under the corners: a dark housing and a glowing disc and rim.
 		for x in [-0.8, 0.8]:
 			for z in [-1.55, 1.55]:
-				kit.cyl("body", Vector3(x, 0.07, z), Vector3.UP, 0.36, 0.12, 16, TRIM)
+				kit.cyl("body", Vector3(x, 0.122, z), Vector3.UP, 0.32, 0.05, 16, STEEL_LOW)
+				kit.cyl("trim", Vector3(x, 0.07, z), Vector3.UP, 0.36, 0.12, 16, TRIM)
 				kit.cyl("pad", Vector3(x, -0.01, z), Vector3.UP, 0.29, 0.05, 16, CYAN)
 				kit.cyl("pad", Vector3(x, 0.035, z), Vector3.UP, 0.37, 0.025, 16, CYAN)
 
@@ -1674,8 +1737,8 @@ class Looks:
 			[-1.30, 0.17, 0.30, 0.48, 0.62],
 			[-0.80, 0.25, 0.20, 0.50, 0.78],
 			[-0.35, 0.27, 0.17, 0.50, 0.86],
-			[0.05, 0.21, 0.19, 0.44, 0.66],
-			[0.60, 0.23, 0.20, 0.46, 0.70],
+			[0.05, 0.157, 0.19, 0.44, 0.66],
+			[0.60, 0.175, 0.20, 0.46, 0.70],
 			[1.05, 0.25, 0.26, 0.52, 0.88],
 			[1.35, 0.15, 0.36, 0.56, 0.84],
 		]
@@ -1700,17 +1763,33 @@ class Looks:
 				kit.quad("body", r0[k], r0[k2], r1[k2], r1[k], col, centre)
 		kit.poly("body", rings[0], SPINE, Vector3.FORWARD)
 		kit.poly("body", rings[7], TRIM, Vector3.BACK)
-		# Glow lines down each flank, the headlamp slit, the tail lamp.
+		# Inset cheek intakes with short running lights. Leave a break for
+		# the rider's boots and pick the line up again at the tail.
 		for x in [-1.0, 1.0]:
-			var a: Vector3 = rings[1][4 if x > 0 else 1]
-			var b: Vector3 = rings[3][4 if x > 0 else 1]
-			var c: Vector3 = rings[6][4 if x > 0 else 1]
-			kit.beam("light", a + Vector3(x * 0.012, 0, 0), b + Vector3(x * 0.012, 0, 0), 0.02, 0.025, VIOLET)
-			kit.beam("light", b + Vector3(x * 0.012, 0, 0), c + Vector3(x * 0.012, 0, 0), 0.02, 0.025, VIOLET)
-		kit.box("light", Vector3(0, 0.57, -1.36), Vector3(0.22, 0.035, 0.1), HEAD, Basis(Vector3.RIGHT, 0.28))
+			var flank := 4 if x > 0 else 1
+			var crown := 5 if x > 0 else 0
+			for station in [2, 5]:
+				var a: Vector3 = rings[station][flank]
+				var b: Vector3 = rings[station+1][flank]
+				var c: Vector3 = rings[station+1][crown]
+				var d: Vector3 = rings[station][crown]
+				var normal := Vector3(x, 0.4, 0).normalized()
+				kit.intake([a, b, c, d], normal, 0.075, STEEL_LOW)
+				for i in 3:
+					var t := 0.23 + i*0.22
+					var low := a.lerp(b, t)
+					var high := d.lerp(c, t+0.09)
+					kit.beam("body", low.lerp(high, 0.16)+normal*0.038, low.lerp(high, 0.81)+normal*0.038, 0.024, 0.028, STEEL_LOW)
+			for station in [1, 2, 5]:
+				var start: Vector3 = rings[station][flank] + Vector3(x*0.01, 0, 0)
+				var end: Vector3 = rings[station+1][flank] + Vector3(x*0.01, 0, 0)
+				kit.beam("light", start, end, 0.022, 0.022, VIOLET)
+			kit.beam("body", Vector3(x*0.196, 0.45, -0.76), Vector3(x*0.176, 0.18, -1.02), 0.078, 0.068, STEEL_LOW)
+		kit.box("trim", Vector3(0, 0.648, -1.23), Vector3(0.241, 0.095, 0.148), BLACK, Basis(Vector3.RIGHT, -0.31))
+		kit.box("light", Vector3(0, 0.635, -1.309), Vector3(0.181, 0.043, 0.012), HEAD, Basis(Vector3.RIGHT, -0.31))
 		kit.box("light", Vector3(0, 0.74, 1.355), Vector3(0.18, 0.05, 0.02), RED)
 		# Saddle and its tail cowl.
-		kit.box("body", Vector3(0, 0.71, 0.3), Vector3(0.34, 0.08, 0.7), SEAT)
+		kit.box("trim", Vector3(0, 0.71, 0.3), Vector3(0.34, 0.08, 0.7), SEAT)
 		kit.box("body", Vector3(0, 0.82, 0.72), Vector3(0.3, 0.16, 0.12), SEAT, Basis(Vector3.RIGHT, 0.4))
 		# Handlebars on a riser, grips, and a short screen ahead of them.
 		kit.beam("body", Vector3(0, 0.84, -0.42), Vector3(0, 0.99, -0.42), 0.07, 0.07, TRIM)
@@ -1724,9 +1803,8 @@ class Looks:
 		kit.beam("body", tl, _mx(tl), 0.025, 0.025, SPINE)
 		# Foot pegs and the twin exhausts with their glow.
 		for x in [-1.0, 1.0]:
-			kit.beam("body", Vector3(x * 0.2, 0.34, 0.2), Vector3(x * 0.36, 0.34, 0.22), 0.05, 0.05, TRIM)
-			kit.cyl("body", Vector3(x * 0.12, 0.5, 1.36), Vector3.BACK, 0.075, 0.26, 10, TRIM)
-			kit.cyl("light", Vector3(x * 0.12, 0.5, 1.495), Vector3.BACK, 0.05, 0.02, 10, VIOLET)
+			kit.beam("trim", Vector3(x*0.13, 0.334, 0.136), Vector3(x*0.36, 0.334, 0.136), 0.096, 0.05, TRIM)
+			kit.nozzle(Vector3(x*0.114, 0.52, 1.344), 0.096, 0.16)
 			# Rear fins.
 			var fin := [Vector3(x * 0.24, 0.5, 0.75), Vector3(x * 0.34, 0.42, 1.25), Vector3(x * 0.34, 0.62, 1.32), Vector3(x * 0.25, 0.78, 1.0)]
 			kit.poly("body", fin, SPINE, Vector3(x, 0, 0))
