@@ -50,6 +50,8 @@ const FLY_CLIMB := 8.0
 const GLIDE_FALL := 4.0
 const AIR_STEER := 0.8
 const DRIFT_MIN := 6.0
+const AIR_DRIFT_TURN := 1.7   # how fast the nose whips round with the handbrake held in the air
+const AIR_BRAKE := 0.55       # and how quickly the air takes speed off
 const ROLL_DECEL := 2.2          # nobody at the wheel: it keeps rolling rather than braking itself
 const WALL_Y := 0.6
 # Taken at speed, ground that falls away steeper than this is a cliff: the vehicle leaves it and
@@ -478,7 +480,8 @@ class HoverVehicle extends CharacterBody3D:
 		var air := flying or not grounded
 		var sideways := velocity.dot(b.x)
 		var planar := Vector2(along, sideways).length()
-		drifting = driven and brake and planar > (3.0 if drifting else DRIFT_MIN)
+		# In the air the handbrake works at any speed; on the ground it needs some to break loose.
+		drifting = driven and brake and (air or planar > (3.0 if drifting else DRIFT_MIN))
 		var recovery: float = spec.air_recovery if air else spec.recovery
 		_slide = move_toward(_slide, float(drifting), dt * (7.5 if drifting else recovery))
 		var mag := lerpf(absf(along), planar, _slide)
@@ -491,7 +494,7 @@ class HoverVehicle extends CharacterBody3D:
 		var counter := steer * sideways > 0.0 and absf(sideways) > 1.0
 		reach *= 1.0 + (0.68 if counter else 0.39) * _slide
 		if air:
-			reach *= AIR_STEER if flying or gliding else lerpf(AIR_TURN, AIR_STEER, _slide)
+			reach = lerpf(reach * (AIR_STEER if flying or gliding else AIR_TURN), AIR_DRIFT_TURN, _slide)
 		var turn_to := -steer * float(spec.turn) * reach * (-1.0 if reverse else 1.0)
 		if upright <= OVERTURNED:
 			turn_to = 0.0
@@ -543,6 +546,10 @@ class HoverVehicle extends CharacterBody3D:
 				var motion := _traction(v.dot(level), v.dot(cross_axis), true, dt)
 				var f := _drive_speed(motion.x, throttle, burst, false, dt, driven)
 				v = level * f + cross_axis * motion.y + Vector3.UP * v.y
+				if drifting:
+					var shed := exp(-AIR_BRAKE * dt)
+					v.x *= shed
+					v.z *= shed
 			else:
 				_was_boosting = false
 				boosting = false
