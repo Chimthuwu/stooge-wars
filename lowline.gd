@@ -24,9 +24,10 @@ const Layout := preload("res://arena_site.gd")
 const Art := preload("res://arena_art.gd")
 const Civilians := preload("res://civilians.gd")
 const Life := preload("res://vice_life.gd")
+const LowlineTransit := preload("res://lowline_transit.gd")
 
 const EDGE := Vector2(208.0, 178.0)
-const VOID_Y := -12.0
+const VOID_Y := -16.0
 const ROOF := 14.0
 const WALK := 7.0
 
@@ -106,6 +107,7 @@ static func build(root: Node3D) -> Dictionary:
 	_ground(site)
 	_blocks(site)
 	_living(site)
+	LowlineTransit.build(site, root.get_node("LowlineCivilians"))
 	_depot(site)
 	_market(site)
 	_court(site)
@@ -273,8 +275,8 @@ static func _living(site: Site) -> void:
 	_box(site, -8, 8, -106, -104, -1, 0, wall)
 	_box(site, -8, 8, -82, -80, -1, 0, wall)
 	_stairs(site, "CellarStairs", Vector3(0, -4, -103), Vector3(0, 0, -83), 4.0)
-	for x in [-19.5, 19.5]:
-		_box(site, x - 0.5, x + 0.5, -106, -80, -4, 0, wall)
+	_box(site, -20, -19, -106, -80, -4, 0, wall)
+	Builder.add_wall(site.root, "CellarTransitDoor", "x", 19, 20, -106, -80, -4, 0, [{"lo": -99.0, "hi": -95.0, "top": -1.0}], wall)
 	for z in [-105.5, -80.5]:
 		_box(site, -20, 20, z - 0.5, z + 0.5, -4, 0, wall)
 	# Counter and tables leave the entrance and stairs clear.
