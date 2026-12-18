@@ -28,13 +28,14 @@ class Driver extends Node:
 	var boost := false
 	var brake := false
 	var lift := false
+	var altitude := 1.0
 
 	func _ready() -> void:
 		process_physics_priority = -10
 
 	func _physics_process(delta: float) -> void:
 		if target != null and is_instance_valid(target) and target.alive:
-			target.drive(delta, input, boost, brake, lift)
+			target.drive(delta, input, boost, brake, lift, altitude)
 
 var world: Node3D
 var manager
@@ -110,6 +111,7 @@ func _release() -> void:
 	driver.boost = false
 	driver.brake = false
 	driver.lift = false
+	driver.altitude = 1.0
 
 # Height of a point above whatever is under it, or INF when there is nothing within 30 m.
 func _above_ground(at: Vector3, skip: Array) -> float:
@@ -566,6 +568,22 @@ func _run() -> void:
 	_check(car.fly_meter <= 0.0, "the flight runs out")
 	await _ticks(_seconds(0.8))
 	_check(car.velocity.y < 0.0 and car.velocity.y > -Vehicles.GLIDE_FALL - 0.5, "then it glides down slowly (%.1f m/s)" % car.velocity.y)
+	_release()
+	_place(bike, Vector3(-52, 0, 52), 0.0)
+	await _ticks(_seconds(1.5))
+	var bike_floor: float = bike.global_position.y
+	_drive(bike, Vector2(0, -1))
+	driver.lift = true
+	await _ticks(_seconds(1.5))
+	_check(bike.flying and bike.global_position.y - bike_floor > 5.0, "the bike takes off under power (rise %.2f, flying %s, meter %.2f, pos %s)" % [bike.global_position.y - bike_floor, bike.flying, bike.fly_meter, bike.global_position])
+	driver.altitude = -1.0
+	await _ticks(_seconds(0.5))
+	_check(bike.velocity.y < -1.0, "the bike descends when commanded")
+	driver.altitude = 0.0
+	driver.brake = true
+	driver.input = Vector2(1, -1)
+	await _ticks(_seconds(0.5))
+	_check(bike.drifting and bike.flying, "the bike drifts while flying")
 	_release()
 	_place(car, Vector3(0, 0, 52), PI * 0.5, 30.0)
 	await _ticks(_seconds(1.5))

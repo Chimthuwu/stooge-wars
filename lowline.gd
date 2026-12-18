@@ -297,6 +297,17 @@ static func _living(site: Site) -> void:
 	crowd.add("idle", Life._look(rng, true, false), Vector3(11, 0, -85), PI)
 	crowd.add("walk", Life._look(rng, false, false), Vector3(12, -4, -102), 0, {"b": Vector3(12, -4, -85), "speed": 1.0})
 	crowd.add("idle", Life._look(rng, true, false), Vector3(-12, -4, -99), 0)
+	for z in [-96.0, -89.0]:
+		_box(site, 13.4, 14.0, z - 0.3, z + 0.3, 0, 0.5, wood)
+		crowd.sit(Life._look(rng, z < -90, false), Vector3(13.7, 0.5, z), -PI * 0.5, true)
+	var sign := Label3D.new()
+	sign.text = "LOWLINE COMMONS  •  FOOD & TEA"
+	sign.font_size = 48
+	sign.pixel_size = 0.013
+	sign.position = Vector3(0, 4.5, -75.9)
+	site.root.add_child(sign)
+	Builder.add_arena_fill(site.root, Vector3(-15, 3.8, -93), Color(1.0, 0.68, 0.38), 14.0)
+	Builder.add_arena_fill(site.root, Vector3(0, -1.2, -97), Color(0.62, 0.70, 0.84), 12.0)
 	site.node("canteen_door", Vector3(0, 0.2, -74))
 	site.node("canteen_stair", Vector3(0, 0.2, -83))
 	site.node("cellar_stair", Vector3(0, -3.8, -103))
