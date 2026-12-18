@@ -15,6 +15,7 @@ static func build(root: Node3D, quarry: bool) -> void:
 	var light = Builder.create_material(Color(0.95, 0.65, 0.31), 0.0, 0.5, Color(1.0, 0.55, 0.2), 1.2)
 	if quarry:
 		_quarters(root, crowd, rng)
+		_quarry_service(root, crowd, rng)
 		_station(root, Vector3(45, 0, -122), "WORKSHOP / TOOL ISSUE", metal, light)
 		crowd.add("work", Life._look(rng, false, false), Vector3(45, 0, -120), PI)
 		crowd.add("walk", Life._look(rng, true, false), Vector3(24, 0, -115), 0.0, {"b": Vector3(65, 0, -115), "speed": 1.1})
@@ -22,6 +23,7 @@ static func build(root: Node3D, quarry: bool) -> void:
 		crowd.add("idle", Life._look(rng, false, false), Vector3(28, 6, -99), 0.0)
 	else:
 		_dockside(root, crowd, rng)
+		_pump_facilities(root, crowd, rng)
 		for x in [-85.0, 85.0]:
 			_station(root, Vector3(x + 12, -10, -12), "PUMP CONTROL / LOGBOOK", metal, light)
 			crowd.add("work", Life._look(rng, x > 0, false), Vector3(x + 12, -10, -10), PI)
@@ -84,6 +86,45 @@ static func _dockside(root: Node3D, crowd, rng: RandomNumberGenerator) -> void:
 	_sign(root, "MAINTENANCE / SPARES", Vector3(97, -6.7, 14.0))
 	for x in [95.0, 97.0, 99.0]:
 		Builder.add_detail(root, "SpareParts", Vector3(x, -8.7, 11.5), Vector3(0.7, 0.3, 0.6), wall)
+
+# The two rock motor pools already have entrances and stairs. Fit service bays
+# against the south wall, leaving the vehicle exits and parking bays unobstructed.
+static func _quarry_service(root: Node3D, crowd, rng: RandomNumberGenerator) -> void:
+	var steel = Builder.create_material(Color(0.26, 0.31, 0.30))
+	var wood = Builder.create_material(Color(0.40, 0.29, 0.18))
+	var lamp = Builder.create_material(Color(1.0, 0.7, 0.35), 0.0, 0.5, Color(1.0, 0.5, 0.2), 1.5)
+	for side in [-1.0, 1.0]:
+		var area := Node3D.new()
+		area.name = "UndergroundServiceBay"
+		area.rotation.y = PI if side < 0 else 0.0
+		root.add_child(area)
+		_furniture(area, "RepairBench", Vector3(-135, 0.6, -95.2), Vector3(6, 1.2, 1.4), wood)
+		_furniture(area, "PartsCabinet", Vector3(-131.4, 1.2, -97), Vector3(1.0, 2.4, 3), steel)
+		Builder.add_detail(area, "TaskLight", Vector3(-135, 4.5, -95), Vector3(3, 0.15, 0.4), lamp)
+		_sign(area, "UNDERGROUND / REPAIR BAY", Vector3(-135, 3.3, -94.5))
+		crowd.add("work", Life._look(rng, side > 0, false), Vector3(-135 * side, 0, -97 * side), 0.0)
+
+# The pump halls sit below the banks. Their side walls have room for a shift
+# room and a control shop while the central north/south doorways remain clear.
+static func _pump_facilities(root: Node3D, crowd, rng: RandomNumberGenerator) -> void:
+	var steel = Builder.create_material(Color(0.24, 0.30, 0.32))
+	var wood = Builder.create_material(Color(0.40, 0.29, 0.19))
+	var linen = Builder.create_material(Color(0.47, 0.53, 0.49))
+	var warm = Builder.create_material(Color(1.0, 0.68, 0.35), 0.0, 0.5, Color(1.0, 0.48, 0.2), 1.3)
+	# West hall: sleeping and a shift table along the western wall.
+	for z in [-10.0, -5.0, 5.0, 10.0]:
+		_furniture(root, "ShiftBunk", Vector3(-100, -9.6, z), Vector3(2.5, 0.8, 3.4), steel)
+		Builder.add_detail(root, "BunkMattress", Vector3(-100, -9.12, z), Vector3(2.3, 0.18, 3.1), linen)
+	_furniture(root, "ShiftTable", Vector3(-94, -9.35, 10), Vector3(3, 1.3, 1.5), wood)
+	_sign(root, "PUMP CREW / SHIFT ROOM", Vector3(-98, -5.5, 13.9))
+	crowd.add("idle", Life._look(rng, false, false), Vector3(-96, -10, 6), 0.0)
+	# East hall: instruments and stores on the east side, clear of its doors.
+	for z in [-10.0, -5.0, 5.0]:
+		_furniture(root, "PumpStores", Vector3(100, -9.0, z), Vector3(1.5, 2.0, 3.0), steel)
+	_furniture(root, "InstrumentBench", Vector3(96, -9.4, -11.5), Vector3(5, 1.2, 1.2), wood)
+	Builder.add_detail(root, "InstrumentLamp", Vector3(96, -6.0, -12), Vector3(3, 0.15, 0.4), warm)
+	_sign(root, "PUMP CONTROL / INSTRUMENTS", Vector3(96, -5.2, -14.0))
+	crowd.add("work", Life._look(rng, true, false), Vector3(96, -10, -9.5), PI)
 
 static func _furniture(root: Node3D, title: String, at: Vector3, size: Vector3, mat: StandardMaterial3D) -> void:
 	Builder.add_box(root, title, at, size, mat)
