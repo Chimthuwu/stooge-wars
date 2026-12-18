@@ -131,6 +131,10 @@ static func road_segments(nodes: Dictionary, edges: Array) -> PackedVector4Array
 	return roads
 
 # Everything that stands still is drawn in batches, by surface and by patch. Collision stays.
+# Meshes wholly below the street go on their own render layer, which the sun skips: its shadows
+# stop at a fixed distance, so it would otherwise light tunnels in patches that move with you.
+const UNDERGROUND := 1 << 18
+
 static func join_static(root: Node3D, patch: float = 90.0) -> void:
 	var groups: Dictionary = {}
 	for piece: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
@@ -144,7 +148,9 @@ static func join_static(root: Node3D, patch: float = 90.0) -> void:
 		while up != root:
 			at = (up as Node3D).transform * at
 			up = up.get_parent()
-		var key := [floori(at.origin.x / patch), floori(at.origin.z / patch), mat]
+		var span: AABB = at * piece.mesh.get_aabb()
+		var under := span.end.y <= 0.05 and span.get_center().y < -1.5
+		var key := [floori(at.origin.x / patch), floori(at.origin.z / patch), mat, under]
 		if not groups.has(key):
 			var tool := SurfaceTool.new()
 			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -157,4 +163,6 @@ static func join_static(root: Node3D, patch: float = 90.0) -> void:
 		node.name = "Joined"
 		node.mesh = groups[key].commit()
 		node.material_override = key[2]
+		if key[3]:
+			node.layers = UNDERGROUND
 		root.add_child(node)

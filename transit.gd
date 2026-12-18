@@ -42,6 +42,10 @@ func build(shell: Material, trim: Material, glow: Material) -> void:
 	add_child(carriage)
 	var half := LENGTH * 0.5
 	var side := WIDTH * 0.5
+	var built := func() -> void:
+		for mesh: MeshInstance3D in carriage.find_children("*", "MeshInstance3D", true, false):
+			mesh.layers = 1 << 18          # underground: not lit by the sun
+	built.call_deferred()
 	_part(carriage, Vector3(0, -0.2, 0), Vector3(LENGTH, 0.4, WIDTH), trim)
 	_part(carriage, Vector3(0, 3.5, 0), Vector3(LENGTH, 0.3, WIDTH), shell)
 	for end in [-1.0, 1.0]:

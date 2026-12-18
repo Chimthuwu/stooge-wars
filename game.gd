@@ -1643,6 +1643,7 @@ func _build_world() -> void:
 	arena_key_light.shadow_normal_bias = 0.72
 	arena_key_light.shadow_blur = 1.0
 	arena_key_light.directional_shadow_max_distance = 150.0
+	arena_key_light.light_cull_mask = 0xFFFFF & ~(1 << 18)   # arena_site.gd UNDERGROUND
 	add_child(arena_key_light)
 	_apply_arena_grade(arena_choice)
 
