@@ -212,7 +212,8 @@ func _board(vehicle, wanted_seat: int) -> void:
 	var role := "DRIVING" if seat == 0 else ("GUNNER" if seat == 2 else "PASSENGER")
 	var keys := "%s GET OUT  •  %s SEAT  •  %s CAMERA" % [_key("use"), _key("seat"), _key("camera")]
 	if seat == 0:
-		var fly := "  •  %s FLY, HOLD TO GLIDE" % _key("jump") if vehicle.kind != "bike" else ""
+		var fly := "  •  RIGHT CLICK FLY" if vehicle.kind != "bike" else ""
+		fly = "  •  %s DRIFT" % _key("jump") + fly
 		game._feedback("%s  •  W/S GO AND BRAKE  •  A/D STEER  •  %s BOOST%s  •  FIRE CANNON  •  %s" % [role, _key("sprint"), fly, keys], 4.0, 2)
 	else:
 		game._feedback("%s  •  YOUR GUNS WORK FROM HERE  •  %s" % [role, keys], 3.0, 2)
@@ -269,10 +270,10 @@ func physics(delta: float) -> bool:
 		return false
 	if seat == 0 and ride.local_control and ride.alive:
 		var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		# In the car jump is the flight and crouch the handbrake; the bike brakes on either.
+		# Jump (or crouch) is the handbrake; in the car alt fire (right click) is the flight.
 		var car: bool = ride.kind != "bike"
-		var brake: bool = Input.is_action_pressed("crouch") or (not car and Input.is_action_pressed("jump"))
-		ride.drive(delta, input, Input.is_action_pressed("sprint"), brake, car and Input.is_action_pressed("jump"))
+		var brake: bool = Input.is_action_pressed("jump") or Input.is_action_pressed("crouch")
+		ride.drive(delta, input, Input.is_action_pressed("sprint"), brake, car and Input.is_action_pressed("alt_fire"))
 	var player: CharacterBody3D = game.player
 	var at: Transform3D = ride.seat_transform(seat)
 	player.global_position = at.origin

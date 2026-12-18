@@ -18,6 +18,7 @@ extends RefCounted
 
 const Site := preload("res://arena_site.gd")
 const Art := preload("res://arena_art.gd")
+const Life := preload("res://vice_life.gd")
 const EDGE := Vector2(246.0, 206.0)
 const TUN := -8.0
 const MEZ := 8.0
@@ -46,7 +47,11 @@ static func build(root: Node3D) -> Dictionary:
 	var cold := s.m(Color(0.85, 0.95, 1.0), 0.0, 0.4, 1.4)
 	# ---- the street, cut open over the bypass
 	s.box(-250, 250, -210, 78, -12, 0, road)
-	s.box(-250, -28, 92, 210, -12, 0, road)
+	# The south-west slab, with the sewer canal cut out of it (vice_life.gd builds the canal).
+	s.box(-250, -28, 92, 162, -12, 0, road)
+	s.box(-250, -28, 176, 210, -12, 0, road)
+	s.box(-250, -230, 162, 176, -12, 0, road)
+	s.box(-40, -28, 162, 176, -12, 0, road)
 	s.box(-28, -8, 96, 210, -12, 0, road)
 	s.box(-8, 8, 92, 210, -12, 0, road)
 	s.box(8, 28, 96, 210, -12, 0, road)
@@ -99,7 +104,10 @@ static func build(root: Node3D) -> Dictionary:
 	fence.half = EDGE
 	fence.top = 70.0
 	root.add_child(fence)
+	var life := Life.build(s)
 	Art.dress(root, "vice")
+	Life.join(root)
+	Life.start(s, life)
 	return s.info(-20.0)
 
 # Walls with openings along each of the four sides, from a table: side -> list of {lo, hi, top, sill}.

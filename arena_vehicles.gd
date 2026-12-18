@@ -70,9 +70,9 @@ const SLEEP_AFTER := 1.0
 const SPECS := {
 	"car": {
 		"name": "INTERCEPTOR", "health": 450.0, "mass": 1.0, "ride": 0.7,
-		"top": 34.0, "boost_top": 58.0, "reverse": 12.0, "accel": 15.0, "brake": 30.0, "handbrake": 9.0,
+		"top": 34.0, "boost_top": 58.0, "reverse": 12.0, "accel": 15.0, "brake": 30.0, "handbrake": 6.0,
 		"coast": 3.0, "drag": 0.012, "turn": 1.9, "turn_full": 9.0, "top_loss": 0.25,
-		"grip": 7.5, "drift_grip": 1.6, "k": 36.0, "c": 6.6, "align": 8.0, "lean": 0.07,
+		"grip": 7.5, "drift_grip": 0.8, "k": 36.0, "c": 6.6, "align": 8.0, "lean": 0.07,
 		"probes": [Vector3(-0.82, 0, -1.6), Vector3(0.82, 0, -1.6), Vector3(-0.82, 0, 1.6), Vector3(0.82, 0, 1.6)],
 		"box": Vector3(2.0, 1.12, 4.5), "box_at": Vector3(0, 0.80, 0),
 		"seats": [Vector3(-0.40, -0.24, 0.26), Vector3(0.40, -0.24, 0.26), Vector3(0.0, 0.28, 1.66)],
@@ -83,7 +83,7 @@ const SPECS := {
 		"name": "WRAITH", "health": 200.0, "mass": 0.45, "ride": 0.55,
 		"top": 40.0, "boost_top": 66.0, "reverse": 8.0, "accel": 19.0, "brake": 32.0, "handbrake": 10.0,
 		"coast": 3.0, "drag": 0.01, "turn": 3.2, "turn_full": 6.0, "top_loss": 0.2,
-		"grip": 12.0, "drift_grip": 2.5, "k": 49.0, "c": 8.4, "align": 10.0, "lean": 0.8,
+		"grip": 12.0, "drift_grip": 1.5, "k": 49.0, "c": 8.4, "align": 10.0, "lean": 0.8,
 		"probes": [Vector3(0, 0, -1.05), Vector3(-0.26, 0, 0.9), Vector3(0.26, 0, 0.9)],
 		"box": Vector3(0.64, 0.66, 2.9), "box_at": Vector3(0, 0.55, -0.15),
 		"seats": [Vector3(0.0, 0.12, 0.30)],
@@ -301,6 +301,8 @@ class HoverVehicle extends CharacterBody3D:
 	var _flip_time := 0.0
 	var _stuck_time := 0.0
 	var _boost_rest := 0.0
+	var _slide := 0.0              # 1 on the handbrake, easing back to 0 as the tyres catch again
+	var _skid_smoke: CPUParticles3D
 	var _throttle := 0.0
 	var _prev_forward := 0.0
 	var _accel := 0.0
@@ -448,8 +450,12 @@ class HoverVehicle extends CharacterBody3D:
 		var top: float = spec["top"]
 		var reach := clampf(mag / float(spec["turn_full"]), 0.0, 1.0)
 		reach *= 1.0 - float(spec["top_loss"]) * clampf((mag - top * 0.5) / (top * 0.5), 0.0, 1.0)
-		if brake and mag > 8.0:
-			reach *= 1.3
+		# The handbrake breaks the tail loose; let go and the grip comes back over half a second.
+		if brake and grounded and mag > 6.0:
+			_slide = 1.0
+		else:
+			_slide = move_toward(_slide, 0.0, dt * 1.8)
+		reach *= 1.0 + 0.75 * _slide
 		if flying or gliding:
 			reach *= AIR_STEER
 		elif not grounded:
@@ -489,7 +495,10 @@ class HoverVehicle extends CharacterBody3D:
 				n = maxf(n, 0.0)
 			n = minf(n, MAX_PUSH_RISE if ground_distance < float(spec["ride"]) else MAX_RISE)
 			f = _drive_speed(f, throttle, burst, brake, dt, driven)
-			l *= exp(-float(spec["drift_grip"] if brake else spec["grip"]) * dt)
+			l *= exp(-lerpf(float(spec["grip"]), float(spec["drift_grip"]), _slide) * dt)
+			# A held slide pays boost back.
+			if driven and absf(l) > 5.0:
+				boost_meter = minf(BOOST_MAX, boost_meter + dt * 0.9)
 			v = fwd * f + right * l + new_up * n
 		elif flying or gliding:
 			boosting = false
@@ -522,6 +531,50 @@ class HoverVehicle extends CharacterBody3D:
 		_accel = clampf((nf - _prev_forward) / dt, -40.0, 40.0)
 		_prev_forward = nf
 		_watch(dt, throttle)
+		_skid(grounded and not flying and absf(velocity.dot(right)) > 5.0)
+
+	# Smoke off the back while the vehicle is going sideways.
+	func _skid(on: bool) -> void:
+		if _skid_smoke == null:
+			if not on:
+				return
+			_skid_smoke = CPUParticles3D.new()
+			var puff := QuadMesh.new()
+			puff.size = Vector2(0.9, 0.9)
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			mat.vertex_color_use_as_albedo = true
+			var fade := GradientTexture2D.new()
+			fade.fill = GradientTexture2D.FILL_RADIAL
+			fade.fill_from = Vector2(0.5, 0.5)
+			fade.fill_to = Vector2(1.0, 0.5)
+			var ramp := Gradient.new()
+			ramp.set_color(0, Color.WHITE)
+			ramp.set_color(1, Color(1, 1, 1, 0))
+			fade.gradient = ramp
+			mat.albedo_texture = fade
+			puff.material = mat
+			_skid_smoke.mesh = puff
+			_skid_smoke.amount = 60
+			_skid_smoke.lifetime = 0.9
+			_skid_smoke.local_coords = false
+			_skid_smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			_skid_smoke.emission_box_extents = Vector3(float((spec["half"] as Vector3).x), 0.05, 0.2)
+			_skid_smoke.position = Vector3(0, 0.15, float((spec["half"] as Vector3).z) * 0.85)
+			_skid_smoke.direction = Vector3.UP
+			_skid_smoke.initial_velocity_min = 0.6
+			_skid_smoke.initial_velocity_max = 2.0
+			_skid_smoke.gravity = Vector3(0, 0.8, 0)
+			_skid_smoke.scale_amount_min = 0.8
+			_skid_smoke.scale_amount_max = 2.2
+			var colours := Gradient.new()
+			colours.set_color(0, Color(0.85, 0.8, 1.0, 0.55))
+			colours.set_color(1, Color(0.6, 0.55, 0.75, 0.0))
+			_skid_smoke.color_ramp = colours
+			add_child(_skid_smoke)
+		_skid_smoke.emitting = on
 
 	func _launch(dt: float, upright: float) -> void:
 		if _launched:

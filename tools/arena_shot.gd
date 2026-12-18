@@ -53,6 +53,9 @@ const SHOTS := {
 		["blackwater_pump", Vector3(-60, -6, 40), Vector3(-85, -6, 0), "a pump house"],
 	],
 	MapCatalog.VICE_DISTRICT: [
+		["vice_station", Vector3(-40, 3, -150), Vector3(0, 9, -185), "the station"],
+		["vice_platform", Vector3(-55, 9.5, -179), Vector3(20, 9, -188), "on the platform"],
+		["vice_highway", Vector3(60, 4, 140), Vector3(0, 14, 186), "the south highway"],
 		["vice_overview", Vector3(-200, 80, 170), Vector3(0, 0, 0), "the district from the south-west"],
 		["vice_boulevard", Vector3(-180, 3, 130), Vector3(-180, 2, -60), "the neon boulevard"],
 		["vice_strip", Vector3(-150, 3, 0), Vector3(0, 3, 0), "the casino strip"],

@@ -20,3 +20,10 @@
 - Blackwater's pump houses are boxes with two doors; the chamber has no water.
 - menu_check has no v5 to v6 migration case.
 - No Windows export or desktop shortcut refresh.
+
+## Update 2026-12-18 (supersedes "no art pass" above)
+
+- `arena_art.gd` gives the three maps surfaces, a skyline sky and brushed metal; Deck 16's neon was cut back and it got steel floors and trims (re-run `tools/ut99_import.gd`).
+- `vice_life.gd` builds Vice District's station and train, two highways with traffic, sewer canal and tunnel, skyscrapers, shops, four clubs with clothed dancers, walkers, police drones and searchlights. NPCs, traffic and the train have no collision. Placement rejects anything on a road, footpath, spawn or pickup.
+- Vehicles: right click flies the car, jump (or crouch) is the handbrake, and the car drifts with tyre smoke.
+- Known: `ramp_check` fails one Salvage Yard ramp and one Dustbowl stair; `vehicle_ride_check` fails "the driver gets the chase camera" with or without these changes. Bot playtests, multiplayer and the feel of the drift were not tested.
