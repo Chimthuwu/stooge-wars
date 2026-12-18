@@ -63,10 +63,11 @@ static func scrapper(rig: Node3D) -> void:
 	_part(rig, _ball(0.055), Vector3(0, 0.97, -0.27), Color(0.3, 1.0, 0.45), 2.4)
 	_part(rig, _ball(0.2), Vector3(0, 0.6, 0.3), Color(0.35, 0.26, 0.16))
 
-static func build(root: Node3D, ground: Callable) -> void:
-	var crowd := Civilians.new()
-	crowd.name = "Civilians"
-	root.add_child(crowd)
+static func build(root: Node3D, ground: Callable, crowd = null) -> void:
+	if crowd == null:
+		crowd = Civilians.new()
+		crowd.name = "Civilians"
+		root.add_child(crowd)
 	for spot in [[48.0, -90.0, 0.4], [70.0, -95.0, -2.2], [84.0, -86.0, 2.6]]:
 		crowd.add_creature("idle", trader, ground.call(spot[0], spot[1], 0.0), spot[2], 2.0)
 	for spot in [[52.0, -96.0, 1.0], [53.6, -95.0, -1.4], [76.0, -88.0, 0.2], [77.4, -89.4, 2.9]]:
