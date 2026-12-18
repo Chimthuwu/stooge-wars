@@ -93,9 +93,58 @@ static func build(root: Node3D) -> Dictionary:
 	root.add_child(fence)
 	var life := Life.build(s)
 	Art.dress(root, "vice", Site.road_segments(s.vnodes, s.vedges))
+	_nightlife(s)
 	Site.join_static(root)
 	Life.start(s, life)
 	return s.info(-20.0)
+
+# A deep proscenium around the existing six-metre openings. Recesses and
+# fins sit beside the door or above the lintel, clear of the strip.
+static func _nightlife(s: Site) -> void:
+	var glass := s.m(Color("17223c"), 0.3, 0.16)
+	var frame := s.m(Color("35394c"), 0.55, 0.34)
+	var pearl := s.m(Color("afabb5"), 0.55, 0.29)
+	var brass := s.m(Color("bc8145"), 0.47, 0.39)
+	var gold := s.m(Color("ffc16a"), 0, 0.4, 1.15)
+	var ice := s.m(Color("55deff"), 0, 0.4, 1.25)
+	var rose := s.m(Color("eb3687"), 0, 0.4, 1.1)
+	for door in [Vector3(-82, 0, -19), Vector3(-49, 0, -19), Vector3(63, 0, 22)]:
+		var club: bool = door.z > 0
+		var f := Site.Facade.new(s.root, door, PI if club else 0.0)
+		var trim := pearl if club else brass
+		var light := ice if club else gold
+		f.panel(0, 5.6, 0.12, 16, 2.98, 0.31, glass)
+		f.panel(0, 4.33, 1.37, 14, 0.56, 2.8, frame)
+		f.panel(0, 4.36, 2.8, 13.8, 0.13, 0.12, light)
+		f.panel(0, 4.9, 0.8, 13, 0.22, 1.5, trim)
+		f.sign_text("A F T E R L I F E" if club else "G O L D E N   O R B I T", Vector3(0, 5.97, 0.31), 0.94, Color("e4efff") if club else Color("fcd89c"))
+		for side in [-1, 1]:
+			f.panel(side * 6, 2, 0.04, 6, 4, 0.16, glass)
+			f.panel(side * 3.25, 2, 0.18, 0.44, 4, 0.41, trim)
+			f.panel(side * 3.55, 2, 0.16, 0.09, 3.85, 0.18, rose if club else gold)
+			for i in 6:
+				f.panel(side * (4.3 + i * 0.75), 2, 0.24, 0.16, 3.91, 0.44, trim, side * 0.19)
+				f.panel(side * (5 + i * 0.86), 6.3, 0.35, 0.26, 2.5 + i * 0.35, 0.32, frame if i % 2 else trim, -side * 0.45)
+	# Concentric light fittings over the two halls. The stairs and
+	# mezzanines remain outside the suspended rings.
+	for club in [true, false]:
+		var centre := Vector3(77, 15.6, 48) if club else Vector3(-72, 15.6, -48)
+		for i in 4:
+			var radius := 6.0 + i * 2.8
+			var drop := 3.6 - i * 0.77
+			for j in 32:
+				var angle := TAU * j / 32
+				var at := centre + Vector3(sin(angle) * radius, -drop, cos(angle) * radius)
+				var f := Site.Facade.new(s.root, at, angle)
+				var chord := 2 * radius * tan(PI / 32)
+				f.panel(0, 0, 0, chord, 0.7, 0.48, frame if club else brass)
+				f.panel(0, -0.37, 0, chord * 0.91, 0.12, 0.35, (ice if i % 2 else rose) if club else gold)
+				if j % 8 == 0:
+					f.panel(0, drop * 0.5, 0, 0.12, drop, 0.12, frame)
+	for x in range(-108, 109, 12):
+		var cross := Site.Facade.new(s.root, Vector3(x, TUN, 85), PI * 0.5)
+		cross.panel(0, 6.82, 0, 13.8, 0.48, 0.66, frame)
+		cross.panel(0, 6.54, 0, 6, 0.14, 0.37, ice if x % 36 == 0 else pearl)
 
 # Walls with openings along each of the four sides, from a table: side -> list of {lo, hi, top, sill}.
 static func _shell(s, x0: float, x1: float, z0: float, z1: float, y0: float, y1: float, doors: Dictionary, mat: StandardMaterial3D) -> void:
@@ -149,7 +198,12 @@ static func _casino(s, stone, glass, gold, magenta) -> void:
 	# Cover islands with readable gaps.
 	for p in [Vector2(-90, -40), Vector2(-80, -58), Vector2(-70, -34), Vector2(-66, -50), Vector2(-86, -66), Vector2(-52, -48)]:
 		s.box(p.x - 3, p.x + 3, p.y - 1.5, p.y + 1.5, 0, 1.3, s.m(Color(0.30, 0.10, 0.18), 0.2, 0.5))
-		s.trim(p.x - 2.5, p.x + 2.5, p.y - 0.4, p.y + 0.4, 1.3, 1.4, gold)
+		var table := Site.Facade.new(s.root, Vector3(p.x, 0, p.y))
+		table.panel(0, 1.21, 0, 6.14, 0.21, 3.14, s.m(Color("cd9362"), 0.46, 0.45))
+		table.panel(0, 1.33, 0, 5.56, 0.06, 2.63, s.m(Color("13605a")))
+		for side in [-1, 1]:
+			table.panel(0, 0.42, side * 1.51, 5.7, 0.065, 0.05, gold)
+			table.panel(side * 2.6, 1.37, 0, 0.05, 0.03, 2.35, gold)
 	s.trim(-100, -30, z1 + 0.05, z1 + 0.15, 12.6, 12.9, gold)
 	s.trim(-100, -30, z1 + 0.05, z1 + 0.15, 9.1, 9.4, magenta)
 	_marquee(s, "GOLDEN ORBIT  CASINO", Vector3(-65, 11.0, z1 + 0.2), 0.0, Color(1.0, 0.72, 0.2))
