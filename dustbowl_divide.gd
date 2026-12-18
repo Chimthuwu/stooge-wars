@@ -1,4 +1,4 @@
-extends RefCounted
+﻿extends RefCounted
 # DUSTBOWL DIVIDE: sun-bleached canyon country split by a dry river, about 500 m by 420 m of play.
 # Original layout, built for the hover car, the hover bike and people on foot.
 #
@@ -25,6 +25,7 @@ const Builder := preload("res://arena_builder.gd")
 const Navigation := preload("res://arena_navigation.gd")
 const Eyes := preload("res://sky/eyes.gd")
 const PortBars := preload("res://spaceport_bars.gd")
+const PortExpansion := preload("res://port_expansion.gd")
 const Civilians := preload("res://civilians.gd")
 
 const STEP := 2.0
@@ -1592,6 +1593,7 @@ static func _town(site: Site) -> void:
 	var crowd := Civilians.new()
 	crowd.name = "PortCivilians"
 	site.root.add_child(crowd)
+	PortExpansion.build(site, crowd)
 	for centre: Vector2 in centres:
 		var made := 0
 		for attempt in 70:
@@ -2225,4 +2227,5 @@ static func _port_deck(site: Site) -> void:
 		site.brush("concrete", Vector3(x - 1.2, -0.35, -122), Vector3(x + 1.2, 0, -115.5), WORN)
 		site.brush("concrete", Vector3(x - 1.2, -0.35, -109), Vector3(x + 1.2, 0, -106), WORN)
 		site.flight("metal", Vector3(x, -3.8, -118), Vector3(x, 0, -109), 2.4, STEEL, false)
+
 
