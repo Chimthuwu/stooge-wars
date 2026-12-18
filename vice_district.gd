@@ -17,6 +17,7 @@ extends RefCounted
 #   motor pools     (-150, 115) and (150, -115): walled courtyards, a car and two bikes each
 
 const Site := preload("res://arena_site.gd")
+const Art := preload("res://arena_art.gd")
 const EDGE := Vector2(246.0, 206.0)
 const TUN := -8.0
 const MEZ := 8.0
@@ -24,10 +25,13 @@ const ROOF := 16.0
 
 static func grade() -> Dictionary:
 	return {
-		"sky_energy": 0.3, "ambient": Color(0.30, 0.28, 0.42), "fog": Color(0.07, 0.04, 0.10), "fog_density": 0.003,
-		"exposure": 1.25, "glow": 0.55, "light_a": Color(0.62, 0.55, 1.0), "light_energy": 0.8,
-		"light_rotation": Vector3(-50.0, -30.0, 0.0),
+		"sky_energy": 1.0, "ambient": Color(0.66, 0.54, 0.92), "fog": Color(0.22, 0.08, 0.24), "fog_density": 0.0018,
+		"exposure": 1.25, "glow": 0.65, "light_a": Color(0.86, 0.7, 1.0), "light_energy": 1.5,
+		"light_rotation": Vector3(-46.0, -30.0, 0.0),
 	}
+
+static func sky() -> Texture2D:
+	return Art.sky("vice")
 
 static func build(root: Node3D) -> Dictionary:
 	var s := Site.new()
@@ -95,6 +99,7 @@ static func build(root: Node3D) -> Dictionary:
 	fence.half = EDGE
 	fence.top = 70.0
 	root.add_child(fence)
+	Art.dress(root, "vice")
 	return s.info(-20.0)
 
 # Walls with openings along each of the four sides, from a table: side -> list of {lo, hi, top, sill}.

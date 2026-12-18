@@ -16,16 +16,20 @@ extends RefCounted
 #                   lane to the bank road and a separate foot door toward the chamber
 
 const Site := preload("res://arena_site.gd")
+const Art := preload("res://arena_art.gd")
 const EDGE := Vector2(236.0, 186.0)
 const FLOOR := -10.0
 const GANTRY := 6.0
 
 static func grade() -> Dictionary:
 	return {
-		"sky_energy": 0.35, "ambient": Color(0.30, 0.33, 0.38), "fog": Color(0.06, 0.07, 0.08), "fog_density": 0.0035,
-		"exposure": 1.2, "glow": 0.4, "light_a": Color(0.7, 0.78, 0.9), "light_energy": 0.9,
-		"light_rotation": Vector3(-55.0, 150.0, 0.0),
+		"sky_energy": 1.0, "ambient": Color(0.58, 0.7, 0.78), "fog": Color(0.11, 0.19, 0.22), "fog_density": 0.0022,
+		"exposure": 1.2, "glow": 0.55, "light_a": Color(0.78, 0.9, 1.0), "light_energy": 1.6,
+		"light_rotation": Vector3(-40.0, 140.0, 0.0),
 	}
+
+static func sky() -> Texture2D:
+	return Art.sky("blackwater")
 
 static func build(root: Node3D) -> Dictionary:
 	var s := Site.new()
@@ -89,6 +93,19 @@ static func build(root: Node3D) -> Dictionary:
 	# Gates: two monumental slabs at the chamber's ends, for the skyline.
 	s.trim(-30, 30, -149.5, -146, FLOOR, 8.0, rust)
 	s.trim(-30, 30, 146, 149.5, FLOOR, 8.0, rust)
+	# Lamp posts on the crest parapets and the outer verges: height for the eye, nothing to snag on.
+	var pole := s.m(Color(0.12, 0.13, 0.15), 0.5, 0.5)
+	var posts: Array = []
+	for x in range(-140, 141, 40):
+		posts.append_array([Vector3(x + 20, 1.2, -72.5), Vector3(x + 20, 1.2, -57.5)])
+	for z in range(-150, 151, 50):
+		posts.append_array([Vector3(-231, 0, z), Vector3(231, 0, z)])
+	for x in range(-140, 141, 56):
+		posts.append_array([Vector3(x, FLOOR, -149), Vector3(x, FLOOR, 149)])
+	for p: Vector3 in posts:
+		var tall := 16.0 if p.y < 0.0 else 8.0
+		s.trim(p.x - 0.15, p.x + 0.15, p.z - 0.15, p.z + 0.15, p.y, p.y + tall, pole)
+		s.trim(p.x - 0.7, p.x + 0.7, p.z - 0.4, p.z + 0.4, p.y + tall, p.y + tall + 0.35, white)
 	_pools(s, conc)
 	_graphs(s)
 	_loot(s)
@@ -99,6 +116,7 @@ static func build(root: Node3D) -> Dictionary:
 	fence.half = EDGE
 	fence.top = 60.0
 	root.add_child(fence)
+	Art.dress(root, "blackwater")
 	return s.info(-24.0)
 
 static func Builder_fill(s, p: Vector3) -> void:

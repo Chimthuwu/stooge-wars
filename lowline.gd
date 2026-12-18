@@ -20,6 +20,7 @@ extends RefCounted
 
 const Builder := preload("res://arena_builder.gd")
 const Navigation := preload("res://arena_navigation.gd")
+const Art := preload("res://arena_art.gd")
 
 const EDGE := Vector2(208.0, 178.0)
 const VOID_Y := -12.0
@@ -52,30 +53,13 @@ static var _mats := {}
 
 static func grade() -> Dictionary:
 	return {
-		"sky_energy": 0.45,
-		"ambient": Color(0.30, 0.34, 0.44),
-		"fog": Color(0.05, 0.07, 0.10),
-		"fog_density": 0.0045,
-		"exposure": 1.2,
-		"glow": 0.42,
-		"light_a": Color(0.55, 0.68, 0.95),
-		"light_energy": 0.9,
-		"light_rotation": Vector3(-48.0, 40.0, 0.0),
+		"sky_energy": 1.0, "ambient": Color(0.62, 0.62, 0.78), "fog": Color(0.2, 0.14, 0.18), "fog_density": 0.0018,
+		"exposure": 1.2, "glow": 0.55, "light_a": Color(0.8, 0.78, 1.0), "light_energy": 1.5,
+		"light_rotation": Vector3(-42.0, 40.0, 0.0),
 	}
 
-# A dark city sky with a sodium haze at the horizon.
 static func sky() -> Texture2D:
-	if _mats.has("sky"):
-		return _mats["sky"]
-	var image := Image.create(256, 128, false, Image.FORMAT_RGB8)
-	for y in 128:
-		var up := 1.0 - float(y) / 64.0
-		var col := Color(0.30, 0.18, 0.12).lerp(Color(0.02, 0.04, 0.09), clampf(up * 1.6, 0.0, 1.0)) if up >= 0.0 else Color(0.06, 0.05, 0.05)
-		for x in 256:
-			image.set_pixel(x, y, col)
-	var texture := ImageTexture.create_from_image(image)
-	_mats["sky"] = texture
-	return texture
+	return Art.sky("lowline")
 
 static func _m(color: Color, metallic: float = 0.1, rough: float = 0.85, glow: float = 0.0) -> StandardMaterial3D:
 	var key := [color, metallic, rough, glow]
@@ -128,6 +112,7 @@ static func build(root: Node3D) -> Dictionary:
 	_graphs(site)
 	_loot(site)
 	_lamps(site)
+	Art.dress(root, "lowline")
 	Builder.join_details(root)
 	var fence := Builder.Fence.new()
 	fence.name = "Fence"
@@ -206,14 +191,7 @@ static func _blocks(site: Site) -> void:
 	for b in BLOCKS:
 		var mat := _m(BRICK.lerp(CONCRETE, 0.25 * (i % 3)))
 		_box(site, b[0], b[1], b[2], b[3], 0, b[4], mat)
-		# Lit windows in two bands on the two long faces, and a cyan sign by the door side.
-		var win := _m(AMBER, 0.0, 0.5, 1.4)
-		for band in 2:
-			var y := 3.0 + band * 4.5
-			for x in range(int(b[0]) + 3, int(b[1]) - 3, 6):
-				if (x + band + i) % 3 != 0:
-					_trim(site, x, x + 2.2, b[2] - 0.05, b[2], y, y + 1.6, win)
-					_trim(site, x, x + 2.2, b[3], b[3] + 0.05, y, y + 1.6, win)
+		# Lit windows are drawn by the facade surface (arena_art.gd); here only the sign.
 		_trim(site, (b[0] + b[1]) * 0.5 - 2, (b[0] + b[1]) * 0.5 + 2, b[3], b[3] + 0.1, 8.5, 9.1, _m(CYAN, 0.0, 0.4, 1.6))
 		i += 1
 

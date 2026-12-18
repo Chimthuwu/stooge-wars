@@ -37,6 +37,30 @@ const SHOTS := {
 		["quarry_plateau", Vector3(-34, 9, -34), Vector3(0, 4, 0), "the plateau and its pillars, from the north-west"],
 		["quarry_ring", Vector3(40, 2.2, 40), Vector3(-10, 4, -10), "the open floor, from the south-east corner"],
 	],
+	MapCatalog.LOWLINE: [
+		["lowline_overview", Vector3(-150, 60, 150), Vector3(0, 0, 0), "the district from the south-west"],
+		["lowline_boulevard", Vector3(-158, 3, 100), Vector3(-158, 2, -60), "the boulevard, from the road"],
+		["lowline_depot", Vector3(-70, 3, -48), Vector3(40, 3, -48), "through the bus depot"],
+		["lowline_market", Vector3(-30, 4, 44), Vector3(-60, 2, 20), "the night market"],
+		["lowline_court", Vector3(30, 4, 36), Vector3(60, 2, 42), "the court"],
+		["lowline_roof", Vector3(66, 22, -40), Vector3(80, 14, -13), "the radio roof"],
+	],
+	MapCatalog.BLACKWATER_LOCK: [
+		["blackwater_overview", Vector3(-200, 70, 170), Vector3(0, -5, 0), "the lock from the south-west"],
+		["blackwater_upper", Vector3(-150, 5, -65), Vector3(150, 3, -65), "along the crest crossing"],
+		["blackwater_chamber", Vector3(-110, -8, 65), Vector3(0, -8, 65), "the lower crossing"],
+		["blackwater_gantry", Vector3(-140, 8, 0), Vector3(0, 6, 0), "the maintenance gantry"],
+		["blackwater_pump", Vector3(-60, -6, 40), Vector3(-85, -6, 0), "a pump house"],
+	],
+	MapCatalog.VICE_DISTRICT: [
+		["vice_overview", Vector3(-200, 80, 170), Vector3(0, 0, 0), "the district from the south-west"],
+		["vice_boulevard", Vector3(-180, 3, 130), Vector3(-180, 2, -60), "the neon boulevard"],
+		["vice_strip", Vector3(-150, 3, 0), Vector3(0, 3, 0), "the casino strip"],
+		["vice_casino", Vector3(-82, 2, -17), Vector3(-65, 3, -48), "the casino lobby"],
+		["vice_club", Vector3(70, 22, 30), Vector3(70, 3, 48), "the club"],
+		["vice_tunnel", Vector3(-110, -5, 85), Vector3(0, -6, 85), "the bypass tunnel"],
+		["vice_skywalk", Vector3(-12, 12, -48), Vector3(0, 8, 20), "the skywalk"],
+	],
 	MapCatalog.FOUNDRY: [
 		["foundry_core", Vector3(-22, 6, -22), Vector3(0, 5, 0), "the reactor floor"],
 	],
@@ -60,6 +84,8 @@ func _process(_delta: float) -> bool:
 	frame += 1
 	if maps.is_empty():
 		maps = SHOTS.keys()
+		if OS.get_environment("ONLY") != "":
+			maps = maps.filter(func(m): return str(m) in OS.get_environment("ONLY").split(","))
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path))
 	if frame == 2:
 		_build(maps[map_index])
