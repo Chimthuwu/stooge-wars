@@ -22,6 +22,8 @@ const Builder := preload("res://arena_builder.gd")
 const Navigation := preload("res://arena_navigation.gd")
 const Layout := preload("res://arena_site.gd")
 const Art := preload("res://arena_art.gd")
+const Civilians := preload("res://civilians.gd")
+const Life := preload("res://vice_life.gd")
 
 const EDGE := Vector2(208.0, 178.0)
 const VOID_Y := -12.0
@@ -103,6 +105,7 @@ static func build(root: Node3D) -> Dictionary:
 	site.root = root
 	_ground(site)
 	_blocks(site)
+	_living(site)
 	_depot(site)
 	_market(site)
 	_court(site)
@@ -167,7 +170,9 @@ static func _room(site: Site, x0: float, x1: float, z0: float, z1: float, h: flo
 	_box(site, x0, x1, z0, z1, h, h + 0.4, mat)
 
 static func _ground(site: Site) -> void:
-	Builder.add_box(site.root, "Street", Vector3(0, -0.5, 0), Vector3(420, 1, 360), _m(ASPHALT, 0.2, 0.55))
+	# Leave an opening for the cellar stairs and floor.
+	for slab in [[-210, -20, -180, 180], [20, 210, -180, 180], [-20, 20, -180, -106], [-20, 20, -80, 180]]:
+		_box(site, slab[0], slab[1], slab[2], slab[3], -1, 0, _m(ASPHALT, 0.2, 0.55))
 	for patch in [Vector4(-20, 70, 14, 9), Vector4(60, 100, 10, 7), Vector4(-90, -20, 12, 8), Vector4(20, 10, 9, 14)]:
 		_trim(site, patch.x - patch.z, patch.x + patch.z, patch.y - patch.w, patch.y + patch.w, 0.0, 0.025, _m(PATCH, 0.4, 0.3))
 	# The perimeter wall, outside the boulevard.
@@ -245,10 +250,58 @@ static func _blocks(site: Site) -> void:
 	var i := 0
 	for b in BLOCKS:
 		var mat := _m(BRICK.lerp(CONCRETE, 0.25 * (i % 3)))
-		_box(site, b[0], b[1], b[2], b[3], 0, b[4], mat)
+		if i == 16:
+			# A public house in place of the solid block; its cellar is below the street.
+			_room(site, b[0], b[1], b[2], b[3], 5.0, "s", 0.0, 5.0, mat)
+			_box(site, b[0], b[1], b[2], b[3], 5.4, b[4], mat)
+		else:
+			_box(site, b[0], b[1], b[2], b[3], 0, b[4], mat)
 		# Lit windows are drawn by the facade surface (arena_art.gd); here only the sign.
 		_trim(site, (b[0] + b[1]) * 0.5 - 2, (b[0] + b[1]) * 0.5 + 2, b[3], b[3] + 0.1, 8.5, 9.1, _m(CYAN, 0.0, 0.4, 1.6))
 		i += 1
+
+
+# A neighbourhood canteen above a communal cellar, reached by a gentle flight.
+static func _living(site: Site) -> void:
+	var wall := _m(CONCRETE)
+	var wood := _m(Color("654631"))
+	var lamp := _m(AMBER, 0.0, 0.5, 1.5)
+	# Restore the canteen floor around the cellar opening.
+	_box(site, -20, 20, -106, -80, -4.4, -4.0, wall)
+	_box(site, -20, -8, -106, -80, -1, 0, wall)
+	_box(site, 8, 20, -106, -80, -1, 0, wall)
+	_box(site, -8, 8, -106, -104, -1, 0, wall)
+	_box(site, -8, 8, -82, -80, -1, 0, wall)
+	_stairs(site, "CellarStairs", Vector3(0, -4, -103), Vector3(0, 0, -83), 4.0)
+	for x in [-19.5, 19.5]:
+		_box(site, x - 0.5, x + 0.5, -106, -80, -4, 0, wall)
+	for z in [-105.5, -80.5]:
+		_box(site, -20, 20, z - 0.5, z + 0.5, -4, 0, wall)
+	# Counter and tables leave the entrance and stairs clear.
+	_box(site, -26, -23, -100, -85, 0, 1.1, wood)
+	for x in [12.0, 16.0]:
+		for z in [-96.0, -89.0]:
+			_box(site, x - 1, x + 1, z - 0.7, z + 0.7, 0, 0.8, wood)
+	# Storage and shared work surfaces give the cellar a purpose.
+	_box(site, 14, 18, -105, -103.5, -4, -2.7, wood)
+	_box(site, -18, -15, -104, -102, -4, -3.0, wood)
+	_box(site, -18, -14, -88, -86, -4, -3.2, wood)
+	for z in [-100.0, -90.0]:
+		_trim(site, -18, -17, z, z + 3, -0.15, -0.05, lamp)
+	var crowd := Civilians.new()
+	crowd.name = "LowlineCivilians"
+	site.root.add_child(crowd)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8124
+	crowd.add("work", Life._look(rng, false, false), Vector3(-27, 0, -93), -PI / 2)
+	crowd.add("idle", Life._look(rng, true, false), Vector3(11, 0, -85), PI)
+	crowd.add("walk", Life._look(rng, false, false), Vector3(12, -4, -102), 0, {"b": Vector3(12, -4, -85), "speed": 1.0})
+	crowd.add("idle", Life._look(rng, true, false), Vector3(-12, -4, -99), 0)
+	site.node("canteen_door", Vector3(0, 0.2, -74))
+	site.node("canteen_stair", Vector3(0, 0.2, -83))
+	site.node("cellar_stair", Vector3(0, -3.8, -103))
+	site.node("cellar", Vector3(12, -3.8, -100))
+	site.chain(["off_n", "canteen_door", "canteen_stair", "cellar_stair", "cellar"])
 
 static func _depot(site: Site) -> void:
 	var mat := _m(CONCRETE)
@@ -452,3 +505,4 @@ static func _graphs(site: Site) -> void:
 	site.chain(["alley_a", "w_gr"])
 	site.chain(["r_hub", "e_gr"])
 	site.chain(["e_gr", "bal_foot"])
+
