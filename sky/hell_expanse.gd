@@ -420,8 +420,23 @@ func _south() -> void:
 	for z in [61.0, 83.0]:
 		for s in [-1.0, 1.0]:
 			b.wall(key, P(s * 8.5, 5.0, z), Vector3(5.0, 10.0, 3.0))
+			# Carry the lintel on corbelled shoulders, with a dark course below each cap.
+			b.ornament(key, P(s * 8.5, 10.85, z), Vector3(4.9, 1.8, 2.94), 0.0, Build.STONE)
+			for y in [6.8, 11.56]:
+				b.ornament(key, P(s * 8.5, y - 0.3, z), Vector3(5.24, 0.18, 3.24), 0.0, Build.IRON)
+				b.ornament(key, P(s * 8.5, y, z), Vector3(5.55, 0.46, 3.55))
+			for dx in [-1.75, 1.75]:
+				b.ornament(key, P(s * 8.5 + dx, 4.72, z), Vector3(0.54, 3.6, 3.36))
 		b.arch(key, P(-6.0, 7.0, z), P(6.0, 7.0, z), 4.2, 3.0, 0.9, z)
 		b.ornament(key, P(0, 12.6, z), Vector3(22.0, 1.6, 3.2))
+		b.ornament(key, P(0, 13.55, z), Vector3(22.8, 0.36, 3.66))
+		# Hang the lanterns off the inside shoulders, well above the walk.
+		var side := 1.0 if z < 72.0 else -1.0
+		for s in [-1.0, 1.0]:
+			b.ornament(key, P(s * 6.2, 6.55, z + side * 2.0), Vector3(0.24, 0.25, 2.4), 0.0, Build.IRON)
+			b.ornament(key, P(s * 5.7, 6.55, z + side * 3.0), Vector3(1.2, 0.23, 0.24), 0.0, Build.IRON)
+			_lamp(P(s * 5.2, 3.6, z + side * 3.0), Color(0.64, 0.86, 1.0), 3.6, 11.0, key)
+			level.lights.back().set_meta("steady", true)
 	b.wall(key, P(-11.4, 1.6, 72), Vector3(1.2, 3.2, 18.0))
 	for z in [65.5, 78.5]:
 		b.wall(key, P(11.4, 1.6, z), Vector3(1.2, 3.2, 5.0))
