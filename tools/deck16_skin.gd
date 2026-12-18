@@ -25,6 +25,24 @@ const KINDS := {
 	"window": [Color(0.26, 0.16, 0.30), 3, 3, MAGENTA, "lamp", 0.6],
 }
 
+# Kinds that are bare metal, and how each is finished.
+const METAL := {"floor": "tread", "trim": "brushed", "pillar": "brushed", "crate": "brushed", "base": "brushed"}
+
+# Brightness of a metal tile at (u, v), and how high the surface stands there.
+static func _metal(finish: String, u: float, v: float, noise: FastNoiseLite) -> Vector2:
+	if finish == "tread":
+		# Diamond plate: short raised bars, turning a quarter from each square to the next.
+		var cell := Vector2(u * 8.0, v * 8.0)
+		var p := Vector2(fposmod(cell.x, 1.0) - 0.5, fposmod(cell.y, 1.0) - 0.5).rotated(PI * 0.25)
+		if (floori(cell.x) + floori(cell.y)) % 2 == 0:
+			p = Vector2(p.y, p.x)
+		var bar := 1.0 - smoothstep(0.7, 1.0, Vector2(p.x / 0.42, p.y / 0.11).length())
+		return Vector2(1.25 + 0.3 * bar + 0.14 * noise.get_noise_2d(u * 900.0, v * 40.0), 0.35 + 0.65 * bar)
+	# Brushed: fine streaks along one way, under two broad soft highlights.
+	var streak := 0.22 * noise.get_noise_2d(u * 12.0, v * 2200.0) + 0.12 * noise.get_noise_2d(u * 40.0, v * 900.0)
+	var sheen := 0.55 * pow(maxf(0.0, sin((u * 0.7 + v) * TAU)), 4.0)
+	return Vector2(1.35 + streak + sheen, 1.0)
+
 static func kind_of(tex_name: String) -> String:
 	var n := tex_name.to_lower()
 	if n.contains("lit") or n.contains("light") or n.contains("panel"):
@@ -93,6 +111,10 @@ static func _tile(mat: StandardMaterial3D, kind: String, cache: Dictionary) -> v
 				var k := tone * grime * lerpf(0.32, 1.0, h)
 				var c := Color(base.r * k, base.g * k, base.b * k)
 				var e := Color.BLACK
+				if METAL.has(kind):
+					var finish := _metal(METAL[kind], u, v, noise)
+					c = Color(c.r * finish.x, c.g * finish.x, c.b * finish.x)
+					h *= finish.y
 				if _lit(spec[4], u, v):
 					c = neon.lerp(Color.WHITE, 0.3)
 					e = neon
@@ -112,6 +134,11 @@ static func _tile(mat: StandardMaterial3D, kind: String, cache: Dictionary) -> v
 	mat.normal_texture = maps[2]
 	mat.roughness = 0.5
 	mat.metallic = 0.25
+	if METAL.has(kind):
+		# Shiny, but not a full mirror: these rooms have little sky to reflect.
+		mat.roughness = 0.22
+		mat.metallic = 0.6
+		mat.metallic_specular = 0.9
 	if float(KINDS[kind][5]) > 0.0:
 		mat.emission_enabled = true
 		mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD

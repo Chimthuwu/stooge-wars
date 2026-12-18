@@ -282,7 +282,7 @@ static func _pool(site: Site, k: int) -> void:
 	var s := -1.0 if k == 0 else 1.0
 	var cz := 95.0 if k == 0 else -95.0
 	var cx := 122.0 * s
-	var mat := _m(STEELC.lightened(0.05))
+	var mat := _m(STEELC.lightened(0.05), 0.6, 0.35)
 	# Yard walls on the north and south, a pedestrian exit through the inner end, and a roofed bay.
 	_box(site, minf(cx - 28.0, cx + 28.0), maxf(cx - 28.0, cx + 28.0), cz - 12.5, cz - 11.5, 0, 5, mat)
 	_box(site, minf(cx - 28.0, cx + 28.0), maxf(cx - 28.0, cx + 28.0), cz + 11.5, cz + 12.5, 0, 5, mat)

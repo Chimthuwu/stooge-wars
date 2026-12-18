@@ -6,7 +6,7 @@ extends RefCounted
 const CODE := """
 shader_type spatial;
 uniform vec3 tint;
-uniform int mode = 2; // 0 street, 1 facade with windows, 2 concrete
+uniform int mode = 2; // 0 street, 1 facade with windows, 2 concrete, 3 polished metal
 uniform vec3 win_a;
 uniform vec3 win_b;
 uniform vec3 pool;
@@ -33,6 +33,7 @@ void fragment() {
 	vec3 col = tint * (0.7 + 0.6 * n);
 	float rough = 0.85;
 	vec3 glow = vec3(0.0);
+	float metal = 0.0;
 	if (mode == 0 && flat_face) {
 		vec2 seam = abs(fract(uv / 6.0) - 0.5);
 		col *= 1.0 - 0.3 * step(0.49, max(seam.x, seam.y)) * near;
@@ -62,6 +63,25 @@ void fragment() {
 		col *= 1.0 + 0.5 * step(f.y, 0.07);        // floor ledges
 		col *= 1.0 - 0.25 * step(f.x, 0.035);      // pilaster joints
 		if (wp.y < 1.0) col *= 0.55;
+	} else if (mode == 3) {
+		// Brushed plate with a painted-on reflection, so it shines without screen-space reflections.
+		float streak = noise(vec2(uv.x * 0.5, uv.y * 38.0)) - 0.5;
+		col = tint * (1.05 + 0.45 * streak * near);
+		vec2 panel = fract(uv / vec2(2.0, 2.0));
+		float seam = max(step(panel.x, 0.012), step(panel.y, 0.012));
+		if (flat_face) {
+			vec2 cell = uv * 4.0;
+			vec2 p = fract(cell) - 0.5;
+			p = mat2(vec2(0.707, -0.707), vec2(0.707, 0.707)) * p;
+			if (mod(floor(cell.x) + floor(cell.y), 2.0) < 1.0) p = p.yx;
+			col *= 1.0 + 0.5 * (1.0 - smoothstep(0.7, 1.0, length(p / vec2(0.42, 0.11)))) * near;
+		}
+		col *= 1.0 - 0.5 * seam * near;
+		vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
+		float band = pow(max(0.0, sin(r.y * 7.0 + r.x * 3.0 + streak * 0.6)), 6.0);
+		glow = (col * 0.5 + pool * 0.25) * band * 0.55 + pool * smoothstep(-0.1, 0.5, r.y) * 0.05;
+		rough = 0.2;
+		metal = 0.7;
 	} else {
 		vec2 panel = fract(uv / vec2(4.0, 3.0));
 		col *= 1.0 - 0.35 * max(step(panel.x, 0.015), step(panel.y, 0.02)) * near;
@@ -69,6 +89,7 @@ void fragment() {
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;
+	METALLIC = metal;
 	EMISSION = glow;
 }
 """
@@ -122,6 +143,9 @@ static func dress(root: Node3D, theme: String) -> void:
 			tint = t.street
 		elif t.facades and size.y >= 9.0 and maxf(size.x, size.z) >= 8.0:
 			mode = 1
+		elif mat.metallic >= 0.5 and minf(size.x, size.z) <= 8.0:
+			mode = 3
+			tint = tint.lerp(Color(0.62, 0.64, 0.70), 0.35)
 		piece.material_override = _material(tint, mode, theme)
 
 # A night sky with a glowing horizon and a far skyline of lit towers.
