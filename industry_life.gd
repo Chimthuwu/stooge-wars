@@ -18,7 +18,7 @@ static func build(root: Node3D, quarry: bool) -> void:
 		_station(root, Vector3(45, 0, -122), "WORKSHOP / TOOL ISSUE", metal, light)
 		crowd.add("work", Life._look(rng, false, false), Vector3(45, 0, -120), PI)
 		crowd.add("walk", Life._look(rng, true, false), Vector3(24, 0, -115), 0.0, {"b": Vector3(65, 0, -115), "speed": 1.1})
-		crowd.add("work", Life._look(rng, true, false), Vector3(76, 6, -120), PI)
+		crowd.add("work", Life._look(rng, true, false), Vector3(79, 6, -120), PI)
 		crowd.add("idle", Life._look(rng, false, false), Vector3(28, 6, -99), 0.0)
 	else:
 		_dockside(root, crowd, rng)

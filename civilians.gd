@@ -63,6 +63,7 @@ class Person extends AnimatableBody3D:
 	var down := 0.0
 	var seat_height := 0.0
 	var drinking := false
+	var cup: MeshInstance3D
 
 	func civilian_hurt(amount: int, origin: Vector3) -> void:
 		crowd.hurt(self, amount, origin)
@@ -121,6 +122,18 @@ func sit(look: Array, seat_top: Vector3, yaw: float, drinking := false) -> Perso
 	var p := add("sit", look, seat_top - Vector3.UP * 0.72, yaw)
 	p.seat_height = seat_top.y
 	p.drinking = drinking
+	if drinking:
+		var cup := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.045
+		mesh.bottom_radius = 0.035
+		mesh.height = 0.13
+		cup.mesh = mesh
+		cup.position = Vector3(0, -0.31, -0.02)
+		cup.material_override = Builder.create_material(Color(0.5, 0.35, 0.2), 0.2, 0.35)
+		cup.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.parts.r_elbow.add_child(cup)
+		p.cup = cup
 	Vehicles.pose_seated(p.parts, false)
 	return p
 
@@ -230,6 +243,8 @@ func _physics_process(delta: float) -> void:
 		p.rotation.y = yaw
 		if near > ANIMATE or not p.visible:
 			continue
+		if is_instance_valid(p.cup):
+			p.cup.visible = p.flee <= 0.0 and p.strayed.length() < 0.05
 		if p.role == "sit" and p.flee <= 0.0 and velocity == Vector3.ZERO and p.strayed.length() < 0.05:
 			Vehicles.pose_seated(p.parts, false)
 			if p.drinking:

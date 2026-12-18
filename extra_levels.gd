@@ -545,7 +545,7 @@ static func build_yard(root: Node3D) -> Dictionary:
 			# Start the upper flight beyond the landing, leaving headroom above the
 			# last metre of the lower flight.
 			var start: Vector3 = route[i]
-			if i == 1:
+			if i == 1 and absf(route[2].z - route[1].z) > 13.0:
 				start.z += signf(route[2].z - route[1].z) * 2.0
 			Builder.add_ramp(root, "FloatRamp", start, route[i + 1], 6.0, tech, trim)
 			ramps.append({"entry": start, "landing": route[i + 1]})

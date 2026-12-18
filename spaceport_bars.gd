@@ -30,6 +30,26 @@ static func build(site, center: Vector3, index: int, crowd: Node3D) -> void:
   p.call(Vector3(-2.85,1.9,-2.4+i*0.46), Vector3(0.12,0.35,0.12), [Color(0.25,0.45,0.30),Color(0.5,0.27,0.12),Color(0.35,0.42,0.48)][i%3], false, "metal")
  p.call(Vector3(-2.65,0.6,-3.2), Vector3(1.0,1.2,0.9), metal, true, "metal")
  p.call(Vector3(2.6,0.52,-2.65), Vector3(1.0,1.04,1.0), dark, true, "metal")
+ # Each establishment keeps its own equipment and decoration.
+ if index == 0:
+  # A salvaged flight console and a lit star chart above the counter.
+  p.call(Vector3(2.95,1.65,-0.7), Vector3(0.18,1.0,2.8), metal, false, "metal")
+  for n in 6:
+   p.call(Vector3(2.83,1.65,-1.8+n*0.43), Vector3(0.05,0.12,0.18), lamp, false, "lamp")
+  p.call(Vector3(-2.8,2.55,1.8), Vector3(0.15,0.7,1.6), Color(0.18,0.27,0.31), false, "metal")
+ elif index == 1:
+  # A compact kitchen with a hood, stove, and warm lanterns.
+  p.call(Vector3(2.65,0.6,-3.2), Vector3(1.1,1.2,0.7), metal, true, "metal")
+  p.call(Vector3(2.65,2.25,-3.3), Vector3(1.3,0.45,0.6), dark, false, "metal")
+  for z in [-1.6,0.0,1.6]:
+   p.call(Vector3(2.8,2.6,z), Vector3(0.4,0.7,0.4), lamp, false, "lamp")
+ else:
+  # The old jukebox and a scarred gambling table occupy the far wall.
+  p.call(Vector3(2.75,0.85,-2.6), Vector3(0.7,1.7,0.8), metal, true, "metal")
+  p.call(Vector3(2.36,1.05,-2.6), Vector3(0.08,0.7,0.5), lamp, false, "lamp")
+  p.call(Vector3(2.35,0.46,0.9), Vector3(1.4,0.9,1.6), wood, true, "metal")
+  for z in [0.55,1.15]:
+   p.call(Vector3(2.3,0.94,z), Vector3(0.25,0.05,0.25), dark, false, "metal")
  var rng := RandomNumberGenerator.new()
  rng.seed = 4250 + index
  crowd.add("work", Life._look(rng, false, false), center + Vector3(-2.1,0,-0.4), -PI/2)
