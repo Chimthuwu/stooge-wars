@@ -142,7 +142,8 @@ static func _venue(s, crowd: Node3D, plan, rng: RandomNumberGenerator, index: in
 			for x in [-6.0, -3.0, 0.0, 2.0]:
 				p.call(x - 0.4, x + 0.4, 1.2, 2.0, 0.0, 0.55, inner, false)
 				if rng.randf() < 0.75:
-					person.call("idle", x, 2.3, PI, rng.randf() < 0.2)
+					var seat := Life._at(c, f, x, 1.6)
+					crowd.sit(Life._look(rng, rng.randf() < 0.2, false), Vector3(seat.x, 0.55, seat.y), Life._yaw(f) + PI, true)
 			# Booths down the far wall, the bar, and the dressing corridor behind the stage.
 			for z in [-3.5, 0.5]:
 				p.call(-w + 0.4, -w + 3.0, z - 0.2, z, 0.0, 1.6, inner)

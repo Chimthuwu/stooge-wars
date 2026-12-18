@@ -7,8 +7,8 @@ const LOOK_PERIOD := 420.0
 # [seconds into the loop, look]. Between two stops the looks are blended.
 const STOPS := [[0.0, 0], [55.0, 0], [125.0, 1], [185.0, 2], [310.0, 2], [365.0, 1], [420.0, 0]]
 const LOOKS := [
-	{"from": Vector3(-14, -124, 0), "sun": Color(1.0, 0.55, 0.28), "power": 0.95, "ambient": Color(0.46, 0.33, 0.32), "fill": 0.62,
-		"fog": Color(0.40, 0.22, 0.15), "haze": 0.0030, "exposure": 0.86, "zenith": Color(0.20, 0.17, 0.30), "horizon": Color(0.86, 0.40, 0.19), "night": 0.0},
+	{"from": Vector3(-55, -124, 0), "sun": Color(1.0, 0.82, 0.60), "power": 1.05, "ambient": Color(0.49, 0.43, 0.40), "fill": 0.75,
+		"fog": Color(0.55, 0.43, 0.34), "haze": 0.0025, "exposure": 0.90, "zenith": Color(0.19, 0.30, 0.46), "horizon": Color(0.76, 0.59, 0.42), "night": 0.0},
 	{"from": Vector3(-4, -116, 0), "sun": Color(1.0, 0.33, 0.22), "power": 0.45, "ambient": Color(0.33, 0.22, 0.39), "fill": 0.66,
 		"fog": Color(0.21, 0.09, 0.15), "haze": 0.0032, "exposure": 0.92, "zenith": Color(0.055, 0.045, 0.15), "horizon": Color(0.58, 0.15, 0.17), "night": 0.5},
 	{"from": Vector3(-38, 40, 0), "sun": Color(0.50, 0.61, 1.0), "power": 0.42, "ambient": Color(0.19, 0.23, 0.43), "fill": 0.72,

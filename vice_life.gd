@@ -237,6 +237,10 @@ static func _club(s, life: Life, rng: RandomNumberGenerator, centre: Vector2, fa
 	for i in 8:
 		var by := 0.2 + i * 0.6
 		_part(s, centre, facing, -9.38, -9.2, by, by + 0.16, 1.6, 2.1, _glow(s, NEONS[i % NEONS.size()], 1.2), false)
+	for z in [0.8, 2.0, 3.2, 4.4]:
+		_part(s, centre, facing, -7.2, -6.6, z - 0.3, z + 0.3, 0.0, 0.55, bar, false)
+		var seat := _at(centre, facing, -6.9, z)
+		life.crowd.sit(_look(rng, rng.randf() < 0.5, false), Vector3(seat.x, 0.55, seat.y), _yaw(facing) + PI * 0.5, true)
 	for table in [Vector2(6.5, 1.0), Vector2(6.5, 4.8), Vector2(2.6, 5.0)]:
 		_part(s, centre, facing, table.x - 0.7, table.x + 0.7, table.y - 0.7, table.y + 0.7, 0.9, 1.0, bar, false)
 		_part(s, centre, facing, table.x - 0.1, table.x + 0.1, table.y - 0.1, table.y + 0.1, 0, 0.9, bar, false)

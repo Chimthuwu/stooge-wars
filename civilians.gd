@@ -109,8 +109,6 @@ func add(role: String, look: Array, at: Vector3, yaw: float, extra: Dictionary =
 	p.add_child(rig)
 	var glow := Fighter.glow_of(look)
 	p.parts = Fighter.build(rig, look, Builder.create_material(glow, 0.3, 0.5, glow, 0.75))
-	if is_instance_valid(p.parts.get("gun")):
-		p.parts.gun.visible = false
 	p.parts.gun.visible = false
 	for mesh: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
