@@ -88,7 +88,7 @@ func _process(_delta: float) -> bool:
 		var day: Node = game.arena_root.get_node_or_null("DustbowlSky")
 		if day:
 			day.frozen = true
-			day.clock = item[5] if item.size() > 5 else 20.0
+			day.clock = (item[5] if item.size() > 5 else 20.0) * day.cycle_seconds / day.LOOK_PERIOD
 	else:
 		game.camera.global_rotation = Vector3(0, item[2], 0)
 	held += 1

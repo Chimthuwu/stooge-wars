@@ -1,8 +1,9 @@
 extends Node
-# Dustbowl Divide's day: late afternoon, sunset, night, and back again, on a seven minute loop. It
+# Dustbowl Divide's day: late afternoon, sunset, night, and back again. It
 # owns the arena's sky, key light, ambient and fog while the map is up, and gives the sky back after.
 
-const PERIOD := 420.0
+const PERIOD := 1200.0
+const LOOK_PERIOD := 420.0
 # [seconds into the loop, look]. Between two stops the looks are blended.
 const STOPS := [[0.0, 0], [55.0, 0], [125.0, 1], [185.0, 2], [310.0, 2], [365.0, 1], [420.0, 0]]
 const LOOKS := [
@@ -32,6 +33,7 @@ void sky() {
 """
 
 var clock := 0.0
+@export_range(60.0, 7200.0, 1.0) var cycle_seconds := PERIOD
 var frozen := false           # screenshots and tests hold one moment
 var game: Node
 var material := ShaderMaterial.new()
@@ -48,7 +50,7 @@ func _ready() -> void:
 	material.shader = shader
 
 func look_at_time(seconds: float) -> Dictionary:
-	var t := fposmod(seconds, PERIOD)
+	var t := fposmod(seconds, maxf(cycle_seconds, 1.0)) * LOOK_PERIOD / maxf(cycle_seconds, 1.0)
 	for i in STOPS.size() - 1:
 		if t <= STOPS[i + 1][0]:
 			var k := smoothstep(0.0, 1.0, (t - STOPS[i][0]) / (STOPS[i + 1][0] - STOPS[i][0]))
@@ -68,7 +70,10 @@ func _process(delta: float) -> void:
 	if game == null or not is_instance_valid(game.world_environment):
 		return
 	if not frozen:
-		clock += delta
+		if game.mp.connected():
+			clock = game.mp.match_clock
+		else:
+			clock += delta
 	var look := look_at_time(clock)
 	var environment: Environment = game.world_environment.environment
 	var key: DirectionalLight3D = game.arena_key_light

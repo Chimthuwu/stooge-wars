@@ -162,10 +162,24 @@ ROOM (host)
 CHEATS (alone, or with cheats on)
   god               fly  (noclip: WASD, jump up, crouch down, sprint fast)
   give              every gun, endless ammo
-  heal""")
+  heal
+  dusttime <seconds|live>   preview Dustbowl lighting locally""")
 		"maps":
 			for i in game.SKY:
 				say("  " + MapCatalog.name_of(i))
+		"dusttime":
+			var sky = game.arena_root.get_node_or_null("DustbowlSky") if is_instance_valid(game.arena_root) else null
+			if sky == null:
+				say("dusttime is available in Dustbowl Divide")
+			elif arg == "live":
+				sky.frozen = false
+				say("Dustbowl clock resumed")
+			elif arg.is_valid_float():
+				sky.clock = fposmod(float(arg), sky.cycle_seconds)
+				sky.frozen = true
+				say("Dustbowl preview frozen at %.1f seconds (local only)" % sky.clock)
+			else:
+				say("dusttime <seconds|live>")
 		"map":
 			var wanted := " ".join(words.slice(1))
 			for i in game.SKY:
