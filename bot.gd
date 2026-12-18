@@ -235,7 +235,7 @@ func _pick_target() -> void:
 			best_distance = distance
 	player = best
 
-func damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, visual_feedback: bool = true, attacker: int = 0) -> void:
+func damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, visual_feedback: bool = true, attacker: int = 0, head: bool = false) -> void:
 	if shrink_left > 0.0:
 		amount = ceili(amount * SHRINK_TAKEN)
 	Fighter.react(bot_parts, bot_jiggle, "elimination" if amount > 0 and int(bot.get_meta("health", 100)) - amount <= 0 else "damage")
@@ -253,10 +253,11 @@ func damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = fal
 		)
 	bot.set_meta("health", int(bot.get_meta("health", 100)) - amount)
 	if int(bot.get_meta("health")) <= 0:
+		var fell_at: Vector3 = bot.global_position
 		game._spawn_elimination_burst(bot.global_position, true)
 		var where: Vector3 = game.mp.spawn_point(id)
 		respawn(where)
-		game.mp.died(id, attacker)
+		game.mp.died(id, attacker, head, fell_at)
 
 func _make_bot() -> void:
 	bot = CharacterBody3D.new()

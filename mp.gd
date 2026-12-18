@@ -70,6 +70,11 @@ var score_wait := 0.0
 # scores the same death twice.
 var deaths: Dictionary = {}       # id -> deaths this machine has sent for it (its own and its bots)
 var deaths_seen: Dictionary = {}  # id -> the highest death number received
+# The skull (three headshot kills in a row) and who holds it, with the running
+# headshot-kill counts behind it. The same death messages reach every machine,
+# so the whole room agrees on the holder without extra talk.
+var skull_holder := 0
+var headstreaks: Dictionary = {}  # id -> headshot kills in a row
 var materials: Dictionary = {}
 var monkeys: Dictionary = {} # key -> [damage, when]: shared hits on the open worlds' monkeys
 
@@ -228,6 +233,11 @@ func begin_match() -> void:
 	match_over = false
 	score_wait = 0.0
 	deaths_seen.clear()
+	skull_holder = 0
+	headstreaks.clear()
+	game.announcer.reset()
+	game.hellhogs.clear()
+	game.reset_skull()
 
 # The host ends the match for everyone, with its own scores.
 func end_match() -> void:
@@ -387,6 +397,8 @@ func color_of_bot(index: int, team: int) -> Color:
 func reset_scores() -> void:
 	scores.clear()
 	team_scores = [0, 0]
+	skull_holder = 0
+	headstreaks.clear()
 
 # Puts every bot back on a spawn point.
 func respawn_bots() -> void:
@@ -437,8 +449,9 @@ func spawn_point(id: int) -> Vector3:
 
 # ---------------------------------------------------------------- damage and score
 
-# One fighter hurt another. Whoever owns the victim applies it.
-func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool = false, feedback: bool = true) -> void:
+# One fighter hurt another. Whoever owns the victim applies it. `head` marks a
+# shot that struck the fighter's head zone.
+func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool = false, feedback: bool = true, head: bool = false) -> void:
 	# A vehicle's health is the host's; arena_riding.gd sends the hit there.
 	if game.riding and game.riding.is_vehicle(body):
 		game.riding.hit(body, amount, attacker, origin)
@@ -447,32 +460,42 @@ func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool =
 	if body != null and body.has_method("civilian_hurt"):
 		body.civilian_hurt(amount, origin)
 		return
+	if body != null and body is Node3D and body.get_meta("hellhog", false):
+		game.hellhogs.hurt(body, amount, attacker)
+		return
 	var victim := id_of(body)
 	if victim == 0:
 		return
+	# The skull sharpens the holder's aim: headshots bite half again as hard.
+	if head and skull_holder == attacker and hostile(attacker, victim):
+		amount = ceili(amount * 1.5)
 	if victim == me():
-		game._player_damage(amount, origin, directional, attacker)
+		game._player_damage(amount, origin, directional, attacker, head)
 	elif bots.has(victim):
-		bots[victim].damage(amount, origin, directional, feedback, attacker)
+		bots[victim].damage(amount, origin, directional, feedback, attacker, head)
 	else:
 		if directional:
 			game._play_cue_3d("impact", origin)
 		_react_peer(victim, "damage")
 		var owner_id := host_id if peers[victim].bot else victim
-		send({"t": "hit", "to": owner_id, "v": victim, "by": attacker, "d": amount, "o": [origin.x, origin.y, origin.z]})
+		send({"t": "hit", "to": owner_id, "v": victim, "by": attacker, "d": amount, "o": [origin.x, origin.y, origin.z], "h": head})
 
-# Called by the machine that owns the victim.
-func died(victim: int, by: int) -> void:
+# Called by the machine that owns the victim. `at` is where the body fell,
+# taken before its respawn moves it.
+func died(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF) -> void:
 	deaths[victim] = int(deaths.get(victim, 0)) + 1
 	if connected():
-		send({"t": "dead", "v": victim, "by": by, "n": deaths[victim], "mid": match_id})
-	_record(victim, by)
+		var message := {"t": "dead", "v": victim, "by": by, "n": deaths[victim], "mid": match_id, "hs": head}
+		if at != Vector3.INF:
+			message.x = [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)]
+		send(message)
+	_record(victim, by, head, at)
 
 func _react_peer(id: int, event: String) -> void:
 	if peers.has(id) and peers[id].has("parts") and peers[id].has("walk"):
 		Fighter.react(peers[id].parts, peers[id].walk, event)
 
-func _record(victim: int, by: int) -> void:
+func _record(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF) -> void:
 	_react_peer(victim, "defeat")
 	var scored := by > 0 and hostile(by, victim) and fighters().has(by) and not match_over
 	if scored:
@@ -483,7 +506,30 @@ func _record(victim: int, by: int) -> void:
 		if by == me():
 			game._feedback("%s ELIMINATED" % name_of(victim), 2.0, 3)
 			game._play_cue("elimination")
-	game.hud_ui.add_kill(name_of(by) if scored else "", color_of(by) if scored else Color.WHITE, name_of(victim), color_of(victim))
+	game.hud_ui.add_kill(name_of(by) if scored else "", color_of(by) if scored else Color.WHITE, name_of(victim), color_of(victim), head)
+	# The skull: headshot kills in a row. A plain kill breaks the run; a death
+	# ends it and drops the skull where its holder fell.
+	if scored:
+		if head:
+			headstreaks[by] = int(headstreaks.get(by, 0)) + 1
+		else:
+			headstreaks[by] = 0
+		if skull_holder != by and int(headstreaks.get(by, 0)) >= 3:
+			game.grant_skull(by)
+	if victim == skull_holder:
+		var body = body_of(victim)
+		var fell: Vector3 = at if at != Vector3.INF else (body.global_position if body else Vector3.ZERO)
+		game.drop_skull(fell)
+		skull_holder = 0
+		headstreaks[victim] = 0
+	elif victim in headstreaks:
+		headstreaks[victim] = 0
+	game.announcer.on_kill(by if scored else 0, victim, head and scored)
+	# A fifth kill without dying (and every fifth after) sends the hellhogs in.
+	if scored and int(game.announcer.sprees.get(by, 0)) % 5 == 0 and game.arena_choice < game.SKY:
+		game.hellhogs.on_streak(by)
+	if game.hellhogs.streaker == victim:
+		game.hellhogs.clear()
 	# Only the host's scores can end a match; a client's copy may be a message behind.
 	if authority() and (game.game_state == "playing" or game.game_state == "paused"):
 		game._check_end()
@@ -954,14 +1000,21 @@ func _receive(m: Dictionary) -> void:
 				return
 			var victim := int(m.get("v", 0))
 			var by := int(m.get("by", 0))
-			# Only the host may speak for a bot.
-			if by != from and not (from == host_id and by >= FIRST_BOT):
+			# Only the host may speak for a bot; the hogs speak with by 0 from the host.
+			if by != from and not (from == host_id and (by >= FIRST_BOT or by == 0)):
 				return
 			var amount := clampi(int(m.get("d", 0)), 0, 100)
+			var head := bool(m.get("h", false))
 			if victim == me():
-				game._player_damage(amount, _vector(m.get("o")), true, by)
+				game._player_damage(amount, _vector(m.get("o")), true, by, head)
 			elif bots.has(victim):
-				bots[victim].damage(amount, _vector(m.get("o")), true, true, by)
+				bots[victim].damage(amount, _vector(m.get("o")), true, true, by, head)
+		"skull":
+			# Someone claimed the skull off the ground. Only the claim itself travels.
+			var taker := int(m.get("id", 0))
+			if taker == from or (taker >= FIRST_BOT and from == host_id):
+				skull_holder = taker
+				game.skull_taken(taker)
 		"dead":
 			var victim := int(m.get("v", 0))
 			if victim == from or (from == host_id and victim >= FIRST_BOT):
@@ -976,7 +1029,10 @@ func _receive(m: Dictionary) -> void:
 				var body = body_of(victim)
 				if body:
 					game._spawn_elimination_burst(body.position, true)
-				_record(victim, int(m.get("by", 0)))
+				var at := Vector3.INF
+				if m.has("x"):
+					at = _vector(m.get("x"))
+				_record(victim, int(m.get("by", 0)), bool(m.get("hs", false)), at)
 		"restart":
 			# Only the host decides when a match starts over.
 			if from != host_id:

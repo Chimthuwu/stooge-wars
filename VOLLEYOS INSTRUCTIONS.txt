@@ -1,0 +1,169 @@
+# STOOGE WARS — Three new vehicle arenas
+**Github:**https://github.com/Chimthuwu/stooge-wars
+**Local:**Z:\GITHUB\Stooge Wars
+
+## Objective
+
+Implement Lowline, Blackwater Lock and Vice District as three additional large, futuristic dystopian Arena Match maps. All must support existing hover cars, bikes, bots, multiplayer and infantry-only matches. Deliver playable maps, not just concepts or decorative blockouts.
+
+## 1. Repository integration
+
+Start from current `main` in an isolated worktree. Inspect `AGENTS.md`, current branches and local changes; preserve other agents' work, especially Journey. Do not reset or clean the original worktree. Check available disk space before copying assets or exporting.
+
+Use these existing implementations as the source of truth:
+
+| File | Required work |
+|---|---|
+| [map_catalog.gd](https://github.com/Chimthuwu/stooge-wars/blob/main/map_catalog.gd) | Register three maps, names, descriptions and vehicle capability. Preserve existing map identity and ordering contracts. |
+| [game.gd](https://github.com/Chimthuwu/stooge-wars/blob/main/game.gd) | Add builders to `_build_arena()` dispatch and audit map constants and range checks. |
+| [quarry_expanse.gd](https://github.com/Chimthuwu/stooge-wars/blob/main/quarry_expanse.gd) / [dustbowl_divide.gd](https://github.com/Chimthuwu/stooge-wars/blob/main/dustbowl_divide.gd) | Reference geometry, spawn, vehicle and navigation metadata contracts. |
+| [arena_builder.gd](https://github.com/Chimthuwu/stooge-wars/blob/main/arena_builder.gd) | Reuse geometry, materials, collision, ramp and batching helpers. |
+| [arena_navigation.gd](https://github.com/Chimthuwu/stooge-wars/blob/main/arena_navigation.gd) | Author connected pedestrian and vehicle graphs. |
+| [arena_riding.gd](https://github.com/Chimthuwu/stooge-wars/blob/main/arena_riding.gd) / [arena_vehicles.gd](https://github.com/Chimthuwu/stooge-wars/blob/main/arena_vehicles.gd) | Reuse driving, spawning, seating, bot steering and respawn systems. |
+| [menu.gd](https://github.com/Chimthuwu/stooge-wars/blob/main/menu.gd) / [mp.gd](https://github.com/Chimthuwu/stooge-wars/blob/main/mp.gd) | Verify map selection, host/client synchronization and Vehicles toggle. |
+| [settings.gd](https://github.com/Chimthuwu/stooge-wars/blob/main/settings.gd) | Verify catalog migration for arena, last_arena and last_world. |
+
+Create `lowline.gd`, `blackwater_lock.gd`, `vice_district.gd`. Follow the existing builder signature and returned metadata rather than inventing a parallel framework. If inserting maps before open worlds changes numeric IDs, increment the current catalog version and add a migration from the actual previous version. Preserve older migrations and the unset world sentinel. Audit hardcoded indices and multiplayer compatibility; never silently interpret an old map ID as a different map.
+
+## 2. Shared construction standards
+
+Coordinates are `(X,Z)` in metres, north = negative Z; Y is elevation. Dimensions and coordinates are proposed blockout targets, not measured vehicle limits. Adapt them to real vehicle physics.
+
+- Main roads: 14–16 m clear width; service roads: 10–12 m; initial overhead clearance: 6 m. Measure actual collision envelopes and turning radii. Chamfer corners and provide turning aprons.
+- Driving ramps: target 10–14 degrees; pedestrian ramps must satisfy the existing 25-degree standard. Provide flat approaches and flush landings. Register all pedestrian flights in existing ramp/stair metadata.
+- Each map: two protected motor pools, initially one car and two bikes each; separate pedestrian exits. Use existing `{kind, pos, yaw}` spawn format after confirming current contract.
+- Twelve initial player spawns: four near each pool and four dispersed near infantry hubs; minimum 8 m separation, safe floor, no direct enemy spawn sightline. First two spawns on opposite sides. Keep all spawns outside driving lanes.
+- Start with 14–16 weapon spots, distributed across combat hubs, with health/recovery accessible to both sides. Use existing pickup system; no new weapons required.
+- Build separate `nav_nodes`/`nav_edges` and `vehicle_nodes`/`vehicle_edges` using existing schemas. Every edge must correspond to real traversable geometry. Put nodes before and after bends, ramps and intersections; no diagonal shortcuts through walls. Keep bike-only passages out of shared car graphs unless the existing routing supports vehicle-specific filtering.
+- Infantry must have covered shortcuts and useful vertical positions. Every important perch needs two exits. No mandatory vehicle or grapple dependency for ordinary progression.
+- Use deterministic authored geometry. Batch static decoration, reuse materials and meshes, limit shadow-casting lights, use simple collision proxies. No invisible collision across roads, z-fighting, excessive bloom or random prop clutter.
+
+## 3. LOWLINE — Future hood
+
+**Footprint:** 420 × 360 m. Street Y=0; walkways Y=7; rooftops Y=14.
+
+A lived-in housing district beneath a corporate expressway: patched concrete, improvised shops, pirate radio, murals, warm apartment windows, a caged basketball court and cold surveillance lights. It should look inhabited rather than like a generic industrial warehouse.
+
+### Geometry and layout
+
+| Zone | Location and construction |
+|---|---|
+| Boulevard | 16 m loop along X=±158 and Z=±125. Chamfer corners; provide clear turning aprons. |
+| Bus depot | Centre (0,-48); 12 m east–west cutoff connecting both sides of boulevard. Two separate pedestrian doors. |
+| Night market | Centre (-52,24); roughly 60 × 44 m. Covered stalls along edges; clear bike shortcut linking depot and southern street. Test chicanes with real bikes. |
+| Basketball court | Centre (54,42); roughly 32 × 22 m, surrounded by low cover and apartment entrances. Two parallel foot alleys connect market and court. |
+| Apartment blocks | Cluster around court and market, leaving roads unobstructed. Walkway at Y=7 with stairs at both ends. Radio roof near (75,-12), Y=14, with two independent access routes. |
+| Motor pools | Near (-145,95) and (145,-95), screened by buildings, connected to boulevard via service lanes. |
+| Expressway | Elevated non-driving landmark above the district; supports outside road envelopes. Provide sufficient clearance beneath it. |
+
+### Combat and routing
+
+Vehicle graph: boulevard loop, depot cross-link, pool access spurs with turnaround space. Infantry graph: market → court → depot → apartment walkway → radio roof, plus independent ground-level return routes. Place weapon spots in market, depot offices and court entrances; contested long-range pickup on radio roof; recovery behind court-side cover. Block roof sightlines into garages.
+
+Art: charcoal concrete, worn painted doors, warm amber windows, restrained cyan signage, overhead cables and local murals. Use wet-looking materials without making every surface a mirror. Build a recognizable street skyline and distinct shopfronts.
+
+Acceptance: cars can chase around the loop and through the depot; bikes can use market shortcut; infantry can cross the district under cover and reach rooftops without vehicles.
+
+## 4. BLACKWATER LOCK — Dystopian flood infrastructure
+
+**Footprint:** 480 × 380 m. Banks Y=0; drained chamber Y=-10; pump galleries Y=6.
+
+A monumental flood-control complex at night: concrete retaining walls, enormous sluice gates, red water-level markers and stark maintenance lighting. Keep the central lock dry and playable; water outside the playable routes is clearly separated.
+
+### Geometry and layout
+
+| Zone | Location and construction |
+|---|---|
+| Upper crossing | 16 m crest road along Z=-65, linking banks at X=±160. Continuous parapets and turning aprons. |
+| Lower crossing | 14 m road along Z=65 at Y=-10. Descend from each bank over at least 44 m horizontal run; use flush transitions and straight approaches. |
+| Bank roads | Connect both crossings on each side to form a complete bidirectional loop. Add cover on verges, not in lanes. |
+| Pump houses | Centres (-85,0) and (85,0), roughly 36 × 30 m each. Two covered bank entrances, stairs to chamber, access to upper gallery. |
+| Maintenance gantry | Y=6, crossing between pump houses; approximately 5 m clear pedestrian width. Break long sightlines with structural screens. |
+| Motor pools | Near (-160,105) and (160,-105), screened by retaining-wall returns. |
+
+### Combat and routing
+
+Vehicle graph: upper crossing → east bank → lower ramp → chamber → west ramp → west bank, with reverse traversal and garage links. Infantry graph: both pump houses, gantry, chamber stairs and bank cover. Place recovery in both pump houses, contested weapon in a recessed chamber inspection alcove, long-range weapon on gantry. No pickups in driving lines.
+
+Art: stained concrete, rusted steel, red warning lamps, white maintenance strips, mist beyond playable boundaries. Distinct upper/lower route lighting. Do not obscure opponents or ramp edges with fog.
+
+Acceptance: both vehicle types complete upper/lower loops in both directions without boost; infantry can cross via gantry or chamber and climb out from either side.
+
+## 5. VICE DISTRICT — Corporate nightlife after midnight
+
+**Footprint:** 500 × 420 m. Street Y=0; underground parking Y=-8; pedestrian skywalk Y=8; club roofs Y=16.
+
+A futuristic entertainment district built around casinos, nightclubs, holographic advertising, abandoned luxury hotels and neon-lit streets. Contrast polished corporate facades with grimy service alleys. This is a dense urban arena, not another scrapyard. Its defining gameplay feature is a three-level chase network with an underground escape route and elevated infantry ambushes.
+
+### Geometry and layout
+
+| Zone | Location and construction |
+|---|---|
+| Neon boulevard | 16 m perimeter loop along X=±180 and Z=±145. Rounded/chamfered junctions, clear long straights, median openings at intersections. |
+| Casino strip | 16 m east–west cross-route at Z=0, joining both sides of loop. Recess entrances and taxi bays so vehicles do not clip facades. |
+| Casino | Centre (-65,-48), approx. 80 × 58 m. Playable lobby, gaming floor, mezzanine at Y=8, two street entrances and rear service exit. Cover arranged in islands with readable gaps. |
+| Nightclub | Centre (70,48), approx. 72 × 52 m. Main dance floor, balcony at Y=8, side corridors and rear loading entrance. No strobing required; keep combat visibility. |
+| Underground bypass | 14 m clear tunnel along Z=85 at Y=-8, with west/east portals near X=±150. Provide at least 36 m horizontal ramp run per 8 m rise; straight approach and landing. Cut actual openings in street floor, not ramps intersecting solid slabs. |
+| Parking garage | Underground hub near (0,85), with clear through-lane and turning bays; parked vehicles outside sweep envelopes. Two pedestrian stair exits to surface and club service alley. |
+| Skywalks | Y=8 connections between casino mezzanine, hotel podium and club balcony via intermediate plazas. Keep 6 m minimum clear vehicle headroom beneath crossings; adjust deck thickness accordingly. |
+| Rooftops | Two playable roof terraces at Y=16, near (-65,-48) and (70,48). Each has two independent pedestrian access routes; parapets and cover break sniper sightlines. |
+| Motor pools | Near (-165,115) and (165,-115), in screened hotel/service courtyards. Separate foot exits toward central combat spaces. |
+
+### Route design
+
+- Fast route: perimeter boulevard, with long boost straights and sweeping corners.
+- Aggressive route: casino strip across centre, exposed to infantry on balconies but with clear road exits.
+- Escape route: underground bypass, connected to the perimeter at both ends. No dead-end tunnels or forced reversing.
+- Infantry circuit: casino lobby → mezzanine → skywalk/plaza → nightclub balcony → service alley → garage stairs → casino-side street. Provide ground-level alternatives throughout.
+- Put graph nodes at both portal mouths, ramp ends, garage junctions and all turns. Keep the underground and street graphs vertically distinct; nearest-node selection must not snap bots through the ceiling. Test route choice from both elevations.
+
+### Combat placement
+
+Use casino lobby and club dance floor as primary infantry hubs. Place close-range weapons in side corridors, mid-range weapons at plaza approaches, and a contested long-range weapon on one roof with equivalent counter-position on the other. Put health in sheltered service rooms and near garage stair exits. Avoid pickups that lure bots into traffic or inaccessible balconies. Spawn courts must not be visible from either rooftop.
+
+### Visual direction
+
+Black glass, dark polished stone, chrome, deep magenta and electric blue accents, amber hotel interiors, readable fictional casino/club signage. Use selective emissive materials and pools of light, not blanket neon. Distinguish casino gold, nightclub violet and underground cold-white lighting. Add advertising panels, VIP entrances, taxi shelters, service shutters and distant towers as landmarks. Keep signage and decoration out of collision lanes. No real brand assets required.
+
+Acceptance: car and bike can complete perimeter, central and underground routes; a pursuit can switch between all three; bots can enter and exit parking without getting stuck; infantry can cross the district via interiors and elevated walkways without entering a vehicle.
+
+## 6. Implementation sequence
+
+1. Audit current main, catalog version, builder contracts and actual vehicle dimensions. Record baseline test results. Reserve new map IDs safely.
+2. Greybox Lowline; build roads, collisions, spawns, both graphs and pickup spots. Drive both vehicle types before art. Test infantry-only match.
+3. Greybox Blackwater; validate both crossing elevations, ramps, parapets and route graph.
+4. Greybox Vice District; validate underground clearance, real floor openings, ramp transitions and vertically separated navigation.
+5. Finish visual passes only after traversal works. Capture overview, street-level, interior and elevated screenshots for each map. Iterate on actual screenshots rather than assuming geometry looks good.
+6. Integrate catalog, menus, multiplayer and migration. Run targeted tests and relevant regression suite. Commit completed work, integrate with current main without discarding concurrent changes, then export the latest integrated build.
+
+## 7. Verification and delivery
+
+Extend existing tests rather than weakening them:
+
+- `tools/arena_check.gd`: register new maps; validate spawn separation, safe floor, metadata and graph connectivity.
+- `tools/ramp_check.gd`: add all three map constants to MAPS; verify every pedestrian flight in both directions using actual movement.
+- `tools/arena_play.gd`: add new maps and meaningful `_park()` targets; exercise covered routes and elevated positions. Use scenario-specific distance/time budgets based on route length, not relaxed failure thresholds.
+- `tools/vehicle_check.gd` and `tools/vehicle_ride_check.gd`: extend coverage beyond existing maps; add a dedicated vehicle-route harness if needed. Test car and bike, both directions, turns, ramps, clearance, entry/exit, respawn and bot driving. Check physical traversal, not just graph connectivity.
+- `tools/menu_check.gd`: verify new maps and saved selections; test previous catalog migrations and City-to-Moon/Journey selections.
+- `tools/arena_shot.gd`: add SHOTS entries for overview, each main combat hub, vehicle route and elevated/underground areas. Inspect real rendered images.
+- `tools/run_tests.sh`: wire any new strict tests into the existing runner (confirm current runner path).
+- Multiplayer: host/client agree on map, vehicle toggle, vehicle spawn IDs, seating, movement and respawns. Test vehicles off and map switching.
+- Performance: compare load time, frame time and memory against Quarry/Dustbowl on the same settings; inspect expensive lighting and geometry. Do not claim performance targets without measurement.
+
+Example commands from project root:
+
+```powershell
+godot --headless --path . --script res://tools/arena_check.gd
+godot --headless --path . --script res://tools/ramp_check.gd
+godot --headless --path . --script res://tools/arena_play.gd
+godot --headless --path . --script res://tools/vehicle_ride_check.gd
+godot --path . --script res://tools/arena_shot.gd
+```
+
+Export using the existing Windows Desktop preset. Preserve the previous working executable before replacing `Z:\GITHUB\Arena PewPew builds\IonCircuit.exe`. Verify `C:\Users\Serge\Desktop\Stooge Wars.lnk` launches the new build through the existing launcher. Actually enter all three new arenas in the export and drive a vehicle. Do not overwrite protected local files or remove unrelated content.
+
+Final report: merged/committed SHA, files changed, screenshots, exact test results, known failures, performance measurements, executable path and shortcut launch verification. Disclose any incomplete work. Prioritize a playable build over prolonged unrelated test investigations.
+
+## Planning limitations
+
+This specification uses repository references inspected in the preceding audit. No fresh checkout, code changes, physics measurements or build verification were performed for this document. Coordinates, map names, vehicle counts and visual details are design proposals. Confirm current APIs, catalog version, disk space and concurrent branch state before implementation.

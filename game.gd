@@ -223,6 +223,9 @@ var mayhem_time := 0.0
 var fury_time := 0.0        # open worlds: double damage to creatures
 var leap_time := 0.0        # open worlds: higher jumps
 var hud_ui
+var announcer  # the arena announcer (announcer.gd)
+var skull      # THE SKULL (skull.gd)
+var hellhogs   # the feral hogs a long streak earns (hellhogs.gd)
 var crosshair: Control
 var selected_weapon := 0
 # For the HUD: which guns you hold, and rounds left in each (-1 is unlimited).
@@ -416,6 +419,15 @@ func _ready() -> void:
 	_make_player()
 	mp = Multiplayer.new()
 	mp.game = self
+	announcer = Announcer.new()
+	announcer.game = self
+	add_child(announcer)
+	skull = Skull.new()
+	skull.game = self
+	add_child(skull)
+	hellhogs = Hellhogs.new()
+	hellhogs.game = self
+	add_child(hellhogs)
 	riding = Riding.new(self)
 	add_child(riding)
 	settings.load_match()
@@ -920,6 +932,10 @@ func _physics_process(delta: float) -> void:
 			_place_pickups()
 	if game_state != "playing":
 		return
+	# The hogs and the fallen skull live beside everything else in the arena.
+	if hellhogs.active():
+		hellhogs.tick(delta)
+	skull.tick_claim(delta)
 	if riding.physics(delta):
 		return
 	if console and console.physics(delta):
@@ -1830,6 +1846,11 @@ func _cue_params(kind: String) -> Dictionary:
 		"boing3": freq = 210.0; duration = 0.36; drop = -800.0; gain = 0.60
 		"trap_warn": freq = 780.0; duration = 0.22; grit = 0.10; drop = 900.0; gain = 0.55
 		"portal_fail": freq = 140.0; duration = 0.14; grit = 0.45; drop = 200.0; gain = 0.35
+		# The announcer's horn, under the voice clips when they exist.
+		"announce": freq = 260.0; duration = 0.42; grit = 0.1; drop = -60.0; gain = 0.55
+		"announce_big": freq = 175.0; duration = 0.7; grit = 0.15; drop = -40.0; gain = 0.7
+		"skull_take": freq = 130.0; duration = 0.5; grit = 0.4; drop = 90.0; gain = 0.7
+		"skull_drop": freq = 210.0; duration = 0.3; grit = 0.5; drop = 260.0; gain = 0.6
 	return {"freq": freq, "duration": duration, "grit": grit, "drop": drop, "gain": gain}
 
 var cue_sounds: Dictionary = {}
@@ -1867,7 +1888,7 @@ func _rifle_sound() -> AudioStreamWAV:
 func _prepare_effects() -> void:
 	for kind in ["hook","scorch","hole","fireball","cyan_flash","smoke","amber_flash","drum","shard","spark","glow"]:
 		TextureFactory.sprite(kind)
-	for kind in ["laser","sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield","portal_fire","portal_open","portal_through","portal_fail","boing1","boing2","boing3","trap_warn","growl","gore"]:
+	for kind in ["laser","sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield","portal_fire","portal_open","portal_through","portal_fail","boing1","boing2","boing3","trap_warn","growl","gore","announce","announce_big","skull_take","skull_drop"]:
 		_cue_sound(kind)
 
 func _play_cue(kind: String) -> void:
@@ -4179,7 +4200,7 @@ func _update_bot_projectiles(delta: float) -> void:
 				var normal: Vector3 = hit.get("normal", Vector3.UP)
 				_spawn_impact_sparks(impact, normal, false)
 				if not data.get("visual", false) and (mp.id_of(hit.collider) != 0 or Riding.is_vehicle(hit.collider) or hit.collider.has_method("civilian_hurt")):
-					mp.hurt(shooter, hit.collider, int(data.get("damage", 14)), data.get("origin", impact), true)
+					mp.hurt(shooter, hit.collider, int(data.get("damage", 14)), impact, true, true, _is_headshot(hit.collider, impact))
 				else:
 					_play_cue_3d("impact", impact)
 			bolt.queue_free()
@@ -4206,6 +4227,8 @@ func _enemies() -> Array:
 	return mp.enemies_of(mp.me())
 
 func _is_enemy(body) -> bool:
+	if body != null and body is Node3D and body.get_meta("hellhog", false):
+		return true
 	if body != null and body.has_method("civilian_hurt"):
 		return body.alive
 	if Riding.is_vehicle(body):
@@ -4213,10 +4236,77 @@ func _is_enemy(body) -> bool:
 	var id: int = mp.id_of(body)
 	return id != 0 and mp.hostile(mp.me(), id)
 
-func _damage_enemy(body, amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, visual_feedback: bool = true) -> void:
-	mp.hurt(mp.me(), body, amount, origin, directional, visual_feedback)
+# The head zone of a fighter body: the top of its capsule minus one head's
+# worth. Reads the real collision shape, so a crouched player's zone rides
+# down with the capsule.
+func head_line(body: Node3D) -> float:
+	var top := 1.8
+	for child in body.get_children():
+		if child is CollisionShape3D and child.shape is CapsuleShape3D:
+			var capsule: CapsuleShape3D = child.shape
+			top = child.position.y + capsule.height * 0.5
+			break
+	return top - 0.38
 
-func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, attacker: int = 0) -> void:
+# A shot that struck a fighter's head zone. `point` is where the shot landed.
+func _is_headshot(body, point: Vector3) -> bool:
+	if body == null or not (body is Node3D) or mp.id_of(body) == 0:
+		return false
+	return point.y - body.global_position.y > head_line(body)
+
+# The match has ended or the game has left the arena entirely.
+func match_state_over() -> bool:
+	return mp.match_over or not (game_state == "playing" or game_state == "paused")
+
+# Solid ground under a point for the hellhogs to come out of the dirt on.
+func walkable_floor(point: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 6.0, point + Vector3.DOWN * 12.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or hit.position.y < void_y:
+		return false
+	return hit.position.distance_to(point) < 90.0
+
+# Three headshot kills in a row: the fighter is granted THE SKULL.
+func grant_skull(id: int) -> void:
+	mp.skull_holder = id
+	skull.holder = id
+	skull.drop_at = Vector3.INF
+	if id == mp.me():
+		skull_taken(id)
+
+# A held skull reaches the ground with its owner.
+func drop_skull(pos: Vector3) -> void:
+	skull.holder = 0
+	skull.drop_at = pos
+	skull.drop_cooldown = 1.5
+	announcer.play_slug("skull_dropped")
+	_play_cue_3d("skull_drop", pos)
+
+func skull_taken(id: int) -> void:
+	skull.holder = id
+	skull.drop_at = Vector3.INF
+	skull.drop_cooldown = 0.0
+	announcer.play_slug("skull_taken")
+	_play_cue("skull_take")
+	if id == mp.me():
+		_feedback("THE SKULL — YOUR HEADSHOTS BITE HARDER", 4.0, 3)
+
+# A fighter walks over the fallen skull and claims it.
+func claim_skull(id: int, share: bool) -> void:
+	mp.skull_holder = id
+	if share:
+		mp.send({"t": "skull", "id": id})
+	skull_taken(id)
+
+func reset_skull() -> void:
+	skull.holder = 0
+	skull.drop_at = Vector3.INF
+	skull.drop_cooldown = 0.0
+
+func _damage_enemy(body, amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, visual_feedback: bool = true) -> void:
+	mp.hurt(mp.me(), body, amount, origin, directional, visual_feedback, _is_headshot(body, origin))
+
+func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, attacker: int = 0, head: bool = false) -> void:
 	if amount > 0 and console and console.god_on():
 		return
 	health -= amount
@@ -4241,11 +4331,12 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 
 	if health <= 0:
 		var was_paused := game_state == "paused"
+		var fell_at := player.global_position
 		_spawn_elimination_burst(player.global_position, false)
 		_play_cue("elimination")
 		_restore_player_spawn()
 		_feedback("ELIMINATED — RESPAWNED", 1.2, 3)
-		mp.died(mp.me(), attacker)
+		mp.died(mp.me(), attacker, head, fell_at)
 		# Dying with the menu open leaves it open.
 		if was_paused and game_state == "playing":
 			game_state = "paused"

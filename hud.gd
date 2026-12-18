@@ -23,6 +23,9 @@ var lagging_health := 100.0
 var clock := 0.0
 var held := -1
 var flash := 0.0
+var announce_text := ""
+var announce_left := 0.0
+var announce_big := false
 var digits: FontVariation   # slanted and heavy, for the big numbers
 var words: FontVariation
 
@@ -39,10 +42,16 @@ func _ready() -> void:
 	words.spacing_glyph = 2
 	words.variation_transform = digits.variation_transform
 
-func add_kill(killer: String, killer_color: Color, victim: String, victim_color: Color) -> void:
-	kills.push_front({"killer": killer, "kc": killer_color, "victim": victim, "vc": victim_color, "left": 5.0})
+func add_kill(killer: String, killer_color: Color, victim: String, victim_color: Color, head: bool = false) -> void:
+	kills.push_front({"killer": killer, "kc": killer_color, "victim": victim, "vc": victim_color, "left": 5.0, "head": head})
 	if kills.size() > 4:
 		kills.resize(4)
+
+# The announcer's call, centre stage. Big ones get the heavy lettering.
+func announce(text: String, big: bool = false) -> void:
+	announce_text = text
+	announce_big = big
+	announce_left = 2.4 if big else 1.6
 
 func _process(delta: float) -> void:
 	clock += delta
@@ -65,6 +74,8 @@ func _process(delta: float) -> void:
 		entry.left -= delta
 	while not kills.is_empty() and kills.back().left <= 0.0:
 		kills.pop_back()
+	if announce_left > 0.0:
+		announce_left -= delta
 	queue_redraw()
 
 # ---------------------------------------------------------------- pieces
@@ -123,12 +134,26 @@ func _draw() -> void:
 		_draw_platform()
 		feed_top = 62.0
 	_draw_kills(feed_top)
+	_draw_announce()
 	if game.fury_time > 0.0:
 		_text(Vector2(size.x * 0.5, size.y * 0.5 + 78), "FURY  %.0f" % ceilf(game.fury_time), 20, MAYHEM, 1)
 	if game.leap_time > 0.0:
 		_text(Vector2(size.x * 0.5, size.y * 0.5 + 102), "LEAP  %.0f" % ceilf(game.leap_time), 20, ENERGY, 1)
 	if game.mayhem_time > 0.0:
 		_text(Vector2(size.x * 0.5, size.y * 0.5 + 52), "MAYHEM  %.0f" % ceilf(game.mayhem_time), 22, MAYHEM.lightened(0.2 * sin(clock * 12.0)), 1)
+
+# The announcer's call: a big gold word over the middle of the picture, with a
+# punch-in on arrival.
+func _draw_announce() -> void:
+	if announce_left <= 0.0 or announce_text.is_empty():
+		return
+	var alpha := clampf(announce_left, 0.0, 1.0)
+	var age := (2.4 if announce_big else 1.6) - announce_left
+	var punch := 1.0 + 0.5 * exp(-age * 9.0)
+	var font_size := int((44 if announce_big else 28) * punch)
+	var at := Vector2(size.x * 0.5, size.y * 0.24)
+	draw_string_outline(words, at - Vector2(_width(announce_text, words, font_size) * 0.5, 0), announce_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0, 0, 0, alpha * 0.85))
+	draw_string(words, at - Vector2(_width(announce_text, words, font_size) * 0.5, 0), announce_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1.0, 0.85, 0.25, alpha))
 
 func _draw_danger() -> void:
 	if game.health > 35:
@@ -315,6 +340,10 @@ func _draw_score() -> void:
 		_text(Vector2(middle - 80, 34), left_name, 13, left_color, 2)
 	if not right_name.is_empty():
 		_text(Vector2(middle + 80, 34), right_name, 13, right_color)
+	# Whoever carries THE SKULL is named under the clock, in bone.
+	if int(mp.skull_holder) != 0:
+		var holder: String = mp.name_of(mp.skull_holder)
+		_text(Vector2(middle, 84), "THE SKULL — " + holder, 13, Color(BONE, 0.9))
 
 func _draw_platform() -> void:
 	var number := str(game.SkyWorld.number_at(game.player.position.y))
@@ -342,9 +371,15 @@ func _draw_kills(top: float) -> void:
 		var right := size.x - 24.0
 		var from := right - victim_wide - killer_wide - 30.0
 		_slant(from - 10, y - 14, right - from + 12, 19, Color(INK, 0.55 * alpha))
-		# Killer, a slash, victim; a fall has no killer.
+		# Killer, a slash, victim; a fall has no killer. A skull marks a headshot kill.
 		if not killer.is_empty():
 			_text(Vector2(from, y), killer, 14, Color(entry.kc, alpha))
+			if entry.get("head", false):
+				var sx := from + killer_wide + 7.0
+				draw_circle(Vector2(sx, y - 5.0), 4.5, Color(BONE, alpha))
+				draw_rect(Rect2(sx - 2.5, y - 2.0, 5.0, 3.5), Color(BONE, alpha))
+				draw_circle(Vector2(sx - 1.8, y - 5.5), 1.3, Color(0, 0, 0, alpha))
+				draw_circle(Vector2(sx + 1.8, y - 5.5), 1.3, Color(0, 0, 0, alpha))
 		var x := right - victim_wide - 22.0
 		_slant(x + 3, y - 10, 3, 11, Color(BLOOD, alpha))
 		_slant(x + 10, y - 10, 3, 11, Color(BLOOD, alpha))
