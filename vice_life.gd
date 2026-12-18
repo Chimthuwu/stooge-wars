@@ -6,6 +6,7 @@ extends RefCounted
 
 const Builder := preload("res://arena_builder.gd")
 const Fighter := preload("res://fighter.gd")
+const Sewer := preload("res://vice_sewer.gd")
 
 const PINK := Color(1.0, 0.12, 0.62)
 const CYAN := Color(0.1, 0.85, 1.0)
@@ -71,6 +72,12 @@ static func _plan(s) -> Plan:
 				if box.end.y > 0.3 and box.position.y < 6.0:
 					plan.blocked.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z).grow(1.0))
 			stack.append([child, xf])
+	# The casino and the nightclub, with their outside stairs: nothing gets built inside them.
+	plan.blocked.append(Rect2(-121, -82, 113, 68))
+	plan.blocked.append(Rect2(18, 17, 104, 62))
+	plan.blocked.append(Rect2(-8, -52, 44, 89))   # the skywalk
+	for hole: Rect2 in Sewer.HOLES:
+		plan.blocked.append(hole.grow(3.0))
 	# The bypass cutting and the two motor pools.
 	plan.blocked.append(Rect2(-154, 74, 308, 26))
 	plan.blocked.append(Rect2(-174, 96, 46, 38))
@@ -188,13 +195,11 @@ class Life extends Node3D:
 	var beams: Array = []
 	var t := 0.0
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		t += delta
-		var camera := get_viewport().get_camera_3d()
-		var eye := camera.global_position if camera else Vector3.ZERO
 		for c in cars:
-			var node: Node3D = c.node
-			node.position.x = fposmod(c.start + c.speed * t + 270.0, 540.0) - 270.0
+			var car: Node3D = c.node
+			car.position.x = fposmod(c.start + c.speed * t + 270.0, 540.0) - 270.0
 		if train:
 			# A 40 second round: in, wait at the platform, out.
 			var u := fposmod(t, 40.0)
@@ -203,8 +208,12 @@ class Life extends Node3D:
 				x = -520.0 * pow(1.0 - u / 10.0, 2.0)
 			elif u > 20.0:
 				x = 520.0 * pow((u - 20.0) / 10.0, 2.0)
-			train.position.x = x
-			train.visible = u < 30.0
+			# Out of sight means out of the way too.
+			train.position = Vector3(x, 0.0 if u < 30.0 else -200.0, 0)
+
+	func _process(delta: float) -> void:
+		var camera := get_viewport().get_camera_3d()
+		var eye := camera.global_position if camera else Vector3.ZERO
 		for d in drones:
 			var a: float = t * d.speed + d.phase
 			d.node.position = d.centre + Vector3(cos(a) * d.radius, sin(a * 3.0) * 1.5, sin(a) * d.radius)
@@ -230,8 +239,8 @@ class Life extends Node3D:
 	func _near(who: Dictionary, eye: Vector3) -> bool:
 		var node: Node3D = who.node
 		var d := node.global_position.distance_to(eye)
-		node.visible = d < 100.0
-		return d < 70.0
+		node.visible = d < 60.0
+		return d < 40.0
 
 	func _dance(d: Dictionary, delta: float) -> void:
 		var p: Dictionary = d.parts
@@ -359,17 +368,14 @@ static func _tower(s, rng: RandomNumberGenerator, at: Vector2) -> void:
 		var z := at.y + (9.2 if yaw == 0.0 else -9.2)
 		_text(s, ADS[rng.randi() % ADS.size()], Vector3(at.x, rng.randf_range(12.0, 18.0), z), yaw, color, 1.3)
 
-# The sewer: an open canal along the south side, a tunnel in the middle of it, a ramp at each end.
-# The ground slabs round it are cut in vice_district.gd.
+# The open end of the sewers, along the south side: a canal at -8 m with a ramp at each end.
+# Its floor, walls and the street over the middle of it are vice_sewer.gd's.
 static func _canal(s) -> void:
 	var brick: StandardMaterial3D = s.m(Color(0.13, 0.14, 0.12), 0.1, 0.9)
 	var pipe: StandardMaterial3D = s.m(Color(0.28, 0.24, 0.2), 0.7, 0.35)
 	var slime := _glow(s, Color(0.35, 1.0, 0.25), 1.6)
-	s.box(-230, -40, 162, 176, -12, -5, brick)
-	s.ramp_x("CanalRampW", Vector3(-208, -5, 169), Vector3(-230, 0, 169), 13.8, brick)
-	s.ramp_x("CanalRampE", Vector3(-62, -5, 169), Vector3(-40, 0, 169), 13.8, brick)
-	# The tunnel roof is the street carried across.
-	s.box(-160, -96, 162, 176, -1.0, 0, brick)
+	s.ramp_x("CanalRampW", Vector3(-198, -8, 169), Vector3(-230, 0, 169), 13.8, brick)
+	s.ramp_x("CanalRampE", Vector3(-72, -8, 169), Vector3(-40, 0, 169), 13.8, brick)
 	for x in [-160.0, -96.0]:
 		s.trim(x - 0.2, x + 0.2, 162, 176, -1.2, -0.9, slime)
 	# Water, ankle deep and only drawn.
@@ -380,17 +386,14 @@ static func _canal(s) -> void:
 	water.emission = Color(0.05, 0.22, 0.06)
 	water.roughness = 0.05
 	water.metallic = 0.4
-	s.trim(-208, -62, 163.5, 174.5, -4.75, -4.65, water)
+	s.trim(-198, -72, 163.5, 174.5, -7.75, -7.65, water)
 	for z in [162.15, 175.85]:
-		s.trim(-208, -62, z - 0.15, z + 0.15, -3.0, -2.4, pipe)
-		s.trim(-208, -62, z - 0.1, z + 0.1, -1.7, -1.5, pipe)
-		for x in range(-200, -70, 16):
-			s.trim(x - 0.3, x + 0.3, z - 0.2, z + 0.2, -4.9, -0.6, pipe)
-	for x in range(-152, -100, 17):
-		s.trim(x - 0.6, x + 0.6, 162.0, 162.12, -2.2, -1.8, slime)
-		s.trim(x - 0.6, x + 0.6, 175.88, 176.0, -2.2, -1.8, slime)
-	for x in [-190.0, -128.0, -80.0]:
-		Builder.add_arena_fill(s.root, Vector3(x, -2.0, 169), Color(0.4, 1.0, 0.35), 16.0)
+		for y in [-5.4, -3.4]:
+			s.trim(-198, -81, z - 0.12, z + 0.12, y, y + 0.4, pipe)
+		for x in range(-190, -84, 16):
+			s.trim(x - 0.3, x + 0.3, z - 0.2, z + 0.2, -7.9, -1.0, pipe)
+	for x in [-180.0, -128.0, -100.0]:
+		Builder.add_arena_fill(s.root, Vector3(x, -3.0, 169), Color(0.4, 1.0, 0.35), 20.0)
 	# Railings on the open stretches.
 	for z in [161.8, 176.2]:
 		for span in [[-206.0, -160.0], [-96.0, -64.0]]:
@@ -400,7 +403,7 @@ static func _canal(s) -> void:
 				s.trim(x - 0.07, x + 0.07, z - 0.07, z + 0.07, 0, 1.0, pipe)
 				x += 4.0
 	_text(s, "SEWER OUTFALL 7  ·  DO NOT DRINK", Vector3(-160.3, -0.45, 169), -PI * 0.5, LIME, 0.55)
-	for p in [["cn_w_t", -233.0, 0.2], ["cn_w_b", -205.0, -4.8], ["cn_mid", -128.0, -4.8], ["cn_e_b", -65.0, -4.8], ["cn_e_t", -37.0, 0.2]]:
+	for p in [["cn_w_t", -233.0, 0.2], ["cn_w_b", -195.0, -7.8], ["cn_mid", -128.0, -7.8], ["cn_e_b", -75.0, -7.8], ["cn_e_t", -37.0, 0.2]]:
 		s.node(p[0], Vector3(p[1], p[2], 169))
 	s.chain(["cn_w_t", "cn_w_b", "cn_mid", "cn_e_b", "cn_e_t", "garage_s"])
 
@@ -429,6 +432,14 @@ static func _watch(s, life: Life, rng: RandomNumberGenerator) -> void:
 		Builder.add_detail_cylinder(pivot, "Beam", Vector3(0, 110, 0), 9.0, 0.8, 220.0, light)
 		life.beams.append({"node": pivot, "phase": rng.randf() * TAU})
 
+static func _solid(body: Node3D, at: Vector3, size: Vector3) -> void:
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	shape.position = at
+	body.add_child(shape)
+
 static func _station(s, life: Life, rng: RandomNumberGenerator) -> void:
 	var deck: StandardMaterial3D = s.m(Color(0.16, 0.16, 0.2), 0.3, 0.6)
 	var steel: StandardMaterial3D = s.m(Color(0.35, 0.36, 0.42), 0.6, 0.3)
@@ -437,10 +448,15 @@ static func _station(s, life: Life, rng: RandomNumberGenerator) -> void:
 	s.flight("StationStairE", Vector3(90, 0, -179), Vector3(60, 8, -179), 4.0, steel)
 	for x in range(-56, 57, 16):
 		s.box(x - 0.4, x + 0.4, -186.4, -185.6, 0, 7.6, steel)
-		s.trim(x - 0.2, x + 0.2, -187.2, -186.8, 8.0, 12.4, steel)
-	s.trim(-58, 58, -188, -181, 12.4, 12.7, deck)
+		s.box(x - 0.2, x + 0.2, -187.2, -186.8, 8.0, 12.4, steel)
+	s.box(-58, 58, -188, -181, 12.4, 12.7, deck)
 	s.trim(-58, 58, -181.05, -180.95, 12.4, 12.52, _glow(s, CYAN))
 	s.trim(-60, 60, -188.0, -187.8, 8.0, 8.05, _glow(s, AMBER))
+	# Strip lights under the platform, and yellow along its edge.
+	for x in range(-48, 49, 24):
+		s.trim(x - 0.8, x + 0.8, -181.0, -180.4, 7.4, 7.55, _glow(s, AMBER if x % 48 == 0 else CYAN, 2.6))
+	s.trim(-60, 60, -176.3, -176.0, 8.0, 8.03, _glow(s, Color(1.0, 0.8, 0.1), 0.9))
+	_text(s, "PLATFORM 2  ·  MIND THE GAP", Vector3(0, 7.8, -175.9), 0.0, AMBER, 1.1)
 	_text(s, "VICE CENTRAL", Vector3(0, 14.0, -180.9), 0.0, CYAN, 2.4)
 	_text(s, "NEXT TRAIN  ·  DELAYED BY ORDER", Vector3(0, 11.6, -180.9), 0.0, AMBER, 0.8)
 	Builder.add_arena_fill(s.root, Vector3(-30, 11, -182), CYAN, 24.0)
@@ -449,36 +465,39 @@ static func _station(s, life: Life, rng: RandomNumberGenerator) -> void:
 		var female := rng.randf() < 0.5
 		_person(life, _look(rng, female, false), Vector3(x, 8.0, rng.randf_range(-184.0, -179.0)), rng.randf_range(-0.6, 0.6))
 	# The track, on its own legs the length of the district.
-	s.trim(-250, 250, -196, -189, 6.9, 7.5, deck)
+	s.box(-250, 250, -196, -189, 6.9, 7.5, deck)
 	for x in range(-225, 226, 30):
-		s.trim(x - 0.8, x + 0.8, -193.3, -191.7, 0, 6.9, deck)
+		s.box(x - 0.8, x + 0.8, -193.3, -191.7, 0, 6.9, deck)
 	for z in [-194.4, -190.8]:
 		s.trim(-250, 250, z, z + 0.2, 7.5, 7.7, steel)
 
 static func _train(s, life: Life) -> void:
-	var train := Node3D.new()
+	var train := AnimatableBody3D.new()
+	train.sync_to_physics = false
 	life.add_child(train)
 	life.train = train
 	var shell: StandardMaterial3D = s.m(Color(0.55, 0.57, 0.64), 0.8, 0.25)
 	for i in 5:
 		var x := -52.0 + i * 26.0
+		_solid(train, Vector3(x, 10.0, -192.5), Vector3(24.0, 3.8, 3.4))
 		Builder.add_detail(train, "Car%d" % i, Vector3(x, 10.0, -192.5), Vector3(24.0, 3.8, 3.4), shell)
 		Builder.add_detail(train, "Windows%d" % i, Vector3(x, 10.5, -190.76), Vector3(21.0, 1.1, 0.06), _glow(s, Color(1.0, 0.9, 0.65), 0.9))
 		Builder.add_detail(train, "Stripe%d" % i, Vector3(x, 9.0, -190.76), Vector3(24.0, 0.22, 0.06), _glow(s, PINK))
 
 static func _highway(s, life: Life, rng: RandomNumberGenerator, z: float, y: float, pillars: bool) -> void:
 	var deck: StandardMaterial3D = s.m(Color(0.11, 0.11, 0.14), 0.3, 0.7)
-	s.trim(-270, 270, z - 6, z + 6, y - 1.0, y, deck)
+	s.box(-270, 270, z - 6, z + 6, y - 1.0, y, deck)
 	for side in [-6.0, 5.6]:
-		s.trim(-270, 270, z + side, z + side + 0.4, y, y + 1.0, deck)
+		s.box(-270, 270, z + side, z + side + 0.4, y, y + 1.0, deck)
 		s.trim(-270, 270, z + side + (-0.04 if side < 0 else 0.4), z + side + (0.0 if side < 0 else 0.44), y - 0.5, y - 0.3, _glow(s, AMBER if z > 0 else CYAN, 1.4))
 	if pillars:
 		for x in range(-225, 226, 50):
-			s.trim(x - 1.2, x + 1.2, z - 1.2, z + 1.2, 0, y - 1.0, deck)
+			s.box(x - 1.2, x + 1.2, z - 1.2, z + 1.2, 0, y - 1.0, deck)
 	var paints: Array[Color] = [Color(0.6, 0.06, 0.1), Color(0.08, 0.3, 0.6), Color(0.65, 0.65, 0.7), Color(0.75, 0.55, 0.05), Color(0.12, 0.12, 0.16)]
 	for i in 18:
 		var dir := 1.0 if i % 2 == 0 else -1.0
-		var car := Node3D.new()
+		var car := AnimatableBody3D.new()
+		car.sync_to_physics = false
 		car.position = Vector3(0, y, z + 2.8 * dir)
 		life.add_child(car)
 		var long := rng.randf() < 0.2
@@ -488,6 +507,8 @@ static func _highway(s, life: Life, rng: RandomNumberGenerator, z: float, y: flo
 		Builder.add_detail(car, "Cab", Vector3(-0.3 * dir, 1.65 if long else 1.5, 0), Vector3(length * (0.85 if long else 0.5), 1.6 if long else 0.6, 2.0), paint)
 		Builder.add_detail(car, "Head", Vector3(length * 0.5 * dir, 0.9, 0), Vector3(0.1, 0.25, 1.8), _glow(s, Color(0.9, 0.95, 1.0), 3.0))
 		Builder.add_detail(car, "Tail", Vector3(-length * 0.5 * dir, 0.9, 0), Vector3(0.1, 0.25, 1.8), _glow(s, RED, 3.0))
+		_solid(car, Vector3(0, 0.85, 0), Vector3(length, 0.8, 2.2))
+		_solid(car, Vector3(-0.3 * dir, 1.65 if long else 1.5, 0), Vector3(length * (0.85 if long else 0.5), 1.6 if long else 0.6, 2.0))
 		# Evenly spaced per lane, so none drives through another.
 		life.cars.append({"node": car, "start": (i / 2) * 60.0 + (20.0 if dir < 0 else 0.0), "speed": dir * (22.0 if dir > 0 else 27.0)})
 
@@ -524,7 +545,7 @@ static func _street(s, rng: RandomNumberGenerator, plan: Plan) -> void:
 			if plan.blocked.any(func(r: Rect2): return r.grow(6.0).has_point(Vector2(x, z))):
 				continue
 			var color: Color = PINK if absf(z) < 20.0 else (CYAN if z < 0 else AMBER)
-			s.trim(x - 0.12, x + 0.12, z - 0.12, z + 0.12, 0, 6.0, post)
+			s.box(x - 0.15, x + 0.15, z - 0.15, z + 0.15, 0, 6.0, post)
 			s.trim(x - 0.7, x + 0.7, z - 0.25, z + 0.25, 6.0, 6.25, _glow(s, color, 2.4))
 	# Painted crossings on the strip.
 	for x in [-118.0, -18.0, 18.0, 118.0]:
@@ -535,8 +556,8 @@ static func _street(s, rng: RandomNumberGenerator, plan: Plan) -> void:
 		var x: float = [-140.0, -12.0, 122.0, 160.0][i]
 		var color: Color = NEONS[i]
 		for z in [-13.0, 13.0]:
-			s.trim(x - 0.3, x + 0.3, z - 0.3, z + 0.3, 0, 10.0, post)
-		s.trim(x - 0.3, x + 0.3, -13.0, 13.0, 10.0, 13.6, s.m(Color(0.03, 0.02, 0.05)))
+			s.box(x - 0.3, x + 0.3, z - 0.3, z + 0.3, 0, 10.0, post)
+		s.box(x - 0.3, x + 0.3, -13.0, 13.0, 10.0, 13.6, s.m(Color(0.03, 0.02, 0.05)))
 		s.trim(x - 0.34, x + 0.34, -13.0, 13.0, 9.8, 10.0, _glow(s, color))
 		for side in [-1.0, 1.0]:
 			_text(s, ADS[(i + (0 if side < 0 else 3)) % ADS.size()], Vector3(x + side * 0.4, 11.8, 0), side * PI * 0.5, color, 1.5)
@@ -667,4 +688,7 @@ static func start(s, life: Life) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 0xD20E
 	_watch(s, life, rng)
+	# Shadows from people, cars and drones cost far more than they show at night.
+	for mesh: MeshInstance3D in life.find_children("*", "MeshInstance3D", true, false):
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	s.root.add_child(life)

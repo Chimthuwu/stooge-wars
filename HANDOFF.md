@@ -27,3 +27,10 @@
 - `vice_life.gd` builds Vice District's station and train, two highways with traffic, sewer canal and tunnel, skyscrapers, shops, four clubs with clothed dancers, walkers, police drones and searchlights. NPCs, traffic and the train have no collision. Placement rejects anything on a road, footpath, spawn or pickup.
 - Vehicles: right click flies the car, jump (or crouch) is the handbrake, and the car drifts with tyre smoke.
 - Known: `ramp_check` fails one Salvage Yard ramp and one Dustbowl stair; `vehicle_ride_check` fails "the driver gets the chase camera" with or without these changes. Bot playtests, multiplayer and the feel of the drift were not tested.
+
+## Update 2026-12-18 (second art pass)
+
+- The casino and nightclub had no walls (wrong heights passed to `_shell`); fixed, and the walking graph adjusted to the doors.
+- `arena_art.gd` now uses CC0 photo textures (`art/tex/`, see CREDITS.txt), paints roads where the vehicle routes run, and bakes sign and lamp light into textures at load.
+- `vice_sewer.gd`: the street is a 1 m deck over a tunnel network with six junction chambers and six stairs, joined to the canal and bypass.
+- Highways, station track, train, traffic and posts are solid.

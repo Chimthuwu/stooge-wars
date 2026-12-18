@@ -1,0 +1,2 @@
+Textures in this folder are from ambientCG (https://ambientcg.com), released under CC0 1.0:
+Asphalt031, Tiles107, Concrete034, CorrugatedSteel009, Metal046B, Facade018A, Facade023A, Facade021A.

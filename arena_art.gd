@@ -6,10 +6,28 @@ extends RefCounted
 const CODE := """
 shader_type spatial;
 uniform vec3 tint;
-uniform int mode = 2; // 0 street, 1 facade with windows, 2 concrete, 3 polished metal
+uniform int mode = 2; // 0 ground, 1 building front, 2 concrete, 3 steel
+uniform int variant = 0;
 uniform vec3 win_a;
 uniform vec3 win_b;
 uniform vec3 pool;
+uniform sampler2D road_tex : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D road_n : hint_normal, filter_linear_mipmap;
+uniform sampler2D walk_tex : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D concrete_tex : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D concrete_n : hint_normal, filter_linear_mipmap;
+uniform sampler2D steel_tex : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D metal_tex : source_color, filter_linear_mipmap;
+uniform sampler2D facade_a : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D facade_b : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D facade_c : source_color, filter_linear_mipmap_anisotropic;
+// Baked over the district, 1 m a texel: where the roads run, and the neon thrown at street and sewer level.
+uniform bool has_roads = false;
+uniform sampler2D road_map : filter_linear, repeat_disable;
+uniform sampler2D glow_street : filter_linear, repeat_disable;
+uniform sampler2D glow_under : filter_linear, repeat_disable;
+const vec2 MAP_ORIGIN = vec2(-250.0, -210.0);
+const vec2 MAP_SIZE = vec2(500.0, 420.0);
 varying vec3 wp;
 varying vec3 wn;
 
@@ -27,72 +45,113 @@ void fragment() {
 	vec3 an = abs(wn);
 	bool flat_face = an.y > 0.7;
 	vec2 uv = flat_face ? wp.xz : (an.x > an.z ? wp.zy : wp.xy);
-	// Fine detail fades with distance so it does not shimmer.
 	float near = clamp(1.0 - length(VERTEX) / 90.0, 0.0, 1.0);
-	float n = noise(uv * 0.3) * 0.6 + noise(uv * 2.6) * 0.4 * near + 0.2 * (1.0 - near);
-	vec3 col = tint * (0.7 + 0.6 * n);
+	float n = noise(uv * 0.3);
+	vec3 col = tint;
 	float rough = 0.85;
 	vec3 glow = vec3(0.0);
 	float metal = 0.0;
+	float wet = 0.0;
+	vec3 bump = vec3(0.0);
 	if (mode == 0 && flat_face) {
-		vec2 seam = abs(fract(uv / 6.0) - 0.5);
-		col *= 1.0 - 0.3 * step(0.49, max(seam.x, seam.y)) * near;
-		float wet = smoothstep(0.55, 0.9, noise(uv * 0.07));
-		col *= 1.0 - 0.18 * wet;
-		rough = mix(0.8, 0.4, wet);
-		vec2 g = (fract(uv / 30.0) - 0.5) * 30.0;
-		glow = pool * pow(clamp(1.0 - length(g) / 10.0, 0.0, 1.0), 2.0) * 0.22 * (0.7 + n * 0.6);
+		vec3 asphalt = texture(road_tex, uv / 5.0).rgb;
+		bump = texture(road_n, uv / 5.0).rgb * 2.0 - 1.0;
+		vec2 map = texture(road_map, (uv - MAP_ORIGIN) / MAP_SIZE).rg;
+		float d = wp.y > -0.5 ? abs(map.r) : 1000.0;
+		float along = map.g > 0.5 ? uv.x : uv.y;
+		if (!has_roads || d < 7.6 || wp.y < -0.5) {
+			col = asphalt * tint * 1.5;
+			rough = 0.75;
+			if (has_roads && wp.y > -0.5) {
+				float dash = step(abs(d), 0.16) * step(fract(along / 6.0), 0.55);
+				float edge = step(abs(d - 7.0), 0.13);
+				col = mix(col, vec3(0.75, 0.55, 0.12), dash * 0.85);
+				col = mix(col, vec3(0.55, 0.56, 0.62), edge * 0.8);
+			}
+		} else if (d < 8.3) {
+			col = vec3(0.34, 0.33, 0.36) * texture(concrete_tex, uv / 2.0).rgb * 1.4;   // kerb
+		} else {
+			// Paving slabs, with darker patches of bare ground between the blocks.
+			vec3 slab = texture(walk_tex, uv / 7.0).rgb;
+			float patch_ = smoothstep(0.35, 0.65, noise(uv * 0.045));
+			col = mix(slab * texture(concrete_tex, uv / 3.0).rgb * 0.34, asphalt * 0.55, patch_) * (tint * 2.0 + 0.45);
+			rough = 0.7;
+		}
+		wet = smoothstep(0.52, 0.68, noise(uv * 0.09) * 0.75 + noise(uv * 0.4) * 0.25);
+		col *= 1.0 - 0.45 * wet;
+		rough = mix(rough, 0.08, wet);
+		bump = mix(bump, vec3(0.0, 0.0, 1.0), wet);
 	} else if (mode == 1 && !flat_face) {
-		vec2 cell = vec2(3.4, 3.5);
-		vec2 c = floor(uv / cell);
-		vec2 f = fract(uv / cell);
-		float frame = step(0.16, f.x) * step(f.x, 0.84) * step(0.26, f.y) * step(f.y, 0.80);
-		float inner = step(0.21, f.x) * step(f.x, 0.79) * step(0.32, f.y) * step(f.y, 0.75);
-		if (wp.y > 1.2 && frame > 0.5) {
-			col = tint * 0.35;
-			if (inner > 0.5) {
-				col = vec3(0.02, 0.03, 0.05);
-				rough = 0.15;
-				if (hash(c + floor(wp.xz / 40.0)) > 0.66) {
-					vec3 w = hash(c + 7.0) > 0.5 ? win_a : win_b;
-					float blind = 0.55 + 0.45 * step(0.5 + 0.25 * hash(c + 2.0), f.y);
-					glow = w * blind * (0.35 + 0.65 * hash(c + 3.0));
-				}
+		// Three photographed fronts; windows are lit here, one at a time.
+		vec3 photo;
+		vec2 size;
+		vec2 grid;
+		if (variant == 0) { size = vec2(20.0, 20.0); grid = vec2(6.0, 6.0); photo = texture(facade_a, vec2(uv.x, -uv.y) / size).rgb; }
+		else if (variant == 1) { size = vec2(24.0, 24.0); grid = vec2(8.0, 8.0); photo = texture(facade_b, vec2(uv.x, -uv.y) / size).rgb; }
+		else { size = vec2(30.0, 30.0); grid = vec2(10.0, 10.0); photo = texture(facade_c, vec2(uv.x, -uv.y) / size).rgb; }
+		vec2 cell = vec2(uv.x, -uv.y) / size * grid;
+		vec2 c = floor(cell);
+		vec2 f = fract(cell);
+		col = photo * (tint * 1.6 + 0.25);
+		rough = 0.6;
+		bool glass = variant == 0 ? photo.b > photo.r * 1.05 : (f.x > 0.12 && f.x < 0.88 && f.y > 0.18 && f.y < 0.86);
+		if (glass) {
+			rough = 0.12;
+			if (wp.y > 3.0 && hash(c + floor(wp.xz / 40.0) + float(variant)) > 0.72) {
+				vec3 w = hash(c + 7.0) > 0.82 ? win_a : (hash(c + 9.0) > 0.6 ? win_b : vec3(1.0, 0.72, 0.4));
+				glow = w * (photo * 2.5 + 0.12) * (0.35 + 0.65 * hash(c + 3.0));
 			}
 		}
-		col *= 1.0 + 0.5 * step(f.y, 0.07);        // floor ledges
-		col *= 1.0 - 0.25 * step(f.x, 0.035);      // pilaster joints
-		if (wp.y < 1.0) col *= 0.55;
+		if (wp.y < 3.5) col *= 0.6;
+		col *= 0.75 + 0.5 * noise(vec2(uv.x * 0.7, uv.y * 0.08));      // weathering down the wall
 	} else if (mode == 3) {
-		// Brushed plate with a painted-on reflection, so it shines without screen-space reflections.
-		float streak = noise(vec2(uv.x * 0.5, uv.y * 38.0)) - 0.5;
-		col = tint * (1.05 + 0.45 * streak * near);
-		vec2 panel = fract(uv / vec2(2.0, 2.0));
-		float seam = max(step(panel.x, 0.012), step(panel.y, 0.012));
+		vec3 steel = texture(steel_tex, uv / 2.5).rgb;
+		vec3 plate = texture(metal_tex, uv / 2.0).rgb;
+		col = flat_face ? plate * 2.6 : steel * 0.8;
+		col *= tint * 1.5 + 0.3;
 		if (flat_face) {
 			vec2 cell = uv * 4.0;
 			vec2 p = fract(cell) - 0.5;
 			p = mat2(vec2(0.707, -0.707), vec2(0.707, 0.707)) * p;
 			if (mod(floor(cell.x) + floor(cell.y), 2.0) < 1.0) p = p.yx;
-			col *= 1.0 + 0.5 * (1.0 - smoothstep(0.7, 1.0, length(p / vec2(0.42, 0.11)))) * near;
+			col *= 1.0 + 0.6 * (1.0 - smoothstep(0.7, 1.0, length(p / vec2(0.42, 0.11)))) * near;
 		}
-		col *= 1.0 - 0.5 * seam * near;
-		vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
-		float band = pow(max(0.0, sin(r.y * 7.0 + r.x * 3.0 + streak * 0.6)), 6.0);
-		glow = (col * 0.5 + pool * 0.25) * band * 0.55 + pool * smoothstep(-0.1, 0.5, r.y) * 0.05;
-		rough = 0.2;
+		rough = 0.3;
 		metal = 0.7;
 	} else {
+		col = texture(concrete_tex, uv / 4.0).rgb * tint * 1.7;
+		bump = texture(concrete_n, uv / 4.0).rgb * 2.0 - 1.0;
 		vec2 panel = fract(uv / vec2(4.0, 3.0));
-		col *= 1.0 - 0.35 * max(step(panel.x, 0.015), step(panel.y, 0.02)) * near;
-		if (!flat_face) col *= 1.0 - 0.4 * smoothstep(0.45, 0.85, noise(vec2(uv.x * 1.3, uv.y * 0.12)));
+		col *= 1.0 - 0.45 * max(step(panel.x, 0.012), step(panel.y, 0.016)) * near;
+		if (!flat_face) col *= 1.0 - 0.45 * smoothstep(0.45, 0.85, noise(vec2(uv.x * 1.3, uv.y * 0.12)));
+		rough = 0.7;
 	}
+	// The colour of every sign and lamp nearby, thrown onto the surface. Wet ground mirrors it.
+	vec3 eye = (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	vec3 mirror = reflect(normalize(wp - eye), wn);
+	// Walls take the light from just in front of them, fading with height.
+	vec2 at = (wp.xz + wn.xz * 2.0 - MAP_ORIGIN) / MAP_SIZE;
+	vec3 spill = wp.y < -0.9 ? texture(glow_under, at).rgb : texture(glow_street, at).rgb * exp(-max(wp.y - 3.0, 0.0) / 9.0);
+	if (wet > 0.01) {
+		vec3 seen = vec3(0.0);
+		for (float k = 1.0; k < 4.5; k += 1.0) {
+			vec2 far_at = (wp.xz + mirror.xz / max(mirror.y, 0.08) * k * 1.6 - MAP_ORIGIN) / MAP_SIZE;
+			seen = max(seen, texture(glow_street, far_at).rgb);
+		}
+		spill += seen * wet * 1.6;
+	}
+	glow += spill * col * (mode == 0 ? 2.6 : 1.6) + spill * (mode == 0 ? 0.09 : 0.03) * (1.0 + 2.0 * wet);
+	vec3 bent = normalize(wn + (flat_face ? vec3(bump.x, 0.0, -bump.y) : (an.x > an.z ? vec3(0.0, bump.y, bump.x) : vec3(bump.x, bump.y, 0.0))) * 0.8);
+	NORMAL = normalize((VIEW_MATRIX * vec4(bent, 0.0)).xyz);
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	EMISSION = glow;
 }
 """
+
+const TEXTURES := {"road_tex": "road", "road_n": "road_n", "walk_tex": "walk", "concrete_tex": "concrete", "concrete_n": "concrete_n",
+	"steel_tex": "steel", "metal_tex": "metal", "facade_a": "facade_a", "facade_b": "facade_b", "facade_c": "facade_c"}
 
 const THEMES := {
 	"lowline": {"street": Color(0.20, 0.21, 0.24), "win_a": Color(1.0, 0.68, 0.30), "win_b": Color(0.45, 0.85, 1.0), "pool": Color(1.0, 0.62, 0.28), "facades": true,
@@ -107,8 +166,8 @@ static var _shader: Shader
 static var _mats := {}
 static var _skies := {}
 
-static func _material(tint: Color, mode: int, theme: String) -> ShaderMaterial:
-	var key := [tint, mode, theme]
+static func _material(tint: Color, mode: int, theme: String, variant: int = 0) -> ShaderMaterial:
+	var key := [tint, mode, theme, variant]
 	if not _mats.has(key):
 		if _shader == null:
 			_shader = Shader.new()
@@ -120,15 +179,79 @@ static func _material(tint: Color, mode: int, theme: String) -> ShaderMaterial:
 			var c: Color = p[1]
 			m.set_shader_parameter(p[0], Vector3(c.r, c.g, c.b))
 		m.set_shader_parameter("mode", mode)
+		m.set_shader_parameter("variant", variant)
+		for name in TEXTURES:
+			m.set_shader_parameter(name, load("res://art/tex/%s.jpg" % TEXTURES[name]))
 		_mats[key] = m
 	return _mats[key]
 
-# Every solid and trim box that does not glow gets a surface chosen by its shape.
-static func dress(root: Node3D, theme: String) -> void:
-	var t: Dictionary = THEMES[theme]
+# Signs and lamp heads already in the map become the lights the surfaces catch: [position, colour, reach].
+static func _lights(root: Node3D) -> Array:
+	var lights: Array = []
+	for label: Label3D in root.find_children("*", "Label3D", true, false):
+		var tall := label.pixel_size * label.font_size
+		if tall >= 0.5 and absf(label.position.x) < 245.0 and absf(label.position.z) < 206.0:
+			var out := Vector3(sin(label.rotation.y), 0, cos(label.rotation.y))
+			lights.append([label.position + out * 1.5, label.modulate.darkened(0.2), 7.0 + tall * 6.0])
 	for piece: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		var mat := piece.material_override as StandardMaterial3D
-		if mat == null or mat.emission_enabled or not piece.mesh is BoxMesh:
+		if mat != null and mat.emission_enabled and piece.mesh is BoxMesh:
+			var size: Vector3 = (piece.mesh as BoxMesh).size
+			var y := piece.position.y
+			# Lamp heads, and the low glowing bits of shops, clubs and tunnels.
+			if size.y < 1.0 and size.x > 0.8 and size.x < 20.0 and size.z < 3.0 and (y < 8.0 or (size.x < 2.0)):
+				lights.append([piece.position, mat.emission, 9.0 if y < 3.5 else 15.0])
+	return lights
+
+static func _bake(root: Node3D, roads: PackedVector4Array) -> Array:
+	const W := 500
+	const H := 420
+	var road := Image.create(W, H, false, Image.FORMAT_RGF)
+	var far := PackedFloat32Array()
+	far.resize(W * H)
+	far.fill(100.0)
+	road.fill(Color(100.0, 0.0, 0.0))
+	for r in roads:
+		var a := Vector2(r.x, r.y)
+		var b := Vector2(r.z, r.w)
+		var eastwest := 1.0 if absf(b.x - a.x) > absf(b.y - a.y) else 0.0
+		var x0 := maxi(0, floori(minf(a.x, b.x) + 240.0))
+		var x1 := mini(W, ceili(maxf(a.x, b.x) + 260.0))
+		for j in range(maxi(0, floori(minf(a.y, b.y) + 200.0)), mini(H, ceili(maxf(a.y, b.y) + 220.0))):
+			for i in range(x0, x1):
+				var p := Vector2(i - 249.5, j - 209.5)
+				var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b))
+				var off := p - Geometry2D.get_closest_point_to_segment(p, a, b)
+				if d < far[j * W + i]:
+					far[j * W + i] = d
+					# Signed by side, so the lane line between two texels still reads as zero.
+					road.set_pixel(i, j, Color(-d if (off.y if eastwest > 0.5 else off.x) < 0.0 else d, eastwest, 0.0))
+	var layers: Array = [Image.create(W, H, false, Image.FORMAT_RGBF), Image.create(W, H, false, Image.FORMAT_RGBF)]
+	for light in _lights(root):
+		var at: Vector3 = light[0]
+		var color: Color = light[1]
+		var reach: float = light[2]
+		var image: Image = layers[1 if at.y < -0.5 else 0]
+		var cx := floori(at.x + 250.0)
+		var cz := floori(at.z + 210.0)
+		for j in range(maxi(0, cz - int(reach)), mini(H, cz + int(reach) + 1)):
+			for i in range(maxi(0, cx - int(reach)), mini(W, cx + int(reach) + 1)):
+				var k := 1.0 - Vector2(i - cx, j - cz).length() / reach
+				if k > 0.0:
+					var old := image.get_pixel(i, j)
+					var add := color * (k * k * 0.7)
+					image.set_pixel(i, j, Color(minf(old.r + add.r, 1.3), minf(old.g + add.g, 1.3), minf(old.b + add.b, 1.3)))
+	return [ImageTexture.create_from_image(road), ImageTexture.create_from_image(layers[0]), ImageTexture.create_from_image(layers[1])]
+
+# Every solid and trim box that does not glow gets a surface chosen by its shape. `roads` are the
+# vehicle routes ([x0, z0, x1, z1]), painted onto the ground.
+static func dress(root: Node3D, theme: String, roads: PackedVector4Array = PackedVector4Array()) -> void:
+	var t: Dictionary = THEMES[theme]
+	var maps := _bake(root, roads)
+	var used := {}
+	for piece: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var mat := piece.material_override as StandardMaterial3D
+		if mat == null or mat.emission_enabled or not piece.mesh is BoxMesh or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 			continue
 		var size: Vector3 = (piece.mesh as BoxMesh).size
 		var at := piece.position
@@ -138,15 +261,24 @@ static func dress(root: Node3D, theme: String) -> void:
 		var tint := mat.albedo_color * float(t.lift)
 		tint.a = 1.0
 		var mode := 2
-		if size.x >= 14.0 and size.z >= 14.0 and top <= 0.5:
+		var variant := 0
+		if size.x * size.z >= 60.0 and minf(size.x, size.z) >= 2.0 and (absf(top) <= 0.05 or (top < -4.0 and size.y <= 2.5)):
 			mode = 0
 			tint = t.street
 		elif t.facades and size.y >= 9.0 and maxf(size.x, size.z) >= 8.0:
 			mode = 1
+			variant = posmod(int(at.x * 0.37) + int(at.z * 0.73), 3)
 		elif mat.metallic >= 0.5 and minf(size.x, size.z) <= 8.0:
 			mode = 3
 			tint = tint.lerp(Color(0.62, 0.64, 0.70), 0.35)
-		piece.material_override = _material(tint, mode, theme)
+		var skin := _material(tint, mode, theme, variant)
+		used[skin] = true
+		piece.material_override = skin
+	for skin: ShaderMaterial in used:
+		skin.set_shader_parameter("has_roads", not roads.is_empty())
+		skin.set_shader_parameter("road_map", maps[0])
+		skin.set_shader_parameter("glow_street", maps[1])
+		skin.set_shader_parameter("glow_under", maps[2])
 
 # A night sky with a glowing horizon and a far skyline of lit towers.
 static func sky(theme: String) -> Texture2D:

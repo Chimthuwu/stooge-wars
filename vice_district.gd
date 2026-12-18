@@ -19,6 +19,7 @@ extends RefCounted
 const Site := preload("res://arena_site.gd")
 const Art := preload("res://arena_art.gd")
 const Life := preload("res://vice_life.gd")
+const Sewer := preload("res://vice_sewer.gd")
 const EDGE := Vector2(246.0, 206.0)
 const TUN := -8.0
 const MEZ := 8.0
@@ -26,8 +27,8 @@ const ROOF := 16.0
 
 static func grade() -> Dictionary:
 	return {
-		"sky_energy": 1.0, "ambient": Color(0.66, 0.54, 0.92), "fog": Color(0.22, 0.08, 0.24), "fog_density": 0.0018,
-		"exposure": 1.25, "glow": 0.65, "light_a": Color(0.86, 0.7, 1.0), "light_energy": 1.5,
+		"sky_energy": 1.0, "ambient": Color(0.34, 0.36, 0.56), "fog": Color(0.10, 0.05, 0.15), "fog_density": 0.0030,
+		"exposure": 1.15, "glow": 0.75, "light_a": Color(0.55, 0.65, 1.0), "light_energy": 0.8,
 		"light_rotation": Vector3(-46.0, -30.0, 0.0),
 	}
 
@@ -46,20 +47,10 @@ static func build(root: Node3D) -> Dictionary:
 	var gold := s.m(Color(1.0, 0.7, 0.2), 0.0, 0.4, 1.6)
 	var cold := s.m(Color(0.85, 0.95, 1.0), 0.0, 0.4, 1.4)
 	# ---- the street, cut open over the bypass
-	s.box(-250, 250, -210, 78, -12, 0, road)
-	# The south-west slab, with the sewer canal cut out of it (vice_life.gd builds the canal).
-	s.box(-250, -28, 92, 162, -12, 0, road)
-	s.box(-250, -28, 176, 210, -12, 0, road)
-	s.box(-250, -230, 162, 176, -12, 0, road)
-	s.box(-40, -28, 162, 176, -12, 0, road)
-	s.box(-28, -8, 96, 210, -12, 0, road)
-	s.box(-8, 8, 92, 210, -12, 0, road)
-	s.box(8, 28, 96, 210, -12, 0, road)
-	s.box(28, 250, 92, 210, -12, 0, road)
-	s.box(150, 250, 78, 92, -12, 0, road)
-	s.box(-250, -150, 78, 92, -12, 0, road)
+	# A thin deck with the sewers under it (vice_sewer.gd cuts the holes).
+	Sewer.deck(s, road)
+	Sewer.build(s)
 	s.box(-150, 150, 78, 96, -14, TUN, stone)
-	s.box(-114, 114, 78, 92, -1.0, 0, road)
 	s.ramp_x("BypassRampW", Vector3(-114, TUN, 85), Vector3(-150, 0, 85), 13.8, road)
 	s.ramp_x("BypassRampE", Vector3(114, TUN, 85), Vector3(150, 0, 85), 13.8, road)
 	s.flight("StairwellW", Vector3(-8, TUN, 94), Vector3(-28, 0, 94), 3.5, stone)
@@ -72,11 +63,6 @@ static func build(root: Node3D) -> Dictionary:
 	# ---- perimeter wall and lane paint
 	for b in [[-246, 246, -210, -206], [-246, 246, 206, 210], [-250, -246, -206, 206], [246, 250, -206, 206]]:
 		s.box(b[0], b[1], b[2], b[3], 0, 14, glass)
-	for sx in [-1.0, 1.0]:
-		s.trim(sx * 180 - 0.15, sx * 180 + 0.15, -125, 125, 0, 0.03, magenta)
-	for sz in [-1.0, 1.0]:
-		s.trim(-160, 160, sz * 145 - 0.15, sz * 145 + 0.15, 0, 0.03, blue)
-	s.trim(-170, 170, -0.15, 0.15, 0, 0.03, gold)
 	# ---- the casino
 	_casino(s, stone, glass, gold, magenta)
 	_club(s, stone, glass, blue, magenta)
@@ -87,7 +73,7 @@ static func build(root: Node3D) -> Dictionary:
 	var i := 0
 	for t in towers:
 		s.box(t[0], t[1], t[2], t[3], 0, t[4], glass if i % 2 == 0 else stone)
-		s.trim(t[0] + 2, t[1] - 2, t[3], t[3] + 0.1, 6, 8, magenta if i % 2 == 0 else blue)
+		s.trim(t[0] + 2, t[1] - 2, t[3], t[3] + 0.1, 6.8, 7.1, magenta if i % 2 == 0 else blue)
 		i += 1
 	# distant towers as landmarks, outside the play space
 	for x in range(-200, 201, 100):
@@ -95,6 +81,7 @@ static func build(root: Node3D) -> Dictionary:
 	# ---- pools, graphs, loot
 	_pools(s, stone)
 	_graphs(s)
+	Sewer.graph(s)
 	_loot(s)
 	for p in [Vector3(-65, 6, -48), Vector3(70, 6, 48), Vector3(0, 6, 0), Vector3(-180, 6, 0), Vector3(180, 6, 0), Vector3(0, -4, 85), Vector3(-65, 20, -48), Vector3(70, 20, 48),
 			Vector3(-150, 5, 115), Vector3(150, 5, -115), Vector3(0, 6, -145), Vector3(0, 6, 145)]:
@@ -105,7 +92,13 @@ static func build(root: Node3D) -> Dictionary:
 	fence.top = 70.0
 	root.add_child(fence)
 	var life := Life.build(s)
-	Art.dress(root, "vice")
+	var roads := PackedVector4Array()
+	for e in s.vedges:
+		var a: Vector3 = s.vnodes[e[0]]
+		var b: Vector3 = s.vnodes[e[1]]
+		if a.y > 0.0 and b.y > 0.0:
+			roads.append(Vector4(a.x, a.z, b.x, b.z))
+	Art.dress(root, "vice", roads)
 	Life.join(root)
 	Life.start(s, life)
 	return s.info(-20.0)
@@ -151,10 +144,10 @@ static func _casino(s, stone, glass, gold, magenta) -> void:
 	var x1 := -25.0
 	var z0 := -77.0
 	var z1 := -19.0
-	_shell(s, x0, x1, z0, z1, ROOF - 0.4, ROOF, {
+	_shell(s, x0, x1, z0, z1, 0.0, ROOF - 0.4, {
 		"s": [{"lo": -85.0, "hi": -79.0, "top": 4.0}, {"lo": -52.0, "hi": -46.0, "top": 4.0}],
 		"n": [{"lo": -70.0, "hi": -66.0, "top": 3.5}],
-		"e": [{"lo": -50.0, "hi": -46.0, "top": 11.5, "sill": MEZ}]}, stone)
+		"e": [{"lo": -50.0, "hi": -46.0, "top": 11.5, "sill": MEZ}, {"lo": -44.0, "hi": -39.0, "top": 3.5}]}, stone)
 	# Mezzanine along the east wall, with two stairs up from the lobby.
 	s.box(-37, -25.6, z0 + 0.6, z1 - 0.6, MEZ - 0.4, MEZ, stone)
 	s.flight("CasinoStairA", Vector3(-58, 0, -30), Vector3(-37, MEZ, -30), 3.5, stone)
@@ -163,8 +156,10 @@ static func _casino(s, stone, glass, gold, magenta) -> void:
 	for p in [Vector2(-90, -40), Vector2(-80, -58), Vector2(-70, -34), Vector2(-66, -50), Vector2(-86, -66), Vector2(-52, -48)]:
 		s.box(p.x - 3, p.x + 3, p.y - 1.5, p.y + 1.5, 0, 1.3, s.m(Color(0.30, 0.10, 0.18), 0.2, 0.5))
 		s.trim(p.x - 2.5, p.x + 2.5, p.y - 0.4, p.y + 0.4, 1.3, 1.4, gold)
-	s.trim(-100, -30, z1 + 0.05, z1 + 0.15, 11, 13, gold)
-	s.trim(-92, -60, z1 + 0.05, z1 + 0.15, 7, 9, magenta)
+	s.trim(-100, -30, z1 + 0.05, z1 + 0.15, 12.6, 12.9, gold)
+	s.trim(-100, -30, z1 + 0.05, z1 + 0.15, 9.1, 9.4, magenta)
+	_marquee(s, "GOLDEN ORBIT  CASINO", Vector3(-65, 11.0, z1 + 0.2), 0.0, Color(1.0, 0.72, 0.2))
+	_marquee(s, "GOLDEN ORBIT  CASINO", Vector3(-65, 11.0, z0 - 0.2), PI, Color(1.0, 0.72, 0.2))
 	_roof_routes(s, x0, x1, z0, z1, stone)
 	# Roof cover: the long-range perch is the north-west corner, behind a low wall.
 	s.box(-103, -97, -76, -75, ROOF, ROOF + 1.4, s.m(Color(0.12, 0.12, 0.15)))
@@ -175,9 +170,9 @@ static func _club(s, stone, glass, blue, magenta) -> void:
 	var x1 := 106.0
 	var z0 := 22.0
 	var z1 := 74.0
-	_shell(s, x0, x1, z0, z1, ROOF - 0.4, ROOF, {
+	_shell(s, x0, x1, z0, z1, 0.0, ROOF - 0.4, {
 		"n": [{"lo": 60.0, "hi": 66.0, "top": 4.0}],
-		"s": [{"lo": 90.0, "hi": 96.0, "top": 4.0}],
+		"s": [{"lo": 87.0, "hi": 93.0, "top": 4.0}],
 		"w": [{"lo": 31.0, "hi": 35.0, "top": 11.5, "sill": MEZ}],
 		"e": [{"lo": 45.0, "hi": 51.0, "top": 4.0}]}, stone)
 	s.box(34.6, 46, z0 + 0.6, z1 - 0.6, MEZ - 0.4, MEZ, stone)
@@ -186,10 +181,26 @@ static func _club(s, stone, glass, blue, magenta) -> void:
 	s.trim(x0 + 2, x1 - 2, z0 + 0.6, z0 + 0.7, 0, 0.04, magenta)
 	for p in [Vector2(62, 40), Vector2(78, 40), Vector2(62, 56), Vector2(78, 56), Vector2(70, 48), Vector2(92, 36), Vector2(92, 60)]:
 		s.box(p.x - 2, p.x + 2, p.y - 1.5, p.y + 1.5, 0, 1.2, s.m(Color(0.18, 0.12, 0.35), 0.2, 0.5))
-	s.trim(40, 100, z0 - 0.1, z0 - 0.05, 8, 11, blue)
+	s.trim(40, 100, z0 - 0.1, z0 - 0.05, 12.6, 12.9, blue)
+	s.trim(40, 100, z0 - 0.1, z0 - 0.05, 8.6, 8.9, magenta)
+	_marquee(s, "AFTERLIFE  NIGHTCLUB", Vector3(70, 10.8, z0 - 0.2), PI, Color(0.3, 0.6, 1.0))
+	_marquee(s, "AFTERLIFE  NIGHTCLUB", Vector3(70, 10.8, z1 + 0.2), 0.0, Color(0.3, 0.6, 1.0))
 	_roof_routes(s, x0, x1, z0, z1, stone)
 	s.box(97, 103, 70, 71, ROOF, ROOF + 1.4, s.m(Color(0.12, 0.12, 0.15)))
 	s.box(50, 58, 40, 41, ROOF, ROOF + 1.4, s.m(Color(0.12, 0.12, 0.15)))
+
+static func _marquee(s, text: String, at: Vector3, yaw: float, color: Color) -> void:
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = 96
+	label.pixel_size = 2.6 / 96.0
+	label.outline_size = 20
+	label.modulate = color.lerp(Color.WHITE, 0.3)
+	label.outline_modulate = color.darkened(0.65)
+	label.double_sided = false
+	label.position = at
+	label.rotation.y = yaw
+	s.root.add_child(label)
 
 static func _skywalk(s, stone, cold) -> void:
 	s.box(-25, 2, -50, -46, MEZ - 0.4, MEZ, stone)
@@ -258,11 +269,11 @@ static func _graphs(s) -> void:
 	var flat := {
 		"pw_a": [-160, 104], "pw_b": [-140, 104], "pw_c": [-160, 126], "pw_d": [-140, 126], "pw_door": [-130, 125],
 		"pe_a": [160, -126], "pe_b": [140, -126], "pe_c": [160, -104], "pe_d": [140, -104], "pe_door": [130, -105],
-		"c_lobby": [-80, -30], "c_mid": [-65, -45], "c_s1": [-82, -17], "c_s2": [-49, -17], "c_rear": [-68, -80], "c_alley": [-68, -90],
-		"c_out_e": [-20, -48], "c_out_s": [-65, -12], "st_a_b": [-58, -30], "st_b_b": [-58, -66],
-		"k_floor": [70, 48], "k_n": [63, 18], "k_s": [93, 78], "k_e": [112, 48], "k_w": [66, 28], "k_stair_a": [67, 28], "k_stair_b": [67, 68],
+		"c_lobby": [-80, -30], "c_mid": [-59, -45], "c_s1": [-82, -17], "c_s2": [-49, -17], "c_rear": [-68, -80], "c_alley": [-68, -90],
+		"e_n": [112, -62], "e_m": [112, -20], "c_out_e": [-20, -42], "c_out_s": [-65, -12], "st_a_b": [-58, -30], "st_b_b": [-58, -66],
+		"k_floor": [74, 48], "k_mid": [86, 50], "k_n": [63, 18], "k_s": [93, 78], "k_e": [112, 48], "k_w": [66, 28], "k_stair_a": [67, 28], "k_stair_b": [67, 68],
 		"mid_n": [-20, -30], "mid_s": [20, 15], "alley": [93, 88], "garage_n": [40, 100], "garage_s": [-40, 100],
-		"plaza": [0, -12], "e_side": [130, 0], "w_side": [-130, 0], "south_w": [-60, 60], "south_e": [60, 90],
+		"plaza": [0, -12], "e_side": [130, 0], "w_side": [-130, 0], "south_w": [-60, 60], "south_e": [60, 90], "k_se": [112, 80], "mid_far": [12, 70], "c_q": [-60, -23], "c_q2": [-49, -23], "cr_e_side": [-22, -73], "cr_e_app": [-17, -75], "ne_c": [-18, -95], "cas_sw": [-113, -12],
 		"north_x": [-45, -110], "south_x": [45, 110]}
 	for id in flat:
 		s.node(id, Vector3(flat[id][0], 0.2, flat[id][1]))
@@ -280,31 +291,33 @@ static func _graphs(s) -> void:
 	# Underground: a lane-side path, kept to its own level.
 	for id in [["u_w", -100], ["u_wm", -50], ["u_m", 0], ["u_em", 50], ["u_e", 100]]:
 		s.node(id[0], Vector3(id[1], TUN + 0.2, 86))
-	s.node("u_sw_b", Vector3(-8, TUN + 0.2, 94))
-	s.node("u_se_b", Vector3(8, TUN + 0.2, 94))
+	s.node("u_sw_b", Vector3(-9, TUN + 0.2, 94))
+	s.node("u_sw_a", Vector3(-10, TUN + 0.2, 90))
+	s.node("u_se_a", Vector3(10, TUN + 0.2, 90))
+	s.node("u_se_b", Vector3(9, TUN + 0.2, 94))
 	s.node("u_sw_t", Vector3(-28, 0.2, 94))
 	s.node("u_se_t", Vector3(28, 0.2, 94))
 	s.chain(["pw_a", "pw_c", "pw_d", "pw_b", "pw_a"])
 	s.chain(["pw_d", "pw_door", "south_w", "garage_s", "u_sw_t"])
 	s.chain(["pe_a", "pe_c", "pe_d", "pe_b", "pe_a"])
-	s.chain(["pe_c", "pe_door", "e_side", "k_e"])
+	s.chain(["pe_c", "pe_door", "e_n", "e_m", "e_side", "k_e"])
 	s.chain(["u_w", "u_wm", "u_m", "u_em", "u_e"])
-	s.chain(["u_m", "u_sw_b", "u_sw_t"])
-	s.chain(["u_m", "u_se_b", "u_se_t", "garage_n"])
+	s.chain(["u_m", "u_sw_a", "u_sw_b", "u_sw_t"])
+	s.chain(["u_m", "u_se_a", "u_se_b", "u_se_t", "garage_n"])
 	s.chain(["garage_s", "garage_n"])
 	s.chain(["garage_n", "south_e", "alley", "k_s"])
-	s.chain(["k_s", "k_floor"])
-	s.chain(["c_alley", "c_rear", "c_mid", "c_lobby", "c_s1", "c_out_s", "plaza"])
-	s.chain(["c_mid", "c_s2", "c_out_s"])
+	s.chain(["k_s", "k_mid", "k_floor"])
+	s.chain(["c_alley", "c_rear", "c_mid", "c_q", "c_lobby", "c_s1", "c_out_s", "plaza"])
+	s.chain(["c_mid", "c_q", "c_q2", "c_s2", "c_out_s"])
 	s.chain(["c_mid", "st_a_b", "st_a_t", "mez_c", "st_b_t", "st_b_b", "c_mid"])
 	s.chain(["mez_c", "sk_a", "sk_b", "sk_c", "sk_d", "bal_c", "kst_a_t", "bal_s", "kst_b_t"])
 	s.chain(["kst_a_t", "k_stair_a", "k_floor", "k_stair_b", "kst_b_t"])
-	s.chain(["k_floor", "k_n", "k_w", "mid_s", "plaza"])
+	s.chain(["k_floor", "k_w", "k_n", "mid_s", "plaza"])
 	s.chain(["plaza", "mid_n", "c_out_e", "c_mid"])
-	s.chain(["k_floor", "k_e", "k_s"])
+	s.chain(["k_floor", "k_e", "k_se", "k_s"])
 	s.chain(["plaza", "w_side", "pw_door"])
-	s.chain(["mid_n", "north_x", "c_alley"])
-	s.chain(["mid_s", "south_x", "garage_n"])
+	s.chain(["mid_n", "ne_c", "north_x", "c_alley"])
+	s.chain(["mid_s", "mid_far", "south_x", "garage_n"])
 	# Roofs, by the outside stairs: node the foot, the first landing, the roof landing and the perch.
 	s.node("cr_w_foot", Vector3(-113, 0.2, -25))
 	s.node("cr_w_land", Vector3(-113, MEZ + 0.2, -52))
@@ -313,9 +326,9 @@ static func _graphs(s) -> void:
 	s.node("cr_e_foot", Vector3(-17, 0.2, -71))
 	s.node("cr_e_land", Vector3(-17, MEZ + 0.2, -45))
 	s.node("cr_e_roof", Vector3(-21, ROOF + 0.2, -66))
-	s.chain(["c_out_e", "cr_e_foot"])
-	s.chain(["c_lobby", "cr_w_foot"])
+	s.chain(["c_out_e", "cr_e_side", "cr_e_app", "cr_e_foot"])
+	s.chain(["c_out_s", "cas_sw", "cr_w_foot"])
 	s.chain(["cr_w_foot", "cr_w_land", "cr_w_roof", "cr_perch", "cr_e_roof"])
-	s.node("cr_mid", Vector3(-63, ROOF + 0.2, -48))
+	s.node("cr_mid", Vector3(-63, ROOF + 0.2, -55))
 	s.chain(["cr_w_roof", "cr_mid", "cr_e_roof"])
 	s.chain(["cr_e_foot", "cr_e_land", "cr_e_roof"])
