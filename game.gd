@@ -1734,25 +1734,12 @@ func _apply_arena_grade(choice: int) -> void:
 		# Deadhall and the station are mostly indoors and was the hardest to see in.
 		environment.ambient_light_color = environment.ambient_light_color.lightened(0.25)
 	environment.ambient_light_color = environment.ambient_light_color.lerp(Color(0.47, 0.49, 0.48), 0.85)
-	# Keep enough of the key and fog hue to distinguish the industrial districts.
-	arena_key_light.light_color = arena_key_light.light_color.lerp(Color(0.84, 0.85, 0.83), 0.46)
+	# Coloured lamps and haze are what made everything read as one colour.
+	arena_key_light.light_color = arena_key_light.light_color.lerp(Color(0.84, 0.85, 0.83), 0.8)
 	var haze := environment.fog_light_color.get_luminance()
-	environment.fog_light_color = environment.fog_light_color.lerp(Color(haze, haze, haze * 0.95), 0.48)
+	environment.fog_light_color = environment.fog_light_color.lerp(Color(haze, haze, haze * 0.95), 0.8)
 	# The sky worlds have their own air, and this puts the arenas' sky back after them.
 	SkyAir.apply(self, choice)
-	if choice <= DECK16:
-		# Explicit ambient colour keeps metal legible against dark panoramas.
-		environment.ambient_light_color = [Color("899bb1"), Color("98878a"), Color("84809a"), Color("7984a1"), Color("7d779c"), Color("828698")][choice]
-		environment.ambient_light_energy *= 1.32 if indoors else 1.0
-		environment.adjustment_saturation = 0.8
-		if choice == BRIDGEWORKS:
-			environment.fog_light_color = Color("293547")
-			environment.fog_density = 0.0065
-		elif choice == FOUNDRY:
-			environment.fog_light_color = Color("482318")
-		elif choice == HELIX:
-			environment.fog_light_color = Color("161329")
-			environment.fog_density = 0.0065
 
 func _setup_audio() -> void:
 	settings.apply_audio()
