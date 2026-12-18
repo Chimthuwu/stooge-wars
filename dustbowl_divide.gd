@@ -785,6 +785,7 @@ static func build(root: Node3D) -> Dictionary:
 	_graph(site)
 	_power_line(site)
 	_town(site)
+	load("res://dustbowl_folk.gd").build(root, on_ground)
 	site.geo.commit(root, mats, ["lamp", "blink", "neon_cyan", "neon_magenta"])
 	var day: Node = load("res://dustbowl_sky.gd").new()
 	day.name = "DustbowlSky"

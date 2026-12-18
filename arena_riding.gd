@@ -19,6 +19,7 @@ const SEND_EVERY := 0.05      # transform updates from the machine that simulate
 const REST_EVERY := 1.0       # ...and how often for one that is standing still
 const BAIL_HOP := 6.0         # upward speed when you jump out of a moving vehicle
 const BOOST_FOV := 17.0       # how far the view opens up while the boost is lit
+const BOT_PACE := 30.0
 const CHASE := {"car": [7.5, 2.4], "bike": [5.2, 1.7]}   # chase camera distance and height above the eye
 const GUN := {"car": [0.12, 16, 220.0], "bike": [0.10, 12, 200.0]}   # driver cannon: seconds a shot, damage, range
 const ENTER_CHECK := 9.0      # the host's limit on how far a requester may stand from a vehicle
@@ -763,9 +764,13 @@ func _bot_drive(bot, vehicle, plan: Dictionary, delta: float) -> void:
 		for jump in game.arena_info.get("vehicle_jumps", []):
 			if str(jump[0]) == str(plan.get("passed", "")) and str(jump[1]) == str(plan.route[0]):
 				leaping = true
+	# Bots are not stunt drivers: they ease off at the pace their routes were laid out for.
+	var fast: float = vehicle.velocity.length()
+	if fast > BOT_PACE and throttle > 0.0:
+		throttle = 0.0
 	if leaping:
 		throttle = 1.0
-	vehicle.drive(delta, Vector2(steer, -throttle), leaping or (flat.length() > 60.0 and absf(steer) < 0.3), false)
+	vehicle.drive(delta, Vector2(steer, -throttle), leaping or (flat.length() > 60.0 and absf(steer) < 0.3 and fast < BOT_PACE), false)
 
 # Whether a seated bot should aim and fire this tick (the driver's cannon or a passenger's gun).
 func bot_can_fire(bot) -> bool:

@@ -37,6 +37,10 @@ const SHOTS := {
 		["quarry_plateau", Vector3(-34, 9, -34), Vector3(0, 4, 0), "the plateau and its pillars, from the north-west"],
 		["quarry_ring", Vector3(40, 2.2, 40), Vector3(-10, 4, -10), "the open floor, from the south-east corner"],
 	],
+	MapCatalog.DUSTBOWL: [
+		["port_folk", Vector3(62, 1.2, -72), Vector3(63, 0.6, -95), "the port folk"],
+		["port_folk_near", Vector3(55, 0.4, -90), Vector3(50, 0.2, -97), "traders and scrappers"],
+	],
 	MapCatalog.LOWLINE: [
 		["lowline_overview", Vector3(-150, 60, 150), Vector3(0, 0, 0), "the district from the south-west"],
 		["lowline_boulevard", Vector3(-158, 3, 100), Vector3(-158, 2, -60), "the boulevard, from the road"],

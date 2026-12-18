@@ -137,6 +137,35 @@ func sit(look: Array, seat_top: Vector3, yaw: float, drinking := false) -> Perso
 	Vehicles.pose_seated(p.parts, false)
 	return p
 
+# Someone who is not built like a fighter: `shape_it` hangs meshes on the rig. They bob as they go.
+func add_creature(role: String, shape_it: Callable, at: Vector3, yaw: float, height: float) -> Person:
+	var p := Person.new()
+	p.crowd = self
+	p.number = people.size()
+	p.name = "Civilian%d" % p.number
+	p.role = role
+	p.home = at
+	p.facing = yaw
+	p.a = at
+	p.position = at
+	p.rotation.y = yaw
+	p.sync_to_physics = false
+	p.collision_layer = LAYER
+	p.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.35
+	capsule.height = height
+	shape.shape = capsule
+	shape.position.y = height * 0.5
+	p.add_child(shape)
+	var rig := Node3D.new()
+	p.add_child(rig)
+	shape_it.call(rig)
+	add_child(p)
+	people.append(p)
+	return p
+
 # ---------------------------------------------------------------- harm
 
 func hurt(p: Person, amount: int, origin: Vector3) -> void:
@@ -242,6 +271,10 @@ func _physics_process(delta: float) -> void:
 		p.position = at + p.strayed
 		p.rotation.y = yaw
 		if near > ANIMATE or not p.visible:
+			continue
+		if p.parts.is_empty():
+			var moving := velocity != Vector3.ZERO
+			p.position.y += absf(sin(t * (9.0 if moving else 1.6) + p.number)) * (0.08 if moving else 0.015)
 			continue
 		if is_instance_valid(p.cup):
 			p.cup.visible = p.flee <= 0.0 and p.strayed.length() < 0.05
