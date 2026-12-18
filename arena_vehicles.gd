@@ -38,19 +38,19 @@ const STEER_RESPONSE := 10.0
 const OVERTURNED := 0.3
 const FLIP_WAIT := 2.0
 const STUCK_WAIT := 3.0
-const BOOST_MAX := 3.0
+const BOOST_MAX := 5.0
 const BOOST_DELAY := 1.0
-const BOOST_REFILL := 0.5
+const BOOST_REFILL := 1.0
 const BOOST_KICK := 2.8
-const BOOST_SHOVE := 9.0         # m/s gained the instant the boost lights
+const BOOST_SHOVE := 14.0        # m/s gained the instant the boost lights
 # A full reserve is measured in seconds of lift. Both hulls recharge only on the cushion.
 const FLY_MAX := 6.6
 const FLY_REFILL := 0.9
 const FLY_CLIMB := 8.0
 const GLIDE_FALL := 4.0
 const AIR_STEER := 0.8
-const DRIFT_MIN := 6.0
-const AIR_DRIFT_TURN := 1.7   # how fast the nose whips round with the handbrake held in the air
+const DRIFT_MIN := 4.0
+const AIR_DRIFT_TURN := 2.4   # how fast the nose whips round with the handbrake held in the air
 const AIR_BRAKE := 0.55       # and how quickly the air takes speed off
 const ROLL_DECEL := 2.2          # nobody at the wheel: it keeps rolling rather than braking itself
 const WALL_Y := 0.6
@@ -71,7 +71,7 @@ const SLEEP_AFTER := 1.0
 const SPECS := {
 	"car": {
 		"name": "INTERCEPTOR", "health": 450.0, "mass": 1.0, "ride": 0.7,
-		"top": 34.0, "boost_top": 58.0, "reverse": 12.0, "accel": 15.0, "brake": 30.0, "handbrake": 1.6,
+		"top": 44.0, "boost_top": 80.0, "reverse": 12.0, "accel": 23.0, "brake": 30.0, "handbrake": 1.6,
 		"coast": 3.0, "drag": 0.012, "turn": 1.9, "turn_full": 9.0, "top_loss": 0.25,
 		"grip": 7.5, "drift_grip": 0.48, "air_grip": 2.6, "air_drift": 0.18,
 		"recovery": 1.65, "air_recovery": 1.25, "air_bank": 0.22, "lift_accel": 21.0, "k": 36.0, "c": 6.6, "align": 8.0, "lean": 0.07,
@@ -83,7 +83,7 @@ const SPECS := {
 	},
 	"bike": {
 		"name": "WRAITH", "health": 200.0, "mass": 0.45, "ride": 0.55,
-		"top": 40.0, "boost_top": 66.0, "reverse": 8.0, "accel": 19.0, "brake": 32.0, "handbrake": 2.0,
+		"top": 50.0, "boost_top": 90.0, "reverse": 8.0, "accel": 28.0, "brake": 32.0, "handbrake": 2.0,
 		"coast": 3.0, "drag": 0.01, "turn": 3.2, "turn_full": 6.0, "top_loss": 0.2,
 		"grip": 12.0, "drift_grip": 0.68, "air_grip": 3.8, "air_drift": 0.27,
 		"recovery": 2.6, "air_recovery": 1.95, "air_bank": 0.68, "lift_accel": 30.0, "k": 49.0, "c": 8.4, "align": 10.0, "lean": 0.8,
@@ -326,6 +326,8 @@ class HoverVehicle extends CharacterBody3D:
 	var _boost_rest := 0.0
 	var _slide := 0.0              # 1 on the handbrake, easing back to 0 as the tyres catch again
 	var _skid_smoke: CPUParticles3D
+	var _flames: Array = []
+	var _flame_light: OmniLight3D
 	var _throttle := 0.0
 	var _prev_forward := 0.0
 	var _accel := 0.0
@@ -1309,7 +1311,65 @@ class HoverVehicle extends CharacterBody3D:
 	# Bank, pitch and bob go on the visual child, never on the body: the bike leans into a turn as
 	# far as the turn asks (the angle a real one would take), the car rolls a little outwards, the
 	# nose dips under braking and lifts under power, and an idle hull breathes on its cushion.
+	# Fire out of the exhausts while the boost is lit, with a flickering glow behind.
+	func _flame() -> void:
+		var on := alive and boosting
+		if _flames.is_empty():
+			if not on:
+				return
+			var back := float((spec["half"] as Vector3).z) * 0.98
+			var sides: Array = [-0.55, 0.55] if kind == CAR else [0.0]
+			for x: float in sides:
+				var fire := CPUParticles3D.new()
+				var puff := SphereMesh.new()
+				puff.radius = 0.2
+				puff.height = 0.4
+				puff.radial_segments = 8
+				puff.rings = 4
+				var paint := StandardMaterial3D.new()
+				paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+				paint.vertex_color_use_as_albedo = true
+				puff.material = paint
+				fire.mesh = puff
+				fire.amount = 40
+				fire.lifetime = 0.28
+				fire.local_coords = true
+				fire.position = Vector3(x, 0.62 if kind == CAR else 0.5, back)
+				fire.direction = Vector3(0, 0, 1)
+				fire.spread = 7.0
+				fire.gravity = Vector3.ZERO
+				fire.initial_velocity_min = 9.0
+				fire.initial_velocity_max = 15.0
+				fire.scale_amount_min = 0.7
+				fire.scale_amount_max = 1.3
+				var shrink := Curve.new()
+				shrink.add_point(Vector2(0, 1))
+				shrink.add_point(Vector2(1, 0.15))
+				fire.scale_amount_curve = shrink
+				var heat := Gradient.new()
+				heat.offsets = PackedFloat32Array([0.0, 0.15, 0.55, 1.0])
+				heat.colors = PackedColorArray([Color(0.6, 0.8, 1.0), Color(1.0, 0.85, 0.35), Color(1.0, 0.3, 0.05, 0.8), Color(0.4, 0.05, 0.0, 0.0)])
+				fire.color_ramp = heat
+				visual.add_child(fire)
+				_flames.append(fire)
+			_flame_light = OmniLight3D.new()
+			_flame_light.position = Vector3(0, 0.7, back + 1.0)
+			_flame_light.light_color = Color(1.0, 0.5, 0.15)
+			_flame_light.omni_range = 9.0
+			_flame_light.shadow_enabled = false
+			visual.add_child(_flame_light)
+		for fire: CPUParticles3D in _flames:
+			fire.emitting = on
+		_flame_light.visible = on
+		_flame_light.light_energy = 2.4 + 0.8 * sin(_time * 53.0) * sin(_time * 31.0)
+
 	func _look(dt: float) -> void:
+		# Another machine's copy is not told about the boost: its speed gives it away.
+		if not local_control:
+			boosting = alive and speed() > float(spec["top"]) + 3.0
+		_flame()
 		var f := speed()
 		var lat := yaw_rate * f
 		var lean_to := 0.0

@@ -19,6 +19,7 @@ const SEND_EVERY := 0.05      # transform updates from the machine that simulate
 const REST_EVERY := 1.0       # ...and how often for one that is standing still
 const BAIL_HOP := 6.0         # upward speed when you jump out of a moving vehicle
 const BOOST_FOV := 17.0       # how far the view opens up while the boost is lit
+const BOT_PACE := 30.0
 const CHASE := {"car": [7.5, 2.4], "bike": [5.2, 1.7]}   # chase camera distance and height above the eye
 const GUN := {"car": [0.12, 16, 220.0], "bike": [0.10, 12, 200.0]}   # driver cannon: seconds a shot, damage, range
 const ENTER_CHECK := 9.0      # the host's limit on how far a requester may stand from a vehicle
@@ -212,7 +213,7 @@ func _board(vehicle, wanted_seat: int) -> void:
 	var role := "DRIVING" if seat == 0 else ("GUNNER" if seat == 2 else "PASSENGER")
 	var keys := "%s GET OUT  •  %s SEAT  •  %s CAMERA" % [_key("use"), _key("seat"), _key("camera")]
 	if seat == 0:
-		var fly := "  •  RIGHT CLICK FLY" if vehicle.kind != "bike" else ""
+		var fly := "  •  RIGHT CLICK FLY"
 		fly = "  •  %s DRIFT" % _key("jump") + fly
 		game._feedback("%s  •  W/S GO AND BRAKE  •  A/D STEER  •  %s BOOST%s  •  FIRE CANNON  •  %s" % [role, _key("sprint"), fly, keys], 4.0, 2)
 	else:
@@ -270,10 +271,9 @@ func physics(delta: float) -> bool:
 		return false
 	if seat == 0 and ride.local_control and ride.alive:
 		var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		# Jump (or crouch) is the handbrake; in the car alt fire (right click) is the flight.
-		var car: bool = ride.kind != "bike"
+		# Jump (or crouch) is the handbrake; alt fire (right click) is the flight, car or bike.
 		var brake: bool = Input.is_action_pressed("jump") or Input.is_action_pressed("crouch")
-		ride.drive(delta, input, Input.is_action_pressed("sprint"), brake, car and Input.is_action_pressed("alt_fire"))
+		ride.drive(delta, input, Input.is_action_pressed("sprint"), brake, Input.is_action_pressed("alt_fire"))
 	var player: CharacterBody3D = game.player
 	var at: Transform3D = ride.seat_transform(seat)
 	player.global_position = at.origin
@@ -758,9 +758,13 @@ func _bot_drive(bot, vehicle, plan: Dictionary, delta: float) -> void:
 		for jump in game.arena_info.get("vehicle_jumps", []):
 			if str(jump[0]) == str(plan.get("passed", "")) and str(jump[1]) == str(plan.route[0]):
 				leaping = true
+	# Bots are not stunt drivers: they ease off at the pace their routes were laid out for.
+	var fast: float = vehicle.velocity.length()
+	if fast > BOT_PACE and throttle > 0.0:
+		throttle = 0.0
 	if leaping:
 		throttle = 1.0
-	vehicle.drive(delta, Vector2(steer, -throttle), leaping or (flat.length() > 60.0 and absf(steer) < 0.3), false)
+	vehicle.drive(delta, Vector2(steer, -throttle), leaping or (flat.length() > 60.0 and absf(steer) < 0.3 and fast < BOT_PACE), false)
 
 # Whether a seated bot should aim and fire this tick (the driver's cannon or a passenger's gun).
 func bot_can_fire(bot) -> bool:
