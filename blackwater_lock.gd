@@ -119,6 +119,7 @@ static func build(root: Node3D) -> Dictionary:
 	Art.dress(root, "blackwater", Site.road_segments(s.vnodes, s.vedges))
 	_lockworks(s)
 	Site.join_static(root, 160.0)
+	preload("res://industry_life.gd").build(root, false)
 	return s.info(-24.0)
 
 # Face plates stay on the existing gate slabs. Put the lifting machinery
@@ -293,3 +294,4 @@ static func _graphs(s) -> void:
 	s.chain(["c_ph_e", "ph_e_in"])
 	s.chain(["wbank", "wcover"])
 	s.chain(["ebank", "ecover"])
+

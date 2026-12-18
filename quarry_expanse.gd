@@ -143,6 +143,7 @@ static func build(root: Node3D) -> Dictionary:
 	fence.half = Vector2(EDGE_X - 0.5, EDGE_Z - 0.5)
 	fence.top = 46.0
 	root.add_child(fence)
+	preload("res://industry_life.gd").build(root, true)
 	root.set_meta("quarry_shapes", _shape_count)
 	return _info()
 
@@ -2762,3 +2763,4 @@ const LINKS := [
 	["ws_e_a>r_ne_a.1", "r_ws2_a>r_ne_a.2"],
 	["ws_e_a>r_ne_a.2", "r_ws2_a>r_ne_a.3"],
 ]
+
