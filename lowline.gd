@@ -287,6 +287,14 @@ static func _living(site: Site) -> void:
 	for x in [12.0, 16.0]:
 		for z in [-96.0, -89.0]:
 			_box(site, x - 1, x + 1, z - 0.7, z + 0.7, 0, 0.8, wood)
+	# A serving hatch and shelves give the long west wall a clear purpose.
+	_trim(site, -29.85, -29.7, -101, -85, 0.9, 2.8, _m(Color("382b25")))
+	for z in [-100.0, -96.0, -92.0, -88.0]:
+		_trim(site, -29.65, -29.45, z, z + 2.8, 1.4, 1.53, wood)
+		for i in 5:
+			_trim(site, -29.43, -29.21, z + i * 0.48, z + i * 0.48 + 0.18, 1.53, 1.91, _m([Color("b98a47"), Color("738b69"), Color("9a6859")][i % 3]))
+	for z in [-103.0, -84.0]:
+		_trim(site, -27, -21, z, z + 0.12, 3.1, 3.8, _m(Color("d4a562"), 0.0, 0.7, 1.0))
 	# Storage and shared work surfaces give the cellar a purpose.
 	_box(site, 14, 18, -105, -103.5, -4, -2.7, wood)
 	_box(site, -18, -15, -104, -102, -4, -3.0, wood)

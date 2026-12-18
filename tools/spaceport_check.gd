@@ -31,5 +31,6 @@ func run():
  for person in crowd.people:
   if person.role == "sit":
    print("SEAT ",person.position," top=",person.seat_height)
- if signs.size()!=3 or crowd.people.size()!=25 or failures > 0: quit(1)
- else: quit(0)
+ if signs.size()!=3 or crowd.people.size()!=25: failures += 1
+ print("RESULT spaceport_check failed=", failures)
+ quit(1 if failures else 0)

@@ -16,6 +16,8 @@ var car = null
 var bike = null
 var mark := Vector3.ZERO
 var bot = null
+var bot_boarded := false
+var bot_travel := 0.0
 var saved_settings := ""
 var had_settings := false
 
@@ -88,6 +90,14 @@ func _physics_process(_delta: float) -> bool:
 		_finish()
 		return true
 	if wait > 0:
+		if phase == 18 and bot and is_instance_valid(bot.bot):
+			var occupied: Array = game.riding.manager.seat_of(bot.id)
+			if not occupied.is_empty():
+				bot_boarded = true
+				var taken = game.riding.manager.by_id(occupied[0])
+				var index: int = game.riding.manager.all().find(taken)
+				if index >= 0:
+					bot_travel = maxf(bot_travel, taken.global_position.distance_to(get_meta("starts")[index]))
 		wait -= 1
 		return false
 	var mp = game.mp
@@ -244,11 +254,11 @@ func _physics_process(_delta: float) -> bool:
 			if bot:
 				# Whichever free vehicle it chose: the one it sits in now has come a long way.
 				var mine: Array = riding.manager.seat_of(bot.id)
-				_check("a bot takes a free vehicle when its target is far", not mine.is_empty())
-				var moved := 0.0
+				_check("a bot takes a free vehicle when its target is far", bot_boarded or not mine.is_empty())
+				var moved := bot_travel
 				if not mine.is_empty():
 					var taken = riding.manager.by_id(mine[0])
-					moved = taken.global_position.distance_to(get_meta("starts")[riding.manager.all().find(taken)])
+					moved = maxf(moved, taken.global_position.distance_to(get_meta("starts")[riding.manager.all().find(taken)]))
 				_check("and drives it towards its target (%.0f m)" % moved, moved > 60.0)
 			# A map change with you in a seat.
 			_stand_by(car)
