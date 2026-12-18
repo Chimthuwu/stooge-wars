@@ -41,7 +41,7 @@ const AMBER := Color(1.0, 0.62, 0.22)
 const CYAN := Color(0.30, 0.85, 1.0)
 const MURAL := [Color(0.62, 0.20, 0.30), Color(0.20, 0.45, 0.55), Color(0.70, 0.52, 0.18), Color(0.34, 0.26, 0.55)]
 
-# Apartment blocks, sealed boxes: x0, x1, z0, z1, height.
+# Apartment block footprints: x0, x1, z0, z1, height.
 const BLOCKS := [
 	[66, 92, -28, -2, 14],        # radio block
 	[-138, -100, -110, -70, 14], [-138, -100, -30, 10, 14], [-138, -100, 40, 70, 14],
@@ -107,6 +107,7 @@ static func build(root: Node3D) -> Dictionary:
 	_ground(site)
 	_blocks(site)
 	_living(site)
+	_home_residents(site)
 	LowlineTransit.build(site, root.get_node("LowlineCivilians"))
 	_depot(site)
 	_market(site)
@@ -256,11 +257,33 @@ static func _blocks(site: Site) -> void:
 			# A public house in place of the solid block; its cellar is below the street.
 			_room(site, b[0], b[1], b[2], b[3], 5.0, "s", 0.0, 5.0, mat)
 			_box(site, b[0], b[1], b[2], b[3], 5.4, b[4], mat)
-		else:
+		elif i == 0:
 			_box(site, b[0], b[1], b[2], b[3], 0, b[4], mat)
+		else:
+			_home(site, b, mat, i)
 		# Lit windows are drawn by the facade surface (arena_art.gd); here only the sign.
 		_trim(site, (b[0] + b[1]) * 0.5 - 2, (b[0] + b[1]) * 0.5 + 2, b[3], b[3] + 0.1, 8.5, 9.1, _m(CYAN, 0.0, 0.4, 1.6))
 		i += 1
+
+
+# Ground-level homes open onto the south side of each block.
+static func _home(site: Site, b: Array, wall: StandardMaterial3D, index: int) -> void:
+	var x0: float = b[0]
+	var x1: float = b[1]
+	var z0: float = b[2]
+	var z1: float = b[3]
+	var cx := (x0 + x1) * 0.5
+	_room(site, x0, x1, z0, z1, 4.4, "s", cx, 3.2, wall)
+	# Upper storeys retain their silhouette; the inhabited room has its own ceiling.
+	_box(site, x0, x1, z0, z1, 4.8, b[4], wall)
+	var wood := _m(Color("654631"))
+	var cloth := _m(MURAL[index % 4])
+	_box(site, x0 + 1.2, x0 + 4.2, z0 + 1.2, z0 + 3.2, 0, 0.45, wood)
+	_trim(site, x0 + 1.3, x0 + 4.1, z0 + 1.3, z0 + 3.1, 0.45, 0.7, cloth)
+	_box(site, x1 - 3.2, x1 - 1.0, z0 + 1.0, z0 + 2.2, 0, 1.0, wood)
+	_box(site, x1 - 3.5, x1 - 1.5, z0 + 4.0, z0 + 5.5, 0, 0.75, wood)
+	_trim(site, x0 + 1, x0 + 4, z0 + 0.65, z0 + 0.8, 2.4, 2.55, _m(AMBER, 0, 0.5, 1.3))
+	Builder.add_arena_fill(site.root, Vector3(cx, 3.6, z0 + 4), Color(1.0, 0.68, 0.38), 10.0)
 
 
 # A neighbourhood canteen above a communal cellar, reached by a gentle flight.
@@ -327,6 +350,17 @@ static func _living(site: Site) -> void:
 	site.node("cellar", Vector3(12, -3.8, -100))
 	site.chain(["off_n", "canteen_door", "canteen_stair", "cellar_stair", "cellar"])
 
+static func _home_residents(site: Site) -> void:
+	var crowd = site.root.get_node("LowlineCivilians")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4721
+	for i in BLOCKS.size():
+		if i == 0 or i == 16:
+			continue
+		var b: Array = BLOCKS[i]
+		crowd.add("idle", Life._look(rng, i % 2 == 0, false), Vector3(b[1] - 4.5, 0, b[2] + 4), 0)
+
+
 static func _depot(site: Site) -> void:
 	var mat := _m(CONCRETE)
 	# Two long walls with a door each, a roof 6 m up, open at both ends to the boulevard.
@@ -345,10 +379,14 @@ static func _market(site: Site) -> void:
 	# Stalls down the west and east edges and along the south, with a 5 m lane through the middle.
 	for k in 7:
 		var z := 6.0 + k * 6.0
-		_box(site, -82, -78, z, z + 4, 0, 2.4, stall)
+		_box(site, -82, -79.5, z, z + 4, 0, 1.05, stall)
 		_trim(site, -83, -76, z - 0.5, z + 4.5, 2.4, 2.7, awn)
-		_box(site, -26, -22, z, z + 4, 0, 2.4, stall)
+		_box(site, -24.5, -22, z, z + 4, 0, 1.05, stall)
 		_trim(site, -28, -21, z - 0.5, z + 4.5, 2.4, 2.7, awn)
+		for j in 5:
+			var produce := _m([Color("c66b43"), Color("82a15c"), Color("d5ad58")][(j + k) % 3])
+			_trim(site, -81.5, -80.5, z + 0.3 + j * 0.7, z + 0.8 + j * 0.7, 1.05, 1.35, produce)
+			_trim(site, -23.5, -22.5, z + 0.3 + j * 0.7, z + 0.8 + j * 0.7, 1.05, 1.35, produce)
 	# Crates in the middle, offset so the lane bends: a chicane for a bike.
 	_box(site, -62, -57, 14, 18, 0, 1.4, stall)
 	_box(site, -47, -42, 22, 26, 0, 1.4, stall)

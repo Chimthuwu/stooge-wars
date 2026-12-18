@@ -30,6 +30,7 @@ func reset() -> void:
 		p.rotation.x = 0.0
 		p.strayed = Vector3.ZERO
 		p.flee = 0.0
+		p.seated = 1.0
 		p.visible = true
 		p.collision_layer = LAYER
 
@@ -63,6 +64,7 @@ class Person extends AnimatableBody3D:
 	var down := 0.0
 	var seat_height := 0.0
 	var drinking := false
+	var seated := 1.0
 	var cup: MeshInstance3D
 
 	func civilian_hurt(amount: int, origin: Vector3) -> void:
@@ -268,6 +270,11 @@ func _physics_process(delta: float) -> void:
 		if velocity != Vector3.ZERO and p.flee > 0.0:
 			yaw = atan2(-velocity.x, -velocity.z)
 		p.collision_layer = LAYER if p.visible else 0
+		# A seated person's origin is lowered to the stool; rise before moving away.
+		if p.role == "sit":
+			var target := 1.0 if p.flee <= 0.0 and p.strayed.length() < 0.05 else 0.0
+			p.seated = move_toward(p.seated, target, delta * 2.5)
+			at.y += 0.72 * (1.0 - p.seated)
 		p.position = at + p.strayed
 		p.rotation.y = yaw
 		if near > ANIMATE or not p.visible:
@@ -278,11 +285,17 @@ func _physics_process(delta: float) -> void:
 			continue
 		if is_instance_valid(p.cup):
 			p.cup.visible = p.flee <= 0.0 and p.strayed.length() < 0.05
-		if p.role == "sit" and p.flee <= 0.0 and velocity == Vector3.ZERO and p.strayed.length() < 0.05:
+		if p.role == "sit" and p.seated > 0.0:
 			Vehicles.pose_seated(p.parts, false)
 			if p.drinking:
 				p.parts.r_shoulder.rotation.x = 0.55 + 0.4 * maxf(0.0, sin(t * 0.6 + p.number))
 				p.parts.r_elbow.rotation.x = 1.3
+			# Blend the limbs toward standing as the body rises.
+			for side in ["l", "r"]:
+				p.parts[side + "_hip"].rotation.x *= p.seated
+				p.parts[side + "_knee"].rotation.x *= p.seated
+		elif p.role == "work" and p.flee <= 0.0 and velocity == Vector3.ZERO:
+			_work(p, t, delta)
 		elif p.role == "dance" and p.flee <= 0.0 and velocity == Vector3.ZERO:
 			_dance(p, t, delta)
 		else:
@@ -296,10 +309,12 @@ func _run(p: Person, delta: float) -> Vector3:
 	var space := get_world_3d().direct_space_state
 	var ahead := PhysicsRayQueryParameters3D.create(from, from + p.away * 1.0, 1)
 	var floor_below := PhysicsRayQueryParameters3D.create(from + step, from + step + Vector3.DOWN * 1.4, 1)
-	if p.strayed.length() > 14.0 or not space.intersect_ray(ahead).is_empty() or space.intersect_ray(floor_below).is_empty():
+	if p.strayed.length() >= 14.0 or not space.intersect_ray(ahead).is_empty() or space.intersect_ray(floor_below).is_empty():
 		return Vector3.ZERO
+	var remaining := maxf(0.0, 14.0 - p.strayed.length())
+	step = step.limit_length(remaining)
 	p.strayed += step
-	return p.away * 4.5
+	return step / delta if delta > 0.0 else Vector3.ZERO
 
 func _lie(p: Person, delta: float) -> void:
 	p.down += delta
@@ -325,3 +340,12 @@ func _dance(p: Person, t: float, delta: float) -> void:
 		parts[side + "_elbow"].rotation.x = 0.8 + 0.5 * sin(beat + k)
 		parts[side + "_hip"].rotation.x = 0.14 * maxf(0.0, sin(beat) * k)
 		parts[side + "_knee"].rotation.x = -0.28 * maxf(0.0, sin(beat) * k)
+
+# Small repeated counter/workbench gestures, phased by stable civilian number.
+func _work(p: Person, t: float, delta: float) -> void:
+	Fighter.animate(p.parts, p.state, Vector3.ZERO, delta, 0.0)
+	var phase := t * 1.4 + p.number * 1.7
+	p.parts.r_shoulder.rotation.x = 0.65 + 0.22 * sin(phase)
+	p.parts.r_elbow.rotation.x = 0.9 + 0.2 * sin(phase * 0.5)
+	p.parts.l_shoulder.rotation.x = 0.4 + 0.12 * sin(phase + 1.0)
+	p.parts.l_elbow.rotation.x = 0.7
