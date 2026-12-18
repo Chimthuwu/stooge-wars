@@ -1246,7 +1246,7 @@ func _dodge_tap(key: int) -> void:
 	_play_cue("dodge")
 
 func _movement_ray(from: Vector3, to: Vector3) -> Dictionary:
-	var query := PhysicsRayQueryParameters3D.create(from, to)
+	var query := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF & ~(1 << 11))  # not civilians
 	query.exclude = mp.bodies().map(func(body): return body.get_rid())
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
@@ -1926,7 +1926,7 @@ func _blast_exposed(impact: Vector3, target: Vector3, target_body: CollisionObje
 	var finish := target - direction * minf(0.04, distance * 0.25)
 	if start.distance_squared_to(finish) <= 0.0001:
 		return true
-	var query := PhysicsRayQueryParameters3D.create(start, finish)
+	var query := PhysicsRayQueryParameters3D.create(start, finish, 0xFFFFFFFF & ~(1 << 11))
 	query.exclude = mp.bodies().map(func(body): return body.get_rid())
 	query.exclude = query.exclude + [target_body.get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
@@ -3320,6 +3320,8 @@ func _start_match() -> void:
 		_feedback("MAP LIST MISMATCH — EVERYONE NEEDS THE SAME BUILD", 5.0, 3)
 		return
 	flyover.set_active(false)
+	for crowd in get_tree().get_nodes_in_group("civilians"):
+		crowd.reset()
 	settings.apply_graphics()
 	if WarmUp.needed(self):
 		warming = true
@@ -4095,6 +4097,8 @@ func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D
 
 	# Full damage on a direct hit, falling to 30% at the edge of the blast, like the grenadier.
 	riding.splash(impact, radius, damage, mp.me())
+	for crowd in get_tree().get_nodes_in_group("civilians"):
+		crowd.splash(impact, radius, damage)
 	for enemy in _enemies():
 		var target: Vector3 = enemy.global_position + Vector3.UP * 0.8
 		var d := impact.distance_to(target)
@@ -4159,7 +4163,7 @@ func _update_bot_projectiles(delta: float) -> void:
 				var impact: Vector3 = hit.position
 				var normal: Vector3 = hit.get("normal", Vector3.UP)
 				_spawn_impact_sparks(impact, normal, false)
-				if mp.id_of(hit.collider) != 0 or Riding.is_vehicle(hit.collider):
+				if not data.get("visual", false) and (mp.id_of(hit.collider) != 0 or Riding.is_vehicle(hit.collider) or hit.collider.has_method("civilian_hurt")):
 					mp.hurt(shooter, hit.collider, int(data.get("damage", 14)), data.get("origin", impact), true)
 				else:
 					_play_cue_3d("impact", impact)
@@ -4178,7 +4182,7 @@ func _remote_bolt(from: Vector3, forward: Vector3) -> void:
 	add_child(bolt)
 	bolt.global_position = from
 	bolt.look_at(from + forward, Vector3.UP if absf(forward.y) < 0.95 else Vector3.RIGHT)
-	bot_projectiles.append({"node": bolt, "velocity": forward * 30.0, "life": 2.0, "origin": from, "owner": 0})
+	bot_projectiles.append({"node": bolt, "velocity": forward * 30.0, "life": 2.0, "origin": from, "owner": 0, "visual": true})
 	_play_cue_3d("bot_plasma", from)
 
 # The computer rival when playing alone, otherwise the other players.
@@ -4187,6 +4191,8 @@ func _enemies() -> Array:
 	return mp.enemies_of(mp.me())
 
 func _is_enemy(body) -> bool:
+	if body != null and body.has_method("civilian_hurt"):
+		return body.alive
 	if Riding.is_vehicle(body):
 		return body.alive and riding.hostile_to(body, mp.me())
 	var id: int = mp.id_of(body)

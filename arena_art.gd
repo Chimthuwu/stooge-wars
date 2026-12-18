@@ -241,6 +241,13 @@ static func _bake(root: Node3D, roads: PackedVector4Array) -> Array:
 					var old := image.get_pixel(i, j)
 					var add := color * (k * k * 0.7)
 					image.set_pixel(i, j, Color(minf(old.r + add.r, 1.3), minf(old.g + add.g, 1.3), minf(old.b + add.b, 1.3)))
+	# Rooms are not the street: their own small glows would stack up and the pavement's spill
+	# would light them, so the baked light is nearly put out inside each.
+	for room: Rect2 in root.get_meta("indoors", []):
+		for j in range(maxi(0, floori(room.position.y + 210.0)), mini(H, ceili(room.end.y + 210.0))):
+			for i in range(maxi(0, floori(room.position.x + 250.0)), mini(W, ceili(room.end.x + 250.0))):
+				var lit: Color = layers[0].get_pixel(i, j)
+				layers[0].set_pixel(i, j, Color(lit.r * 0.18, lit.g * 0.18, lit.b * 0.18))
 	return [ImageTexture.create_from_image(road), ImageTexture.create_from_image(layers[0]), ImageTexture.create_from_image(layers[1])]
 
 # Every solid and trim box that does not glow gets a surface chosen by its shape. `roads` are the

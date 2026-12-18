@@ -3,6 +3,7 @@ extends RefCounted
 # chambers, stairs back up, the open canal in the south and the road bypass all joined together.
 
 const Builder := preload("res://arena_builder.gd")
+const Metro := preload("res://vice_subway.gd")
 
 const FLOOR := -8.0
 const HALF := 5.0                       # half a tunnel's width
@@ -19,8 +20,13 @@ const OPEN_DECK := [Rect2(-230, 162, 70, 14), Rect2(-96, 162, 56, 14), Rect2(-15
 	Rect2(-28, 92, 20, 4), Rect2(8, 92, 20, 4)]
 
 static func deck(s, road: StandardMaterial3D) -> void:
+	for p in _cut(HOLES + OPEN_DECK + Metro.ENTRANCES):
+		s.box(p.position.x, p.end.x, p.position.y, p.end.y, -1.0, 0.0, road)
+
+# The whole district as rectangles, less the holes.
+static func _cut(holes: Array) -> Array[Rect2]:
 	var pieces: Array[Rect2] = [Rect2(-250, -210, 500, 420)]
-	for hole: Rect2 in HOLES + OPEN_DECK:
+	for hole: Rect2 in holes:
 		var next: Array[Rect2] = []
 		for p in pieces:
 			if not p.intersects(hole):
@@ -36,8 +42,7 @@ static func deck(s, road: StandardMaterial3D) -> void:
 			if cut.end.x < p.end.x:
 				next.append(Rect2(cut.end.x, cut.position.y, p.end.x - cut.end.x, cut.size.y))
 		pieces = next
-	for p in pieces:
-		s.box(p.position.x, p.end.x, p.position.y, p.end.y, -1.0, 0.0, road)
+	return pieces
 
 static func _open_rects() -> Array[Rect2]:
 	var open: Array[Rect2] = []
@@ -51,6 +56,8 @@ static func _open_rects() -> Array[Rect2]:
 	open.append(Rect2(-150, 78, 300, 14))    # the bypass
 	open.append(Rect2(-28, 92, 24, 4))
 	open.append(Rect2(4, 92, 24, 4))
+	for hall: Rect2 in Metro.HALLS:
+		open.append(hall)
 	return open
 
 # Walls wherever rock would be: a 2 m ring round everything open, merged into as few boxes as it can.
@@ -103,7 +110,9 @@ static func build(s) -> void:
 	var pipe: StandardMaterial3D = s.m(Color(0.28, 0.24, 0.2), 0.7, 0.35)
 	var slime: StandardMaterial3D = s.m(Color(0.35, 1.0, 0.25), 0.0, 0.4, 1.6)
 	var amber: StandardMaterial3D = s.m(Color(1.0, 0.6, 0.15), 0.0, 0.4, 1.6)
-	s.box(-250, 250, -210, 210, FLOOR - 2.0, FLOOR, floor_mat)
+	# The floor is also the metro's roof: open only where its platform stairs go down.
+	for p in _cut(Metro.DOWNS):
+		s.box(p.position.x, p.end.x, p.position.y, p.end.y, FLOOR - 2.0, FLOOR, floor_mat)
 	_walls(s, brick)
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.08, 0.3, 0.12, 0.62)

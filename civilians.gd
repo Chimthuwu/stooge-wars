@@ -1,0 +1,263 @@
+extends Node3D
+# The people who live in a map. They are not fighters: no bot slot, no score, no team. They can be
+# hurt and killed, they run from gunfire and they are gone when the map is. A walker's place is a
+# function of the match clock, so every machine in a room sees the same street without being told;
+# only a death is sent. Fleeing is local to each machine.
+
+const Fighter := preload("res://fighter.gd")
+const Builder := preload("res://arena_builder.gd")
+
+const LAYER := 1 << 11          # shots find it; players, bots and vehicles walk through
+const SHOW := 60.0              # metres: drawn, and solid to shots
+const ANIMATE := 40.0
+const HEALTH := 40
+const CORPSES := 6
+const BODY_TIME := 12.0         # seconds a body stays
+
+var people: Array = []
+var fallen: Array = []
+var transit = null              # transit.gd, for commuters
+var _shot_heard := 0.0
+var _own_clock := 0.0
+
+# A new match on the same map: everyone is back where they belong.
+func reset() -> void:
+	fallen.clear()
+	for p: Person in people:
+		p.alive = true
+		p.health = HEALTH
+		p.rotation.x = 0.0
+		p.strayed = Vector3.ZERO
+		p.flee = 0.0
+		p.visible = true
+		p.collision_layer = LAYER
+
+func dead_numbers() -> Array:
+	var out: Array = []
+	for p: Person in people:
+		if not p.alive:
+			out.append(p.number)
+	return out
+
+func _ready() -> void:
+	add_to_group("civilians")
+
+class Person extends AnimatableBody3D:
+	var crowd
+	var number := 0
+	var role := "idle"          # idle, work, dance, walk, commute
+	var parts := {}
+	var state := {"hold_expression": true}
+	var home := Vector3.ZERO
+	var facing := 0.0
+	var a := Vector3.ZERO
+	var b := Vector3.ZERO
+	var offset := 0.0
+	var speed := 1.4
+	var alive := true
+	var health := HEALTH
+	var flee := 0.0
+	var away := Vector3.ZERO
+	var strayed := Vector3.ZERO
+	var down := 0.0
+
+	func civilian_hurt(amount: int, origin: Vector3) -> void:
+		crowd.hurt(self, amount, origin)
+
+# Where the match is up to. The host's clock in a room; counted here if there is no match.
+func clock() -> float:
+	var game = _game()
+	if game != null and game.mp != null and game.mp.match_clock > 0.0:
+		return game.mp.match_clock
+	return _own_clock
+
+func _game():
+	var up := get_parent()
+	while up != null:
+		if "mp" in up and "player" in up:
+			return up
+		up = up.get_parent()
+	return null
+
+func add(role: String, look: Array, at: Vector3, yaw: float, extra: Dictionary = {}) -> Person:
+	var p := Person.new()
+	p.crowd = self
+	p.number = people.size()
+	p.name = "Civilian%d" % p.number
+	p.role = role
+	p.home = at
+	p.facing = yaw
+	p.a = at
+	p.position = at
+	p.rotation.y = yaw
+	p.sync_to_physics = false
+	p.collision_layer = LAYER
+	p.collision_mask = 0
+	for key in extra:
+		p.set(key, extra[key])
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.4
+	capsule.height = 1.8
+	shape.shape = capsule
+	shape.position.y = 0.9
+	p.add_child(shape)
+	var rig := Node3D.new()
+	p.add_child(rig)
+	var glow := Fighter.glow_of(look)
+	p.parts = Fighter.build(rig, look, Builder.create_material(glow, 0.3, 0.5, glow, 0.75))
+	p.parts.gun.visible = false
+	for mesh: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	people.append(p)
+	return p
+
+# ---------------------------------------------------------------- harm
+
+func hurt(p: Person, amount: int, origin: Vector3) -> void:
+	alarm(origin if origin != Vector3.ZERO else p.global_position, 30.0)
+	if not p.alive or amount <= 0:
+		return
+	p.health -= amount
+	if p.health > 0:
+		return
+	kill(p.number)
+	var game = _game()
+	if game != null and game.mp.connected():
+		game.mp.send({"t": "civ", "i": p.number})
+
+func kill(number: int) -> void:
+	if number < 0 or number >= people.size() or not people[number].alive:
+		return
+	var p: Person = people[number]
+	p.alive = false
+	p.down = 0.0
+	p.collision_layer = 0
+	fallen.append(p)
+	# Never a growing pile: the oldest goes first.
+	while fallen.size() > CORPSES:
+		var old: Person = fallen.pop_front()
+		old.visible = false
+
+# A blast: hurt by distance, unless something solid is in the way.
+func splash(at: Vector3, radius: float, damage: int) -> void:
+	alarm(at, 40.0)
+	var space := get_world_3d().direct_space_state
+	for p: Person in people:
+		var chest := p.global_position + Vector3.UP
+		var d := chest.distance_to(at)
+		if not p.alive or d >= radius:
+			continue
+		var wall := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.2, chest, 1)
+		if space.intersect_ray(wall).is_empty():
+			hurt(p, int(damage * (1.0 - 0.7 * d / radius)), at)
+
+func alarm(at: Vector3, radius: float) -> void:
+	for p: Person in people:
+		if not p.alive or p.global_position.distance_to(at) > radius:
+			continue
+		p.flee = 7.0
+		var dir := p.global_position - at
+		dir.y = 0.0
+		p.away = dir.normalized() if dir.length() > 0.2 else Vector3(1, 0, 0).rotated(Vector3.UP, p.number)
+
+# ---------------------------------------------------------------- living
+
+func _physics_process(delta: float) -> void:
+	_own_clock += delta
+	var camera := get_viewport().get_camera_3d()
+	var eye := camera.global_position if camera else Vector3.ZERO
+	_shot_heard -= delta
+	var game = _game()
+	if game != null and _shot_heard <= 0.0 and Input.is_action_pressed("fire") and game.game_state == "playing":
+		_shot_heard = 1.0
+		alarm(game.player.global_position, 18.0)
+	var t := clock()
+	if game != null and not game.mp.civ_dead.is_empty():
+		for number in game.mp.civ_dead:
+			kill(number)
+		game.mp.civ_dead.clear()
+	for p: Person in people:
+		if not p.alive:
+			_lie(p, delta)
+			continue
+		var near := p.global_position.distance_to(eye)
+		p.visible = near < SHOW
+		var velocity := Vector3.ZERO
+		if p.flee > 0.0:
+			velocity = _run(p, delta)
+		elif p.strayed.length() > 0.05:
+			var back := -p.strayed.normalized() * minf(p.strayed.length(), 1.6 * delta)
+			p.strayed += back
+			velocity = back / delta
+		var at := p.home
+		var yaw := p.facing
+		if p.role == "walk":
+			var length := p.a.distance_to(p.b)
+			var u := fposmod(p.offset + t * p.speed / maxf(length, 1.0), 2.0)
+			at = p.a.lerp(p.b, u if u < 1.0 else 2.0 - u)
+			var dir := (p.b - p.a) * (1.0 if u < 1.0 else -1.0)
+			yaw = atan2(-dir.x, -dir.z)
+			if velocity == Vector3.ZERO:
+				velocity = dir.normalized() * p.speed
+		elif p.role == "commute" and transit != null:
+			# Waits, walks aboard while the doors are open, and is gone with the train.
+			var train: Dictionary = transit.state(t)
+			var here: bool = train.station == int(p.offset)
+			var u: float = clampf((train.waited - 2.0) / 3.0, 0.0, 1.0) if here else 0.0
+			at = p.a.lerp(p.b, u)
+			if here and u > 0.0 and u < 1.0:
+				var dir := p.b - p.a
+				yaw = atan2(-dir.x, -dir.z)
+				velocity = dir.normalized() * 1.4
+			p.visible = p.visible and not (here and u >= 1.0)
+		if velocity != Vector3.ZERO and p.flee > 0.0:
+			yaw = atan2(-velocity.x, -velocity.z)
+		p.collision_layer = LAYER if p.visible else 0
+		p.position = at + p.strayed
+		p.rotation.y = yaw
+		if near > ANIMATE or not p.visible:
+			continue
+		if p.role == "dance" and p.flee <= 0.0 and velocity == Vector3.ZERO:
+			_dance(p, t, delta)
+		else:
+			Fighter.animate(p.parts, p.state, velocity, delta, 0.0)
+
+# Straight away from the noise, stopping at whatever is in the road.
+func _run(p: Person, delta: float) -> Vector3:
+	p.flee -= delta
+	var step := p.away * 4.5 * delta
+	var from := p.global_position + Vector3.UP * 0.8
+	var space := get_world_3d().direct_space_state
+	var ahead := PhysicsRayQueryParameters3D.create(from, from + p.away * 1.0, 1)
+	var floor_below := PhysicsRayQueryParameters3D.create(from + step, from + step + Vector3.DOWN * 1.4, 1)
+	if p.strayed.length() > 14.0 or not space.intersect_ray(ahead).is_empty() or space.intersect_ray(floor_below).is_empty():
+		return Vector3.ZERO
+	p.strayed += step
+	return p.away * 4.5
+
+func _lie(p: Person, delta: float) -> void:
+	p.down += delta
+	var fall := clampf(p.down / 0.5, 0.0, 1.0)
+	p.rotation.x = -PI * 0.5 * fall * fall
+	p.position.y = p.home.y + p.strayed.y + 0.2 * fall
+	if p.down > BODY_TIME:
+		p.visible = false
+		fallen.erase(p)
+
+func _dance(p: Person, t: float, delta: float) -> void:
+	var parts: Dictionary = p.parts
+	var beat := t * 4.2 + p.number * 1.7
+	Fighter.secondary(parts, p.state, Vector3.ZERO, delta, 0.0)
+	p.position = p.home + Vector3(sin(beat * 0.5) * 0.18, absf(sin(beat)) * 0.07, 0)
+	p.rotation.y = p.facing + sin(beat * 0.25) * 0.45
+	parts.torso.rotation.z = sin(beat * 0.5) * 0.12
+	parts.head.rotation.z = -sin(beat * 0.5) * 0.1
+	for side in ["l", "r"]:
+		var k := 1.0 if side == "l" else -1.0
+		var wave := sin(beat * 0.5 + k)
+		parts[side + "_shoulder"].rotation = Vector3(1.5 + wave * 0.9, 0, k * -0.35)
+		parts[side + "_elbow"].rotation.x = 0.8 + 0.5 * sin(beat + k)
+		parts[side + "_hip"].rotation.x = 0.14 * maxf(0.0, sin(beat) * k)
+		parts[side + "_knee"].rotation.x = -0.28 * maxf(0.0, sin(beat) * k)

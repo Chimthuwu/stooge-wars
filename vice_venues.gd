@@ -1,0 +1,357 @@
+extends RefCounted
+# Vice District's places you can walk into. Each finds the nearest clear lot to where it wants to be,
+# has a front door and a back door on one straight aisle, and is staffed. Everyone here is an adult;
+# the strip club's performers stay in stage clothes and the parlour is a reception and a locked door.
+
+const Builder := preload("res://arena_builder.gd")
+const Life := preload("res://vice_life.gd")
+
+const UP := 4.4           # ceiling height
+
+# name, kind, width, depth, where it would like to be, sign colour
+const VENUES := [
+	["LUCKY STAR PACHINKO", "pachinko", 22.0, 18.0, Vector2(-70, 12), Color(1.0, 0.72, 0.2)],
+	["THE VELVET ROOM  ·  ADULTS 18+", "strip", 26.0, 20.0, Vector2(45, -100), Color(1.0, 0.16, 0.62)],
+	["HOUSE OF LANTERNS  ·  ADULTS 18+", "parlour", 16.0, 12.0, Vector2(78, -100), Color(1.0, 0.2, 0.25)],
+	["SONG BOX KARAOKE", "karaoke", 18.0, 14.0, Vector2(130, 30), Color(0.6, 0.3, 1.0)],
+	["ODDS AND ENDS  ·  BETTING", "betting", 16.0, 12.0, Vector2(-140, -40), Color(0.5, 1.0, 0.25)],
+	["NIGHT CLINIC", "clinic", 14.0, 12.0, Vector2(-45, 105), Color(0.1, 0.9, 1.0)],
+	["SECOND CHANCE PAWN", "pawn", 14.0, 12.0, Vector2(70, 105), Color(1.0, 0.6, 0.15)],
+	["AFTER DARK  ·  ADULTS 18+", "adult", 14.0, 12.0, Vector2(100, -60), Color(1.0, 0.16, 0.62)],
+]
+
+static func build(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
+	for i in VENUES.size():
+		var v: Array = VENUES[i]
+		var lot := _find(plan, v[4], v[2], v[3])
+		if lot.is_empty():
+			push_warning("Vice District: no room for %s" % v[0])
+			continue
+		# Blocked before it is built, so its own routes cannot cut through its walls.
+		plan.blocked.append(lot.rect as Rect2)
+		_venue(s, crowd, plan, rng, i, v, lot.centre, lot.facing)
+		var rooms: Array = s.root.get_meta("indoors", [])
+		rooms.append(Life._foot(lot.centre, lot.facing, v[2], v[3]))
+		s.root.set_meta("indoors", rooms)
+	_market(s, crowd, plan, rng)
+
+# The nearest free ground to the wish, searched outwards in rings.
+static func _find(plan, wish: Vector2, width: float, depth: float) -> Dictionary:
+	for ring in 24:
+		for step in maxi(1, ring * 6):
+			var at := wish + Vector2.from_angle(TAU * step / maxi(1, ring * 6)) * ring * 4.0
+			var facing := Life._to_road(plan, at)
+			var rect := Life._foot(at, facing, width + 1.0, depth + 4.0)
+			if plan.clear_for(rect):
+				return {"centre": at, "facing": facing, "rect": rect}
+	return {}
+
+static func _venue(s, crowd: Node3D, plan, rng: RandomNumberGenerator, index: int, v: Array, c: Vector2, f: Vector2) -> void:
+	var kind: String = v[1]
+	var w: float = v[2] * 0.5
+	var d: float = v[3] * 0.5
+	var color: Color = v[5]
+	var wall: StandardMaterial3D = s.m(Color(0.1, 0.07, 0.11), 0.15, 0.7)
+	var inner: StandardMaterial3D = s.m({"clinic": Color(0.55, 0.62, 0.66), "pawn": Color(0.24, 0.18, 0.12)}.get(kind, Color(0.16, 0.06, 0.12)), 0.2, 0.6)
+	var dark: StandardMaterial3D = s.m(Color(0.03, 0.02, 0.05), 0.3, 0.5)
+	var steel: StandardMaterial3D = s.m(Color(0.3, 0.3, 0.35), 0.7, 0.3)
+	var neon := Life._glow(s, color, 2.0)
+	var soft := Life._glow(s, color, 0.6)
+	var aisle := w - 2.2
+	var p := func(x0: float, x1: float, z0: float, z1: float, y0: float, y1: float, mat: StandardMaterial3D, solid := true) -> void:
+		Life._part(s, c, f, x0, x1, z0, z1, y0, y1, mat, solid)
+	var person := func(role: String, x: float, z: float, turn: float, female: bool, stage: bool = false, height: float = 0.0) -> void:
+		var at := Life._at(c, f, x, z)
+		crowd.add(role, Life._look(rng, female, stage), Vector3(at.x, height, at.y), Life._yaw(f) + turn)
+	# Walls, with a door at both ends of the aisle, then the roof and a storey over it.
+	for z in [-d, d - 0.4]:
+		p.call(-w, aisle - 1.4, z, z + 0.4, 0.0, UP, wall)
+		p.call(aisle + 1.4, w, z, z + 0.4, 0.0, UP, wall)
+		p.call(aisle - 1.4, aisle + 1.4, z, z + 0.4, 3.1, UP, wall)
+	p.call(-w, -w + 0.4, -d + 0.4, d - 0.4, 0.0, UP, wall)
+	p.call(w - 0.4, w, -d + 0.4, d - 0.4, 0.0, UP, wall)
+	p.call(-w, w, -d, d, UP, UP + 0.4, inner)
+	var top := rng.randf_range(8.0, 13.0)
+	p.call(-w + 1.0, w - 1.0, -d + 1.0, d - 1.0, UP + 0.4, top, wall)
+	for k in 5:
+		var x := -w + 2.5 + k * (w * 2.0 - 5.0) / 4.0
+		p.call(x - 0.6, x + 0.6, d - 1.0, d - 0.94, UP + 1.6, UP + 3.0, Life._glow(s, Color(1.0, 0.75, 0.45), 0.5 if (k + index) % 3 else 1.4), false)
+	p.call(-w + 0.4, w - 0.4, -d + 0.4, d - 0.4, 0.0, 0.03, s.m(inner.albedo_color.darkened(0.75), 0.3, 0.35), false)
+	for z in [-d + 0.5, d - 0.6]:
+		p.call(-w + 0.5, aisle - 1.6, z, z + 0.08, 3.6, 3.7, neon, false)
+	p.call(-w + 0.5, -w + 0.58, -d + 0.5, d - 0.5, 3.6, 3.7, neon, false)
+	p.call(aisle - 1.55, aisle - 1.4, d - 0.02, d + 0.06, 0.0, 3.1, neon, false)
+	p.call(aisle + 1.4, aisle + 1.55, d - 0.02, d + 0.06, 0.0, 3.1, neon, false)
+	p.call(-w, w, d, d + 1.3, 3.5, 3.7, s.m(color.darkened(0.65), 0.1, 0.6), false)
+	var front := Life._at(c, f, 0.0, d + 0.1)
+	Life._text(s, v[0], Vector3(front.x, UP + 0.6, front.y), Life._yaw(f), color, minf(1.2, w * 0.11))
+	var back := Life._at(c, f, aisle, -d - 0.1)
+	Life._text(s, "EXIT", Vector3(back.x, 3.6, back.y), Life._yaw(f) + PI, Color(0.3, 1.0, 0.4), 0.4)
+	# A dim, coloured room light; the neon and the lamps do the rest.
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(c.x, 3.4, c.y)
+	lamp.light_color = color.lerp(Color(1.0, 0.85, 0.7), 0.45)
+	lamp.light_energy = 0.45
+	lamp.omni_range = minf(w, d) * 1.5
+	lamp.shadow_enabled = false
+	s.root.add_child(lamp)
+	# Wainscot, pilasters and lit frames down both side walls; lamps over the floor.
+	var wood: StandardMaterial3D = s.m(Color(0.07, 0.035, 0.03), 0.35, 0.35)
+	for side in [-1.0, 1.0]:
+		var face: float = side * (w - 0.4)
+		p.call(face, face - side * 0.06, -d + 0.4, d - 0.4, 0.0, 1.2, wood, false)
+		p.call(face, face - side * 0.09, -d + 0.4, d - 0.4, 1.2, 1.28, steel, false)
+		var z := -d + 2.0
+		var n := 0
+		while z < d - 2.0:
+			p.call(face, face - side * 0.14, z - 0.15, z + 0.15, 0.0, UP, wood, false)
+			p.call(face, face - side * 0.05, z + 0.6, z + 2.0, 1.7, 3.0, dark, false)
+			p.call(face, face - side * 0.07, z + 0.75, z + 1.85, 1.85, 2.85, Life._glow(s, Life.NEONS[(index + n) % Life.NEONS.size()], 0.35), false)
+			z += 3.0
+			n += 1
+	for x in [-w * 0.5, w * 0.25]:
+		for z in [-d * 0.45, d * 0.45]:
+			p.call(x - 0.7, x + 0.7, z - 0.25, z + 0.25, UP - 0.12, UP - 0.02, Life._glow(s, Color(1.0, 0.82, 0.62), 1.3), false)
+	match kind:
+		"pachinko":
+			for row in 3:
+				var z := -d + 3.0 + row * (d * 2.0 - 6.0) / 2.0
+				var x := -w + 1.2
+				while x < aisle - 3.0:
+					p.call(x, x + 1.1, z - 0.4, z + 0.4, 0.0, 2.1, steel)
+					p.call(x + 0.1, x + 1.0, z + 0.4, z + 0.46, 0.9, 1.9, Life._glow(s, Life.NEONS[rng.randi() % Life.NEONS.size()], 1.1), false)
+					p.call(x + 0.35, x + 0.75, z + 0.75, z + 1.15, 0.0, 0.55, dark, false)
+					if rng.randf() < 0.3:
+						person.call("work", x + 0.55, z + 1.25, PI, rng.randf() < 0.4)
+					x += 1.5
+			p.call(aisle - 3.0, aisle - 2.2, d - 6.0, d - 2.0, 0.0, 1.15, dark)
+			person.call("work", aisle - 3.6, d - 4.0, PI * 0.5, true)
+		"strip":
+			# Vestibule screen and reception.
+			p.call(-w + 0.4, aisle - 3.0, d - 5.0, d - 4.7, 0.0, 3.0, inner)
+			p.call(aisle - 6.0, aisle - 3.4, d - 3.0, d - 2.2, 0.0, 1.15, dark)
+			person.call("work", aisle - 4.7, d - 3.7, 0.0, true)
+			person.call("idle", aisle + 1.0, d + 1.2, 0.0, false)
+			# The stage, its lights and two performers.
+			p.call(-7.0, 3.0, -4.0, 0.0, 0.0, 0.7, s.m(Color(0.22, 0.05, 0.18), 0.4, 0.3))
+			p.call(-7.0, 3.0, -0.05, 0.02, 0.55, 0.68, neon, false)
+			for x in [-4.5, 0.5]:
+				p.call(x - 0.06, x + 0.06, -2.1, -1.9, 0.7, UP, steel, false)
+				p.call(x - 1.0, x + 1.0, -3.0, -1.0, 0.7, 0.72, soft, false)
+				person.call("dance", x, -1.6, 0.0, true, true, 0.7)
+			for x in [-6.0, -3.0, 0.0, 2.0]:
+				p.call(x - 0.4, x + 0.4, 1.2, 2.0, 0.0, 0.55, inner, false)
+				if rng.randf() < 0.75:
+					person.call("idle", x, 2.3, PI, rng.randf() < 0.2)
+			# Booths down the far wall, the bar, and the dressing corridor behind the stage.
+			for z in [-3.5, 0.5]:
+				p.call(-w + 0.4, -w + 3.0, z - 0.2, z, 0.0, 1.6, inner)
+				p.call(-w + 1.0, -w + 2.4, z + 0.9, z + 1.9, 0.0, 0.8, dark)
+			p.call(3.8, 5.0, -5.0, 2.0, 0.0, 1.15, dark)
+			p.call(3.74, 3.8, -5.0, 2.0, 0.95, 1.05, neon, false)
+			person.call("work", 5.7, -1.5, -PI * 0.5, true)
+			p.call(-w + 0.4, aisle - 3.0, -d + 4.0, -d + 4.3, 0.0, UP, inner)
+			var staff := Life._at(c, f, aisle - 4.5, -d + 4.4)
+			Life._text(s, "STAFF  ·  DRESSING ROOMS", Vector3(staff.x, 3.0, staff.y), Life._yaw(f), Color(1.0, 0.75, 0.2), 0.35)
+			person.call("idle", aisle - 3.5, -d + 5.2, 0.0, false)
+		"parlour":
+			p.call(-3.0, 0.5, -0.4, 0.5, 0.0, 1.15, dark)
+			person.call("work", -1.2, -1.2, 0.0, true)
+			for z in [1.5, 3.3]:
+				p.call(-w + 0.6, -w + 1.6, z, z + 1.4, 0.0, 0.6, inner)
+			person.call("idle", -w + 2.2, 2.2, PI * 0.5, false)
+			person.call("idle", aisle + 0.9, d + 1.2, 0.0, false)
+			for x in [-w + 2.5, -1.0]:
+				p.call(x, x + 1.6, -d + 0.4, -d + 0.46, 0.0, 2.8, s.m(Color(0.35, 0.03, 0.08), 0.1, 0.8), false)
+				var door := Life._at(c, f, x + 0.8, -d + 0.55)
+				Life._text(s, "PRIVATE", Vector3(door.x, 3.1, door.y), Life._yaw(f), Color(1.0, 0.75, 0.2), 0.3)
+			for x in [-w + 1.5, -2.0, 1.5]:
+				p.call(x - 0.3, x + 0.3, 0.8, 1.4, 3.3, 3.9, Life._glow(s, Color(1.0, 0.25, 0.2), 1.6), false)
+		"karaoke":
+			for x in [-w + 0.4, -w + 6.0]:
+				p.call(x + 5.4, x + 5.6, -d + 0.4, 2.0, 0.0, 3.0, inner)
+				p.call(x + 0.8, x + 4.6, -d + 0.45, -d + 0.52, 1.2, 2.8, Life._glow(s, Color(0.3, 0.6, 1.0), 0.8), false)
+				p.call(x + 0.6, x + 4.8, -0.8, 0.0, 0.0, 0.6, inner)
+				person.call("dance", x + 2.6, -d + 2.0, 0.0, true)
+				person.call("idle", x + 1.8, -1.45, PI, rng.randf() < 0.5)
+			p.call(aisle - 4.0, aisle - 2.0, d - 3.0, d - 2.2, 0.0, 1.15, dark)
+			person.call("work", aisle - 3.0, d - 3.8, 0.0, false)
+		"betting":
+			for k in 4:
+				var x := -w + 1.0 + k * 2.6
+				p.call(x, x + 2.2, -d + 0.45, -d + 0.52, 1.7, 3.0, Life._glow(s, Life.NEONS[(k + 1) % Life.NEONS.size()], 0.7), false)
+			p.call(-w + 0.4, aisle - 3.0, -1.5, -0.8, 0.0, 1.2, dark)
+			person.call("work", -2.0, -2.4, 0.0, false)
+			for x in [-w + 2.0, -w + 4.4, -0.5]:
+				person.call("idle", x, 0.4 + rng.randf(), PI, rng.randf() < 0.3)
+			p.call(-w + 1.0, -w + 5.0, d - 2.0, d - 1.2, 0.0, 0.55, inner)
+		"clinic":
+			for z in [-3.0, 0.5]:
+				p.call(-w + 0.8, -w + 3.4, z, z + 1.0, 0.0, 0.8, s.m(Color(0.75, 0.8, 0.82), 0.1, 0.5))
+				p.call(-w + 0.4, -w + 3.8, z + 1.6, z + 1.68, 0.0, 2.4, s.m(Color(0.2, 0.5, 0.55), 0.0, 0.9), false)
+			p.call(-1.0, 1.5, d - 3.0, d - 2.2, 0.0, 1.15, steel)
+			person.call("work", 0.2, d - 3.8, 0.0, true)
+			person.call("work", -w + 4.2, -2.4, -PI * 0.5, false)
+			person.call("idle", -w + 1.6, d - 1.8, PI * 0.5, false)
+		"pawn", "adult":
+			for x in [-w + 1.4, -w + 4.4]:
+				p.call(x, x + 0.8, -d + 2.0, d - 3.0, 0.0, 1.8, dark)
+				for k in 8:
+					var z := -d + 2.3 + k * (d * 2.0 - 5.6) / 8.0
+					p.call(x + 0.8, x + 0.86, z, z + 0.45, 1.0, 1.55, Life._glow(s, Life.NEONS[rng.randi() % Life.NEONS.size()], 0.45), false)
+			p.call(0.0, aisle - 2.0, -d + 2.0, -d + 2.8, 0.0, 1.15, dark)
+			person.call("work", 1.2, -d + 1.2, 0.0, kind == "adult")
+			person.call("idle", -w + 3.3, 0.5, -PI * 0.5, false)
+	_link(s, plan, index, Life._at(c, f, aisle, d + 2.0), Life._at(c, f, aisle, 0.0), Life._at(c, f, aisle, -d - 2.0))
+
+# Bot routes through the aisle, joined to the street graph wherever nothing stands between.
+static func _link(s, plan, index: int, front: Vector2, inside: Vector2, back: Vector2) -> void:
+	var ids := ["v%d_f" % index, "v%d_i" % index, "v%d_b" % index]
+	var at := [front, inside, back]
+	for k in 3:
+		s.node(ids[k], Vector3(at[k].x, 0.2, at[k].y))
+	s.chain(ids)
+	var solids := _solids(s)
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(-125, -105, 251, 211)
+	grid.cell_size = Vector2(2, 2)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	for body in solids:
+		# Grown past one cell, so a thin wall cannot slip between two grid points.
+		var rect: Rect2 = body.grow(0.45)
+		for x in range(ceili(rect.position.x / 2.0), floori(rect.end.x / 2.0) + 1):
+			for y in range(ceili(rect.position.y / 2.0), floori(rect.end.y / 2.0) + 1):
+				if grid.is_in_boundsv(Vector2i(x, y)):
+					grid.set_point_solid(Vector2i(x, y))
+	for k in [0, 2]:
+		_join(s, plan, grid, solids, ids[k], at[k])
+
+# From a door to the nearest street node that can be walked to, as a few straight legs.
+static func _join(s, plan, grid: AStarGrid2D, solids: Array[Rect2], id: String, door: Vector2) -> void:
+	var street: Array = []
+	for other in s.nav:
+		var n: Vector3 = s.nav[other]
+		if not str(other).begins_with("v") and absf(n.y - 0.2) < 0.5:
+			street.append([Vector2(n.x, n.z).distance_to(door), other])
+	street.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for entry in street.slice(0, 10):
+		var n: Vector3 = s.nav[entry[1]]
+		var goal := Vector2(n.x, n.z)
+		var from := Vector2i((door / 2.0).round())
+		var to := Vector2i((goal / 2.0).round())
+		if not grid.is_in_boundsv(from) or not grid.is_in_boundsv(to) or grid.is_point_solid(from) or grid.is_point_solid(to):
+			continue
+		var cells := grid.get_id_path(from, to)
+		if cells.is_empty():
+			continue
+		var points: Array[Vector2] = []
+		for cell in cells:
+			points.append(Vector2(cell) * 2.0)
+		points[0] = door
+		points[-1] = goal
+		# Only the corners that matter.
+		var last := 0
+		var from_id := id
+		var made := 0
+		while last < points.size() - 1:
+			var reach := points.size() - 1
+			while reach > last + 1 and not _open(solids, points[last], points[reach]):
+				reach -= 1
+			plan.paths.append([points[last], points[reach]])
+			var next := str(entry[1])
+			if reach < points.size() - 1:
+				next = "%s_%d" % [id, made]
+				made += 1
+				s.node(next, Vector3(points[reach].x, 0.2, points[reach].y))
+			s.chain([from_id, next])
+			from_id = next
+			last = reach
+		return
+	push_warning("Vice District: no route to %s" % id)
+
+# Everything solid at walking height, with a body's width round it.
+static func _solids(s) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	# Open holes are as impassable as walls.
+	for hole: Rect2 in Life.Sewer.HOLES + Life.Sewer.OPEN_DECK + Life.Metro.ENTRANCES:
+		out.append(hole.grow(0.6))
+	var stack: Array = [[s.root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		for child in item[0].get_children():
+			var xf: Transform3D = item[1]
+			if child is Node3D:
+				xf = xf * child.transform
+			if child is CollisionShape3D and child.shape is BoxShape3D:
+				var size: Vector3 = child.shape.size
+				var box := xf * AABB(-size * 0.5, size)
+				if box.end.y > 0.5 and box.position.y < 1.8:
+					out.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z).grow(0.45))
+			stack.append([child, xf])
+	return out
+
+static func _open(solids: Array[Rect2], a: Vector2, b: Vector2) -> bool:
+	for rect in solids:
+		if Life.Plan._crosses(rect, a, b):
+			return false
+	return true
+
+# The night market: a lantern gate, two rows of food stalls, cooks and people eating.
+static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
+	var lot := _find(plan, Vector2(-100, 110), 40.0, 18.0)
+	if lot.is_empty():
+		push_warning("Vice District: no room for the market")
+		return
+	var c: Vector2 = lot.centre
+	var f: Vector2 = lot.facing
+	var wood: StandardMaterial3D = s.m(Color(0.22, 0.1, 0.08), 0.1, 0.8)
+	var cloth: StandardMaterial3D = s.m(Color(0.5, 0.06, 0.07), 0.0, 0.9)
+	var lantern := Life._glow(s, Color(1.0, 0.3, 0.15), 2.2)
+	var warm := Life._glow(s, Color(1.0, 0.72, 0.35), 1.3)
+	var names := ["GOLDEN CRANE NOODLES", "AUNTIE MEI DUMPLINGS", "TEA HOUSE", "NINE SPICE GRILL", "JADE GROCERS", "ROAST DUCK"]
+	for i in 6:
+		var x := -12.0 + (i % 3) * 10.0
+		var z := -6.0 if i < 3 else 6.0
+		var turn := 1.0 if i < 3 else -1.0          # counters face the middle
+		Life._part(s, c, f, x - 3.0, x + 3.0, z - 0.4, z + 0.4, 0.0, 1.15, wood)
+		Life._part(s, c, f, x - 3.0, x + 3.0, z - turn * 2.6, z - turn * 2.3, 0.0, 3.0, wood)
+		Life._part(s, c, f, x - 3.4, x + 3.4, z - 2.8, z + 2.8, 3.0, 3.15, cloth, false)
+		for k in 4:
+			Life._part(s, c, f, x - 2.6 + k * 1.5, x - 1.8 + k * 1.5, z - 0.25, z + 0.25, 1.15, 1.35, warm, false)
+		var sign_at := Life._at(c, f, x, z + turn * 2.85)
+		Life._text(s, names[i], Vector3(sign_at.x, 3.5, sign_at.y), Life._yaw(f) + (0.0 if turn > 0.0 else PI), Color(1.0, 0.75, 0.25), 0.55)
+		var cook := Life._at(c, f, x, z - turn * 1.4)
+		crowd.add("work", Life._look(rng, rng.randf() < 0.5, false), Vector3(cook.x, 0, cook.y), Life._yaw(f) + (PI if turn > 0.0 else 0.0))
+		for k in 2:
+			if rng.randf() < 0.7:
+				var eater := Life._at(c, f, x - 1.6 + k * 3.0, z + turn * 1.2)
+				crowd.add("idle", Life._look(rng, rng.randf() < 0.5, false), Vector3(eater.x, 0, eater.y), Life._yaw(f) + (0.0 if turn > 0.0 else PI))
+	# Lanterns strung across, and the gate at each end.
+	for x in range(-14, 15, 4):
+		for z in [-2.2, 0.0, 2.2]:
+			Life._part(s, c, f, x - 0.25, x + 0.25, z - 0.25, z + 0.25, 3.6, 4.1, lantern, false)
+		Life._part(s, c, f, x - 0.03, x + 0.03, -6.0, 6.0, 4.15, 4.2, wood, false)
+	for x in [-16.0, 16.0]:
+		for z in [-4.0, 3.6]:
+			Life._part(s, c, f, x - 0.3, x + 0.3, z, z + 0.4, 0.0, 5.0, cloth)
+		Life._part(s, c, f, x - 0.4, x + 0.4, -5.0, 5.0, 5.0, 5.7, cloth, false)
+		var at := Life._at(c, f, x + signf(x) * 0.45, 0.0)
+		Life._text(s, "LANTERN ROW NIGHT MARKET", Vector3(at.x, 5.35, at.y), Life._yaw(f) + signf(x) * PI * 0.5, Color(1.0, 0.8, 0.3), 0.5)
+	Builder.add_arena_fill(s.root, Vector3(c.x, 4.5, c.y), Color(1.0, 0.55, 0.3), 22.0)
+	for i in 6:
+		var x := -12.0 + (i % 3) * 10.0
+		var z := -6.0 if i < 3 else 6.0
+		var stall := Life._at(c, f, x, z)
+		plan.blocked.append(Life._foot(stall, f, 6.6, 5.6))
+	# A walkway down the middle for bots.
+	_link(s, plan, 20, Life._at(c, f, -20.0, 0.0), Life._at(c, f, 0.0, 0.0), Life._at(c, f, 20.0, 0.0))
+
+# People waiting on the metro platforms, who board when the train stops.
+static func commuters(crowd: Node3D, rng: RandomNumberGenerator) -> void:
+	for station in 2:
+		var x: float = [-100.0, 100.0][station]
+		for k in 7:
+			var from := Vector3(x - 8.0 + k * 2.6 + rng.randf(), -16.0, rng.randf_range(-9.0, -7.2))
+			crowd.add("commute", Life._look(rng, rng.randf() < 0.5, false), from, PI * 0.0, {
+				"b": Vector3(x + (-5.0 if k < 4 else 5.0) + rng.randf_range(-1.0, 1.0), -16.0, -13.4), "offset": float(station)})

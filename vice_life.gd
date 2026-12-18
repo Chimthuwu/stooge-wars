@@ -7,6 +7,9 @@ extends RefCounted
 const Builder := preload("res://arena_builder.gd")
 const Fighter := preload("res://fighter.gd")
 const Sewer := preload("res://vice_sewer.gd")
+const Metro := preload("res://vice_subway.gd")
+const Civilians := preload("res://civilians.gd")
+const Venues := preload("res://vice_venues.gd")
 
 const PINK := Color(1.0, 0.12, 0.62)
 const CYAN := Color(0.1, 0.85, 1.0)
@@ -76,7 +79,7 @@ static func _plan(s) -> Plan:
 	plan.blocked.append(Rect2(-121, -82, 113, 68))
 	plan.blocked.append(Rect2(18, 17, 104, 62))
 	plan.blocked.append(Rect2(-8, -52, 44, 89))   # the skywalk
-	for hole: Rect2 in Sewer.HOLES:
+	for hole: Rect2 in Sewer.HOLES + Metro.ENTRANCES:
 		plan.blocked.append(hole.grow(3.0))
 	# The bypass cutting and the two motor pools.
 	plan.blocked.append(Rect2(-154, 74, 308, 26))
@@ -154,7 +157,8 @@ static func _to_road(plan: Plan, at: Vector2) -> Vector2:
 
 static func _look(rng: RandomNumberGenerator, female: bool, dancer: bool) -> Array:
 	var look := Fighter.default_look()
-	look[0] = rng.randi_range(5, 9) if female else rng.randi_range(0, 3)
+	# Men wear the long coat, or the light scout rig: the other bodies are battle armour.
+	look[0] = rng.randi_range(5, 9) if female else [3, 3, 3, 2][rng.randi_range(0, 3)]
 	look[1] = 13 if female else [0, 1, 2, 7][rng.randi_range(0, 3)]
 	look[2] = 1
 	look[3] = rng.randi_range(0, 15)
@@ -173,22 +177,10 @@ static func _look(rng: RandomNumberGenerator, female: bool, dancer: bool) -> Arr
 		look[22] = rng.randi_range(0, 11)
 	return look
 
-static func _person(life: Node3D, look: Array, at: Vector3, yaw: float) -> Dictionary:
-	var holder := Node3D.new()
-	holder.position = at
-	holder.rotation.y = yaw
-	life.add_child(holder)
-	var rig := Node3D.new()
-	holder.add_child(rig)
-	var glow := Fighter.glow_of(look)
-	var parts := Fighter.build(rig, look, Builder.create_material(glow, 0.3, 0.5, glow, 0.75))
-	return {"node": holder, "parts": parts, "state": {"hold_expression": true}, "base": at}
-
 # ---------------------------------------------------------------- the moving parts
 
 class Life extends Node3D:
-	var dancers: Array = []
-	var walkers: Array = []
+	var crowd: Node3D
 	var cars: Array = []
 	var train: Node3D
 	var drones: Array = []
@@ -220,45 +212,6 @@ class Life extends Node3D:
 			d.node.rotation.y = -a
 		for b in beams:
 			b.node.rotation = Vector3(sin(t * 0.23 + b.phase) * 0.5, 0, cos(t * 0.17 + b.phase) * 0.5)
-		for d in dancers:
-			if _near(d, eye):
-				_dance(d, delta)
-		for w in walkers:
-			var a: Vector3 = w.a
-			var b: Vector3 = w.b
-			var length := a.distance_to(b)
-			var u := fposmod(w.offset + t * w.speed / length, 2.0)
-			var forward := u < 1.0
-			var dir := (b - a).normalized() * (1.0 if forward else -1.0)
-			var node: Node3D = w.node
-			node.position = a.lerp(b, u if forward else 2.0 - u)
-			node.rotation.y = atan2(-dir.x, -dir.z)
-			if _near(w, eye):
-				Fighter.animate(w.parts, w.state, dir * w.speed, delta, 0.0)
-
-	func _near(who: Dictionary, eye: Vector3) -> bool:
-		var node: Node3D = who.node
-		var d := node.global_position.distance_to(eye)
-		node.visible = d < 60.0
-		return d < 40.0
-
-	func _dance(d: Dictionary, delta: float) -> void:
-		var p: Dictionary = d.parts
-		var beat: float = t * 4.2 + d.phase
-		var node: Node3D = d.node
-		Fighter.secondary(p, d.state, Vector3.ZERO, delta, 0.0)
-		node.position = d.base + Vector3(sin(beat * 0.5) * 0.18, absf(sin(beat)) * 0.07, 0)
-		node.rotation.y = d.yaw + sin(beat * 0.25) * 0.45
-		p.torso.rotation.z = sin(beat * 0.5) * 0.12
-		p.head.rotation.z = -sin(beat * 0.5) * 0.1
-		for side in ["l", "r"]:
-			var k := 1.0 if side == "l" else -1.0
-			var wave := sin(beat * 0.5 + k)
-			p[side + "_shoulder"].rotation = Vector3(1.5 + wave * 0.9, 0, k * -0.35)
-			p[side + "_elbow"].rotation.x = 0.8 + 0.5 * sin(beat + k)
-			p[side + "_hip"].rotation.x = 0.14 * maxf(0.0, sin(beat) * k)
-			p[side + "_knee"].rotation.x = -0.28 * maxf(0.0, sin(beat) * k)
-
 # ---------------------------------------------------------------- the pieces
 
 static func _club(s, life: Life, rng: RandomNumberGenerator, centre: Vector2, facing: Vector2, name: String, color: Color) -> void:
@@ -293,14 +246,12 @@ static func _club(s, life: Life, rng: RandomNumberGenerator, centre: Vector2, fa
 		_part(s, centre, facing, x - 0.25, x + 0.25, -3.85, -3.35, 6.6, 7.0, neon, false)
 	for x in [-5.0, 0.0, 5.0]:
 		var p := _at(centre, facing, x, -3.6)
-		var d := _person(life, _look(rng, true, true), Vector3(p.x, 0.7, p.y), _yaw(facing) + PI)
-		d.merge({"phase": rng.randf() * TAU, "yaw": _yaw(facing) + PI})
-		life.dancers.append(d)
+		life.crowd.add("dance", _look(rng, true, true), Vector3(p.x, 0.7, p.y), _yaw(facing) + PI)
 	# A doorman and two regulars.
 	for spot in [Vector2(-8.0, 5.5), Vector2(-3.0, 2.0), Vector2(3.5, 2.6)]:
 		var p := _at(centre, facing, spot.x, spot.y)
 		var yaw := _yaw(facing) + (PI if spot.x < -6.0 else 0.0)
-		_person(life, _look(rng, rng.randf() < 0.3, false), Vector3(p.x, 0, p.y), yaw)
+		life.crowd.add("idle", _look(rng, rng.randf() < 0.3, false), Vector3(p.x, 0, p.y), yaw)
 
 static func _shop(s, rng: RandomNumberGenerator, centre: Vector2, facing: Vector2) -> void:
 	var color: Color = NEONS[rng.randi() % NEONS.size()]
@@ -463,7 +414,7 @@ static func _station(s, life: Life, rng: RandomNumberGenerator) -> void:
 	Builder.add_arena_fill(s.root, Vector3(30, 11, -182), PINK, 24.0)
 	for x in [-44.0, -29.0, -8.0, 3.0, 21.0, 39.0]:
 		var female := rng.randf() < 0.5
-		_person(life, _look(rng, female, false), Vector3(x, 8.0, rng.randf_range(-184.0, -179.0)), rng.randf_range(-0.6, 0.6))
+		life.crowd.add("idle", _look(rng, female, false), Vector3(x, 8.0, rng.randf_range(-184.0, -179.0)), rng.randf_range(-0.6, 0.6))
 	# The track, on its own legs the length of the district.
 	s.box(-250, 250, -196, -189, 6.9, 7.5, deck)
 	for x in range(-225, 226, 30):
@@ -578,9 +529,8 @@ static func _walkers(s, life: Life, rng: RandomNumberGenerator, plan: Plan) -> v
 		if not clear:
 			continue
 		var female := rng.randf() < 0.5
-		var w := _person(life, _look(rng, female, false), Vector3(a.x, 0, a.y), 0.0)
-		w.merge({"a": Vector3(a.x, 0, a.y), "b": Vector3(b.x, 0, b.y), "offset": rng.randf() * 2.0, "speed": rng.randf_range(1.0, 1.9)})
-		life.walkers.append(w)
+		var start := Vector3(a.x, 0, a.y)
+		life.crowd.add("walk", _look(rng, female, false), start, 0.0, {"b": Vector3(b.x, 0, b.y), "offset": rng.randf() * 2.0, "speed": rng.randf_range(1.0, 1.9)})
 		made += 1
 
 # ---------------------------------------------------------------- assembly
@@ -591,6 +541,9 @@ static func build(s) -> Life:
 	rng.seed = 0x71CE
 	var life := Life.new()
 	life.name = "ViceLife"
+	life.crowd = Civilians.new()
+	life.crowd.name = "Civilians"
+	life.add_child(life.crowd)
 	_station(s, life, rng)
 	_canal(s)
 	var plan := _plan(s)
@@ -622,6 +575,8 @@ static func build(s) -> Life:
 			plan.blocked.append(lot.grow(8.0))
 			towers += 1
 
+	Venues.build(s, life.crowd, plan, rng)
+
 	# Then shops over every lot that is left, and clutter in the gaps.
 	var z := -168.0
 	while z <= 170.0:
@@ -651,6 +606,7 @@ static func build(s) -> Life:
 	_highway(s, life, rng, -232.0, 26.0, true)
 	_skyline(s, rng)
 	_walkers(s, life, rng, plan)
+	Venues.commuters(life.crowd, rng)
 	return life
 
 # Everything that stands still is drawn in batches, by surface and by 90 m patch. Collision stays.
@@ -685,6 +641,9 @@ static func join(root: Node3D) -> void:
 # The moving things that must not be re-surfaced, and the node that drives everything.
 static func start(s, life: Life) -> void:
 	_train(s, life)
+	var metro := Metro.transit(life.crowd)
+	life.crowd.transit = metro
+	s.root.add_child(metro)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 0xD20E
 	_watch(s, life, rng)

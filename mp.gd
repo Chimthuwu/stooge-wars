@@ -62,6 +62,7 @@ var vehicles_on := true
 var admins: Array = []      # people the host has let change the map, the bots and the rules
 var cheats_on := false      # whether the console's cheats work for everyone in the room
 var match_clock := 0.0      # seconds played in this match; the host's is the truth
+var civ_dead: Array = []   # civilians others have killed, not yet applied here
 var match_id := 0           # the host counts restarts, so a late result from an old match is ignored
 var match_over := false
 var score_wait := 0.0
@@ -442,6 +443,10 @@ func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool =
 	if game.riding and game.riding.is_vehicle(body):
 		game.riding.hit(body, amount, attacker, origin)
 		return
+	# The people who live in the map: hurt like anyone, but no score, no frag, no team.
+	if body != null and body.has_method("civilian_hurt"):
+		body.civilian_hurt(amount, origin)
+		return
 	var victim := id_of(body)
 	if victim == 0:
 		return
@@ -763,6 +768,8 @@ func _receive(m: Dictionary) -> void:
 				send({"t": "sync", "to": int(m.id), "scores": list, "ts": team_scores, "a": game.arena_choice, "cv": MapCatalog.VERSION,
 					"tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams,
 					"fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over})
+				for crowd in game.get_tree().get_nodes_in_group("civilians"):
+					send({"t": "civ", "to": int(m.id), "l": crowd.dead_numbers()})
 				if game.has_method("share_vehicles"):
 					game.share_vehicles(int(m.id))
 			_share_admins(int(m.id))
@@ -935,6 +942,13 @@ func _receive(m: Dictionary) -> void:
 		"fx":
 			_react_peer(from, "fire")
 			game._remote_shot(int(m.get("w", 0)), _vector(m.get("o")), _vector(m.get("d")), from)
+		"civ":
+			# Kept until the street is there to apply it (a late joiner is still building it).
+			if m.has("l") and from == host_id:
+				for number in m.l:
+					civ_dead.append(int(number))
+			elif _in_match():
+				civ_dead.append(int(m.get("i", -1)))
 		"hit":
 			if not _in_match():
 				return

@@ -20,6 +20,7 @@ const Site := preload("res://arena_site.gd")
 const Art := preload("res://arena_art.gd")
 const Life := preload("res://vice_life.gd")
 const Sewer := preload("res://vice_sewer.gd")
+const Metro := preload("res://vice_subway.gd")
 const EDGE := Vector2(246.0, 206.0)
 const TUN := -8.0
 const MEZ := 8.0
@@ -50,6 +51,7 @@ static func build(root: Node3D) -> Dictionary:
 	# A thin deck with the sewers under it (vice_sewer.gd cuts the holes).
 	Sewer.deck(s, road)
 	Sewer.build(s)
+	Metro.build(s)
 	s.box(-150, 150, 78, 96, -14, TUN, stone)
 	s.ramp_x("BypassRampW", Vector3(-114, TUN, 85), Vector3(-150, 0, 85), 13.8, road)
 	s.ramp_x("BypassRampE", Vector3(114, TUN, 85), Vector3(150, 0, 85), 13.8, road)
@@ -82,6 +84,7 @@ static func build(root: Node3D) -> Dictionary:
 	_pools(s, stone)
 	_graphs(s)
 	Sewer.graph(s)
+	Metro.graph(s)
 	_loot(s)
 	for p in [Vector3(-65, 6, -48), Vector3(70, 6, 48), Vector3(0, 6, 0), Vector3(-180, 6, 0), Vector3(180, 6, 0), Vector3(0, -4, 85), Vector3(-65, 20, -48), Vector3(70, 20, 48),
 			Vector3(-150, 5, 115), Vector3(150, 5, -115), Vector3(0, 6, -145), Vector3(0, 6, 145)]:
@@ -101,7 +104,7 @@ static func build(root: Node3D) -> Dictionary:
 	Art.dress(root, "vice", roads)
 	Life.join(root)
 	Life.start(s, life)
-	return s.info(-20.0)
+	return s.info(-26.0)
 
 # Walls with openings along each of the four sides, from a table: side -> list of {lo, hi, top, sill}.
 static func _shell(s, x0: float, x1: float, z0: float, z1: float, y0: float, y1: float, doors: Dictionary, mat: StandardMaterial3D) -> void:

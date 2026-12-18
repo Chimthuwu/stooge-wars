@@ -1,4 +1,6 @@
 extends RefCounted
+
+const NOT_CIVILIANS := 0xFFFFFFFF & ~(1 << 11)   # civilians.gd LAYER: they never block a bot
 # One computer fighter: its body, how it gets around the arena, and how it shoots.
 # "bot" is its body and "player" is whoever it is currently going after.
 
@@ -671,14 +673,14 @@ func _update_bot(delta: float) -> void:
 	# Steering towards pursuit target
 	to_player = pursuit_target - bot.global_position
 	var eye := bot.global_position + Vector3.UP * 0.9
-	var sight_probe := PhysicsRayQueryParameters3D.create(eye, player.global_position + Vector3.UP * 0.9)
+	var sight_probe := PhysicsRayQueryParameters3D.create(eye, player.global_position + Vector3.UP * 0.9, NOT_CIVILIANS)
 	sight_probe.exclude = [bot.get_rid(), player.get_rid()]
 	var sight_blocked = not game.get_world_3d().direct_space_state.intersect_ray(sight_probe).is_empty()
 
 	if distance > 6.0 or sight_blocked or bot_route_active or seeking:
 		var to_target := pursuit_target - bot.global_position
 		var direction := to_target.normalized()
-		var probe := PhysicsRayQueryParameters3D.create(eye, eye + direction * minf(to_target.length(), 4.0))
+		var probe := PhysicsRayQueryParameters3D.create(eye, eye + direction * minf(to_target.length(), 4.0), NOT_CIVILIANS)
 		probe.exclude = [bot.get_rid(), player.get_rid()]
 		var obstruction = game.get_world_3d().direct_space_state.intersect_ray(probe)
 
@@ -690,8 +692,8 @@ func _update_bot(delta: float) -> void:
 				var tangent := Vector3(-normal.z, 0, normal.x)
 				var side := tangent * bot_route_side
 				if bot_route_repath <= 0.0:
-					var left_probe := PhysicsRayQueryParameters3D.create(eye, eye + tangent * 3.2)
-					var right_probe := PhysicsRayQueryParameters3D.create(eye, eye - tangent * 3.2)
+					var left_probe := PhysicsRayQueryParameters3D.create(eye, eye + tangent * 3.2, NOT_CIVILIANS)
+					var right_probe := PhysicsRayQueryParameters3D.create(eye, eye - tangent * 3.2, NOT_CIVILIANS)
 					left_probe.exclude = [bot.get_rid(), player.get_rid()]
 					right_probe.exclude = [bot.get_rid(), player.get_rid()]
 					var left_hit = game.get_world_3d().direct_space_state.intersect_ray(left_probe)
@@ -751,7 +753,7 @@ func _update_bot(delta: float) -> void:
 				bot.velocity.z = 0.0
 		elif distance > 6.0 or sight_blocked or bot_route_active or seeking:
 			var direction := to_player.normalized()
-			var probe := PhysicsRayQueryParameters3D.create(eye, eye + direction * minf(distance, 4.0))
+			var probe := PhysicsRayQueryParameters3D.create(eye, eye + direction * minf(distance, 4.0), NOT_CIVILIANS)
 			probe.exclude = [bot.get_rid(), player.get_rid()]
 			var obstruction = game.get_world_3d().direct_space_state.intersect_ray(probe)
 
@@ -763,8 +765,8 @@ func _update_bot(delta: float) -> void:
 					var tangent := Vector3(-normal.z, 0, normal.x)
 					var side := tangent * bot_route_side
 					if bot_route_repath <= 0.0:
-						var left_probe := PhysicsRayQueryParameters3D.create(eye, eye + tangent * 3.2)
-						var right_probe := PhysicsRayQueryParameters3D.create(eye, eye - tangent * 3.2)
+						var left_probe := PhysicsRayQueryParameters3D.create(eye, eye + tangent * 3.2, NOT_CIVILIANS)
+						var right_probe := PhysicsRayQueryParameters3D.create(eye, eye - tangent * 3.2, NOT_CIVILIANS)
 						left_probe.exclude = [bot.get_rid(), player.get_rid()]
 						right_probe.exclude = [bot.get_rid(), player.get_rid()]
 						var left_hit = game.get_world_3d().direct_space_state.intersect_ray(left_probe)
@@ -800,7 +802,7 @@ func _update_bot(delta: float) -> void:
 				strafe_vec = (strafe_vec * 0.65 - los_dir * 0.55).normalized()
 
 			# Check wall obstruction in strafe path
-			var wall_probe := PhysicsRayQueryParameters3D.create(eye, eye + strafe_vec * 2.0)
+			var wall_probe := PhysicsRayQueryParameters3D.create(eye, eye + strafe_vec * 2.0, NOT_CIVILIANS)
 			wall_probe.exclude = [bot.get_rid(), player.get_rid()]
 			if not game.get_world_3d().direct_space_state.intersect_ray(wall_probe).is_empty():
 				bot_strafe_dir = -bot_strafe_dir
@@ -958,7 +960,7 @@ func _seated_combat(delta: float) -> void:
 		seen_for = 0.0
 		return
 	var eye := bot.global_position + Vector3.UP * 1.0
-	var sight := PhysicsRayQueryParameters3D.create(eye, player.global_position + Vector3.UP * 0.9)
+	var sight := PhysicsRayQueryParameters3D.create(eye, player.global_position + Vector3.UP * 0.9, NOT_CIVILIANS)
 	sight.exclude = [bot.get_rid(), player.get_rid()] + game.riding.seat_rids(id)
 	if not game.get_world_3d().direct_space_state.intersect_ray(sight).is_empty():
 		seen_for = 0.0
@@ -1067,7 +1069,7 @@ func _try_hook() -> void:
 		return
 	var eye := bot.global_position + Vector3.UP * 1.4
 	var aim: Vector3 = player.global_position + Vector3.UP * 1.0
-	var query := PhysicsRayQueryParameters3D.create(eye, eye + (aim - eye).normalized() * game.GRAPPLE_RANGE)
+	var query := PhysicsRayQueryParameters3D.create(eye, eye + (aim - eye).normalized() * game.GRAPPLE_RANGE, NOT_CIVILIANS)
 	query.exclude = [bot.get_rid(), player.get_rid()]
 	var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
 	hook_cooldown = randf_range(3.0, 6.0)
