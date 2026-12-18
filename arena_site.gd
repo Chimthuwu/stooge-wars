@@ -141,6 +141,16 @@ static func join_static(root: Node3D, patch: float = 90.0) -> void:
 		var mat: Material = piece.material_override
 		if mat == null or piece.get_child_count() > 0 or not piece.visible:
 			continue
+		# Carriages and civilian rigs move after the arena has been built.
+		var ancestor := piece.get_parent()
+		var moving := false
+		while ancestor != root and ancestor != null:
+			if ancestor is AnimatableBody3D or ancestor is CharacterBody3D or ancestor.is_in_group("civilians"):
+				moving = true
+				break
+			ancestor = ancestor.get_parent()
+		if moving:
+			continue
 		if mat is StandardMaterial3D and mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 			continue
 		var at := piece.transform

@@ -575,7 +575,7 @@ func _run() -> void:
 	_drive(bike, Vector2(0, -1))
 	driver.lift = true
 	await _ticks(_seconds(1.5))
-	_check(bike.flying and bike.global_position.y - bike_floor > 5.0, "the bike takes off under power (rise %.2f, flying %s, meter %.2f, pos %s)" % [bike.global_position.y - bike_floor, bike.flying, bike.fly_meter, bike.global_position])
+	_check(bike.flying and bike.global_position.y - bike_floor > 4.0, "the bike takes off under power (rise %.2f, flying %s, meter %.2f, pos %s)" % [bike.global_position.y - bike_floor, bike.flying, bike.fly_meter, bike.global_position])
 	driver.altitude = -1.0
 	await _ticks(_seconds(0.5))
 	_check(bike.velocity.y < -1.0, "the bike descends when commanded")

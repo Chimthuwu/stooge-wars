@@ -1497,7 +1497,15 @@ static func _cliff_eye(site: Site) -> void:
 		var over := y > c.y + h * 0.5 + 3.0
 		var back := 1.5 if over else 0.0
 		var wide := 54.0 - (8.0 if over else 0.0)
-		site.box("rock", Vector3(c.x, y + tall * 0.5, front - back - 7.0), Vector3(wide + float(layer % 2) * 1.4, tall, 14.0), ROCK.darkened(0.16 if layer % 3 == 1 else 0.03))
+		var width := wide + float(layer % 2) * 1.4
+		var colour := ROCK.darkened(0.16 if layer % 3 == 1 else 0.03)
+		if y < 12.0:
+			# The west cave stair predates the eye. Leave a real passage through
+			# the lower rock courses instead of sealing its entrance.
+			for span in [[c.x - width * 0.5, -97.2], [-92.8, c.x + width * 0.5]]:
+				site.box("rock", Vector3((span[0] + span[1]) * 0.5, y + tall * 0.5, front - back - 7.0), Vector3(span[1] - span[0], tall, 14.0), colour)
+		else:
+			site.box("rock", Vector3(c.x, y + tall * 0.5, front - back - 7.0), Vector3(width, tall, 14.0), colour)
 		y += tall
 		layer += 1
 	for side: float in [-1.0, 1.0]:

@@ -542,13 +542,19 @@ static func build_yard(root: Node3D) -> Dictionary:
 	var ramps: Array = []
 	for route in flight:
 		for i in 2:
-			Builder.add_ramp(root, "FloatRamp", route[i], route[i + 1], 6.0, tech, trim)
-			ramps.append({"entry": route[i], "landing": route[i + 1]})
+			# Start the upper flight beyond the landing, leaving headroom above the
+			# last metre of the lower flight.
+			var start: Vector3 = route[i]
+			if i == 1:
+				start.z += signf(route[2].z - route[1].z) * 2.0
+			Builder.add_ramp(root, "FloatRamp", start, route[i + 1], 6.0, tech, trim)
+			ramps.append({"entry": start, "landing": route[i + 1]})
 		# The half-way landing: cover, a sightline over the lanes, and somewhere to turn round.
 		var mid: Vector3 = route[1]
 		# The landing sits beyond the top of the first flight, not over it: a ramp that runs under
 		# a deck finishes against its underside.
-		_box(root, "FloatLanding", Vector3(mid.x - 4.5, mid.y - 0.5, mid.z - 3.0), Vector3(mid.x + 4.5, mid.y, mid.z), tech)
+		var direction: float = signf(route[2].z - mid.z)
+		_box(root, "FloatLanding", Vector3(mid.x - 4.5, mid.y - 0.5, minf(mid.z, mid.z + direction * 3.0)), Vector3(mid.x + 4.5, mid.y, maxf(mid.z, mid.z + direction * 3.0)), tech)
 		for rail in [-3.0, 0.0]:
 			_box(root, "FloatRail", Vector3(mid.x - 4.5, mid.y + 1.0, mid.z + rail), Vector3(mid.x - 4.2, mid.y + 1.8, mid.z + rail + 0.3), trim)
 			_box(root, "FloatRail", Vector3(mid.x + 4.2, mid.y + 1.0, mid.z + rail), Vector3(mid.x + 4.5, mid.y + 1.8, mid.z + rail + 0.3), trim)

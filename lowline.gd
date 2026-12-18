@@ -274,9 +274,12 @@ static func _living(site: Site) -> void:
 	_box(site, 8, 20, -106, -80, -1, 0, wall)
 	_box(site, -8, 8, -106, -104, -1, 0, wall)
 	_box(site, -8, 8, -82, -80, -1, 0, wall)
+	# Leave only the four-metre stair opening exposed in the dining-room floor.
+	_box(site, -8, -2.2, -104, -82, -1, 0, wall)
+	_box(site, 2.2, 8, -104, -82, -1, 0, wall)
 	_stairs(site, "CellarStairs", Vector3(0, -4, -103), Vector3(0, 0, -83), 4.0)
 	_box(site, -20, -19, -106, -80, -4, 0, wall)
-	Builder.add_wall(site.root, "CellarTransitDoor", "x", 19, 20, -106, -80, -4, 0, [{"lo": -99.0, "hi": -95.0, "top": -1.0}], wall)
+	Builder.add_wall(site.root, "CellarTransitDoor", "x", 19, 20, -106, -80, -4, 0, [{"lo": -99.0, "hi": -95.0, "sill": -4.0, "top": -1.0}], wall)
 	for z in [-105.5, -80.5]:
 		_box(site, -20, 20, z - 0.5, z + 0.5, -4, 0, wall)
 	# Counter and tables leave the entrance and stairs clear.
