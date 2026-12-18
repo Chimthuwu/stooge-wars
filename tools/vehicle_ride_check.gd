@@ -173,6 +173,22 @@ func _physics_process(_delta: float) -> bool:
 			phase = 8
 		8:
 			_check("S brakes the car to a stop or reverse", car.speed() < 3.0)
+			set_meta("parked", car.global_transform)
+			for action in ["alt_fire", "jump", "sprint", "move_forward"]:
+				Input.action_press(action)
+			wait = 60
+			phase = 100
+		100:
+			_check("right click flies", car.flying and car.global_position.y - _ground_below(car.global_position) > 3.0)
+			_check("Space drifts while flying", car.drifting)
+			_check("Shift boosts while flying and drifting", car.boosting)
+			for action in ["alt_fire", "jump", "sprint", "move_forward"]:
+				Input.action_release(action)
+			car.global_transform = get_meta("parked")
+			car.velocity = Vector3.ZERO
+			wait = 90
+			phase = 101
+		101:
 			riding.change_seat()
 			wait = 2
 			phase = 9

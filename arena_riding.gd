@@ -213,7 +213,7 @@ func _board(vehicle, wanted_seat: int) -> void:
 	var role := "DRIVING" if seat == 0 else ("GUNNER" if seat == 2 else "PASSENGER")
 	var keys := "%s GET OUT  •  %s SEAT  •  %s CAMERA" % [_key("use"), _key("seat"), _key("camera")]
 	if seat == 0:
-		var fly := "  •  %s DRIFT  •  RIGHT CLICK FLY  •  FLY: %s UP / %s DOWN / BOTH DRIFT" % [_key("jump"), _key("jump"), _key("crouch")]
+		var fly := "  •  %s DRIFT  •  RIGHT CLICK FLY (%s DOWN)" % [_key("jump"), _key("crouch")]
 		game._feedback("%s  •  W/S GO AND BRAKE  •  A/D STEER  •  %s BOOST%s  •  FIRE CANNON  •  %s" % [role, _key("sprint"), fly, keys], 4.0, 2)
 	else:
 		game._feedback("%s  •  YOUR GUNS WORK FROM HERE  •  %s" % [role, keys], 3.0, 2)
@@ -270,16 +270,12 @@ func physics(delta: float) -> bool:
 		return false
 	if seat == 0 and ride.local_control and ride.alive:
 		var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		# While flying, jump and crouch control altitude; otherwise they are the handbrake.
+		# Jump (Space) is always the handbrake and alt fire (right click) always flies, so you can
+		# drift in mid-air. Crouch is the handbrake too, except in flight, where it brings you down.
 		var lift: bool = Input.is_action_pressed("alt_fire")
-		var up: bool = Input.is_action_pressed("jump")
 		var down: bool = Input.is_action_pressed("crouch")
-		var altitude := float(int(up) - int(down))
-		# Holding flight alone takes off; after takeoff it maintains altitude.
-		if lift and not up and not down and ride.grounded:
-			altitude = 1.0
-		var brake: bool = (up and down) if lift else (up or down)
-		ride.drive(delta, input, Input.is_action_pressed("sprint"), brake, lift, altitude)
+		var brake: bool = Input.is_action_pressed("jump") or (down and not lift)
+		ride.drive(delta, input, Input.is_action_pressed("sprint"), brake, lift, -1.0 if down else 1.0)
 	var player: CharacterBody3D = game.player
 	var at: Transform3D = ride.seat_transform(seat)
 	player.global_position = at.origin
