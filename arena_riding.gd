@@ -25,6 +25,8 @@ const GUN := {"car": [0.12, 16, 220.0], "bike": [0.10, 12, 200.0]}   # driver ca
 const ENTER_CHECK := 9.0      # the host's limit on how far a requester may stand from a vehicle
 
 const Gore := preload("res://gore.gd")
+const Playground := preload("res://vehicle_playground.gd")
+const MapCatalog := preload("res://map_catalog.gd")
 const RUNOVER_SPEED := 9.0   # m/s: slower than this a vehicle only shoves
 const BLAST_REACH := 8.0     # how far a vehicle going up hurts
 
@@ -129,6 +131,15 @@ func build(info: Dictionary) -> void:
 	manager.setup(game, info)
 	manager.destroyed.connect(_destroyed)
 	manager.respawned.connect(_respawned)
+	var look: String = {MapCatalog.DUSTBOWL: "dustbowl", MapCatalog.LOWLINE: "lowline", MapCatalog.BLACKWATER_LOCK: "blackwater", MapCatalog.VICE_DISTRICT: "vice"}.get(game.arena_choice, "")
+	if look != "":
+		var playground := Playground.new()
+		playground.name = "Playground"
+		playground.game = game
+		playground.manager = manager
+		playground.info = info
+		playground.look = look
+		game.arena_root.add_child(playground)
 	_update_control()
 
 # The arena is going away: let go of it without touching it.
