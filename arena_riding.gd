@@ -212,10 +212,7 @@ func _board(vehicle, wanted_seat: int) -> void:
 	var role := "DRIVING" if seat == 0 else ("GUNNER" if seat == 2 else "PASSENGER")
 	var keys := "%s GET OUT  •  %s SEAT  •  %s CAMERA" % [_key("use"), _key("seat"), _key("camera")]
 	if seat == 0:
-		var fly := "  •  RIGHT CLICK FLY" if vehicle.kind != "bike" else ""
-		fly = "  •  %s DRIFT" % _key("jump") + fly
-		if vehicle.kind != "bike":
-			fly += "  •  FLY: %s UP / %s DOWN / BOTH DRIFT" % [_key("jump"), _key("crouch")]
+		var fly := "  •  %s DRIFT  •  RIGHT CLICK FLY  •  FLY: %s UP / %s DOWN / BOTH DRIFT" % [_key("jump"), _key("jump"), _key("crouch")]
 		game._feedback("%s  •  W/S GO AND BRAKE  •  A/D STEER  •  %s BOOST%s  •  FIRE CANNON  •  %s" % [role, _key("sprint"), fly, keys], 4.0, 2)
 	else:
 		game._feedback("%s  •  YOUR GUNS WORK FROM HERE  •  %s" % [role, keys], 3.0, 2)
@@ -273,8 +270,7 @@ func physics(delta: float) -> bool:
 	if seat == 0 and ride.local_control and ride.alive:
 		var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		# While flying, jump and crouch control altitude; otherwise they are the handbrake.
-		var car: bool = ride.kind != "bike"
-		var lift: bool = car and Input.is_action_pressed("alt_fire")
+		var lift: bool = Input.is_action_pressed("alt_fire")
 		var up: bool = Input.is_action_pressed("jump")
 		var down: bool = Input.is_action_pressed("crouch")
 		var altitude := float(int(up) - int(down))
