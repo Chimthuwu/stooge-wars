@@ -24,6 +24,32 @@ func m(color: Color, metallic: float = 0.1, rough: float = 0.85, glow: float = 0
 		mats[key] = Builder.create_material(color, metallic, rough, color if glow > 0.0 else Color.BLACK, glow)
 	return mats[key]
 
+# Local X runs across the wall, Y up, positive Z out towards the viewer.
+# Keep these pieces at the root so the map's static join can batch them.
+class Facade:
+	var root: Node3D
+	var frame: Transform3D
+
+	func _init(parent: Node3D, origin: Vector3, yaw: float = 0.0) -> void:
+		root = parent
+		frame = Transform3D(Basis(Vector3.UP, yaw), origin)
+
+	func panel(x: float, y: float, z: float, w: float, h: float, depth: float, mat: StandardMaterial3D, roll: float = 0.0) -> void:
+		var piece := Builder.add_detail(root, "Panel", frame * Vector3(x, y, z), Vector3(w, h, depth), mat)
+		piece.basis = frame.basis * Basis(Vector3.BACK, roll)
+
+	func sign_text(text: String, at: Vector3, height: float, color: Color) -> void:
+		var label := Label3D.new()
+		label.text = text
+		label.font_size = 96
+		label.pixel_size = height / label.font_size
+		label.modulate = color
+		label.outline_size = 4
+		label.double_sided = false
+		label.transform = frame.translated_local(at)
+		label.visibility_range_end = 150.0 * height
+		root.add_child(label)
+
 # A solid box from two corners.
 func box(xa: float, xb: float, za: float, zb: float, ya: float, yb: float, mat: StandardMaterial3D) -> void:
 	var x0 := minf(xa, xb)
@@ -94,3 +120,41 @@ func info(void_y: float, extra: Dictionary = {}) -> Dictionary:
 	}
 	d.merge(extra, true)
 	return d
+
+static func road_segments(nodes: Dictionary, edges: Array) -> PackedVector4Array:
+	var roads := PackedVector4Array()
+	for e in edges:
+		var a: Vector3 = nodes[e[0]]
+		var b: Vector3 = nodes[e[1]]
+		if a.y > 0.0 and b.y > 0.0:
+			roads.append(Vector4(a.x, a.z, b.x, b.z))
+	return roads
+
+# Everything that stands still is drawn in batches, by surface and by patch. Collision stays.
+static func join_static(root: Node3D, patch: float = 90.0) -> void:
+	var groups: Dictionary = {}
+	for piece: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var mat: Material = piece.material_override
+		if mat == null or piece.get_child_count() > 0 or not piece.visible:
+			continue
+		if mat is StandardMaterial3D and mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		var at := piece.transform
+		var up: Node = piece.get_parent()
+		while up != root:
+			at = (up as Node3D).transform * at
+			up = up.get_parent()
+		var key := [floori(at.origin.x / patch), floori(at.origin.z / patch), mat]
+		if not groups.has(key):
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			groups[key] = tool
+		groups[key].append_from(piece.mesh, 0, at)
+		piece.get_parent().remove_child(piece)
+		piece.free()
+	for key in groups:
+		var node := MeshInstance3D.new()
+		node.name = "Joined"
+		node.mesh = groups[key].commit()
+		node.material_override = key[2]
+		root.add_child(node)

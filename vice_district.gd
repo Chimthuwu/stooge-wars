@@ -92,14 +92,8 @@ static func build(root: Node3D) -> Dictionary:
 	fence.top = 70.0
 	root.add_child(fence)
 	var life := Life.build(s)
-	var roads := PackedVector4Array()
-	for e in s.vedges:
-		var a: Vector3 = s.vnodes[e[0]]
-		var b: Vector3 = s.vnodes[e[1]]
-		if a.y > 0.0 and b.y > 0.0:
-			roads.append(Vector4(a.x, a.z, b.x, b.z))
-	Art.dress(root, "vice", roads)
-	Life.join(root)
+	Art.dress(root, "vice", Site.road_segments(s.vnodes, s.vedges))
+	Site.join_static(root)
 	Life.start(s, life)
 	return s.info(-20.0)
 
