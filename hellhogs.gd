@@ -13,6 +13,8 @@ const GORE_WAIT := 1.4
 const LIFE := 75.0          # seconds before they give up on their own
 const LAYER := 16           # shot at by everyone, blocks nobody's probes
 
+const Model := preload("res://hog_model.gd")
+
 var game
 var streaker := 0           # who they will not touch
 var hogs: Array = []        # [{body, target, wait, health, life}]
@@ -68,74 +70,29 @@ func _spawn_hog(near: CharacterBody3D) -> void:
 	body.position = at + Vector3.UP * 0.6
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.45
-	capsule.height = 0.9
+	capsule.radius = 0.55
+	capsule.height = 1.9
 	shape.shape = capsule
 	shape.rotation.x = PI * 0.5
-	shape.position.y = 0.45
+	shape.position.y = 0.58
 	body.add_child(shape)
-	_build_hog(body)
+	# No two quite the same size.
+	var model := Model.new()
+	model.name = "Model"
+	model.scale = Vector3.ONE * randf_range(0.92, 1.12)
+	body.add_child(model)
 	game.add_child(body)
 	hogs.append({"body": body, "target": null, "wait": 0.0, "health": 90, "life": LIFE})
-
-# A boar of the arena: dark bristled bulk, pale tusks, two burning eyes.
-func _build_hog(body: CharacterBody3D) -> void:
-	var hide: StandardMaterial3D = game.ArenaBuilder.create_material(Color(0.28, 0.12, 0.1), 0.7, 0.4, Color(0.35, 0.15, 0.12), 0.3)
-	var bone: StandardMaterial3D = game.ArenaBuilder.create_material(Color(0.92, 0.88, 0.78), 0.4, 0.2, Color.WHITE, 0.2)
-	var coal: StandardMaterial3D = game.ArenaBuilder.create_material(Color(0.05, 0.02, 0.02), 0.2, 0.1, Color(1.0, 0.3, 0.05), 3.5)
-	var trunk := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.42
-	capsule.height = 1.25
-	trunk.mesh = capsule
-	trunk.rotation.x = PI * 0.5
-	trunk.position.y = 0.5
-	trunk.material_override = hide
-	body.add_child(trunk)
-	var head := MeshInstance3D.new()
-	var snout := SphereMesh.new()
-	snout.radius = 0.3
-	snout.height = 0.6
-	head.mesh = snout
-	head.position = Vector3(0, 0.5, -0.72)
-	head.material_override = hide
-	body.add_child(head)
-	for side in [-1.0, 1.0]:
-		var tusk := MeshInstance3D.new()
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.0
-		cone.bottom_radius = 0.05
-		cone.height = 0.3
-		tusk.mesh = cone
-		tusk.position = Vector3(0.16 * side, 0.38, -0.88)
-		tusk.rotation.x = -0.7
-		tusk.material_override = bone
-		body.add_child(tusk)
-		var eye := MeshInstance3D.new()
-		var ball := SphereMesh.new()
-		ball.radius = 0.06
-		ball.height = 0.12
-		eye.mesh = ball
-		eye.position = Vector3(0.15 * side, 0.62, -0.8)
-		eye.material_override = coal
-		body.add_child(eye)
-	for leg in [Vector3(0.24, 0.0, 0.3), Vector3(-0.24, 0.0, 0.3), Vector3(0.24, 0.0, -0.3), Vector3(-0.24, 0.0, -0.3)]:
-		var stump := MeshInstance3D.new()
-		var cylinder := CylinderMesh.new()
-		cylinder.top_radius = 0.09
-		cylinder.bottom_radius = 0.07
-		cylinder.height = 0.35
-		stump.mesh = cylinder
-		stump.position = leg + Vector3(0, 0.17, 0)
-		stump.material_override = hide
-		body.add_child(stump)
 
 func hurt(body: CharacterBody3D, amount: int, attacker: int) -> void:
 	for entry in hogs:
 		if entry.body == body:
 			entry.health = int(entry.health) - amount
 			game._play_cue_3d("gore", body.global_position)
+			var blood = game.riding.gore
+			blood.hit(body.global_position + Vector3.UP * 0.8, body.global_transform.basis.z, float(amount))
 			if int(entry.health) <= 0:
+				blood.death(body.global_position, body.global_transform.basis.z)
 				game._spawn_elimination_burst(body.global_position, true)
 				_free_hog(entry)
 			return
@@ -185,6 +142,7 @@ func tick(delta: float) -> void:
 			entry.wait = maxf(0.0, float(entry.wait) - delta)
 			if gap < GORE_RANGE and float(entry.wait) <= 0.0:
 				entry.wait = GORE_WAIT
+				body.get_node("Model").toss()
 				_gore(entry, target)
 		if not body.is_on_floor():
 			body.velocity.y -= game.arena_gravity * game.gravity_scale(body.global_position) * delta
