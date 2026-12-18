@@ -1,4 +1,4 @@
-﻿extends RefCounted
+extends RefCounted
 # DUSTBOWL DIVIDE: sun-bleached canyon country split by a dry river, about 500 m by 420 m of play.
 # Original layout, built for the hover car, the hover bike and people on foot.
 #

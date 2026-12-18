@@ -1,4 +1,4 @@
-﻿extends RefCounted
+extends RefCounted
 
 const Life = preload("res://vice_life.gd")
 
