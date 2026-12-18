@@ -88,6 +88,9 @@ static func build(root: Node3D) -> Dictionary:
 		var at := Vector3(cos(a) * 21.0, 0, sin(a) * 21.0)
 		_box(root, "PillarBase", at + Vector3(0, 0.4, 0), Vector3(4.4, 0.8, 4.4), brick)
 		_box(root, "PillarShaft", at + Vector3(0, tall * 0.5, 0), Vector3(3.0, tall, 3.0), stone)
+		for side in [-1, 1]:
+			for edge in [-1, 1]:
+				Builder.add_detail(root, "StoneQuoin", at + Vector3(side*1.43,tall*0.5,edge*1.43), Vector3(0.24,tall-0.1,0.24), trim)
 		Builder.add_detail(root, "PillarBand", at + Vector3(0, tall - 1.2, 0), Vector3(3.4, 0.4, 3.4), trim)
 
 	# The arch: two legs and a broken lintel, the arena's landmark, over the middle of the deck.
@@ -124,6 +127,12 @@ static func build(root: Node3D) -> Dictionary:
 	# platform at 6 m. Both intact.
 	for dir in [-1.0, 1.0]:
 		var bridge_z: float = dir * 36.5
+		for edge in [-1, 1]:
+			var lip := Vector3(edge * 5.95, BRIDGE_Y - 0.48, bridge_z)
+			Builder.add_detail(root, "BronzeShoe", lip, Vector3(0.26,0.6,11.0), brass)
+			for n in range(-4, 5, 2):
+				Builder.add_detail(root, "InlaidGuide", lip + Vector3(0,0.4,n), Vector3(0.29,0.12,1.5), pale)
+				Builder.add_detail(root, "Corbel", lip + Vector3(-edge*0.62,-0.86,n), Vector3(1.7,0.38,0.6), trim, Vector3(0,0,edge*0.65))
 		_box(root, "LakeBridge", Vector3(0, BRIDGE_Y - 0.4, bridge_z), Vector3(12.0, 0.8, 11.0), floor_mat)
 		for rail in [-5.9, 5.9]:
 			_box(root, "BridgeRail", Vector3(rail, BRIDGE_Y + 0.6, bridge_z), Vector3(0.3, 1.2, 11.0), brass)
@@ -237,6 +246,7 @@ static func build(root: Node3D) -> Dictionary:
 		["de", "ge"], ["dw", "gw"],
 	]
 
+	Builder.join_details(root)
 	return {
 		"player_spawn": spawns[0], "bot_spawn": spawns[1], "spawn_points": spawns,
 		"gravity": 15.0, "jump": 7.6, "air_jump": 7.6,

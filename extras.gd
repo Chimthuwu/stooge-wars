@@ -1,6 +1,6 @@
 extends RefCounted
 # Nine more guns, slots 6 to 14 (indices 5 to 13):
-#   NAILGUN        a quick stream of nails; alt-fire is the SUPER NAILGUN, a three-nail burst that goes through
+#   NAILGUN        a quick stream of nails. The separate SUPER NAILGUN fires a piercing three-nail burst.
 #   NAILER         a fast stream of light hits, held down
 #   ARC RIFLE      a violet beam that arcs on to a second target near the first
 #   GRENADIER      bouncing grenades on a fuse
@@ -29,9 +29,7 @@ const KINDS := {"supernail": 15, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8,
 const AMMO := [60, 60, 14, 8, 3, 10, 6, 12, 8, 0, 40, 8, 240, 12, 6, 6]            # what one pickup gives in the open worlds
 const AMMO_MAX := [180, 180, 42, 24, 9, 30, 18, 36, 24, 0, 120, 24, 480, 36, 18, 18]
 const WAIT := [0.12, 0.075, 0.5, 0.75, 2.1, 0.55, 0.6, 0.3, 0.9, 0.0, 0.9, 0.85, 0.1, 0.2, 0.9, 0.9]
-const COLOURS := [Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2),
-	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.62, 0.74, 0.66), Color(0.75, 1.0, 0.55),
-	Color(0.9, 0.62, 0.3), Color(1.0, 0.5, 0.1), Color(0.7, 1.0, 1.0), Color(0.5, 1.0, 0.75), Color(0.6, 0.85, 1.0),]
+const COLOURS := Kit.EXTRA_COLOURS
 const CUES := ["sniper", "rifle", "laser", "rocket", "flak", "laser", "rocket", "rifle", "flak", "portal_fire", "rifle",
 	"rifle", "rocket", "portal_fire", "laser", "laser"]
 const REMOTE := 10   # on the wire, slot i is sent as REMOTE + i: the five new guns are 21 to 25
@@ -103,10 +101,10 @@ func setup(owner_game) -> void:
 		model.name = "Viewmodel" + NAMES[i].replace(" ", "")
 		model.visible = false
 		game.viewmodel_container.add_child(model)
-		var kit := Kit.new()
-		call(["_nailgun", "_nailer", "_arc", "_grenadier", "_plasma", "_saw", "_sticky", "_glaive", "_thumper", "_none", "_supernail",
-			"_pump", "_flamer", "_zapper", "_shrinker", "_freezer"][i], kit, COLOURS[i])
-		kit.build(model)
+		if FIRST + i != 14: # game owns the portal gun and its two live colours
+			var kit := Kit.new()
+			kit.extra(model, FIRST + i)
+			kit.build(model)
 		models.append(model)
 
 func show(kind: int) -> void:
@@ -123,77 +121,13 @@ func glow(kind: int) -> StandardMaterial3D:
 		glows[colour] = material
 	return glows[colour]
 
-# The gun floating over its plate: a body, and what marks each one out.
 func art(item: Node3D, kind: int) -> void:
 	var slot := kind - FIRST
 	var art_node := Node3D.new()
 	item.add_child(art_node)
-	var dark := ArenaBuilderRef.palette_material("carbon")
-	var steel := ArenaBuilderRef.palette_material("light_steel")
-	var lit := glow(kind)
-	match slot:
-		0, 10:
-			game._pickup_part(art_node, Vector3(0, 0.05, -0.05), Vector3(0.12, 0.12, 1.3), steel)
-			for z in [-0.5, -0.3, -0.1, 0.1]:
-				game._pickup_part(art_node, Vector3(0, 0.05, z), Vector3(0.24, 0.24, 0.04), lit)
-			game._pickup_part(art_node, Vector3(0, -0.02, 0.5), Vector3(0.14, 0.22, 0.34), dark)
-		1:
-			for p in [Vector2(-0.07, 0.07), Vector2(0.07, 0.07), Vector2(-0.07, -0.07), Vector2(0.07, -0.07)]:
-				game._pickup_part(art_node, Vector3(p.x, 0.05 + p.y, -0.2), Vector3(0.06, 0.06, 0.8), steel)
-			game._pickup_part(art_node, Vector3(0, 0.05, 0.2), Vector3(0.24, 0.24, 0.4), dark)
-			game._pickup_part(art_node, Vector3(0, 0.25, 0.15), Vector3(0.14, 0.2, 0.3), lit)
-		2:
-			game._pickup_part(art_node, Vector3(0, 0.05, 0.1), Vector3(0.18, 0.2, 0.5), dark)
-			game._pickup_part(art_node, Vector3(0, 0.07, -0.35), Vector3(0.07, 0.07, 0.6), lit)
-			for x in [-0.12, 0.12]:
-				game._pickup_part(art_node, Vector3(x, 0.07, -0.5), Vector3(0.04, 0.2, 0.3), steel)
-		3:
-			game._pickup_part(art_node, Vector3(0, 0.05, -0.15), Vector3(0.2, 0.2, 0.7), steel)
-			game._pickup_part(art_node, Vector3(0, 0.0, 0.1), Vector3(0.32, 0.32, 0.26), lit)
-			game._pickup_part(art_node, Vector3(0, -0.1, 0.4), Vector3(0.14, 0.2, 0.2), dark)
-		5:
-			game._pickup_part(art_node, Vector3(0, 0.0, 0.1), Vector3(0.2, 0.2, 0.6), dark)
-			game._pickup_part(art_node, Vector3(0, 0.12, -0.3), Vector3(0.5, 0.04, 0.5), lit)
-			game._pickup_part(art_node, Vector3(0, 0.12, -0.3), Vector3(0.12, 0.08, 0.12), steel)
-		6:
-			game._pickup_part(art_node, Vector3(0, 0.0, 0.1), Vector3(0.18, 0.2, 0.5), dark)
-			for x in [-0.16, 0.0, 0.16]:
-				game._pickup_part(art_node, Vector3(x, 0.22, -0.1), Vector3(0.12, 0.12, 0.12), lit)
-		7:
-			game._pickup_part(art_node, Vector3(0, 0.05, 0.0), Vector3(0.9, 0.05, 0.14), lit)
-			game._pickup_part(art_node, Vector3(0, 0.05, 0.0), Vector3(0.14, 0.05, 0.9), lit)
-			game._pickup_part(art_node, Vector3(0, 0.05, 0.0), Vector3(0.2, 0.1, 0.2), dark)
-		8:
-			game._pickup_part(art_node, Vector3(0, 0.05, 0.15), Vector3(0.26, 0.26, 0.5), dark)
-			game._pickup_part(art_node, Vector3(0, 0.05, -0.25), Vector3(0.5, 0.5, 0.12), lit)
-			game._pickup_part(art_node, Vector3(0, 0.05, -0.15), Vector3(0.36, 0.36, 0.1), steel)
-		11:
-			game._pickup_part(art_node, Vector3(0, 0.05, 0.1), Vector3(0.2, 0.22, 0.5), dark)
-			game._pickup_part(art_node, Vector3(0, 0.05, -0.35), Vector3(0.07, 0.07, 0.7), steel)
-			game._pickup_part(art_node, Vector3(0, -0.05, -0.3), Vector3(0.04, 0.04, 0.5), steel)
-			game._pickup_part(art_node, Vector3(0, -0.05, -0.12), Vector3(0.14, 0.12, 0.2), lit)
-		12:
-			game._pickup_part(art_node, Vector3(0, 0.05, 0.3), Vector3(0.16, 0.16, 0.36), steel)
-			game._pickup_part(art_node, Vector3(0, 0.05, -0.1), Vector3(0.05, 0.05, 0.6), dark)
-			game._pickup_part(art_node, Vector3(0, 0.05, -0.45), Vector3(0.1, 0.1, 0.1), lit)
-		13:
-			game._pickup_part(art_node, Vector3(0, 0.05, 0.12), Vector3(0.18, 0.2, 0.4), dark)
-			for x in [-0.08, 0.08]:
-				game._pickup_part(art_node, Vector3(x, 0.05, -0.3), Vector3(0.03, 0.03, 0.4), lit)
-			game._pickup_part(art_node, Vector3(0, 0.05, -0.1), Vector3(0.24, 0.04, 0.04), steel)
-		14:
-			game._pickup_part(art_node, Vector3(0, 0.0, 0.1), Vector3(0.12, 0.12, 0.4), dark)
-			game._pickup_part(art_node, Vector3(0, 0.05, -0.3), Vector3(0.5, 0.5, 0.1), steel)
-			game._pickup_part(art_node, Vector3(0, 0.05, -0.27), Vector3(0.34, 0.34, 0.05), lit)
-		15:
-			game._pickup_part(art_node, Vector3(0, 0.0, 0.0), Vector3(0.3, 0.3, 0.7), steel)
-			game._pickup_part(art_node, Vector3(0, 0.0, 0.3), Vector3(0.36, 0.36, 0.06), dark)
-			game._pickup_part(art_node, Vector3(0, 0.0, -0.4), Vector3(0.14, 0.14, 0.14), lit)
-		_:
-			game._pickup_part(art_node, Vector3(0, 0.05, 0.0), Vector3(0.34, 0.34, 0.9), dark)
-			game._pickup_part(art_node, Vector3(0, 0.05, -0.5), Vector3(0.28, 0.28, 0.2), lit)
-			game._pickup_part(art_node, Vector3(0, 0.3, 0.1), Vector3(0.16, 0.14, 0.5), steel)
-	game._merge_parts(art_node)
+	Kit.build_world(art_node, kind)
+	art_node.position.z = 0.28
+	art_node.scale = Vector3.ONE * 1.25
 	var tag := Label3D.new()
 	tag.text = NAMES[slot]
 	tag.modulate = COLOURS[slot]
@@ -202,8 +136,6 @@ func art(item: Node3D, kind: int) -> void:
 	tag.font_size = 40
 	tag.pixel_size = 0.006
 	item.add_child(tag)
-
-const ArenaBuilderRef := preload("res://arena_builder.gd")
 
 # Pickup kinds: a share of the usual guns become one of these, the same one every time at a place.
 func swap(kind: String, at: Vector3) -> String:
@@ -221,193 +153,6 @@ func swap(kind: String, at: Vector3) -> String:
 	if roll == 5:
 		return "freeze"
 	return POOL[posmod(roll * 7 + int(at.x + at.z), POOL.size())]
-
-# ---------------------------------------------------------------- the models
-
-func _nailgun(kit, colour: Color) -> void:
-	# A nail gun: a rust-brown body, a magazine of nails on top, and one barrel housing that
-	# the nails leave from, with a lit feed strip down the side.
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.12, 0.13, 0.36), Color(0.42, 0.26, 0.15))
-	kit.block(metal, Vector3(0, 0.11, 0.1), Vector3(0.09, 0.1, 0.2), Kit.SOOT)
-	for i in 4:
-		kit.lamp(Vector3(0, 0.11, 0.0 + i * 0.05), Vector3(0.05, 0.02, 0.012), Color(0.45, 0.42, 0.4))
-	kit.rod(steel, Vector3(0, 0.0, -0.04), Vector3(0, 0.0, -0.52), 0.035, Kit.BLUED, 10)
-	kit.lamp(Vector3(0.063, 0.0, 0.08), Vector3(0.008, 0.07, 0.16), colour)
-	kit.grip(-0.06, 0.2, rubber, Kit.RUBBER)
-
-func _nailer(kit, colour: Color) -> void:
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.block(metal, Vector3(0, 0.0, 0.15), Vector3(0.11, 0.12, 0.34), Kit.OLIVE)
-	for p in [Vector2(-0.032, 0.032), Vector2(0.032, 0.032), Vector2(-0.032, -0.032), Vector2(0.032, -0.032)]:
-		kit.rod(steel, Vector3(p.x, p.y, 0.0), Vector3(p.x, p.y, -0.46), 0.013, Kit.BLUED, 10)
-	for z in [-0.12, -0.26, -0.4]:
-		kit.block(metal, Vector3(0, 0.0, z), Vector3(0.1, 0.1, 0.022), Kit.SOOT)
-	kit.block(metal, Vector3(0, 0.1, 0.12), Vector3(0.08, 0.08, 0.2), Kit.TAN)
-	kit.lamp(Vector3(0, 0.145, 0.12), Vector3(0.05, 0.006, 0.14), colour)
-	kit.grip(-0.06, 0.2, rubber, Kit.RUBBER)
-
-func _arc(kit, colour: Color) -> void:
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.1, 0.12, 0.32), Kit.BLUED)
-	kit.block(metal, Vector3(0, 0.02, -0.12), Vector3(0.07, 0.08, 0.22), Kit.PARKER)
-	kit.lamp(Vector3(0, 0.025, -0.3), Vector3(0.035, 0.045, 0.3), colour)
-	for x in [-1.0, 1.0]:
-		kit.rod(steel, Vector3(x * 0.05, 0.03, -0.12), Vector3(x * 0.032, 0.03, -0.52), 0.009, Kit.BARE, 8)
-		kit.rod(steel, Vector3(x * 0.032, 0.03, -0.52), Vector3(x * 0.02, 0.03, -0.58), 0.007, Kit.BARE, 8)
-	for z in [-0.2, -0.32, -0.44]:
-		kit.block(steel, Vector3(0, 0.03, z), Vector3(0.12, 0.012, 0.012), Kit.BARE, 0.001)
-	kit.grip(-0.065, 0.2, rubber, Kit.RUBBER)
-	kit.lamp(Vector3(-0.052, 0.01, 0.14), Vector3(0.002, 0.05, 0.14), colour.darkened(0.2))
-
-func _grenadier(kit, colour: Color) -> void:
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.rod(metal, Vector3(0, 0.02, 0.2), Vector3(0, 0.02, -0.46), 0.05, Kit.OLIVE, 16)
-	kit.rod(steel, Vector3(0, 0.02, -0.46), Vector3(0, 0.02, -0.52), 0.058, Kit.BLUED, 16)
-	# The drum.
-	kit.rod(metal, Vector3(0, -0.02, 0.06), Vector3(0, -0.02, -0.08), 0.075, Kit.OXIDE, 14)
-	for i in 6:
-		var a := i * TAU / 6.0
-		kit.lamp(Vector3(sin(a) * 0.076, -0.02 + cos(a) * 0.076, -0.01), Vector3(0.012, 0.012, 0.05), colour)
-	kit.block(metal, Vector3(0, 0.09, 0.0), Vector3(0.03, 0.04, 0.4), Kit.SOOT)
-	kit.grip(-0.04, 0.2, rubber, Kit.RUBBER)
-
-# The portal gun's place: game.gd builds that one.
-func _none(_kit, _colour: Color) -> void:
-	pass
-
-func _plasma(kit, colour: Color) -> void:
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.block(metal, Vector3(0, 0.0, 0.12), Vector3(0.17, 0.17, 0.42), Kit.OLIVE)
-	kit.rod(metal, Vector3(0, 0.02, -0.02), Vector3(0, 0.02, -0.5), 0.07, Kit.PARKER, 16)
-	for z in [-0.1, -0.2, -0.3, -0.4]:
-		kit.rod(steel, Vector3(0, 0.02, z), Vector3(0, 0.02, z - 0.025), 0.09, Kit.BLUED, 16)
-	kit.lamp(Vector3(0, 0.02, -0.53), Vector3(0.09, 0.09, 0.05), colour)
-	kit.block(metal, Vector3(0, 0.12, 0.1), Vector3(0.1, 0.06, 0.3), Kit.TAN)
-	kit.lamp(Vector3(0, 0.155, 0.1), Vector3(0.06, 0.006, 0.2), colour)
-	kit.grip(-0.085, 0.22, rubber, Kit.RUBBER)
-
-func _saw(kit, colour: Color) -> void:
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.1, 0.12, 0.34), Kit.SOOT)
-	# The open throat with a blade waiting in it.
-	kit.block(metal, Vector3(0, 0.07, -0.22), Vector3(0.22, 0.02, 0.36), Kit.OXIDE)
-	kit.block(metal, Vector3(0, -0.02, -0.22), Vector3(0.22, 0.02, 0.36), Kit.OXIDE)
-	kit.rod(steel, Vector3(0, 0.025, -0.24), Vector3(0, 0.035, -0.24), 0.09, Kit.BARE, 14)
-	kit.lamp(Vector3(0, 0.03, -0.24), Vector3(0.03, 0.012, 0.03), colour)
-	kit.lamp(Vector3(0.056, 0.0, 0.14), Vector3(0.002, 0.04, 0.2), colour)
-	kit.grip(-0.065, 0.2, rubber, Kit.RUBBER)
-
-func _sticky(kit, colour: Color) -> void:
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.rod(metal, Vector3(0, 0.02, 0.18), Vector3(0, 0.02, -0.36), 0.045, Kit.TAN, 14)
-	kit.rod(steel, Vector3(0, 0.02, -0.36), Vector3(0, 0.02, -0.42), 0.06, Kit.BLUED, 14)
-	# Three charges clipped along the top.
-	for i in 3:
-		kit.rod(metal, Vector3(0, 0.085, 0.08 - i * 0.12), Vector3(0, 0.085, 0.02 - i * 0.12), 0.03, Kit.SOOT, 10)
-		kit.lamp(Vector3(0, 0.118, 0.05 - i * 0.12), Vector3(0.016, 0.006, 0.016), colour)
-	kit.grip(-0.035, 0.2, rubber, Kit.RUBBER)
-
-func _glaive(kit, colour: Color) -> void:
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.08, 0.1, 0.3), Kit.BLUED)
-	# The blade rides on the front: four arms round a hub.
-	kit.block(steel, Vector3(0, 0.03, -0.14), Vector3(0.34, 0.012, 0.05), Kit.BARE, 0.002)
-	kit.block(steel, Vector3(0, 0.03, -0.14), Vector3(0.05, 0.012, 0.34), Kit.BARE, 0.002)
-	kit.rod(metal, Vector3(0, 0.02, -0.14), Vector3(0, 0.045, -0.14), 0.04, Kit.SOOT, 12)
-	kit.lamp(Vector3(0, 0.048, -0.14), Vector3(0.025, 0.004, 0.025), colour)
-	kit.grip(-0.055, 0.2, rubber, Kit.RUBBER)
-
-func _thumper(kit, colour: Color) -> void:
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.block(metal, Vector3(0, 0.0, 0.12), Vector3(0.15, 0.15, 0.38), Kit.OLIVE)
-	# A short, wide bell.
-	kit.rod(metal, Vector3(0, 0.02, -0.06), Vector3(0, 0.02, -0.2), 0.07, Kit.PARKER, 16)
-	kit.rod(steel, Vector3(0, 0.02, -0.2), Vector3(0, 0.02, -0.3), 0.115, Kit.BLUED, 16)
-	kit.lamp(Vector3(0, 0.02, -0.305), Vector3(0.15, 0.15, 0.01), colour)
-	for x in [-1.0, 1.0]:
-		kit.rod(steel, Vector3(x * 0.08, 0.05, 0.2), Vector3(x * 0.08, 0.05, -0.05), 0.014, Kit.BARE, 8)
-	kit.grip(-0.08, 0.22, rubber, Kit.RUBBER)
-
-func _pump(kit, colour: Color) -> void:
-	# A wooden stock and receiver, a long barrel, the tube magazine under it and a sliding forend.
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var wood := Kit.surface("wood")
-	var rubber := Kit.surface("grip")
-	kit.block(wood, Vector3(0, 0.0, 0.16), Vector3(0.12, 0.13, 0.34), Kit.WALNUT)
-	kit.rod(steel, Vector3(0, 0.03, -0.04), Vector3(0, 0.03, -0.6), 0.03, Kit.BLUED, 10)
-	kit.rod(steel, Vector3(0, -0.04, -0.04), Vector3(0, -0.04, -0.46), 0.016, Kit.BLUED, 8)
-	kit.block(wood, Vector3(0, -0.04, -0.3), Vector3(0.075, 0.075, 0.2), Kit.WALNUT)
-	kit.block(metal, Vector3(0, 0.1, 0.12), Vector3(0.08, 0.05, 0.22), Kit.SOOT)
-	kit.lamp(Vector3(0, 0.125, 0.12), Vector3(0.05, 0.006, 0.18), colour)
-	kit.grip(-0.06, 0.2, rubber, Kit.RUBBER)
-
-func _flamer(kit, colour: Color) -> void:
-	# A fuel tank on the back, a wand out of the front, and a pilot light at the nozzle.
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.rod(metal, Vector3(0, 0.05, 0.3), Vector3(0, 0.05, 0.06), 0.075, Kit.OXIDE, 14)
-	kit.rod(steel, Vector3(0, 0.02, 0.06), Vector3(0, 0.02, -0.46), 0.024, Kit.BLUED, 10)
-	kit.rod(steel, Vector3(0, 0.02, -0.46), Vector3(0, 0.02, -0.56), 0.036, Kit.BLUED, 12)
-	kit.lamp(Vector3(0, 0.02, -0.575), Vector3(0.05, 0.05, 0.02), colour)
-	kit.block(metal, Vector3(0, -0.02, 0.1), Vector3(0.12, 0.12, 0.2), Kit.SOOT)
-	kit.grip(-0.06, 0.2, rubber, Kit.RUBBER)
-
-func _zapper(kit, colour: Color) -> void:
-	# A twin-prong emitter: two bare prongs, three copper coils on the barrel, and a lit tip.
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.12, 0.12, 0.3), Kit.PARKER)
-	for x in [-0.05, 0.05]:
-		kit.rod(steel, Vector3(x, 0.02, -0.02), Vector3(x * 1.4, 0.02, -0.5), 0.012, Kit.BARE, 8)
-	for z in [-0.14, -0.26, -0.38]:
-		kit.block(metal, Vector3(0, 0.02, z), Vector3(0.14, 0.14, 0.02), Kit.COPPER)
-	kit.lamp(Vector3(0, 0.02, -0.52), Vector3(0.08, 0.08, 0.02), colour)
-	kit.grip(-0.065, 0.2, rubber, Kit.RUBBER)
-
-func _shrinker(kit, colour: Color) -> void:
-	# A round emitter dish on a short neck, with a glowing lens in its face.
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.11, 0.11, 0.3), Kit.OLIVE)
-	kit.rod(metal, Vector3(0, 0.02, -0.02), Vector3(0, 0.02, -0.12), 0.05, Kit.PARKER, 12)
-	kit.rod(steel, Vector3(0, 0.02, -0.12), Vector3(0, 0.02, -0.17), 0.13, Kit.BLUED, 18)
-	kit.lamp(Vector3(0, 0.02, -0.175), Vector3(0.14, 0.14, 0.02), colour)
-	kit.grip(-0.065, 0.2, rubber, Kit.RUBBER)
-
-func _freezer(kit, colour: Color) -> void:
-	# A pale canister with a radiator fin down its length, and a nozzle with a frost-blue tip.
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.rod(metal, Vector3(0, 0.0, 0.16), Vector3(0, 0.0, -0.12), 0.08, Kit.BLUED, 14)
-	for i in 4:
-		kit.block(metal, Vector3(0, 0.0, 0.08 - i * 0.05), Vector3(0.26, 0.02, 0.02), Kit.SOOT)
-	kit.rod(steel, Vector3(0, 0.0, -0.12), Vector3(0, 0.0, -0.4), 0.025, Kit.BLUED, 10)
-	kit.lamp(Vector3(0, 0.0, -0.41), Vector3(0.05, 0.05, 0.02), colour)
-	kit.grip(-0.065, 0.2, rubber, Kit.RUBBER)
 
 # ---------------------------------------------------------------- firing
 
@@ -446,18 +191,6 @@ func _super_visual(from: Vector3, forward: Vector3) -> void:
 		var end: Vector3 = from + aim * 400.0 if hit.is_empty() else hit.position
 		_beam(from + aim * 0.8, end, COLOURS[10], 0.03, 0.4)
 
-func _supernail(kit, colour: Color) -> void:
-	# Twin barrels on a heavy frame, the way the old rail gun sat, with two lit ports.
-	var metal := Kit.surface("metal")
-	var steel := Kit.surface("steel")
-	var rubber := Kit.surface("grip")
-	kit.block(metal, Vector3(0, 0.0, 0.14), Vector3(0.13, 0.14, 0.4), Color(0.3, 0.3, 0.34))
-	for x in [-0.04, 0.04]:
-		kit.rod(steel, Vector3(x, 0.02, -0.02), Vector3(x, 0.02, -0.62), 0.016, Kit.BLUED, 10)
-	kit.block(metal, Vector3(0, 0.1, 0.1), Vector3(0.1, 0.06, 0.24), Kit.SOOT)
-	kit.lamp(Vector3(0, 0.14, 0.1), Vector3(0.06, 0.006, 0.2), colour)
-	kit.grip(-0.065, 0.2, rubber, Kit.RUBBER)
-
 func fire(kind: int) -> void:
 	var slot := kind - FIRST
 	if game.switch_state != game.SwitchState.NONE or waits[slot] > 0.0 or not (game.owned[kind] or game.warming):
@@ -478,7 +211,7 @@ func fire(kind: int) -> void:
 	var basis := camera.global_transform.basis
 	var from := camera.global_position
 	var forward := -basis.z
-	var muzzle := from + basis * Vector3(0.2 * (1.0 - game.aim_blend), -0.18, -0.9)
+	var muzzle: Vector3 = models[slot].to_global(Kit.MUZZLES[kind])
 	match slot:
 		0:
 			var nail_spread := 0.02
@@ -642,10 +375,11 @@ func _thump(from: Vector3, forward: Vector3, mine: bool) -> void:
 		game._trigger_hitmarker()
 	game.player.velocity += -forward * THUMP_PUSH
 
-func _recoil(slot: int) -> void:
+func _recoil(slot: int, alt := false) -> void:
+	Kit.cycle(models[slot], alt)
 	var heavy: float = [0.22, 0.04, 0.08, 0.14, 0.24, 0.1, 0.1, 0.08, 0.3, 0.0, 0.14, 0.3, 0.02, 0.1, 0.12, 0.12][slot]
-	game.viewmodel_recoil_pos = Vector3(randf_range(-0.01, 0.01), heavy * 0.25, heavy)
-	game.viewmodel_recoil_rot = heavy * 1.2
+	game.viewmodel_recoil_pos = Vector3(randf_range(-0.01, 0.01), heavy * 0.09, heavy * 0.32)
+	game.viewmodel_recoil_rot = heavy * 0.38
 	if is_instance_valid(game.viewmodel_flash_light):
 		game.viewmodel_flash_light.light_color = COLOURS[slot]
 		game.viewmodel_flash_light.light_energy = 2.5 + heavy * 6.0
@@ -972,6 +706,7 @@ func alt_fire(kind: int) -> void:
 		if laid.is_empty():
 			return
 		waits[slot] = 0.5 * game._fire_rate()
+		Kit.cycle(models[slot], true)
 		game._share_shot(ALT_REMOTE + kind)
 		game._play_cue(CUES[slot])
 		for mine_b in laid.duplicate():
@@ -984,6 +719,7 @@ func alt_fire(kind: int) -> void:
 		if not bolts.any(func(b): return b.kind == "glaive" and int(b.get("owner", -1)) == me and not b.back):
 			return
 		waits[slot] = ALT_WAIT[slot] * game._fire_rate()
+		Kit.cycle(models[slot], true)
 		game._share_shot(ALT_REMOTE + kind)
 		game._play_cue(CUES[slot])
 		recall(me)
@@ -991,13 +727,13 @@ func alt_fire(kind: int) -> void:
 	waits[slot] = ALT_WAIT[slot] * game._fire_rate()
 	game._share_shot(ALT_REMOTE + kind)
 	game._play_cue(CUES[slot])
-	_recoil(slot)
+	_recoil(slot, true)
 	game._spend(kind, ALT_COST[slot])
 	var camera: Camera3D = game.camera
 	var basis := camera.global_transform.basis
 	var from := camera.global_position
 	var forward := -basis.z
-	var muzzle := from + basis * Vector3(0.2 * (1.0 - game.aim_blend), -0.18, -0.9)
+	var muzzle: Vector3 = models[slot].to_global(Kit.MUZZLES[kind])
 	match slot:
 		1:
 			var spread := 0.006

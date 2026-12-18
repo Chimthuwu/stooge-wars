@@ -258,7 +258,20 @@ static func build_station(root: Node3D) -> Dictionary:
 		_box(root, "HallCrate", pos - Vector3(1.3, 0.8, 1.3), pos + Vector3(1.3, 0.8, 1.3), crate)
 	for pos in [Vector3(22, 0.1, 0), Vector3(-22, 0.1, 0)]:
 		Builder._build_jump_pad_mesh(root, pos, violet, trim, Color(0.55, 0.3, 1.0))
+	# Springing arches in the roof space, above the balcony routes.
+	for x in [-22.0, 22.0]:
+		for side in [-1.0, 1.0]:
+			var pier := Vector3(x, 18.7, side * 22.0)
+			Builder.add_detail(root, "Brazier", pier - Vector3(0,0,side*2.05), Vector3(0.52, 2.8, 0.26), candle)
+			Builder.add_arena_fill(root, pier - Vector3(0,0,side*3.5), ember, 13.0)
+			for i in 9:
+				var a := (i + 0.5) * PI / 18.0
+				var centre := Vector3(x, 20.0 + sin(a)*8.7, side*cos(a)*20.0)
+				var slope := atan2(-8.7*cos(a), -side*20.0*sin(a))
+				var length := Vector2(8.7*cos(a),20.0*sin(a)).length() * PI / 18.0
+				Builder.add_detail(root, "Voussoir", centre, Vector3(1.65, 1.25, length + 0.07), stone if i % 3 else trim, Vector3(slope,0,0))
 	Builder.join_tiles(root, floor_mat, 20.0)
+	Builder.join_details(root)
 
 	var spawns := [
 		Vector3(-46, 1.0, -18), Vector3(46, 1.0, 18), Vector3(-18, 1.0, -46), Vector3(18, 1.0, 46),
@@ -375,8 +388,8 @@ static func _helix_edges() -> Array:
 
 static func _container(root: Node3D, centre: Vector3, along_x: bool, mat: StandardMaterial3D, stripe: Color) -> void:
 	var half := Vector3(6.0, 1.3, 1.3) if along_x else Vector3(1.3, 1.3, 6.0)
-	_box(root, "Container", centre - half, centre + half, mat)
-	var rib := Vector3(half.x + 0.05, half.y * 0.15, half.z + 0.05)
+	Builder.add_box(root, "Container", centre, half * 2, mat).set_meta("freight", true)
+	var rib := Vector3(half.x + 0.05, half.y * 0.045, half.z + 0.05)
 	_box(root, "ContainerBand", centre + Vector3(0, half.y * 0.55, 0) - rib, centre + Vector3(0, half.y * 0.55, 0) + rib, Builder.neon_material(stripe, 0.8), false)
 
 static var _yard_materials: Dictionary = {}
@@ -570,7 +583,22 @@ static func build_yard(root: Node3D) -> Dictionary:
 	for pos in [Vector3(0, 8, 0), Vector3(-26, 14, -46), Vector3(37, 14, 46), Vector3(8, 14, -46),
 			Vector3(-26, 9, -22), Vector3(37, 9, 22), Vector3(8, 9, -22), Vector3(-38, 6, 38), Vector3(38, 6, -38)]:
 		Builder.add_arena_fill(root, pos, amber if pos.y > 7.0 else Color(0.85, 0.75, 0.6), 20.0)
+	var candle := Builder.neon_material(Color(1.0, 0.56, 0.20), 2.6)
+	var ember := Color(1.0, 0.50, 0.16)
+	# Springing arches in the roof space, above the balcony routes.
+	for x in [-22.0, 22.0]:
+		for side in [-1.0, 1.0]:
+			var pier := Vector3(x, 18.7, side * 22.0)
+			Builder.add_detail(root, "Brazier", pier - Vector3(0,0,side*2.05), Vector3(0.52, 2.8, 0.26), candle)
+			Builder.add_arena_fill(root, pier - Vector3(0,0,side*3.5), ember, 13.0)
+			for i in 9:
+				var a := (i + 0.5) * PI / 18.0
+				var centre := Vector3(x, 20.0 + sin(a)*8.7, side*cos(a)*20.0)
+				var slope := atan2(-8.7*cos(a), -side*20.0*sin(a))
+				var length := Vector2(8.7*cos(a),20.0*sin(a)).length() * PI / 18.0
+				Builder.add_detail(root, "Voussoir", centre, Vector3(1.65, 1.25, length + 0.07), stone if i % 3 else trim, Vector3(slope,0,0))
 	Builder.join_tiles(root, floor_mat, 20.0)
+	Builder.join_details(root)
 	Builder.dress_yard(root)
 
 	var spawns := [Vector3(-52, 1.0, 0), Vector3(52, 1.0, 0), Vector3(0, 1.0, -52), Vector3(0, 1.0, 52),
@@ -721,7 +749,22 @@ static func build_quarry(root: Node3D) -> Dictionary:
 		_box(root, "Pillar", Vector3(p.x - 1.5, QUARRY_TOP, p.z - 1.5), Vector3(p.x + 1.5, 8.0, p.z + 1.5), rust)
 	for pos in [Vector3(-30, 6, -30), Vector3(30, 6, 30), Vector3(0, 9, 0)]:
 		Builder.add_arena_fill(root, pos, Color(1.0, 0.82, 0.6), 30.0)
+	var candle := Builder.neon_material(Color(1.0, 0.56, 0.20), 2.6)
+	var ember := Color(1.0, 0.50, 0.16)
+	# Springing arches in the roof space, above the balcony routes.
+	for x in [-22.0, 22.0]:
+		for side in [-1.0, 1.0]:
+			var pier := Vector3(x, 18.7, side * 22.0)
+			Builder.add_detail(root, "Brazier", pier - Vector3(0,0,side*2.05), Vector3(0.52, 2.8, 0.26), candle)
+			Builder.add_arena_fill(root, pier - Vector3(0,0,side*3.5), ember, 13.0)
+			for i in 9:
+				var a := (i + 0.5) * PI / 18.0
+				var centre := Vector3(x, 20.0 + sin(a)*8.7, side*cos(a)*20.0)
+				var slope := atan2(-8.7*cos(a), -side*20.0*sin(a))
+				var length := Vector2(8.7*cos(a),20.0*sin(a)).length() * PI / 18.0
+				Builder.add_detail(root, "Voussoir", centre, Vector3(1.65, 1.25, length + 0.07), stone if i % 3 else trim, Vector3(slope,0,0))
 	Builder.join_tiles(root, floor_mat, 20.0)
+	Builder.join_details(root)
 
 	var spawns := [Vector3(-50, 1.0, -50), Vector3(50, 1.0, 50), Vector3(-50, 1.0, 50), Vector3(50, 1.0, -50),
 		Vector3(0, 1.0, -50), Vector3(0, 1.0, 50), Vector3(-50, 1.0, 0), Vector3(50, 1.0, 0)]

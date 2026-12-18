@@ -5,10 +5,8 @@ extends Node3D
 # entry's index is the vehicle id on every machine. It owns the seat table, the wrecks and the
 # respawn clock.
 #
-# A HoverVehicle hovers, it does not fly. Downward probes under the hull find the ground, a spring
-# and a damper hold the hull at its ride height over it, the hull leans to the plane under it, and
-# with nothing under the probes it falls under gravity. Nothing ever pushes it up except the spring,
-# and the spring only pushes while there is ground within reach.
+# The hover spring acts only over ground. Powered flight consumes a separate
+# reserve. Unpowered jumps remain ballistic, including the bots' ramp routes.
 #
 # Only the machine that simulates a vehicle (local_control) moves it, on the fixed physics step:
 # drive() from the driver's code, coast() (or the vehicle itself) when nobody drives. A copy with
@@ -45,12 +43,13 @@ const BOOST_DELAY := 1.0
 const BOOST_REFILL := 0.5
 const BOOST_KICK := 2.8
 const BOOST_SHOVE := 9.0         # m/s gained the instant the boost lights
-# The car can fly for a little and then glide. The meter only comes back on the ground.
-const FLY_MAX := 2.2
-const FLY_REFILL := 0.3
+# A full reserve is measured in seconds of lift. Both hulls recharge only on the cushion.
+const FLY_MAX := 6.6
+const FLY_REFILL := 0.9
 const FLY_CLIMB := 8.0
 const GLIDE_FALL := 4.0
 const AIR_STEER := 0.8
+const DRIFT_MIN := 6.0
 const ROLL_DECEL := 2.2          # nobody at the wheel: it keeps rolling rather than braking itself
 const WALL_Y := 0.6
 # Taken at speed, ground that falls away steeper than this is a cliff: the vehicle leaves it and
@@ -70,9 +69,10 @@ const SLEEP_AFTER := 1.0
 const SPECS := {
 	"car": {
 		"name": "INTERCEPTOR", "health": 450.0, "mass": 1.0, "ride": 0.7,
-		"top": 34.0, "boost_top": 58.0, "reverse": 12.0, "accel": 15.0, "brake": 30.0, "handbrake": 6.0,
+		"top": 34.0, "boost_top": 58.0, "reverse": 12.0, "accel": 15.0, "brake": 30.0, "handbrake": 1.6,
 		"coast": 3.0, "drag": 0.012, "turn": 1.9, "turn_full": 9.0, "top_loss": 0.25,
-		"grip": 7.5, "drift_grip": 0.8, "k": 36.0, "c": 6.6, "align": 8.0, "lean": 0.07,
+		"grip": 7.5, "drift_grip": 0.48, "air_grip": 2.6, "air_drift": 0.18,
+		"recovery": 1.65, "air_recovery": 1.25, "air_bank": 0.22, "lift_accel": 21.0, "k": 36.0, "c": 6.6, "align": 8.0, "lean": 0.07,
 		"probes": [Vector3(-0.82, 0, -1.6), Vector3(0.82, 0, -1.6), Vector3(-0.82, 0, 1.6), Vector3(0.82, 0, 1.6)],
 		"box": Vector3(2.0, 1.12, 4.5), "box_at": Vector3(0, 0.80, 0),
 		"seats": [Vector3(-0.40, -0.24, 0.26), Vector3(0.40, -0.24, 0.26), Vector3(0.0, 0.28, 1.66)],
@@ -81,9 +81,10 @@ const SPECS := {
 	},
 	"bike": {
 		"name": "WRAITH", "health": 200.0, "mass": 0.45, "ride": 0.55,
-		"top": 40.0, "boost_top": 66.0, "reverse": 8.0, "accel": 19.0, "brake": 32.0, "handbrake": 10.0,
+		"top": 40.0, "boost_top": 66.0, "reverse": 8.0, "accel": 19.0, "brake": 32.0, "handbrake": 2.0,
 		"coast": 3.0, "drag": 0.01, "turn": 3.2, "turn_full": 6.0, "top_loss": 0.2,
-		"grip": 12.0, "drift_grip": 1.5, "k": 49.0, "c": 8.4, "align": 10.0, "lean": 0.8,
+		"grip": 12.0, "drift_grip": 0.68, "air_grip": 3.8, "air_drift": 0.27,
+		"recovery": 2.6, "air_recovery": 1.95, "air_bank": 0.68, "lift_accel": 30.0, "k": 49.0, "c": 8.4, "align": 10.0, "lean": 0.8,
 		"probes": [Vector3(0, 0, -1.05), Vector3(-0.26, 0, 0.9), Vector3(0.26, 0, 0.9)],
 		"box": Vector3(0.64, 0.66, 2.9), "box_at": Vector3(0, 0.55, -0.15),
 		"seats": [Vector3(0.0, 0.12, 0.30)],
@@ -97,6 +98,8 @@ signal respawned(vid: int)
 
 var game = null
 var vehicles: Array = []
+var flight_seconds := FLY_MAX
+var fence: ArenaBuilder.Fence
 var respawn_time := 20.0
 var void_y := -50.0
 var auto_respawn := true        # a client following the host's `vr` messages turns this off
@@ -112,6 +115,9 @@ func setup(game_ref, info: Dictionary) -> void:
 	vehicles.clear()
 	_timers.clear()
 	game = game_ref
+	# Vehicle maps already supply the same envelope for players and bots.
+	fence = get_parent().get_node_or_null("Fence") as ArenaBuilder.Fence if get_parent() else null
+	flight_seconds = clampf(float(info.get("vehicle_flight_seconds", FLY_MAX)), 0.0, 60.0)
 	respawn_time = float(info.get("vehicle_respawn", 20.0))
 	void_y = float(info.get("void_y", -50.0))
 	var list: Array = info.get("vehicle_spawns", [])
@@ -128,6 +134,13 @@ func setup(game_ref, info: Dictionary) -> void:
 		add_child(v)
 		v.global_transform = at
 		vehicles.append(v)
+
+func set_flight_seconds(seconds: float) -> void:
+	flight_seconds = clampf(seconds, 0.0, 60.0)
+	for v in vehicles:
+		var remaining: float = float(v.fly_meter) / v.fly_max if v.fly_max > 0.0 else 1.0
+		v.fly_max = flight_seconds
+		v.fly_meter = flight_seconds * remaining
 
 func all() -> Array:
 	return vehicles.duplicate()
@@ -287,7 +300,15 @@ class HoverVehicle extends CharacterBody3D:
 	var boost: float:
 		get:
 			return boost_meter
+	var fly_max := FLY_MAX
 	var fly_meter := FLY_MAX
+	var limit := Vector3.INF
+	var drifting := false
+	var _landing := 0.0
+	var _was_airborne := false
+	var _last_vy := 0.0
+	var _skid_audio: AudioStreamPlayer3D
+	var _skid_gain := 0.0
 	var flying := false
 	var gliding := false
 	var _was_boosting := false
@@ -339,6 +360,12 @@ class HoverVehicle extends CharacterBody3D:
 		vid = id
 		kind = kind_name
 		spec = SPECS[kind]
+		fly_max = manager.flight_seconds
+		fly_meter = fly_max
+		if manager.fence:
+			var half: Vector2 = manager.fence.half
+			var margin: float = spec.half.z
+			limit = Vector3(half.x - margin, manager.fence.top - 2.0, half.y - margin)
 		spawn = at
 		void_y = fall_y
 		name = "%s%d" % [String(spec["name"]).capitalize(), id]
@@ -391,11 +418,11 @@ class HoverVehicle extends CharacterBody3D:
 	func speed() -> float:
 		return velocity.dot(-global_transform.basis.z)
 
-	func drive(delta: float, input: Vector2, burst: bool, brake: bool, lift: bool = false) -> void:
+	func drive(delta: float, input: Vector2, burst: bool, brake: bool, lift: bool = false, altitude := 1.0) -> void:
 		if not local_control or not alive or _step_frame == Engine.get_physics_frames():
 			return
 		wake()
-		_step(delta, clampf(-input.y, -1.0, 1.0), clampf(input.x, -1.0, 1.0), burst, brake, true, lift)
+		_step(delta, clampf(-input.y, -1.0, 1.0), clampf(input.x, -1.0, 1.0), burst, brake, true, lift, clampf(altitude, -1.0, 1.0))
 
 	func coast(delta: float) -> void:
 		if not local_control or not alive or _step_frame == Engine.get_physics_frames():
@@ -425,45 +452,51 @@ class HoverVehicle extends CharacterBody3D:
 		elif _step_frame != Engine.get_physics_frames():
 			coast(delta)
 		_damage_fx()
+		_contact_fx(delta)
 		_look(delta)
 
-	func _step(dt: float, throttle: float, steer: float, burst: bool, brake: bool, driven: bool, lift: bool = false) -> void:
+	func _step(dt: float, throttle: float, steer: float, burst: bool, brake: bool, driven: bool, lift: bool = false, altitude := 1.0) -> void:
 		_step_frame = Engine.get_physics_frames()
-		var can_lift: bool = lift and driven and kind == CAR
-		flying = can_lift and fly_meter > 0.0
-		gliding = can_lift and not flying and not grounded
 		_throttle = throttle
 		var b := global_transform.basis.orthonormalized()
 		var up := b.y
 		var upright := up.dot(Vector3.UP)
 		_probe(b, upright)
+		var can_lift := driven and lift and upright > OVERTURNED and fly_max > 0.0
+		var on_cushion := grounded and _min_distance < float(spec.ride) + 0.25
+		flying = can_lift and fly_meter > 0.0 and (not on_cushion or altitude > 0.0)
+		gliding = can_lift and not flying and not grounded
 		_launch(dt, upright)
 		# The hull leans to the ground under it (or levels slowly in the air), then turns.
 		var new_up := up
 		if upright > OVERTURNED:
-			var target := ground_normal if grounded else Vector3.UP
+			var target := ground_normal if grounded and not flying else Vector3.UP
 			# Faster at speed: at 34 m/s the foot of a 20 degree ramp is behind you in a tenth of a second.
 			var rate: float = float(spec["align"]) + 0.6 * absf(velocity.dot(-b.z)) if grounded else AIR_ALIGN
 			new_up = up.lerp(target, 1.0 - exp(-rate * dt)).normalized()
 		var along := velocity.dot(-b.z)
-		var mag := absf(along)
-		var top: float = spec["top"]
-		var reach := clampf(mag / float(spec["turn_full"]), 0.0, 1.0)
-		reach *= 1.0 - float(spec["top_loss"]) * clampf((mag - top * 0.5) / (top * 0.5), 0.0, 1.0)
-		# The handbrake breaks the tail loose; let go and the grip comes back over half a second.
-		if brake and grounded and mag > 6.0:
-			_slide = 1.0
-		else:
-			_slide = move_toward(_slide, 0.0, dt * 1.8)
-		reach *= 1.0 + 0.75 * _slide
-		if flying or gliding:
-			reach *= AIR_STEER
-		elif not grounded:
-			reach *= AIR_TURN
-		var turn_to := -steer * float(spec["turn"]) * reach * signf(along)
+		var air := flying or not grounded
+		var sideways := velocity.dot(b.x)
+		var planar := Vector2(along, sideways).length()
+		drifting = driven and brake and planar > (3.0 if drifting else DRIFT_MIN)
+		var recovery: float = spec.air_recovery if air else spec.recovery
+		_slide = move_toward(_slide, float(drifting), dt * (7.5 if drifting else recovery))
+		var mag := lerpf(absf(along), planar, _slide)
+		var top: float = spec.top
+		var reach := clampf(mag / float(spec.turn_full), 0.0, 1.0)
+		reach *= 1.0 - float(spec.top_loss) * clampf((mag - top * 0.5) / (top * 0.5), 0.0, 1.0)
+		# Maintain steering through broadside. A corrective input turns the
+		# nose back towards the velocity vector faster than adding more slip.
+		var reverse := along < -0.1 and _slide < 0.05
+		var counter := steer * sideways > 0.0 and absf(sideways) > 1.0
+		reach *= 1.0 + (0.68 if counter else 0.39) * _slide
+		if air:
+			reach *= AIR_STEER if flying or gliding else lerpf(AIR_TURN, AIR_STEER, _slide)
+		var turn_to := -steer * float(spec.turn) * reach * (-1.0 if reverse else 1.0)
 		if upright <= OVERTURNED:
 			turn_to = 0.0
-		yaw_rate = lerpf(yaw_rate, turn_to, 1.0 - exp(-STEER_RESPONSE * dt))
+		var response := STEER_RESPONSE + (6.0 * _slide if counter else 0.0)
+		yaw_rate = lerpf(yaw_rate, turn_to, 1.0 - exp(-response * dt))
 		var fwd := -b.z
 		fwd -= new_up * fwd.dot(new_up)
 		if fwd.length_squared() < 1e-4:
@@ -475,8 +508,8 @@ class HoverVehicle extends CharacterBody3D:
 		var v := velocity
 		var g := Vector3.DOWN * GRAVITY
 		if grounded and not flying:
-			if kind == CAR:
-				fly_meter = minf(FLY_MAX, fly_meter + FLY_REFILL * dt)
+			if on_cushion and not lift:
+				fly_meter = minf(fly_max, fly_meter + FLY_REFILL * dt)
 			# In the hull's frame: forward, sideways and along its up. The velocity turns with the
 			# hull, so it follows the ground's slope; the spring works along up only.
 			var gn := g.dot(new_up)
@@ -494,30 +527,42 @@ class HoverVehicle extends CharacterBody3D:
 				move_and_collide(new_up * (MIN_CLEAR - _min_distance))
 				n = maxf(n, 0.0)
 			n = minf(n, MAX_PUSH_RISE if ground_distance < float(spec["ride"]) else MAX_RISE)
-			f = _drive_speed(f, throttle, burst, brake, dt, driven)
-			l *= exp(-lerpf(float(spec["grip"]), float(spec["drift_grip"]), _slide) * dt)
-			# A held slide pays boost back.
-			if driven and absf(l) > 5.0:
+			var motion := _traction(f, l, false, dt)
+			f = _drive_speed(motion.x, throttle, burst, brake, dt, driven)
+			l = motion.y
+			if drifting and not boosting and absf(l) > 5.0:
 				boost_meter = minf(BOOST_MAX, boost_meter + dt * 0.9)
 			v = fwd * f + right * l + new_up * n
-		elif flying or gliding:
-			boosting = false
+		else:
 			var level := Vector3(fwd.x, 0, fwd.z).normalized()
-			var flat := Vector3(v.x, 0, v.z)
-			var f := flat.dot(level)
+			var cross_axis := level.cross(Vector3.UP)
+			var powered := flying or gliding
+			# A launch keeps its ballistic path unless the pilot commands
+			# thrust or drift. Boost uses the same tank and kick in either medium.
+			if powered or _slide > 0.0 or burst:
+				var motion := _traction(v.dot(level), v.dot(cross_axis), true, dt)
+				var f := _drive_speed(motion.x, throttle, burst, false, dt, driven)
+				v = level * f + cross_axis * motion.y + Vector3.UP * v.y
+			else:
+				_was_boosting = false
+				boosting = false
 			if flying:
 				fly_meter = maxf(0.0, fly_meter - dt)
-				if throttle > 0.05:
-					f = move_toward(f, maxf(f, top), float(spec["accel"]) * dt)
-				v.y = move_toward(v.y, FLY_CLIMB, 45.0 * dt)
+				if fly_meter < 0.0001:
+					fly_meter = 0.0
+				var climb := altitude * FLY_CLIMB
+				# Brake before reaching the top, including on low-ceiling maps.
+				climb = minf(climb, maxf(0.0, limit.y - global_position.y) * 1.8)
+				v.y = move_toward(v.y, climb, float(spec.lift_accel) * dt)
+			elif gliding:
+				v.y = move_toward(v.y, -GLIDE_FALL, GRAVITY * dt)
 			else:
-				f = move_toward(f, 0.0, 1.5 * dt)
-				v.y = maxf(v.y + g.y * dt, -GLIDE_FALL)
-			flat = flat.lerp(level * f, 1.0 - exp(-3.0 * dt))
-			v = Vector3(flat.x, v.y, flat.z)
-		else:
-			v += g * dt
-			boosting = false
+				v += g * dt
+		if _slide > 0.0:
+			# Repeated yaw and thrust must never pump unlimited sideways speed.
+			var horizontal := Vector2(v.x, v.z).limit_length(float(spec.boost_top))
+			v.x = horizontal.x
+			v.z = horizontal.y
 		if not boosting:
 			_boost_rest -= dt
 			if _boost_rest <= 0.0:
@@ -531,7 +576,59 @@ class HoverVehicle extends CharacterBody3D:
 		_accel = clampf((nf - _prev_forward) / dt, -40.0, 40.0)
 		_prev_forward = nf
 		_watch(dt, throttle)
-		_skid(grounded and not flying and absf(velocity.dot(right)) > 5.0)
+		_contain()
+
+	# Apply grip to the lateral component only. While the grip comes back
+	# transfer part of the lost lateral energy into roll in the new heading.
+	func _traction(f: float, l: float, air: bool, dt: float) -> Vector2:
+		var grip: float = spec.air_grip if air else spec.grip
+		var loose: float = spec.air_drift if air else spec.drift_grip
+		var lateral := l * exp(-lerpf(grip, loose, _slide) * dt)
+		if _slide > 0.0 and not drifting and absf(f) > 0.5:
+			f = signf(f) * sqrt(f*f + 0.78 * (l*l - lateral*lateral))
+		return Vector2(f, lateral)
+
+	func _contain() -> void:
+		var at := global_position
+		var inside := Vector3(clampf(at.x, -limit.x, limit.x), minf(at.y, limit.y), clampf(at.z, -limit.z, limit.z))
+		if inside == at:
+			return
+		for axis in 3:
+			if inside[axis] != at[axis] and velocity[axis] * (at[axis] - inside[axis]) > 0.0:
+				velocity[axis] = 0.0
+		global_position = inside
+
+	# Use the same touchdown and slide cues for a local hull or a buffered copy.
+	func _contact_fx(dt: float) -> void:
+		var airborne := flying or not grounded
+		_landing = move_toward(_landing, 0.0, dt * 3.8)
+		if alive and _was_airborne and not airborne and _last_vy < -3.0:
+			_landing = clampf(-_last_vy / 14.0, 0.0, 1.0)
+			if manager.game:
+				manager.game._play_cue_3d("impact", global_position)
+		_last_vy = velocity.y
+		_was_airborne = alive and airborne
+		var slip := absf(velocity.dot(global_transform.basis.x))
+		var skid := alive and not airborne and slip > 5.0
+		_skid(skid or (alive and _landing > 0.58))
+		if not manager.game:
+			return
+		var gain := smoothstep(2.0, 14.0, slip) * _slide if alive else 0.0
+		_skid_gain = move_toward(_skid_gain, gain, dt * 5.0)
+		if _skid_gain > 0.0:
+			if not _skid_audio:
+				_skid_audio = AudioStreamPlayer3D.new()
+				_skid_audio.stream = manager.game.glide_audio.stream
+				_skid_audio.bus = "SFX"
+				_skid_audio.max_distance = 65.0
+				_skid_audio.unit_size = 8.0
+				add_child(_skid_audio)
+			_skid_audio.pitch_scale = (0.66 if kind == CAR else 0.95) + _skid_gain * 0.45
+			_skid_audio.volume_db = linear_to_db(_skid_gain * (0.11 if airborne else 0.21))
+			if not _skid_audio.playing:
+				_skid_audio.play()
+		elif _skid_audio and _skid_audio.playing:
+			_skid_audio.stop()
 
 	# Smoke off the back while the vehicle is going sideways.
 	func _skid(on: bool) -> void:
@@ -557,12 +654,13 @@ class HoverVehicle extends CharacterBody3D:
 			mat.albedo_texture = fade
 			puff.material = mat
 			_skid_smoke.mesh = puff
-			_skid_smoke.amount = 60
+			var density: float = manager.game.settings.effects_scale() if manager.game else 1.0
+			_skid_smoke.amount = roundi(48 * density)
 			_skid_smoke.lifetime = 0.9
 			_skid_smoke.local_coords = false
 			_skid_smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 			_skid_smoke.emission_box_extents = Vector3(float((spec["half"] as Vector3).x), 0.05, 0.2)
-			_skid_smoke.position = Vector3(0, 0.15, float((spec["half"] as Vector3).z) * 0.85)
+			_skid_smoke.position = Vector3(0, 0.1 - float(spec.ride), float((spec["half"] as Vector3).z) * 0.85)
 			_skid_smoke.direction = Vector3.UP
 			_skid_smoke.initial_velocity_min = 0.6
 			_skid_smoke.initial_velocity_max = 2.0
@@ -570,7 +668,7 @@ class HoverVehicle extends CharacterBody3D:
 			_skid_smoke.scale_amount_min = 0.8
 			_skid_smoke.scale_amount_max = 2.2
 			var colours := Gradient.new()
-			colours.set_color(0, Color(0.85, 0.8, 1.0, 0.55))
+			colours.set_color(0, Color(0.83, 0.77, 0.68, 0.43))
 			colours.set_color(1, Color(0.6, 0.55, 0.75, 0.0))
 			_skid_smoke.color_ramp = colours
 			add_child(_skid_smoke)
@@ -635,7 +733,7 @@ class HoverVehicle extends CharacterBody3D:
 				decel += 4.0   # holds it still when parked, on a slope too
 			f = move_toward(f, 0.0, decel * dt)
 		if brake:
-			f = move_toward(f, 0.0, float(spec["handbrake"]) * dt)
+			f = move_toward(f, 0.0, (float(spec.handbrake) if drifting else 8.0) * dt)
 		return f
 
 	# Casts the probes down from the hull. Sets grounded, ground_distance (from the hull floor, the
@@ -754,7 +852,7 @@ class HoverVehicle extends CharacterBody3D:
 			return
 		var upright := global_transform.basis.y.dot(Vector3.UP)
 		_flip_time = _flip_time + dt if upright < OVERTURNED else 0.0
-		_stuck_time = _stuck_time + dt if absf(throttle) > 0.3 and absf(speed()) < 1.0 else 0.0
+		_stuck_time = _stuck_time + dt if grounded and not flying and absf(throttle) > 0.3 and velocity.length() < 1.0 else 0.0
 		if _flip_time > FLIP_WAIT or _stuck_time > STUCK_WAIT:
 			recover()
 
@@ -988,7 +1086,16 @@ class HoverVehicle extends CharacterBody3D:
 		yaw_rate = 0.0
 		boost_meter = BOOST_MAX
 		boosting = false
-		fly_meter = FLY_MAX
+		fly_meter = fly_max
+		_was_boosting = false
+		_boost_rest = 0.0
+		_throttle = 0.0
+		_slide = 0.0
+		drifting = false
+		_landing = 0.0
+		_was_airborne = false
+		_launched = false
+		grounded = false
 		flying = false
 		gliding = false
 		_flip_time = 0.0
@@ -1204,13 +1311,15 @@ class HoverVehicle extends CharacterBody3D:
 			lean_to = clampf(atan2(lat, 9.8), -most, most)
 		else:
 			lean_to = clampf(-lat * 0.004, -most, most)
-		if not grounded:
-			lean_to *= 0.5
+		if flying or not grounded:
+			var bank: float = spec.air_bank
+			lean_to = clampf(atan2(lat, 20.0), -bank, bank)
 		_lean = lerpf(_lean, lean_to, 1.0 - exp(-6.0 * dt))
 		var pitch_to := clampf(_accel * (0.005 if kind == CAR else 0.004), -0.08, 0.06) if alive else 0.0
 		_pitch = lerpf(_pitch, pitch_to, 1.0 - exp(-5.0 * dt))
 		var idle := clampf(1.0 - absf(f) / 8.0, 0.0, 1.0) if alive else 0.0
-		visual.position = Vector3(0, sin(_time * 2.4 + float(vid)) * 0.03 * idle, 0)
+		var suspension := sin(_time * 2.4 + float(vid)) * 0.03 * idle - sin(PI * _landing) * 0.085
+		visual.position = Vector3(0, suspension, 0)
 		visual.rotation = Vector3(_pitch, 0.0, _lean + (0.1 if not alive else 0.0))
 		if alive:
 			var pulse := 0.78 + 0.06 * sin(_time * 5.0 + float(vid)) + 0.42 * maxf(_throttle, 0.0) + (0.55 if boosting else 0.0)

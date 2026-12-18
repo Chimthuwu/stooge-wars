@@ -109,6 +109,7 @@ static func build(root: Node3D) -> Dictionary:
 
 	_terrain()
 	_highwall()
+	_kilns()
 	_bridge()
 	_gantry()
 	_cable()
@@ -588,7 +589,7 @@ static func _cliff(a: Vector3, b: Vector3, y0: float, y1: float, out: Vector3) -
 		for k in bands.size():
 			var band: Dictionary = bands[k][2]
 			var mid: float = (bands[k][0] + bands[k][1]) * 0.5
-			var wobble := _noise.get_noise_3d(base.x * 0.9, mid * 2.0, base.z * 0.9) * 0.35
+			var wobble := _noise.get_noise_3d(base.x * 0.9, mid * 2.0, base.z * 0.9) * 0.68
 			col_depth.append(minf(0.0, (float(band.depth) + wobble) * taper))
 		depth.append(col_depth)
 	var pos := func(j: int, y: float, d: float) -> Vector3:
@@ -631,7 +632,7 @@ static func _cliff(a: Vector3, b: Vector3, y0: float, y1: float, out: Vector3) -
 static func _rock_colour(band: Dictionary, at: Vector3, y: float, foot: float) -> Color:
 	var c := _band_colour(band, y)
 	var n := _noise.get_noise_3d(at.x * 0.7, y * 1.3, at.z * 0.7)
-	c = c * (0.9 + n * 0.22)
+	c = c * (0.83 + n * 0.39)
 	# Drill-hole half barrels every three metres, dust settled at the foot, rust bleeding down.
 	var drill := fposmod(at.x + at.z * 1.0001, 3.0)
 	if drill < 0.5:
@@ -692,15 +693,15 @@ static func _ground_colour(q: Vector3) -> Color:
 		c = Color(0.50, 0.46, 0.41)
 		var wet := clampf(1.0 - (maxf(absf(q.x) - 34.0, 0.0) + maxf(absf(q.z) - 20.0, 0.0)) / 8.0, 0.0, 1.0)
 		c = c.lerp(Color(0.30, 0.28, 0.25), wet * 0.6)
-	c = c * (0.9 + n * 0.16 + fine * 0.06)
+	c = c * (0.79 + n * 0.26 + fine * 0.12)
 	# Haul roads: compacted, paler, with two darker wheel ruts.
 	var road := _road_distance(q)
 	if road < 9.0:
 		var pale := 1.0 - smoothstep(6.0, 9.0, road)
-		c = c.lerp(Color(0.88, 0.80, 0.66), pale * 0.45)
+		c = c.lerp(Color(0.88, 0.80, 0.66), pale * 0.62)
 		var rut := absf(road - 2.6)
-		if rut < 0.7:
-			c = c.darkened(0.16 * (1.0 - rut / 0.7))
+		if rut < 1.9:
+			c = c.darkened(0.28 * (1.0 - rut / 1.9))
 	c.a = 1.0
 	return c
 
@@ -764,6 +765,31 @@ static func _terrain() -> void:
 
 # The highwall: the unworked hill the quarry is cut into, on all four sides, in segments of uneven
 # height so its skyline is broken. Its inner faces are where the watching eyes hang.
+# Kilns and transfer towers on the far side of the cut. The stacks
+# deliberately clear the bench silhouettes when seen from the haul roads.
+static func _kilns() -> void:
+	var shale := Color(0.27, 0.25, 0.23)
+	var oxide := Color(0.61, 0.24, 0.1)
+	for side: float in [-1, 1]:
+		var hub := Vector3(232 * side, 0, -62 * side)
+		for i in 3:
+			var p := hub + Vector3(0, 0, 17 * i)
+			var h := 56.0 + 7 * i
+			_cyl("concrete", p, 8, 6, h, Color(0.56, 0.51, 0.44))
+			_cyl("steel", p + Vector3.UP * h, 6.4, 3, 4, shale)
+			for j in 3:
+				_cyl("steel", p + Vector3.UP * (h - 5 - 6 * j), 6.85, 6.85, 2.4, oxide)
+		var tower := hub + Vector3(0, 0, 94 * side)
+		for dx in [-6, 6]:
+			for dz in [-6, 6]:
+				var leg := tower + Vector3(dx, 0, dz)
+				_tube("steel", leg, leg + Vector3.UP * 65, 1, shale)
+				for j in range(24, 62, 10):
+					_tube("steel", leg + Vector3.UP * j, leg + Vector3(-dx * 2, j + 10, 0), 0.6, oxide)
+		_vbox("sheet", Transform3D(Basis(), tower + Vector3.UP * 66), Vector3(18, 9, 18), oxide)
+		_tube("steel", tower + Vector3.UP * 64, hub + Vector3.UP * 53, 2.5, shale, 8)
+		_tube("glow", tower + Vector3.UP * 70, tower + Vector3.UP * 72, 0.6, Color(0.8, 0.1, 0.04))
+
 static func _highwall() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1212
@@ -1489,6 +1515,24 @@ static func _plant() -> void:
 	_D("hazard", 127, 5.05, -6.05, 8.1, 0.3, 0.12, Color.WHITE)
 	_B(g, 135.6, 0, -3, 137.6, 2.2, 3, "steel", Color(0.3, 0.33, 0.35))
 	_B(g, 117, 0, 9, 120, 1.4, 15, "steel", Color(0.35, 0.3, 0.26))
+	# Drive end: the inset flywheel and jaws are mounted on the cover,
+	# leaving both walkways clear. Local coordinates mirror with the plant.
+	for side in [-1, 1]:
+		var z: float = 6.0 * side
+		_D("dark", 127, 2.6, z, 7.6, 4.3, 0.13, Color(0.12, 0.13, 0.13))
+		for i in 8:
+			_D("steel", 124 + 0.38 * i, 2.6, z * 1.02, 0.17, 3.8, 0.2, wall)
+		var hub := _p(128.9, 2.6, z)
+		var axle := _p(128.9, 2.6, z + 0.23 * side)
+		_tube("steel", hub, axle, 1.85, trim, 18)
+		_tube("dark", axle, axle.lerp(hub, -0.24), 1.47, Color(0.09, 0.08, 0.07), 18)
+		for i in 4:
+			_D("steel", 128.9, 2.6, z + 0.3 * side, 0.14, 3.1, 0.09, trim, 0, Vector3(0, 0, i * PI / 4))
+		_tube("steel", hub, axle.lerp(hub, -0.9), 0.48, wall, 10)
+		for x in [123.2, 130.8]:
+			_D("steel", x, 2.5, z + 0.09 * side, 0.32, 5, 0.31, trim)
+		for i in 4:
+			_D("steel", 126, 7.44 + i * 0.36, 7 + side * 3.04, 7.5, 0.14, 0.2, wall)
 	# Upper floor: screens / motor housings as cover, lit windows.
 	_B(g, 122, 7.0, 4, 130, 9.0, 10, "steel", Color(0.34, 0.36, 0.38))
 	_B(g, 126, 7.0, -11, 130, 8.4, -7, "steel", Color(0.4, 0.3, 0.22))
@@ -2007,6 +2051,23 @@ static func _workshop() -> void:
 	for x in [36.0, 52.0, 68.0]:
 		for z in [-118.0, -102.0]:
 			_B(g, x - 0.3, 0, z - 0.3, x + 0.3, h - 0.4, z + 0.3, "steel", Color(0.3, 0.32, 0.33))
+	# Portal frames, braced knee joints and two continuous inspection
+	# light runs above the side rails.
+	for x in [36, 52, 68]:
+		_D("steel", x, 10.14, -110, 0.63, 0.72, 16.6, wall)
+		for sign_z in [-1, 1]:
+			var z: float = -110 + sign_z * 8
+			_D("hazard", x, 1.5, z, 0.66, 2.6, 0.66, Color.WHITE)
+			_D("steel", x, 0.18, z, 0.78, 0.36, 0.78, wall)
+			_tube("steel", Vector3(x, 7.3, z), Vector3(x, 10, z - 3 * sign_z), 0.23, wall, 6)
+	for sign_z in [-1, 1]:
+		var z: float = -110 + sign_z * 6
+		_D("steel", 52, 9.54, z, 63, 0.46, 0.46, wall)
+		for x in range(24, 84, 8):
+			_D("glow", x, 9.28, z, 5.2, 0.12, 0.26, Color(0.52, 0.61, 0.65))
+		for x in [19.91, 84.09]:
+			_D("steel", x, 5.35, -110 + sign_z * 8.5, 0.35, 10.7, 1, wall)
+			_D("glow", x, 4, -110 + sign_z * 8.5, 0.4, 4.8, 0.19, Color(0.9, 0.36, 0.06))
 	# The hoist rail down the middle: hookable.
 	var rail := Builder.add_grapple_box(_root, "HoistRail", Vector3(52, 9.6, -110), Vector3(60, 0.6, 0.8), Builder.dress_material("rust"))
 	rail.get_child(0).visible = false

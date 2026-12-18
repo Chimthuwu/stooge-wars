@@ -50,7 +50,7 @@ const ABOUT := [
 	"An underground atrium: masonry, a black pit you can fight out of, a catwalk ring and a gallery.",
 	"Container lanes, a crane deck and a night scrapyard, with a few decks hanging over the lanes.",
 	"A violet lake under an ancient platform complex, watched.",
-	"Classic UT99 industrial arena: slime vats, twin lifts, sniper ledges and tight combat.",
+	"Classic UT99 industrial arena: molten vats, twin lifts, sniper ledges and tight combat.",
 	"A 400 m open-pit quarry at dusk: terraces, haul roads, a crusher plant, tunnels and a bridge over the pit. Vehicles.",
 	"Two walled bases across a dry riverbed, with a mesa road, the badlands and a broken dam between. Vehicles.",
 	"A housing district under the expressway: night market, court, murals and a boulevard loop. Vehicles.",

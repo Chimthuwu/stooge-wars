@@ -264,8 +264,8 @@ func apply_graphics() -> void:
 	RenderingServer.directional_shadow_atlas_set_size(sizes[clampi(shadows, 0, 3)], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][clampi(shadows, 0, 3)])
 	RenderingServer.positional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][clampi(lighting, 0, 3)])
-	if is_instance_valid(game.arena_key_light) and shadows == 0:
-		game.arena_key_light.shadow_enabled = false
+	if is_instance_valid(game.arena_key_light):
+		game.arena_key_light.shadow_enabled = shadows > 0 and game.arena_choice < game.SKY
 	var environment: Environment = game.world_environment.environment if game.world_environment else null
 	if environment:
 		if lighting <= 1:

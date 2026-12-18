@@ -105,6 +105,7 @@ static func build_deck16(root: Node3D) -> Dictionary:
 	var packed: PackedScene = ResourceLoader.load(DECK16_SCENE)
 	var scene_inst := packed.instantiate()
 	root.add_child(scene_inst)
+	_refinish(scene_inst)
 
 	var meta_text := FileAccess.get_file_as_string(DECK16_META)
 	var data = JSON.parse_string(meta_text)
@@ -312,3 +313,75 @@ static func _build_missing_stub(root: Node3D) -> Dictionary:
 		"nav_nodes": nav, "nav_edges": edges, "void_y": -6.0,
 		"bot_speed": Navigation.BOT_SPEED, "bot_strafe_speed": Navigation.BOT_STRAFE_SPEED,
 	}
+
+# The local scene predates this finish. Override its surfaces per instance so that
+# a locally converted copy needs no reimport and retains its UVs and movers.
+const MELT := """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+varying vec2 ground;
+void vertex() { ground = (MODEL_MATRIX * vec4(VERTEX,1.0)).xz; }
+float hash(vec2 p) {
+	vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
+	q += dot(q,q.yzx+33.33);
+	return fract((q.x+q.y)*q.z);
+}
+float field(vec2 p) {
+	vec2 i = floor(p), u = fract(p);
+	u = u*u*(3.0-2.0*u);
+	return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),
+		mix(hash(i+vec2(0,1)),hash(i+1.0),u.x),u.y);
+}
+void fragment() {
+	vec2 drift = vec2(.024,-.095)*TIME;
+	vec2 p = ground * vec2(.63,.38) + drift;
+	vec2 warp = vec2(field(p*1.4-drift),field(p.yx*.91+drift));
+	p += .72*warp + .16*field(p*5.0);
+	float vein = abs(field(p) + .22*field(p*3.5) - .61);
+	float grit = field(p*14.0);
+	float crust = smoothstep(.016,.145,vein+.055*(grit-.5));
+	float flow = 1.0-smoothstep(.0,.046,vein);
+	vec3 rock = mix(vec3(.055,.023,.027),vec3(.24,.05,.012),grit);
+	ALBEDO = mix(vec3(1.0,.21,.018),rock,crust);
+	EMISSION = vec3(1.0,.32,.018)*(1.0-crust)*.52 + vec3(1.0,.62,.13)*flow;
+}
+"""
+
+static func _refinish(scene: Node3D) -> void:
+	var molten := ShaderMaterial.new()
+	molten.shader = Shader.new()
+	molten.shader.code = MELT
+	var finishes := {}
+	var pool := false
+	for node in scene.find_children("*", "MeshInstance3D", true, false):
+		var part := node as MeshInstance3D
+		for surface in part.mesh.get_surface_count():
+			var old := part.get_active_material(surface) as StandardMaterial3D
+			if not old:
+				continue
+			if old.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and old.emission_enabled and old.emission.g > old.emission.b:
+				part.set_surface_override_material(surface, molten)
+				pool = true
+			elif old.albedo_texture and old.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+				if not finishes.has(old):
+					var plate := old.duplicate() as StandardMaterial3D
+					plate.roughness = 0.47 if old.metallic > 0.4 else 0.74
+					plate.metallic_specular = 0.48
+					plate.albedo_color = Color(1.12, 1.15, 1.18)
+					if plate.emission_enabled and old.emission_energy_multiplier < 1.1:
+						plate.emission_energy_multiplier *= 0.62
+					finishes[old] = plate
+				part.set_surface_override_material(surface, finishes[old])
+	if pool:
+		for at in [Vector3(29, 8, -15), Vector3(44, 8, -15), Vector3(36, 8, -29)]:
+			var bounce := OmniLight3D.new()
+			bounce.name = "FurnaceBounce"
+			bounce.position = at
+			bounce.light_color = Color(1.0, 0.33, 0.08)
+			bounce.light_energy = 2.6
+			bounce.omni_range = 11
+			bounce.omni_attenuation = 0.65
+			bounce.distance_fade_enabled = true
+			bounce.distance_fade_begin = 34.0
+			bounce.distance_fade_length = 12.0
+			scene.add_child(bounce)

@@ -41,6 +41,8 @@ const HEAD := Vector3(2.0, 0.0, 95.0)
 const PUMP := Vector2(-100.0, -38.0)
 const RIG := Vector2(100.0, 40.0)
 const TUNNEL_X := 95.0
+const PORT := Rect2(40, -122, 50, 42)
+const TRENCH := Rect2(60, -120, 26, 12)
 const MESA_RAMP_X := 150.0
 const LOOKOUT := Vector2(205.0, -182.0)
 
@@ -230,7 +232,12 @@ static func corridors() -> Array:
 	return c
 
 static func height_at(x: float, z: float) -> float:
-	var plain := _und(x, z) * _und_mask(x, z)
+	# Level the port apron and cut the buried conduit in the same grid used by physics.
+	var p := Vector2(x, z)
+	if TRENCH.grow(0.01).has_point(p):
+		return -4.6
+	var grade_distance := maxf(absf(x - PORT.get_center().x) - PORT.size.x * 0.5, absf(z - PORT.get_center().y) - PORT.size.y * 0.5)
+	var plain := _und(x, z) * _und_mask(x, z) * smoothstep(0.0, 6.0, grade_distance)
 	var w := clampf((mesa_edge(x) - z) / 2.4, 0.0, 1.0)
 	var land := lerpf(plain, MESA_Y, w)
 	if z > 90.0:
@@ -431,7 +438,11 @@ void fragment() {
 	float steep = 1.0 - smoothstep(steep_from, steep_from + 0.22, n.y);
 	vec3 side = strata(wpos.y, wpos.xz) * mix(vec3(1.0), COLOR.rgb * 1.3, side_tint);
 	vec3 col = mix(COLOR.rgb, side, steep);
-	ALBEDO = col * (0.70 + 0.6 * g);
+	// Break the regular grain across the flats with wind-scoured ripples.
+	float drift = texture(grain, wpos.xz * 0.013 + vec2(0.19, 0.41)).r;
+	float ripple = sin(dot(wpos.xz, vec2(1.5, 4.9)) + 9.0 * drift + 1.7 * g);
+	float sand = (1.0 - steep) * (1.0 - side_tint);
+	ALBEDO = col * (0.76 + 0.42 * g + sand * (0.32 * (drift - 0.5) + 0.055 * ripple));
 	ROUGHNESS = 0.94;
 	SPECULAR = 0.2;
 }
@@ -753,6 +764,7 @@ static func build(root: Node3D) -> Dictionary:
 	site.builder = Builder
 	var mats := materials()
 	_terrain(site, mats)
+	_port_deck(site)
 	for k in 2:
 		_base(site, k)
 	_dam(site)
@@ -850,7 +862,7 @@ static func _ground_colour(x: float, z: float, h: float) -> Color:
 			var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 			var d := p.distance_to(a + ab * t)
 			road = maxf(road, 1.0 - smoothstep(2.5, 5.5, d))
-	col = col.lerp(TRACK, road * 0.55)
+	col = col.lerp(TRACK.darkened(0.18), road * 0.83)
 	for sx: float in [-1.0, 1.0]:
 		if absf(x - sx * BASE_X) < 43.0 and absf(z) < 44.0:
 			col = SLAB.lerp(WORN, 0.3 + 0.3 * n)
@@ -1135,6 +1147,15 @@ static func _dam(site: Site) -> void:
 				site.brush("concrete", Vector3(gap + 2.0, top, z0), Vector3(x1, top + 1.0, z1), WORN)
 			else:
 				site.brush("concrete", Vector3(x0, top, z0), Vector3(x1, top + 1.0, z1), WORN)
+		# Sun-bleached hazard boards at each lip, set on the parapet.
+		var direction := 1.0 if half[0] < 0 else -1.0
+		for edge in [-1, 1]:
+			var post := Vector3(half[1] - 1 if direction > 0 else half[0] + 1, top, edge * 6.7)
+			site.geo.box("metal", post + Vector3.UP * 2.6, Vector3(0.45, 5.2, 0.48), RUST)
+			site.geo.box("metal", post + Vector3.UP * 3.1, Vector3(0.62, 3.6, 1.24), OCHRE)
+			for j in 4:
+				site.geo.box("metal", post + Vector3(0, 1.84 + j * 0.8, 0), Vector3(0.66, 0.31, 1.16), STEEL, Basis(Vector3.RIGHT, 0.38 * edge))
+			site.geo.box("lamp", post + Vector3.UP * 5.2, Vector3(0.7, 0.23, 0.76), Color.WHITE)
 		# Faded gauge marks and sluice frames on the faces.
 		for face: float in [-1.0, 1.0]:
 			var fz := face * 7.03
@@ -1143,6 +1164,10 @@ static func _dam(site: Site) -> void:
 				if x > half[1] - 2.0:
 					continue
 				site.geo.box("metal", Vector3(x, -3.0, fz), Vector3(3.2, 4.0, 0.1), STEEL)
+				for y in 5:
+					site.geo.box("metal", Vector3(x, -1.5 - y * 0.65, fz + face * 0.1), Vector3(3.4, 0.16, 0.2), WORN)
+				for dx in [-1.8, 1.8]:
+					site.geo.box("metal", Vector3(x + dx, -2.54, fz), Vector3(0.31, 3.64, 0.36), RUST)
 				site.geo.box("metal", Vector3(x, -0.8, fz + face * 0.05), Vector3(3.6, 0.3, 0.1), RUST)
 			site.geo.box("concrete", Vector3((half[0] + half[1]) * 0.5, 1.6, fz + face * 0.01), Vector3(half[1] - half[0] - 4.0, 0.5, 0.05), TEAM[0 if half[0] < 0.0 else 1].lerp(CONCRETE, 0.55))
 		# Lamp posts on the crest.
@@ -1258,6 +1283,35 @@ static func _mesa(site: Site) -> void:
 
 # ------------------------------------------------------------------ the arch
 
+# Old wind pumps mark the mesa crossing. The small ones stand on the
+# solid arch kerbs, the larger skeletal towers beyond the northern rim.
+static func _wind_pumps(site: Site, west: float, east: float, top: float) -> void:
+	for i in 6:
+		var near := i < 2
+		var base := Vector3(lerpf(west + 6, east - 6, float(i)), top, ARCH_Z - 7.4) if near else Vector3(-174 + (i - 2) * 98, 0, -238 - 12 * (i % 3))
+		var h := 9.5 if near else 61.0 + 9 * (i % 3)
+		var radius := h * 0.23
+		var hub := base + Vector3.UP * h
+		for sign_x in [-1, 1]:
+			var foot := base + Vector3(sign_x * 0.14 * h, 0, 0)
+			site.geo.tube("metal", foot, hub, h * 0.018, STEEL)
+			for j in 5:
+				var a := foot.lerp(hub, j * 0.18)
+				var b := foot.lerp(hub, (j + 1) * 0.18)
+				b.x = 2 * hub.x - b.x
+				site.geo.tube("metal", a, b, h * 0.008, RUST, 4)
+		var axis := Vector3(0.8, 0, 0.6)
+		site.geo.tube("metal", hub - axis * radius, hub + axis * radius * 0.55, radius * 0.14, RUST)
+		var rotor := hub + axis * radius * 0.45
+		for j in 12:
+			if (i + j * 5) % 17 == 1:
+				continue
+			var turn := Basis(Vector3.UP, atan2(axis.x, axis.z)) * Basis(Vector3.BACK, TAU * j / 12 + i * 0.39)
+			site.geo.tube("metal", rotor, rotor + turn.y * radius * 0.5, radius * 0.025, STEEL, 4)
+			site.geo.box("metal", rotor + turn.y * radius * 0.69, Vector3(0.19, 0.62, 0.043) * radius, RUST if j % 3 == 0 else CANVAS, turn * Basis(Vector3.UP, 0.32))
+		if near:
+			site.geo.box("lamp", base + Vector3.UP * 3.5, Vector3(1.6, 0.25, 0.34), Color.WHITE)
+
 static func _arch(site: Site) -> void:
 	# Where the gorge's rims are at the arch's line.
 	var rx := river_x(ARCH_Z)
@@ -1270,6 +1324,7 @@ static func _arch(site: Site) -> void:
 	west -= 8.0
 	east += 8.0
 	var top := MESA_Y + 0.05
+	_wind_pumps(site, west, east, top)
 	var width := 16.0
 	site.brush("rock", Vector3(west, top - 4.0, ARCH_Z - width * 0.5), Vector3(east, top, ARCH_Z + width * 0.5), ROCK)
 	# The span's underside: a thick curve of rock from wall to wall, and ragged lips on its edges.
@@ -1293,7 +1348,7 @@ static func _arch(site: Site) -> void:
 	for i in 4:
 		var x := lerpf(west + 14.0, east - 14.0, float(i) / 3.0)
 		site.grapple(Vector3(x, top - 8.5 - (i % 2) * 1.5, ARCH_Z + (i % 2) * 3.0 - 1.5), Vector3(2.2, 3.4, 1.8), ROCK.darkened(0.35))
-	site.pickups.append({"pos": Vector3(rx, top + 0.8, ARCH_Z), "kind": "launcher"})
+	site.pickups.append({"pos": Vector3(rx, top + 0.8, ARCH_Z), "kind": "glaive"})
 	site.spots.append(Vector3(rx - 6.0, top + 0.7, ARCH_Z + 3.0))
 	site.set_meta("arch", Vector2(west, east))
 
@@ -1487,6 +1542,8 @@ static func _cliff_eye(site: Site) -> void:
 # Low domed houses, moisture towers and signs scattered over the open ground, in clusters: what makes
 # the divide a place people live in. Nothing is put where a route, a spawn or a pickup already is.
 static func _town_clear(site: Site, p: Vector2, room: float) -> bool:
+	if PORT.grow(room + 2.0).has_point(p) or p.distance_to(Vector2(54, -156)) < 13.0 + room or p.distance_to(Vector2(226, -155)) < 11.0 + room:
+		return false
 	if absf(p.x) > EDGE.x - 14.0 or absf(p.y) > EDGE.y - 14.0:
 		return false
 	var h := ground(p.x, p.y)
@@ -1754,7 +1811,7 @@ static func _rig(site: Site) -> void:
 	site.geo.box("lamp", s + Vector3(0, 4.1, 0), Vector3(3.0, 0.1, 0.3), Color.WHITE)
 	site.light(s + Vector3(0, 3.4, 0), Color(1.0, 0.7, 0.45), 11.0)
 	site.spawns.append(s + Vector3(-4.0, 0.65, 2.0))
-	site.pickups.append({"pos": s + Vector3(5.0, 0.8, 2.6), "kind": "shotgun"})
+	site.pickups.append({"pos": s + Vector3(5.0, 0.8, 2.6), "kind": "rail"})
 	site.spots.append(s + Vector3(-4.0, 0.7, -2.4))
 	# Mud tanks and a pipe rack.
 	for i in 3:
@@ -2139,3 +2196,19 @@ static func _base_graph(site: Site, k: int) -> void:
 	site.vchain([t + "vg", t + "vy", t + "vf"])
 	site.vchain([t + "vy", t + "vn_in", t + "vn_out"])
 	site.vchain([t + "vy", t + "vs_in", t + "vs_out"])
+
+# Close the 2 m cut shoulders even in bare map builds. Two walkable stair flights leave
+# the buried passage open between the rear of the Sand Rat and the service bay.
+static func _port_deck(site: Site) -> void:
+	site.brush("concrete", Vector3(60, -4.65, -120), Vector3(86, -3.8, -108), STAIN)
+	for x: float in [60, 86]:
+		site.box("concrete", Vector3(x, -2, -114), Vector3(0.4, 4, 12), WORN)
+	for z: float in [-120, -108]:
+		site.box("concrete", Vector3(73, -2, z), Vector3(26, 4, 0.4), WORN)
+	for limits in [[58, 60.8], [63.2, 82.8], [85.2, 88]]:
+		site.brush("concrete", Vector3(limits[0], -0.35, -122), Vector3(limits[1], 0, -106), WORN)
+	for x: float in [62, 84]:
+		site.brush("concrete", Vector3(x - 1.2, -0.35, -122), Vector3(x + 1.2, 0, -115.5), WORN)
+		site.brush("concrete", Vector3(x - 1.2, -0.35, -109), Vector3(x + 1.2, 0, -106), WORN)
+		site.flight("metal", Vector3(x, -3.8, -118), Vector3(x, 0, -109), 2.4, STEEL, false)
+

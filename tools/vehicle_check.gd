@@ -562,7 +562,7 @@ func _run() -> void:
 	await _ticks(_seconds(1.6))
 	var up_y: float = car.global_position.y
 	_check(up_y - floor_y > 6.0, "the car flies while jump is held (+%.1f m)" % (up_y - floor_y))
-	await _ticks(_seconds(1.2))
+	await _ticks(_seconds(maxf(1.2, car.fly_max - 1.0)))
 	_check(car.fly_meter <= 0.0, "the flight runs out")
 	await _ticks(_seconds(0.8))
 	_check(car.velocity.y < 0.0 and car.velocity.y > -Vehicles.GLIDE_FALL - 0.5, "then it glides down slowly (%.1f m/s)" % car.velocity.y)

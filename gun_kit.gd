@@ -19,6 +19,21 @@ const RUBBER := Color(0.40, 0.38, 0.35)
 const BRASS := Color(0.74, 0.60, 0.38)
 const COPPER := Color(0.68, 0.43, 0.30)
 
+const EXTRA_COLOURS := [Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2),
+	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.62, 0.74, 0.66), Color(0.75, 1.0, 0.55),
+	Color(0.9, 0.62, 0.3), Color(1.0, 0.5, 0.1), Color(0.7, 1.0, 1.0), Color(0.5, 1.0, 0.75), Color(0.6, 0.85, 1.0), ]
+
+# Local to each viewmodel. Used only for drawing, never for queries or projectiles.
+const MUZZLES := [
+	Vector3(0, 0.032, -0.345), Vector3(0, 0.005, -0.52), Vector3(0, 0.022, -0.54),
+	Vector3(0, 0.015, -0.82), Vector3(0, 0.012, -0.52), Vector3(0, 0.008, -0.52),
+	Vector3(0, 0, -0.48), Vector3(0, 0.02, -0.58), Vector3(0, 0.02, -0.52),
+	Vector3(0, 0.02, -0.55), Vector3(0, 0.03, -0.4), Vector3(0, 0.02, -0.42),
+	Vector3(0, 0.03, -0.37), Vector3(0, 0.02, -0.32), Vector3(0, 0, -0.322),
+	Vector3(0, 0.02, -0.62), Vector3(0, 0.03, -0.6), Vector3(0, 0.02, -0.575),
+	Vector3(0, 0.02, -0.52), Vector3(0, 0.02, -0.24), Vector3(0, 0, -0.42),
+]
+
 static var surfaces: Dictionary = {}
 
 # "metal" painted or blued, "steel" bare, "wood", "grip" stippled, "lamp" unlit.
@@ -32,18 +47,19 @@ static func surface(kind: String) -> StandardMaterial3D:
 	else:
 		var maps := _maps(kind)
 		material.albedo_texture = maps[0]
+		material.roughness_texture = maps[2]
 		material.normal_enabled = true
 		material.normal_texture = maps[1]
-		material.normal_scale = 0.6
+		material.normal_scale = 0.28 if kind == "steel" else 0.42
 		material.uv1_triplanar = true
 		material.uv1_scale = Vector3.ONE * (4.5 if kind == "grip" else 2.6)
 		material.metallic = {"metal": 0.3, "steel": 0.5, "wood": 0.0, "grip": 0.05}[kind]
 		material.metallic_specular = 0.3
-		material.albedo_color = Color(0.74, 0.74, 0.74) if kind != "wood" else Color(0.85, 0.85, 0.85)
-		material.roughness = {"metal": 0.58, "steel": 0.42, "wood": 0.55, "grip": 0.8}[kind]
+		material.albedo_color = Color(0.98, 0.98, 0.98) if kind != "wood" else Color(0.85, 0.85, 0.85)
+		material.roughness = {"metal": 0.53, "steel": 0.34, "wood": 0.55, "grip": 0.8}[kind]
 		# Never quite black, however dark the room.
 		material.emission_enabled = true
-		material.emission = Color(0.022, 0.021, 0.02)
+		material.emission = Color(0.015, 0.016, 0.019)
 	surfaces[kind] = material
 	return material
 
@@ -106,12 +122,12 @@ static func _maps(kind: String) -> Array:
 				height[i] = c
 			else:
 				# Blue-grey, brown and olive drift over each other, then grime and speckle.
-				var base := 0.5 if kind == "metal" else 0.7
+				var base := 0.69 if kind == "metal" else 0.79
 				colour = Color(base * 0.9, base * 0.96, base * 1.05)
 				colour = colour.lerp(Color(base * 1.12, base * 0.94, base * 0.76), smoothstep(0.42, 0.68, a))
 				colour = colour.lerp(Color(base * 0.9, base * 0.98, base * 0.82), smoothstep(0.5, 0.75, b))
 				colour = colour * (0.72 + 0.34 * b + 0.22 * c)
-				colour = colour.lerp(Color(0.12, 0.09, 0.065), smoothstep(0.56, 0.78, 1.0 - a * 0.5 - b * 0.5) * 0.7)
+				colour = colour.lerp(Color(0.12, 0.09, 0.065), smoothstep(0.56, 0.78, 1.0 - a * 0.5 - b * 0.5) * 0.32)
 				if c > 0.74 and b > 0.5:
 					colour = colour.lerp(Color(0.46, 0.24, 0.12), 0.55)
 				height[i] = c * 0.18 + b * 0.2
@@ -125,7 +141,7 @@ static func _maps(kind: String) -> Array:
 		var step := Vector2.from_angle(angle)
 		var length := int(random.randf_range(4.0, 26.0 if s % 9 else 80.0))
 		var bright := random.randf() < 0.75
-		var strength := random.randf_range(0.15, 0.7)
+		var strength := random.randf_range(0.1, 0.42)
 		for k in length:
 			var p := at + step * k
 			var i := posmod(int(p.y), n) * n + posmod(int(p.x), n)
@@ -134,25 +150,36 @@ static func _maps(kind: String) -> Array:
 			height[i] -= 0.12 * strength
 	var albedo := Image.create(n, n, false, Image.FORMAT_RGB8)
 	var normal := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var finish := Image.create(n, n, false, Image.FORMAT_L8)
 	var deep := 2.2 if kind == "grip" else 1.4
 	for y in n:
 		for x in n:
 			var i := y * n + x
 			albedo.set_pixel(x, y, colours[i])
+			var polish := clampf(0.96 - 0.22 * (middle[i] / 255.0) - maxf(0.0, -height[i]), 0.5, 1.0)
+			finish.set_pixel(x, y, Color(polish, polish, polish))
 			var dx := (height[y * n + (x + 1) % n] - height[i]) * deep
 			var dy := (height[((y + 1) % n) * n + x] - height[i]) * deep
 			var up := Vector3(-dx, dy, 1.0).normalized()
 			normal.set_pixel(x, y, Color(up.x * 0.5 + 0.5, up.y * 0.5 + 0.5, up.z * 0.5 + 0.5))
 	albedo.generate_mipmaps()
+	finish.generate_mipmaps()
 	normal.generate_mipmaps(true)
-	return [ImageTexture.create_from_image(albedo), ImageTexture.create_from_image(normal)]
+	return [ImageTexture.create_from_image(albedo), ImageTexture.create_from_image(normal), ImageTexture.create_from_image(finish)]
 
 # ---------------------------------------------------------------- shapes
 
 var tools: Dictionary = {}    # material -> SurfaceTool
 var random := RandomNumberGenerator.new()
+var world := false
+var world_finish: Material
+
+func _init() -> void:
+	random.seed = 73
 
 func _tool(material: Material) -> SurfaceTool:
+	if world and material != surfaces.get("lamp"):
+		material = world_finish
 	if not tools.has(material):
 		var made := SurfaceTool.new()
 		made.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -161,8 +188,11 @@ func _tool(material: Material) -> SurfaceTool:
 
 func _triangle(material: Material, points: Array, normals: Array, colours: Array) -> void:
 	var out: Vector3 = normals[0] + normals[1] + normals[2]
+	var face: Vector3 = (points[1] - points[0]).cross(points[2] - points[0])
+	if face.length_squared() < 1e-18:
+		return
 	var order := [0, 1, 2]
-	if (points[1] - points[0]).cross(points[2] - points[0]).dot(out) > 0.0:
+	if face.dot(out) > 0.0:
 		order = [0, 2, 1]
 	var tool := _tool(material)
 	for i in order:
@@ -188,6 +218,8 @@ func _quad(material: Material, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n
 
 # A side profile, points as (z, y), made `width` across x about `x`, every edge chamfered.
 func plate(material: Material, outline: Array, width: float, tint: Color, x: float = 0.0, bevel: float = 0.007) -> void:
+	if world:
+		bevel = 0.0
 	var points := PackedVector2Array(outline)
 	var area := 0.0
 	for i in points.size():
@@ -205,6 +237,7 @@ func plate(material: Material, outline: Array, width: float, tint: Color, x: flo
 		var m: Vector2 = outs[i] + outs[(i + count - 1) % count]
 		var along: float = maxf(0.35, 1.0 + outs[i].dot(outs[(i + count - 1) % count]))
 		inner.append(points[i] - m / along * bevel)
+	var hard: bool = material is StandardMaterial3D and material.roughness < 0.75
 	var half := width * 0.5
 	var at := func(p: Vector2, side: float) -> Vector3: return Vector3(x + side, p.y, p.x)
 	for i in count:
@@ -212,9 +245,11 @@ func plate(material: Material, outline: Array, width: float, tint: Color, x: flo
 		var o: Vector2 = outs[i]
 		var across := Vector3(0, o.y, o.x)
 		_quad(material, at.call(points[i], -half + bevel), at.call(points[j], -half + bevel), at.call(points[j], half - bevel), at.call(points[i], half - bevel), across, tint)
+		if world:
+			continue
 		for side in [-1.0, 1.0]:
 			var normal := (across + Vector3(side, 0, 0)).normalized()
-			_quad(material, at.call(points[i], side * (half - bevel)), at.call(points[j], side * (half - bevel)), at.call(inner[j], side * half), at.call(inner[i], side * half), normal, tint.lightened(0.12), 0.34 if o.y > -0.5 else 0.12)
+			_quad(material, at.call(points[i], side * (half - bevel)), at.call(points[j], side * (half - bevel)), at.call(inner[j], side * half), at.call(inner[i], side * half), normal, tint.lightened(0.12) if hard else tint, (0.34 if o.y > -0.5 else 0.12) if hard else 0.0)
 	var faces := Geometry2D.triangulate_polygon(inner)
 	if faces.is_empty():
 		faces = Geometry2D.triangulate_polygon(points)
@@ -233,6 +268,8 @@ func block(material: Material, pos: Vector3, size: Vector3, tint: Color, bevel: 
 
 # A turned part from `from`, running along `axis`; the profile is (distance, radius) pairs.
 func lathe(material: Material, from: Vector3, profile: Array, tint: Color, axis: Vector3 = ALONG, sides: int = 18) -> void:
+	if world:
+		sides = mini(sides, 8)
 	var u := axis.cross(Vector3.UP if absf(axis.y) < 0.9 else Vector3.RIGHT).normalized()
 	var v := axis.cross(u)
 	var rings: Array = [Vector2(profile[0].x, 0.0)] + profile + [Vector2(profile[-1].x, 0.0)]
@@ -263,7 +300,10 @@ func lathe(material: Material, from: Vector3, profile: Array, tint: Color, axis:
 
 func rod(material: Material, from: Vector3, to: Vector3, radius: float, tint: Color, sides: int = 12) -> void:
 	var length := from.distance_to(to)
-	var edge := minf(radius * 0.3, 0.004)
+	var edge := minf(length * 0.4, minf(radius * 0.3, 0.004))
+	if world:
+		lathe(material, from, [Vector2(0, radius), Vector2(length, radius)], tint, (to - from) / length, sides)
+		return
 	lathe(material, from, [Vector2(0, radius - edge), Vector2(edge, radius), Vector2(length - edge, radius), Vector2(length, radius - edge)], tint, (to - from) / length, sides)
 
 # A tube along the barrel line between two z values (front is the smaller).
@@ -373,6 +413,16 @@ func pistol(parent: Node3D, hot: Material) -> void:
 	var glow := surface("lamp")
 	var green := Color(0.5, 1.0, 0.2)
 	var gun := Color(0.34, 0.35, 0.37)
+	# Sliding hammer and its guide.
+	plate(steel, [Vector2(0.090, 0.030), Vector2(0.110, 0.052), Vector2(0.118, 0.045), Vector2(0.100, 0.016)], 0.012, BARE, 0.0, 0.002)
+	_action(parent, Vector3(0, -0.009, 0.014), 0.12)
+	for x in [-0.014, 0.014]:
+		block(metal, Vector3(x, 0.032, 0.089), Vector3(0.012, 0.038, 0.018), BLUED, 0.003)
+	for i in 3:
+		block(glow, Vector3(0, 0.023+i * 0.008, 0.093), Vector3(0.011, 0.004, 0.004), green, 0.001)
+	tube(steel, 0.096, 0.068, 0.057, 0.022, BRASS, -0.006)
+	tube(metal, 0.096, 0.07, 0.065, 0.017, SOOT, -0.006)
+	tube(glow, 0.096, 0.071, 0.069, 0.009, green, -0.006)
 	var bore_y := 0.032
 	# Receiver: squared, with a dropped nose where the barrel leaves it.
 	plate(metal, [Vector2(0.092, -0.004), Vector2(0.092, 0.046), Vector2(0.070, 0.060), Vector2(-0.075, 0.060), Vector2(-0.112, 0.048), Vector2(-0.120, 0.004), Vector2(-0.088, -0.018), Vector2(0.040, -0.018)], 0.042, gun, 0.0, 0.007)
@@ -402,8 +452,6 @@ func pistol(parent: Node3D, hot: Material) -> void:
 	lathe(steel, Vector3(-0.006, 0.096, -0.010), [Vector2(0, 0.0165), Vector2(0.002, 0.018), Vector2(0.010, 0.018), Vector2(0.012, 0.0165)], BRASS, ALONG, 20)
 	for at in [Vector3(-0.022, 0.050, 0.078), Vector3(-0.022, -0.004, 0.072), Vector3(-0.022, 0.046, -0.094)]:
 		screw(at, 0.006)
-	# Hammer.
-	plate(steel, [Vector2(0.090, 0.030), Vector2(0.110, 0.052), Vector2(0.118, 0.045), Vector2(0.100, 0.016)], 0.012, BARE, 0.0, 0.002)
 	# Grip: raked wood with a brass butt cap.
 	plate(wood, [Vector2(0.006, -0.012), Vector2(0.082, -0.012), Vector2(0.098, -0.040), Vector2(0.130, -0.126), Vector2(0.064, -0.142), Vector2(0.038, -0.062), Vector2(0.014, -0.038)], 0.038, WALNUT, 0.0, 0.011)
 	plate(steel, [Vector2(0.062, -0.140), Vector2(0.131, -0.124), Vector2(0.135, -0.138), Vector2(0.066, -0.155)], 0.041, BRASS, 0.0, 0.004)
@@ -457,6 +505,14 @@ func launcher(parent: Node3D, hot: Material) -> void:
 	var metal := surface("metal")
 	var steel := surface("steel")
 	var rubber := surface("grip")
+	# Quarter-turn breech lock with a painted witness mark.
+	for i in 4:
+		var a := PI * 0.5 * i + 0.36
+		var off := Vector3(cos(a), sin(a), 0)
+		rod(steel, Vector3(0, 0.005, 0.069)+off * 0.018, Vector3(0, 0.005, 0.069)+off * 0.046, 0.006, BRASS)
+		rod(surface("lamp"), Vector3(0, 0.005, 0.071)+off * 0.04, Vector3(0, 0.005, 0.076)+off * 0.04, 0.004, Color.ORANGE)
+	_action(parent, Vector3.ZERO, 0.38, Vector3.BACK * PI * 0.5, Vector3(0, 0.005, 0))
+	parent.position.z = -0.07
 	# The tube: stepped, banded, with a flared mouth.
 	lathe(metal, Vector3(0, 0.005, 0.02), [Vector2(0, 0.06), Vector2(0.012, 0.07), Vector2(0.09, 0.07), Vector2(0.1, 0.062), Vector2(0.42, 0.062)], OLIVE)
 	for z in [-0.085, -0.25, -0.385]:
@@ -464,9 +520,7 @@ func launcher(parent: Node3D, hot: Material) -> void:
 	tube(hot, 0.005, -0.4, -0.47, 0.067, BLUED)
 	muzzle(0.005, -0.465, -0.52, 0.082, 0.052, PARKER)
 	# Stepped breech cap with its locking cross and hinge.
-	lathe(steel, Vector3(0, 0.005, 0.02), [Vector2(0, 0.062), Vector2(-0.006, 0.066), Vector2(-0.02, 0.066), Vector2(-0.024, 0.052), Vector2(-0.032, 0.05), Vector2(-0.036, 0.03), Vector2(-0.046, 0.027)], BLUED)
-	for turn in [Vector3(0.042, 0.018, 0), Vector3(-0.018, 0.042, 0)]:
-		rod(steel, Vector3(0, 0.005, 0.064) - turn, Vector3(0, 0.005, 0.064) + turn, 0.006, PARKER, 8)
+	lathe(steel, Vector3(0, 0.005, 0.02), [Vector2(0, 0.062), Vector2(0.006, 0.066), Vector2(0.02, 0.066), Vector2(0.024, 0.052), Vector2(0.032, 0.05), Vector2(0.036, 0.03), Vector2(0.046, 0.027)], BLUED, Vector3.BACK)
 	rod(steel, Vector3(0, 0.005, 0.064), Vector3(0, 0.005, 0.076), 0.012, BARE, 12)
 	for i in 6:
 		var a := TAU * i / 6.0 + 0.3
@@ -502,6 +556,16 @@ func flak(parent: Node3D, hot: Material) -> void:
 	var steel := surface("steel")
 	var wood := surface("wood")
 	var rubber := surface("grip")
+	# Ribbed wooden pump.
+	lathe(wood, Vector3(0, -0.05, -0.19), [Vector2(0, 0.036), Vector2(0.01, 0.047), Vector2(0.15, 0.047), Vector2(0.165, 0.036)], WALNUT)
+	for z in [-0.22, -0.245, -0.27, -0.295, -0.32]:
+		lathe(wood, Vector3(0, -0.05, z), [Vector2(0, 0.0475), Vector2(0.003, 0.05), Vector2(0.011, 0.05), Vector2(0.014, 0.0475)], WALNUT.darkened(0.25))
+	plate(steel, [Vector2(0.102, 0.07), Vector2(0.103, 0.09), Vector2(0.16, 0.081),
+		Vector2(0.183, 0.036), Vector2(0.16, 0.026)], 0.047, BRASS, 0, 0.005)
+	_action(parent, Vector3.BACK * 0.053, 0.39)
+	parent.position.z = -0.088
+	for x in [-0.036, 0.036]:
+		lamp(Vector3(x, 0.077, 0.112), Vector3(0.014, 0.008, 0.022), Color.ORANGE_RED)
 	# Heavy receiver with a sloped nose.
 	plate(metal, [Vector2(0.17, -0.07), Vector2(0.17, 0.045), Vector2(0.13, 0.075), Vector2(-0.07, 0.075), Vector2(-0.13, 0.045), Vector2(-0.13, -0.07), Vector2(-0.08, -0.09), Vector2(0.12, -0.09)], 0.115, BLUED.lightened(0.08), 0.0, 0.016)
 	# Bolted top cover, loading gate and cocking slot, so the broad top is not one slab.
@@ -516,10 +580,6 @@ func flak(parent: Node3D, hot: Material) -> void:
 	tube(steel, -0.048, -0.12, -0.45, 0.027, BLUED)
 	lathe(steel, Vector3(0, -0.048, -0.45), [Vector2(0, 0.03), Vector2(0.006, 0.033), Vector2(0.02, 0.033), Vector2(0.03, 0.018)], PARKER)
 	block(metal, Vector3(0, -0.012, -0.43), Vector3(0.05, 0.05, 0.026), BLUED)
-	# Ribbed wooden pump.
-	lathe(wood, Vector3(0, -0.05, -0.19), [Vector2(0, 0.036), Vector2(0.01, 0.047), Vector2(0.15, 0.047), Vector2(0.165, 0.036)], WALNUT)
-	for z in [-0.22, -0.245, -0.27, -0.295, -0.32]:
-		lathe(wood, Vector3(0, -0.05, z), [Vector2(0, 0.0475), Vector2(0.003, 0.05), Vector2(0.011, 0.05), Vector2(0.014, 0.0475)], WALNUT.darkened(0.25))
 	# Perforated heat shield.
 	plate(metal, [Vector2(-0.13, 0.062), Vector2(-0.13, 0.08), Vector2(-0.42, 0.078), Vector2(-0.43, 0.062)], 0.052, SOOT.lightened(0.2))
 	for i in 7:
@@ -539,13 +599,23 @@ func flak(parent: Node3D, hot: Material) -> void:
 		screw(Vector3(-0.058, -0.05, z), 0.01)
 	grip(-0.085, 0.11, wood, WALNUT)
 	plate(wood, [Vector2(0.17, 0.028), Vector2(0.33, 0.012), Vector2(0.345, -0.12), Vector2(0.3, -0.125), Vector2(0.17, -0.055)], 0.066, WALNUT, 0.0, 0.018)
-	lamp(Vector3(-0.036, 0.078, 0.12), Vector3(0.01, 0.007, 0.01), Color(0.6, 0.22, 0.1))
 
 func sniper(parent: Node3D) -> void:
 	var metal := surface("metal")
 	var steel := surface("steel")
 	var wood := surface("wood")
 	var rubber := surface("grip")
+	rod(steel, Vector3(0.02, 0.02, 0.09), Vector3(0.075, 0.0, 0.1), 0.008, BARE)
+	rod(rubber, Vector3(0.072, 0.001, 0.099), Vector3(0.095, -0.008, 0.103), 0.016, SOOT)
+	tube(steel, 0.014, 0.184, 0.144, 0.017, BARE)
+	_action(parent, Vector3.BACK * 0.083, 0.54)
+	parent.position.z = -0.12
+	tube(steel, 0.1, 0.132, 0.101, 0.035, BRASS)
+	tube(rubber, 0.1, 0.138, 0.13, 0.03, SOOT)
+	tube(clean(0.55, 0.14), 0.1, 0.14, 0.136, 0.024, Color(0.29, 0.14, 0.45))
+	for i in 10:
+		var a := TAU * i/10
+		tube(steel, 0.1+0.033 * cos(a), 0.125, 0.104, 0.004, BLUED, 0.033 * sin(a))
 	# One long stock with a thumb cut, and the action on top.
 	plate(wood, [Vector2(-0.3, -0.012), Vector2(0.16, -0.012), Vector2(0.21, 0.022), Vector2(0.34, 0.026), Vector2(0.355, -0.11), Vector2(0.315, -0.115), Vector2(0.2, -0.062), Vector2(0.05, -0.068), Vector2(-0.12, -0.055), Vector2(-0.29, -0.035)], 0.058, WALNUT, 0.0, 0.017)
 	block(rubber, Vector3(0, -0.044, 0.356), Vector3(0.05, 0.14, 0.014), SOOT)
@@ -571,8 +641,6 @@ func sniper(parent: Node3D) -> void:
 	rod(steel, Vector3(0, 0.11, -0.025), Vector3(0, 0.148, -0.025), 0.015, PARKER, 16)
 	rod(steel, Vector3(-0.015, 0.1, -0.025), Vector3(-0.05, 0.1, -0.025), 0.015, PARKER, 16)
 	# Bolt, folded bipod, wrapped cheek rest.
-	rod(steel, Vector3(0.02, 0.02, 0.09), Vector3(0.075, 0.0, 0.1), 0.008, BARE)
-	rod(rubber, Vector3(0.072, 0.001, 0.099), Vector3(0.095, -0.008, 0.103), 0.016, SOOT)
 	for x in [-0.024, 0.024]:
 		rod(steel, Vector3(x, -0.032, -0.28), Vector3(x * 1.5, -0.052, -0.52), 0.007, PARKER, 8)
 		rod(rubber, Vector3(x * 1.5, -0.052, -0.52), Vector3(x * 1.6, -0.055, -0.555), 0.01, SOOT, 8)
@@ -586,6 +654,16 @@ func laser(parent: Node3D) -> void:
 	var metal := surface("metal")
 	var steel := surface("steel")
 	var rubber := surface("grip")
+	for z in [-0.305, -0.45]:
+		tube(steel, 0.012, z, z-0.012, 0.065, COPPER)
+	_action(parent, Vector3.BACK * 0.024, 0.16)
+	parent.position.z = -0.066
+	for z in [-0.295, -0.444]:
+		tube(surface("lamp"), 0.012, z, z-0.011, 0.058, Color.LIME_GREEN)
+	for i in 4:
+		var z := 0.042 + i * 0.029
+		rod(steel, Vector3(-0.036, 0.06, z), Vector3(-0.036, 0.073, z), 0.01, BRASS)
+		lamp(Vector3(-0.036, 0.073, z), Vector3(0.011, 0.006, 0.012), Color.LIME_GREEN)
 	# Field-built emitter: a boxy power unit, exposed optics, cooling fins.
 	plate(metal, [Vector2(0.18, -0.065), Vector2(0.18, 0.035), Vector2(0.14, 0.065), Vector2(-0.07, 0.065), Vector2(-0.11, 0.035), Vector2(-0.13, -0.065)], 0.095, TAN.darkened(0.15), 0.0, 0.014)
 	plate(metal, [Vector2(0.15, -0.06), Vector2(-0.12, -0.06), Vector2(-0.12, -0.085), Vector2(0.12, -0.092)], 0.07, SOOT.lightened(0.2))
@@ -623,3 +701,456 @@ func laser(parent: Node3D) -> void:
 	rail(0.07, 0.12, -0.06)
 	block(surface("lamp"), Vector3(-0.053, 0.022, 0.09), Vector3(0.001, 0.006, 0.032), Color(0.2, 0.45, 0.22), 0.0003)
 	lamp(Vector3(-0.03, 0.064, 0.155), Vector3(0.009, 0.007, 0.009), Color(0.24, 0.52, 0.24))
+
+# Motion lives entirely on the visible hardware. Stop ticking at rest.
+class Action extends Node3D:
+	var pivot: Vector3
+	var travel: Vector3
+	var spin: Vector3
+	var duration: float
+	var phase := 1.0
+	var alternate := false
+
+	func start(alt: bool) -> void:
+		phase = 0.0
+		alternate = alt
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		phase = minf(1.0, phase + delta / duration)
+		var stroke := sin(PI * sqrt(phase))
+		position = pivot + travel * stroke * (1.2 if alternate else 1.0)
+		rotation = spin * (phase * (2.0 - phase)) * (-1.0 if alternate else 1.0)
+		if phase >= 1.0:
+			transform = Transform3D(Basis.IDENTITY, pivot)
+			set_process(false)
+
+static func cycle(model: Node3D, alt := false) -> void:
+	if is_instance_valid(model):
+		var action := model.get_node_or_null("Action") as Action
+		if action:
+			action.start(alt)
+
+# Build moving components first. A world model folds them into its single static mesh.
+func _action(parent: Node3D, travel: Vector3, duration: float, spin := Vector3.ZERO, pivot := Vector3.ZERO) -> void:
+	if world:
+		return
+	var base := Action.new()
+	base.name = "Action"
+	base.travel = travel
+	base.spin = spin
+	base.duration = duration
+	parent.add_child(base)
+	base.set_process(false)
+	build(base)
+	for part in base.get_children():
+		part.position -= pivot
+	base.pivot = pivot
+	base.position = pivot
+
+# Chamfered load-bearing spine, inset side hatch and inspection window.
+func _chassis(paint: Color, light: Color, width := 0.106, height := 0.058) -> void:
+	var metal := surface("metal")
+	var steel := surface("steel")
+	var black := surface("grip")
+	plate(metal, [Vector2(0.252, -0.034), Vector2(0.252, height-0.027), Vector2(0.212, height),
+		Vector2(-0.041, height), Vector2(-0.098, 0.024), Vector2(-0.082, -0.036),
+		Vector2(-0.014, -0.066), Vector2(0.197, -0.066)], width, paint, 0, 0.014)
+	grip(-0.058, 0.164, black, RUBBER)
+	for side in [-1, 1]:
+		var x: float = side * width * 0.5
+		plate(steel, [Vector2(0.222, -0.023), Vector2(0.194, 0.026), Vector2(0.028, 0.026),
+			Vector2(0.002, -0.006), Vector2(0.024, -0.03)], 0.009, BLUED, x, 0.002)
+		block(surface("lamp"), Vector3(x * 1.1, 0.004, 0.131), Vector3(0.004, 0.009, 0.078), light, 0.001)
+		if world:
+			continue
+		for z in [0.042, 0.194]:
+			screw(Vector3(x * 1.08, -0.008, z), 0.007)
+		for j in 4:
+			var z := -0.008 - j * 0.016
+			plate(black, [Vector2(z, -0.008), Vector2(z+0.012, 0.026), Vector2(z+0.004, 0.026),
+				Vector2(z-0.008, -0.008)], 0.004, SOOT, x, 0.001)
+	if not world:
+		plate(black, [Vector2(0.25, -0.032), Vector2(0.25, 0.022), Vector2(0.27, 0.01), Vector2(0.27, -0.03)], width * 0.72, SOOT)
+		for j in 3:
+			block(surface("lamp"), Vector3((j-1)*0.014, -0.004, 0.271), Vector3(0.008, 0.012, 0.003), light, 0.001)
+
+func nailgun(parent: Node3D, light: Color) -> void:
+	var metal := surface("metal")
+	var steel := surface("steel")
+	var rust := Color(0.83, 0.41, 0.19)
+	# Reciprocating feed shuttle under the open clip.
+	plate(steel, [Vector2(0.219, 0.055), Vector2(0.2, 0.094), Vector2(0.174, 0.094),
+		Vector2(0.163, 0.055)], 0.076, BARE)
+	_action(parent, Vector3(0, 0, 0.027), 0.11)
+	_chassis(rust, light)
+	tube(steel, 0.008, -0.049, -0.482, 0.026, BLUED)
+	muzzle(0.008, -0.45, -0.52, 0.041, 0.015)
+	for z in [-0.12, -0.29, -0.42]:
+		tube(metal, 0.008, z, z-0.028, 0.043, rust)
+	for x in [-0.033, 0.033]:
+		tube(steel, 0.008, -0.068, -0.444, 0.007, BARE, x)
+		plate(metal, [Vector2(0.17, 0.048), Vector2(0.15, 0.089), Vector2(-0.032, 0.089),
+			Vector2(-0.075, 0.034)], 0.013, SOOT, x, 0.003)
+		if not world:
+			block(surface("lamp"), Vector3(x * 1.21, 0.072, 0.048), Vector3(0.003, 0.005, 0.16), light, 0.001)
+	for i in 7:
+		var z := 0.149-i * 0.027
+		rod(steel, Vector3(-0.027, 0.071, z), Vector3(0.027, 0.071, z), 0.012, BRASS, 10)
+
+# One immutable two-surface mesh per registry slot. The parent is the hand socket.
+static var world_meshes := {}
+
+static func build_world(parent: Node3D, kind: int) -> Marker3D:
+	assert(kind >= 0 and kind < MUZZLES.size())
+	if not world_meshes.has(kind):
+		var kit = new()
+		kit.world = true
+		kit.world_finish = clean(0.22, 0.52)
+		if kind < 5 or kind == 14:
+			kit._compact(kind)
+		else:
+			kit.extra(null, kind)
+		var mesh := ArrayMesh.new()
+		for material in kit.tools:
+			var tool: SurfaceTool = kit.tools[material]
+			tool.index()
+			tool.set_material(material)
+			tool.commit(mesh)
+		world_meshes[kind] = mesh
+	var body := MeshInstance3D.new()
+	body.name = "Weapon"
+	body.mesh = world_meshes[kind]
+	body.position = Vector3(0, 0.124, -0.194) if kind != 0 else Vector3(0, 0.075, -0.072)
+	parent.add_child(body)
+	var marker := Marker3D.new()
+	marker.name = "Muzzle"
+	marker.position = MUZZLES[kind]
+	body.add_child(marker)
+	return marker
+
+func _compact(kind: int) -> void:
+	var steel := surface("steel")
+	var metal := surface("metal")
+	var light := surface("lamp")
+	var y: float = MUZZLES[kind].y
+	if kind != 0:
+		grip(-0.058, 0.164, surface("grip"), RUBBER)
+	match kind:
+		0:
+			block(metal, Vector3(0, 0.024, -0.012), Vector3(0.052, 0.084, 0.206), BLUED)
+			grip(-0.016, 0.042, metal, OXIDE)
+			tube(steel, y, -0.09, -0.345, 0.019, BARE)
+			for i in 5:
+				tube(metal, y, -0.12-i * 0.035, -0.134-i * 0.035, 0.029, SOOT)
+			tube(metal, 0.091, 0.063, -0.084, 0.026, SOOT)
+			tube(light, 0.025, 0.05, -0.05, 0.02, Color.GREEN_YELLOW, -0.026)
+		1:
+			tube(metal, y, 0.074, -0.51, 0.07, OLIVE)
+			for z in [-0.08, -0.25, -0.47]:
+				tube(steel, y, z, z-0.05, 0.084, BLUED)
+			block(metal, Vector3(0, -0.057, 0.082), Vector3(0.09, 0.086, 0.45), SOOT)
+			block(metal, Vector3(0, 0.093, -0.05), Vector3(0.044, 0.048, 0.2), PARKER)
+			tube(light, y, -0.424, -0.445, 0.073, Color.ORANGE)
+		2, 3, 4:
+			var paint: Color = [BLUED, OXIDE, TAN][kind-2]
+			plate(metal, [Vector2(0.33, -0.1), Vector2(0.33, 0.015), Vector2(0.15, 0.065),
+				Vector2(-0.11, 0.065), Vector2(-0.15, -0.06), Vector2(0.19, -0.065)], 0.095, paint)
+			tube(steel, y, -0.1, MUZZLES[kind].z, 0.02 if kind == 3 else 0.045, BLUED)
+			if kind == 2:
+				tube(metal, -0.043, -0.11, -0.46, 0.033, OXIDE)
+				for i in 5:
+					var z := 0.12-i * 0.044
+					rod(steel, Vector3(-0.055, -0.04, z), Vector3(-0.055, 0.04, z), 0.018, BRASS)
+				tube(light, y, -0.46, -0.48, 0.05, Color.ORANGE_RED)
+			elif kind == 3:
+				tube(metal, 0.103, 0.13, -0.21, 0.042, SOOT)
+				tube(light, 0.103, -0.19, -0.22, 0.048, Color.MEDIUM_PURPLE)
+				tube(metal, y, -0.72, -0.82, 0.033, SOOT)
+				block(metal, Vector3(0, -0.09, -0.065), Vector3(0.055, 0.08, 0.09), SOOT)
+			else:
+				for i in 5:
+					var z := -0.17-i * 0.073
+					tube(metal, y, z, z-0.03, 0.066, SOOT)
+					tube(light, y, z-0.03, z-0.042, 0.058, Color.LIME_GREEN)
+				tube(metal, -0.093, 0.01, -0.13, 0.036, OXIDE)
+		14:
+			lathe(metal, Vector3(0, 0, 0.26), [Vector2(0, 0.047), Vector2(0.08, 0.078), Vector2(0.36, 0.055)], Color.WHITE)
+			tube(metal, 0, 0.1, 0.05, 0.079, SOOT)
+			tube(light, 0, -0.095, -0.25, 0.042, Color.DEEP_SKY_BLUE)
+			for i in 3:
+				var out := Vector3(sin(TAU * i/3), cos(TAU * i/3), 0)
+				var knee := out * 0.08 + ALONG * 0.22
+				rod(steel, out * 0.045+ALONG * 0.085, knee, 0.014, BLUED)
+				rod(steel, knee, out * 0.036+ALONG * 0.322, 0.012, BARE)
+
+func extra(parent: Node3D, kind: int) -> void:
+	if not world:
+		parent.position = Vector3(-0.026, 0, -0.076)
+	var light: Color = EXTRA_COLOURS[kind-5]
+	match kind:
+		5: nailgun(parent, light)
+		6, 15: _drivers(parent, kind, light)
+		7, 9, 18, 19, 20: _projector(parent, kind, light)
+		8, 11, 13: _ordnance(parent, kind, light)
+		10, 12: _blade(parent, kind, light)
+		16: _pump(parent, light)
+		17: _torch(parent, light)
+
+func _drivers(parent: Node3D, kind: int, light: Color) -> void:
+	var steel := surface("steel")
+	var metal := surface("metal")
+	if kind == 6:
+		# Four rotating barrels locked together by three spiders.
+		for x in [-0.029, 0.029]:
+			for y in [-0.029, 0.029]:
+				tube(steel, y, -0.05, -0.48, 0.016, BLUED, x)
+				tube(metal, y, -0.44, -0.47, 0.021, BARE, x)
+		for z in [-0.114, -0.25, -0.402]:
+			tube(metal, 0, z, z-0.028, 0.062, SOOT)
+			tube(steel, 0, z-0.006, z-0.012, 0.064, BRASS)
+		_action(parent, Vector3.ZERO, 0.11, Vector3.BACK * PI * 0.5)
+		_chassis(OLIVE, light)
+		plate(metal, [Vector2(0.15, 0.05), Vector2(0.12, 0.107), Vector2(-0.021, 0.107),
+			Vector2(-0.061, 0.044)], 0.074, TAN)
+		rail(0.11, 0.12, -0.02, SOOT)
+	else:
+		for x in [-0.043, 0.043]:
+			tube(steel, 0.02, -0.06, -0.62, 0.022, BARE, x)
+			tube(metal, 0.02, -0.54, -0.608, 0.033, BLUED, x)
+			for i in 4:
+				var z := -0.13-i * 0.085
+				tube(metal, 0.02, z, z-0.05, 0.035, SOOT, x)
+				tube(steel, 0.02, z, z-0.009, 0.036, BRASS, x)
+		# The carriage bridges the tubes behind their fixed muzzle brakes.
+		block(metal, Vector3(0, 0.02, -0.474), Vector3(0.157, 0.072, 0.055), BLUED)
+		_action(parent, Vector3.BACK * 0.047, 0.32)
+		_chassis(Color(0.31, 0.36, 0.43), light, 0.15, 0.069)
+		for x in [-0.042, 0.042]:
+			tube(steel, 0.067, 0.19, -0.08, 0.028, BLUED, x)
+			tube(surface("lamp"), 0.067, 0.193, 0.187, 0.018, light, x)
+		rail(0.072, 0.16, -0.04)
+
+func _projector(parent: Node3D, kind: int, light: Color) -> void:
+	var metal := surface("metal")
+	var steel := surface("steel")
+	var glow := surface("lamp")
+	var ceramic := Color(0.82, 0.89, 0.92)
+	var y: float = MUZZLES[kind].y
+	var paint := BLUED
+	match kind:
+		7: # Violet arc chamber under an open cage.
+			for i in 4:
+				var z := -0.146-i * 0.08
+				tube(steel, y, z, z-0.016, 0.041, COPPER)
+			_action(parent, Vector3.BACK * 0.04, 0.26)
+			tube(glow, y, -0.06, -0.432, 0.024, light)
+			for x in [-0.048, 0.048]:
+				tube(steel, y, -0.046, -0.47, 0.01, BARE, x)
+				rod(steel, Vector3(x, y, -0.47), Vector3(x * 0.44, y, -0.58), 0.009, BARE)
+				tube(metal, y, -0.44, -0.48, 0.017, SOOT, x)
+			tube(metal, y, -0.41, -0.45, 0.053, BLUED)
+		9: # Sliding shroud over a large plasma bottle.
+			for i in 4:
+				var z := -0.145-i * 0.089
+				tube(metal, y, z, z-0.055, 0.087, OLIVE)
+				tube(steel, y, z, z-0.012, 0.09, BARE)
+			_action(parent, Vector3.BACK * 0.044, 0.65)
+			tube(glow, y, -0.054, -0.55, 0.058, light.darkened(0.18))
+			tube(steel, y, -0.463, -0.54, 0.078, BLUED)
+			for x in [-0.071, 0.071]:
+				tube(steel, y, -0.038, -0.508, 0.012, BLUED, x)
+			paint = OLIVE
+		18: # Alternating insulators and copper windings.
+			for i in 3:
+				var z := -0.14-i * 0.111
+				tube(metal, y, z, z-0.052, 0.061, ceramic)
+				for j in 3:
+					tube(steel, y, z-j * 0.016, z-j * 0.016-0.012, 0.066, COPPER)
+			_action(parent, Vector3.BACK * 0.031, 0.17)
+			for x in [-0.049, 0.049]:
+				var tip := Vector3(x * 1.34, y, -0.5)
+				rod(steel, Vector3(x, y, -0.036), tip, 0.012, BARE)
+				rod(glow, tip+Vector3.BACK * 0.02, tip+ALONG * 0.02, 0.019, light)
+			tube(steel, y, -0.064, -0.415, 0.027, BLUED)
+			paint = PARKER
+		19: # A dished collector with a small lens on its axis.
+			lathe(steel, Vector3(0, y, -0.14), [Vector2(0, 0.045), Vector2(0.04, 0.104),
+				Vector2(0.065, 0.121), Vector2(0.072, 0.112), Vector2(0.06, 0.072)], BARE)
+			tube(metal, y, -0.19, -0.203, 0.122, OLIVE)
+			_action(parent, Vector3.BACK * 0.042, 0.44)
+			tube(steel, y, -0.045, -0.23, 0.041, BRASS)
+			for x in [-0.048, 0.048]:
+				tube(metal, 0.052, 0.147, -0.092, 0.016, SOOT, x)
+				tube(glow, 0.052, 0.151, 0.145, 0.01, light, x)
+			tube(glow, y, -0.226, -0.24, 0.032, light)
+			paint = Color(0.27, 0.61, 0.5)
+		20: # Frost jacket and swept heat exchanger vanes.
+			for x in [-0.064, 0.064]:
+				for i in 5:
+					var z := -0.12-i * 0.031
+					plate(metal, [Vector2(z, -0.04), Vector2(z+0.018, 0.07),
+						Vector2(z+0.003, 0.07), Vector2(z-0.013, -0.04)], 0.071, ceramic, x, 0.003)
+			_action(parent, Vector3.BACK * 0.036, 0.38)
+			tube(steel, y, -0.053, -0.36, 0.047, BLUED)
+			tube(glow, y, -0.34, -0.42, 0.023, light)
+			tube(metal, y, -0.374, -0.404, 0.038, ceramic)
+			paint = ceramic
+	var heavy := kind == 9 or kind == 20
+	_chassis(paint, light, 0.158 if heavy else 0.116)
+	# Replaceable cell. The jacket leaves a strip of the core exposed.
+	var r := 0.044 if heavy else 0.03
+	tube(glow, 0.056, 0.184, -0.028, r * 0.88, light)
+	for z in [0.144, 0.061, -0.021]:
+		tube(steel, 0.056, z+0.029, z-0.016, r, BLUED)
+	tube(metal, 0.056, 0.204, 0.175, r * 1.06, paint)
+	tube(steel, 0.056, 0.211, 0.201, r * 0.71, BARE)
+	tube(glow, 0.056, 0.214, 0.21, r * 0.43, light)
+	if not world:
+		for x in [-r, r]:
+			tube(steel, 0.062, 0.18, -0.04, 0.005, BARE, x)
+
+func _ordnance(parent: Node3D, kind: int, light: Color) -> void:
+	var metal := surface("metal")
+	var steel := surface("steel")
+	match kind:
+		8:
+			var pivot := Vector3(0, -0.032, -0.176)
+			tube(metal, -0.032, -0.09, -0.254, 0.074, OXIDE)
+			for i in 6:
+				var offset := Vector3(sin(TAU * i/6), cos(TAU * i/6), 0)*0.071
+				tube(steel, offset.y-0.032, -0.096, -0.25, 0.031, BLUED, offset.x)
+				tube(metal, offset.y-0.032, -0.115, -0.142, 0.0325, BRASS, offset.x)
+			_action(parent, Vector3.ZERO, 0.38, Vector3.BACK * TAU/6, pivot)
+			_chassis(OLIVE, light)
+			tube(metal, 0.02, -0.244, -0.484, 0.049, OLIVE)
+			muzzle(0.02, -0.454, -0.52, 0.061, 0.042)
+			block(steel, Vector3(0, 0.077, -0.112), Vector3(0.033, 0.021, 0.39), BLUED)
+			for z in [0.064, -0.288]:
+				block(steel, Vector3(0, 0.054, z), Vector3(0.041, 0.04, 0.024), BLUED)
+			lamp(Vector3(0, 0.092, 0.066), Vector3(0.021, 0.01, 0.018), light)
+		11:
+			for i in 3:
+				var z := 0.127-i * 0.12
+				tube(metal, 0.076, z+0.039, z-0.039, 0.038, SOOT)
+				tube(steel, 0.076, z+0.018, z-0.018, 0.04, BRASS)
+				lamp(Vector3(0, 0.116, z), Vector3(0.023, 0.009, 0.023), light)
+			_action(parent, ALONG * 0.037, 0.31)
+			_chassis(TAN, light)
+			tube(metal, 0.02, -0.046, -0.37, 0.043, TAN)
+			muzzle(0.02, -0.34, -0.42, 0.063, 0.04)
+			for x in [-0.032, 0.032]:
+				tube(steel, 0.058, 0.188, -0.222, 0.008, BARE, x)
+		13:
+			lathe(steel, Vector3(0, 0.02, -0.122), [Vector2(0, 0.056), Vector2(0.072, 0.067),
+				Vector2(0.13, 0.109), Vector2(0.17, 0.118), Vector2(0.19, 0.108), Vector2(0.16, 0.093)], BLUED)
+			tube(metal, 0.02, -0.264, -0.282, 0.118, BRASS)
+			for i in 8:
+				var radial := Vector3(sin(TAU * i/8), cos(TAU * i/8), 0)
+				rod(steel, Vector3(0, 0.02, -0.155)+radial * 0.056,
+					Vector3(0, 0.02, -0.267)+radial * 0.113, 0.007, BRASS, 8)
+			_action(parent, Vector3.BACK * 0.055, 0.46)
+			_chassis(OLIVE, light, 0.147)
+			tube(metal, 0.02, -0.048, -0.191, 0.056, SOOT)
+			tube(surface("lamp"), 0.02, -0.272, -0.32, 0.078, light)
+			for x in [-0.064, 0.064]:
+				tube(steel, 0.045, 0.172, -0.159, 0.015, BARE, x)
+				tube(metal, 0.045, 0.136, 0.007, 0.022, BLUED, x)
+			rail(0.062, 0.192, -0.017)
+
+func _blade(parent: Node3D, kind: int, light: Color) -> void:
+	var steel := surface("steel")
+	var metal := surface("metal")
+	var saw := kind == 10
+	var hub := Vector3(0, 0.03, -0.219)
+	var count := 16 if saw else 4
+	var radius := 0.147 if saw else 0.047
+	rod(metal, hub-Vector3.UP * 0.006, hub+Vector3.UP * 0.006, radius, BLUED, 24)
+	# Swept teeth with an exposed cutting bevel.
+	for i in count:
+		var a := TAU * i/count
+		var out := Vector3(cos(a), 0, sin(a))
+		var tangent := out.cross(Vector3.UP)
+		var heel := hub+out * radius * 0.86
+		var tip := hub+out*(0.174 if saw else 0.15)+tangent * 0.038
+		var left := heel-tangent * 0.026
+		var right := heel+tangent * 0.025
+		var edge := tip-tangent * 0.022-out * 0.035
+		var up := Vector3.UP * 0.005
+		_quad(steel, left+up, right+up, tip, edge, Vector3.UP, BARE)
+		_quad(steel, left-up, right-up, tip, edge, Vector3.DOWN, BARE)
+		_quad(steel, right-up, right+up, tip, tip, tangent, PARKER)
+		_quad(steel, left-up, left+up, edge, edge, -tangent, BARE)
+	for i in 4:
+		var a := TAU * i/4
+		var key := hub+Vector3(sin(a)*0.031, 0.017, cos(a)*0.031)
+		rod(metal, key, key+Vector3.UP * 0.004, 0.005, SOOT, 6)
+	rod(steel, hub, hub+Vector3.UP * 0.017, 0.037, BRASS)
+	rod(surface("lamp"), hub+Vector3.UP * 0.016, hub+Vector3.UP * 0.02, 0.025, light)
+	_action(parent, Vector3.ZERO, 0.5 if saw else 0.29, Vector3.UP * TAU, hub)
+	_chassis(OXIDE if saw else BLUED, light)
+	plate(metal, [Vector2(-0.045, -0.045), Vector2(-0.32, -0.019), Vector2(-0.32, 0.01),
+		Vector2(-0.06, 0.01)], 0.154 if saw else 0.07, SOOT)
+	rod(steel, hub-Vector3.UP * 0.04, hub, 0.027, BLUED)
+	if saw:
+		for x in [-0.092, 0.092]:
+			plate(metal, [Vector2(-0.053, 0.059), Vector2(-0.058, 0.075),
+				Vector2(-0.34, 0.069), Vector2(-0.373, 0.049), Vector2(-0.11, 0.049)], 0.042, OXIDE, x)
+			rod(steel, Vector3(x * 0.42, 0.03, 0), Vector3(x, 0.065, -0.082), 0.016, BLUED)
+	else:
+		rail(0.062, 0.18, 0.0)
+
+func _pump(parent: Node3D, light: Color) -> void:
+	var wood := surface("wood")
+	var steel := surface("steel")
+	tube(wood, -0.039, -0.224, -0.425, 0.036, WALNUT)
+	for i in 7:
+		var z := -0.24-i * 0.027
+		tube(wood, -0.039, z, z-0.015, 0.041, WALNUT.darkened(0.25))
+	_action(parent, Vector3.BACK * 0.111, 0.57)
+	_chassis(BLUED, light, 0.087)
+	tube(steel, 0.03, -0.053, -0.558, 0.024, BLUED)
+	tube(steel, -0.039, -0.05, -0.47, 0.018, BARE)
+	muzzle(0.03, -0.546, -0.6, 0.029, 0.016)
+	block(steel, Vector3(0, -0.013, -0.448), Vector3(0.034, 0.097, 0.023), BLUED)
+	plate(wood, [Vector2(0.195, -0.01), Vector2(0.216, 0.056), Vector2(0.329, 0.027),
+		Vector2(0.342, -0.084), Vector2(0.28, -0.065)], 0.063, WALNUT)
+	for x in [-0.014, 0.014]:
+		block(steel, Vector3(x, 0.064, 0.104), Vector3(0.013, 0.024, 0.037), SOOT)
+		lamp(Vector3(x, 0.074, 0.116), Vector3(0.007, 0.006, 0.008), light)
+	for x in [-0.044, 0.044]:
+		plate(wood, [Vector2(0.145, -0.034), Vector2(0.193, 0.03), Vector2(0.019, 0.03),
+			Vector2(-0.024, -0.034)], 0.012, WALNUT, x, 0.003)
+	lamp(Vector3(0, 0.057, -0.532), Vector3(0.011, 0.008, 0.017), light)
+
+func _torch(parent: Node3D, light: Color) -> void:
+	var metal := surface("metal")
+	var steel := surface("steel")
+	tube(steel, 0.02, -0.365, -0.442, 0.036, BRASS)
+	_action(parent, Vector3.BACK * 0.027, 0.1)
+	_chassis(SOOT, light)
+	lathe(metal, Vector3(0, 0.049, 0.22), [Vector2(0, 0.033), Vector2(0.025, 0.058),
+		Vector2(0.216, 0.058), Vector2(0.253, 0.032)], Color(0.82, 0.28, 0.13))
+	for z in [0.162, 0.049]:
+		tube(steel, 0.049, z, z-0.019, 0.061, BLUED)
+	tube(steel, 0.049, 0.238, 0.21, 0.024, BRASS)
+	tube(steel, 0.02, -0.045, -0.488, 0.023, BLUED)
+	muzzle(0.02, -0.468, -0.56, 0.042, 0.023, OXIDE)
+	tube(surface("lamp"), 0.02, -0.544, -0.575, 0.019, light)
+	var hose := [Vector3(-0.03, 0.053, 0.172), Vector3(-0.083, 0.035, 0.1),
+		Vector3(-0.073, -0.016, -0.087), Vector3(-0.021, 0.006, -0.393)]
+	for i in 3:
+		rod(steel, hose[i], hose[i+1], 0.01, COPPER)
+
+func portal(parent: Node3D) -> void:
+	var steel := surface("steel")
+	for i in 6:
+		var a := TAU * i/6
+		tube(steel, 0.061 * cos(a), -0.085, -0.126, 0.009, BRASS, 0.061 * sin(a))
+	_action(parent, Vector3.ZERO, 0.36, Vector3.BACK * TAU/6)
+	parent.position.z = -0.072
+	for z in [0.202, 0.115, -0.038]:
+		var r := 0.071 if z > 0 else 0.062
+		tube(steel, 0, z, z-0.013, r+0.004, BLUED)
+	tube(steel, 0, 0.275, 0.253, 0.04, BARE)
+	tube(surface("grip"), 0, 0.279, 0.274, 0.029, SOOT)

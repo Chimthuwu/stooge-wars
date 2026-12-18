@@ -141,6 +141,14 @@ static func quake_material(kind: String, tint: Color = Color.WHITE) -> StandardM
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3.ONE * 0.5
 	mat.uv1_triplanar_sharpness = 32.0
+	if kind in ["stone", "floor", "brick"]:
+		var maps := TextureFactory.masonry(kind)
+		mat.normal_enabled = true
+		mat.normal_texture = maps[0]
+		mat.roughness_texture = maps[1]
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		mat.uv1_scale = Vector3.ONE * (0.25 if kind == "brick" else 0.32)
+		mat.albedo_color = tint.lightened(0.18)
 	if kind == "lava":
 		mat.emission_enabled = true
 		mat.emission_texture = mat.albedo_texture
@@ -267,7 +275,8 @@ static func _textured(mat: StandardMaterial3D, kind: String) -> StandardMaterial
 	mat.albedo_texture = textures.albedo
 	mat.normal_enabled = true
 	mat.normal_texture = textures.normal
-	mat.normal_scale = 0.9
+	mat.normal_scale = 0.62
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3(0.5, 0.5, 0.5)
 	return mat
@@ -450,7 +459,7 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 	for x in [-48.0, -24.0, 0.0, 24.0, 48.0]:
 		add_detail(root, "FloorGridX", Vector3(x, 0.02, 0), Vector3(0.35, 0.04, 106), light_steel)
 	for z in [-48.0, -24.0, 0.0, 24.0, 48.0]:
-		add_detail(root, "FloorGridZ", Vector3(0, 0.02, z), Vector3(106, 0.04, 0.35), light_steel)
+		add_detail(root, "FloorGridZ", Vector3(0, 0.025, z), Vector3(106, 0.04, 0.35), light_steel)
 	for x in [-36.0, -12.0, 12.0, 36.0]:
 		for z in [-36.0, -12.0, 12.0, 36.0]:
 			add_detail(root, "FloorPlate", Vector3(x, 0.008, z), Vector3(18, 0.016, 18), catwalk_metal)
@@ -459,7 +468,7 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 	for x in [-12.0, 12.0]:
 		add_detail(root, "FloorCyanConduit", Vector3(x, 0.03, 0), Vector3(0.5, 0.05, 96), cyan_conduit)
 	for z in [-36.0, 36.0]:
-		add_detail(root, "FloorCyanCrossConduit", Vector3(0, 0.03, z), Vector3(72, 0.05, 0.5), cyan_conduit)
+		add_detail(root, "FloorCyanCrossConduit", Vector3(0, 0.035, z), Vector3(72, 0.05, 0.5), cyan_conduit)
 
 	# 2. 14m High Enclosure Walls (Footprint 108x108m)
 	# Walls at x = +-54 and z = +-54, 14m tall
@@ -739,7 +748,7 @@ static func build_foundry(root: Node3D) -> Dictionary:
 	# Core dais at y=8.3m
 	add_box(root, "ReactorCoreDais", Vector3(0, 8.2, 0), Vector3(6.0, 0.4, 6.0), dark_carbon)
 	# Towering Containment Core (glowing amber)
-	add_detail_cylinder(root, "GlowingCoreCylinder", Vector3(0, 9.8, 0), 1.6, 1.6, 2.8, amber_core)
+	add_detail_cylinder(root, "GlowingCoreCylinder", Vector3(0, 9.8, 0), 1.6, 1.6, 2.8, neon_material(Color(1.0, 0.32, 0.045), 2.8))
 	# Magnetic Containment Rings
 	add_detail_cylinder(root, "MagneticRing1", Vector3(0, 9.1, 0), 2.2, 2.4, 0.35, heavy_steel)
 	add_detail_cylinder(root, "MagneticRing2", Vector3(0, 10.5, 0), 2.2, 2.4, 0.35, heavy_steel)
@@ -756,7 +765,7 @@ static func build_foundry(root: Node3D) -> Dictionary:
 	core_light.light_color = AMBER
 	core_light.light_energy = 3.2
 	core_light.omni_range = 18.0
-	core_light.shadow_enabled = true
+	core_light.shadow_enabled = false
 	root.add_child(core_light)
 
 	# 5. Jump Pads: 2 thermal updraft jump pads at Vector3(0, 0.1, -26) and Vector3(0, 0.1, 26)
@@ -1273,6 +1282,21 @@ static func _dress_bridgeworks(root: Node3D) -> void:
 			var u := -49.5 + i * 9.0
 			kit.box(Vector3(side * 53.0, 14.5, u), Vector3(0.3, 0.35, 0.3), "amber")
 			kit.box(Vector3(u, 14.5, side * 53.0), Vector3(0.3, 0.35, 0.3), "amber")
+	# Box girders seat on pairs of bolted saddles. Keep the rail in the
+	# existing kerb footprint and the attachment plates on the grapple span.
+	for side in [-1.0, 1.0]:
+		var x: float = side * 6.8
+		kit.box(Vector3(x, 7.71, 0), Vector3(0.44, 0.08, 56), "metal")
+		kit.box(Vector3(x + side * 0.24, 6.32, 0), Vector3(0.1, 0.14, 56), "rust")
+		for joint in range(-24, 25, 4):
+			kit.box(Vector3(x, 7.13, joint), Vector3(0.5, 1.26, 0.28), "metal")
+			kit.box(Vector3(x, 7.56, joint), Vector3(0.54, 0.11, 0.33), "cyan")
+			for height in [6.7, 7.2]:
+				kit.tube(Vector3(x-0.3, height, joint), Vector3(x+0.3, height, joint), 0.064, "dark")
+		for z in [-22.0, -11.0, 0.0, 11.0, 22.0]:
+			for span in [5.0, 18.0, 31.0]:
+				kit.box(Vector3(side * span, 12.86, z), Vector3(1.7, 1.16, 0.73), "metal")
+				kit.box(Vector3(side * span, 12.53, z), Vector3(1.4, 0.12, 0.77), "cyan")
 	# Under the catwalks and the bridge.
 	for x in [-22.0, 22.0]:
 		for off in [-4.5, -3.8, 4.2]:
@@ -1328,6 +1352,15 @@ static func _dress_foundry(root: Node3D) -> void:
 		kit.box(Vector3(0, 14.15, side * 51.4), Vector3(104, 0.3, 1.6), "metal")
 	for z in [-28.0, 0.0, 28.0]:
 		_truss_work(kit, z, 12.9)
+	# Ceramic insulators and a slotted copper heat exchanger above the core.
+	for i in 16:
+		var angle := TAU * i / 16.0
+		var radial := Vector3(sin(angle), 0, cos(angle))
+		for h in [8.58, 9.8, 11.05]:
+			kit.box(radial * 1.91 + Vector3.UP * h, Vector3(0.19, 0.52, 0.46), "rust", Vector3(0, angle, 0))
+		if i % 4 == 0:
+			kit.box(radial * 2.8 + Vector3.UP * 11.8, Vector3(0.72, 0.18, 0.72), "amber")
+			kit.tube(radial * 2.8 + Vector3.UP * 11.6, radial * 1.7 + Vector3.UP * 11.1, 0.16, "metal")
 	# Pipes feeding the core, and ribs under the ring and platform.
 	for x in [-6.5, 6.5]:
 		for z in [-6.5, 6.5]:
@@ -1384,6 +1417,16 @@ static func dress_yard(root: Node3D) -> void:
 			kit.cable(Vector3(x, 16.5, pair[0]), Vector3(x + 5.0, 16.0, pair[1]), 2.2, 0.05)
 			var mid := Vector3(x + 2.5, 13.55, (pair[0] + pair[1]) * 0.5)
 			kit.box(mid, Vector3(0.14, 0.9, 0.14), ["magenta", "cyan", "amber"][i % 3])
+	# Container corner castings and end-door locking rods. These follow the
+	# actual stacks so omitted ramp crossings stay clear.
+	for body in root.get_children():
+		if body is StaticBody3D and body.has_meta("freight"):
+			var p: Vector3 = body.position
+			for side in [-1, 1]:
+				for edge in [-1, 1]:
+					kit.box(p + Vector3(side*5.86, 0, edge*1.3), Vector3(0.24, 2.58, 0.13), "rust")
+					kit.box(p + Vector3(side*6.02, 0, edge*0.66), Vector3(0.08, 2.36, 0.08), "metal")
+					kit.box(p + Vector3(0, side*1.2, edge*1.3), Vector3(11.6, 0.14, 0.09), "dark")
 	# Standing water.
 	for i in 46:
 		var at := Vector3(kit.rng.randf_range(-55, 55), 0.022, kit.rng.randf_range(-55, 55))

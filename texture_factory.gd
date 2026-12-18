@@ -198,10 +198,10 @@ static func surface(kind: String) -> Dictionary:
 		for x in range(SIZE):
 			var dx := heights.get_pixel((x + 1) % SIZE, y).r - heights.get_pixel((x + SIZE - 1) % SIZE, y).r
 			var dy := heights.get_pixel(x, (y + 1) % SIZE).r - heights.get_pixel(x, (y + SIZE - 1) % SIZE).r
-			var n := Vector3(-dx * 2.0, -dy * 2.0, 1.0).normalized()
+			var n := Vector3(-dx * 1.3, dy * 1.3, 1.0).normalized()
 			normal.set_pixel(x, y, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5))
 	image.generate_mipmaps()
-	normal.generate_mipmaps()
+	normal.generate_mipmaps(true)
 	var result := {"albedo": ImageTexture.create_from_image(image), "normal": ImageTexture.create_from_image(normal)}
 	surfaces[kind] = result
 	return result
@@ -369,3 +369,32 @@ static func grime() -> ImageTexture:
 	image.generate_mipmaps()
 	grime_texture = ImageTexture.create_from_image(image)
 	return grime_texture
+
+# Joint profiles share the colour tile's exact period. The roughness and
+# tangent-space normal textures are data, sampled without sRGB conversion.
+static var masonry_maps := {}
+
+static func masonry(kind: String) -> Array:
+	if masonry_maps.has(kind):
+		return masonry_maps[kind]
+	var relief := Image.create(256, 256, false, Image.FORMAT_RF)
+	var finish := Image.create(256, 256, false, Image.FORMAT_R8)
+	var grid := Vector2i(128, 128) if kind == "stone" else Vector2i(64, 32 if kind == "brick" else 64)
+	var grain := FastNoiseLite.new()
+	grain.seed = 116
+	grain.frequency = 0.18
+	for y in 256:
+		var dy := absi((y + grid.y / 2 - 2) % grid.y - grid.y / 2)
+		var offset := 32 if kind == "brick" and (y / 32) % 2 else 0
+		for x in 256:
+			var dx := absi((x + offset + grid.x / 2 - 2) % grid.x - grid.x / 2)
+			var n := grain.get_noise_2d(x,y)
+			var top := smoothstep(1.0, 5.5, minf(dx, dy) + n)
+			var h := top * 0.6 + n * (0.055 if kind == "floor" else 0.16)
+			relief.set_pixel(x, y, Color(h, h, h))
+			finish.set_pixel(x, y, Color(0.97 - top * (0.31 if kind == "floor" else 0.13) + n * 0.12, 0, 0))
+	relief.bump_map_to_normal_map(2.5)
+	relief.generate_mipmaps(true)
+	finish.generate_mipmaps()
+	masonry_maps[kind] = [ImageTexture.create_from_image(relief), ImageTexture.create_from_image(finish)]
+	return masonry_maps[kind]
