@@ -6,6 +6,7 @@ extends Node3D
 
 const Fighter := preload("res://fighter.gd")
 const Builder := preload("res://arena_builder.gd")
+const Vehicles := preload("res://arena_vehicles.gd")
 
 const LAYER := 1 << 11          # shots find it; players, bots and vehicles walk through
 const SHOW := 60.0              # metres: drawn, and solid to shots
@@ -60,6 +61,8 @@ class Person extends AnimatableBody3D:
 	var away := Vector3.ZERO
 	var strayed := Vector3.ZERO
 	var down := 0.0
+	var seat_height := 0.0
+	var drinking := false
 
 	func civilian_hurt(amount: int, origin: Vector3) -> void:
 		crowd.hurt(self, amount, origin)
@@ -106,11 +109,21 @@ func add(role: String, look: Array, at: Vector3, yaw: float, extra: Dictionary =
 	p.add_child(rig)
 	var glow := Fighter.glow_of(look)
 	p.parts = Fighter.build(rig, look, Builder.create_material(glow, 0.3, 0.5, glow, 0.75))
+	if is_instance_valid(p.parts.get("gun")):
+		p.parts.gun.visible = false
 	p.parts.gun.visible = false
 	for mesh: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	people.append(p)
+	return p
+
+# seat_top is the actual top of the stool, in the crowd's local coordinates.
+func sit(look: Array, seat_top: Vector3, yaw: float, drinking := false) -> Person:
+	var p := add("sit", look, seat_top - Vector3.UP * 0.72, yaw)
+	p.seat_height = seat_top.y
+	p.drinking = drinking
+	Vehicles.pose_seated(p.parts, false)
 	return p
 
 # ---------------------------------------------------------------- harm
@@ -219,7 +232,12 @@ func _physics_process(delta: float) -> void:
 		p.rotation.y = yaw
 		if near > ANIMATE or not p.visible:
 			continue
-		if p.role == "dance" and p.flee <= 0.0 and velocity == Vector3.ZERO:
+		if p.role == "sit" and p.flee <= 0.0 and velocity == Vector3.ZERO and p.strayed.length() < 0.05:
+			Vehicles.pose_seated(p.parts, false)
+			if p.drinking:
+				p.parts.r_shoulder.rotation.x = 0.55 + 0.4 * maxf(0.0, sin(t * 0.6 + p.number))
+				p.parts.r_elbow.rotation.x = 1.3
+		elif p.role == "dance" and p.flee <= 0.0 and velocity == Vector3.ZERO:
 			_dance(p, t, delta)
 		else:
 			Fighter.animate(p.parts, p.state, velocity, delta, 0.0)

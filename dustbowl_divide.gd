@@ -24,6 +24,8 @@ extends RefCounted
 const Builder := preload("res://arena_builder.gd")
 const Navigation := preload("res://arena_navigation.gd")
 const Eyes := preload("res://sky/eyes.gd")
+const PortBars := preload("res://spaceport_bars.gd")
+const Civilians := preload("res://civilians.gd")
 
 const STEP := 2.0
 const HALF := 260.0
@@ -1586,12 +1588,16 @@ static func _town(site: Site) -> void:
 		Vector2(55, 120), Vector2(-48, -112), Vector2(-178, 130), Vector2(178, -128), Vector2(182, 138), Vector2(-188, -105)]
 	var taken: Array = []
 	var index := 0
+	var bars := 0
+	var crowd := Civilians.new()
+	crowd.name = "PortCivilians"
+	site.root.add_child(crowd)
 	for centre: Vector2 in centres:
 		var made := 0
 		for attempt in 70:
 			if made >= 4:
 				break
-			var r := rng.randf_range(3.0, 5.6)
+			var r := 6.4 if bars < 3 and made == 0 else rng.randf_range(3.0, 5.6)
 			var p := centre + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, 34.0)
 			if not _town_clear(site, p, r + 1.0):
 				continue
@@ -1605,6 +1611,14 @@ static func _town(site: Site) -> void:
 			made += 1
 			index += 1
 			var base := Vector3(p.x, ground(p.x, p.y) - 0.6, p.y)
+			if bars < 3 and made == 1:
+				var top := ground(p.x, p.y)
+				for dx in [-3.5, 0.0, 3.5]:
+					for dz in [-4.0, 0.0, 4.0]:
+						top = maxf(top, ground(p.x + dx, p.y + dz))
+				PortBars.build(site, Vector3(p.x, top + 0.03, p.y), bars, crowd)
+				bars += 1
+				continue
 			var tint: Color = adobe[index % 4]
 			var wall := rng.randf_range(2.6, 3.6)
 			site.geo.prism("concrete", base, r, r * 0.95, wall + 0.6, 14, tint)
