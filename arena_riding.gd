@@ -283,7 +283,7 @@ func _board(vehicle, wanted_seat: int) -> void:
 	var role := "DRIVING" if seat == 0 else ("GUNNER" if seat == 2 else "PASSENGER")
 	var keys := "%s GET OUT  •  %s SEAT  •  %s CAMERA" % [_key("use"), _key("seat"), _key("camera")]
 	if seat == 0:
-		var fly := "  •  %s DRIFT  •  RIGHT CLICK FLY (%s DOWN)" % [_key("jump"), _key("crouch")]
+		var fly := "  •  %s DRIFT  •  RIGHT CLICK FLY (%s DOWN)  •  IN AIR %s + W A S D FLIP" % [_key("jump"), _key("crouch"), _key("crouch")]
 		game._feedback("%s  •  W/S GO AND BRAKE  •  A/D STEER  •  %s BOOST%s  •  FIRE CANNON  •  %s" % [role, _key("sprint"), fly, keys], 4.0, 2)
 	else:
 		game._feedback("%s  •  YOUR GUNS WORK FROM HERE  •  %s" % [role, keys], 3.0, 2)
@@ -344,15 +344,19 @@ func physics(delta: float) -> bool:
 		# drift in mid-air. Crouch is the handbrake too, except in flight, where it brings you down.
 		var lift: bool = Input.is_action_pressed("alt_fire")
 		var down: bool = Input.is_action_pressed("crouch")
-		var brake: bool = Input.is_action_pressed("jump") or (down and not lift)
-		ride.drive(delta, input, Input.is_action_pressed("sprint"), brake, lift, -1.0 if down else 1.0)
+		# Off the ground, crouch is the trick key instead: W and S flip, A and D roll.
+		var trick: bool = down and not lift and not ride.grounded
+		var brake: bool = Input.is_action_pressed("jump") or (down and not lift and not trick)
+		ride.drive(delta, input, Input.is_action_pressed("sprint"), brake, lift, -1.0 if down else 1.0, trick)
 	var player: CharacterBody3D = game.player
 	var at: Transform3D = ride.seat_transform(seat)
 	player.global_position = at.origin
 	player.velocity = Vector3.ZERO
 	# The vehicle turns you with it; the mouse still looks round on top of that.
 	var yaw: float = ride.global_rotation.y
-	player.rotation.y += wrapf(yaw - last_yaw, -PI, PI)
+	# A car rolling over has no heading worth following: hold the view still until it lands.
+	if not ride.tumbling and ride.global_transform.basis.y.y > 0.6:
+		player.rotation.y += wrapf(yaw - last_yaw, -PI, PI)
 	last_yaw = yaw
 	return true
 
@@ -477,6 +481,13 @@ func splash(at: Vector3, radius: float, damage: float, by: int) -> void:
 		if not vehicle.alive:
 			continue
 		var d: float = at.distance_to(vehicle.global_position)
+		if d < radius + 1.5 and vehicle.local_control and damage * (1.0 - 0.6 * d / (radius + 1.5)) > 40.0:
+			# A big enough bang throws it over.
+			var away: Vector3 = vehicle.global_position - at
+			away.y = 0.0
+			away = away.normalized() if away.length_squared() > 0.01 else Vector3.RIGHT
+			vehicle.velocity += away * 9.0
+			vehicle.toss(Vector3.UP.cross(away) * 8.0, 9.0)
 		if d < radius + 1.5:
 			hit(vehicle, damage * (1.0 - 0.65 * clampf((d - 1.5) / radius, 0.0, 1.0)), by, at)
 
