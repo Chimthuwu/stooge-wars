@@ -11,16 +11,18 @@ const ACID := Color(0.45, 1.0, 0.12)
 const AMBER := Color(1.0, 0.5, 0.06)
 
 # kind: [plate colour, panels across, panels down, neon colour, neon layout, neon strength]
+# Neon is an accent, not the surface: floors, walls and ceilings are plain plating, and the glow is
+# kept to trims, the foot of a base, pillars, crate frames and lamps.
 const KINDS := {
-	"floor": [Color(0.27, 0.29, 0.40), 2, 2, CYAN, "edge", 0.9],
-	"wall": [Color(0.23, 0.19, 0.38), 2, 3, MAGENTA, "low", 1.8],
-	"base": [Color(0.20, 0.23, 0.35), 2, 2, CYAN, "low", 1.7],
-	"trim": [Color(0.36, 0.37, 0.50), 4, 1, CYAN, "middle", 2.2],
-	"ceiling": [Color(0.12, 0.11, 0.21), 3, 3, MAGENTA, "none", 0.0],
-	"crate": [Color(0.31, 0.27, 0.40), 1, 1, AMBER, "frame", 1.8],
-	"pillar": [Color(0.30, 0.28, 0.45), 1, 4, MAGENTA, "spine", 2.0],
-	"light": [Color(0.45, 0.80, 0.95), 1, 4, CYAN, "lamp", 2.6],
-	"window": [Color(0.30, 0.10, 0.32), 3, 3, MAGENTA, "lamp", 1.5],
+	"floor": [Color(0.34, 0.35, 0.40), 2, 2, CYAN, "none", 0.0],
+	"wall": [Color(0.29, 0.28, 0.37), 2, 3, MAGENTA, "low", 0.65],
+	"base": [Color(0.26, 0.28, 0.35), 2, 2, CYAN, "low", 0.8],
+	"trim": [Color(0.40, 0.41, 0.47), 4, 1, MAGENTA, "middle", 1.0],
+	"ceiling": [Color(0.17, 0.17, 0.23), 3, 3, MAGENTA, "none", 0.0],
+	"crate": [Color(0.36, 0.33, 0.40), 1, 1, AMBER, "frame", 0.7],
+	"pillar": [Color(0.33, 0.33, 0.43), 1, 4, MAGENTA, "spine", 0.9],
+	"light": [Color(0.55, 0.78, 0.88), 1, 4, CYAN, "lamp", 1.3],
+	"window": [Color(0.26, 0.16, 0.30), 3, 3, MAGENTA, "lamp", 0.6],
 }
 
 static func kind_of(tex_name: String) -> String:
@@ -151,4 +153,4 @@ static func material(tex_name: String, surf: Dictionary, cache: Dictionary) -> S
 # The level's lamps keep their places, ranges and strengths and take a neon colour, in districts.
 static func lamp_color(pos: Vector3) -> Color:
 	var district := posmod(floori(pos.x / 22.0) + floori(pos.z / 22.0), 2)
-	return (CYAN if district == 0 else MAGENTA).lerp(Color.WHITE, 0.38)
+	return (CYAN if district == 0 else MAGENTA).lerp(Color.WHITE, 0.72)
