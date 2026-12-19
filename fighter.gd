@@ -485,6 +485,7 @@ static func random_look(rng: RandomNumberGenerator) -> Array:
 	look[21] = rng.randi() % NECKWEAR.size()
 	look[22] = rng.randi() % SKINS.size()
 	look[23] = rng.randi() % MARKINGS.size()
+	look[92] = rng.randi() % 8  # ink placement: FULL BODY, NECK, CHEST, BACK, TORSO, ARMS, LEGS, FACE
 	for i in range(24, 33):
 		look[i] = rng.randi() % 9
 	look[33] = rng.randi() % EARS.size()
