@@ -102,6 +102,15 @@ var last_arena := 0      # the arena and the open world you picked last
 var last_world := -1
 var adult_detail := false
 var look: Array = Fighter.default_look()   # your character, see fighter.gd
+var player_name := ""       # what the others see over your head; empty means YOU / P2
+
+# Also used on names that arrive from other machines.
+static func clean_name(text: String) -> String:
+	var out := ""
+	for i in text.length():
+		if text.unicode_at(i) >= 32 and text.unicode_at(i) != 127:
+			out += text[i]
+	return out.strip_edges().left(16).strip_edges()
 
 func _init(owner_game) -> void:
 	game = owner_game
@@ -353,6 +362,7 @@ func load_file() -> void:
 		vibration = bool(file.get_value("controller", "vibration", vibration))
 		adult_detail = file.get_value("display", "adult_detail", false) == true
 		look = Fighter.clean(file.get_value("look", "fighter", look))
+		player_name = clean_name(str(file.get_value("look", "name", "")))
 		for id in pad:
 			var saved = file.get_value("pad", id, 0)
 			if saved is Array and saved.size() == 3:
@@ -432,6 +442,7 @@ func save() -> void:
 		file.set_value("pad", id, pad[id])
 	file.set_value("display", "adult_detail", adult_detail)
 	file.set_value("look", "fighter", look)
+	file.set_value("look", "name", player_name)
 	file.set_value("presentation","hell_flashes",hell_flashes)
 	file.set_value("presentation","hell_distortion",hell_distortion)
 	file.set_value("mouse", "sensitivity", game.mouse_sensitivity)

@@ -233,6 +233,13 @@ func _run() -> void:
 	_check("the arena setup shows YOUR FIGHTER on the right, before scrolling", panel != null and screen != null and screen.texture is ViewportTexture and _texts(menu).has("YOUR FIGHTER"))
 	_check("the fighter panel sits on the right and inside the window", panel.position.x > menu.size.x * 0.4 and panel.get_rect().end.x <= menu.size.x and panel.get_rect().end.y <= menu.size.y)
 	_check("it offers CUSTOMIZE CHARACTER and SURPRISE ME", _button_named(menu, "CUSTOMIZE") != null and _button_named(menu, "SURPRISE") != null)
+	var names := menu.find_child("player_name", true, false) as LineEdit
+	_check("there is a name box above the fighter", names != null and names.get_index() < menu.find_child("fighter_view", true, false).get_index())
+	var had_name: String = game.settings.player_name
+	names.text_changed.emit("  Test\nName That Runs Far Too Long  ")
+	_check("typing names the fighter, tidied and capped", game.settings.player_name == "TestName That Ru" and game.mp.name_of(game.mp.me()) == "TestName That Ru")
+	game.settings.player_name = had_name
+	_check("the three new bot names are in", game.mp.BOT_NAMES.has("VIBEKILLA") and game.mp.BOT_NAMES.has("UNKNOWN") and game.mp.BOT_NAMES.has("CHIMI") and not game.mp.BOT_NAMES.has("DIKNOB"))
 	var kept_map: int = game.arena_choice
 	var kept_bots: int = game.mp.bot_count
 	_button_named(menu, "CUSTOMIZE").pressed.emit()

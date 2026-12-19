@@ -309,15 +309,15 @@ func _draw_score() -> void:
 	var right := 0
 	var left_color := HEALTH
 	var right_color := MAYHEM
-	var left_name := "YOU"
+	var left_name: String = mp.name_of(mp.me())
 	var right_name := ""
 	if mp.teams_mode:
 		left = mp.team_scores[0]
 		right = mp.team_scores[1]
 		left_color = mp.TEAM_COLORS[0]
 		right_color = mp.TEAM_COLORS[1]
-		left_name = "YOU" if mp.my_team == 0 else ""
-		right_name = "YOU" if mp.my_team == 1 else ""
+		left_name = mp.name_of(mp.me()) if mp.my_team == 0 else ""
+		right_name = mp.name_of(mp.me()) if mp.my_team == 1 else ""
 	else:
 		left = int(mp.scores.get(mp.me(), 0))
 		left_color = BONE

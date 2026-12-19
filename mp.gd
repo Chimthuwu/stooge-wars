@@ -21,7 +21,7 @@ const COAST := 0.15  # how long to keep someone moving when an update is late
 const GONE := Vector3(0, -100000, 0)  # far below the deepest open world
 const FIRST_BOT := 101
 const MAX_BOTS := 10
-const BOT_NAMES := ["SKEALZ", "XC", "MIZMIX", "BREAKER", "MATT", "DEREKTILE", "DIKNOB", "DONALD", "NEB", "RAGNAROK"]
+const BOT_NAMES := ["SKEALZ", "XC", "MIZMIX", "BREAKER", "VIBEKILLA", "DEREKTILE", "CHIMI", "UNKNOWN", "NEB", "RAGNAROK"]
 const TEAM_NAMES := ["NEON GREEN", "NEON PURPLE"]
 const TEAM_COLORS := [Color(0.22, 1.0, 0.12), Color(0.68, 0.16, 1.0)]
 const FFA_COLORS := [Color(0.75, 0.16, 0.08), Color(0.85, 0.42, 0.08), Color(0.78, 0.68, 0.2), Color(0.6, 0.58, 0.52), Color(0.75, 0.2, 0.45), Color(0.2, 0.62, 0.45)]
@@ -271,10 +271,13 @@ func hostile(a: int, b: int) -> bool:
 
 func name_of(id: int) -> String:
 	if id == me():
-		return "YOU"
+		return game.settings.player_name if game.settings.player_name != "" else "YOU"
 	if id >= FIRST_BOT and id < FIRST_BOT + MAX_BOTS:
 		return BOT_NAMES[id - FIRST_BOT]
-	return "P%d" % (int(peers[id].slot) + 1) if peers.has(id) else "SOMEONE"
+	if not peers.has(id):
+		return "SOMEONE"
+	var given := str(peers[id].get("name", ""))
+	return given if given != "" else "P%d" % (int(peers[id].slot) + 1)
 
 func color_of(id: int) -> Color:
 	if teams_mode:
@@ -675,7 +678,7 @@ func _process(delta: float) -> void:
 	var at: Vector3 = game.player.position
 	send({"t": "s", "p": _packed(at), "y": snappedf(game.player.rotation.y, 0.001),
 		"c": game.crouching, "i": _in_match(), "tm": my_team, "ms": stamp, "a": game.arena_choice,
-		"cv": MapCatalog.VERSION,
+		"cv": MapCatalog.VERSION, "nm": game.settings.player_name,
 		"fate": game.sky_world.biome if game.sky_world else 0, "depth": game.sky_world.depths.unlocked if game.sky_world else 0,
 		"lk": game.settings.look.slice(0, 6), "lf": game.settings.look[6], "lx": game.settings.look.slice(7)})
 	if authority():
@@ -912,6 +915,10 @@ func _receive(m: Dictionary) -> void:
 				_check_catalog(m)
 				_move_peer(from, _vector(m.get("p")), float(m.get("y", 0.0)), bool(m.get("i", false)), float(m.get("ms", Time.get_ticks_msec())))
 				p.crouch = bool(m.get("c", false))
+				var given: String = game.settings.clean_name(str(m.get("nm", "")))
+				if not p.bot and given != str(p.get("name", "")):
+					p.name = given
+					_paint_peer(from)
 				if m.has("lk") and not p.bot:
 					# `lk` is still the six original values, `lf` the figure added after them, and `lx`
 					# the optional extras. A client that predates the extras ignores `lx`; one that

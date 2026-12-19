@@ -1486,6 +1486,8 @@ func _fighter_panel(with_actions: bool = true, interactive_preview: bool = false
 	bar.custom_minimum_size = Vector2(120, 2)
 	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	panel.add_child(bar)
+	if with_actions:
+		_name_box(panel, accent)
 	var holder := Control.new()
 	holder.name = "fighter_view"
 	holder.clip_contents = true
@@ -1519,6 +1521,25 @@ func _fighter_panel(with_actions: bool = true, interactive_preview: bool = false
 	surprise.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	surprise.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.05), Color(DIM, 0.5), 6))
 	_label(panel, "Make them yours. Nothing about it changes how they play.", 12, DIM)
+
+# The name over your head, typed above your fighter and kept with the settings.
+func _name_box(panel: Control, accent: Color) -> void:
+	var field := LineEdit.new()
+	field.name = "player_name"
+	field.placeholder_text = "TYPE YOUR NAME"
+	field.text = game.settings.player_name
+	field.max_length = 16
+	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	field.custom_minimum_size.y = 42
+	field.add_theme_font_override("font", slanted)
+	field.add_theme_font_size_override("font_size", 20)
+	field.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.07), Color(accent, 0.8)))
+	field.add_theme_stylebox_override("focus", _lit(Color(accent, 0.16), accent))
+	field.text_changed.connect(func(text: String) -> void:
+		game.settings.player_name = game.settings.clean_name(text)
+		game.settings.save())
+	field.text_submitted.connect(func(_text: String) -> void: field.release_focus())
+	panel.add_child(field)
 
 func _exit_page() -> void:
 	_title("LEAVE\nSTOOGE WARS?", 48, "", ARENA)
