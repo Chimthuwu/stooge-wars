@@ -59,7 +59,6 @@ func _ready() -> void:
 	var meat := StandardMaterial3D.new()
 	meat.albedo_color = Color(0.36, 0.035, 0.04)
 	meat.roughness = 0.4
-	meat.vertex_color_use_as_albedo = true
 	_chunks = _batch("Chunks", _flesh_mesh(), MAX_CHUNKS)
 	clear()
 
