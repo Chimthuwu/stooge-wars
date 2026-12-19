@@ -430,8 +430,8 @@ static func _orbit_suites(s: Site) -> void:
 	var champagne := s.m(Color("ffbf66"), 0, 0.5, 1.06)
 	var wine := s.m(Color("9b2535"), 0, 0.5, 0.82)
 	for x in [-87, -74, -56, -43]:
-		s.box(x - 1.4, x + 1.4, -76, -70, 16, 28, bronze)
-		s.trim(x - 0.15, x + 0.15, -70, -69.9, 16, 28, champagne)
+		s.box(x - 1.4, x + 1.4, -76.45, -74.6, 16, 28, bronze)
+		s.trim(x - 0.15, x + 0.15, -74.6, -74.5, 16, 28, champagne)
 	s.box(-93, -37, -77, -59, 26, 32, bronze)
 	for side in [-1, 1]:
 		var x: float = -65.0 + side * 16.0

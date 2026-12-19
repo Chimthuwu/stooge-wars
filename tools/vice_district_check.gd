@@ -92,8 +92,10 @@ func _run() -> void:
 	life.t = 25.0
 	await _ticks(3)
 	_check("Vice Central train leaves on existing tracks", life.train.position.x > 120.0)
+	await _casino_crossing()
 	await _exploration(arena)
 	await _metro_loop(metro)
+	await _bypass()
 	await _vehicle_routes()
 	print("RESULT vice_district_check passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed > 0 else 0)
@@ -263,3 +265,32 @@ func _vehicle_routes() -> void:
 			vehicle.flying and vehicle.global_position.y > 3.0)
 		Input.action_release("alt_fire")
 		game.riding.leave_now()
+
+
+func _casino_crossing() -> void:
+	var nodes: Dictionary = game.arena_info.nav_nodes
+	_place(Vector3(-113, 0, -23))
+	await _ticks(20)
+	_check("walk both west flights onto the casino roof", await _route([
+		nodes.cr_w_land, Vector3(-113, 8, -56.4), Vector3(-109, 8, -56.4), nodes.cr_w_roof]))
+	_check("reach the sniper perch and cross under Orbit Suites", await _route([
+		Vector3(-102, 16, -30), nodes.cr_perch, Vector3(-27, 16, -66), nodes.cr_e_roof]))
+
+func _bypass() -> void:
+	var car = game.riding.manager.all().filter(func(v): return v.kind == "car")[0]
+	car.global_position = Vector3(-154, 0.85, 85)
+	car.velocity = Vector3.ZERO
+	car.rotation = Vector3(0, -PI * 0.5, 0)
+	game.riding.manager.occupy(car.vid, 0, game.mp.me())
+	game.riding._board(car, 0)
+	Input.action_press("move_forward")
+	var bottom := 0.0
+	for tick in 540:
+		await physics_frame
+		bottom = minf(bottom, car.global_position.y)
+		if car.global_position.x >= 152:
+			break
+	Input.action_release("move_forward")
+	_check("drive through the bypass and up the far ramp (%s)" % car.global_position.snappedf(0.1),
+		bottom < -5 and car.global_position.x >= 152 and car.global_position.y > -0.5 and game.riding.ride == car)
+	game.riding.leave_now()
