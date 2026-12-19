@@ -3,6 +3,7 @@ extends RefCounted
 # has a front door and a back door on one straight aisle, and is staffed. Everyone here is an adult;
 # the strip club's performers stay in stage clothes and the parlour is a reception and a locked door.
 
+const Architecture := preload("res://vice_architecture.gd")
 const Builder := preload("res://arena_builder.gd")
 const Life := preload("res://vice_life.gd")
 
@@ -74,6 +75,17 @@ static func _venue(s, crowd: Node3D, plan, rng: RandomNumberGenerator, index: in
 	p.call(-w, w, -d, d, UP, UP + 0.4, inner)
 	var top := rng.randf_range(8.0, 13.0)
 	p.call(-w + 1.0, w - 1.0, -d + 1.0, d - 1.0, UP + 0.4, top, wall)
+	if kind in ["strip", "parlour", "adult", "karaoke"]:
+		var family := Architecture.Family.HOTEL if kind in ["parlour", "adult"] else Architecture.Family.ENTERTAINMENT
+		Architecture.mass(s, Life._foot(c, f, w * 2 - 2.2, d * 2 - 2.2), top, top + 18.0 + index, family, 6108 + index, true)
+		if kind == "parlour":
+			var panel := Life._at(c, f, 0, d - 0.66)
+			Architecture.screen(s, Vector3(panel.x, top + 8, panel.y), Life._yaw(f), Vector2(11, 13), 3,
+				"LOVE.exe", "REST  3800  /  STAY  7200", 14)
+			var rate := Life._at(c, f, 1.0, d - 2.15)
+			Life._text(s, "ROOMS AVAILABLE\nREST 3800   STAY 7200", Vector3(rate.x, 1.6, rate.y), Life._yaw(f), color, 0.28)
+			s.root.set_meta("vice_hotel_view", [Vector3(Life._at(c, f, 0, d + 9).x, 0.4, Life._at(c, f, 0, d + 9).y), Vector3(c.x, 13.5, c.y)])
+
 	for k in 5:
 		var x := -w + 2.5 + k * (w * 2.0 - 5.0) / 4.0
 		p.call(x - 0.6, x + 0.6, d - 1.0, d - 0.94, UP + 1.6, UP + 3.0, Life._glow(s, Color(1.0, 0.75, 0.45), 0.5 if (k + index) % 3 else 1.4), false)
@@ -310,18 +322,22 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 	var f: Vector2 = lot.facing
 	var wood: StandardMaterial3D = s.m(Color(0.22, 0.1, 0.08), 0.1, 0.8)
 	var cloth: StandardMaterial3D = s.m(Color(0.5, 0.06, 0.07), 0.0, 0.9)
-	var lantern := Life._glow(s, Color(1.0, 0.3, 0.15), 2.2)
-	var warm := Life._glow(s, Color(1.0, 0.72, 0.35), 1.3)
-	var names := ["GOLDEN CRANE NOODLES", "AUNTIE MEI DUMPLINGS", "TEA HOUSE", "NINE SPICE GRILL", "JADE GROCERS", "ROAST DUCK"]
+	var lantern := Life._glow(s, Color(1.0, 0.22, 0.09), 0.91)
+	var warm := Life._glow(s, Color(1.0, 0.59, 0.25), 0.76)
+	var names := ["GOLDEN CRANE IZAKAYA", "AUNTIE MEI DUMPLINGS", "TEA HOUSE", "NINE SPICE GRILL", "JADE GROCERS", "ROAST DUCK"]
 	for i in 6:
 		var x := -12.0 + (i % 3) * 10.0
 		var z := -6.0 if i < 3 else 6.0
 		var turn := 1.0 if i < 3 else -1.0          # counters face the middle
-		Life._part(s, c, f, x - 3.0, x + 3.0, z - 0.4, z + 0.4, 0.0, 1.15, wood)
+		if i == 0:
+			_izakaya(s, c, f, x, z, wood, cloth, lantern, warm)
+		else:
+			Life._part(s, c, f, x - 3.0, x + 3.0, z - 0.4, z + 0.4, 0.0, 1.15, wood)
 		Life._part(s, c, f, x - 3.0, x + 3.0, z - turn * 2.6, z - turn * 2.3, 0.0, 3.0, wood)
 		Life._part(s, c, f, x - 3.4, x + 3.4, z - 2.8, z + 2.8, 3.0, 3.15, cloth, false)
 		for k in 4:
-			Life._part(s, c, f, x - 2.6 + k * 1.5, x - 1.8 + k * 1.5, z - 0.25, z + 0.25, 1.15, 1.35, warm, false)
+			if i != 0:
+				Life._part(s, c, f, x - 2.6 + k * 1.5, x - 1.8 + k * 1.5, z - 0.25, z + 0.25, 1.15, 1.35, warm, false)
 		var sign_at := Life._at(c, f, x, z + turn * 2.85)
 		Life._text(s, names[i], Vector3(sign_at.x, 3.5, sign_at.y), Life._yaw(f) + (0.0 if turn > 0.0 else PI), Color(1.0, 0.75, 0.25), 0.55)
 		var cook := Life._at(c, f, x, z - turn * 1.4)
@@ -329,7 +345,12 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 		for k in 2:
 			if rng.randf() < 0.7:
 				var eater := Life._at(c, f, x - 1.6 + k * 3.0, z + turn * 1.2)
-				crowd.add("idle", Life._look(rng, rng.randf() < 0.5, false), Vector3(eater.x, 0, eater.y), Life._yaw(f) + (0.0 if turn > 0.0 else PI))
+				var look := Life._look(rng, rng.randf() < 0.5, false)
+				if i == 0:
+					var seat := Life._at(c, f, x - 1.55 + k * 1.35, z + 0.82)
+					crowd.sit(look, Vector3(seat.x, 0.55, seat.y), Life._yaw(f), true)
+				else:
+					crowd.add("idle", look, Vector3(eater.x, 0, eater.y), Life._yaw(f) + (0.0 if turn > 0.0 else PI))
 	# Lanterns strung across, and the gate at each end.
 	for x in range(-14, 15, 4):
 		for z in [-2.2, 0.0, 2.2]:
@@ -349,6 +370,48 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 		plan.blocked.append(Life._foot(stall, f, 6.6, 5.6))
 	# A walkway down the middle for bots.
 	_link(s, plan, 20, Life._at(c, f, -20.0, 0.0), Life._at(c, f, 0.0, 0.0), Life._at(c, f, 20.0, 0.0))
+
+static func _izakaya(s, c: Vector2, f: Vector2, x: float, z: float, wood: StandardMaterial3D,
+		cloth: StandardMaterial3D, lantern: StandardMaterial3D, warm: StandardMaterial3D) -> void:
+	var p := func(x0: float, x1: float, z0: float, z1: float, y0: float, y1: float, mat: StandardMaterial3D, solid := false) -> void:
+		Life._part(s, c, f, x + x0, x + x1, z + z0, z + z1, y0, y1, mat, solid)
+	var black: StandardMaterial3D = s.m(Color("272023"), 0.3, 0.7)
+	var cream: StandardMaterial3D = s.m(Color("54412f"), 0.08, 0.78)
+	var green: StandardMaterial3D = s.m(Color("485539"), 0.0, 0.5, 0.62)
+	p.call(-3.25, -3.03, -2.4, 2.7, 0.0, 3.0, wood, true)
+	p.call(3.04, 3.25, -2.4, 2.7, 0.0, 3.0, wood, true)
+	p.call(-3.0, 0.65, -0.36, 0.30, 0.0, 1.02, wood, true)
+	p.call(-3.0, 0.72, -0.45, 0.37, 1.02, 1.12, cream)
+	p.call(-3.0, 0.7, 2.49, 2.72, 0.0, 0.83, wood, true)
+	p.call(-3.0, 0.7, 2.49, 2.65, 0.83, 2.61, cream)
+	for i in 6:
+		var a := -2.96 + i * 0.96
+		p.call(a, a + 0.88, 2.59, 2.73, 2.37 + 0.07 * (i % 2), 2.96, cloth)
+		p.call(a, a + 0.07, 2.73, 2.8, 2.45, 2.92, cream)
+		p.call(a, a + 0.12, -2.26, -2.11, 1.4, 1.68 + 0.11 * (i % 3), green if i % 2 == 0 else black)
+	for i in 3:
+		var a := -1.55 + i * 1.35
+		p.call(a - 0.18, a + 0.18, 0.66, 0.98, 0, 0.5, black)
+		p.call(a - 0.24, a + 0.24, 0.58, 1.06, 0.50, 0.55, cloth)
+		p.call(a - 0.15, a + 0.15, 0.01, 0.28, 1.12, 1.16, cream)
+		p.call(a + 0.2, a + 0.28, 0.08, 0.17, 1.12, 1.23, green)
+		p.call(a - 0.54, a - 0.36, 2.68, 2.86, 2.05, 2.38, lantern)
+	p.call(-2.9, 0.7, -2.32, -1.93, 1.31, 1.4, wood)
+	p.call(-2.9, -1.85, -2.3, -1.73, 1.4, 2.16, black)
+	p.call(-2.8, -1.95, -1.73, -1.68, 1.55, 2.07, green)
+	p.call(-0.9, 0.9, -2.24, -2.08, 2.12, 2.88, black)
+	p.call(-1.94, 0.7, -0.35, -0.17, 2.89, 2.96, warm)
+	var menu := Life._at(c, f, x, z - 2.07)
+	Life._text(s, "GRILL\nLIVER  280   LEEK  160\nHIGHBALL  390", Vector3(menu.x, 2.52, menu.y), Life._yaw(f), Color("ffe0a0"), 0.16)
+	var inside := Life._at(c, f, x + 1.8, z + 1.38)
+	var look := Life._at(c, f, x - 1.6, z - 1.0)
+	var door := Life._at(c, f, x + 1.85, z + 4.85)
+	s.root.set_meta("vice_izakaya_route", [Vector3(door.x, 0, door.y), Vector3(inside.x, 0, inside.y)])
+	s.root.set_meta("vice_izakaya_in", [Vector3(inside.x, 0.19, inside.y), Vector3(look.x, 1.35, look.y)])
+	s.root.set_meta("vice_izakaya_out", [Vector3(door.x, 0.32, door.y), Vector3(inside.x, 2.15, inside.y)])
+	var rooms: Array = s.root.get_meta("indoors", [])
+	rooms.append(Life._foot(Life._at(c, f, x, z), f, 6.2, 5.0))
+	s.root.set_meta("indoors", rooms)
 
 # People waiting on the metro platforms, who board when the train stops.
 static func commuters(crowd: Node3D, rng: RandomNumberGenerator) -> void:

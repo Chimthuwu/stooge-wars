@@ -4,6 +4,7 @@ extends RefCounted
 # Nobody built here can be hurt or can hurt: the people, cars and train have no collision at all.
 # Solid things are only placed where no road, footpath, spawn or pickup runs. Everything is seeded.
 
+const Architecture := preload("res://vice_architecture.gd")
 const Builder := preload("res://arena_builder.gd")
 const Fighter := preload("res://fighter.gd")
 const Sewer := preload("res://vice_sewer.gd")
@@ -19,12 +20,12 @@ const LIME := Color(0.5, 1.0, 0.25)
 const RED := Color(1.0, 0.16, 0.2)
 const NEONS: Array[Color] = [PINK, CYAN, AMBER, VIOLET, LIME, RED]
 
-const SHOPS := ["NOODLE 24H", "PAWN + LOAN", "CHROME CLINIC", "SYNTH BAR", "VHS REPAIR", "OXYGEN LOUNGE",
-	"EYE MARKET", "CAPSULE HOTEL", "BAIL BONDS", "RAMEN", "NEURO DINER", "GUN LAUNDRY", "KARAOKE", "LIQUOR",
+const SHOPS := ["NOODLE 24H", "PAWN + LOAN", "NIGHT CLINIC", "404 RECORDS", "VHS REPAIR", "LAST TRAIN",
+	"NEKO-NET SURPLUS", "ZERO SLEEP", "BAIL BONDS", "RAMEN", "NEURO DINER", "GUN LAUNDRY", "KARAOKE", "LIQUOR",
 	"ARCADE", "TATTOO", "PHARMA", "DUMPLINGS"]
 const CLUBS := ["THE VELVET EYE", "NEON KITTEN", "ELECTRIC EDEN", "CLUB VICE"]
 const ADS := ["DRINK VOID COLA", "SLEEP LESS. EARN MORE.", "YOU ARE BEING WATCHED", "NEW EYES, LOW RATES",
-	"OBEY THE SCHEDULE", "LONELY? RENT A FRIEND"]
+	"SOMA: HAPPINESS IS A SUBSCRIPTION", "ORBIT: YOUR DEBT. OUR FUTURE."]
 
 # ---------------------------------------------------------------- where things may stand
 
@@ -183,6 +184,8 @@ class Life extends Node3D:
 	var crowd: Node3D
 	var cars: Array = []
 	var train: Node3D
+	var departures: Label3D
+	var departure_message := ""
 	var drones: Array = []
 	var beams: Array = []
 	var t := 0.0
@@ -200,6 +203,14 @@ class Life extends Node3D:
 				x = -520.0 * pow(1.0 - u / 10.0, 2.0)
 			elif u > 20.0:
 				x = 520.0 * pow((u - 20.0) / 10.0, 2.0)
+			var text := "02  /  EAST LOOP    "
+			if u >= 10.0 and u <= 20.0:
+				text += "DEPARTS IN %02d" % ceili(20.0 - u)
+			else:
+				text += "ARRIVES IN %02d" % ceili(fposmod(10.0 - u, 40.0))
+			if is_instance_valid(departures) and text != departure_message:
+				departure_message = text
+				departures.text = text
 			# Out of sight means out of the way too.
 			train.position = Vector3(x, 0.0 if u < 30.0 else -200.0, 0)
 
@@ -280,7 +291,18 @@ static func _shop(s, rng: RandomNumberGenerator, centre: Vector2, facing: Vector
 		var blade := _at(centre, facing, 6.45, 5.7)
 		_text(s, "\n".join(letters.split("")), Vector3(blade.x, (height + 5.0) * 0.5, blade.y), _yaw(facing) + PI * 0.5, other, 1.0)
 	_part(s, centre, facing, -4, -1, -2, 1, height, height + 1.6, s.m(Color(0.18, 0.18, 0.2), 0.7, 0.35), false)
-	_part(s, centre, facing, 3.0, 3.2, -1.0, -0.8, height, height + 6.0, s.m(Color(0.3, 0.3, 0.34), 0.7, 0.3), false)
+	var seed_value := absi(hash(Vector2i(centre * 10.0)))
+	if seed_value % 5 < 3 and centre.y < 142.0:
+		var family := Architecture.Family.APARTMENTS
+		if centre.x > 75.0 and absf(centre.y) < 65.0:
+			family = Architecture.Family.ELECTRONICS
+		elif centre.x > 20.0 and centre.y < -65.0:
+			family = Architecture.Family.HOTEL
+		elif centre.x > 0.0 and centre.y > 8.0:
+			family = Architecture.Family.CLUB
+		Architecture.mass(s, _foot(centre, facing, 12.1, 8.7), height, height + 13.0 + seed_value % 19, family, seed_value, true)
+	else:
+		_part(s, centre, facing, 3.0, 3.2, -1.0, -0.8, height, height + 6.0, s.m(Color(0.3, 0.3, 0.34), 0.7, 0.3), false)
 
 static func _clutter(s, rng: RandomNumberGenerator, at: Vector2) -> void:
 	var color: Color = NEONS[rng.randi() % NEONS.size()]
@@ -413,7 +435,8 @@ static func _station(s, life: Life, rng: RandomNumberGenerator) -> void:
 	s.trim(-60, 60, -176.3, -176.0, 8.0, 8.03, _glow(s, Color(1.0, 0.8, 0.1), 0.9))
 	_text(s, "PLATFORM 2  ·  MIND THE GAP", Vector3(0, 7.8, -175.9), 0.0, AMBER, 1.1)
 	_text(s, "VICE CENTRAL", Vector3(0, 14.0, -180.9), 0.0, CYAN, 2.4)
-	_text(s, "NEXT TRAIN  ·  DELAYED BY ORDER", Vector3(0, 11.6, -180.9), 0.0, AMBER, 0.8)
+	life.departures = _text(s, "", Vector3(0, 11.6, -180.9), 0.0, AMBER, 0.8)
+	_station_details(s, steel, deck)
 	Builder.add_arena_fill(s.root, Vector3(-30, 11, -182), CYAN, 24.0)
 	Builder.add_arena_fill(s.root, Vector3(30, 11, -182), PINK, 24.0)
 	for x in [-44.0, -29.0, -8.0, 3.0, 21.0, 39.0]:
@@ -426,18 +449,70 @@ static func _station(s, life: Life, rng: RandomNumberGenerator) -> void:
 	for z in [-194.4, -190.8]:
 		s.trim(-250, 250, z, z + 0.2, 7.5, 7.7, steel)
 
+static func _station_details(s, steel: StandardMaterial3D, deck: StandardMaterial3D) -> void:
+	var ivory := _glow(s, Color("e2e3cd"), 0.78)
+	var rust: StandardMaterial3D = s.m(Color("4c3630"), 0.32, 0.65)
+	for x in range(-54, 55, 12):
+		s.trim(x - 0.23, x + 0.23, -187.7, -176.1, 12.14, 12.44, steel)
+		s.trim(x - 0.15, x + 0.15, -176.5, -176.25, 8.0, 12.2, steel)
+		s.trim(x - 2.25, x + 2.25, -183.2, -182.9, 12.05, 12.15, ivory)
+		s.trim(x - 0.24, x + 0.24, -188, -176, 7.21, 7.65, rust)
+		for z in [-187.5, -176.9]:
+			s.trim(x - 1.4, x + 1.4, z, z + 0.25, 8.02, 8.055, _glow(s, Color("d4a343"), 0.46))
+		if x % 24 == 6:
+			s.box(x - 1.45, x + 1.45, -187.22, -186.56, 8.0, 8.54, deck)
+			s.trim(x - 1.45, x + 1.45, -187.28, -187.15, 8.48, 9.3, steel)
+	for x in [-38.0, 38.0]:
+		var f := Architecture.Site.Facade.new(s.root, Vector3(x, 0, -184))
+		f.panel(0, 1.25, 0, 6.4, 2.5, 0.72, deck)
+		f.panel(0, 1.75, 0.39, 5.9, 0.7, 0.08, steel)
+		f.sign_text("COIN LOCKERS   /   TAXI RANK", Vector3(0, 2.64, 0.39), 0.41, Color("f8d9a6"))
+		for col in 8:
+			f.panel(-2.79 + col * 0.8, 0.84, 0.39, 0.70, 0.96, 0.10, rust)
+			f.panel(-2.63 + col * 0.8, 0.94, 0.48, 0.06, 0.18, 0.12, steel)
+	for x in [-47.0, 47.0]:
+		Architecture.screen(s, Vector3(x, 10.8, -180.82), 0.0, Vector2(10.0, 2.4), 2,
+			"VICE CENTRAL", "EAST LOOP  /  PLATFORM 02")
+
 static func _train(s, life: Life) -> void:
 	var train := AnimatableBody3D.new()
 	train.sync_to_physics = false
 	life.add_child(train)
 	life.train = train
-	var shell: StandardMaterial3D = s.m(Color(0.55, 0.57, 0.64), 0.8, 0.25)
+	var shell: StandardMaterial3D = s.m(Color("777e8b"), 0.56, 0.39)
+	var dark: StandardMaterial3D = s.m(Color("242632"), 0.5, 0.58)
+	var window := _glow(s, Color("efd098"), 0.64)
+	var white := _glow(s, Color("fff0d1"), 1.7)
 	for i in 5:
 		var x := -52.0 + i * 26.0
-		_solid(train, Vector3(x, 10.0, -192.5), Vector3(24.0, 3.8, 3.4))
-		Builder.add_detail(train, "Car%d" % i, Vector3(x, 10.0, -192.5), Vector3(24.0, 3.8, 3.4), shell)
-		Builder.add_detail(train, "Windows%d" % i, Vector3(x, 10.5, -190.76), Vector3(21.0, 1.1, 0.06), _glow(s, Color(1.0, 0.9, 0.65), 0.9))
-		Builder.add_detail(train, "Stripe%d" % i, Vector3(x, 9.0, -190.76), Vector3(24.0, 0.22, 0.06), _glow(s, PINK))
+		var z := -192.5
+		_solid(train, Vector3(x, 10.0, z), Vector3(24.0, 3.8, 3.4))
+		Builder.add_detail(train, "Car", Vector3(x, 10.0, z), Vector3(24.0, 3.8, 3.4), shell)
+		Builder.add_detail(train, "Skirt", Vector3(x, 8.04, z), Vector3(21.0, 0.62, 3.0), dark)
+		Builder.add_detail(train, "RoofPlant", Vector3(x, 12.12, z), Vector3(9.6, 0.54, 2.05), dark)
+		if i < 4:
+			Builder.add_detail(train, "Gangway", Vector3(x + 13.0, 9.8, z), Vector3(2.0, 2.7, 2.16), dark)
+		for axle in [-7.8, 7.8]:
+			Builder.add_detail(train, "Bogie", Vector3(x + axle, 7.71, z), Vector3(3.2, 0.54, 3.13), dark)
+		for side in [-1, 1]:
+			var face: float = z + side * 1.73
+			Builder.add_detail(train, "Stripe", Vector3(x, 8.89, face), Vector3(24.0, 0.21, 0.10), _glow(s, CYAN, 0.61))
+			for bay in range(-9, 10, 3):
+				Builder.add_detail(train, "WindowFrame", Vector3(x + bay, 10.42, face), Vector3(2.58, 1.32, 0.1), dark)
+				Builder.add_detail(train, "Window", Vector3(x + bay, 10.44, face + side * 0.08), Vector3(2.24, 1.02, 0.06), window)
+				if (i + bay) % 3 != 1:
+					Builder.add_detail(train, "Passenger", Vector3(x + bay + 0.29, 10.22, face + side * 0.12), Vector3(0.37, 0.53, 0.06), dark)
+			for door in [-10.85, 10.85]:
+				Builder.add_detail(train, "Door", Vector3(x + door, 9.89, face), Vector3(1.12, 2.44, 0.11), dark)
+				Builder.add_detail(train, "DoorWindow", Vector3(x + door, 10.62, face + side * 0.08), Vector3(0.54, 0.71, 0.06), window)
+		if i == 0 or i == 4:
+			var cab := x + (-12.16 if i == 0 else 12.16)
+			Builder.add_detail(train, "CabEnd", Vector3(cab, 10.0, z), Vector3(0.34, 3.53, 3.08), shell)
+			Builder.add_detail(train, "CabGlass", Vector3(cab + (-0.2 if i == 0 else 0.2), 10.86, z), Vector3(0.05, 0.92, 2.73), dark)
+			for side in [-1.0, 1.0]:
+				Builder.add_detail(train, "MarkerLight", Vector3(cab + (-0.21 if i == 0 else 0.21), 9.12, z + side), Vector3(0.08, 0.32, 0.5), _glow(s, RED, 1.0) if i == 0 else white)
+
+	Architecture.Site.join_static(train, 180.0)
 
 static func _highway(s, life: Life, rng: RandomNumberGenerator, z: float, y: float, pillars: bool) -> void:
 	var deck: StandardMaterial3D = s.m(Color(0.11, 0.11, 0.14), 0.3, 0.7)
@@ -515,7 +590,12 @@ static func _street(s, rng: RandomNumberGenerator, plan: Plan) -> void:
 		s.box(x - 0.3, x + 0.3, -13.0, 13.0, 10.0, 13.6, s.m(Color(0.03, 0.02, 0.05)))
 		s.trim(x - 0.34, x + 0.34, -13.0, 13.0, 9.8, 10.0, _glow(s, color))
 		for side in [-1.0, 1.0]:
-			_text(s, ADS[(i + (0 if side < 0 else 3)) % ADS.size()], Vector3(x + side * 0.4, 11.8, 0), side * PI * 0.5, color, 1.5)
+			if i == 0 or i == 2:
+				Architecture.screen(s, Vector3(x + side * 0.62, 13.05, 0), side * PI * 0.5,
+					Vector2(25, 5.9), 0 if i == 0 else 2,
+					"ORBIT INDUSTRIES" if i == 0 else "NEKO-NET", "THE CITY RUNS ON CREDIT" if i == 0 else "MEMORY UPGRADES AVAILABLE", 20.0)
+			else:
+				_text(s, ADS[(i + (0 if side < 0 else 3)) % ADS.size()], Vector3(x + side * 0.4, 11.8, 0), side * PI * 0.5, color, 1.1)
 
 # Walkers go up and down a clear stretch of pavement.
 static func _walkers(s, life: Life, rng: RandomNumberGenerator, plan: Plan) -> void:
@@ -611,6 +691,15 @@ static func build(s) -> Life:
 	_skyline(s, rng)
 	_walkers(s, life, rng, plan)
 	Venues.commuters(life.crowd, rng)
+	Architecture.street_details(s)
+	var nightlife_rng := RandomNumberGenerator.new()
+	nightlife_rng.seed = 0xB491
+	for person in [
+		[Vector3(53, 0, 19.5), -0.8, "smoke"], [Vector3(55, 0, 19.2), 0.95, "phone"],
+		[Vector3(69, 0, 20.2), PI, "idle"], [Vector3(72, 0, 18.7), PI, "phone"],
+		[Vector3(128.3, 0, -21.9), -PI * 0.5, "work"],
+	]:
+		life.crowd.add(person[2], _look(nightlife_rng, nightlife_rng.randf() > 0.4, false), person[0], person[1])
 	return life
 
 # The moving things that must not be re-surfaced, and the node that drives everything.

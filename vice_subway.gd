@@ -37,6 +37,7 @@ static func build(s) -> void:
 		s.trim(x - 0.3, x + 0.3, -15.6, -11.6, BED, BED + 0.08, dark)
 		s.trim(x - 0.2, x + 0.2, -16.8, -16.7, -12.4, -12.0, red if x % 48 == 0 else white)
 	for i in 2:
+		var tile_band: StandardMaterial3D = s.m(Color("82694b") if i == 0 else Color("326d68"), 0.16, 0.57)
 		var side := -1.0 if i == 0 else 1.0
 		var name_: String = ["ORBIT STREET", "HARBOUR GATE"][i]
 		var x0 := -125.0 if i == 0 else 75.0
@@ -52,7 +53,19 @@ static func build(s) -> void:
 			s.box(x - 0.4, x + 0.4, -1.0, -0.2, PLATFORM, -10.0, steel)
 			s.trim(x - 3.0, x - 1.0, 0.8, 1.6, PLATFORM + 0.4, PLATFORM + 0.55, steel)
 			s.trim(x - 3.0, x + 3.0, -7.0, -6.6, -10.12, -10.0, white)
-		s.trim(x0 + 1.0, x1 - 1.0, 1.9, 2.0, -12.0, -11.85, cyan)
+		s.trim(x0 + 1.0, x1 - 1.0, 1.76, 2.0, -12.0, -11.75, tile_band)
+		for col in 16:
+			var cx := x0 + 1.0 + col * 3.0
+			s.trim(cx, cx + 2.93, 1.85, 2.0, -15.7, -13.4, tile_band)
+			if col % 5 == 0:
+				s.trim(cx + 0.38, cx + 1.47, 1.74, 1.89, -13.34, -12.19, dark)
+		_sign(s, "GOLDEN ORBIT / WIN BACK YOUR NIGHT" if i == 0 else "ORBIT INDUSTRIES / ACCESS CONTROL",
+			Vector3(mid, -11.87, 1.7), PI, Color("f7bf7d") if i == 0 else Color("9feddb"), 0.44)
+		_sign(s, "01  ORBIT STREET    --------    HARBOUR GATE  02", Vector3(mid, -14.91, 1.69),
+			PI, Color("f6d998") if i == 0 else Color("8cddd2"), 0.36)
+		for px in [mid - 17.0, mid + 17.0]:
+			s.trim(px - 1.1, px + 1.1, 1.74, 1.98, -15.7, -14.73, dark)
+			s.trim(px - 0.97, px + 0.97, 1.12, 1.77, -15.55, -15.43, steel)
 		for x in [mid - 14.0, mid + 14.0]:
 			_sign(s, name_, Vector3(x, -12.8, 1.9), PI, Color(0.9, 0.95, 1.0), 1.1)
 		_sign(s, "METRO  →  %s" % ["HARBOUR GATE", "ORBIT STREET"][i], Vector3(mid, -14.1, 1.9), PI, Color(1.0, 0.75, 0.2), 0.5)
@@ -83,6 +96,12 @@ static func build(s) -> void:
 		# The deep end of each hole is railed too: the stair is entered from the other.
 		s.box(near - 0.05, near + 0.05, e.position.y, e.end.y, 0.0, 1.1, steel)
 		s.box(foot - 0.05, foot + 0.05, d.position.y, d.end.y, HALL, HALL + 1.0, steel)
+		# The street canopy stays within the stairwell footprint.
+		s.trim(e.position.x - 0.17, e.end.x + 0.17, e.position.y - 0.37, e.end.y + 0.37, 3.57, 3.77, tile_band)
+		for px in [near, far]:
+			for pz in [e.position.y - 0.25, e.end.y + 0.17]:
+				s.trim(px - 0.10, px + 0.10, pz - 0.10, pz + 0.10, 0.07, 3.62, steel)
+		s.trim(e.position.x, e.end.x, e.position.y - 0.37, e.position.y - 0.29, 3.50, 3.65, yellow if i == 0 else cyan)
 		# The entrance seen from the street.
 		for z in [e.position.y - 0.4, e.end.y + 0.1]:
 			s.box(far - 0.15, far + 0.15, z, z + 0.3, 0.0, 4.0, steel)
@@ -121,6 +140,7 @@ static func transit(crowd) -> Node3D:
 
 static func graph(s) -> void:
 	for i in 2:
+		var tile_band: StandardMaterial3D = s.m(Color("82694b") if i == 0 else Color("326d68"), 0.16, 0.57)
 		var side := -1.0 if i == 0 else 1.0
 		var t := "w" if i == 0 else "e"
 		s.node("mh_" + t, Vector3(side * 120.5, 0.2, 12.0))

@@ -16,6 +16,7 @@ extends RefCounted
 #                   and two stairwells up to the surface; the street is cut open above the ramps
 #   motor pools     (-150, 115) and (150, -115): walled courtyards, a car and two bikes each
 
+const Architecture := preload("res://vice_architecture.gd")
 const Site := preload("res://arena_site.gd")
 const Art := preload("res://arena_art.gd")
 const Life := preload("res://vice_life.gd")
@@ -69,14 +70,20 @@ static func build(root: Node3D) -> Dictionary:
 	_casino(s, stone, glass, gold, magenta)
 	_club(s, stone, glass, blue, magenta)
 	_skywalk(s, stone, cold)
-	# ---- fillers: towers along the loop
-	var towers := [[-150, -115, -135, -90, 30], [-150, -120, -60, -25, 24], [118, 150, -60, -25, 24], [118, 150, 100, 135, 28],
-		[-25, 25, -140, -100, 20], [-25, 25, 105, 140, 20], [-225, -200, -60, 60, 26], [200, 225, -60, 60, 26]]
-	var i := 0
-	for t in towers:
-		s.box(t[0], t[1], t[2], t[3], 0, t[4], glass if i % 2 == 0 else stone)
-		s.trim(t[0] + 2, t[1] - 2, t[3], t[3] + 0.1, 6.8, 7.1, magenta if i % 2 == 0 else blue)
-		i += 1
+	# These are the original filler lots, including the two long boulevard walls.
+	var blocks := [
+		[Rect2(-150, -135, 35, 45), 119.0, Architecture.Family.CORPORATE],
+		[Rect2(-150, -60, 30, 35), 52.0, Architecture.Family.LUXURY],
+		[Rect2(118, -60, 32, 35), 61.0, Architecture.Family.ELECTRONICS],
+		[Rect2(118, 100, 32, 35), 48.0, Architecture.Family.UTILITY],
+		[Rect2(-25, -140, 50, 40), 158.0, Architecture.Family.HOTEL],
+		[Rect2(-25, 105, 50, 35), 55.0, Architecture.Family.APARTMENTS],
+		[Rect2(-225, -60, 25, 120), 39.0, Architecture.Family.ENTERTAINMENT],
+		[Rect2(200, -60, 25, 120), 58.0, Architecture.Family.APARTMENTS],
+	]
+	for i in blocks.size():
+		var block: Array = blocks[i]
+		Architecture.block(s, block[0], block[1], block[2], 0x71CE + i * 631)
 	# distant towers as landmarks, outside the play space
 	for x in range(-200, 201, 100):
 		s.trim(x - 8, x + 8, -230, -214, 0, 70 + (absi(x) % 3) * 20, glass)
@@ -95,10 +102,12 @@ static func build(root: Node3D) -> Dictionary:
 	fence.top = 70.0
 	root.add_child(fence)
 	var life := Life.build(s)
+	Architecture.landmarks(s)
 	Art.dress(root, "vice", Site.road_segments(s.vnodes, s.vedges))
 	_nightlife(s)
 	Site.join_static(root)
 	Life.start(s, life)
+	Architecture.atmosphere(s)
 	return s.info(-26.0)
 
 # A deep proscenium around the existing six-metre openings. Recesses and

@@ -187,7 +187,7 @@ static func _material(tint: Color, mode: int, theme: String, variant: int = 0) -
 
 # Signs and lamp heads already in the map become the lights the surfaces catch: [position, colour, reach].
 static func _lights(root: Node3D) -> Array:
-	var lights: Array = []
+	var lights: Array = root.get_meta("vice_screen_spill", []).duplicate()
 	for label: Label3D in root.find_children("*", "Label3D", true, false):
 		var tall := label.pixel_size * label.font_size
 		if tall >= 0.5 and absf(label.position.x) < 245.0 and absf(label.position.z) < 206.0:
@@ -272,7 +272,7 @@ static func dress(root: Node3D, theme: String, roads: PackedVector4Array = Packe
 		if size.x * size.z >= 60.0 and minf(size.x, size.z) >= 2.0 and (absf(top) <= 0.05 or (top < -4.0 and size.y <= 2.5)):
 			mode = 0
 			tint = t.street
-		elif t.facades and size.y >= 9.0 and maxf(size.x, size.z) >= 8.0:
+		elif t.facades and not piece.get_parent().has_meta("modelled_facade") and size.y >= 9.0 and maxf(size.x, size.z) >= 8.0:
 			mode = 1
 			variant = posmod(int(at.x * 0.37) + int(at.z * 0.73), 3)
 		elif mat.metallic >= 0.5 and minf(size.x, size.z) <= 8.0:

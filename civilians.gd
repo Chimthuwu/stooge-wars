@@ -73,6 +73,8 @@ class Person extends AnimatableBody3D:
 	var drinking := false
 	var seated := 1.0
 	var cup: MeshInstance3D
+	var pocket_prop: MeshInstance3D
+	var breath: MeshInstance3D
 
 	var headless := false
 
@@ -122,11 +124,39 @@ func add(role: String, look: Array, at: Vector3, yaw: float, extra: Dictionary =
 	var glow := Fighter.glow_of(look)
 	p.parts = Fighter.build(rig, look, Builder.create_material(glow, 0.3, 0.5, glow, 0.75))
 	p.parts.gun.visible = false
+	if role in ["phone", "smoke"]:
+		_pocket_prop(p)
 	for mesh: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	people.append(p)
 	return p
+
+func _pocket_prop(p: Person) -> void:
+	var smoking := p.role == "smoke"
+	var prop := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.014, 0.014, 0.083) if smoking else Vector3(0.071, 0.14, 0.012)
+	prop.mesh = box
+	prop.position = Vector3(0, -0.31, -0.057)
+	var tint := Color("ceae79") if smoking else Color("6394ac")
+	prop.material_override = Builder.create_material(tint, 0.12, 0.6, tint, 0.22)
+	p.parts.r_elbow.add_child(prop)
+	p.pocket_prop = prop
+	if smoking:
+		var breath := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radial_segments = 6
+		sphere.rings = 4
+		breath.mesh = sphere
+		var haze := StandardMaterial3D.new()
+		haze.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		haze.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		haze.albedo_color = Color(0.53, 0.49, 0.55, 0.19)
+		breath.material_override = haze
+		breath.visible = false
+		p.add_child(breath)
+		p.breath = breath
 
 # seat_top is the actual top of the stool, in the crowd's local coordinates.
 func sit(look: Array, seat_top: Vector3, yaw: float, drinking := false, stool := 0.55) -> Person:
@@ -334,7 +364,27 @@ func _physics_process(delta: float) -> void:
 		else:
 			Fighter.animate(p.parts, p.state, velocity, delta, 0.0)
 			p.parts.r_elbow.rotation.x = p.parts.l_elbow.rotation.x   # no gun to hold up
+		if is_instance_valid(p.pocket_prop):
+			_pocket_pose(p, t, velocity == Vector3.ZERO and p.flee <= 0.0)
 		_show_pose(p.parts)
+
+func _pocket_pose(p: Person, t: float, at_ease: bool) -> void:
+	p.pocket_prop.visible = at_ease
+	var phase := fposmod(t + p.number * 1.83, 9.7)
+	if is_instance_valid(p.breath):
+		var exhale := clampf((phase - 2.5) / 1.3, 0.0, 1.0)
+		p.breath.visible = at_ease and exhale > 0.0 and exhale < 1.0
+		p.breath.position = Vector3(exhale * 0.12, 1.52 + exhale * 0.52, -0.16 - exhale * 0.51)
+		p.breath.scale = Vector3(0.09, 0.055, 0.08) * (0.25 + exhale)
+	if not at_ease:
+		return
+	var lift := smoothstep(0.25, 0.88, phase) * (1.0 - smoothstep(2.08, 2.65, phase))
+	if p.role == "smoke":
+		p.parts.r_shoulder.rotation.x = lerpf(0.20, 1.10, lift)
+		p.parts.r_elbow.rotation.x = lerpf(0.23, 1.64, lift)
+	else:
+		p.parts.r_shoulder.rotation.x = 0.47 + 0.13 * lift
+		p.parts.r_elbow.rotation.x = 1.26 + 0.10 * lift
 
 # Straight away from the noise, stopping at whatever is in the road.
 func _run(p: Person, delta: float) -> Vector3:

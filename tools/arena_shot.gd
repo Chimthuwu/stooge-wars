@@ -74,6 +74,18 @@ const SHOTS := {
 		["vice_stripclub", Vector3(35.9, 0.8, -115), Vector3(45, 0.6, -110), "the Velvet Room"],
 		["vice_parlour", Vector3(89.4, 0.6, -99.4), Vector3(95.5, 0.4, -95), "the parlour reception"],
 		["vice_market", Vector3(-118, 3.5, 33), Vector3(-114, 1.5, 62), "the night market"],
+		["vice_kaiju", Vector3(-104, 0.55, -4), Vector3(-135, 59, -38), "the Stooge Kaiju from the strip"],
+		["vice_led", Vector3(-93, 0.35, 5), Vector3(-134, 19, -26), "the Golden Orbit displays"],
+		["vice_hotel_view", Vector3.ZERO, Vector3.ZERO, "Love.exe above House of Lanterns"],
+		["vice_izakaya_out", Vector3.ZERO, Vector3.ZERO, "the Golden Crane entrance"],
+		["vice_izakaya_in", Vector3.ZERO, Vector3.ZERO, "inside the Golden Crane"],
+		["vice_electronics", Vector3(116, 0.3, -15), Vector3(134, 4.7, -24), "Phosphor Electronics"],
+		["vice_residential", Vector3(192, 0.4, 13), Vector3(207, 13, -25), "apartments over the east boulevard"],
+		["vice_approach", Vector3(9, 0.6, -174), Vector3(0, 9, -184), "the west station approach"],
+		["vice_smokers", Vector3(45, 0.45, 15), Vector3(54, 1.7, 20), "Afterlife smoking bay"],
+		["vice_street_skyline", Vector3(-37, 0.5, 1), Vector3(-53, 59, -102), "skyline from the central strip"],
+		["vice_rooftop_skyline", Vector3(-64, 16, -33), Vector3(-137, 51, -42), "above the casino roof"],
+		["vice_vehicle_approach", Vector3(-163, 2.5, 1), Vector3(-103, 8, -2), "hover car chase camera approaching the strip"],
 		["vice_venue_street", Vector3(20, 4, -84), Vector3(40, 3, -112), "a venue from the street"],
 	],
 	MapCatalog.FOUNDRY: [
@@ -88,12 +100,24 @@ var shot := 0
 var maps: Array = []
 var wait := 0
 var path := "user://arenashots"
+var perf := false
+var samples: Array[float] = []
+var car_view := false
+var selected: PackedStringArray
 
 func _initialize() -> void:
+	# A fixed viewport lets matched captures and timed passes use the same render size.
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty():
+		path = args[0]
+	perf = "perf" in args
+	selected = OS.get_environment("VIEWS").split(",", false)
+	if perf and selected.is_empty():
+		selected = PackedStringArray(["vice_strip", "vice_overview", "vice_market", "vice_platform"])
 	game = load("res://Main.tscn").instantiate()
 	root.add_child(game)
 
-func _process(_delta: float) -> bool:
+func _process(delta: float) -> bool:
 	if game.warming:
 		return false
 	frame += 1
@@ -109,32 +133,76 @@ func _process(_delta: float) -> bool:
 		wait -= 1
 		return false
 	var views: Array = SHOTS[maps[map_index]]
+	if not selected.is_empty():
+		views = views.filter(func(camera_view): return camera_view[0] in selected)
+	if views.is_empty():
+		return _next_map()
 	var view: Array = views[shot]
-	game.player.global_position = view[1]
-	game.player.velocity = Vector3.ZERO
+	var pose: Array = game.arena_root.get_meta(view[0], [view[1], view[2]])
+	if view[0] == "vice_vehicle_approach" and game.riding.active():
+		if not car_view:
+			var car = game.riding.manager.all().filter(func(vehicle): return vehicle.kind == "car")[0]
+			car.global_position = Vector3(-161, 0.8, 0)
+			car.rotation.y = -PI * 0.5
+			game.riding.manager.occupy(car.vid, 0, game.mp.me())
+			game.riding._board(car, 0)
+			game.camera.rotation = Vector3(-0.20, 0, 0)
+			car_view = true
+			wait = 24
+			return false
+	else:
+		if car_view:
+			game.riding.leave_now()
+			car_view = false
+		game.player.global_position = pose[0]
+		game.player.velocity = Vector3.ZERO
+		game.camera.look_at(pose[1], Vector3.UP)
 	game.health = 100.0
-	game.camera.look_at(view[2], Vector3.UP)
-	if frame % 3 == 0:
+	if perf:
+		if frame % 3 != 0 and samples.is_empty():
+			return false
+		samples.append(delta * 1000.0)
+		if samples.size() < 150:
+			return false
+		var mean := 0.0
+		for ms in samples:
+			mean += ms / samples.size()
+		samples.sort()
+		print("PERF %s %.1f fps, p95 %.1f ms, %d draws" % [
+			view[0], 1000.0 / mean, samples[142], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+		samples.clear()
+	elif frame % 3 != 0:
+		return false
+	if not perf:
 		var image: Image = root.get_viewport().get_texture().get_image()
 		image.save_png("%s/%s.png" % [path, view[0]])
 		print("SHOT %s — %s" % [view[0], view[3]])
-		shot += 1
-		if shot >= views.size():
-			shot = 0
-			map_index += 1
-			if map_index >= maps.size():
-				quit(0)
-				return true
-			_build(maps[map_index])
-		wait = 6
+	shot += 1
+	if shot >= views.size():
+		return _next_map()
+	wait = 25 if perf else 6
+	return false
+
+func _next_map() -> bool:
+	shot = 0
+	map_index += 1
+	if map_index >= maps.size():
+		quit(0)
+		return true
+	_build(maps[map_index])
 	return false
 
 func _build(index: int) -> void:
 	game.arena_choice = index
 	game.mp.bot_count = 0
+	if index == MapCatalog.VICE_DISTRICT and not perf:
+		game.mp.vehicles_on = true
 	game.game_state = "title"
 	game._build_arena()
 	# The menu is the front end, not the map: step out of it before the camera moves.
+	if perf:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
 	game.game_state = "playing"
 	if is_instance_valid(game.screen):
 		game.screen.visible = false
