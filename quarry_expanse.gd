@@ -121,6 +121,7 @@ static func build(root: Node3D) -> Dictionary:
 		_haul_roads()
 		_rock_stairs()
 		_plant()
+		_extras_half()
 		_footbridge()
 		_knuckle()
 		_crane_tower()
@@ -133,6 +134,7 @@ static func build(root: Node3D) -> Dictionary:
 	_workshop()
 	_loadout()
 	_eye()
+	_extras_shared()
 	_backdrop()
 	_shared_graph()
 	_berms()
@@ -790,6 +792,121 @@ static func _kilns() -> void:
 		_vbox("sheet", Transform3D(Basis(), tower + Vector3.UP * 66), Vector3(18, 9, 18), oxide)
 		_tube("steel", tower + Vector3.UP * 64, hub + Vector3.UP * 53, 2.5, shale, 8)
 		_tube("glow", tower + Vector3.UP * 70, tower + Vector3.UP * 72, 0.6, Color(0.8, 0.1, 0.04))
+
+# Extra mechanical detail on the plant and screen house: rooftop dust extraction, vents and
+# interior cabinets and pipe runs. All of it is decorative geometry outside the walkways.
+static func _extras_half() -> void:
+	var g := "Extras_" + _tag
+	var steel := Color(0.42, 0.4, 0.37)
+	var rust := Color(0.46, 0.3, 0.19)
+	var dark := Color(0.14, 0.14, 0.14)
+	var yellow := Color(0.84, 0.62, 0.2)
+	var blue := Color(0.28, 0.38, 0.42)
+	# Rooftop cyclone bank and baghouse east of the head house.
+	for cz in [-15.4, -12.6]:
+		_cyl("steel", _p(136.4, 14.9, cz), 0.26, 1.2, 0.9, rust, 12)
+		_cyl("steel", _p(136.4, 15.8, cz), 1.2, 1.02, 4.0, steel, 12)
+		_cyl("steel", _p(136.4, 19.8, cz), 1.06, 0.5, 0.35, rust, 12)
+		for lx in [-1.0, 1.0]:
+			for lz in [-0.85, 0.85]:
+				_D("steel", 136.4 + lx, 14.45, cz + lz, 0.16, 0.9, 0.16, dark)
+		_D("steel", 136.4, 15.8, cz, 2.6, 0.14, 2.6, dark)
+	_D("steel", 132.0, 18.6, -14.0, 9.0, 1.05, 1.05, steel)
+	_D("steel", 134.4, 18.0, -14.0, 0.5, 0.6, 2.2, rust)
+	_B(g, 136.2, 14.0, -9.4, 139.2, 16.6, -4.4, "steel", blue, false)
+	_D("steel", 137.7, 16.72, -6.9, 2.8, 0.14, 4.8, dark)
+	for k in 4:
+		_D("dark", 137.7, 15.6, -8.8 + k * 1.3, 0.1, 0.9, 0.9, dark)
+	_D("steel", 135.9, 15.4, -6.9, 0.3, 1.4, 1.4, rust)
+	_tube("steel", _p(137.7, 16.7, -5.0), _p(137.7, 22.4, -5.0), 0.42, steel, 8)
+	_tube("steel", _p(137.7, 22.4, -5.0), _p(137.7, 23.2, -5.0), 0.62, rust, 8)
+	_D("blink", 137.7, 23.35, -5.0, 0.24, 0.24, 0.24, Color.WHITE)
+	# Low monitor vents on the west roof.
+	for vx in [117.2, 119.6]:
+		_D("steel", vx, 14.55, 10.5, 1.1, 0.9, 1.1, steel)
+		_D("dark", vx, 15.02, 10.5, 0.86, 0.1, 0.86, dark)
+		_D("steel", vx, 15.12, 10.5, 1.24, 0.1, 1.24, rust)
+	for vx in [119.0, 121.6]:
+		_D("steel", vx, 14.4, 14.4, 0.8, 0.6, 0.8, steel)
+		_D("dark", vx, 14.74, 14.4, 0.6, 0.08, 0.6, dark)
+	# Control cabinets and switchgear on the ground floor, against the walls.
+	for cz in [-16.4, -15.2, -14.0]:
+		_D("steel", 115.65, 1.15, cz, 0.85, 2.3, 1.05, dark)
+		_D("steel", 115.65, 2.34, cz, 0.95, 0.1, 1.14, steel)
+		for k in 3:
+			_D("glow", 116.1, 1.55 + (k % 2) * 0.3, cz - 0.28 + k * 0.28, 0.04, 0.09, 0.1, Color(1.0, 0.62, 0.28))
+	for cz in [13.2, 14.4]:
+		_D("steel", 139.0, 1.0, cz, 0.75, 2.0, 1.0, blue)
+		_D("glow", 138.6, 1.45, cz, 0.04, 0.1, 0.34, Color(1.0, 0.42, 0.2))
+	# Pipe header along the inner south wall and drops around the bay.
+	_D("steel", 127.0, 5.9, 19.1, 21.0, 0.34, 0.34, rust)
+	_D("steel", 127.0, 5.45, 19.12, 19.0, 0.2, 0.2, blue)
+	for px in [118.0, 121.4, 134.6, 137.0]:
+		_tube("steel", _p(px, 5.9, 19.1), _p(px, 0.6, 19.1), 0.16, rust, 6)
+		_D("steel", px, 3.4, 19.02, 0.34, 0.2, 0.3, dark)
+		_D("steel", px, 4.6, 19.02, 0.34, 0.2, 0.3, dark)
+	for px in [120.2, 133.8]:
+		_tube("steel", _p(px, 5.4, 18.6), _p(px, 5.4, 6.2), 0.2, rust, 6)
+	# Hydraulic cylinders and hoses at the crusher base.
+	for side in [-1.0, 1.0]:
+		for hx in [123.6, 130.4]:
+			_tube("steel", _p(hx, 0.2, 6.0 + side * 1.6), _p(hx + side * 0.3, 2.6, 6.0 + side * 0.6), 0.22, steel, 8)
+			_tube("dark", _p(hx, 2.5, 6.0 + side * 0.65), _p(hx, 3.5, 6.0 + side * 0.15), 0.1, dark, 6)
+		_D("hazard", 127, 5.52, 6.72, 2.4, 0.1, 0.1, yellow)
+	# Pit-side facade: steel buttresses, cross bracing, external duct rises, ladder and name sign.
+	for bz in [-18.4, -11.0, 11.0, 18.4]:
+		_D("steel", 113.72, 7.0, bz, 0.55, 14.0, 0.8, steel)
+		_D("hazard", 113.5, 1.0, bz, 0.4, 2.0, 0.52, yellow)
+		for ky in [4.6, 9.0]:
+			_D("steel", 113.9, ky, bz, 0.8, 0.3, 1.0, rust)
+	_tube("steel", _p(113.6, 1.4, -18.4), _p(113.6, 9.4, -11.0), 0.15, rust, 6)
+	_tube("steel", _p(113.6, 9.4, -18.4), _p(113.6, 1.4, -11.0), 0.13, steel, 6)
+	_tube("steel", _p(113.6, 1.4, 11.0), _p(113.6, 9.4, 18.4), 0.15, rust, 6)
+	_tube("steel", _p(113.6, 9.4, 11.0), _p(113.6, 1.4, 18.4), 0.13, steel, 6)
+	for dz in [-15.2, 15.2]:
+		_tube("steel", _p(113.45, 4.2, dz), _p(113.45, 13.9, dz), 0.56, rust, 8)
+		_D("steel", 113.7, 3.4, dz, 1.25, 1.5, 2.7, rust)
+		_D("steel", 113.1, 3.4, dz, 0.24, 0.24, 3.0, dark)
+		_D("steel", 113.45, 13.9, dz, 0.8, 0.5, 0.9, steel)
+		_tube("steel", _p(113.45, 13.9, dz), _p(119.0, 14.9, dz), 0.5, steel, 8)
+		for ly in [5.4, 7.2, 9.0, 10.8, 12.6]:
+			_D("steel", 113.35, ly, dz + 1.3, 0.34, 0.12, 0.5, dark)
+	for ry in range(1, 13):
+		_D("steel", 113.42, float(ry), -11.0, 0.08, 0.1, 0.62, dark)
+	var wall_sign := Label3D.new()
+	wall_sign.text = "CRUSHER No.2" if _s > 0.0 else "SCREEN HOUSE"
+	wall_sign.font_size = 110
+	wall_sign.pixel_size = 0.032
+	wall_sign.modulate = Color(1.0, 0.78, 0.42)
+	wall_sign.outline_size = 0
+	wall_sign.double_sided = false
+	wall_sign.position = _p(113.86, 12.3, 0.0)
+	wall_sign.rotation.y = -PI * 0.5 if _s > 0.0 else PI * 0.5
+	wall_sign.visibility_range_end = 150.0
+	_root.add_child(wall_sign)
+
+# Shared extras: workshop roof vents, loadout service pipes and lamp fittings.
+static func _extras_shared() -> void:
+	var steel := Color(0.42, 0.44, 0.46)
+	var rust := Color(0.42, 0.27, 0.17)
+	var dark := Color(0.13, 0.13, 0.13)
+	for sx in [28.0, 40.0, 52.0, 64.0, 76.0]:
+		_cyl("steel", Vector3(sx, 11.0, -99.0), 0.4, 0.34, 2.6, steel, 10)
+		_cyl("steel", Vector3(sx, 13.6, -99.0), 0.6, 0.2, 0.4, rust, 10)
+		_D("steel", sx, 11.35, -99.0, 1.0, 0.14, 1.0, dark)
+	_D("steel", 52.0, 11.5, -99.4, 58.0, 0.24, 0.24, rust)
+	for sx in [25.0, 79.0]:
+		_cyl("steel", Vector3(sx, 11.0, -118.5), 0.34, 0.3, 2.0, steel, 10)
+		_cyl("steel", Vector3(sx, 13.0, -118.5), 0.52, 0.18, 0.35, rust, 10)
+	# Loadout: service lines under the deck and warning beacons on the silo catwalk.
+	for corner in [Vector2(-70.0, 97.5), Vector2(-34.0, 97.5), Vector2(-70.0, 122.5), Vector2(-34.0, 122.5)]:
+		_D("steel", corner.x, 9.4, corner.y, 0.22, 0.9, 0.22, dark)
+		_D("blink", corner.x, 9.95, corner.y, 0.24, 0.24, 0.24, Color.WHITE)
+	_D("steel", -52.0, 8.5, 102.0, 36.0, 0.34, 0.34, rust)
+	_D("steel", -52.0, 8.05, 102.0, 34.0, 0.2, 0.2, steel)
+	for px in [-69.0, -56.0, -43.0, -34.0]:
+		_tube("steel", Vector3(px, 8.4, 102.0), Vector3(px, 4.2, 102.0), 0.14, rust, 6)
+		_D("steel", px, 4.1, 102.0, 0.34, 0.2, 0.34, dark)
 
 static func _highwall() -> void:
 	var rng := RandomNumberGenerator.new()

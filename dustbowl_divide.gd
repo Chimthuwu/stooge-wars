@@ -1593,74 +1593,360 @@ static func _town_clear(site: Site, p: Vector2, room: float) -> bool:
 static func _town(site: Site) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90417
-	var adobe := [Color(0.84, 0.72, 0.55), Color(0.78, 0.63, 0.47), Color(0.88, 0.79, 0.64), Color(0.70, 0.56, 0.43)]
 	var centres := [Vector2(-135, 62), Vector2(135, -62), Vector2(-70, 110), Vector2(70, -105), Vector2(-135, -72), Vector2(135, 78),
 		Vector2(55, 120), Vector2(-48, -112), Vector2(-178, 130), Vector2(178, -128), Vector2(182, 138), Vector2(-188, -105)]
 	var taken: Array = []
+	var built: Array = []
 	var index := 0
 	var bars := 0
+	var bar_centres: Array = []
 	var crowd := Civilians.new()
 	crowd.name = "PortCivilians"
 	site.root.add_child(crowd)
 	PortExpansion.build(site, crowd)
 	for centre: Vector2 in centres:
 		var made := 0
-		for attempt in 70:
-			if made >= 4:
+		for attempt in 140:
+			if made >= 7:
 				break
-			var r := 6.4 if bars < 3 and made == 0 else rng.randf_range(3.0, 5.6)
-			var p := centre + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, 34.0)
+			var want_bar: bool = bars < 3 and made == 0
+			var r := 6.4 if want_bar else rng.randf_range(3.7, 5.3)
+			var p := centre + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, 23.0)
 			if not _town_clear(site, p, r + 1.0):
 				continue
 			var crowded := false
 			for other: Vector3 in taken:
-				if Vector2(other.x, other.y).distance_to(p) < other.z + r + 2.5:
+				if Vector2(other.x, other.y).distance_to(p) < other.z + r + 1.4:
 					crowded = true
+					break
 			if crowded:
 				continue
+			if want_bar:
+				# Cantinas need a level pad at both doorways so steps meet the ground cleanly.
+				var hi0 := ground(p.x, p.y)
+				var lo0 := hi0
+				for dx: float in [-3.5, 0.0, 3.5]:
+					for dz: float in [-4.8, -4.0, 0.0, 4.0, 4.8]:
+						var g0 := ground(p.x + dx, p.y + dz)
+						hi0 = maxf(hi0, g0)
+						lo0 = minf(lo0, g0)
+				if hi0 - lo0 > 0.6:
+					continue
 			taken.append(Vector3(p.x, p.y, r))
 			made += 1
 			index += 1
-			var base := Vector3(p.x, ground(p.x, p.y) - 0.6, p.y)
-			if bars < 3 and made == 1:
+			if want_bar:
 				var top := ground(p.x, p.y)
 				for dx in [-3.5, 0.0, 3.5]:
 					for dz in [-4.0, 0.0, 4.0]:
 						top = maxf(top, ground(p.x + dx, p.y + dz))
 				PortBars.build(site, Vector3(p.x, top + 0.03, p.y), bars, crowd)
+				bar_centres.append(Vector3(p.x, top + 0.03, p.y))
+				built.append({"pos": Vector3(p.x, top, p.y), "top": top + 3.9, "r": 6.0, "kind": "bar"})
 				bars += 1
 				continue
-			var tint: Color = adobe[index % 4]
-			var wall := rng.randf_range(2.6, 3.6)
-			site.geo.prism("concrete", base, r, r * 0.95, wall + 0.6, 14, tint)
-			site.geo.blob("concrete", base + Vector3(0, wall + 0.6, 0), Vector3(r * 0.95, r * 0.55, r * 0.95), tint.lightened(0.06), 900 + index, 0.0, 14, 7, 0.02)
-			site.solid_cyl(base, r, wall + 0.6 + r * 0.42)
-			# A doorway with a lit seam over it, and small warm windows round the wall.
-			var face := rng.randf() * TAU
-			var out := Vector3(sin(face), 0, cos(face))
-			var turn := Basis(Vector3.UP, face)
-			site.geo.box("metal", base + out * r + Vector3(0, 1.75, 0), Vector3(1.5, 2.3, 0.5), Color(0.10, 0.07, 0.06), turn)
-			site.geo.box(["neon_cyan", "neon_magenta", "lamp"][index % 3], base + out * (r + 0.1) + Vector3(0, 3.05, 0), Vector3(1.9, 0.13, 0.45), Color.WHITE, turn)
-			for k in 3:
-				var a := face + 1.3 + k * 1.55
-				var side := Vector3(sin(a), 0, cos(a))
-				site.geo.box("lamp", base + side * (r * 0.985) + Vector3(0, 2.45, 0), Vector3(0.75, 0.55, 0.3), Color.WHITE, Basis(Vector3.UP, a))
-			if made == 1:
-				# Each cluster has a moisture tower: a mast with fins and a light on top.
-				for tries in 12:
-					var q := p + Vector2.from_angle(rng.randf() * TAU) * (r + rng.randf_range(3.0, 7.0))
-					if not _town_clear(site, q, 1.2):
-						continue
-					var foot := Vector3(q.x, ground(q.x, q.y) - 0.3, q.y)
-					var tall := rng.randf_range(7.5, 11.5)
-					site.geo.prism("metal", foot, 0.42, 0.22, tall, 8, Color(0.55, 0.50, 0.43))
-					for f in 4:
-						site.geo.box("metal", foot + Vector3(0, tall * (0.45 + f * 0.12), 0), Vector3(2.1 - f * 0.3, 0.14, 0.55), Color(0.40, 0.36, 0.31), Basis(Vector3.UP, f * 0.8))
-					site.geo.box(["neon_magenta", "neon_cyan"][index % 2], foot + Vector3(0, tall + 0.35, 0), Vector3(0.28, 0.9, 0.28), Color.WHITE)
-					site.solid_cyl(foot, 0.45, tall)
+			built.append(_adobe_building(site, p, rng, index, r))
+		if made > 0:
+			# A moisture tower per cluster, on a clear lot near the first building.
+			for tries in 18:
+				var q := centre + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(7.0, 15.0)
+				if _town_clear(site, q, 1.3):
+					_moisture_tower(site, q, rng, index)
 					break
-		if made > 0 and site.root.get_child_count() < 4000:
-			site.light(Vector3(centre.x, ground(centre.x, centre.y) + 6.0, centre.y), Color(1.0, 0.60, 0.32), 30.0)
+			# Warm cluster light: keeps the settlement readable as a group at night.
+			var glow := OmniLight3D.new()
+			glow.light_color = Color(1.0, 0.54, 0.25)
+			glow.light_energy = 6.5
+			glow.omni_range = 42.0
+			glow.omni_attenuation = 0.75
+			glow.shadow_enabled = false
+			glow.position = Vector3(centre.x, ground(centre.x, centre.y) + 5.0, centre.y)
+			site.root.add_child(glow)
+	_connect_town(site, built, rng)
+	_town_square(site, centres, built, rng)
+	if not bar_centres.is_empty():
+		var b0: Vector3 = bar_centres[0]
+		site.root.set_meta("dustbowl_cantina_out", [b0 + Vector3(3.4, 2.3, 10.8), b0 + Vector3(-0.8, 2.1, 3.4)])
+		site.root.set_meta("dustbowl_cantina_in", [b0 + Vector3(0.5, 1.66, -3.1), b0 + Vector3(-0.7, 1.1, 1.8)])
+		site.root.set_meta("dustbowl_cantina_night", [b0 + Vector3(3.4, 2.3, 10.8), b0 + Vector3(-0.8, 2.1, 3.4)])
+
+# One adobe or weathered-concrete building family: flat roofs with parapets, shaded doorways,
+# shopfronts, wings, courtyard walls, round towers, rooftop tanks and grounded clutter.
+static func _adobe_building(site: Site, p: Vector2, rng: RandomNumberGenerator, index: int, clearance: float) -> Dictionary:
+	var palette := [Color(0.84, 0.72, 0.55), Color(0.78, 0.63, 0.47), Color(0.88, 0.79, 0.64), Color(0.70, 0.56, 0.43), Color(0.80, 0.75, 0.66)]
+	var family := index % 4
+	var w := 6.0 + rng.randf_range(-0.4, 0.6)
+	var d := 4.4 + rng.randf_range(-0.3, 0.5)
+	var h := 3.1
+	if family == 2:
+		h = 4.5
+	elif family == 3:
+		h = 3.5
+	var tint: Color = palette[index % 5] if family != 3 else Color(0.67, 0.64, 0.59)
+	var yaw: float = float(index % 4) * PI * 0.5 + rng.randf_range(-0.12, 0.12)
+	var basis := Basis(Vector3.UP, yaw)
+	var floor_y := ground(p.x, p.y)
+	for corner: Vector2 in [Vector2(-w * 0.5, -d * 0.5), Vector2(w * 0.5, -d * 0.5), Vector2(-w * 0.5, d * 0.5), Vector2(w * 0.5, d * 0.5)]:
+		var q: Vector2 = p + Vector2(cos(yaw) * corner.x + sin(yaw) * corner.y, -sin(yaw) * corner.x + cos(yaw) * corner.y)
+		floor_y = maxf(floor_y, ground(q.x, q.y))
+	var o := Vector3(p.x, floor_y, p.y)
+	var dark := Color(0.12, 0.09, 0.07)
+	var wood := Color(0.34, 0.22, 0.13)
+	var cloths := [Color(0.72, 0.60, 0.44), Color(0.62, 0.32, 0.24), Color(0.40, 0.46, 0.44), Color(0.78, 0.70, 0.55)]
+	var canvas: Color = cloths[index % 4]
+	var part := func(local: Vector3, size: Vector3, color: Color, solid := false, mat := "concrete", turn := 0.0) -> void:
+		var at: Vector3 = o + basis * local
+		var b := basis * Basis(Vector3.UP, turn)
+		site.geo.box(mat, at, size, color, b)
+		if solid:
+			site.solid(at, size, b)
+	# Foundation apron, main walls, base shadow and roof slab with parapets.
+	part.call(Vector3(0, -0.55, 0), Vector3(w + 0.6, 1.5, d + 0.6), tint.darkened(0.24))
+	part.call(Vector3(0, h * 0.5, 0), Vector3(w, h, d), tint, true)
+	part.call(Vector3(0, 0.2, 0), Vector3(w + 0.1, 0.4, d + 0.1), tint.darkened(0.15))
+	part.call(Vector3(0, h + 0.06, 0), Vector3(w + 0.32, 0.12, d + 0.32), tint.lightened(0.05))
+	part.call(Vector3(0, h + 0.34, d * 0.5 + 0.04), Vector3(w + 0.32, 0.46, 0.24), tint.darkened(0.07))
+	part.call(Vector3(0, h + 0.34, -d * 0.5 - 0.04), Vector3(w + 0.32, 0.46, 0.24), tint.darkened(0.07))
+	for sx: float in [-1.0, 1.0]:
+		part.call(Vector3(sx * (w * 0.5 + 0.04), h + 0.34, 0), Vector3(0.24, 0.46, d - 0.2), tint.darkened(0.07))
+	# Doorway, frame, step and warm lamp.
+	var door_x: float = rng.randf_range(-(w * 0.5 - 1.4), w * 0.5 - 1.4)
+	var zf: float = d * 0.5 + 0.05
+	part.call(Vector3(door_x, 1.1, zf), Vector3(1.2, 2.2, 0.14), dark)
+	for sx: float in [-1.0, 1.0]:
+		part.call(Vector3(door_x + sx * 0.7, 1.15, zf + 0.05), Vector3(0.16, 2.3, 0.22), wood)
+	part.call(Vector3(door_x, 2.34, zf + 0.06), Vector3(1.72, 0.2, 0.26), wood)
+	part.call(Vector3(door_x, 0.09, zf + 0.42), Vector3(1.8, 0.18, 0.8), tint.darkened(0.12))
+	part.call(Vector3(door_x, 2.58, zf + 0.16), Vector3(0.36, 0.2, 0.26), Color(1.0, 0.76, 0.5), false, "lamp")
+	# Small recessed windows with shutters; some are lit from inside.
+	for wx: float in [-w * 0.3, w * 0.3]:
+		if absf(wx - door_x) < 1.2:
+			continue
+		part.call(Vector3(wx, 1.95, zf), Vector3(0.86, 0.86, 0.1), dark)
+		for sx: float in [-1.0, 1.0]:
+			part.call(Vector3(wx + sx * 0.52, 1.95, zf + 0.04), Vector3(0.22, 0.96, 0.14), wood)
+		if rng.randf() < 0.5:
+			part.call(Vector3(wx, 1.95, zf + 0.07), Vector3(0.55, 0.6, 0.06), Color(1.0, 0.72, 0.44), false, "lamp")
+	for sx: float in [-1.0, 1.0]:
+		for wz: float in [-d * 0.22, d * 0.22]:
+			if rng.randf() < 0.7:
+				part.call(Vector3(sx * (w * 0.5 + 0.05), 2.0, wz), Vector3(0.1, 0.74, 0.74), dark)
+				if rng.randf() < 0.4:
+					part.call(Vector3(sx * (w * 0.5 + 0.08), 2.0, wz), Vector3(0.06, 0.5, 0.5), Color(1.0, 0.72, 0.44), false, "lamp")
+	# Shaded porch over the doorway.
+	part.call(Vector3(door_x, 2.72, zf + 0.55), Vector3(2.9, 0.08, 1.3), canvas)
+	for sx: float in [-1.0, 1.0]:
+		part.call(Vector3(door_x + sx * 1.28, 1.35, zf + 1.05), Vector3(0.09, 2.7, 0.09), wood)
+	part.call(Vector3(door_x, 2.66, zf + 1.16), Vector3(2.96, 0.1, 0.12), wood)
+	# Family details.
+	if family == 0:
+		# Roof room, water tank and a washing line.
+		part.call(Vector3(-w * 0.2, h + 0.9, -d * 0.16), Vector3(2.3, 1.65, 2.0), tint.darkened(0.1))
+		part.call(Vector3(-w * 0.2, h + 1.79, -d * 0.16), Vector3(2.5, 0.14, 2.2), tint.lightened(0.04))
+		part.call(Vector3(-w * 0.2, h + 0.95, -d * 0.16 + 1.02), Vector3(0.95, 1.85, 0.1), dark)
+		var tank: Vector3 = o + basis * Vector3(w * 0.26, h + 0.1, d * 0.06)
+		site.geo.prism("metal", tank, 0.72, 0.72, 1.55, 10, Color(0.52, 0.48, 0.42))
+		site.geo.prism("metal", tank + Vector3(0, 1.55, 0), 0.12, 0.76, 0.4, 10, Color(0.36, 0.30, 0.24))
+		for px: float in [-w * 0.34, w * 0.38]:
+			part.call(Vector3(px, h + 1.05, -d * 0.36), Vector3(0.07, 2.1, 0.07), wood)
+		part.call(Vector3(w * 0.02, h + 1.95, -d * 0.36), Vector3(w * 0.7, 0.035, 0.035), wood)
+		for k in 3:
+			var lx: float = -w * 0.12 + k * 0.75
+			part.call(Vector3(lx, h + 1.55, -d * 0.36), Vector3(0.46, 0.72, 0.03), cloths[(index + k) % 4])
+	elif family == 1:
+		# Side wing and a walled forecourt with an open gate post.
+		part.call(Vector3(w * 0.5 + 1.0, h * 0.42, -d * 0.08), Vector3(2.2, h * 0.84, d * 0.72), tint.lightened(0.06), true)
+		part.call(Vector3(w * 0.5 + 1.0, h * 0.84 + 0.08, -d * 0.08), Vector3(2.4, 0.16, d * 0.76), tint.darkened(0.08))
+		part.call(Vector3(-w * 0.5 + 1.15, 0.58, d * 0.5 + 0.95), Vector3(2.3, 1.16, 0.36), tint.darkened(0.13), true)
+		part.call(Vector3(-w * 0.5 - 0.06, 0.58, d * 0.5 + 0.48), Vector3(0.36, 1.16, 1.0), tint.darkened(0.13), true)
+		part.call(Vector3(-w * 0.5 + 2.34, 0.98, d * 0.5 + 0.95), Vector3(0.44, 1.96, 0.44), tint.darkened(0.08), true)
+		part.call(Vector3(-w * 0.5 + 2.34, 2.02, d * 0.5 + 0.95), Vector3(0.24, 0.2, 0.24), Color(1.0, 0.74, 0.46), false, "lamp")
+		# A bench and a water jar in the forecourt.
+		part.call(Vector3(-w * 0.18, 0.45, d * 0.5 + 0.62), Vector3(1.5, 0.1, 0.42), wood)
+		for sx: float in [-0.55, 0.55]:
+			part.call(Vector3(-w * 0.18 + sx, 0.22, d * 0.5 + 0.62), Vector3(0.12, 0.44, 0.36), wood)
+		var jar: Vector3 = o + basis * Vector3(w * 0.32, 0.0, d * 0.5 + 0.55)
+		site.geo.prism("concrete", jar, 0.34, 0.24, 0.72, 9, Color(0.56, 0.32, 0.20))
+	elif family == 2:
+		# Two-storey shop house: open shopfront, counter, striped awning, sign and roof canopy.
+		var sf: float = d * 0.5 + 0.04
+		part.call(Vector3(-0.5, 1.08, sf), Vector3(2.6, 2.12, 0.14), dark)
+		part.call(Vector3(-0.5, 0.55, sf + 0.42), Vector3(2.7, 1.05, 0.62), wood, true)
+		for k in 3:
+			part.call(Vector3(-1.35 + k * 0.85, 1.26, sf + 0.42), Vector3(0.62, 0.34, 0.46), [Color(0.76, 0.42, 0.26), Color(0.50, 0.62, 0.36), Color(0.84, 0.68, 0.34)][(index + k) % 3])
+		part.call(Vector3(-0.5, 2.78, sf + 0.66), Vector3(3.1, 0.08, 1.4), canvas)
+		for k in 3:
+			part.call(Vector3(-1.6 + k * 1.1, 2.8, sf + 0.66), Vector3(0.5, 0.09, 1.42), cloths[(index + k + 1) % 4])
+		for sx: float in [-2.05, 1.05]:
+			part.call(Vector3(sx, 1.35, sf + 1.24), Vector3(0.09, 2.7, 0.09), wood)
+		part.call(Vector3(-0.5, 3.32, sf + 0.05), Vector3(3.0, 0.3, 0.14), dark)
+		part.call(Vector3(-0.5, 3.32, sf + 0.13), Vector3(2.8, 0.2, 0.06), Color.WHITE, false, "neon_cyan" if index % 2 == 0 else "neon_magenta")
+		part.call(Vector3(w * 0.3, 3.85, sf), Vector3(0.7, 0.62, 0.07), Color(1.0, 0.74, 0.46), false, "lamp")
+		for px: float in [-w * 0.38, w * 0.38]:
+			for pz: float in [-d * 0.34, d * 0.2]:
+				part.call(Vector3(px, h + 1.0, pz), Vector3(0.09, 2.0, 0.09), wood)
+		part.call(Vector3(0, h + 2.05, -d * 0.07), Vector3(w * 0.72, 0.08, d * 0.6), cloths[(index + 1) % 4])
+		for k in 4:
+			part.call(Vector3(-w * 0.28 + k * w * 0.18, h + 1.9, -d * 0.07), Vector3(0.07, 0.22, d * 0.62), wood)
+	else:
+		# Concrete block with a round adobe tower, dome, communications mast and dish.
+		var tower: Vector3 = o + basis * Vector3(w * 0.42, 0, d * 0.12)
+		site.geo.prism("concrete", tower, 1.55, 1.42, h + 1.05, 12, tint)
+		site.solid_cyl(tower, 1.55, h + 1.05)
+		site.geo.blob("concrete", tower + Vector3(0, h + 1.02, 0), Vector3(1.56, 0.9, 1.56), tint.lightened(0.07), 900 + index, 0.0, 12, 6, 0.02)
+		part.call(Vector3(w * 0.42, h + 0.5, d * 0.12 - 1.5), Vector3(0.9, 1.5, 0.12), dark)
+		site.geo.tube("metal", tower + Vector3(0, h + 1.75, 0), tower + Vector3(0, h + 6.4, 0), 0.11, Color(0.24, 0.23, 0.22), 6)
+		part.call(Vector3(w * 0.42, h + 5.2, d * 0.12), Vector3(2.3, 0.12, 0.12), Color(0.24, 0.23, 0.22), false, "metal")
+		part.call(Vector3(w * 0.42, h + 5.8, d * 0.12), Vector3(1.4, 0.1, 0.1), Color(0.24, 0.23, 0.22), false, "metal")
+		part.call(Vector3(w * 0.42, h + 6.55, d * 0.12), Vector3(0.24, 0.24, 0.24), Color(1.0, 0.5, 0.3), false, "lamp")
+		var dish: Vector3 = o + basis * Vector3(w * 0.42 + 1.55, h * 0.55, d * 0.12)
+		site.geo.prism("metal", dish, 0.9, 0.12, 0.3, 10, Color(0.68, 0.70, 0.68), Basis(Vector3.RIGHT, PI * 0.42))
+	# Grounded clutter by the walls: crates, barrels, pots and a leaning board.
+	for k in 3:
+		var cx: float = rng.randf_range(-w * 0.42, w * 0.42)
+		var side_z: float = (d * 0.5 + rng.randf_range(0.35, 0.85)) * (1.0 if k != 1 else -1.0)
+		if k == 0:
+			part.call(Vector3(cx, 0.34, side_z), Vector3(0.66, 0.68, 0.66), wood, false, "concrete", rng.randf_range(-0.4, 0.4))
+			part.call(Vector3(cx + 0.08, 0.72, side_z), Vector3(0.5, 0.08, 0.5), wood)
+		elif k == 1:
+			part.call(Vector3(cx, 0.46, side_z), Vector3(0.56, 0.92, 0.56), Color(0.46, 0.24, 0.13), false, "metal", rng.randf_range(-0.3, 0.3))
+		else:
+			part.call(Vector3(cx, 0.28, side_z), Vector3(0.5, 0.56, 0.5), Color(0.60, 0.38, 0.24))
+			part.call(Vector3(cx, 0.6, side_z), Vector3(0.34, 0.1, 0.34), Color(0.12, 0.09, 0.07))
+	return {"pos": Vector3(p.x, floor_y, p.y), "top": floor_y + h + 0.5, "r": clearance, "kind": "house"}
+
+# Links nearby buildings into streets: cloth-covered passages across the gap or low courtyard
+# walls with open gate posts. Every link is checked clear of the vehicle lanes and nav edges.
+static func _connect_town(site: Site, built: Array, rng: RandomNumberGenerator) -> void:
+	var links := {}
+	for i in built.size():
+		var a: Dictionary = built[i]
+		for j in range(i + 1, built.size()):
+			var b: Dictionary = built[j]
+			var pa := Vector2(a.pos.x, a.pos.z)
+			var pb := Vector2(b.pos.x, b.pos.z)
+			var dist := pa.distance_to(pb)
+			if dist < 7.5 or dist > 15.0:
+				continue
+			var gap: float = dist - float(a.r) - float(b.r)
+			if gap < 0.5 or gap > 6.5:
+				continue
+			if int(links.get(i, 0)) >= 2 or int(links.get(j, 0)) >= 2:
+				continue
+			var dir := (pb - pa) / dist
+			var ok := true
+			for t: float in [0.42, 0.5, 0.58]:
+				var q: Vector2 = pa + (pb - pa) * t
+				if not _town_clear(site, q, 1.15):
+					ok = false
+					break
+			if not ok:
+				continue
+			var ya: float = a.pos.y
+			var yb: float = b.pos.y
+			var mid := (pa + pb) * 0.5
+			var gy := maxf(ground(mid.x, mid.y), maxf(ya, yb))
+			if absf(ya - yb) > 1.8:
+				continue
+			links[i] = int(links.get(i, 0)) + 1
+			links[j] = int(links.get(j, 0)) + 1
+			var yaw := atan2(dir.x, dir.y)
+			if rng.randf() < 0.55:
+				# Cloth-covered passage spanning between the two buildings.
+				var a_edge := pa + dir * (float(a.r) * 0.58)
+				var b_edge := pb - dir * (float(b.r) * 0.58)
+				var c := (a_edge + b_edge) * 0.5
+				var span := a_edge.distance_to(b_edge)
+				if span < 1.2:
+					continue
+				var cloth: Color = [Color(0.72, 0.60, 0.44), Color(0.62, 0.32, 0.24), Color(0.40, 0.46, 0.44), Color(0.78, 0.70, 0.55)][i % 4]
+				var y := gy + 3.2
+				site.geo.box("concrete", Vector3(c.x, y, c.y), Vector3(3.2, 0.09, span), cloth, Basis(Vector3.UP, yaw))
+				site.geo.box("concrete", Vector3(c.x, y + 0.06, c.y), Vector3(0.2, 0.13, span), Color(0.32, 0.21, 0.12), Basis(Vector3.UP, yaw))
+				site.geo.box("concrete", Vector3(c.x, y + 0.03, c.y), Vector3(3.2, 0.08, 0.1), Color(0.32, 0.21, 0.12), Basis(Vector3.UP, yaw))
+				_cable(site, Vector3(a_edge.x, y + 0.65, a_edge.y), Vector3(b_edge.x, y + 0.65, b_edge.y), 0.35)
+				for t: float in [0.34, 0.66]:
+					var h: Vector2 = c + dir * (span * (t - 0.5))
+					site.geo.box("lamp", Vector3(h.x, y - 0.32, h.y), Vector3(0.2, 0.2, 0.28), Color.WHITE)
+			else:
+				# Low courtyard wall with an open gate between the two buildings.
+				var a_edge := pa + dir * (float(a.r) * 0.6 + 0.2)
+				var b_edge := pb - dir * (float(b.r) * 0.6 + 0.2)
+				var span := a_edge.distance_to(b_edge)
+				if span < 2.8:
+					continue
+				var gate_gap := 2.0
+				var half := (span - gate_gap) * 0.5
+				var tint: Color = Color(0.74, 0.64, 0.50) if (i + j) % 2 == 0 else Color(0.66, 0.60, 0.52)
+				for side: float in [-1.0, 1.0]:
+					var seg_c: Vector2 = (a_edge + dir * (half * 0.5)) if side < 0.0 else (b_edge - dir * (half * 0.5))
+					var wy := ground(seg_c.x, seg_c.y)
+					site.box("concrete", Vector3(seg_c.x, wy + 0.62, seg_c.y), Vector3(0.36, 1.24, half), tint, true, yaw)
+					site.geo.box("concrete", Vector3(seg_c.x, wy + 1.3, seg_c.y), Vector3(0.5, 0.12, half + 0.18), tint.darkened(0.18), Basis(Vector3.UP, yaw))
+				var gate_c := (a_edge + b_edge) * 0.5
+				for gside: float in [-1.0, 1.0]:
+					var pg: Vector2 = gate_c + dir * (gate_gap * 0.5 * gside)
+					var pgy := ground(pg.x, pg.y)
+					site.box("concrete", Vector3(pg.x, pgy + 0.95, pg.y), Vector3(0.46, 1.9, 0.46), tint.darkened(0.08), true, yaw)
+					site.geo.box("lamp", Vector3(pg.x, pgy + 2.02, pg.y), Vector3(0.22, 0.18, 0.22), Color(1.0, 0.76, 0.48))
+
+# Vendor awnings on clear lots near the clusters, away from the lanes and buildings.
+static func _town_square(site: Site, centres: Array, built: Array, rng: RandomNumberGenerator) -> void:
+	var count := 0
+	for ci in centres.size():
+		var centre: Vector2 = centres[ci]
+		var anywhere := 0
+		for tries in 10:
+			if anywhere >= 2:
+				break
+			var q := centre + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(9.0, 19.0)
+			if not _town_clear(site, q, 2.7):
+				continue
+			var near := false
+			for other: Dictionary in built:
+				if Vector2(other.pos.x, other.pos.z).distance_to(q) < float(other.r) + 2.9:
+					near = true
+					break
+			if near:
+				continue
+			_vendor_stall(site, q, float(ci % 4) * PI * 0.5 + rng.randf_range(-0.3, 0.3), rng, count)
+			count += 1
+			anywhere += 1
+
+static func _vendor_stall(site: Site, q: Vector2, yaw: float, rng: RandomNumberGenerator, index: int) -> void:
+	var gy := ground(q.x, q.y)
+	var basis := Basis(Vector3.UP, yaw)
+	var o := Vector3(q.x, gy, q.y)
+	var wood := Color(0.38, 0.25, 0.15)
+	var cloths := [Color(0.70, 0.34, 0.26), Color(0.42, 0.50, 0.44), Color(0.78, 0.66, 0.44), Color(0.52, 0.34, 0.48)]
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			site.box("metal", o + basis * Vector3(sx * 1.5, 1.3, sz * 1.0), Vector3(0.1, 2.6, 0.1), wood, true, yaw)
+	site.box("concrete", o + basis * Vector3(0, 0.52, 0.45), Vector3(3.0, 1.04, 0.9), Color(0.46, 0.32, 0.20), true, yaw)
+	site.box("concrete", o + basis * Vector3(0, 1.1, 0.45), Vector3(3.14, 0.12, 1.02), Color(0.62, 0.46, 0.30), true, yaw)
+	site.geo.box("concrete", o + basis * Vector3(0, 2.66, 0), Vector3(3.9, 0.08, 3.0), cloths[index % 4], basis)
+	site.geo.box("concrete", o + basis * Vector3(0, 2.75, 0), Vector3(0.1, 0.14, 3.0), wood, basis)
+	for k in 3:
+		var sx: float = -1.4 + k * 1.4
+		site.geo.box("concrete", o + basis * Vector3(sx, 2.64, 0), Vector3(0.12, 0.1, 3.0), cloths[(index + k + 1) % 4], basis)
+		for m in 3:
+			var prod: Color = [Color(0.76, 0.42, 0.24), Color(0.50, 0.62, 0.34), Color(0.84, 0.68, 0.34)][(index + k + m) % 3]
+			site.geo.box("concrete", o + basis * Vector3(-0.95 + m * 0.95, 1.24, 0.45), Vector3(0.7, 0.22, 0.62), prod, basis)
+	site.geo.box("lamp", o + basis * Vector3(0, 2.36, 0.45), Vector3(0.3, 0.16, 0.3), Color.WHITE, basis)
+	for k in 2:
+		site.geo.box("concrete", o + basis * Vector3(rng.randf_range(-1.2, 1.2), 0.28, 1.35), Vector3(0.55, 0.55, 0.55), wood, basis)
+
+static func _moisture_tower(site: Site, q: Vector2, rng: RandomNumberGenerator, index: int) -> void:
+	var foot := Vector3(q.x, ground(q.x, q.y) - 0.3, q.y)
+	var tall := rng.randf_range(7.5, 11.5)
+	site.geo.prism("metal", foot, 0.42, 0.22, tall, 8, Color(0.55, 0.50, 0.43))
+	for f in 4:
+		site.geo.box("metal", foot + Vector3(0, tall * (0.45 + f * 0.12), 0), Vector3(2.1 - f * 0.3, 0.14, 0.55), Color(0.40, 0.36, 0.31), Basis(Vector3.UP, f * 0.8))
+	site.geo.prism("metal", foot + Vector3(0, tall * 0.82, 0), 0.62, 0.40, 0.5, 8, Color(0.36, 0.32, 0.27))
+	site.geo.box(["neon_cyan", "neon_magenta"][index % 2], foot + Vector3(0, tall + 0.35, 0), Vector3(0.28, 0.9, 0.28), Color.WHITE)
+	site.solid_cyl(foot, 0.45, tall)
+	for k in 3:
+		site.geo.tube("metal", foot + Vector3(0, 0.1, 0) + Vector3(cos(k * 2.1), 0, sin(k * 2.1)) * 1.3, foot + Vector3(0, 1.4, 0), 0.04, Color(0.2, 0.18, 0.16), 4)
 
 # ------------------------------------------------------------------ west middle: the pump house
 

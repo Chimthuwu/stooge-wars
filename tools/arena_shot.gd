@@ -36,25 +36,53 @@ const SHOTS := {
 		["quarry_overview", Vector3(-62, 34, -62), Vector3(0, 2, 0), "the quarry floor, the plateau and the four ramps"],
 		["quarry_plateau", Vector3(-34, 9, -34), Vector3(0, 4, 0), "the plateau and its pillars, from the north-west"],
 		["quarry_ring", Vector3(40, 2.2, 40), Vector3(-10, 4, -10), "the open floor, from the south-east corner"],
+		["quarry_workshop", Vector3(28, 2.4, -110), Vector3(68, 5.2, -110), "inside the workshop hall"],
+		["quarry_plant_inside", Vector3(119, 2.2, 12.5), Vector3(128, 4.0, -2), "inside the crusher plant"],
+		["quarry_plant", Vector3(92, 10, -46), Vector3(127, 8, 0), "the crusher plant from the rim"],
+		["quarry_bridge", Vector3(0, 2.4, 98), Vector3(0, 2.2, 34), "vehicle approach along the pit bridge"],
+		["quarry_loadout", Vector3(-92, 2.4, 110), Vector3(-42, 3.8, 110), "under the silo loadout"],
+		["quarry_kilns", Vector3(158, 3.5, -146), Vector3(232, 26, -62), "the kiln stacks beyond the north-east rim"],
 	],
 	MapCatalog.DUSTBOWL: [
 		["port_folk", Vector3(62, 1.2, -72), Vector3(63, 0.6, -95), "the port folk"],
 		["port_folk_near", Vector3(55, 0.4, -90), Vector3(50, 0.2, -97), "traders and scrappers"],
+		["dustbowl_overview", Vector3(-170, 52, 165), Vector3(0, 2, -10), "the divide from the south-west"],
+		["dustbowl_town_day", Vector3(-115, 1.8, 88), Vector3(-135, 2.4, 62), "a town cluster in daylight"],
+		["dustbowl_town_night", Vector3(-115, 1.8, 88), Vector3(-135, 2.4, 62), "the same cluster at night"],
+		["dustbowl_cantina_out", Vector3.ZERO, Vector3.ZERO, "a cantina from the street"],
+		["dustbowl_cantina_night", Vector3.ZERO, Vector3.ZERO, "the cantina porch at night"],
+		["dustbowl_cantina_in", Vector3.ZERO, Vector3.ZERO, "inside a cantina"],
+		["dustbowl_town_second", Vector3(-90, 1.8, 128), Vector3(-70, 2.4, 110), "the south-west settlement pocket"],
+		["dustbowl_vehicle_approach", Vector3(-188, 1.9, 26), Vector3(-140, 2.2, 62), "driving in toward the settlement"],
+		["dustbowl_dam", Vector3(26, 1.9, 44), Vector3(-6, 2.4, 0), "the broken dam and its breach"],
+		["dustbowl_dam_jump", Vector3(28, 4.9, 0), Vector3(-30, 3.4, 0), "vehicle approach along the dam crest"],
+		["dustbowl_arch", Vector3(46, 1.8, -148), Vector3(0, 12, -172), "the natural arch over the north gorge"],
+		["dustbowl_river", Vector3(0, 1.8, 138), Vector3(2, -2.5, 95), "the dry riverbed and the buried head"],
+		["dustbowl_mesa", Vector3(150, 1.8, -150), Vector3(60, 14, -160), "the mesa road at the top of the ramp"],
 	],
 	MapCatalog.LOWLINE: [
 		["lowline_overview", Vector3(-150, 60, 150), Vector3(0, 0, 0), "the district from the south-west"],
+		["lowline_vehicle_approach", Vector3(-158, 2.6, 112), Vector3(-150, 3.6, 40), "driving in along the boulevard"],
 		["lowline_boulevard", Vector3(-158, 3, 100), Vector3(-158, 2, -60), "the boulevard, from the road"],
 		["lowline_depot", Vector3(-70, 3, -48), Vector3(40, 3, -48), "through the bus depot"],
 		["lowline_market", Vector3(-30, 4, 44), Vector3(-60, 2, 20), "the night market"],
+		["lowline_market_lane", Vector3(-52, 1.75, 6), Vector3(-52, 2.3, 40), "on foot inside the market lane"],
+		["lowline_canteen", Vector3(22, 1.65, -100), Vector3(-8, 1.1, -90), "inside the neighbourhood canteen"],
 		["lowline_court", Vector3(30, 4, 36), Vector3(60, 2, 42), "the court"],
 		["lowline_roof", Vector3(66, 22, -40), Vector3(80, 14, -13), "the radio roof"],
+		["lowline_radio", Vector3(90, 16.5, 24), Vector3(79, 17.5, -15), "the radio mast and roof sign from the street"],
+		["lowline_pool_yard", Vector3(-104, 2.3, 76), Vector3(-122, 2.2, 95), "the sheltered vehicle yard"],
 	],
 	MapCatalog.BLACKWATER_LOCK: [
 		["blackwater_overview", Vector3(-200, 70, 170), Vector3(0, -5, 0), "the lock from the south-west"],
 		["blackwater_upper", Vector3(-150, 5, -65), Vector3(150, 3, -65), "along the crest crossing"],
+		["blackwater_approach", Vector3(190, 2.4, 118), Vector3(190, 2.6, 25), "vehicle approach along the east bank"],
 		["blackwater_chamber", Vector3(-110, -8, 65), Vector3(0, -8, 65), "the lower crossing"],
 		["blackwater_gantry", Vector3(-140, 8, 0), Vector3(0, 6, 0), "the maintenance gantry"],
 		["blackwater_pump", Vector3(-60, -6, 40), Vector3(-85, -6, 0), "a pump house"],
+		["blackwater_pump_inside", Vector3(-82, -8.2, 13), Vector3(-100, -8.0, -3), "inside a pump house"],
+		["blackwater_gate", Vector3(-56, -3.0, 104), Vector3(-12, -1, 146), "the south sluice gate mechanism"],
+		["blackwater_bank_plant", Vector3(196, 3.2, -128), Vector3(220, 2.4, -150), "the bank substation and pumps"],
 	],
 	MapCatalog.VICE_DISTRICT: [
 		["vice_station", Vector3(-40, 3, -150), Vector3(0, 9, -185), "the station"],
@@ -125,6 +153,8 @@ var samples: Array[float] = []
 var prepared := ""
 var car_view := false
 var selected: PackedStringArray
+const GROUND_VIEWS := ["dustbowl_town_day", "dustbowl_town_night", "dustbowl_town_second", "dustbowl_vehicle_approach",
+	"dustbowl_dam", "dustbowl_arch", "dustbowl_river", "dustbowl_mesa"]
 
 func _initialize() -> void:
 	# A fixed viewport lets matched captures and timed passes use the same render size.
@@ -162,6 +192,28 @@ func _process(delta: float) -> bool:
 		return _next_map()
 	var view: Array = views[shot]
 	var pose: Array = game.arena_root.get_meta(view[0], [view[1], view[2]])
+	if maps[map_index] == MapCatalog.DUSTBOWL and view[0] in GROUND_VIEWS and pose[0] != Vector3.ZERO:
+		var dust = load("res://dustbowl_divide.gd")
+		var gp: Vector3 = pose[0]
+		pose = [Vector3(gp.x, dust.ground(gp.x, gp.z) + gp.y, gp.z), pose[1]]
+	if maps[map_index] == MapCatalog.DUSTBOWL:
+		var sky = game.arena_root.get_node_or_null("DustbowlSky")
+		if sky != null:
+			sky.frozen = true
+			var want_clock := 700.0 if str(view[0]).ends_with("_night") else 60.0
+			if absf(sky.clock - want_clock) > 1.0:
+				sky.clock = want_clock
+				sky.wait = 0.0
+	if view[0] == "vice_market":
+		var walk: Array = game.arena_root.get_meta("vice_market_walk", [])
+		if walk.size() >= 2:
+			var ma: Vector3 = walk[0]
+			var mb: Vector3 = walk[1]
+			var md := mb - ma
+			md.y = 0.0
+			if md.length() > 0.1:
+				md = md.normalized()
+				pose = [ma - md * 5.0 + Vector3.UP * 4.2, mb + Vector3.UP * 2.2]
 	if view[0] == "vice_express":
 		game.arena_root.get_node("ViceLife").t = 13.0
 	if view[0] == "vice_vehicle_approach" and game.riding.active():

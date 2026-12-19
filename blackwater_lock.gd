@@ -23,8 +23,8 @@ const GANTRY := 6.0
 
 static func grade() -> Dictionary:
 	return {
-		"sky_energy": 1.0, "ambient": Color(0.58, 0.7, 0.78), "fog": Color(0.11, 0.19, 0.22), "fog_density": 0.0022,
-		"exposure": 1.2, "glow": 0.55, "light_a": Color(0.78, 0.9, 1.0), "light_energy": 1.6,
+		"sky_energy": 1.0, "ambient": Color(0.68, 0.80, 0.88), "fog": Color(0.13, 0.22, 0.26), "fog_density": 0.0017,
+		"exposure": 1.34, "glow": 0.6, "light_a": Color(0.82, 0.92, 1.0), "light_energy": 2.0,
 		"light_rotation": Vector3(-40.0, 140.0, 0.0),
 	}
 
@@ -72,7 +72,7 @@ static func build(root: Node3D) -> Dictionary:
 		s.box(cx + 17.4, cx + 18, -15, 15, FLOOR, GANTRY - 0.4, conc)
 		s.box(cx - 18, cx + 18, -15, 15, GANTRY - 0.4, GANTRY, rust)
 		s.trim(cx - 18, cx + 18, -15.05, -14.95, 2.0, 2.3, red)
-		s.trim(cx - 6, cx + 6, -1, 1, FLOOR, FLOOR + 3.0, s.m(Color(0.2, 0.3, 0.35), 0.4, 0.5))
+		# Keep the long centre line of each pump hall open for its two doors and the vehicle aisle.
 	# Maintenance gantry, 5 m wide, with stairs down to each bank and structural screens.
 	s.box(-160, 160, -2.5, 2.5, GANTRY - 0.4, GANTRY, rust)
 	s.flight("GantryStairsW", Vector3(-176, 0, 0), Vector3(-160, GANTRY, 0), 3.5, rust)
@@ -106,6 +106,10 @@ static func build(root: Node3D) -> Dictionary:
 		var tall := 16.0 if p.y < 0.0 else 8.0
 		s.trim(p.x - 0.15, p.x + 0.15, p.z - 0.15, p.z + 0.15, p.y, p.y + tall, pole)
 		s.trim(p.x - 0.7, p.x + 0.7, p.z - 0.4, p.z + 0.4, p.y + tall, p.y + tall + 0.35, white)
+	_superstructure(s)
+	_chamber_works(s)
+	_bank_plant(s)
+	_standing_water(s)
 	_pools(s, conc)
 	_graphs(s)
 	_loot(s)
@@ -118,6 +122,10 @@ static func build(root: Node3D) -> Dictionary:
 	root.add_child(fence)
 	Art.dress(root, "blackwater", Site.road_segments(s.vnodes, s.vedges))
 	_lockworks(s)
+	_sluice_gear(s)
+	_pump_machinery(s)
+	_bank_gear(s)
+	_backdrop(s)
 	Site.join_static(root, 160.0)
 	preload("res://industry_life.gd").build(root, false)
 	return s.info(-24.0)
@@ -190,6 +198,514 @@ static func _lockworks(s: Site) -> void:
 			var edge := Site.Facade.new(s.root, Vector3(x, GANTRY, side * 2.3))
 			edge.panel(0, 0.015, 0, 28, 0.04, 0.22, ochre)
 			edge.panel(0, -0.36, side * 0.2, 29.96, 0.48, 0.22, iron)
+
+static func _cyl(s, label: String, at: Vector3, top_r: float, bot_r: float, h: float, mat: StandardMaterial3D, rot: Vector3 = Vector3.ZERO) -> void:
+	Site.Builder.add_detail_cylinder(s.root, label, at, top_r, bot_r, h, mat, rot)
+
+static func _label(s, text: String, at: Vector3, height: float, color: Color, yaw: float = 0.0) -> void:
+	var f := Site.Facade.new(s.root, at, yaw)
+	f.sign_text(text, Vector3.ZERO, height, color)
+
+# Perimeter relief, bridge structure and chamber retaining walls. Built before ArenaArt.dress so the
+# flood-weathered concrete surface covers it.
+static func _superstructure(s: Site) -> void:
+	var conc := s.m(Color(0.27, 0.29, 0.30))
+	var dark := s.m(Color(0.11, 0.13, 0.14), 0.3, 0.7)
+	var rust := s.m(Color(0.28, 0.16, 0.10), 0.5, 0.62)
+	# Perimeter wall buttresses and a heavy coping along the top.
+	for x in range(-210, 211, 30):
+		for side: float in [-1.0, 1.0]:
+			var za := side * 186.0
+			var zb := side * 183.0
+			s.trim(x - 1.0, x + 1.0, minf(za, zb), maxf(za, zb), 0.0, 9.0, conc)
+			s.trim(x - 1.5, x + 1.5, minf(za, zb) - 0.4, maxf(za, zb) + 0.4, 8.7, 9.5, dark)
+	for z in range(-165, 166, 30):
+		for side: float in [-1.0, 1.0]:
+			var xa := side * 236.0
+			var xb := side * 233.0
+			s.trim(minf(xa, xb), maxf(xa, xb), z - 1.0, z + 1.0, 0.0, 9.0, conc)
+			s.trim(minf(xa, xb) - 0.4, maxf(xa, xb) + 0.4, z - 1.5, z + 1.5, 8.7, 9.5, dark)
+	s.trim(-240.5, 240.5, -190.5, -185.5, 12.0, 12.9, conc)
+	s.trim(-240.5, 240.5, 185.5, 190.5, 12.0, 12.9, conc)
+	s.trim(-240.5, -235.5, -186.0, 186.0, 12.0, 12.9, conc)
+	s.trim(235.5, 240.5, -186.0, 186.0, 12.0, 12.9, conc)
+	for z in range(-180, 181, 20):
+		s.trim(-236.05, -235.85, z - 0.4, z + 0.4, 1.0, 11.0, dark)
+		s.trim(235.85, 236.05, z - 0.4, z + 0.4, 1.0, 11.0, dark)
+	# Crest bridge: box girders under the deck, cross diaphragms, piers and cap beams.
+	for z in [-70.5, -65.0, -59.5]:
+		s.trim(-160, 160, z - 0.6, z + 0.6, -2.4, -1.0, rust)
+	for x in range(-150, 151, 25):
+		s.trim(x - 0.35, x + 0.35, -72.6, -57.4, -1.55, -1.0, dark)
+	for x: float in [-95.0, -30.0, 30.0, 95.0]:
+		s.box(x - 1.7, x + 1.7, -66.4, -63.6, FLOOR, -2.6, conc)
+		s.trim(x - 2.4, x + 2.4, -67.0, -63.0, -2.8, -2.35, dark)
+		s.trim(x - 0.9, x + 0.9, -66.0, -64.0, -2.4, -2.2, rust)
+		for side: float in [-1.0, 1.0]:
+			s.trim(x - 0.7, x + 0.7, -65.0 + side * 1.3 - 0.35, -65.0 + side * 1.3 + 0.35, -10.0, -8.4, dark)
+	# Parapet handrail on the crest bridge.
+	for z: float in [-72.18, -57.82]:
+		s.trim(-160, 160, z - 0.06, z + 0.06, 1.85, 2.05, dark)
+		s.trim(-160, 160, z - 0.05, z + 0.05, 1.35, 1.47, dark)
+		for x in range(-158, 159, 8):
+			s.trim(x - 0.07, x + 0.07, z - 0.07, z + 0.07, 1.2, 1.9, dark)
+	# Bridgehead lifting towers, clear of the road.
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var bx := sx * 153.0
+			var bz := -65.0 + sz * 14.5
+			s.box(bx - 5.0, bx + 5.0, bz - 4.0, bz + 4.0, 0.0, 11.5, conc)
+			s.trim(bx - 5.4, bx + 5.4, bz - 4.4, bz + 4.4, 11.5, 12.1, dark)
+			s.trim(bx - 3.2, bx + 3.2, bz - 4.3, bz + 4.3, 3.0, 3.5, rust)
+			s.trim(bx - 0.5, bx + 0.5, bz - 4.25, bz - 4.0, 0.0, 11.0, rust)
+			# Operator cabin facing the bridge, with a lit slit window.
+			if sz < 0.0:
+				s.trim(bx - 2.2, bx + 2.2, bz + 4.0, bz + 5.4, 7.5, 10.2, conc)
+				s.trim(bx - 1.8, bx - 0.4, bz + 5.35, bz + 5.45, 8.6, 9.6, s.m(Color(1.0, 0.72, 0.4), 0.0, 0.4, 1.5))
+				s.trim(bx + 0.4, bx + 1.8, bz + 5.35, bz + 5.45, 8.6, 9.6, s.m(Color(1.0, 0.72, 0.4), 0.0, 0.4, 1.5))
+			else:
+				s.trim(bx - 2.2, bx + 2.2, bz - 5.4, bz - 4.0, 7.5, 10.2, conc)
+				s.trim(bx - 1.8, bx - 0.4, bz - 5.45, bz - 5.35, 8.6, 9.6, s.m(Color(1.0, 0.72, 0.4), 0.0, 0.4, 1.5))
+				s.trim(bx + 0.4, bx + 1.8, bz - 5.45, bz - 5.35, 8.6, 9.6, s.m(Color(1.0, 0.72, 0.4), 0.0, 0.4, 1.5))
+	# Chamber retaining walls: ribs, flood ledges and weep holes, leaving the two ramp mouths open.
+	for side: float in [-1.0, 1.0]:
+		var wx := side * 160.0
+		for z in range(-140, 141, 20):
+			if absf(z - 65.0) < 13.0:
+				continue
+			s.trim(minf(wx, wx - side * 1.0), maxf(wx, wx - side * 1.0), z - 0.8, z + 0.8, FLOOR, -0.4, conc)
+			s.trim(minf(wx, wx - side * 1.3), maxf(wx, wx - side * 1.3), z - 1.2, z + 1.2, -1.2, -0.4, dark)
+		for y: float in [-8.0, -5.5, -3.0]:
+			s.trim(minf(wx, wx - side * 0.14), maxf(wx, wx - side * 0.14), -148.0, 148.0, y - 0.09, y + 0.09, dark)
+		for z in range(-145, 146, 10):
+			if absf(z - 65.0) < 11.0:
+				continue
+			s.trim(minf(wx, wx - side * 0.08), maxf(wx, wx - side * 0.08), z - 0.28, z + 0.28, -9.2, -8.55, dark)
+	for side: float in [-1.0, 1.0]:
+		var wz := side * 150.0
+		for x: float in [-140.0, -110.0, -80.0, -58.0, 58.0, 80.0, 110.0, 140.0]:
+			s.trim(x - 1.1, x + 1.1, minf(wz, wz - side * 1.3), maxf(wz, wz - side * 1.3), FLOOR, -0.4, conc)
+			s.trim(x - 1.5, x + 1.5, minf(wz, wz - side * 1.6), maxf(wz, wz - side * 1.6), -1.2, -0.4, dark)
+		for y: float in [-8.0, -5.5, -3.0]:
+			s.trim(-160.0, -32.0, minf(wz, wz - side * 0.14), maxf(wz, wz - side * 0.14), y - 0.09, y + 0.09, dark)
+			s.trim(32.0, 160.0, minf(wz, wz - side * 0.14), maxf(wz, wz - side * 0.14), y - 0.09, y + 0.09, dark)
+
+# Shallow standing water in the low corners and wall drains: visual only, no collision, no handling change.
+static func _standing_water(s: Site) -> void:
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.035, 0.085, 0.095, 0.66)
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.roughness = 0.06
+	water.metallic = 0.4
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			s.trim(sx * 100.0, sx * 153.0, sz * 103.0, sz * 141.0, -9.99, -9.955, water)
+		s.trim(sx * 154.3, sx * 158.6, -100.0, 48.0, -9.99, -9.95, water)
+		s.trim(sx * 154.3, sx * 158.6, 82.0, 100.0, -9.99, -9.95, water)
+
+# Engineering subdivisions on the drained chamber floor: spillway bays beside each gate, corner sump
+# pumps standing in the shallow water, and twin valve manifold stations.
+static func _chamber_works(s: Site) -> void:
+	var conc := s.m(Color(0.25, 0.27, 0.28))
+	var wet := s.m(Color(0.12, 0.14, 0.16), 0.3, 0.5)
+	var dark := s.m(Color(0.09, 0.11, 0.12), 0.35, 0.65)
+	var rust := s.m(Color(0.30, 0.17, 0.11), 0.5, 0.6)
+	var ochre := s.m(Color(0.78, 0.48, 0.16), 0.25, 0.6)
+	var lamp := s.m(Color(1.0, 0.68, 0.32), 0.0, 0.4, 1.4)
+	# Drainage channels cut across the chamber floor as flat grates.
+	for z: float in [-96.0, -44.0, 44.0, 96.0]:
+		s.trim(-152.0, 152.0, z - 0.55, z + 0.55, -10.0, -9.94, dark)
+		for x in range(-145, 146, 6):
+			s.trim(x - 0.35, x + 0.35, z - 0.62, z + 0.62, -9.97, -9.93, wet)
+	for x: float in [-112.0, -40.0, 40.0, 112.0]:
+		s.trim(x - 0.5, x + 0.5, -148.0, -20.0, -10.0, -9.945, dark)
+		s.trim(x - 0.5, x + 0.5, 20.0, 148.0, -10.0, -9.945, dark)
+	# Hazard edge of the lower crossing.
+	for z: float in [55.4, 74.6]:
+		s.trim(-112.0, 112.0, z - 0.34, z + 0.34, -10.0, -9.95, ochre)
+	# Spillway bays each side of both gates: training fins, stepped weirs and dark inlet slots.
+	for side: float in [-1.0, 1.0]:
+		for k in 4:
+			var x: float = 38.0 + k * 25.0
+			for sx: float in [-1.0, 1.0]:
+				var bx: float = sx * x
+				s.box(bx - 0.7, bx + 0.7, minf(side * 146.0, side * 150.0), maxf(side * 146.0, side * 150.0), FLOOR, -2.6, conc)
+				s.trim(bx - 0.9, bx + 0.9, minf(side * 145.7, side * 150.3), maxf(side * 145.7, side * 150.3), -3.1, -2.5, dark)
+				s.trim(bx - 0.85, bx + 0.85, minf(side * 145.8, side * 150.2), maxf(side * 145.8, side * 150.2), -9.4, -8.8, ochre)
+			if k < 3:
+				for y: float in [-9.7, -8.9, -8.1]:
+					for sx: float in [-1.0, 1.0]:
+						var a: float = sx * (x + 0.8)
+						var b: float = sx * (x + 24.2)
+						s.trim(minf(a, b), maxf(a, b), minf(side * 146.2, side * 149.8), maxf(side * 146.2, side * 149.8), y, y + 0.16, wet)
+				for sx: float in [-1.0, 1.0]:
+					s.trim(sx * (x + 5.0), sx * (x + 9.0), minf(side * 146.4, side * 149.6), maxf(side * 146.4, side * 149.6), -10.0, -9.95, dark)
+	# Corner sump pumps standing in the shallow water.
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var px: float = sx * 137.0
+			var pz: float = sz * 131.0
+			s.box(px - 4.0, px + 4.0, pz - 4.0, pz + 4.0, FLOOR, FLOOR + 1.3, conc)
+			s.trim(px - 4.2, px + 4.2, pz - 4.2, pz + 4.2, FLOOR + 1.3, FLOOR + 1.5, dark)
+			_cyl(s, "SumpDrum", Vector3(px, FLOOR + 2.7, pz), 1.55, 1.7, 2.6, rust)
+			_cyl(s, "SumpMotor", Vector3(px, FLOOR + 5.2, pz), 0.75, 0.75, 2.2, dark)
+			_cyl(s, "SumpPipe", Vector3(px - sx * 2.5, FLOOR + 4.2, pz), 0.42, 0.42, 5.6, rust, Vector3(0, 0, PI * 0.5))
+			_cyl(s, "SumpRiser", Vector3(px + sx * 5.6, FLOOR + 4.0, pz), 0.36, 0.36, 8.0, rust)
+			for k in 3:
+				s.trim(px - 4.1, px + 4.1, pz - 4.1 + k * 0.12, pz - 4.0 + k * 0.12, FLOOR + 2.1, FLOOR + 2.2, ochre)
+			s.trim(px - 1.0, px + 1.0, pz + 4.0, pz + 4.2, FLOOR + 3.4, FLOOR + 4.8, dark)
+			s.trim(px - 0.7, px + 0.7, pz + 4.16, pz + 4.26, FLOOR + 3.7, FLOOR + 4.5, lamp)
+	# Valve manifold stations off the centre lanes.
+	for sx: float in [-1.0, 1.0]:
+		var vx: float = sx * 136.0
+		var vz: float = sx * 40.0
+		s.box(vx - 4.2, vx + 4.2, vz - 2.2, vz + 2.2, FLOOR, FLOOR + 0.7, conc)
+		_cyl(s, "ManifoldHeader", Vector3(vx, FLOOR + 1.5, vz - 1.1), 0.46, 0.46, 7.4, rust, Vector3(0, 0, PI * 0.5))
+		_cyl(s, "ManifoldHeader2", Vector3(vx, FLOOR + 1.2, vz + 1.1), 0.34, 0.34, 7.4, dark, Vector3(0, 0, PI * 0.5))
+		for k in 3:
+			var wx: float = vx - 2.2 + k * 2.2
+			_cyl(s, "ValveBody", Vector3(wx, FLOOR + 1.5, vz - 1.1), 0.84, 0.84, 0.7, ochre, Vector3(0, 0, PI * 0.5))
+			_cyl(s, "ValveStem", Vector3(wx, FLOOR + 2.5, vz - 1.1), 0.11, 0.11, 2.0, dark)
+			s.trim(wx - 0.62, wx + 0.62, vz - 1.18, vz - 1.02, FLOOR + 3.3, FLOOR + 3.46, ochre)
+			s.trim(wx - 0.1, wx + 0.1, vz - 1.68, vz - 0.52, FLOOR + 3.3, FLOOR + 3.46, ochre)
+		s.box(vx + sx * 2.6, vx + sx * 4.2, vz + 0.8, vz + 2.2, FLOOR, FLOOR + 2.4, dark)
+		s.trim(vx + sx * 3.3 - 0.5, vx + sx * 3.3 + 0.5, vz + 2.2, vz + 2.28, FLOOR + 1.8, FLOOR + 2.1, lamp)
+
+# Substation pads, storage tanks, control kiosks and pipe racks on the banks, off every lane.
+static func _bank_plant(s: Site) -> void:
+	var conc := s.m(Color(0.27, 0.29, 0.30))
+	var dark := s.m(Color(0.11, 0.13, 0.14), 0.35, 0.65)
+	var rust := s.m(Color(0.30, 0.17, 0.11), 0.5, 0.6)
+	var steel := s.m(Color(0.42, 0.45, 0.47), 0.55, 0.5)
+	for sx: float in [-1.0, 1.0]:
+		var sx_pos: float = sx * 220.0
+		# Substation pad and transformer bund, one in the north-west and one in the south-east quarter.
+		var zs: float = -sx * 150.0
+		s.trim(sx_pos - 6.0, sx_pos + 6.0, zs - 4.5, zs + 4.5, 0.0, 0.3, conc)
+		for e in [[-6.0, 6.0, -4.5, -4.1], [-6.0, 6.0, 4.1, 4.5], [-6.0, -5.6, -4.5, 4.5], [5.6, 6.0, -4.5, 4.5]]:
+			s.trim(sx_pos + e[0], sx_pos + e[1], zs + e[2], zs + e[3], 0.3, 0.95, conc)
+		s.box(sx_pos - 2.6, sx_pos + 2.6, zs - 1.7, zs + 1.7, 0.3, 3.0, dark)
+		s.box(sx_pos - 1.2, sx_pos + 1.2, zs + 1.9, zs + 3.5, 0.3, 2.4, rust)
+		for i in 8:
+			var ax: float = sx_pos - 5.5 + i * 1.57
+			s.trim(ax - 0.08, ax + 0.08, zs - 4.35, zs - 4.2, 0.3, 2.6, steel)
+			s.trim(ax - 0.08, ax + 0.08, zs + 4.2, zs + 4.35, 0.3, 2.6, steel)
+		s.trim(sx_pos - 5.6, sx_pos + 5.6, zs - 4.35, zs - 4.2, 2.35, 2.5, steel)
+		s.trim(sx_pos - 5.6, sx_pos + 5.6, zs + 4.2, zs + 4.35, 2.35, 2.5, steel)
+		# Storage tank pair and their concrete curb.
+		var zt: float = sx * 150.0
+		for k in 2:
+			var tz: float = zt - 6.0 + k * 12.0
+			s.box(sx_pos - 4.8, sx_pos + 4.8, tz - 4.8, tz + 4.8, 0.0, 1.1, conc)
+			s.trim(sx_pos - 5.1, sx_pos + 5.1, tz - 5.1, tz + 5.1, 1.1, 1.35, dark)
+			_cyl(s, "StorageTank", Vector3(sx_pos, 5.8, tz), 4.4, 4.6, 9.0, steel)
+			_cyl(s, "StorageCap", Vector3(sx_pos, 10.5, tz), 0.6, 4.2, 0.5, dark)
+			for band in 3:
+				_cyl(s, "TankBand", Vector3(sx_pos, 2.4 + band * 2.6, tz), 4.65, 4.65, 0.22, rust)
+			s.trim(sx_pos - 0.28, sx_pos + 0.28, tz + 4.55, tz + 4.95, 1.3, 10.4, dark)
+			for r in 12:
+				s.trim(sx_pos - 0.32, sx_pos + 0.32, tz + 4.9, tz + 5.0, 1.8 + r * 0.72, 1.86 + r * 0.72, steel)
+		# Pipe rack near the perimeter wall, linking the tank farm along the bank.
+		for z in range(-40, 41, 10):
+			s.trim(sx * 228.5 - 0.25, sx * 228.5 + 0.25, z - 0.25, z + 0.25, 0.0, 3.2, steel)
+			s.trim(sx * 226.0, sx * 230.0, z - 0.2, z + 0.2, 3.0, 3.2, steel)
+		for y: float in [3.45, 4.15]:
+			_cyl(s, "RackPipe", Vector3(sx * 227.0, y, 0.0), 0.3, 0.3, 84.0, rust if y < 3.8 else dark, Vector3(PI * 0.5, 0, 0))
+		# Control kiosk.
+		var kz: float = sx * 70.0
+		s.box(sx * 219.0, sx * 224.5, kz - 2.5, kz + 2.5, 0.0, 3.2, conc)
+		s.trim(sx * 218.4, sx * 225.1, kz - 3.1, kz + 3.1, 3.2, 3.55, dark)
+		var wx0: float = sx * 219.0 + sx * 0.09
+		var wx1: float = sx * 219.0 + sx * 0.22
+		s.trim(minf(wx0, wx1), maxf(wx0, wx1), kz - 1.8, kz + 1.8, 1.5, 2.4, s.m(Color(0.72, 0.86, 0.95), 0.0, 0.35, 1.1))
+		s.trim(sx * 221.75 - 0.6, sx * 221.75 + 0.6, kz + 2.45, kz + 2.55, 0.0, 2.2, rust)
+
+# The lifting gear over each sluice: portal frame, hoist, chains, counterweights, walkway and ladder.
+static func _sluice_gear(s: Site) -> void:
+	var iron := s.m(Color(0.15, 0.19, 0.23), 0.55, 0.55)
+	var zinc := s.m(Color(0.46, 0.52, 0.55), 0.45, 0.5)
+	var ochre := s.m(Color(0.75, 0.47, 0.19), 0.35, 0.62)
+	var rust := s.m(Color(0.35, 0.19, 0.11), 0.5, 0.64)
+	var dark := s.m(Color(0.08, 0.10, 0.11), 0.3, 0.7)
+	var lamp := s.m(Color(1.0, 0.68, 0.32), 0.0, 0.4, 1.7)
+	var cold := s.m(Color(0.72, 0.9, 0.95), 0.0, 0.4, 1.35)
+	for side: float in [-1.0, 1.0]:
+		var z0: float = side * 146.6
+		var z1: float = side * 151.2
+		var za := minf(z0, z1)
+		var zb := maxf(z0, z1)
+		# Portal columns, with base plinths and bolted bands.
+		for sx: float in [-1.0, 1.0]:
+			var px: float = sx * 34.0
+			s.box(px - 1.1, px + 1.1, za, zb, -10.0, 24.0, zinc)
+			s.trim(px - 1.5, px + 1.5, za - 0.3, zb + 0.3, -10.0, -8.6, iron)
+			for y: float in [-4.0, 3.0, 10.0, 17.0]:
+				s.trim(px - 1.22, px + 1.22, za - 0.12, zb + 0.12, y, y + 0.5, ochre if y == 10.0 else iron)
+		# Portal cross beam and its end brackets.
+		s.trim(-35.5, 35.5, za + 0.6, zb - 0.6, 22.6, 25.0, iron)
+		for sx: float in [-1.0, 1.0]:
+			s.trim(sx * 34.0 - 2.2, sx * 34.0 + 2.2, za, zb, 25.0, 25.6, ochre)
+			for k in 4:
+				var tx: float = sx * (8.0 + k * 6.5)
+				s.trim(tx - 0.25, tx + 0.25, za + 0.5, za + 1.0, 22.0, 22.7, zinc)
+		# Hoist house on the beam, cable drums and four lifting chains.
+		s.trim(-6.5, 6.5, side * 147.2, side * 150.2, 25.0, 28.6, zinc)
+		s.trim(-7.0, 7.0, side * 146.8, side * 150.6, 28.6, 29.1, dark)
+		s.trim(-4.6, -2.8, side * 147.05, side * 147.2, 26.2, 27.6, cold)
+		s.trim(3.0, 4.8, side * 147.05, side * 147.2, 26.2, 27.6, cold)
+		for sx: float in [-1.0, 1.0]:
+			_cyl(s, "CableDrum", Vector3(sx * 5.6, 21.9, side * 148.4), 1.2, 1.2, 1.4, rust, Vector3(0, 0, PI * 0.5))
+			_cyl(s, "CableDrumFlange", Vector3(sx * 4.9, 21.9, side * 148.4), 1.45, 1.45, 0.14, dark, Vector3(0, 0, PI * 0.5))
+			_cyl(s, "CableDrumFlange", Vector3(sx * 6.3, 21.9, side * 148.4), 1.45, 1.45, 0.14, dark, Vector3(0, 0, PI * 0.5))
+		for cx: float in [-24.0, -12.0, 12.0, 24.0]:
+			s.trim(cx - 0.09, cx + 0.09, side * 146.0 - 0.09, side * 146.0 + 0.09, 8.4, 21.0, dark)
+			s.trim(cx - 0.2, cx + 0.2, side * 146.0 - 0.2, side * 146.0 + 0.2, 7.7, 8.5, ochre)
+		# Counterweights on either side of the gate.
+		for sx: float in [-1.0, 1.0]:
+			var wx: float = sx * 40.6
+			s.trim(wx - 0.8, wx + 0.8, minf(side * 146.8, side * 148.0), maxf(side * 146.8, side * 148.0), 10.4, 15.4, zinc)
+			s.trim(wx - 0.86, wx + 0.86, minf(side * 146.75, side * 148.05), maxf(side * 146.75, side * 148.05), 12.2, 13.0, ochre)
+			s.trim(wx - 0.12, wx + 0.12, minf(side * 147.2, side * 147.45), maxf(side * 147.2, side * 147.45), 8.0, 21.5, dark)
+			s.trim(wx - 0.09, wx + 0.09, side * 148.1 - 0.09, side * 148.1 + 0.09, 15.4, 21.0, dark)
+		# Maintenance walkway along the gate top, with railings and a service ladder.
+		var wz0: float = minf(side * 144.2, side * 146.2)
+		var wz1: float = maxf(side * 144.2, side * 146.2)
+		s.trim(-34.0, 34.0, wz0, wz1, 8.08, 8.24, iron)
+		s.trim(-34.0, 34.0, minf(side * 144.2, side * 144.35), maxf(side * 144.2, side * 144.35), 9.28, 9.42, ochre)
+		s.trim(-34.0, 34.0, minf(side * 144.2, side * 144.35), maxf(side * 144.2, side * 144.35), 8.78, 8.9, iron)
+		for x in range(-33, 34, 6):
+			s.trim(x - 0.07, x + 0.07, minf(side * 144.2, side * 144.35), maxf(side * 144.2, side * 144.35), 8.2, 9.4, iron)
+		for sx: float in [-1.0, 1.0]:
+			var lx: float = sx * 35.2
+			for rail: float in [-0.32, 0.32]:
+				s.trim(lx + rail - 0.06, lx + rail + 0.06, side * 145.4 - 0.06, side * 145.4 + 0.06, -10.0, 8.2, zinc)
+			for r in 18:
+				s.trim(lx - 0.3, lx + 0.3, side * 145.4 - 0.05, side * 145.4 + 0.05, -9.5 + r * 0.95, -9.4 + r * 0.95, zinc)
+		# Beacons and floodlights aimed at the gate face.
+		for sx: float in [-1.0, 1.0]:
+			s.trim(sx * 34.0 - 0.45, sx * 34.0 + 0.45, side * 148.5 - 0.45, side * 148.5 + 0.45, 25.6, 26.5, lamp)
+			_cyl(s, "GateLamp", Vector3(sx * 20.0, 21.6, side * 146.3), 0.5, 0.32, 0.8, iron, Vector3(PI * 0.5 if side < 0.0 else -PI * 0.5, 0, 0))
+			_cyl(s, "GateLampLens", Vector3(sx * 20.0, 21.6, side * 145.7), 0.4, 0.4, 0.14, cold, Vector3(PI * 0.5, 0, 0))
+		Site.Builder.add_arena_fill(s.root, Vector3(0, 18.0, side * 140.0), Color(0.72, 0.86, 0.95), 34.0)
+		Site.Builder.add_arena_fill(s.root, Vector3(0, 12.0, side * 150.0), Color(1.0, 0.62, 0.32), 20.0)
+		_label(s, "HOIST  240 T", Vector3(0.0, 26.9, side * 147.1), 1.0, Color(0.92, 0.86, 0.72), 0.0 if side < 0.0 else PI)
+
+# Layered pump-hall interiors: two pump sets per side, risers and headers, control cabinets,
+# wall catwalks, overhead crane and ceiling luminaires. The centre aisle and both doors stay clear.
+static func _pump_machinery(s: Site) -> void:
+	var iron := s.m(Color(0.15, 0.19, 0.23), 0.55, 0.55)
+	var zinc := s.m(Color(0.47, 0.53, 0.56), 0.45, 0.5)
+	var ochre := s.m(Color(0.75, 0.47, 0.19), 0.35, 0.62)
+	var rust := s.m(Color(0.32, 0.18, 0.11), 0.5, 0.64)
+	var dark := s.m(Color(0.08, 0.10, 0.11), 0.3, 0.7)
+	var lamp := s.m(Color(1.0, 0.68, 0.32), 0.0, 0.4, 1.6)
+	var cold := s.m(Color(0.72, 0.9, 0.95), 0.0, 0.4, 1.35)
+	for cx: float in [-85.0, 85.0]:
+		# Hazard edge along both side walls.
+		s.trim(cx - 17.3, cx - 16.7, -13.2, 13.2, -10.0, -9.95, ochre)
+		s.trim(cx + 16.7, cx + 17.3, -13.2, 13.2, -10.0, -9.95, ochre)
+		# Interior door frames.
+		for side: float in [-1.0, 1.0]:
+			var z0: float = minf(side * 14.4, side * 14.0)
+			var z1: float = maxf(side * 14.4, side * 14.0)
+			for sx: float in [-1.0, 1.0]:
+				s.trim(cx + sx * 2.7 - 0.18, cx + sx * 2.7 + 0.18, z0, z1, -10.0, -6.55, ochre)
+			s.trim(cx - 2.9, cx + 2.9, z0, z1, -6.86, -6.5, iron)
+		# Wall catwalks, brackets and railings on both long walls.
+		for side: float in [-1.0, 1.0]:
+			var za: float = minf(side * 14.4, side * 12.4)
+			var zb: float = maxf(side * 14.4, side * 12.4)
+			s.trim(cx - 17.4, cx + 17.4, za, zb, -2.88, -2.68, iron)
+			s.trim(cx - 17.4, cx + 17.4, side * 12.42 - 0.07, side * 12.42 + 0.07, -1.58, -1.44, ochre)
+			s.trim(cx - 17.4, cx + 17.4, side * 12.42 - 0.05, side * 12.42 + 0.05, -2.2, -2.08, iron)
+			for x in range(-16, 17, 4):
+				s.trim(cx + x - 0.07, cx + x + 0.07, side * 12.42 - 0.07, side * 12.42 + 0.07, -2.68, -1.5, iron)
+			for x in range(-14, 15, 7):
+				s.trim(cx + x - 0.25, cx + x + 0.25, minf(side * 14.4, side * 13.2), maxf(side * 14.4, side * 13.2), -3.5, -2.88, zinc)
+		# Service ladders up to the south catwalk.
+		for sx: float in [-1.0, 1.0]:
+			var lx: float = cx + sx * 16.0
+			for rail: float in [-0.3, 0.3]:
+				s.trim(lx + rail - 0.05, lx + rail + 0.05, 13.25, 13.4, -10.0, -2.68, zinc)
+			for r in 12:
+				s.trim(lx - 0.3, lx + 0.3, 13.26, 13.38, -9.5 + r * 0.6, -9.43 + r * 0.6, zinc)
+		# Overhead crane bridge, trolley and hook.
+		s.trim(cx - 17.0, cx + 17.0, -0.55, 0.55, 3.25, 4.0, ochre)
+		s.trim(cx - 17.0, cx + 17.0, -0.62, 0.62, 2.95, 3.25, iron)
+		for sx: float in [-1.0, 1.0]:
+			s.trim(cx + sx * 16.5 - 0.9, cx + sx * 16.5 + 0.9, -1.2, 1.2, 2.9, 4.3, dark)
+		s.trim(cx - 5.0, cx - 1.0, -1.0, 1.0, 2.2, 3.25, zinc)
+		s.trim(cx - 3.3, cx - 2.7, -0.12, 0.12, -1.6, 2.2, dark)
+		s.trim(cx - 3.9, cx - 2.1, -0.4, 0.4, -2.2, -1.6, ochre)
+		s.trim(cx - 17.4, cx + 17.4, -14.15, -14.05, 4.1, 4.24, ochre)
+		# Pump sets, two per side.
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				var px: float = cx + sx * 11.5
+				var pz: float = sz * 8.5
+				s.box(px - 2.7, px + 2.7, pz - 2.5, pz + 2.5, -10.0, -9.55, dark)
+				s.trim(px - 2.85, px + 2.85, pz - 2.65, pz + 2.65, -9.55, -9.4, zinc)
+				_cyl(s, "PumpCasing", Vector3(px, -8.1, pz), 1.2, 1.38, 2.3, zinc)
+				_cyl(s, "PumpVolute", Vector3(px, -8.1, pz), 1.5, 1.5, 0.5, iron)
+				for y: float in [-8.75, -8.1, -7.35]:
+					_cyl(s, "PumpBand", Vector3(px, y, pz), 1.44, 1.44, 0.16, ochre if y == -8.1 else iron)
+				var mx: float = px + sx * 2.15
+				s.trim(mx - 1.25, mx + 1.25, pz - 1.0, pz + 1.0, -9.4, -7.6, dark)
+				for k in 5:
+					s.trim(mx - 1.0 + k * 0.45, mx - 0.88 + k * 0.45, pz - 1.12, pz + 1.12, -9.0, -8.0, rust)
+				_cyl(s, "PumpShaft", Vector3((px + mx) * 0.5, -8.0, pz), 0.22, 0.22, absf(mx - px) - 1.1, iron, Vector3(0, 0, PI * 0.5))
+				var wall_x: float = cx + sx * 17.4
+				_cyl(s, "SuctionPipe", Vector3((px + wall_x) * 0.5, -8.6, pz), 0.5, 0.5, absf(wall_x - px) + 0.3, rust, Vector3(0, 0, PI * 0.5))
+				_cyl(s, "SuctionFlange", Vector3((px + wall_x) * 0.5, -8.6, pz), 0.62, 0.62, 0.2, iron, Vector3(0, 0, PI * 0.5))
+				_cyl(s, "DischargeRiser", Vector3(px, -5.2, pz), 0.42, 0.42, 5.8, rust)
+				_cyl(s, "RiserJoint", Vector3(px, -2.6, pz), 0.5, 0.5, 0.18, iron)
+				_cyl(s, "RiserJoint", Vector3(px, 0.6, pz), 0.5, 0.5, 0.18, iron)
+				_cyl(s, "DischargeElbow", Vector3(px, 4.35, pz), 0.42, 0.42, 0.9, iron, Vector3(PI * 0.5, 0, 0))
+				var hx: float = cx + sx * 15.6
+				_cyl(s, "DischargeHeader", Vector3(hx, 4.35, 0.0), 0.35, 0.35, 23.0, rust, Vector3(PI * 0.5, 0, 0))
+				_cyl(s, "HeaderBranch", Vector3((px + hx) * 0.5, 4.35, pz), 0.3, 0.3, absf(px - hx) + 0.4, iron, Vector3(0, 0, PI * 0.5))
+				_cyl(s, "ValveBody", Vector3(px, -3.1, pz), 0.62, 0.62, 0.55, ochre)
+				s.trim(px - 0.72, px + 0.72, pz - 0.07, pz + 0.07, -3.18, -3.02, ochre)
+				s.trim(px - 0.07, px + 0.07, pz - 0.72, pz + 0.72, -3.18, -3.02, ochre)
+				s.trim(px - 0.72, px - 0.58, pz - 0.72, pz + 0.72, -3.18, -3.02, ochre)
+				s.trim(px + 0.58, px + 0.72, pz - 0.72, pz + 0.72, -3.18, -3.02, ochre)
+		# Control cabinets against the long walls, clear of both doors.
+		for side: float in [-1.0, 1.0]:
+			for ox: float in [-6.8, 6.8]:
+				var bx: float = cx + ox
+				var za: float = minf(side * 14.36, side * 13.66)
+				var zb: float = maxf(side * 14.36, side * 13.66)
+				s.trim(bx - 1.2, bx + 1.2, za, zb, -10.0, -7.5, zinc)
+				s.trim(bx - 0.95, bx + 0.95, minf(side * 13.66, side * 13.56), maxf(side * 13.66, side * 13.56), -8.1, -7.62, dark)
+				s.trim(bx - 0.85, bx - 0.45, minf(side * 13.56, side * 13.46), maxf(side * 13.56, side * 13.46), -8.65, -8.25, cold)
+				s.trim(bx + 0.25, bx + 0.65, minf(side * 13.56, side * 13.46), maxf(side * 13.56, side * 13.46), -8.65, -8.25, lamp)
+				s.trim(bx - 1.0, bx + 1.0, minf(side * 14.36, side * 14.1), maxf(side * 14.36, side * 14.1), -7.2, -6.7, iron)
+			# Wall mains either side of the door.
+			for sx: float in [-1.0, 1.0]:
+				_cyl(s, "WallMain", Vector3(cx + sx * 9.7, -8.5, side * 14.05), 0.32, 0.32, 12.6, rust, Vector3(0, 0, PI * 0.5))
+		# Ceiling luminaires and amber wall work lamps.
+		for zl: float in [-9.0, -2.0, 5.0, 11.0]:
+			s.trim(cx - 4.5, cx + 4.5, zl - 0.28, zl + 0.28, 5.42, 5.52, cold)
+			s.trim(cx - 5.0, cx + 5.0, zl - 0.34, zl + 0.34, 5.52, 5.6, dark)
+		for sx: float in [-1.0, 1.0]:
+			s.trim(cx + sx * 16.9 - 0.25, cx + sx * 16.9 + 0.25, -4.0, 4.0, -4.2, -3.9, lamp)
+		Site.Builder.add_arena_fill(s.root, Vector3(cx, -2.0, -7.0), Color(0.74, 0.86, 0.95), 18.0)
+		Site.Builder.add_arena_fill(s.root, Vector3(cx, -2.0, 7.0), Color(0.74, 0.86, 0.95), 18.0)
+		Site.Builder.add_arena_fill(s.root, Vector3(cx, -5.0, 0.0), Color(1.0, 0.64, 0.34), 13.0)
+
+# Switches, busbars, tank ladders, kiosk aerials, floodlight masts and grounded maintenance clutter.
+static func _bank_gear(s: Site) -> void:
+	var iron := s.m(Color(0.15, 0.19, 0.23), 0.55, 0.55)
+	var zinc := s.m(Color(0.47, 0.53, 0.56), 0.45, 0.5)
+	var ochre := s.m(Color(0.75, 0.47, 0.19), 0.35, 0.62)
+	var rust := s.m(Color(0.32, 0.18, 0.11), 0.5, 0.64)
+	var dark := s.m(Color(0.08, 0.10, 0.11), 0.3, 0.7)
+	var cream := s.m(Color(0.82, 0.80, 0.72), 0.1, 0.5)
+	var lamp := s.m(Color(1.0, 0.68, 0.32), 0.0, 0.4, 1.6)
+	var cold := s.m(Color(0.72, 0.9, 0.95), 0.0, 0.4, 1.35)
+	var red := s.m(Color(1.0, 0.16, 0.10), 0.0, 0.4, 1.8)
+	for sx: float in [-1.0, 1.0]:
+		var sx_pos: float = sx * 220.0
+		var zs: float = -sx * 150.0
+		# Substation radiator banks, conservator, bushings and overhead busbar gantry.
+		for k in 9:
+			var fx: float = sx_pos - 2.3 + k * 0.575
+			s.trim(fx - 0.06, fx + 0.06, zs - 1.95, zs - 1.7, 0.6, 2.7, zinc)
+			s.trim(fx - 0.06, fx + 0.06, zs + 1.7, zs + 1.95, 0.6, 2.7, zinc)
+		_cyl(s, "Conservator", Vector3(sx_pos, 3.65, zs), 0.55, 0.55, 5.0, zinc, Vector3(0, 0, PI * 0.5))
+		for k in 3:
+			var bx: float = sx_pos - 1.6 + k * 1.6
+			_cyl(s, "Bushing", Vector3(bx, 3.85, zs), 0.16, 0.22, 1.5, cream)
+			_cyl(s, "BushingCap", Vector3(bx, 4.65, zs), 0.24, 0.16, 0.22, iron)
+			s.trim(bx - 0.05, bx + 0.05, zs - 0.05, zs + 0.05, 4.8, 6.3, dark)
+		for ex: float in [-1.0, 1.0]:
+			for ez: float in [-1.0, 1.0]:
+				s.trim(sx_pos + ex * 3.4 - 0.14, sx_pos + ex * 3.4 + 0.14, zs + ez * 2.4 - 0.14, zs + ez * 2.4 + 0.14, 0.3, 6.5, zinc)
+		for ez: float in [-1.0, 1.0]:
+			s.trim(sx_pos - 3.6, sx_pos + 3.6, zs + ez * 2.4 - 0.1, zs + ez * 2.4 + 0.1, 6.35, 6.6, iron)
+		for k in 5:
+			var ix: float = sx_pos - 2.8 + k * 1.4
+			_cyl(s, "Insulator", Vector3(ix, 6.05, zs), 0.14, 0.2, 0.5, cream)
+		# Warning board facing the bank road.
+		_label(s, "DANGER 132 kV", Vector3(sx_pos - sx * 2.95, 2.1, zs), 0.62, Color(1.0, 0.72, 0.36), -sx * PI * 0.5)
+		# Tank access ladders and top vents.
+		for k in 2:
+			var tz: float = sx * 150.0 - 6.0 + k * 12.0
+			var lx: float = sx_pos + sx * 4.7
+			for rail: float in [-0.28, 0.28]:
+				s.trim(lx + rail - 0.05, lx + rail + 0.05, tz - 0.4, tz + 0.4, 1.35, 10.3, dark)
+			for r in 12:
+				s.trim(lx - 0.28, lx + 0.28, tz - 0.06, tz + 0.06, 1.9 + r * 0.68, 1.96 + r * 0.68, zinc)
+			_cyl(s, "TankVent", Vector3(sx_pos, 11.0, tz), 0.2, 0.24, 3.0, dark)
+		# Kiosk aerial, roof vent and door lamp.
+		var kz: float = sx * 70.0
+		s.trim(sx * 221.75 - 0.06, sx * 221.75 + 0.06, kz - 0.06, kz + 0.06, 3.55, 8.6, dark)
+		s.trim(sx * 221.75 - 1.3, sx * 221.75 + 1.3, kz - 0.04, kz + 0.04, 7.5, 7.58, dark)
+		s.trim(sx * 221.75 - 0.8, sx * 221.75 + 0.8, kz - 0.04, kz + 0.04, 6.7, 6.78, dark)
+		s.trim(sx * 219.0 - 0.25 + (0.55 if sx < 0.0 else -0.55), sx * 219.0 + 0.25 + (0.55 if sx < 0.0 else -0.55), kz - 0.5, kz + 0.5, 2.85, 3.05, lamp)
+		_label(s, "LOCK CONTROL", Vector3(sx * 219.0 - sx * 0.12, 2.65, kz), 0.42, Color(1.0, 0.8, 0.5), -sx * PI * 0.5)
+		# Floodlight mast in each corner of the compound.
+		for sz: float in [-1.0, 1.0]:
+			var mx: float = sx * 231.0
+			var mz: float = sz * 171.0
+			s.trim(mx - 0.22, mx + 0.22, mz - 0.22, mz + 0.22, 0.0, 17.0, zinc)
+			s.trim(mx - 0.7, mx + 0.7, mz - 0.7, mz + 0.7, 0.0, 0.5, iron)
+			s.trim(mx - 2.0, mx + 2.0, mz - 0.14, mz + 0.14, 16.6, 16.9, iron)
+			for hx: float in [-1.5, 1.5]:
+				s.trim(mx + hx - 0.42, mx + hx + 0.42, mz - 0.42, mz + 0.42, 16.0, 16.7, dark)
+				s.trim(mx + hx - 0.32, mx + hx + 0.32, minf(mz, mz - sz * 0.5), maxf(mz, mz - sz * 0.5), 15.85, 16.05, cold)
+			Site.Builder.add_arena_fill(s.root, Vector3(mx - sx * 12.0, 11.0, mz - sz * 10.0), Color(0.74, 0.86, 0.95), 30.0)
+		# Grounded maintenance clutter near the pool yards and ramp barriers.
+		for p in [Vector3(206.0, 0.0, 78.0), Vector3(-206.0, 0.0, -78.0)]:
+			_cyl(s, "CableSpool", Vector3(p.x, 0.85, p.z), 1.2, 1.2, 1.5, rust, Vector3(PI * 0.5, 0, 0))
+			_cyl(s, "SpoolHub", Vector3(p.x, 0.85, p.z), 0.45, 0.45, 1.75, dark, Vector3(PI * 0.5, 0, 0))
+		for p in [Vector3(205.0, 0.0, 64.0), Vector3(-205.0, 0.0, -64.0), Vector3(205.0, 0.0, 66.0), Vector3(-205.0, 0.0, -66.0)]:
+			s.trim(p.x - 0.6, p.x + 0.6, p.z - 0.6, p.z + 0.6, 0.0, 1.0, rust)
+			s.trim(p.x - 0.64, p.x + 0.64, p.z - 0.64, p.z + 0.64, 0.62, 0.78, ochre)
+		for p in [Vector3(174.0, 0.0, 77.0), Vector3(-174.0, 0.0, 77.0), Vector3(174.0, 0.0, -77.0), Vector3(-174.0, 0.0, -77.0)]:
+			s.trim(p.x - 2.2, p.x + 2.2, p.z - 0.12, p.z + 0.12, 0.0, 0.95, ochre)
+			s.trim(p.x - 2.2, p.x + 2.2, p.z - 0.14, p.z + 0.14, 0.72, 0.86, red)
+			s.trim(p.x - 2.0, p.x + 2.0, p.z - 0.14, p.z + 0.14, 0.3, 0.44, dark)
+
+# Far silhouettes outside the perimeter: the rest of the barrage, pylons and distant water towers.
+static func _backdrop(s: Site) -> void:
+	var far := s.m(Color(0.055, 0.085, 0.10), 0.25, 0.8)
+	var mid := s.m(Color(0.09, 0.13, 0.15), 0.3, 0.72)
+	var dark := s.m(Color(0.04, 0.06, 0.07), 0.25, 0.8)
+	var dot := s.m(Color(0.78, 0.92, 1.0), 0.0, 0.4, 1.2)
+	var warm := s.m(Color(1.0, 0.6, 0.28), 0.0, 0.4, 1.2)
+	# North and south dam wings.
+	for sz: float in [-1.0, 1.0]:
+		var zf: float = sz * 232.0
+		s.trim(-262.0, 262.0, minf(zf, zf + sz * 26.0), maxf(zf, zf + sz * 26.0), -10.0, 20.0 + (6.0 if sz < 0.0 else 0.0), far)
+		for x in range(-240, 241, 40):
+			var h: float = 28.0 + (10.0 if sz < 0.0 else 4.0) + posmod(x * 7, 9)
+			s.trim(x - 8.0, x + 8.0, minf(zf, zf + sz * 24.0), maxf(zf, zf + sz * 24.0), -10.0, h, mid)
+			s.trim(x - 9.0, x + 9.0, minf(zf, zf + sz * 24.0) - 1.0, maxf(zf, zf + sz * 24.0) + 1.0, h, h + 1.4, dark)
+			s.trim(x - 0.7, x + 0.7, minf(zf, zf - sz * 2.0), maxf(zf, zf - sz * 2.0), h + 5.0, h + 12.0, dark)
+			s.trim(x - 0.3, x + 0.3, minf(zf, zf - sz * 2.2), maxf(zf, zf - sz * 2.2), h + 11.4, h + 12.2, warm if posmod(x, 80) == 0 else dot)
+		for x in range(-220, 221, 20):
+			s.trim(x - 0.5, x + 0.5, minf(zf, zf - sz * 1.2), maxf(zf, zf - sz * 1.2), 20.6 + (6.0 if sz < 0.0 else 0.0), 21.2 + (6.0 if sz < 0.0 else 0.0), dot)
+	# East and west abutments with stepped buttresses and two water towers each.
+	for sx: float in [-1.0, 1.0]:
+		var xf: float = sx * 272.0
+		s.trim(minf(xf, xf + sx * 30.0), maxf(xf, xf + sx * 30.0), -198.0, 198.0, -10.0, 24.0, far)
+		for z in range(-170, 171, 34):
+			s.trim(minf(xf - sx * 6.0, xf + sx * 34.0), maxf(xf - sx * 6.0, xf + sx * 34.0), z - 7.0, z + 7.0, -10.0, 32.0 + posmod(z * 3, 8), mid)
+		for wz: float in [-120.0, 120.0]:
+			_cyl(s, "FarTowerLegs", Vector3(sx * 290.0, 16.0, wz), 4.6, 3.0, 18.0, dark)
+			_cyl(s, "FarTowerTank", Vector3(sx * 290.0, 28.0, wz), 5.2, 5.2, 6.5, mid)
+			_cyl(s, "FarTowerCap", Vector3(sx * 290.0, 32.0, wz), 0.5, 5.0, 1.6, dark)
+			s.trim(sx * 290.0 - 0.4, sx * 290.0 + 0.4, wz - 0.4, wz + 0.4, 34.0, 35.0, warm)
+	# Transmission pylons outside the wall, with crossarms.
+	for sx: float in [-1.0, 1.0]:
+		for pz: float in [-150.0, 150.0]:
+			var px: float = sx * 252.0
+			s.trim(px - 1.0, px + 1.0, pz - 1.0, pz + 1.0, 0.0, 42.0, dark)
+			for arm: float in [30.0, 36.0]:
+				s.trim(px - 7.0, px + 7.0, pz - 0.35, pz + 0.35, arm, arm + 0.7, dark)
+				s.trim(px - 0.35, px + 0.35, pz - 7.0, pz + 7.0, arm, arm + 0.7, dark)
+				s.trim(px - 0.25, px + 0.25, pz - 0.25, pz + 0.25, 42.0, 44.0, warm)
 
 static func Builder_fill(s, p: Vector3) -> void:
 	Site.Builder.add_arena_fill(s.root, p, Color(1.0, 0.45, 0.35) if p.y < 2.0 else Color(0.8, 0.9, 1.0), 28.0)

@@ -8,6 +8,7 @@ shader_type spatial;
 uniform vec3 tint;
 uniform int mode = 2; // 0 ground, 1 building front, 2 concrete, 3 steel
 uniform int variant = 0;
+uniform int theme_id = 0; // 0 lowline, 1 blackwater, 2 vice
 uniform vec3 win_a;
 uniform vec3 win_b;
 uniform vec3 pool;
@@ -82,28 +83,39 @@ void fragment() {
 		rough = mix(rough, 0.08, wet);
 		bump = mix(bump, vec3(0.0, 0.0, 1.0), wet);
 	} else if (mode == 1 && !flat_face) {
-		// Three photographed fronts; windows are lit here, one at a time.
+		// Photographed fronts in several families: tower blocks, narrow tenements, ribbon-window estates.
 		vec3 photo;
 		vec2 size;
 		vec2 grid;
+		float lit = 0.72;
 		if (variant == 0) { size = vec2(20.0, 20.0); grid = vec2(6.0, 6.0); photo = texture(facade_a, vec2(uv.x, -uv.y) / size).rgb; }
 		else if (variant == 1) { size = vec2(24.0, 24.0); grid = vec2(8.0, 8.0); photo = texture(facade_b, vec2(uv.x, -uv.y) / size).rgb; }
-		else { size = vec2(30.0, 30.0); grid = vec2(10.0, 10.0); photo = texture(facade_c, vec2(uv.x, -uv.y) / size).rgb; }
+		else if (variant == 2) { size = vec2(30.0, 30.0); grid = vec2(10.0, 10.0); photo = texture(facade_c, vec2(uv.x, -uv.y) / size).rgb; }
+		else if (variant == 3) { size = vec2(18.0, 26.0); grid = vec2(5.0, 11.0); photo = texture(facade_b, vec2(uv.x, -uv.y) / size).rgb; lit = 0.66; }
+		else if (variant == 4) { size = vec2(36.0, 17.0); grid = vec2(12.0, 4.0); photo = texture(facade_c, vec2(uv.x, -uv.y) / size).rgb; lit = 0.78; }
+		else { size = vec2(16.0, 28.0); grid = vec2(4.0, 9.0); photo = texture(facade_a, vec2(uv.x, -uv.y) / size).rgb; lit = 0.62; }
 		vec2 cell = vec2(uv.x, -uv.y) / size * grid;
 		vec2 c = floor(cell);
 		vec2 f = fract(cell);
 		col = photo * (tint * 1.6 + 0.25);
 		rough = 0.6;
-		bool glass = variant == 0 ? photo.b > photo.r * 1.05 : (f.x > 0.12 && f.x < 0.88 && f.y > 0.18 && f.y < 0.86);
+		bool glass = variant == 0 ? photo.b > photo.r * 1.05 : (variant == 4 ? (f.x > 0.08 && f.x < 0.92 && f.y > 0.3 && f.y < 0.72) : (f.x > 0.12 && f.x < 0.88 && f.y > 0.18 && f.y < 0.86));
 		if (glass) {
 			rough = 0.12;
-			if (wp.y > 3.0 && hash(c + floor(wp.xz / 40.0) + float(variant)) > 0.72) {
+			if (wp.y > 3.0 && hash(c + floor(wp.xz / 40.0) + float(variant)) > lit) {
 				vec3 w = hash(c + 7.0) > 0.82 ? win_a : (hash(c + 9.0) > 0.6 ? win_b : vec3(1.0, 0.72, 0.4));
 				glow = w * (photo * 2.5 + 0.12) * (0.35 + 0.65 * hash(c + 3.0));
 			}
 		}
 		if (wp.y < 3.5) col *= 0.6;
+		// Horizontal floor bands break the vertical wall into storeys, and rain leaves streaks below them.
+		float floor_band = smoothstep(0.0, 0.04, abs(fract((-wp.y) / (size.y / grid.y)) - 0.06));
+		col *= 0.82 + 0.18 * floor_band;
 		col *= 0.75 + 0.5 * noise(vec2(uv.x * 0.7, uv.y * 0.08));      // weathering down the wall
+		if (theme_id == 0) {
+			float damp = smoothstep(0.62, 0.86, noise(vec2(uv.x * 0.9, wp.y * 0.22))) * smoothstep(11.0, 4.0, wp.y);
+			col = mix(col, col * vec3(0.52, 0.56, 0.54), damp * 0.55);
+		}
 	} else if (mode == 3) {
 		vec3 steel = texture(steel_tex, uv / 2.5).rgb;
 		vec3 plate = texture(metal_tex, uv / 2.0).rgb;
@@ -124,7 +136,25 @@ void fragment() {
 		vec2 panel = fract(uv / vec2(4.0, 3.0));
 		col *= 1.0 - 0.45 * max(step(panel.x, 0.012), step(panel.y, 0.016)) * near;
 		if (!flat_face) col *= 1.0 - 0.45 * smoothstep(0.45, 0.85, noise(vec2(uv.x * 1.3, uv.y * 0.12)));
-		rough = 0.7;
+		if (theme_id == 1) {
+			// Flood engineering: saturated lower walls, tide lines, mineral bloom and rust runs.
+			float low = smoothstep(-1.0, -9.5, wp.y);
+			if (!flat_face) {
+				col = mix(col, col * vec3(0.36, 0.45, 0.45), low * 0.85);
+				float tide_line = 0.0;
+				for (float m = -8.4; m < -2.0; m += 2.1) tide_line = max(tide_line, 1.0 - smoothstep(0.0, 0.11, abs(wp.y - m)));
+				col = mix(col, vec3(0.50, 0.54, 0.48), tide_line * 0.65);
+				float run = smoothstep(0.58, 0.82, noise(vec2(uv.x * 1.7, wp.y * 0.07 + 3.0)));
+				col = mix(col, col * vec3(0.62, 0.52, 0.40), run * smoothstep(12.0, 1.0, wp.y) * 0.55);
+				float moss = smoothstep(0.7, 0.9, noise(vec2(uv.x * 0.6, wp.y * 0.5)));
+				col = mix(col, col * vec3(0.62, 0.78, 0.58), moss * low * 0.45);
+			} else {
+				float slick = smoothstep(0.45, 0.72, noise(uv * 0.16) * 0.7 + noise(uv * 0.5) * 0.3);
+				col = mix(col, col * vec3(0.46, 0.55, 0.56), slick * 0.55);
+				rough = mix(rough, 0.16, slick * 0.7);
+			}
+		}
+		rough = clamp(rough, 0.08, 0.9);
 	}
 	// The colour of every sign and lamp nearby, thrown onto the surface. Wet ground mirrors it.
 	vec3 eye = (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -154,11 +184,11 @@ const TEXTURES := {"road_tex": "road", "road_n": "road_n", "walk_tex": "walk", "
 	"steel_tex": "steel", "metal_tex": "metal", "facade_a": "facade_a", "facade_b": "facade_b", "facade_c": "facade_c"}
 
 const THEMES := {
-	"lowline": {"street": Color(0.20, 0.21, 0.24), "win_a": Color(1.0, 0.68, 0.30), "win_b": Color(0.45, 0.85, 1.0), "pool": Color(1.0, 0.62, 0.28), "facades": true,
+	"lowline": {"street": Color(0.20, 0.21, 0.24), "win_a": Color(1.0, 0.68, 0.30), "win_b": Color(0.45, 0.85, 1.0), "pool": Color(1.0, 0.62, 0.28), "facades": true, "id": 0,
 		"zenith": Color(0.05, 0.07, 0.17), "horizon": Color(0.55, 0.28, 0.22), "city": Color(0.09, 0.07, 0.11), "lift": 1.7},
-	"blackwater": {"street": Color(0.22, 0.25, 0.27), "win_a": Color(1.0, 0.45, 0.30), "win_b": Color(0.80, 0.92, 1.0), "pool": Color(0.75, 0.88, 1.0), "facades": false,
-		"zenith": Color(0.04, 0.09, 0.13), "horizon": Color(0.24, 0.40, 0.44), "city": Color(0.05, 0.08, 0.10), "lift": 1.6},
-	"vice": {"street": Color(0.17, 0.14, 0.24), "win_a": Color(1.0, 0.25, 0.70), "win_b": Color(0.30, 0.55, 1.0), "pool": Color(0.75, 0.30, 1.0), "facades": true,
+	"blackwater": {"street": Color(0.30, 0.34, 0.36), "win_a": Color(1.0, 0.45, 0.30), "win_b": Color(0.80, 0.92, 1.0), "pool": Color(0.75, 0.88, 1.0), "facades": false, "id": 1,
+		"zenith": Color(0.05, 0.11, 0.16), "horizon": Color(0.30, 0.48, 0.52), "city": Color(0.07, 0.11, 0.14), "lift": 2.2},
+	"vice": {"street": Color(0.17, 0.14, 0.24), "win_a": Color(1.0, 0.25, 0.70), "win_b": Color(0.30, 0.55, 1.0), "pool": Color(0.75, 0.30, 1.0), "facades": true, "id": 2,
 		"zenith": Color(0.07, 0.03, 0.18), "horizon": Color(0.55, 0.14, 0.52), "city": Color(0.08, 0.03, 0.14), "lift": 3.2},
 }
 
@@ -180,6 +210,7 @@ static func _material(tint: Color, mode: int, theme: String, variant: int = 0) -
 			m.set_shader_parameter(p[0], Vector3(c.r, c.g, c.b))
 		m.set_shader_parameter("mode", mode)
 		m.set_shader_parameter("variant", variant)
+		m.set_shader_parameter("theme_id", int(t.get("id", 0)))
 		for name in TEXTURES:
 			m.set_shader_parameter(name, load("res://art/tex/%s.jpg" % TEXTURES[name]))
 		_mats[key] = m
@@ -286,7 +317,7 @@ static func dress(root: Node3D, theme: String, roads: PackedVector4Array = Packe
 			tint = t.street
 		elif t.facades and not piece.get_parent().has_meta("modelled_facade") and size.y >= 9.0 and maxf(size.x, size.z) >= 8.0:
 			mode = 1
-			variant = posmod(int(at.x * 0.37) + int(at.z * 0.73), 3)
+			variant = int(piece.get_meta("facade_variant", posmod(int(at.x * 0.37) + int(at.z * 0.73), 6 if theme == "lowline" else 3)))
 		elif mat.metallic >= 0.5 and minf(size.x, size.z) <= 8.0:
 			mode = 3
 			tint = tint.lerp(Color(0.62, 0.64, 0.70), 0.35)
