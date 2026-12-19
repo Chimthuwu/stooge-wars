@@ -59,9 +59,8 @@ func _ready() -> void:
 	var meat := StandardMaterial3D.new()
 	meat.albedo_color = Color(0.36, 0.035, 0.04)
 	meat.roughness = 0.4
-	var lump := BoxMesh.new()
-	lump.material = meat
-	_chunks = _batch("Chunks", lump, MAX_CHUNKS)
+	meat.vertex_color_use_as_albedo = true
+	_chunks = _batch("Chunks", _flesh_mesh(), MAX_CHUNKS)
 	clear()
 
 func _batch(label: String, mesh: Mesh, amount: int) -> MultiMeshInstance3D:
@@ -99,6 +98,54 @@ func _splat_texture() -> ImageTexture:
 			image.set_pixel(x, y, Color(1, 1, 1, a * 0.95))
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
+
+# A lumpy irregular blob — torn flesh, not a cube. One shared mesh for the MultiMesh,
+# but the noise-displaced vertices make every angle read as organic.
+func _flesh_mesh() -> ArrayMesh:
+	var surf := SurfaceTool.new()
+	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 38
+	var rings := 8
+	var radial := 10
+	var verts: Array[Vector3] = []
+	for i in range(rings + 1):
+		var phi := PI * float(i) / float(rings)
+		for j in range(radial):
+			var theta := TAU * float(j) / float(radial)
+			var dir := Vector3(sin(phi) * cos(theta), cos(phi), sin(phi) * sin(theta))
+			# Displace each vertex by layered noise for an irregular lump.
+			var n := 1.0
+			n += 0.30 * sin(dir.x * 4.1 + 1.7) * cos(dir.y * 3.7 + 0.3) * sin(dir.z * 4.3 + 2.1)
+			n += 0.18 * sin(dir.x * 7.3 + 0.9) * cos(dir.z * 6.9 + 1.4)
+			n += 0.10 * cos(dir.y * 11.0 + 2.6) * sin(dir.x * 9.5 + 0.5)
+			n = maxf(n, 0.25)
+			verts.append(dir * n * 0.5)
+	for i in range(rings):
+		for j in range(radial):
+			var j2 := (j + 1) % radial
+			var a := verts[i * radial + j]
+			var b := verts[i * radial + j2]
+			var c := verts[(i + 1) * radial + j]
+			var d := verts[(i + 1) * radial + j2]
+			if i != 0:
+				surf.add_vertex(a)
+				surf.add_vertex(c)
+				surf.add_vertex(b)
+			if i != rings - 1:
+				surf.add_vertex(b)
+				surf.add_vertex(c)
+				surf.add_vertex(d)
+	surf.generate_normals()
+	var mesh := surf.commit()
+	return mesh
+
+# Per-chunk colour: brighter fresh blood through dark clotted maroon.
+func _flesh_color() -> Color:
+	var t := _rng.randf()
+	var bright := _rng.randf_range(0.7, 1.3)
+	var c := Color(0.42, 0.02, 0.03).lerp(Color(0.18, 0.008, 0.015), t)
+	return Color(c.r * bright, c.g * bright, c.b * bright, 1.0)
 
 func clear() -> void:
 	var gone := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
@@ -237,7 +284,9 @@ func _gibs(at: Vector3, push: Vector3, amount: int) -> void:
 				break
 			_free_chunks.append(_resting.pop_front())
 		var slot: int = _free_chunks.pop_back()
-		_flying.append({"slot": slot, "chunk": true, "pos": at, "age": 0.0,
+		var flesh := _flesh_color()
+		_chunks.multimesh.set_instance_color(slot, flesh)
+		_flying.append({"slot": slot, "chunk": true, "pos": at, "age": 0.0, "color": flesh,
 			"size": _rng.randf_range(0.11, 0.3), "spin": Vector3(_rng.randf(), _rng.randf(), _rng.randf()) * 9.0,
 			"vel": push + Vector3(_rng.randf_range(-5, 5), _rng.randf_range(3, 9), _rng.randf_range(-5, 5))})
 
@@ -369,7 +418,7 @@ func _fly(delta: float) -> void:
 			else:
 				basis = Basis.from_scale(Vector3(d.size, d.size * 2.2, d.size))
 			node.multimesh.set_instance_transform(d.slot, Transform3D(basis, to))
-			node.multimesh.set_instance_color(d.slot, Color.WHITE)
+			node.multimesh.set_instance_color(d.slot, d.get("color", Color.WHITE) if d.chunk else Color.WHITE)
 
 func _drop(node: MultiMeshInstance3D, d: Dictionary) -> void:
 	node.multimesh.set_instance_transform(d.slot, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
