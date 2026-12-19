@@ -1,7 +1,7 @@
 extends RefCounted
 # What makes VICE DISTRICT a district: the station and its train, two highways with traffic, clubs
 # with dancers, shops, blocks, street clutter, a skyline, and people who are only there to be there.
-# Nobody built here can be hurt or can hurt: the people, cars and train have no collision at all.
+# The train has moving collision. Pedestrians use the shared civilian hit layer.
 # Solid things are only placed where no road, footpath, spawn or pickup runs. Everything is seeded.
 
 const Architecture := preload("res://vice_architecture.gd")
@@ -184,11 +184,21 @@ class Life extends Node3D:
 	var crowd: Node3D
 	var cars: Array = []
 	var train: Node3D
+	var leaves: Array[MeshInstance3D] = []
+	var door_fraction := -1.0
 	var departures: Label3D
 	var departure_message := ""
 	var drones: Array = []
 	var beams: Array = []
 	var t := 0.0
+	var prior_culling := false
+
+	func _enter_tree() -> void:
+		prior_culling = get_viewport().use_occlusion_culling
+		get_viewport().use_occlusion_culling = true
+
+	func _exit_tree() -> void:
+		get_viewport().use_occlusion_culling = prior_culling
 
 	func _physics_process(delta: float) -> void:
 		t += delta
@@ -203,6 +213,11 @@ class Life extends Node3D:
 				x = -520.0 * pow(1.0 - u / 10.0, 2.0)
 			elif u > 20.0:
 				x = 520.0 * pow((u - 20.0) / 10.0, 2.0)
+			var opening := smoothstep(10.3, 11.2, u) * (1.0 - smoothstep(18.5, 19.5, u))
+			if opening != door_fraction:
+				door_fraction = opening
+				for leaf in leaves:
+					leaf.position.x = leaf.get_meta("closed") + leaf.get_meta("slide") * opening
 			var text := "02  /  EAST LOOP    "
 			if u >= 10.0 and u <= 20.0:
 				text += "DEPARTS IN %02d" % ceili(20.0 - u)
@@ -292,6 +307,7 @@ static func _shop(s, rng: RandomNumberGenerator, centre: Vector2, facing: Vector
 		_text(s, "\n".join(letters.split("")), Vector3(blade.x, (height + 5.0) * 0.5, blade.y), _yaw(facing) + PI * 0.5, other, 1.0)
 	_part(s, centre, facing, -4, -1, -2, 1, height, height + 1.6, s.m(Color(0.18, 0.18, 0.2), 0.7, 0.35), false)
 	var seed_value := absi(hash(Vector2i(centre * 10.0)))
+	Architecture.directory(s, Vector3(front.x, 0, front.y), _yaw(facing), height, seed_value)
 	if seed_value % 5 < 3 and centre.y < 142.0:
 		var family := Architecture.Family.APARTMENTS
 		if centre.x > 75.0 and absf(centre.y) < 65.0:
@@ -476,6 +492,19 @@ static func _station_details(s, steel: StandardMaterial3D, deck: StandardMateria
 		if x % 24 == 6:
 			s.box(x - 1.45, x + 1.45, -187.22, -186.56, 8.0, 8.54, deck)
 			s.trim(x - 1.45, x + 1.45, -187.28, -187.15, 8.48, 9.3, steel)
+	for x in [-22, 22]:
+		var kiosk := Architecture.Site.Facade.new(s.root, Vector3(x, 0, -184))
+		s.box(x - 4, x + 4, -185, -184, 0, 3.3, steel)
+		kiosk.panel(0, 3.47, 0.5, 8.4, 0.36, 2.35, rust)
+		kiosk.panel(0, 3.24, 1.61, 8.38, 0.14, 0.12, ivory)
+		kiosk.sign_text("LAST TRAIN   /   TAKEAWAY" if x < 0 else "FARES   /   EAST LOOP", Vector3(0, 2.69, 0.08), 0.42, Color("ffcb74"))
+		for window in 4:
+			var u := window * 1.9 - 2.85
+			kiosk.panel(u, 1.19, 0.2, 1.76, 2.28, 0.4, deck)
+			kiosk.panel(u, 1.63, 0.44, 1.39, 0.87, 0.08, ivory)
+			kiosk.panel(u, 1.07, 0.52, 1.63, 0.14, 0.46, steel)
+			for slot in 4:
+				kiosk.panel(u - 0.5 + slot * 0.32, 1.54, 0.52, 0.24, 0.52, 0.09, rust if slot % 2 else steel)
 	for x in [-38.0, 38.0]:
 		var f := Architecture.Site.Facade.new(s.root, Vector3(x, 0, -184))
 		f.panel(0, 1.25, 0, 6.4, 2.5, 0.72, deck)
@@ -485,7 +514,7 @@ static func _station_details(s, steel: StandardMaterial3D, deck: StandardMateria
 			f.panel(-2.79 + col * 0.8, 0.84, 0.39, 0.70, 0.96, 0.10, rust)
 			f.panel(-2.63 + col * 0.8, 0.94, 0.48, 0.06, 0.18, 0.12, steel)
 	for x in [-47.0, 47.0]:
-		Architecture.screen(s, Vector3(x, 10.8, -180.82), 0.0, Vector2(10.0, 2.4), 2,
+		Architecture.screen(s, Vector3(x, 13.92, -180.82), 0.0, Vector2(10.0, 2.4), 2,
 			"VICE CENTRAL", "EAST LOOP  /  PLATFORM 02")
 
 static func _train(s, life: Life) -> void:
@@ -497,6 +526,7 @@ static func _train(s, life: Life) -> void:
 	var dark: StandardMaterial3D = s.m(Color("242632"), 0.5, 0.58)
 	var window := _glow(s, Color("efd098"), 0.64)
 	var white := _glow(s, Color("fff0d1"), 1.7)
+	var safety := _glow(s, Color("466373"), 0.5)
 	for i in 5:
 		var x := -52.0 + i * 26.0
 		var z := -192.5
@@ -517,6 +547,11 @@ static func _train(s, life: Life) -> void:
 				if (i + bay) % 3 != 1:
 					Builder.add_detail(train, "Passenger", Vector3(x + bay + 0.29, 10.22, face + side * 0.12), Vector3(0.37, 0.53, 0.06), dark)
 			for door in [-10.85, 10.85]:
+				if side > 0:
+					Builder.add_detail(train, "Vestibule", Vector3(x + door, 9.89, face), Vector3(1.35, 2.64, 0.11), safety)
+					for y in [9.4, 10.2]:
+						Builder.add_detail(train, "SafetyRail", Vector3(x + door, y, face + 0.08), Vector3(1.32, 0.08, 0.04), white)
+					continue
 				Builder.add_detail(train, "Door", Vector3(x + door, 9.89, face), Vector3(1.12, 2.44, 0.11), dark)
 				Builder.add_detail(train, "DoorWindow", Vector3(x + door, 10.62, face + side * 0.08), Vector3(0.54, 0.71, 0.06), window)
 		if i == 0 or i == 4:
@@ -527,6 +562,16 @@ static func _train(s, life: Life) -> void:
 				Builder.add_detail(train, "MarkerLight", Vector3(cab + (-0.21 if i == 0 else 0.21), 9.12, z + side), Vector3(0.08, 0.32, 0.5), _glow(s, RED, 1.0) if i == 0 else white)
 
 	Architecture.Site.join_static(train, 180.0)
+	# This express crosses the map boundary. Keep its shell solid behind the glazed doors.
+	for car in range(-2, 3):
+		for door in [-10.85, 10.85]:
+			for side in [-1, 1]:
+				var x: float = car * 26 + door + side * 0.33
+				var leaf := Builder.add_detail(train, "SlidingDoor", Vector3(x, 9.89, -190.62), Vector3(0.64, 2.58, 0.09), dark)
+				Builder.add_detail(leaf, "Pane", Vector3(0, 0.62, 0.06), Vector3(0.41, 0.71, 0.04), window)
+				leaf.set_meta("closed", x)
+				leaf.set_meta("slide", side * 0.64)
+				life.leaves.append(leaf)
 
 static func _highway(s, life: Life, rng: RandomNumberGenerator, z: float, y: float, pillars: bool) -> void:
 	var deck: StandardMaterial3D = s.m(Color(0.11, 0.11, 0.14), 0.3, 0.7)
@@ -676,6 +721,7 @@ static func build(s) -> Life:
 	Venues.build(s, life.crowd, plan, rng)
 
 	# Then shops over every lot that is left, and clutter in the gaps.
+	plan.blocked.append(Rect2(-45, -188, 85, 32))  # station forecourt
 	var z := -168.0
 	while z <= 170.0:
 		var x := -228.0
@@ -716,6 +762,13 @@ static func build(s) -> Life:
 	regulars.append_array(s.root.get_meta("vice_market_regulars", []))
 	for person in regulars:
 		life.crowd.add(person[2], _look(nightlife_rng, nightlife_rng.randf() > 0.4, false), person[0], person[1])
+	for person in s.root.get_meta("vice_hosts", []):
+		var host: bool = person[2] == "talk"
+		var guest = life.crowd.add(person[2], _look(nightlife_rng, host, host), person[0], person[1])
+		guest.set_meta("occupation", "adult escort" if host else "customer")
+	for i in 4:
+		life.crowd.add(["promoter", "idle", "phone", "idle"][i], _look(nightlife_rng, i % 2 == 0, false),
+			Vector3(75.2 + i * 1.3, 0, 20.4 - i * 0.27), -1.7 if i == 0 else 1.36)
 	return life
 
 # The moving things that must not be re-surfaced, and the node that drives everything.

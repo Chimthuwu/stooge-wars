@@ -227,6 +227,7 @@ static func _bake(root: Node3D, roads: PackedVector4Array) -> Array:
 					# Signed by side, so the lane line between two texels still reads as zero.
 					road.set_pixel(i, j, Color(-d if (off.y if eastwest > 0.5 else off.x) < 0.0 else d, eastwest, 0.0))
 	var layers: Array = [Image.create(W, H, false, Image.FORMAT_RGBF), Image.create(W, H, false, Image.FORMAT_RGBF)]
+	var vice := root.has_meta("vice_screen_spill")
 	for light in _lights(root):
 		var at: Vector3 = light[0]
 		var color: Color = light[1]
@@ -240,7 +241,18 @@ static func _bake(root: Node3D, roads: PackedVector4Array) -> Array:
 				if k > 0.0:
 					var old := image.get_pixel(i, j)
 					var add := color * (k * k * 0.7)
+					if vice:
+						# Preserve hue and surface contrast under groups of bright signs.
+						var sum := old + add
+						image.set_pixel(i, j, sum)
+						continue
 					image.set_pixel(i, j, Color(minf(old.r + add.r, 1.3), minf(old.g + add.g, 1.3), minf(old.b + add.b, 1.3)))
+	if vice:
+		for image: Image in layers:
+			for j in H:
+				for i in W:
+					var pixel := image.get_pixel(i, j)
+					image.set_pixel(i, j, pixel / (1.0 + pixel.v * 1.24))
 	# Rooms are not the street: their own small glows would stack up and the pavement's spill
 	# would light them, so the baked light is nearly put out inside each.
 	for room: Rect2 in root.get_meta("indoors", []):

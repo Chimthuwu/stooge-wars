@@ -123,6 +123,7 @@ static func landmarks(s: Site) -> void:
 	screen(s, Vector3(134, 20, -24.4), 0, Vector2(29, 23), 2, "NEKO-NET", "YOUR PRIVACY HAS EXPIRED", 33)
 	screen(s, Vector3(70, 12.05, 22.1), PI, Vector2(26, 5.15), 1, "AFTERLIFE", "SUBLEVEL SESSIONS  /  02:30", 23)
 	screen(s, Vector3(10, 27, -99.6), 0, Vector2(15, 18), 3, "LOVE.exe", "VACANCY  /  REST  /  STAY", 24)
+	_orbit_suites(s)
 	_kaiju(s)
 
 # Distinguish the commercial strips at eye level. Each set fits an existing
@@ -167,9 +168,9 @@ static func neighbourhood_frontages(s: Site) -> void:
 static func street_details(s: Site) -> void:
 	var mint := s.m(Color("9cddbf"), 0.0, 0.6, 0.68)
 	var oxide := s.m(Color("32242e"), 0.28, 0.78)
-	var frame := s.m(Color("302b37"), 0.49, 0.62)
+	var frame := s.m(Color("141721"), 0.18, 0.74)
 	var mustard := s.m(Color("70613c"), 0.24, 0.79)
-	var steel := s.m(Color("444550"), 0.43, 0.63)
+	var steel := s.m(Color("242539"), 0.26, 0.66)
 	var f := Site.Facade.new(s.root, Vector3(134, 0, -25))
 	f.sign_text("PHOSPHOR ELECTRONICS  /  CASH REPAIRS", Vector3(0, 4.62, 0.37), 0.78, Color("a5ffcc"))
 	f.panel(0, 4.60, 0.19, 28.8, 1.28, 0.32, frame)
@@ -177,6 +178,11 @@ static func street_details(s: Site) -> void:
 	f.panel(0, 3.61, 1.86, 28.7, 0.10, 0.22, mint)
 	for bay in 5:
 		var x := -11.0 + bay * 5.45
+		for j in 3:
+			var key_x := x + (j - 1) * 1.24
+			f.panel(key_x, 1.21, 1.14, 0.92, 0.08, 0.29, oxide)
+			for row in 3:
+				f.panel(key_x, 1.256, 1.05 + row * 0.09, 0.85, 0.024, 0.055, mustard)
 		f.panel(x, 1.61, 0.25, 4.34, 2.95, 0.36, frame)
 		f.panel(x, 1.12, 0.75, 4.04, 0.15, 0.98, steel)
 		for shelf in 2:
@@ -186,7 +192,17 @@ static func street_details(s: Site) -> void:
 				f.panel(px, y, 0.63, 1.04, 0.68, 0.71, oxide if (item + bay) % 3 == 0 else steel)
 				f.panel(px - 0.06, y + 0.035, 0.999, 0.77, 0.46, 0.055, mint if (item + bay + shelf) % 4 == 0 else frame)
 				f.panel(px + 0.34, y - 0.19, 1.027, 0.06, 0.05, 0.022, mint)
-		f.panel(x, 0.47, 0.65, 4.2, 0.72, 0.56, mustard)
+		f.panel(x, 0.47, 0.65, 4.2, 0.72, 0.56, oxide)
+		for slot in 8:
+			f.panel(x - 1.75 + slot * 0.5, 0.45, 0.94, 0.39, 0.49, 0.12, frame)
+			f.panel(x - 1.65 + slot * 0.5, 0.59, 1.01, 0.045, 0.06, 0.025, mint)
+		var blade := Site.Facade.new(s.root, Vector3(134 + x + 2.39, 7.04, -23.76), -PI * 0.5)
+		blade.panel(0, 0, 0, 2.45, 5.92, 0.26, frame)
+		blade.panel(1.12, 0, 0, 0.08, 5.93, 0.32, mint)
+		var offer: String = ["CRT", "RAM", "VHS", "CPU", "EYE"][bay]
+		for side in [-1, 1]:
+			var face := Site.Facade.new(s.root, blade.frame.origin, side * PI * 0.5)
+			face.sign_text("\n".join(offer.split("")), Vector3(0, 0, 0.15), 1.19, Color("ffb455") if bay % 2 else Color("88ffdc"))
 	for i in 3:
 		var z := 0.21 + i * 0.06
 		for x in range(-14, 14, 2):
@@ -194,7 +210,7 @@ static func street_details(s: Site) -> void:
 	for x in [-13.9, 13.9]:
 		f.panel(x, 4.16, 0.22, 0.16, 7.55, 0.16, steel)
 		f.panel(x, 1.16, 0.28, 0.53, 0.99, 0.42, oxide)
-	f.sign_text("REFURBISHED EYES / NO RECEIPTS", Vector3(0, 0.59, 0.96), 0.28, Color("d4e4ab"))
+	f.sign_text("REFURBISHED EYES / NO RECEIPTS", Vector3(0, 0.59, 1.04), 0.28, Color("d4e4ab"))
 
 	# Nightclub smoking bay sits on the frontage, clear of both door thresholds.
 	var club := Site.Facade.new(s.root, Vector3(54, 0, 22), PI)
@@ -238,9 +254,31 @@ static func _ground_wear(s: Site, centre: Vector2, seed_value: int) -> void:
 		f.panel(x, 0.026, z, rng.randf_range(0.09, 0.22), 0.013, rng.randf_range(0.09, 0.25),
 			paper if i % 3 == 0 else tar)
 
+# Cull interiors and pedestrians behind opaque building shells. Use inset
+# solids only, never an enclosing box around an accessible room.
+static func occluders(root: Node3D) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for body in root.get_children():
+		if not body is StaticBody3D or body.position.y < 0.0:
+			continue
+		var mesh := body.get_child(0) as MeshInstance3D if body.get_child_count() else null
+		if not mesh or not mesh.mesh is BoxMesh:
+			continue
+		var size: Vector3 = mesh.mesh.size
+		if size.y < 3.0 or maxf(size.x, size.z) < 5.0 or minf(size.x, size.z) < 0.3:
+			continue
+		var box := BoxOccluder3D.new()
+		box.size = size - Vector3.ONE * 0.16
+		var occ := OccluderInstance3D.new()
+		occ.occluder = box
+		body.add_child(occ)
+
 static func atmosphere(s: Site) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	var life := s.root.get_node("ViceLife")
+	_ambience(s, Vector3(0, 8.7, -192.5), [44.0, 88.0, 173.0], false, 42.0, life.train)
 	var steam_mat := StandardMaterial3D.new()
 	steam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	steam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -283,7 +321,7 @@ static func _steam(s: Site, at: Vector3, mesh: Mesh, strength: float) -> void:
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	s.root.add_child(particles)
 
-static func _ambience(s: Site, at: Vector3, tones: Array, club := false, reach := 28.0) -> void:
+static func _ambience(s: Site, at: Vector3, tones: Array, club := false, reach := 28.0, source: Node3D = null) -> void:
 	const RATE := 12000
 	const COUNT := RATE * 2
 	var data := PackedByteArray()
@@ -308,18 +346,20 @@ static func _ambience(s: Site, at: Vector3, tones: Array, club := false, reach :
 	sound.unit_size = 5.0
 	sound.max_distance = reach
 	sound.autoplay = true
-	s.root.add_child(sound)
+	(source if source else s.root).add_child(sound)
 
 static func _kaiju(s: Site) -> void:
-	var base := Vector3(-135, 54, -45)
+	var base := Vector3(-135, 52, -40)
+	# Pitch the articulated head towards the crossing. Bake the pose before batching.
+	var first := s.root.get_child_count()
 	var armor := s.m(Color("747984"), 0.4, 0.49)
 	var rust := s.m(Color("9d724a"), 0.29, 0.55)
 	var bone := s.m(Color("a9a998"), 0.54, 0.39)
 	var inner := s.m(Color("1f2030"), 0.54, 0.54)
 	var light := s.m(Color("f9cc79"), 0.15, 0.45, 1.4)
-	Site.Builder.add_arena_fill(s.root, base + Vector3(0, 7, 19), Color("ffc284"), 24.0)
+	Site.Builder.add_arena_fill(s.root, base + Vector3(7, -1, 22), Color("ffc284"), 24.0)
 	for x in [-9.2, 9.2]:
-		var f := Site.Facade.new(s.root, base + Vector3(x, -3.1, 14.2))
+		var f := Site.Facade.new(s.root, base + Vector3(x, -4.1, 11.0))
 		f.panel(0, 0, 0, 4.1, 0.42, 3.7, inner)
 		f.panel(0, 0.94, 1.81, 4.1, 0.14, 0.16, armor)
 		for post in [-1.85, -0.64, 0.64, 1.85]:
@@ -332,13 +372,16 @@ static func _kaiju(s: Site) -> void:
 	_ellipsoid(s, base + Vector3(0, 12.5, 16), Vector3(14, 5, 13), armor)
 	for x in [-2.0, 2.0]:
 		_ellipsoid(s, base + Vector3(x, 13.2, 22.18), Vector3(1.55, 0.72, 0.7), inner)
-	_ellipsoid(s, base + Vector3(0, 10.4, 16.5), Vector3(12.8, 3.2, 10.2), inner)
+	_ellipsoid(s, base + Vector3(0, 10.4, 16.5), Vector3(12.8, 3.2, 10.2), s.m(Color("ed3522"), 0, 0.5, 1.1))
 	_ellipsoid(s, base + Vector3(0, 7.6, 15), Vector3(13.5, 3.3, 12.5), rust)
 	for sign_ in [-1, 1]:
 		_ellipsoid(s, base + Vector3(sign_ * 6.3, 14.7, 12.4), Vector3(5.6, 4.3, 5.2), inner)
-		_ellipsoid(s, base + Vector3(sign_ * 6.5, 15.1, 14.2), Vector3(4.0, 1.45, 2.6), light)
+		_ellipsoid(s, base + Vector3(sign_ * 6.5, 15.1, 14.2), Vector3(4.5, 2.25, 3.4), light)
 		_rod(s, base + Vector3(sign_ * 5.8, 10, 5), base + Vector3(sign_ * 6.9, 7.2, 15), 0.46, 0.52, bone)
 		_rod(s, base + Vector3(sign_ * 6, 17.7, 5), base + Vector3(sign_ * 10, 24.2, 2.1), 1.5, 0.16, bone)
+		for fang in 3:
+			var root := base + Vector3(sign_ * (1.1 + fang * 1.47), 11.9, 21.52 - fang * 0.47)
+			_rod(s, root, root + Vector3(0, -3.2, 0.5), 0.88, 0.1, light)
 		for tooth in 5:
 			var z := 12.0 + tooth * 1.87
 			var x: float = sign_ * (5.5 - tooth * 0.46)
@@ -348,6 +391,13 @@ static func _kaiju(s: Site) -> void:
 			_rod(s, base + Vector3(sign_ * (9 + claw * 1.4), -4, 13), base + Vector3(sign_ * (9 + claw * 1.4), -6.2, 17), 0.86, 0.09, bone)
 	for i in 3:
 		_rod(s, base + Vector3(0, 18.6 - i * 1.8, 7 - i * 3), base + Vector3(0, 25.5 - i * 2.2, 4 - i * 4), 1.45, 0.12, rust)
+
+	for i in range(first, s.root.get_child_count()):
+		var part := s.root.get_child(i) as MeshInstance3D
+		if part and part.position.y > base.y + 4.0:
+			var pivot := base + Vector3(0, 7, 3)
+			var tilt := Basis(Vector3.UP, 0.46) * Basis(Vector3.RIGHT, 0.91)
+			part.transform = Transform3D(tilt * part.basis, pivot + tilt * (part.position - pivot))
 
 static func _ellipsoid(s: Site, at: Vector3, size: Vector3, mat: Material) -> void:
 	var mesh := SphereMesh.new()
@@ -372,3 +422,48 @@ static func _mesh(s: Site, mesh: Mesh, pose: Transform3D, mat: Material) -> void
 	node.transform = pose
 	node.material_override = mat
 	s.root.add_child(node)
+
+
+# Columns on the back edge leave the two stair landings and long sniper lane open.
+static func _orbit_suites(s: Site) -> void:
+	var bronze := s.m(Color("714329"), 0.42, 0.55)
+	var champagne := s.m(Color("ffbf66"), 0, 0.5, 1.06)
+	var wine := s.m(Color("9b2535"), 0, 0.5, 0.82)
+	for x in [-87, -74, -56, -43]:
+		s.box(x - 1.4, x + 1.4, -76, -70, 16, 28, bronze)
+		s.trim(x - 0.15, x + 0.15, -70, -69.9, 16, 28, champagne)
+	s.box(-93, -37, -77, -59, 26, 32, bronze)
+	for side in [-1, 1]:
+		var x: float = -65.0 + side * 16.0
+		var height := 131.0 if side < 0 else 104.0
+		mass(s, Rect2(x - 11, -76, 22, 16), 32, height, Family.LUXURY, 800 + side)
+		mass(s, Rect2(x - 8, -74, 16, 12), height, height + 12, Family.CORPORATE, 610 + side, true)
+		var wing := Site.Facade.new(s.root, Vector3(x, 0, -60))
+		for edge in [-1, 1]:
+			for rib in 3:
+				var top := height + rib * 3.0
+				wing.panel(edge * (10.8 - rib * 0.61), (top + 31) / 2, 0.44, 0.54, top - 31, 1.1, bronze)
+				wing.panel(edge * (10.8 - rib * 0.61), (top + 31) / 2, 1.05, 0.17, top - 31, 0.15, wine if rib == 1 else champagne)
+		for level in range(33, int(height), 16):
+			wing.panel(0, level, 0.4, 21.6, 0.24, 0.63, champagne)
+	s.box(-71, -59, -74, -61, 49, 56, bronze)
+	screen(s, Vector3(-65, 48, -58.6), 0, Vector2(33, 29), 0, "ORBIT SUITES", "YOUR DEBT. OUR FUTURE.", 26)
+	var lobby := Site.Facade.new(s.root, Vector3(-65, 29, -58.8))
+	lobby.sign_text("G O L D E N    O R B I T     /     H O T E L", Vector3.ZERO, 1.8, Color("ffcf84"))
+	s.root.set_meta("vice_suites", [Vector3(-69, 0.3, 7), Vector3(-65, 49, -62)])
+
+static func directory(s: Site, origin: Vector3, yaw: float, height: float, key: int) -> void:
+	var f := Site.Facade.new(s.root, origin, yaw)
+	var steel := s.m(Color("242632"), 0.32, 0.68)
+	var names := ["404 RECORDS", "SOMA", "KARAOKE", "SUSHI", "ZERO SLEEP", "VOID COLA", "NIGHT CLINIC"]
+	var ink := [Color("ff835b"), Color("8bffd3"), Color("ff89a6"), Color("ffca74")]
+	var floors := mini(4, int((height - 5.8) / 2.2))
+	for i in floors:
+		var y := 6.86 + i * 2.2
+		var color: Color = ink[(key + i) % ink.size()]
+		f.panel(-3.7, y, 0.22, 5.95, 2.04, 0.48, steel)
+		f.panel(-6.46, y, 0.48, 0.22, 1.84, 0.08, s.m(color, 0, 0.5, 0.72))
+		f.sign_text("%dF  %s" % [i + 2, names[(key + i) % names.size()]], Vector3(-3.55, y, 0.50), 0.55, color)
+		f.panel(1.5, y, 0.24, 3.95, 1.62, 0.55, steel)
+		for k in 3:
+			f.panel(0.23 + k * 1.27, y, 0.55, 1.14, 1.32, 0.10, s.m(Color("b47546"), 0, 0.5, 0.49) if (key + k + i) % 4 == 0 else steel)

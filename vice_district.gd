@@ -111,6 +111,7 @@ static func build(root: Node3D) -> Dictionary:
 	for label: Label3D in root.find_children("*", "Label3D", true, false):
 		if is_zero_approx(label.visibility_range_end):
 			label.visibility_range_end = 52.0 + label.pixel_size * label.font_size * 65.0
+	Architecture.occluders(root)
 	Site.join_static(root, 115.0, false)
 	Life.start(s, life)
 	Architecture.atmosphere(s)

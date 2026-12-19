@@ -78,12 +78,27 @@ static func _venue(s, crowd: Node3D, plan, rng: RandomNumberGenerator, index: in
 	if kind in ["strip", "parlour", "adult", "karaoke"]:
 		var family := Architecture.Family.HOTEL if kind in ["parlour", "adult"] else Architecture.Family.ENTERTAINMENT
 		Architecture.mass(s, Life._foot(c, f, w * 2 - 2.2, d * 2 - 2.2), top, top + 18.0 + index, family, 6108 + index, true)
+		if kind in ["strip", "parlour", "adult"]:
+			# Append to the population only after the seeded commuter pass.
+			var staff: Array = s.root.get_meta("vice_hosts", [])
+			for i in 2:
+				var street := Life._at(c, f, -w + 1.8 + i * 1.42, d + 0.92)
+				staff.append([Vector3(street.x, 0, street.y), Life._yaw(f) + PI + (1.1 if i == 0 else -1.1), "talk" if i == 0 else "idle"])
+			s.root.set_meta("vice_hosts", staff)
 		if kind == "parlour":
 			var panel := Life._at(c, f, 0, d - 0.66)
 			Architecture.screen(s, Vector3(panel.x, top + 8, panel.y), Life._yaw(f), Vector2(11, 13), 3,
 				"LOVE.exe", "REST  3800  /  STAY  7200", 14)
-			var rate := Life._at(c, f, 1.0, d - 2.15)
-			Life._text(s, "ROOMS AVAILABLE\nREST 3800   STAY 7200", Vector3(rate.x, 1.6, rate.y), Life._yaw(f), color, 0.28)
+			var walk := Life._at(c, f, -1.0, d + 6.0)
+			var entrance := Life._at(c, f, -4.0, d)
+			s.root.set_meta("vice_hosts_view", [Vector3(walk.x, 0.22, walk.y), Vector3(entrance.x, 1.8, entrance.y)])
+			var rate := Life._at(c, f, -2.5, d + 0.18)
+			p.call(-4.35, -0.65, d, d + 0.15, 0.61, 2.44, dark, false)
+			for room in 8:
+				var left := -4.04 + (room % 4) * 0.8
+				var low := 0.83 + floori(room / 4.0) * 0.32
+				p.call(left, left + 0.64, d + 0.15, d + 0.19, low, low + 0.24, soft if room in [2, 5] else steel, false)
+			Life._text(s, "ROOMS AVAILABLE\nREST 3800   STAY 7200", Vector3(rate.x, 1.91, rate.y), Life._yaw(f), color, 0.28)
 			s.root.set_meta("vice_hotel_view", [Vector3(Life._at(c, f, 0, d + 9).x, 0.4, Life._at(c, f, 0, d + 9).y), Vector3(c.x, 13.5, c.y)])
 
 	for k in 5:
@@ -354,6 +369,14 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 				Life._part(s, c, f, x - 2.6 + k * 1.5, x - 1.8 + k * 1.5, z - 0.25, z + 0.25, 1.15, 1.35, warm, false)
 		var sign_at := Life._at(c, f, x, z + turn * 2.85)
 		Life._text(s, names[i], Vector3(sign_at.x, 3.5, sign_at.y), Life._yaw(f) + (0.0 if turn > 0.0 else PI), Color(1.0, 0.75, 0.25), 0.55)
+		# Ribbed paper lamps with black end caps and short hanging wires.
+		for slot in [-2.75, -1.96, 2.75]:
+			var hang := Life._at(c, f, x + slot, z + turn * 2.76)
+			var hook := Vector3(hang.x, 2.51, hang.y)
+			Builder.add_detail_cylinder(s.root, "Lantern", hook, 0.205, 0.205, 0.57, lantern if slot != -1.96 else warm)
+			for rib in [-0.29, -0.14, 0.14, 0.29]:
+				Builder.add_detail_cylinder(s.root, "Hoop", hook + Vector3.UP * rib, 0.209, 0.209, 0.042 if absf(rib) > 0.2 else 0.012, wood)
+			Builder.add_detail_cylinder(s.root, "Cord", hook + Vector3.UP * 0.41, 0.018, 0.018, 0.26, wood)
 		var cook := Life._at(c, f, x, z - turn * 1.4)
 		crowd.add("work", Life._look(rng, rng.randf() < 0.5, false), Vector3(cook.x, 0, cook.y), Life._yaw(f) + (PI if turn > 0.0 else 0.0))
 		for k in 2:
@@ -549,12 +572,24 @@ static func _market_frontage(s, c: Vector2, f: Vector2, x: float, z: float, turn
 static func _izakaya(s, c: Vector2, f: Vector2, x: float, z: float, wood: StandardMaterial3D,
 		cloth: StandardMaterial3D, lantern: StandardMaterial3D, warm: StandardMaterial3D) -> void:
 	var p := func(x0: float, x1: float, z0: float, z1: float, y0: float, y1: float, mat: StandardMaterial3D, solid := false) -> void:
+		# The newer rear wall reaches z = -1.9. Bring the shelf and menu forward.
+		if z1 <= -1.65:
+			z0 += 0.46
+			z1 += 0.46
 		Life._part(s, c, f, x + x0, x + x1, z + z0, z + z1, y0, y1, mat, solid)
 	var black: StandardMaterial3D = s.m(Color("272023"), 0.3, 0.7)
 	var cream: StandardMaterial3D = s.m(Color("54412f"), 0.08, 0.78)
 	var green: StandardMaterial3D = s.m(Color("485539"), 0.0, 0.5, 0.62)
 	p.call(-3.25, -3.03, -2.4, 2.7, 0.0, 3.0, wood, true)
 	p.call(3.04, 3.25, -2.4, 2.7, 0.0, 3.0, wood, true)
+	for i in 12:
+		var slat := -2.19 + i * 0.396
+		p.call(-3.03, -2.96, slat, slat + 0.08, 0, 3.0, black)
+	for j in 3:
+		var poster := Life._at(c, f, x - 2.91, z - 1.14 + j * 1.19)
+		var board := Architecture.Site.Facade.new(s.root, Vector3(poster.x, 1.78, poster.y), Life._yaw(f) + PI * 0.5)
+		board.panel(0, 0, 0, 0.94, 1.39, 0.08, cloth if j == 1 else black)
+		board.sign_text(["DRAFT\n290", "BIRD\nGRILL", "LAST\nCALL\n03:00"][j], Vector3(0, 0, 0.06), 0.22, Color("ffc67e"))
 	p.call(-3.0, 0.65, -0.36, 0.30, 0.0, 1.02, wood, true)
 	p.call(-3.0, 0.72, -0.45, 0.37, 1.02, 1.12, cream)
 	p.call(-3.0, 0.7, 2.49, 2.72, 0.0, 0.83, wood, true)
@@ -576,7 +611,20 @@ static func _izakaya(s, c: Vector2, f: Vector2, x: float, z: float, wood: Standa
 	p.call(-2.8, -1.95, -1.73, -1.68, 1.55, 2.07, green)
 	p.call(-0.9, 0.9, -2.24, -2.08, 2.12, 2.88, black)
 	p.call(-1.94, 0.7, -0.35, -0.17, 2.89, 2.96, warm)
-	var menu := Life._at(c, f, x, z - 2.07)
+	for j in 9:
+		var offset := -2.94 + j * 0.38
+		p.call(offset, offset + 0.34, -2.28, -2.22, 0.08, 1.3, wood if j % 3 else black)
+		p.call(offset, offset + 0.34, -0.41, -0.36, 0.05, 1.01, black if j % 3 else cream)
+	for j in 5:
+		var left := -2.78 + j * 0.51
+		p.call(left, left + 0.43, -0.08, -0.03, 2.4, 2.9, cream)
+		var tab := Life._at(c, f, x + left + 0.215, z - 0.01)
+		Life._text(s, ["BEER", "GIN", "SAKE", "EEL", "RICE"][j] + "\n" + str(220 + j * 40), Vector3(tab.x, 2.64, tab.y), Life._yaw(f), Color("ffd482"), 0.12)
+	for j in 7:
+		var a := -1.7 + j * 0.24
+		p.call(a, a + 0.14, -2.08, -1.94, 1.4, 1.72, green if j % 2 else cream)
+		p.call(a + 0.04, a + 0.10, -2.04, -1.98, 1.72, 1.84, black)
+	var menu := Life._at(c, f, x, z - 1.61)
 	Life._text(s, "GRILL\nLIVER  280   LEEK  160\nHIGHBALL  390", Vector3(menu.x, 2.52, menu.y), Life._yaw(f), Color("ffe0a0"), 0.16)
 	var inside := Life._at(c, f, x + 1.8, z + 1.38)
 	var look := Life._at(c, f, x - 1.6, z - 1.0)

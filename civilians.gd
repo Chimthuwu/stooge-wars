@@ -364,6 +364,13 @@ func _physics_process(delta: float) -> void:
 		else:
 			Fighter.animate(p.parts, p.state, velocity, delta, 0.0)
 			p.parts.r_elbow.rotation.x = p.parts.l_elbow.rotation.x   # no gun to hold up
+		if p.role in ["promoter", "talk"] and p.flee <= 0.0 and velocity == Vector3.ZERO:
+			var phase := fposmod(t + p.number * 2.33, 7.8)
+			var beat := smoothstep(0.0, 0.6, phase) * (1.0 - smoothstep(2.1, 2.9, phase))
+			var wave := p.role == "promoter"
+			p.parts.r_shoulder.rotation.x = beat * (1.5 if wave else 0.46)
+			p.parts.r_shoulder.rotation.z = beat * (0.35 + sin(phase * 6.0) * 0.24)
+			p.parts.r_elbow.rotation.x = beat * (1.1 if wave else 0.84 + 0.25 * sin(phase * 4.2))
 		if is_instance_valid(p.pocket_prop):
 			_pocket_pose(p, t, velocity == Vector3.ZERO and p.flee <= 0.0)
 		_show_pose(p.parts)

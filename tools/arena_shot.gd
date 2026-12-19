@@ -101,6 +101,10 @@ const SHOTS := {
 		["vice_outfall", Vector3.ZERO, Vector3.ZERO, "the outfall flood portal"],
 		["vice_sewer_orbit", Vector3.ZERO, Vector3.ZERO, "Orbit flood return chamber"],
 		["vice_sewer_harbour", Vector3.ZERO, Vector3.ZERO, "Harbour pump chamber"],
+		["vice_bench", Vector3(131, 0.29, -20.5), Vector3(135, 1.6, -24), "repair counter"],
+		["vice_hosts_view", Vector3.ZERO, Vector3.ZERO, "night workers at the hotel"],
+		["vice_suites", Vector3.ZERO, Vector3.ZERO, "Orbit Suites from the crossing"],
+		["vice_express", Vector3(-19, 8.23, -184), Vector3(8, 10, -192), "East Loop express doors"],
 		["vice_venue_street", Vector3(20, 4, -84), Vector3(40, 3, -112), "a venue from the street"],
 	],
 	MapCatalog.FOUNDRY: [
@@ -117,6 +121,7 @@ var wait := 0
 var path := "user://arenashots"
 var perf := false
 var samples: Array[float] = []
+var prepared := ""
 var car_view := false
 var selected: PackedStringArray
 
@@ -141,6 +146,8 @@ func _process(delta: float) -> bool:
 		if OS.get_environment("ONLY") != "":
 			maps = maps.filter(func(m): return str(m) in OS.get_environment("ONLY").split(","))
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path))
+	if frame < 2:
+		return false
 	if frame == 2:
 		_build(maps[map_index])
 		return false
@@ -154,6 +161,8 @@ func _process(delta: float) -> bool:
 		return _next_map()
 	var view: Array = views[shot]
 	var pose: Array = game.arena_root.get_meta(view[0], [view[1], view[2]])
+	if view[0] == "vice_express":
+		game.arena_root.get_node("ViceLife").t = 13.0
 	if view[0] == "vice_vehicle_approach" and game.riding.active():
 		if not car_view:
 			var car = game.riding.manager.all().filter(func(vehicle): return vehicle.kind == "car")[0]
@@ -173,6 +182,9 @@ func _process(delta: float) -> bool:
 		game.player.velocity = Vector3.ZERO
 		game.camera.look_at(pose[1], Vector3.UP)
 	game.health = 100.0
+	if not perf and prepared != view[0]:
+		prepared = view[0]
+		return false
 	if perf:
 		if frame % 3 != 0 and samples.is_empty():
 			return false

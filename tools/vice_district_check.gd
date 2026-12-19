@@ -67,9 +67,28 @@ func _run() -> void:
 	_check("locals include asynchronous smokers and phone users",
 		life.crowd.people.any(func(actor): return actor.role == "smoke" and is_instance_valid(actor.breath)) and
 		life.crowd.people.any(func(actor): return actor.role == "phone" and is_instance_valid(actor.pocket_prop)))
+	for index in 8:
+		var nodes: Dictionary = game.arena_info.nav_nodes
+		_place(nodes["v%d_f" % index])
+		await _ticks(15)
+		_check("walk through both doors of venue %d" % index, await _route([nodes["v%d_i" % index], nodes["v%d_b" % index]]))
+	_place(Vector3(116, 0, -18))
+	await _ticks(15)
+	_check("walk past the repair counters", await _route([Vector3(148, 0, -21)]))
+	_place(Vector3(-93, 0, -179))
+	await _ticks(15)
+	_check("walk up Vice Central west stairs", await _route([Vector3(-58, 8, -179)]))
 	life.t = 10.5
 	await _ticks(3)
 	_check("Vice Central train stops and publishes departure time", absf(life.train.position.x) < 0.01 and "DEPARTS" in life.departures.text)
+	life.t = 12.0
+	await _ticks(3)
+	_check("express doors slide open at the stop", life.leaves.size() == 20 and life.leaves.all(
+		func(leaf): return absf(leaf.position.x - leaf.get_meta("closed")) > 0.6))
+	life.t = 19.8
+	await _ticks(3)
+	_check("express doors close before departure", life.leaves.all(
+		func(leaf): return is_equal_approx(leaf.position.x, leaf.get_meta("closed"))))
 	life.t = 25.0
 	await _ticks(3)
 	_check("Vice Central train leaves on existing tracks", life.train.position.x > 120.0)
