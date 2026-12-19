@@ -103,7 +103,7 @@ const SHOTS := {
 		["vice_stripclub", Vector3(35.9, 0.8, -115), Vector3(45, 0.6, -110), "the Velvet Room"],
 		["vice_parlour", Vector3(89.4, 0.6, -99.4), Vector3(95.5, 0.4, -95), "the parlour reception"],
 		["vice_market", Vector3(-118, 3.5, 33), Vector3(-114, 1.5, 62), "the night market"],
-		["vice_kaiju", Vector3(-104, 0.55, -4), Vector3(-135, 59, -38), "the Stooge Kaiju from the strip"],
+		["vice_kaiju", Vector3(-104, 0.55, -4), Vector3(-135, 59, -38), "the Orbit eye from the strip"],
 		["vice_led", Vector3(-93, 0.35, 5), Vector3(-134, 19, -26), "the Golden Orbit displays"],
 		["vice_hotel_view", Vector3.ZERO, Vector3.ZERO, "Love.exe above House of Lanterns"],
 		["vice_izakaya_out", Vector3.ZERO, Vector3.ZERO, "the Golden Crane entrance"],
@@ -133,6 +133,7 @@ const SHOTS := {
 		["vice_bench", Vector3(131, 0.29, -20.5), Vector3(135, 1.6, -24), "repair counter"],
 		["vice_hosts_view", Vector3.ZERO, Vector3.ZERO, "night workers at the hotel"],
 		["vice_suites", Vector3.ZERO, Vector3.ZERO, "Orbit Suites from the crossing"],
+		["vice_coach", Vector3.ZERO, Vector3.ZERO, "aboard the moving Vice Metro"],
 		["vice_express", Vector3(-19, 8.23, -184), Vector3(8, 10, -192), "East Loop express doors"],
 		["vice_venue_street", Vector3(20, 4, -84), Vector3(40, 3, -112), "a venue from the street"],
 	],
@@ -214,6 +215,9 @@ func _process(delta: float) -> bool:
 			if md.length() > 0.1:
 				md = md.normalized()
 				pose = [ma - md * 5.0 + Vector3.UP * 4.2, mb + Vector3.UP * 2.2]
+	if view[0] == "vice_coach":
+		var coach: Node3D = game.arena_root.get_node("Metro/Carriage")
+		pose = [coach.global_position+Vector3(-7,0.2,0),coach.global_position+Vector3(3,1.8,-1)]
 	if view[0] == "vice_express":
 		game.arena_root.get_node("ViceLife").t = 13.0
 	if view[0] == "vice_vehicle_approach" and game.riding.active():

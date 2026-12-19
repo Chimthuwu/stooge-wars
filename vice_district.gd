@@ -29,8 +29,8 @@ const ROOF := 16.0
 
 static func grade() -> Dictionary:
 	return {
-		"sky_energy": 1.0, "ambient": Color(0.34, 0.36, 0.56), "fog": Color(0.10, 0.05, 0.15), "fog_density": 0.0030,
-		"exposure": 1.15, "glow": 0.75, "light_a": Color(0.55, 0.65, 1.0), "light_energy": 0.8,
+		"sky_energy": 1.0, "ambient": Color(0.23, 0.27, 0.39), "fog": Color(0.059, 0.085, 0.141), "fog_density": 0.0042,
+		"exposure": 1.15, "glow": 0.75, "light_a": Color(0.55, 0.65, 1.0), "light_energy": 0.47,
 		"light_rotation": Vector3(-46.0, -30.0, 0.0),
 	}
 
@@ -182,6 +182,25 @@ static func _nightlife(s: Site) -> void:
 				f.panel(0, -0.37, 0, chord * 0.91, 0.12, 0.35, (ice if i % 2 else rose) if club else gold)
 				if j % 8 == 0:
 					f.panel(0, drop * 0.5, 0, 0.12, drop, 0.12, frame)
+		# Suspended sound and gaming floors follow the existing cover islands.
+		var anchor := Vector3(70,0,48) if club else Vector3(-65,0,-48)
+		for side: float in [-1,1]:
+			var end := Site.Facade.new(s.root,anchor+Vector3(0,0,side*(25.1 if club else 28.1)),PI if side>0 else 0)
+			for k in 13:
+				var x := k*4-24.0
+				end.panel(x,9.8,0.03,3.94,10.4,0.38,glass)
+				end.panel(x,9.72,0.34,0.22,10.25,0.25,frame if club else brass)
+				end.panel(x,9.72,0.51,0.084,9.96,0.09,ice if club else gold)
+			Architecture.screen(s,end.frame*Vector3(0,9.7,0.83),PI if side>0 else 0,Vector2(22,8.7),1 if club else 0,"AFTERLIFE" if club else "ORBIT LIVE","FLOOR 01   /   24H")
+		for x in range(-18,19,9):
+			for z in [-12,0,12]:
+				var hang := anchor+Vector3(x,8.3,z)
+				for dx in [-1.7,1.7]:
+					Site.Builder.add_detail_cylinder(s.root,"Suspension",hang+Vector3(dx,3.56,0),0.046,0.046,7.2,frame)
+				Site.Builder.add_detail_cylinder(s.root,"Pendant",hang,2.11,2.54,0.73,frame if club else brass)
+				Site.Builder.add_detail_cylinder(s.root,"Diffuser",hang-Vector3.UP*0.42,2.43,2.43,0.11,rose if club else gold)
+				if x%18==0:
+					Site.Builder.add_arena_fill(s.root,hang-Vector3.UP,Color("946dff") if club else Color("ffb36a"),12)
 	for x in range(-108, 109, 12):
 		var cross := Site.Facade.new(s.root, Vector3(x, TUN, 85), PI * 0.5)
 		cross.panel(0, 6.82, 0, 13.8, 0.48, 0.66, frame)
@@ -294,6 +313,22 @@ static func _afterlife_service(s: Site) -> void:
 		for fin in 5:
 			Site.Builder.add_detail(s.root, "FanGrille", Vector3(x, ROOF + 4.62, 39.53 + fin * 0.38), Vector3(1.64, 0.06, 0.10), panel)
 		s.trim(x - 0.48, x + 0.48, 42.1, 47.2, ROOF + 3.62, ROOF + 4.17, iron)
+	# Three exhaust stacks and a rooftop broadcast rack mark the club from flight.
+	for n in 3:
+		var x := 63.0+6*n
+		var height := 7.0+3.4*n
+		var bottom := ROOF+3.58
+		Site.Builder.add_detail_cylinder(s.root,"Chimney",Vector3(x,bottom+height/2,46),0.82,1.28,height,black)
+		for k in 5:
+			var r := 1.35-0.1*k
+			Site.Builder.add_detail_cylinder(s.root,"Clamp",Vector3(x,bottom+height*(0.08+0.22*k),46),r,r,0.26,red if k==4 else iron)
+		Site.Builder.add_detail_cylinder(s.root,"Cowl",Vector3(x,bottom+height,46),1.08,0.83,0.52,iron)
+		Site.Builder.add_detail_cylinder(s.root,"Flue",Vector3(x,bottom+height+0.27,46),0.82,0.82,0.06,black)
+		for edge: float in [-1,1]:
+			var steel := Site.Facade.new(s.root,Vector3(x+edge*1.74,ROOF+3.6,43.6))
+			steel.panel(0,4.1,0,0.25,8.2,0.32,iron)
+			steel.panel(0,2.14,0,0.22,5.1,0.2,iron,edge*0.57)
+	Architecture.screen(s,Vector3(69,ROOF+9,43),PI,Vector2(16.3,5.9),1,"404  /  FM","AFTERLIFE RADIO")
 	var frame := Site.Facade.new(s.root, Vector3(69.5, ROOF, 50.0))
 	frame.panel(0, 3.02, 0.13, 20.6, 0.16, 0.28, violet)
 	frame.sign_text("AFTERLIFE  /  AIR HANDLING 03", Vector3(0, 2.45, 0.14), 0.46, Color("d4b5fa"))
@@ -354,6 +389,21 @@ static func _skywalk(s, stone, cold) -> void:
 	s.box(2, 34, 31, 35, MEZ - 0.4, MEZ, stone)
 	s.box(-0.5, 0.5, -26, -25, 0, MEZ - 0.4, stone)
 	s.box(-0.5, 0.5, 25, 26, 0, MEZ - 0.4, stone)
+	# Enclose the central span with tied steel arches, leaving Cable Steps open.
+	var truss: StandardMaterial3D = s.m(Color("234156"),0.38,0.51)
+	var edge: StandardMaterial3D = s.m(Color("7ac2c6"),0,0.5,0.7)
+	for z in range(-44,31,5):
+		var f := Site.Facade.new(s.root,Vector3(0,MEZ,z))
+		for side: float in [-1,1]:
+			if side>0 and z in [16,21]:
+				continue
+			f.panel(side*2.14,1.33,0,0.21,2.91,0.26,truss)
+			f.panel(side*1.77,3.04,0,1.27,0.22,0.28,truss,-side*0.74)
+			f.panel(side*2.12,-0.28,2.5,0.22,0.41,5,edge)
+		f.panel(0,3.46,0,3,0.22,0.25,truss)
+		f.panel(0,3.58,2.5,2.94,0.12,5,truss)
+		if z%3==0:
+			f.panel(0,3.28,0,2.8,0.1,0.23,edge)
 	for z in range(-40, 31, 14):
 		s.trim(-2.0, 2.0, z, z + 1, MEZ + 2.6, MEZ + 2.7, cold)
 

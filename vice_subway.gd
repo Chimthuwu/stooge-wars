@@ -3,6 +3,7 @@ extends RefCounted
 # hall beside the sewers (with a door through to them), a second stair to the platform at -16 m,
 # and a shuttle train between the two. The sewer floor above is the metro's roof.
 
+const Site := preload("res://arena_site.gd")
 const Transit := preload("res://transit.gd")
 const Builder := preload("res://arena_builder.gd")
 
@@ -12,7 +13,7 @@ const HALL := -8.0
 const TRACK_Z := -13.6
 const NAMES := ["ORBIT STREET", "HARBOUR GATE"]
 const EXITS := ["CASINO STRIP / LANTERN ROW", "PHOSPHOR ELECTRONICS / AFTERLIFE"]
-const PALETTE := [Color("ffbd77"), Color("68e0d2")]
+const PALETTE := [Color("ee9f59"), Color("68e0d2")]
 # Street holes (stair down to the ticket hall) and holes in the hall floor (stair to the platform).
 const ENTRANCES := [Rect2(-118, 10, 20, 4), Rect2(98, 10, 20, 4)]
 const DOWNS := [Rect2(-110, -6, 20, 4), Rect2(90, -6, 20, 4)]
@@ -53,6 +54,36 @@ static func build(s) -> void:
 		s.box(x1, x1 + 0.6, -10.4, 2.6, BED, -10.0, tile)
 		s.trim(x0, x1, -10.4, -10.0, PLATFORM, PLATFORM + 0.02, yellow)
 		_platform_address(s, i, mid, steel, dark)
+		var enamel: StandardMaterial3D = s.m(PALETTE[i].darkened(0.52),0.25,0.55)
+		var line: StandardMaterial3D = s.m(PALETTE[i],0,0.5,0.5)
+		for j in 10:
+			var x := x0+2.5+j*5
+			s.trim(x-2.46,x+2.46,-16.8,-16.69,-16.2,-10.1,enamel)
+			s.trim(x-2.45,x+2.45,-16.67,-16.62,-13.5,-13.31,line)
+			if j%3==1:
+				_sign(s,name_,Vector3(x,-12.6,-16.58),0,PALETTE[i],0.58)
+			# Suspended baffles flanking the open stair slot.
+			for pz in [-9.3,-7.6,0.4]:
+				s.trim(x-2.45,x+2.45,pz,pz+0.6,-10.49,-10.11,enamel)
+				s.trim(x-2.23,x+2.23,pz,pz+0.09,-10.56,-10.48,line)
+			s.trim(x-0.14,x+0.14,-10,-6.3,-10.82,-10.22,steel)
+			s.trim(x-0.14,x+0.14,-2,2,-10.82,-10.22,steel)
+		for k in 7:
+			var x := mid-13.5+k*4.5
+			var wall := Site.Facade.new(s.root,Vector3(x,HALL,15.87),PI)
+			wall.panel(0,3.4,0,4.46,6.71,0.18,enamel)
+			wall.panel(0,4,0.12,4.46,0.19,0.1,line)
+			if k in [0,1,5,6]:
+				wall.panel(0,1.57,0.26,2.58,3.12,0.48,dark)
+				wall.panel(0,2,0.53,2.27,1.7,0.09,steel)
+				for row in 4:
+					for n in 6:
+						wall.panel(-0.89+n*0.35,1.42+row*0.39,0.61,0.21,0.29,0.11,line if (n+row)%3 else red)
+				wall.sign_text("VOID COLA",Vector3(0,0.62,0.52),0.29,PALETTE[i])
+			for z in [0,6]:
+				s.trim(x-0.2,x+0.2,z,z+9,-1.49,-1.02,steel)
+				s.trim(x-0.06,x+0.06,z,z+4.8,-1.57,-1.5,line)
+		_sign(s,"EXIT / "+EXITS[i],Vector3(mid,HALL+2.25,15.69),PI,PALETTE[i],0.43)
 		for x in [x0 + 8.0, x0 + 20.0, x1 - 20.0, x1 - 8.0]:
 			s.box(x - 0.4, x + 0.4, -1.0, -0.2, PLATFORM, -10.0, steel)
 			s.trim(x - 3.0, x - 1.0, 0.8, 1.6, PLATFORM + 0.4, PLATFORM + 0.55, steel)
@@ -81,7 +112,6 @@ static func build(s) -> void:
 		s.box(side * 112.0 - 2.0, side * 112.0 + 2.0, -5.4, -4.2, HALL, HALL + 1.2, steel)
 		_sign(s, "TICKETS", Vector3(side * 112.0, HALL + 2.6, -5.9), 0.0, Color(0.1, 0.85, 1.0), 0.8)
 		_sign(s, "%s  ·  PLATFORM BELOW" % name_, Vector3(side * 100.0, HALL + 4.2, -5.9), 0.0, Color(1.0, 0.75, 0.2), 0.7)
-		_sign(s, "EXIT / " + EXITS[i], Vector3(mid, HALL + 2.25, 15.92), PI, PALETTE[i], 0.43)
 		_sign(s, "TO SEWERS  ·  STAFF ONLY", Vector3(side * 86.3, HALL + 3.2, 6.0), -side * PI * 0.5, Color(0.5, 1.0, 0.25), 0.5)
 		for x in [side * 92.0, side * 106.0]:
 			s.trim(x - 2.0, x + 2.0, 4.0, 4.5, -1.12, -1.0, white)
@@ -174,10 +204,82 @@ static func transit(s, crowd) -> Node3D:
 	train.platform_side = 1.0
 	train.crowd = crowd
 	train.split_doors = true
-	var shell := Builder.create_material(Color(0.5, 0.53, 0.6), 0.8, 0.25)
-	var trim := Builder.create_material(Color(0.6, 0.08, 0.35), 0.5, 0.35)
+	var shell := Builder.create_material(Color("b9bcb6"), 0.32, 0.42, Color("809795"), 0.38)
+	var trim := Builder.create_material(Color("8d3744"),0.27,0.44,Color("a54239"),0.33)
 	var glow := Builder.create_material(Color(1.0, 0.92, 0.7), 0.0, 0.4, Color(1.0, 0.92, 0.7), 1.2)
 	train.build(shell, trim, glow)
+	var coach := train.carriage
+	var seat := Builder.create_material(Color("167070"),0.06,0.8,Color("237770"),0.36)
+	var ink := Builder.create_material(Color("162439"),0.26,0.56)
+	for x in [-6,0,6]:
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(x,2.95,0)
+		lamp.omni_range = 5.5
+		lamp.light_cull_mask = 1 << 18
+		lamp.light_color = Color("ffebc4")
+		lamp.light_energy = 1.65
+		coach.add_child(lamp)
+	for face: float in [-1,1]:
+		for spec in [[-8.5,2.76],[0,5.86],[8.5,2.76]]:
+			var x: float = spec[0]
+			var w: float = spec[1]
+			var f := Site.Facade.new(coach,Vector3(x,0,face*3.01),0 if face>0 else PI)
+			f.panel(0,1.99,0.04,w-0.35,1.43,0.05,Builder.create_material(Color("101e2a")))
+			f.panel(0,1.99,0.08,w-0.54,1.25,0.05,Builder.create_material(Color("102c35"),0.2,0.38,Color("4b878a"),0.48))
+			f.panel(0,1.99,0.11,0.06,1.36,0.07,shell)
+			f.panel(0,0.8,0.04,w,0.28,0.08,trim)
+			f.panel(0,3.17,0.04,w,0.1,0.08,glow)
+			if x==0:
+				f.sign_text("M  /  VICE TRANSIT",Vector3(0,0.79,0.1),0.23,Color.WHITE)
+	for x in [-9.85,9.85]:
+		var cab := Site.Facade.new(coach,Vector3(signf(x)*10.14,0,0),signf(x)*PI/2)
+		cab.panel(0,2.26,0,5.64,2.2,0.13,ink)
+		for side: float in [-1,1]:
+			cab.panel(side*1.33,2.12,0.09,2.46,1.33,0.08,seat)
+			cab.panel(side*1.33,1.81,0.16,1.78,0.06,0.06,ink,side*0.26)
+			cab.panel(side*2.01,0.82,0.12,0.87,0.14,0.19,glow)
+		cab.sign_text("M2    /    ORBIT - HARBOUR",Vector3(0,3.02,0.085),0.27,Color("ffbc78"))
+		Builder.add_detail(coach,"Apron",Vector3(x,0.61,0),Vector3(0.46,0.54,5.74),trim)
+		for z in [-2.1,2.1]:
+			Builder.add_detail(coach,"Tail",Vector3(x*1.025,0.66,z),Vector3(0.06,0.26,0.49),glow)
+	for x in [-6,0,6]:
+		var view := Site.Facade.new(coach,Vector3(x,2.2,-2.73))
+		view.panel(0,0,0,3.82,1.17,0.072,ink)
+		for side: float in [-1,1]:
+			view.panel(side*0.91,0,0.05,1.73,0.92,0.051,seat)
+		view.panel(0,0.88,0,4.82,0.47,0.13,trim)
+		view.sign_text(["NEKO  /  FREE SIGNAL","VOID COLA   120","NEXT STOP  /  SOMA"][1+x/6],Vector3(0,0.89,0.09),0.26,Color("ffedbd"))
+	for x in [-8,-2,2,8]:
+		Builder.add_detail(coach,"Cushion",Vector3(x,0.72,-2.3),Vector3(2.38,0.12,0.82),seat)
+		Builder.add_detail(coach,"SeatBack",Vector3(x,1.1,-2.66),Vector3(2.38,0.81,0.15),seat)
+		for dx in [-1.14,1.14]:
+			Builder.add_detail_cylinder(coach,"Pole",Vector3(x+dx,1.67,-1.94),0.041,0.041,3.3,shell)
+	for z in [-1.42,1.42]:
+		Builder.add_detail(coach,"Rail",Vector3(0,3.02,z),Vector3(18.4,0.07,0.07),ink)
+		for x in range(-9,10):
+			Builder.add_detail(coach,"Strap",Vector3(x,2.84,z),Vector3(0.036,0.36,0.04),ink)
+			var loop := TorusMesh.new()
+			loop.inner_radius = 0.09
+			loop.outer_radius = 0.13
+			loop.rings = 12
+			loop.ring_segments = 6
+			var grip := MeshInstance3D.new()
+			grip.mesh = loop
+			grip.material_override = trim
+			grip.position = Vector3(x,2.57,z)
+			grip.rotation.x = PI/2
+			coach.add_child(grip)
+	for end: float in [-1,1]:
+		var f := Site.Facade.new(coach,Vector3(end*9.83,1.85,0),-end*PI/2)
+		f.panel(0,0,0,5.35,2.8,0.12,ink)
+		f.panel(0,0.02,0.09,4.92,0.09,0.05,trim)
+		f.sign_text("01   ORBIT   /   HARBOUR   02",Vector3(0,0.47,0.11),0.27,Color("ffcf88"))
+		f.sign_text("SOMA   /   SLEEP LESS",Vector3(0,-0.61,0.11),0.35,Color("69f4cc"))
+	for door in train.doors:
+		for sign_z: float in [-1,1]:
+			Builder.add_detail(door.mesh,"Gasket",Vector3(0,0.53,sign_z*0.071),Vector3(1.5,1.32,0.032),ink)
+			Builder.add_detail(door.mesh,"Glass",Vector3(0,0.53,sign_z*0.094),Vector3(1.31,1.13,0.022),seat)
+			Builder.add_detail(door.mesh,"SafetyBand",Vector3(0,-0.48,sign_z*0.09),Vector3(1.96,0.081,0.04),glow)
 	var boards: Array[Label3D] = [s.root.get_node("MetroDeparture0"), s.root.get_node("MetroDeparture1")]
 	var chimes := [_platform_chime(train, 0, [392.0, 494.0, 587.0]), _platform_chime(train, 1, [330.0, 392.0, 440.0])]
 	train.service_tick.connect(func(time: float, now: Dictionary) -> void:

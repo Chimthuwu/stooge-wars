@@ -75,9 +75,32 @@ static func _venue(s, crowd: Node3D, plan, rng: RandomNumberGenerator, index: in
 	p.call(-w, w, -d, d, UP, UP + 0.4, inner)
 	var top := rng.randf_range(8.0, 13.0)
 	p.call(-w + 1.0, w - 1.0, -d + 1.0, d - 1.0, UP + 0.4, top, wall)
+	# Close the street wall above the through-aisle, leaving both doors intact.
+	var crown: float = top + [39.0,36.0,42.0,25.0,17.0,52.0,21.0,30.0][index]
+	if kind not in ["strip", "parlour", "adult", "karaoke"]:
+		var use: int = {"pachinko": Architecture.Family.CLUB, "betting": Architecture.Family.ENTERTAINMENT, "clinic": Architecture.Family.CORPORATE, "pawn": Architecture.Family.APARTMENTS}[kind]
+		Architecture.mass(s, Life._foot(c,f,w*2-2.2,d*2-2.2),top,crown,use,index+210,true)
+	var high := Life._at(c,f,0,d+0.3)
+	var frontage := Architecture.Site.Facade.new(s.root,Vector3(high.x,0,high.y),Life._yaw(f))
+	var campaign: String = ["LUCKY STAR","VELVET","LANTERNS","SONG BOX","ODDS / ENDS","NIGHT CLINIC","SECOND CHANCE","AFTER DARK"][index]
+	Architecture.screen(s,frontage.frame*Vector3(0,top+6,0),Life._yaw(f),Vector2(1.61*w,11),[0,3,3,1,0,2,2,1][index],campaign,"O P E N   /   2 4 H",14)
+	for edge: float in [-1,1]:
+		var x := edge*(w-0.58)
+		frontage.panel(x,top*0.5+6,0,0.69,top+6,1.32,dark)
+		frontage.panel(x,top*0.5+6,0.72,0.17,top+6,0.16,soft)
+		for floor_index in 3:
+			frontage.panel(x,6.7+floor_index*1.21,0.81,1.17,0.8,0.19,steel)
+	var rear := Life._at(c,f,2,-d-0.1)
+	var yard := Architecture.Site.Facade.new(s.root,Vector3(rear.x,0,rear.y),Life._yaw(f)+PI)
+	yard.panel(0,1.65,0,4.9,3.3,0.13,steel)
+	for blade in 18:
+		yard.panel(0,0.16+blade*0.17,0.09,4.75,0.05,0.08,dark)
+	yard.panel(0,3.69,0.57,5.5,0.25,1.4,dark)
+	yard.panel(0,3.52,0.98,3.1,0.07,0.08,soft)
+	yard.sign_text(["RENT STRIKE","NO SIGNAL","ORBIT LIES","PAY US"][index%4],Vector3(0,1.66,0.16),0.58,Color("ee8a5f"))
 	if kind in ["strip", "parlour", "adult", "karaoke"]:
 		var family := Architecture.Family.HOTEL if kind in ["parlour", "adult"] else Architecture.Family.ENTERTAINMENT
-		Architecture.mass(s, Life._foot(c, f, w * 2 - 2.2, d * 2 - 2.2), top, top + 18.0 + index, family, 6108 + index, true)
+		Architecture.mass(s, Life._foot(c, f, w * 2 - 2.2, d * 2 - 2.2), top, crown, family, 6108 + index, true)
 		if kind in ["strip", "parlour", "adult"]:
 			# Append to the population only after the seeded commuter pass.
 			var staff: Array = s.root.get_meta("vice_hosts", [])
@@ -402,6 +425,38 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 				else:
 					crowd.add("idle", look, Vector3(eater.x, 0, eater.y), Life._yaw(f) + (0.0 if turn > 0.0 else PI))
 	_market_block(s, c, f)
+	# A covered shopping arcade with a slatted ridge and illuminated shop banners.
+	for i in 9:
+		var x := -16.0+i*4
+		var at := Life._at(c,f,x,0)
+		var rib := Architecture.Site.Facade.new(s.root,Vector3(at.x,0,at.y),Life._yaw(f)+PI/2)
+		for side: float in [-1,1]:
+			rib.panel(side*2.84,6.23,0,6.06,0.29,0.23,dark_wood,-side*0.36)
+			rib.panel(side*2.84,6.04,0,5.96,0.062,0.08,warm,-side*0.36)
+			if i<8:
+				rib.panel(side*3.52,6.17,2,4.53,0.12,3.99,canopies[(i/2)%6],-side*0.36)
+				rib.panel(side*1.36,6.95,2,0.15,0.28,4,dark_wood)
+			if i%2==0:
+				var bx := side*2.44
+				rib.panel(bx,4.47,0.2,0.92,2.66,0.14,cloth if side<0 else dark_wood)
+				rib.panel(bx,5.84,0.2,1.17,0.1,0.17,wood)
+				var word: String = ["SAKE","BEER","GRILL","SOBA","FOOD"][i/2]
+				for front: float in [-1,1]:
+					var banner := Architecture.Site.Facade.new(s.root,rib.frame*Vector3(bx,4.47,0.2+front*0.09),Life._yaw(f)+front*PI/2)
+					banner.sign_text("\n".join(word.split("")),Vector3.ZERO,0.34,Color("ffd69b"))
+			for n in 5:
+				var a := Life._at(c,f,x+0.8*n,side*3.11)
+				Builder.add_detail_cylinder(s.root,"Eave",Vector3(a.x,3.11,a.y),0.095,0.095,0.38,lantern if (i+n)%3 else warm)
+		if i in [1,4,7]:
+			Builder.add_arena_fill(s.root,Vector3(at.x,2.67,at.y),Color("ff753e"),7.4)
+	for side: float in [-1,1]:
+		for n in 4:
+			var at := Life._at(c,f,-13.1+n*8.71,side*6.9)
+			var upper_lot := Life._foot(at,f,8.65,3.8)
+			var base := 13.6
+			var h := 18.0+posmod(n*13+int(side)*7,23)
+			Life._part(s,c,f,-17.42+n*8.71,-8.73+n*8.71,side*5.55,side*8.54,7.0,base,dark_wood)
+			Architecture.mass(s,upper_lot,base,h,Architecture.Family.HOTEL if n%2 else Architecture.Family.APARTMENTS,n+77)
 	# Lanterns strung across, and the gate at each end.
 	for x in range(-14, 15, 4):
 		for z in [-2.2, 0.0, 2.2]:

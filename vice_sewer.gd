@@ -115,6 +115,7 @@ static func build(s) -> void:
 	for p in _cut(Metro.DOWNS):
 		s.box(p.position.x, p.end.x, p.position.y, p.end.y, FLOOR - 2.0, FLOOR, floor_mat)
 	_walls(s, brick)
+	_conduits(s,pipe,amber,slime)
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.06, 0.15, 0.12, 0.73)
 	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -168,6 +169,25 @@ static func _service_chamber(s, c: Vector2, index: int, pipe: StandardMaterial3D
 	var accent: Color = Color("dda269") if index % 2 == 0 else Color("75c7b7")
 	var light: StandardMaterial3D = s.m(accent, 0, 0.55, 0.55)
 	var name_: String = ["ORBIT RETURN", "HARBOUR PUMP", "WEST FLOOD RELIEF", "EAST INTERCEPTOR", "OUTFALL CONTROLS", "NORTH CATCHMENT"][index]
+	# Flood levels and structural braces identify the chamber without occupying
+	# the crossing routes at floor level.
+	for side: float in [-1.0, 1.0]:
+		var wall_z := c.y + side * 7.84
+		for y in [-6.9, -5.6, -4.2]:
+			for sign_x: float in [-1,1]:
+				var x := c.x + sign_x*6.5
+				s.trim(x-1.26,x+1.26,wall_z-0.045,wall_z+0.045,y,y+0.09,oxide)
+		for x in [-5.3, 5.3]:
+			s.trim(c.x + x - 0.14, c.x + x + 0.14, wall_z - 0.15, wall_z + 0.15, -7.7, -2.9, metal)
+		var gauge := Site.Facade.new(s.root, Vector3(c.x - 4.8, -5.4, wall_z - side * 0.12), 0.0 if side < 0 else PI)
+		gauge.panel(0, 0, 0, 1.3, 2.4, 0.16, ink)
+		for tick in 6:
+			gauge.panel(-0.25, -0.9 + tick * 0.35, 0.1, 0.55 if tick % 2 == 0 else 0.28, 0.045, 0.06, light)
+		gauge.sign_text("FLOOD LEVEL", Vector3(0, 1.02, 0.12), 0.13, accent)
+	for offset in [-3.5, 3.5]:
+		Builder.add_detail_cylinder(s.root, "ChamberCrossing", Vector3(c.x + offset, -2.35, c.y), 0.21, 0.21, 15.0, metal, Vector3(PI / 2, 0, 0))
+		for span in [-5.0, 0.0, 5.0]:
+			Builder.add_detail_cylinder(s.root, "CrossingCollar", Vector3(c.x + offset, -2.35, c.y + span), 0.29, 0.29, 0.14, oxide, Vector3(PI / 2, 0, 0))
 	for side: int in [-1, 1]:
 		var frame := Site.Facade.new(s.root, Vector3(c.x + side * 7, -6.1, c.y - 5.95))
 		frame.panel(0, 0, 0.05, 1.62, 2.08, 0.31, metal)
@@ -228,3 +248,66 @@ static func graph(s) -> void:
 	s.node("sw_c1", Vector3(NS[1], FLOOR + 0.2, Z_END))
 	s.chain(["sw_0_3", "sw_c0", "cn_w_b"])
 	s.chain(["sw_1_3", "sw_c1", "cn_mid"])
+
+static func _conduits(s, pipe: StandardMaterial3D, amber: StandardMaterial3D, slime: StandardMaterial3D) -> void:
+	var dark: StandardMaterial3D = s.m(Color("182224"),0.22,0.69)
+	var rust: StandardMaterial3D = s.m(Color("784534"),0.29,0.74)
+	var sea: StandardMaterial3D = s.m(Color("429eaa"),0,0.44,0.78)
+	for axis in 2:
+		for line in (EW if axis==0 else NS):
+			for pos in range(-180 if axis==0 else -140,190 if axis==0 else 160,10):
+				var c := Vector2(pos,line) if axis==0 else Vector2(line,pos)
+				var reserved := false
+				for hole in HOLES+OPEN_DECK+Metro.ENTRANCES+Metro.DOWNS:
+					if hole.grow(6).has_point(c):
+						reserved = true
+				for cross in (NS if axis==0 else EW):
+					if absf(cross-pos)<9:
+						reserved = true
+				if reserved:
+					continue
+				var f := Site.Facade.new(s.root,Vector3(c.x,FLOOR,c.y),PI/2 if axis==0 else 0.0)
+				var light := amber if axis==0 else sea
+				for side: float in [-1,1]:
+					f.panel(side*4.84,2.2,0,0.29,4.4,0.52,rust)
+					f.panel(side*3.85,5.31,0,0.42,3.46,0.52,dark,side*0.6)
+					f.panel(side*4.94,1.23,0,0.08,0.32,9.97,rust)
+					f.panel(side*4.94,1.49,0,0.09,0.08,9.97,light)
+					f.panel(side*4.65,3.44,0,0.11,1.51,0.24,light)
+					f.panel(side*1.68,0.06,0,0.21,0.09,9.96,dark)
+				f.panel(0,6.58,0,6,0.48,0.54,dark)
+				f.panel(0,6.28,0,2.2,0.1,0.23,slime if pos%30==0 else light)
+				for k in 3:
+					var a: Vector3 = f.frame*Vector3(2.1+k*0.46,5.91,0)
+					Builder.add_detail_cylinder(s.root,"Return",a,0.18,0.18,10,pipe if k==1 else rust,Vector3(PI/2,0,0) if axis else Vector3(0,0,PI/2))
+	# Bypass gantries span the road while keeping the stair openings free.
+	for x in range(-108,109,12):
+		var f := Site.Facade.new(s.root,Vector3(x,FLOOR,85),-PI/2)
+		for sign_x: float in [-1,1]:
+			f.panel(sign_x*5.3,0.044,0,0.13,0.02,11.96,amber)
+			f.panel(sign_x*4.3,6.21,0,0.38,0.47,11.97,dark)
+			f.panel(sign_x*4.3,5.92,0,0.21,0.09,8.9,sea)
+			f.panel(sign_x*5.72,5.71,0,0.53,3.37,0.7,pipe,sign_x*0.89)
+		f.panel(0,6.68,0,13.8,0.58,0.7,pipe)
+		f.panel(0,0.05,0,0.13,0.03,5.8,sea)
+		if x%36==0:
+			f.panel(0,5.67,0,7.23,1.32,0.45,dark)
+			f.sign_text("EAST   /   HARBOUR   >>",Vector3(0,5.67,0.24),0.46,Color("86ecdf"))
+			var back := Site.Facade.new(s.root,Vector3(x+0.25,FLOOR,85),PI/2)
+			back.sign_text("WEST   /   ORBIT   >>",Vector3(0,5.67,0),0.46,Color("ffbe60"))
+	for i in CHAMBERS.size():
+		var c: Vector2 = CHAMBERS[i]
+		for side: float in [-1,1]:
+			var x := c.x+side*6.88
+			for z in [-6.9,6.9]:
+				var center := Vector3(x,-4.3,c.y+z)
+				Builder.add_detail_cylinder(s.root,"PumpJacket",center,1.47,1.47,5.8,rust if i%2==0 else dark)
+				for dy in [-2.7,-1.8,0.6,2.31]:
+					Builder.add_detail_cylinder(s.root,"Flange",center+Vector3.UP*dy,1.61,1.61,0.21,pipe)
+				for dy in [-1.61,0.81]:
+					Builder.add_detail_cylinder(s.root,"Hazard",center+Vector3.UP*dy,1.5,1.5,0.12,amber if i%2==0 else sea)
+				var dial := center+Vector3(0,-0.47,-signf(z)*1.55)
+				Builder.add_detail_cylinder(s.root,"Rotor",dial,0.86,0.86,0.41,dark,Vector3(PI/2,0,0))
+				var fan := Site.Facade.new(s.root,dial,0 if z<0 else PI)
+				for k in 6:
+					fan.panel(0,0,0.24,1.52,0.093,0.12,pipe,k*PI/6)

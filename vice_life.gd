@@ -348,7 +348,7 @@ static func _shop(s, rng: RandomNumberGenerator, centre: Vector2, facing: Vector
 					s.m([Color("b55e77"), Color("8592ae"), Color("c6ae7b"), Color("608979")][shirt], 0.02, 0.94), false)
 	var seed_value := absi(hash(Vector2i(centre * 10.0)))
 	Architecture.directory(s, Vector3(front.x, 0, front.y), _yaw(facing), height, seed_value)
-	if seed_value % 5 < 3 and centre.y < 142.0:
+	if seed_value % 9 != 0 and centre.y < 142.0:
 		var family := Architecture.Family.APARTMENTS
 		if centre.x > 75.0 and absf(centre.y) < 65.0:
 			family = Architecture.Family.ELECTRONICS
@@ -356,7 +356,7 @@ static func _shop(s, rng: RandomNumberGenerator, centre: Vector2, facing: Vector
 			family = Architecture.Family.HOTEL
 		elif centre.x > 0.0 and centre.y > 8.0:
 			family = Architecture.Family.CLUB
-		Architecture.mass(s, _foot(centre, facing, 12.1, 8.7), height, height + 13.0 + seed_value % 19, family, seed_value, true)
+		Architecture.mass(s, _foot(centre, facing, 12.1, 8.7), height, height + 17.0 + seed_value % 44, family, seed_value, true)
 	else:
 		_part(s, centre, facing, 3.0, 3.2, -1.0, -0.8, height, height + 6.0, s.m(Color(0.3, 0.3, 0.34), 0.7, 0.3), false)
 
@@ -386,29 +386,19 @@ static func _clutter(s, rng: RandomNumberGenerator, at: Vector2) -> void:
 				var bx: float = at.x + 0.6 + i * 0.52
 				s.box(bx, bx + 0.37, at.y - 0.52 + (i % 2) * 0.47, at.y - 0.18 + (i % 2) * 0.47, 0, 0.68 + (i % 2) * 0.12, crate if i == 2 else glass)
 
-# A skyscraper: a broad base you can hide behind, three setbacks, lit edges and a red-tipped mast.
+# Freestanding towers and their street-facing campaigns.
 static func _tower(s, rng: RandomNumberGenerator, at: Vector2) -> void:
-	var glass: StandardMaterial3D = s.m(Color(0.07, 0.08, 0.13), 0.3, 0.5)
-	var dark: StandardMaterial3D = s.m(Color(0.05, 0.04, 0.08), 0.4, 0.5)
-	var color: Color = NEONS[rng.randi() % NEONS.size()]
-	var neon := _glow(s, color, 2.0)
-	var y := 0.0
-	var half := 9.0
-	for i in 3:
-		var h := rng.randf_range(20.0, 34.0)
-		s.box(at.x - half, at.x + half, at.y - half, at.y + half, y, y + h, glass)
-		for cx in [-1.0, 1.0]:
-			for cz in [-1.0, 1.0]:
-				var c := at + Vector2(cx, cz) * half
-				s.trim(c.x - 0.18, c.x + 0.18, c.y - 0.18, c.y + 0.18, maxf(y, 5.0), y + h, neon)
-		s.trim(at.x - half - 0.8, at.x + half + 0.8, at.y - half - 0.8, at.y + half + 0.8, y + h, y + h + 0.6, dark)
-		y += h + 0.6
-		half *= 0.72
-	s.trim(at.x - 0.25, at.x + 0.25, at.y - 0.25, at.y + 0.25, y, y + 16.0, dark)
-	s.trim(at.x - 0.5, at.x + 0.5, at.y - 0.5, at.y + 0.5, y + 16.0, y + 16.8, _glow(s, RED, 4.0))
-	for yaw in [0.0, PI]:
-		var z := at.y + (9.2 if yaw == 0.0 else -9.2)
-		_text(s, ADS[rng.randi() % ADS.size()], Vector3(at.x, rng.randf_range(12.0, 18.0), z), yaw, color, 1.3)
+	# Retain the original placement stream used by venue selection.
+	var key := rng.randi()
+	var height := 0.0
+	for tier in 3:
+		height += rng.randf_range(20,34)
+	var family: int = [Architecture.Family.CLUB, Architecture.Family.CORPORATE, Architecture.Family.LUXURY, Architecture.Family.HOTEL][key%4]
+	Architecture.block(s,Rect2(at-Vector2(9,9),Vector2(18,18)),height*(1.05+0.24*(key%4)),family,key)
+	for yaw: float in [0.0, PI]:
+		var ad: String = ADS[rng.randi()%ADS.size()]
+		var y := rng.randf_range(12,18)
+		Architecture.screen(s,Vector3(at.x,y,at.y+cos(yaw)*10.1),yaw,Vector2(16,15),key%4,ad,"V I C E   /   F M",17)
 
 # The open end of the sewers, along the south side: a canal at -8 m with a ramp at each end.
 # Its floor, walls and the street over the middle of it are vice_sewer.gd's.
@@ -516,6 +506,35 @@ static func _station(s, life: Life, rng: RandomNumberGenerator) -> void:
 	_text(s, "VICE CENTRAL", Vector3(0, 14.0, -180.9), 0.0, CYAN, 2.4)
 	life.departures = _text(s, "", Vector3(0, 11.6, -180.9), 0.0, AMBER, 0.8)
 	_station_details(s, steel, deck)
+	# A folded sawtooth concourse cantilevers out over the open platform.
+	var enamel: StandardMaterial3D = s.m(Color("164650"),0.23,0.55)
+	var milk := _glow(s,Color("c8f8ea"),0.76)
+	for i in 15:
+		var col := -56.0+i*8
+		var arch := Architecture.Site.Facade.new(s.root,Vector3(col,8,-182),PI/2)
+		for k in 8:
+			var angle := (k-3.5)*0.29
+			var u := sin(angle)*8.4+2.8
+			var v := cos(angle)*5.3+3.5
+			var tilt := -atan(0.63*tan(angle))
+			arch.panel(u,v,0,2.55,0.38,0.38,steel,tilt)
+			arch.panel(u,v-0.24,0,2.46,0.07,0.13,milk if i%3==1 else enamel,tilt)
+			if i<14:
+				arch.panel(u,v+0.14,4,2.52,0.14,8,enamel if k in [2,5] else deck,tilt)
+		arch.panel(-4.6,5.05,0,0.37,2.6,0.42,steel)
+		arch.panel(10.2,3.0,0,0.32,6,0.32,steel)
+		if i%3==0:
+			var signboard := Architecture.Site.Facade.new(s.root,Vector3(col,11.4,-182),-PI/2)
+			signboard.panel(0,0,0,5,1.1,0.23,deck)
+			signboard.sign_text("02   /   EAST LOOP",Vector3(0,0,0.14),0.41,Color("ffb866"))
+		for sign_side: float in [-1,1]:
+			var truss := Architecture.Site.Facade.new(s.root,Vector3(col,0,-176.2))
+			truss.panel(sign_side*1.9,6.05,0,4.9,0.38,0.42,steel,sign_side*0.64)
+		s.trim(col-0.17,col+0.17,-186,-176,4.58,4.82,enamel)
+	for x in [-44,-24,24,44]:
+		Architecture.screen(s,Vector3(x,13.7,-176.3),0,Vector2(14,5),posmod(x/4,4),"EAST LOOP" if x<0 else "LAST TRAIN","VICE CENTRAL   /   02",12)
+	for z in [-187,-183,-178]:
+		s.trim(-57,57,z,z+0.16,12.18,12.34,milk)
 	Builder.add_arena_fill(s.root, Vector3(-30, 11, -182), CYAN, 24.0)
 	Builder.add_arena_fill(s.root, Vector3(30, 11, -182), PINK, 24.0)
 	for x in [-44.0, -29.0, -8.0, 3.0, 21.0, 39.0]:
@@ -578,8 +597,8 @@ static func _train(s, life: Life) -> void:
 	train.sync_to_physics = false
 	life.add_child(train)
 	life.train = train
-	var shell: StandardMaterial3D = s.m(Color("777e8b"), 0.56, 0.39)
-	var dark: StandardMaterial3D = s.m(Color("242632"), 0.5, 0.58)
+	var shell: StandardMaterial3D = s.m(Color("777e8b"), 0.36, 0.39, 0.41)
+	var dark: StandardMaterial3D = s.m(Color("454c60"), 0.35, 0.58, 0.25)
 	var window := _glow(s, Color("efd098"), 0.64)
 	var white := _glow(s, Color("fff0d1"), 1.7)
 	var safety := _glow(s, Color("466373"), 0.5)
@@ -587,11 +606,28 @@ static func _train(s, life: Life) -> void:
 		var x := -52.0 + i * 26.0
 		var z := -192.5
 		_solid(train, Vector3(x, 10.0, z), Vector3(24.0, 3.8, 3.4))
-		Builder.add_detail(train, "Car", Vector3(x, 10.0, z), Vector3(24.0, 3.8, 3.4), shell)
+		# Open window bays reveal the lit saloon. The through express crosses
+		# the map limits, so its existing collision excludes riders.
+		for y in [8.32,11.59]:
+			Builder.add_detail(train,"Deck",Vector3(x,y,z),Vector3(24,0.42,3.35),shell)
+		for end: float in [-1,1]:
+			Builder.add_detail(train,"Bulkhead",Vector3(x+end*11.9,10,z),Vector3(0.2,3.5,3.29),dark)
+			Builder.add_detail(train,"Valance",Vector3(x,11.7,z+end*1.48),Vector3(24,0.34,0.56),shell,Vector3(end*0.61,0,0))
+			Builder.add_detail(train,"FloorPanel",Vector3(x,9.14,z+end*1.62),Vector3(20.55,1.32,0.21),safety)
+			Builder.add_detail(train,"Lintel",Vector3(x,11.23,z+end*1.62),Vector3(24,0.4,0.21),shell)
+			Builder.add_detail(train,"Tube",Vector3(x,11.31,z+end*0.75),Vector3(22,0.09,0.17),white)
+			Builder.add_detail(train,"Bench",Vector3(x,9,z+end*1.19),Vector3(19.8,0.32,0.62),dark)
+			for n in range(-9,10,3):
+				Builder.add_detail(train,"Stanchion",Vector3(x+n,10,z+end*0.76),Vector3(0.067,2.92,0.067),shell)
+				Builder.add_detail(train,"Strap",Vector3(x+n+0.6,11,z+end*0.76),Vector3(0.06,0.63,0.06),white)
+				Builder.add_detail(train,"Grip",Vector3(x+n+0.6,10.68,z+end*0.76),Vector3(0.29,0.06,0.06),white)
 		Builder.add_detail(train, "Skirt", Vector3(x, 8.04, z), Vector3(21.0, 0.62, 3.0), dark)
 		Builder.add_detail(train, "RoofPlant", Vector3(x, 12.12, z), Vector3(9.6, 0.54, 2.05), dark)
 		if i < 4:
 			Builder.add_detail(train, "Gangway", Vector3(x + 13.0, 9.8, z), Vector3(2.0, 2.7, 2.16), dark)
+		var badge := Architecture.Site.Facade.new(train,Vector3(x,9.39,z+1.81))
+		badge.panel(0,0,0,6.1,0.58,0.07,dark)
+		badge.sign_text("EAST LOOP   /   CAR 0%d" % (i+1),Vector3(0,0,0.045),0.36,Color("f5c388"))
 		for axle in [-7.8, 7.8]:
 			Builder.add_detail(train, "Bogie", Vector3(x + axle, 7.71, z), Vector3(3.2, 0.54, 3.13), dark)
 			for wheel in [-1.0, 1.0]:
@@ -605,12 +641,10 @@ static func _train(s, life: Life) -> void:
 			var face: float = z + side * 1.73
 			Builder.add_detail(train, "Stripe", Vector3(x, 8.89, face), Vector3(24.0, 0.21, 0.10), _glow(s, CYAN, 0.61))
 			for bay in range(-9, 10, 3):
-				Builder.add_detail(train, "WindowFrame", Vector3(x + bay, 10.42, face), Vector3(2.58, 1.32, 0.1), dark)
-				Builder.add_detail(train, "Window", Vector3(x + bay, 10.44, face + side * 0.08), Vector3(2.24, 1.02, 0.06), window)
-				Builder.add_detail(train, "WindowMullion", Vector3(x + bay, 10.44, face + side * 0.12), Vector3(0.08, 1.06, 0.06), shell)
-				Builder.add_detail(train, "WindowSill", Vector3(x + bay, 9.88, face + side * 0.13), Vector3(2.30, 0.10, 0.12), shell)
-				if (i + bay) % 3 != 1:
-					Builder.add_detail(train, "Passenger", Vector3(x + bay + 0.29, 10.22, face + side * 0.12), Vector3(0.37, 0.53, 0.06), dark)
+				for edge: float in [-1,1]:
+					Builder.add_detail(train,"Pillar",Vector3(x+bay+edge*1.37,10.4,face),Vector3(0.26,1.41,0.16),shell)
+					Builder.add_detail(train,"Seal",Vector3(x+bay,10.4+edge*0.61,face),Vector3(2.61,0.09,0.18),dark)
+				Builder.add_detail(train,"Mullion",Vector3(x+bay,10.42,face),Vector3(0.051,1.21,0.076),dark)
 			for door in [-10.85, 10.85]:
 				if side > 0:
 					Builder.add_detail(train, "Vestibule", Vector3(x + door, 9.89, face), Vector3(1.35, 2.64, 0.11), safety)
@@ -669,6 +703,22 @@ static func _highway(s, life: Life, rng: RandomNumberGenerator, z: float, y: flo
 static func _skyline(s, rng: RandomNumberGenerator) -> void:
 	var glass: StandardMaterial3D = s.m(Color(0.06, 0.07, 0.11), 0.3, 0.6)
 	var stone: StandardMaterial3D = s.m(Color(0.11, 0.09, 0.14), 0.2, 0.8)
+	# The street grid continues outside the retaining wall.
+	s.trim(-650,650,-620,620,-23,-19,stone)
+	for side: float in [-1,1]:
+		for n in range(-9,10):
+			var t := n*26.0
+			for axis in 2:
+				var at := Vector2(t,side*225) if axis == 0 else Vector2(side*266,t)
+				var h := 23.0 + posmod(n*73+axis*27+int(side)*31,64)
+				var front := Vector3(at.x,0,at.y)
+				var size := Vector3(23,h+19,22)
+				var m := Builder.add_detail(s.root,"OuterBorough",front+Vector3.UP*(h-19)*0.5,size,glass)
+				Architecture.glazing(s,m,posmod(n+axis,8))
+				s.trim(at.x-10,at.x+7,at.y-9,at.y+8,h,h+5,stone)
+				if n%3==0:
+					var yaw := (PI if side>0 else 0.0) if axis==0 else -side*PI/2
+					Architecture.screen(s,front+Vector3(sin(yaw)*12,h*0.64,cos(yaw)*12),yaw,Vector2(19,13),posmod(n,4),["SOMA","ORBIT","HIVE","LOVE"][posmod(n,4)],"CITYWIDE")
 	var count := 0
 	for ring in [[292.0, 252.0, 26], [380.0, 340.0, 30]]:
 		for i in ring[2]:
@@ -678,7 +728,7 @@ static func _skyline(s, rng: RandomNumberGenerator) -> void:
 			var p := Vector2(signf(c.x) * pow(absf(c.x), 0.5) * ring[0], signf(c.y) * pow(absf(c.y), 0.5) * ring[1])
 			var w := rng.randf_range(11.0, 22.0)
 			var h := rng.randf_range(45.0, 150.0) * (1.0 if ring[0] < 300.0 else 1.35)
-			s.trim(p.x - w, p.x + w, p.y - w, p.y + w, 0, h, glass if count % 2 == 0 else stone)
+			s.trim(p.x - w, p.x + w, p.y - w, p.y + w, -19, h, glass if count % 2 == 0 else stone)
 			s.trim(p.x - w * 0.6, p.x + w * 0.6, p.y - w * 0.6, p.y + w * 0.6, h, h + rng.randf_range(6.0, 22.0), stone)
 			var color: Color = NEONS[rng.randi() % NEONS.size()]
 			var facing := Vector2(-signf(p.x), 0) if absf(p.x) / ring[0] > absf(p.y) / ring[1] else Vector2(0, -signf(p.y))
@@ -701,6 +751,49 @@ static func _street(s, rng: RandomNumberGenerator, plan: Plan) -> void:
 			var color: Color = PINK if absf(z) < 20.0 else (CYAN if z < 0 else AMBER)
 			s.box(x - 0.15, x + 0.15, z - 0.15, z + 0.15, 0, 6.0, post)
 			s.trim(x - 0.7, x + 0.7, z - 0.25, z + 0.25, 6.0, 6.25, _glow(s, color, 2.4))
+	# Linked arcades track the strip, with clear gaps for the cross streets.
+	var curb: StandardMaterial3D = s.m(Color("443b46"),0.1,0.75)
+	var redwood: StandardMaterial3D = s.m(Color("6d271e"),0.17,0.71)
+	var linen := _glow(s,Color("ffb26a"),0.92)
+	var cinnabar := _glow(s,Color("ff4624"),0.88)
+	for sign_z: float in [-1,1]:
+		for stretch in [[-148,-122],[-114,-24],[24,114],[122,148]]:
+			var lo: float = stretch[0]
+			var hi: float = stretch[1]
+			var z := sign_z*9.23
+			s.trim(lo,hi,z-0.22,z+0.22,0.017,0.057,curb)
+			for x in range(int(lo)+1,int(hi)-1,4):
+				s.trim(x-0.59,x+0.59,z-0.17,z+0.17,0.058,0.066,post)
+				for rib in 8:
+					s.trim(x-0.47+0.13*rib,x-0.43+0.13*rib,z-0.18,z+0.18,0.067,0.076,curb)
+		for gate in [-140,-12,122,160]:
+			var base := Vector3(gate,0,13*sign_z)
+			var facing := Architecture.Site.Facade.new(s.root,base,PI/2)
+			var scarlet: bool = gate<0
+			var trim := cinnabar if scarlet else _glow(s,CYAN,0.75)
+			for side: float in [-1,1]:
+				facing.panel(side*0.57,7.2,0,0.41,14.4,1.02,redwood if scarlet else post)
+				facing.panel(side*0.57,7.2,0.54,0.11,13.7,0.08,trim)
+				facing.panel(side*0.57,7.2,-0.54,0.11,13.7,0.08,trim)
+			for y in [2.1,9.31,13.3,14.5]:
+				facing.panel(0,y,0,2.15,0.26,1.71,post)
+			for dx: float in [-1,1]:
+				var blade := Architecture.Site.Facade.new(s.root,base+Vector3(dx*0.64,0,0),dx*PI/2)
+				blade.panel(0,6,0,1.65,6.55,0.24,redwood if scarlet else curb)
+				blade.sign_text("\n".join(("ORBIT" if scarlet else "NEKO").split("")),Vector3(0,6,0.145),0.91,Color("ffdd99") if scarlet else CYAN)
+	# Lantern chains tied to the existing sign towers above vehicle clearance.
+	for gate in [-140,-12]:
+		var f := Architecture.Site.Facade.new(s.root,Vector3(gate,0,0),PI/2)
+		for k in range(-10,11):
+			var x := k*1.18
+			var y := 8.79+0.007*x*x
+			f.panel(x,y,0,1.22,0.067,0.07,post,atan(0.014*x))
+			f.panel(x,y+0.18,0,1.22,0.035,0.06,post,atan(0.014*x))
+			var hook := Vector3(gate,y-0.54,-x)
+			Builder.add_detail_cylinder(s.root,"Festival",hook,0.34,0.34,0.73,linen if k%3==0 else cinnabar)
+			for dy in [-0.39,0.39]:
+				Builder.add_detail_cylinder(s.root,"Cap",hook+Vector3.UP*dy,0.29,0.29,0.09,post)
+			f.panel(x,y-0.07,0,0.04,0.22,0.04,post)
 	# Painted crossings on the strip.
 	for x in [-118.0, -18.0, 18.0, 118.0]:
 		for k in 7:
@@ -809,6 +902,33 @@ static func build(s) -> Life:
 			_clutter(s, rng, at)
 			plan.blocked.append(lot.grow(5.0))
 			placed += 1
+
+	# Compact mixed-use blocks occupy the remaining reserved lots. Their separate
+	# seed leaves the existing shops, venues and civilian routines deterministic.
+	# Venue links are created after _plan(), so reserve their new walking edges.
+	for edge in s.edges:
+		var start: Vector3 = s.nav[edge[0]]
+		var end: Vector3 = s.nav[edge[1]]
+		if minf(start.y, end.y) < 3.0 and maxf(start.y, end.y) > -2.0:
+			plan.paths.append([Vector2(start.x, start.z), Vector2(end.x, end.z)])
+	var infill_rng := RandomNumberGenerator.new()
+	infill_rng.seed = 0x1A17E2
+	var infill := 0
+	for attempt in 2400:
+		if infill >= 26:
+			break
+		var at := Vector2(infill_rng.randf_range(-218, 218), infill_rng.randf_range(-170, 165))
+		var width := infill_rng.randf_range(10.0, 15.0)
+		var depth := infill_rng.randf_range(9.0, 14.0)
+		var lot := Rect2(at - Vector2(width, depth) * 0.5, Vector2(width, depth))
+		if not plan.clear_for(lot.grow(1.0)):
+			continue
+		var families := [Architecture.Family.APARTMENTS, Architecture.Family.ENTERTAINMENT, Architecture.Family.HOTEL, Architecture.Family.ELECTRONICS, Architecture.Family.UTILITY]
+		var family: int = families[infill % families.size()]
+		var height := infill_rng.randf_range(28.0, 59.0) if family != Architecture.Family.UTILITY else infill_rng.randf_range(18.0, 36.0)
+		Architecture.block(s, lot, height, family, 0x2D11 + infill * 173)
+		plan.blocked.append(lot.grow(2.0))
+		infill += 1
 
 	_street(s, rng, plan)
 	_highway(s, life, rng, 186.0, 17.0, true)

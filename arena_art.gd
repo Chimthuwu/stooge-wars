@@ -170,6 +170,7 @@ void fragment() {
 		}
 		spill += seen * wet * 1.6;
 	}
+	if (theme_id == 2 && wp.y < -9.0) { spill *= 0.51; }
 	glow += spill * col * (mode == 0 ? 2.6 : 1.6) + spill * (mode == 0 ? 0.09 : 0.03) * (1.0 + 2.0 * wet);
 	vec3 bent = normalize(wn + (flat_face ? vec3(bump.x, 0.0, -bump.y) : (an.x > an.z ? vec3(0.0, bump.y, bump.x) : vec3(bump.x, bump.y, 0.0))) * 0.8);
 	NORMAL = normalize((VIEW_MATRIX * vec4(bent, 0.0)).xyz);
