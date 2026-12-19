@@ -8,6 +8,10 @@ const Riding := preload("res://arena_riding.gd")
 const MAX_STAINS := 2400
 const MAX_DROPS := 420
 const MAX_CHUNKS := 90
+const MAX_CORPSES := 6
+const CORPSE_TIME := 12.0
+const Fighter := preload("res://fighter.gd")
+const Figure := preload("res://sky/figure_mesh.gd")
 const GRAVITY := 18.0
 
 var game = null
@@ -24,6 +28,8 @@ var _resting: Array[int] = []   # chunk slots lying about, oldest first
 var _seen := {}                 # key -> {hp, deaths, pos}
 var _bloody := {}               # vehicle -> {left, last}
 var _rng := RandomNumberGenerator.new()
+var corpses: Array = []         # headless bodies left where a fighter fell
+var _necks: Array = []          # {body, left} still pumping
 
 func _ready() -> void:
 	name = "Gore"
@@ -103,6 +109,10 @@ func clear() -> void:
 	_free_drops.assign(range(MAX_DROPS))
 	_free_chunks.assign(range(MAX_CHUNKS))
 	_resting.clear()
+	for c in corpses:
+		c.body.queue_free()
+	corpses.clear()
+	_necks.clear()
 	_seen.clear()
 	_bloody.clear()
 	_next_stain = 0
@@ -131,6 +141,69 @@ func death(at: Vector3, direction: Vector3) -> void:
 	for i in _amount(14):
 		var ray := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.2, 0.7), _rng.randf_range(-1, 1)).normalized()
 		_splat_ray(centre, centre + ray * 5.0, _rng.randf_range(0.7, 2.0))
+
+# ---------------------------------------------------------------- heads
+
+# Shrinks the head away (face, hair and all) on a rigid or one-piece body. Undone by restore_head.
+static func take_head(parts: Dictionary) -> void:
+	parts.head.scale = Vector3.ONE * 0.001
+	if parts.get("anatomy") != null:
+		Figure.sync(parts)
+
+static func restore_head(parts: Dictionary) -> void:
+	parts.head.scale = Vector3.ONE
+	if parts.get("anatomy") != null:
+		Figure.sync(parts)
+
+# The head itself going off: `body` is whatever stands on the floor and owns the neck.
+func burst_head(body: Node3D, away: Vector3) -> void:
+	var at := body.global_position + Vector3.UP * 1.6
+	_spray(at, Vector3.UP + away * 0.4, _amount(110), 3.0, 12.0)
+	_gibs(at, away * 3.0, _amount(14))
+	_floor_splat(at + away * 0.9, 1.8)
+	for i in _amount(10):
+		var ray := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.1, 0.6), _rng.randf_range(-1, 1)).normalized()
+		_splat_ray(at, at + (ray + away).normalized() * 4.0, _rng.randf_range(0.5, 1.4))
+	_necks.append({"body": body, "left": 1.8})
+
+# Fighters respawn at once, so the headless body that topples is a stand-in left where they fell.
+func headless(at: Vector3, look: Array, paint: Material, away: Vector3) -> void:
+	var body := Node3D.new()
+	body.name = "HeadlessBody"
+	add_child(body)
+	body.global_position = at
+	body.rotation.y = atan2(away.x, away.z)   # its back is +z, so it goes over away from the shot
+	var rig := Node3D.new()
+	body.add_child(rig)
+	var parts := Fighter.build(rig, look, paint, game.settings.adult_detail)
+	parts.gun.visible = false
+	take_head(parts)
+	corpses.append({"body": body, "age": 0.0, "floor": at.y})
+	while corpses.size() > MAX_CORPSES:
+		corpses.pop_front().body.queue_free()
+	burst_head(body, away)
+
+func _bleed_and_fall(delta: float) -> void:
+	for i in range(corpses.size() - 1, -1, -1):
+		var c: Dictionary = corpses[i]
+		var was: float = c.age
+		c.age += delta
+		var fall := clampf((c.age - 0.25) / 0.55, 0.0, 1.0)
+		c.body.rotation.x = -PI * 0.5 * fall * fall
+		c.body.position.y = float(c.floor) + 0.2 * fall
+		if was < 0.8 and c.age >= 0.8:
+			_floor_splat(c.body.global_position + c.body.global_basis.y * 1.6 + Vector3.UP, 2.6)
+		if c.age > CORPSE_TIME:
+			c.body.queue_free()
+			corpses.remove_at(i)
+	for i in range(_necks.size() - 1, -1, -1):
+		var neck: Dictionary = _necks[i]
+		neck.left -= delta
+		if neck.left <= 0.0 or not is_instance_valid(neck.body) or not neck.body.is_inside_tree():
+			_necks.remove_at(i)
+			continue
+		var up: Vector3 = neck.body.global_basis.y.normalized()
+		_spray(neck.body.global_position + up * 1.45, up, _amount(3), 2.0, 6.0 * neck.left / 1.8)
 
 # Under the wheels: a long red smear the way the vehicle was going.
 func runover(at: Vector3, velocity: Vector3) -> void:
@@ -209,6 +282,7 @@ func _physics_process(delta: float) -> void:
 	_watch_fighters()
 	_watch_civilians()
 	_drag_tyres(delta)
+	_bleed_and_fall(delta)
 	_fly(delta)
 
 func _watch_fighters() -> void:

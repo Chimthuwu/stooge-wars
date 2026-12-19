@@ -4235,7 +4235,7 @@ func head_line(body: Node3D) -> float:
 
 # A shot that struck a fighter's head zone. `point` is where the shot landed.
 func _is_headshot(body, point: Vector3) -> bool:
-	if body == null or not (body is Node3D) or mp.id_of(body) == 0:
+	if body == null or not (body is Node3D) or (mp.id_of(body) == 0 and not body.has_method("civilian_hurt")):
 		return false
 	return point.y - body.global_position.y > head_line(body)
 

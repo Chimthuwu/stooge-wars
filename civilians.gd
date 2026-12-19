@@ -8,6 +8,7 @@ const Fighter := preload("res://fighter.gd")
 const Builder := preload("res://arena_builder.gd")
 const Vehicles := preload("res://arena_vehicles.gd")
 const Figure := preload("res://sky/figure_mesh.gd")
+const Gore := preload("res://gore.gd")
 
 const LAYER := 1 << 11          # shots find it; players, bots and vehicles walk through
 const SHOW := 60.0              # metres: drawn, and solid to shots
@@ -34,6 +35,10 @@ func reset() -> void:
 		p.seated = 1.0
 		p.visible = true
 		p.collision_layer = LAYER
+		if p.headless:
+			p.headless = false
+			if not p.parts.is_empty():
+				Gore.restore_head(p.parts)
 
 func dead_numbers() -> Array:
 	var out: Array = []
@@ -69,8 +74,10 @@ class Person extends AnimatableBody3D:
 	var seated := 1.0
 	var cup: MeshInstance3D
 
-	func civilian_hurt(amount: int, origin: Vector3) -> void:
-		crowd.hurt(self, amount, origin)
+	var headless := false
+
+	func civilian_hurt(amount: int, origin: Vector3, head := false) -> void:
+		crowd.hurt(self, amount, origin, head)
 
 # Where the match is up to. The host's clock in a room; counted here if there is no match.
 func clock() -> float:
@@ -179,30 +186,45 @@ func add_creature(role: String, shape_it: Callable, at: Vector3, yaw: float, hei
 
 # ---------------------------------------------------------------- harm
 
-func hurt(p: Person, amount: int, origin: Vector3) -> void:
+# A shot to the head is the end of them, and of the head.
+func hurt(p: Person, amount: int, origin: Vector3, head := false) -> void:
 	alarm(origin if origin != Vector3.ZERO else p.global_position, 30.0)
 	if not p.alive or amount <= 0:
 		return
 	p.health -= amount
-	if p.health > 0:
+	if head:
+		p.health = 0
+	elif p.health > 0:
 		return
-	kill(p.number)
+	kill(p.number, head, origin)
 	var game = _game()
 	if game != null and game.mp.connected():
-		game.mp.send({"t": "civ", "i": p.number})
+		game.mp.send({"t": "civ", "i": p.number, "h": head})
 
-func kill(number: int) -> void:
+func kill(number: int, head := false, origin := Vector3.ZERO) -> void:
 	if number < 0 or number >= people.size() or not people[number].alive:
 		return
 	var p: Person = people[number]
 	p.alive = false
 	p.down = 0.0
 	p.collision_layer = 0
+	if head:
+		_behead(p, origin)
 	fallen.append(p)
 	# Never a growing pile: the oldest goes first.
 	while fallen.size() > CORPSES:
 		var old: Person = fallen.pop_front()
 		old.visible = false
+
+func _behead(p: Person, origin: Vector3) -> void:
+	p.headless = true
+	if not p.parts.is_empty():
+		Gore.take_head(p.parts)
+	var game = _game()
+	if game != null and game.riding != null and game.riding.gore != null and game.riding.gore.is_inside_tree():
+		var away: Vector3 = p.global_position - (origin if origin != Vector3.ZERO else game.player.global_position)
+		away.y = 0.0
+		game.riding.gore.burst_head(p, away.normalized() if away.length() > 0.1 else Vector3.FORWARD)
 
 # A blast: hurt by distance, unless something solid is in the way.
 func splash(at: Vector3, radius: float, damage: int) -> void:
@@ -240,8 +262,9 @@ func _physics_process(delta: float) -> void:
 	var t := clock()
 	if game != null and not game.mp.civ_dead.is_empty():
 		for number in game.mp.civ_dead:
-			kill(number)
+			kill(number, game.mp.civ_headless.has(number))
 		game.mp.civ_dead.clear()
+		game.mp.civ_headless.clear()
 	for p: Person in people:
 		if not p.alive:
 			_lie(p, delta)

@@ -63,6 +63,7 @@ var admins: Array = []      # people the host has let change the map, the bots a
 var cheats_on := false      # whether the console's cheats work for everyone in the room
 var match_clock := 0.0      # seconds played in this match; the host's is the truth
 var civ_dead: Array = []   # civilians others have killed, not yet applied here
+var civ_headless: Dictionary = {}  # which of those lost their head
 var match_id := 0           # the host counts restarts, so a late result from an old match is ignored
 var match_over := false
 var score_wait := 0.0
@@ -464,7 +465,7 @@ func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool =
 		return
 	# The people who live in the map: hurt like anyone, but no score, no frag, no team.
 	if body != null and body.has_method("civilian_hurt"):
-		body.civilian_hurt(amount, origin)
+		body.civilian_hurt(amount, origin, head)
 		return
 	if body != null and body is Node3D and body.get_meta("hellhog", false):
 		game.hellhogs.hurt(body, amount, attacker)
@@ -497,12 +498,34 @@ func died(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF) -
 		send(message)
 	_record(victim, by, head, at)
 
+# A killing shot to the head: the body stays behind without it. Your own you never see.
+func _leave_headless(victim: int, by: int, at: Vector3) -> void:
+	if victim == me() or game.riding == null or game.riding.gore == null or not game.riding.gore.is_inside_tree():
+		return
+	var look: Array
+	if bots.has(victim) or (victim >= FIRST_BOT and victim < FIRST_BOT + MAX_BOTS):
+		look = Fighter.bot_look(victim - FIRST_BOT)
+	elif peers.has(victim) and not peers[victim].look.is_empty():
+		look = peers[victim].look
+	else:
+		return
+	var away := Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
+	var killer = body_of(by) if by > 0 and by != victim else null
+	if killer != null:
+		var line: Vector3 = at - killer.global_position
+		line.y = 0.0
+		if line.length() > 0.2:
+			away = line.normalized()
+	game.riding.gore.headless(at, look, material(color_of(victim), Fighter.emission_of(look)), away)
+
 func _react_peer(id: int, event: String) -> void:
 	if peers.has(id) and peers[id].has("parts") and peers[id].has("walk"):
 		Fighter.react(peers[id].parts, peers[id].walk, event)
 
 func _record(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF) -> void:
 	_react_peer(victim, "defeat")
+	if head and at != Vector3.INF:
+		_leave_headless(victim, by, at)
 	fallen[victim] = int(fallen.get(victim, 0)) + 1
 	var scored := by > 0 and hostile(by, victim) and fighters().has(by) and not match_over
 	if scored:
@@ -1002,6 +1025,8 @@ func _receive(m: Dictionary) -> void:
 			_react_peer(from, "fire")
 			game._remote_shot(int(m.get("w", 0)), _vector(m.get("o")), _vector(m.get("d")), from)
 		"civ":
+			if m.get("h", false) and _in_match():
+				civ_headless[int(m.get("i", -1))] = true
 			# Kept until the street is there to apply it (a late joiner is still building it).
 			if m.has("l") and from == host_id:
 				for number in m.l:
