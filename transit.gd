@@ -25,16 +25,17 @@ var split_doors := false
 var _service_second := -1
 var _own_clock := 0.0
 
-# {x, station (0, 1 or -1 while moving), waited (seconds at the station), open (0..1)}
+# {x, station (0, 1 or -1 while moving), waited (seconds at the station), open (0..1),
+#  n (global service index: the visit now dwelling or just departed)}
 func state(t: float) -> Dictionary:
 	var half := DWELL + RIDE
 	var u := fposmod(t, half * 2.0)
 	var from := 0 if u < half else 1
 	u = fposmod(u, half)
 	if u < DWELL:
-		return {"x": stops[from], "station": from, "waited": u, "open": clampf(minf(u, DWELL - u) / 0.8, 0.0, 1.0)}
+		return {"x": stops[from], "station": from, "waited": u, "open": clampf(minf(u, DWELL - u) / 0.8, 0.0, 1.0), "n": floori(t / half)}
 	var k := smoothstep(0.0, 1.0, (u - DWELL) / RIDE)
-	return {"x": lerpf(stops[from], stops[1 - from], k), "station": -1, "waited": 0.0, "open": 0.0}
+	return {"x": lerpf(stops[from], stops[1 - from], k), "station": -1, "waited": 0.0, "open": 0.0, "n": floori(t / half)}
 
 func clock() -> float:
 	return crowd.clock() if crowd != null else _own_clock
