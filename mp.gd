@@ -70,6 +70,7 @@ var score_wait := 0.0
 # scores the same death twice.
 var deaths: Dictionary = {}       # id -> deaths this machine has sent for it (its own and its bots)
 var deaths_seen: Dictionary = {}  # id -> the highest death number received
+var fallen: Dictionary = {}       # id -> times they have died this match, for the scoreboard
 # The skull (three headshot kills in a row) and who holds it, with the running
 # headshot-kill counts behind it. The same death messages reach every machine,
 # so the whole room agrees on the holder without extra talk.
@@ -233,6 +234,7 @@ func begin_match() -> void:
 	match_over = false
 	score_wait = 0.0
 	deaths_seen.clear()
+	fallen.clear()
 	skull_holder = 0
 	headstreaks.clear()
 	game.announcer.reset()
@@ -399,6 +401,7 @@ func color_of_bot(index: int, team: int) -> Color:
 
 func reset_scores() -> void:
 	scores.clear()
+	fallen.clear()
 	team_scores = [0, 0]
 	skull_holder = 0
 	headstreaks.clear()
@@ -500,6 +503,7 @@ func _react_peer(id: int, event: String) -> void:
 
 func _record(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF) -> void:
 	_react_peer(victim, "defeat")
+	fallen[victim] = int(fallen.get(victim, 0)) + 1
 	var scored := by > 0 and hostile(by, victim) and fighters().has(by) and not match_over
 	if scored:
 		_react_peer(by, "elimination")
@@ -814,7 +818,7 @@ func _receive(m: Dictionary) -> void:
 				var list := []
 				for id in scores:
 					list.append([id, scores[id]])
-				send({"t": "sync", "to": int(m.id), "scores": list, "ts": team_scores, "a": game.arena_choice, "cv": MapCatalog.VERSION,
+				send({"t": "sync", "to": int(m.id), "scores": list, "fd": fallen.keys().map(func(id): return [id, fallen[id]]), "ts": team_scores, "a": game.arena_choice, "cv": MapCatalog.VERSION,
 					"tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams,
 					"fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over})
 				for crowd in game.get_tree().get_nodes_in_group("civilians"):
@@ -860,6 +864,8 @@ func _receive(m: Dictionary) -> void:
 			for entry in m.get("scores", []):
 				if entry is Array and entry.size() == 2:
 					scores[int(entry[0])] = int(entry[1])
+			for dead in m.get("fd", []):
+				fallen[int(dead[0])] = int(dead[1])
 			var ts = m.get("ts")
 			if ts is Array and ts.size() == 2:
 				team_scores = [int(ts[0]), int(ts[1])]

@@ -352,7 +352,7 @@ static func _living(site: Site) -> void:
 	crowd.add("idle", Life._look(rng, true, false), Vector3(-12, -4, -99), 0)
 	for z in [-96.0, -89.0]:
 		_box(site, 13.4, 14.0, z - 0.3, z + 0.3, 0, 0.5, wood)
-		crowd.sit(Life._look(rng, z < -90, false), Vector3(13.7, 0.5, z), -PI * 0.5, true)
+		crowd.sit(Life._look(rng, z < -90, false), Vector3(13.7, 0.5, z), -PI * 0.5, true, 0.5)
 	var sign := Label3D.new()
 	sign.text = "LOWLINE COMMONS  •  FOOD & TEA"
 	sign.font_size = 48

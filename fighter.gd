@@ -128,7 +128,9 @@ static func suit_material() -> StandardMaterial3D:
 # Cosmetics reuse the same vertex palette and draw count. The broad, soft
 # highlight on the face should match the skinned neck below it.
 static func _finish(key: String, look: Array) -> Material:
-	if key in ["hair", "tail"]:
+	if key == "hair":
+		return hair_swing_material()
+	if key == "tail":
 		if not hair_material_shared:
 			hair_material_shared = suit_material().duplicate()
 			hair_material_shared.metallic = 0.0
@@ -145,6 +147,42 @@ static func _finish(key: String, look: Array) -> Material:
 			skin_material_shared.rim_enabled = false
 		return skin_material_shared
 	return suit_material()
+
+# Hair looks like the tail's material but bends: the cap stays on the scalp and only the lengths
+# below the hairline swing, further the lower they hang. One material a head, so each swings alone.
+static var hair_shader: Shader
+
+static func hair_swing_material() -> ShaderMaterial:
+	if not hair_shader:
+		hair_shader = Shader.new()
+		hair_shader.code = """
+shader_type spatial;
+render_mode specular_schlick_ggx, diffuse_burley;
+uniform vec2 sway = vec2(0.0);
+uniform vec3 own_light : source_color = vec3(0.035, 0.037, 0.045);
+const float HAIRLINE = 0.235;
+void vertex() {
+	float drop = max(HAIRLINE - VERTEX.y, 0.0);
+	float reach = drop * clamp(drop / 0.3, 0.0, 1.0);
+	// Positive sway.x would drive the hair forward into the back, so it gets very little of that.
+	VERTEX.z -= reach * min(sway.x, 0.02);
+	VERTEX.x += reach * sway.y;
+	if (!OUTPUT_IS_SRGB) {
+		COLOR.rgb = mix(pow((COLOR.rgb + vec3(0.055)) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
+	}
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.54;
+	METALLIC = 0.0;
+	RIM = 0.26;
+	RIM_TINT = 0.78;
+	EMISSION = own_light;
+}
+"""
+	var made := ShaderMaterial.new()
+	made.shader = hair_shader
+	return made
 
 # The weighted feminine body is one mesh whose vertex colours carry both the garment colour and,
 # in the alpha channel, a fabric code (skin 255; presets 200 + 6*index). This shader turns that
@@ -813,10 +851,13 @@ static func animate(parts: Dictionary, state: Dictionary, velocity: Vector3, del
 	parts.tail.position.y = 0.7 - compression
 	for hip in [parts.l_hip, parts.r_hip]:
 		hip.position.y = 0.72 - compression
-	state.phase = state.get("phase", 0.0) + delta * speed * 2.2
-	var local_v: Vector3 = parts.hips.get_parent().basis.orthonormalized().inverse() * velocity
+	# A stroll needs quicker steps than its speed alone gives, or the feet skate.
+	state.phase = state.get("phase", 0.0) + delta * maxf(speed * 2.2, minf(speed * 5.0, 8.0))
+	# Into the body's own directions: whoever turns it may be a parent of the rig.
+	var rig: Node3D = parts.hips.get_parent()
+	var local_v: Vector3 = (rig.global_basis if rig.is_inside_tree() else rig.basis).orthonormalized().inverse() * velocity
 	var lateral := clampf(local_v.x / 7.0, -1.0, 1.0)
-	var drive := clampf(speed / 6.0, 0.0, 1.0)
+	var drive := maxf(clampf(speed / 6.0, 0.0, 1.0), minf(speed / 1.2, 0.75))
 	var swing: float = sin(state.phase) * 0.52 * drive
 	var forward := clampf(-local_v.z / maxf(speed, 0.1), -1.0, 1.0)
 	var across := clampf(local_v.x / maxf(speed, 0.1), -1.0, 1.0)
@@ -971,7 +1012,7 @@ static func secondary(parts: Dictionary, state: Dictionary, velocity: Vector3, d
 		var target := Vector3.ZERO
 		match kind:
 			"hair":
-				target = Vector3(lift * 0.4 - bob * 0.25, 0.0, sway)
+				target = Vector3(lift * 0.4 - bob * 0.25 - drive * 0.09, 0.0, sway)
 			"tail":
 				target = Vector3(bob * 0.15 + lift * 0.6, 0.0, sin(t * 2.2) * 0.12 * detail)
 		target *= gain
@@ -987,8 +1028,13 @@ static func secondary(parts: Dictionary, state: Dictionary, velocity: Vector3, d
 		w = w.limit_length(20.0)
 		state[key + "a"] = a
 		state[key + "w"] = w
-		node.rotation.x = a.x
-		node.rotation.z = a.z
+		if kind == "hair":
+			for child in node.get_children():
+				if child is MeshInstance3D and child.material_override is ShaderMaterial:
+					child.material_override.set_shader_parameter("sway", Vector2(a.x, a.z))
+		else:
+			node.rotation.x = a.x
+			node.rotation.z = a.z
 	if parts.get("anatomy") != null:
 		Figure.sync(parts)
 

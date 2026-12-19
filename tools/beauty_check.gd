@@ -688,7 +688,8 @@ func _run() -> void:
 	for i in 180:
 		Fighter.secondary(still_parts, still_walk, Vector3(8, 0, 0), 1.0 / 60.0, 1.0)
 	var bust_still := (still_parts["l_bust"] as Node3D).rotation.length()
-	var hair_still := (still_parts["hair"] as Node3D).rotation.length()
+	# The hair bends in its shader now; its spring is what moves, and the pivot stays on the head.
+	var hair_still: float = (still_walk.get("haira", Vector3.ZERO) as Vector3).length()
 	_check("BOUNCE 0 holds the bust still while the hair still swings", bust_still < 0.02 and hair_still > 0.01)
 	# Round trip through the same JSON fields as an s message and build a real remote rig.
 	var peer_id := 73

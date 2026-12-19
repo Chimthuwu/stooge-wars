@@ -42,7 +42,7 @@ func bough(k: int) -> Dictionary:
 		"roll": rng.randf(),
 	}
 
-func _inside(point: Vector3, corner: Vector3) -> bool:
+func _within(point: Vector3, corner: Vector3) -> bool:
 	return point.x >= corner.x and point.x < corner.x + CHUNK.x and point.z >= corner.z and point.z < corner.z + CHUNK.z
 
 func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumberGenerator) -> void:
@@ -87,7 +87,7 @@ func _bough(root: Node3D, corner: Vector3, b: Dictionary, k: int) -> void:
 	var piece: float = b.length / 3.0
 	for i in 3:
 		var at: Vector3 = out * (TRUNK - 1.5 + piece * (i + 0.5)) + Vector3(0, height - 0.9 + i * 0.7, 0)
-		if not _inside(at, corner) or climb.near(at) or bare(at):
+		if not _within(at, corner) or climb.near(at) or bare(at):
 			continue
 		var wide: float = snappedf(b.width * (1.0 - i * 0.22), 0.5)
 		var limb := block(root, at, Vector3(wide, 1.8, snappedf(piece + 0.8, 0.5)), bark, -1, b.angle)
@@ -100,7 +100,7 @@ func _bough(root: Node3D, corner: Vector3, b: Dictionary, k: int) -> void:
 			block(limb, Vector3(wide * 0.5, -5.0, 0), Vector3(0.15, 9.0, 0.15), leaf)
 			block(root, at + Vector3(0, -10.0, 0) + out.rotated(Vector3.UP, PI * 0.5) * wide * 0.5, Vector3(1.4, 1.4, 1.4), sap, -1, b.angle)
 	var tip: Vector3 = out * (TRUNK - 1.5 + b.length + b.leaf * 0.7) + Vector3(0, height + 0.7, 0)
-	if _inside(tip, corner) and not climb.near(tip) and not bare(tip):
+	if _within(tip, corner) and not climb.near(tip) and not bare(tip):
 		var radius := snappedf(b.leaf, 1.0)
 		var blade := disc(root, tip, radius, 0.8, leaf, b.rim if k % 3 == 0 else -1)
 		if k % 5 == 0:

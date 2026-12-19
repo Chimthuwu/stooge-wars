@@ -698,6 +698,7 @@ func _character_page() -> void:
 		"species": _creator_species(look)
 		"head": _creator_head(look)
 		"wardrobe": _creator_wardrobe(look)
+		"saved": _creator_saved(look)
 	_gap(6)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -722,11 +723,11 @@ func _character_page() -> void:
 
 func _creator_tabs() -> void:
 	var row := GridContainer.new()
-	row.columns = 4
+	row.columns = 5
 	row.add_theme_constant_override("h_separation", 4)
 	row.add_theme_constant_override("v_separation", 4)
 	column.add_child(row)
-	for entry in [["BODY", "body"], ["SPECIES", "species"], ["HEAD", "head"], ["WARDROBE", "wardrobe"]]:
+	for entry in [["BODY", "body"], ["SPECIES", "species"], ["HEAD", "head"], ["WARDROBE", "wardrobe"], ["SAVED", "saved"]]:
 		var tab_id: String = entry[1]
 		var button := _button(row, entry[0], func():
 			scroller.scroll_vertical = 0
@@ -966,6 +967,57 @@ func _creator_colour(pal_slot: int, custom_slot: int, label: String, palette: Ar
 			game.settings.save()
 			open("character"), 30, 13)
 		reset_btn.name = Fighter.KEYS[custom_slot] + "_reset"
+
+var forgetting := -1   # the saved design whose DELETE was pressed once
+
+# Designs you keep: save what you are wearing, put an old one back on, or throw one away.
+func _creator_saved(look: Array) -> void:
+	_label(column, "SAVE THIS CHARACTER", 13, ACID, true)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	column.add_child(row)
+	var field := LineEdit.new()
+	field.name = "design_name"
+	field.placeholder_text = "NAME THIS DESIGN"
+	field.max_length = 16
+	field.custom_minimum_size.y = 40
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.add_theme_font_size_override("font_size", 17)
+	field.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.07), DIM))
+	field.add_theme_stylebox_override("focus", _lit(Color(ACID, 0.08), ACID))
+	row.add_child(field)
+	var keep := func() -> void:
+		forgetting = -1
+		var full: bool = not game.settings.keep_character(field.text)
+		open("character", "That's %d saved. Delete one to make room." % game.settings.MAX_CHARACTERS if full else "")
+	field.text_submitted.connect(func(_text: String): keep.call())
+	_button(row, "SAVE", keep, 40, 17).name = "design_save"
+	if not note.is_empty():
+		_label(column, note, 14, BONE)
+	_label(column, "YOUR CHARACTERS" if not game.settings.characters.is_empty() else "Nothing saved yet.", 13, DIM, true)
+	for i in game.settings.characters.size():
+		var entry: Dictionary = game.settings.characters[i]
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 6)
+		column.add_child(line)
+		var worn: bool = entry.look == look
+		var wear := _button(line, "%s%s" % [entry.name, "  •  WEARING" if worn else ""], func():
+			forgetting = -1
+			game.settings.wear_character(i)
+			open("character"), 38, 16)
+		wear.name = "design_wear_%d" % i
+		wear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		wear.clip_text = true
+		if worn:
+			wear.add_theme_stylebox_override("normal", _style(Color(ACID, 0.3), ACID, 6))
+		var gone := _button(line, "SURE?" if forgetting == i else "DELETE", func():
+			if forgetting == i:
+				forgetting = -1
+				game.settings.forget_character(i)
+			else:
+				forgetting = i
+			open("character"), 38, 14)
+		gone.name = "design_delete_%d" % i
 
 func _creator_species(look: Array) -> void:
 	_label(column, "SKIN & INK", 13, ACID, true)

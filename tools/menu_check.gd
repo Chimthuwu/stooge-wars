@@ -233,6 +233,28 @@ func _run() -> void:
 	_check("the arena setup shows YOUR FIGHTER on the right, before scrolling", panel != null and screen != null and screen.texture is ViewportTexture and _texts(menu).has("YOUR FIGHTER"))
 	_check("the fighter panel sits on the right and inside the window", panel.position.x > menu.size.x * 0.4 and panel.get_rect().end.x <= menu.size.x and panel.get_rect().end.y <= menu.size.y)
 	_check("it offers CUSTOMIZE CHARACTER and SURPRISE ME", _button_named(menu, "CUSTOMIZE") != null and _button_named(menu, "SURPRISE") != null)
+	var had_saved: Array = game.settings.characters.duplicate(true)
+	var had_look: Array = game.settings.look.duplicate()
+	game.settings.characters = []
+	menu.creator_tab = "saved"
+	menu.open("character")
+	(menu.find_child("design_name", true, false) as LineEdit).text = "Mine"
+	_button_named(menu, "design_save").pressed.emit()
+	var kept_look: Array = game.settings.look.duplicate()
+	game.settings.look = Fighter.with_gender(game.settings.look, not Fighter.is_female(game.settings.look))
+	_button_named(menu, "design_wear_0").pressed.emit()
+	_check("a saved character can be put back on", game.settings.characters.size() == 1 and game.settings.characters[0].name == "Mine" and game.settings.look == kept_look)
+	game.settings.characters = []
+	game.settings.load_file()
+	_check("saved characters survive a restart", game.settings.characters.size() == 1 and game.settings.characters[0].look == kept_look)
+	_button_named(menu, "design_delete_0").pressed.emit()
+	var asked: bool = game.settings.characters.size() == 1
+	_button_named(menu, "design_delete_0").pressed.emit()
+	_check("DELETE asks once, then removes it", asked and game.settings.characters.is_empty())
+	game.settings.characters = had_saved
+	game.settings.look = had_look
+	menu.creator_tab = "body"
+	menu.open("play")
 	var names := menu.find_child("player_name", true, false) as LineEdit
 	_check("there is a name box above the fighter", names != null and names.get_index() < menu.find_child("fighter_view", true, false).get_index())
 	var had_name: String = game.settings.player_name

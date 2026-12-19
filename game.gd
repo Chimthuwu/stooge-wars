@@ -1593,11 +1593,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_play_cue("switch")
 
 	if event is InputEventKey and event.pressed and not event.echo and game_state == "playing":
-		if event.keycode == KEY_PLUS or event.keycode == KEY_KP_ADD or (event.keycode == KEY_EQUAL and event.shift_pressed):
-			hud_detail_level = mini(3, hud_detail_level + 1)
-			_update_hud()
-		elif event.keycode == KEY_MINUS or event.keycode == KEY_KP_SUBTRACT:
-			hud_detail_level = maxi(1, hud_detail_level - 1)
+		# + holds the scoreboard (hud.gd), so - alone steps round the HUD's levels of detail.
+		if event.keycode == KEY_MINUS or event.keycode == KEY_KP_SUBTRACT:
+			hud_detail_level = hud_detail_level % 3 + 1
 			_update_hud()
 
 	if event is InputEventMouseMotion and game_state == "playing" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

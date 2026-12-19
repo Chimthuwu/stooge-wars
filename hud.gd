@@ -118,6 +118,58 @@ func _infinity(middle: Vector2, radius: float, color: Color) -> void:
 # ---------------------------------------------------------------- drawing
 
 func _draw() -> void:
+	_draw_hud()
+	if scoreboard_held():
+		_draw_scoreboard()
+
+# Held, not toggled: the + key (with or without Shift) or the number pad's.
+func scoreboard_held() -> bool:
+	return game.game_state == "playing" and (Input.is_physical_key_pressed(KEY_EQUAL) or Input.is_key_pressed(KEY_PLUS) or Input.is_key_pressed(KEY_KP_ADD))
+
+# Everyone in the match, best first: most kills, then fewest deaths.
+func score_rows() -> Array:
+	var mp = game.mp
+	var rows: Array = []
+	for id in mp.fighters():
+		rows.append({"id": id, "name": mp.name_of(id), "kills": int(mp.scores.get(id, 0)), "deaths": int(mp.fallen.get(id, 0)),
+			"team": mp.team_of(id), "color": mp.color_of(id), "me": id == mp.me()})
+	rows.sort_custom(func(a, b) -> bool:
+		if a.kills != b.kills:
+			return a.kills > b.kills
+		return a.deaths < b.deaths if a.deaths != b.deaths else a.id < b.id)
+	return rows
+
+func _draw_scoreboard() -> void:
+	var mp = game.mp
+	var rows := score_rows()
+	var row_height := minf(34.0, (size.y - 190.0) / maxf(1.0, rows.size()))
+	var width := minf(620.0, size.x - 40.0)
+	var height := 104.0 + rows.size() * row_height
+	var at := Vector2((size.x - width) * 0.5, maxf(60.0, (size.y - height) * 0.5))
+	draw_rect(Rect2(at, Vector2(width, height)), Color(0.02, 0.01, 0.03, 0.9))
+	draw_rect(Rect2(at, Vector2(width, 3)), ACID)
+	_text(at + Vector2(width * 0.5, 36), "SCOREBOARD", 26, BONE, 1)
+	if mp.teams_mode:
+		for team in 2:
+			_text(at + Vector2(24.0 if team == 0 else width - 24.0, 36), "%s  %d" % [mp.TEAM_NAMES[team], mp.team_scores[team]], 17, mp.TEAM_COLORS[team], 0 if team == 0 else 2)
+	var kills_x := width - 150.0
+	var deaths_x := width - 56.0
+	_text(at + Vector2(62, 72), "NAME", 14, Color(BONE, 0.6))
+	_text(at + Vector2(kills_x, 72), "KILLS", 14, Color(BONE, 0.6), 1)
+	_text(at + Vector2(deaths_x, 72), "DEATHS", 14, Color(BONE, 0.6), 1)
+	var font_size := int(clampf(row_height * 0.6, 12.0, 20.0))
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		var y := 84.0 + i * row_height
+		if row.me:
+			draw_rect(Rect2(at + Vector2(10, y), Vector2(width - 20, row_height - 2)), Color(ACID, 0.18))
+		var line := y + row_height * 0.5 + font_size * 0.36
+		_text(at + Vector2(24, line), str(i + 1), font_size, Color(BONE, 0.6))
+		_text(at + Vector2(62, line), str(row.name), font_size, row.color)
+		_text(at + Vector2(kills_x, line), str(row.kills), font_size, BONE, 1)
+		_text(at + Vector2(deaths_x, line), str(row.deaths), font_size, Color(BONE, 0.75), 1)
+
+func _draw_hud() -> void:
 	_draw_danger()
 	if game.scoped:
 		_draw_sight()

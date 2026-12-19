@@ -22,6 +22,8 @@ echo "$number" > "$tmp/src/version.txt"
 
 cd "$tmp/src"
 godot --headless --path . --import >/dev/null 2>&1 || true
+timeout 300 godot --headless --path . --script res://tools/load_check.gd 2>&1 | grep -E "CHECK FAIL|RESULT load_check" | tee ../load.txt
+grep -q "failed=0" ../load.txt || { echo "not publishing: a script does not load"; exit 1; }
 rm -f "$out/IonCircuit-candidate.exe"
 godot --headless --path . --export-release "Windows Desktop" "$out/IonCircuit-candidate.exe" 2>&1 | grep -E "SCRIPT ERROR|Parse Error" && exit 1
 [ -s "$out/IonCircuit-candidate.exe" ] || { echo "Windows export failed"; exit 1; }

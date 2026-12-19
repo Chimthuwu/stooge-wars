@@ -103,6 +103,33 @@ var last_world := -1
 var adult_detail := false
 var look: Array = Fighter.default_look()   # your character, see fighter.gd
 var player_name := ""       # what the others see over your head; empty means YOU / P2
+var characters: Array = []  # designs the player has saved: {"name", "look"}
+const MAX_CHARACTERS := 24
+
+# Keeps what you are wearing under a name; the same name again replaces it.
+func keep_character(called: String) -> bool:
+	var tidy := clean_name(called)
+	if tidy == "":
+		tidy = "DESIGN %d" % (characters.size() + 1)
+	var entry := {"name": tidy, "look": Fighter.clean(look).duplicate()}
+	for i in characters.size():
+		if characters[i].name == tidy:
+			characters[i] = entry
+			save()
+			return true
+	if characters.size() >= MAX_CHARACTERS:
+		return false
+	characters.append(entry)
+	save()
+	return true
+
+func wear_character(index: int) -> void:
+	look = Fighter.clean(characters[index].look).duplicate()
+	save()
+
+func forget_character(index: int) -> void:
+	characters.remove_at(index)
+	save()
 
 # Also used on names that arrive from other machines.
 static func clean_name(text: String) -> String:
@@ -363,6 +390,12 @@ func load_file() -> void:
 		adult_detail = file.get_value("display", "adult_detail", false) == true
 		look = Fighter.clean(file.get_value("look", "fighter", look))
 		player_name = clean_name(str(file.get_value("look", "name", "")))
+		characters = []
+		var kept = file.get_value("look", "saved", [])
+		if kept is Array:
+			for entry in kept:
+				if entry is Dictionary and entry.get("look") is Array and characters.size() < MAX_CHARACTERS:
+					characters.append({"name": clean_name(str(entry.get("name", ""))), "look": Fighter.clean(entry.look)})
 		for id in pad:
 			var saved = file.get_value("pad", id, 0)
 			if saved is Array and saved.size() == 3:
@@ -443,6 +476,7 @@ func save() -> void:
 	file.set_value("display", "adult_detail", adult_detail)
 	file.set_value("look", "fighter", look)
 	file.set_value("look", "name", player_name)
+	file.set_value("look", "saved", characters)
 	file.set_value("presentation","hell_flashes",hell_flashes)
 	file.set_value("presentation","hell_distortion",hell_distortion)
 	file.set_value("mouse", "sensitivity", game.mouse_sensitivity)

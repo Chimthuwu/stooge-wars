@@ -62,7 +62,8 @@ static func _venue(s, crowd: Node3D, plan, rng: RandomNumberGenerator, index: in
 		Life._part(s, c, f, x0, x1, z0, z1, y0, y1, mat, solid)
 	var person := func(role: String, x: float, z: float, turn: float, female: bool, stage: bool = false, height: float = 0.0) -> void:
 		var at := Life._at(c, f, x, z)
-		crowd.add(role, Life._look(rng, female, stage), Vector3(at.x, height, at.y), Life._yaw(f) + turn)
+		# `turn` 0 faces the venue's front (+z); a body's own forward is -z, hence the half turn.
+		crowd.add(role, Life._look(rng, female, stage), Vector3(at.x, height, at.y), Life._yaw(f) + turn + PI)
 	# Walls, with a door at both ends of the aisle, then the roof and a storey over it.
 	for z in [-d, d - 0.4]:
 		p.call(-w, aisle - 1.4, z, z + 0.4, 0.0, UP, wall)
@@ -122,7 +123,8 @@ static func _venue(s, crowd: Node3D, plan, rng: RandomNumberGenerator, index: in
 					p.call(x + 0.1, x + 1.0, z + 0.4, z + 0.46, 0.9, 1.9, Life._glow(s, Life.NEONS[rng.randi() % Life.NEONS.size()], 1.1), false)
 					p.call(x + 0.35, x + 0.75, z + 0.75, z + 1.15, 0.0, 0.55, dark, false)
 					if rng.randf() < 0.3:
-						person.call("work", x + 0.55, z + 1.25, PI, rng.randf() < 0.4)
+						var player := Life._at(c, f, x + 0.55, z + 0.95)
+						crowd.sit(Life._look(rng, rng.randf() < 0.4, false), Vector3(player.x, 0.55, player.y), Life._yaw(f))
 					x += 1.5
 			p.call(aisle - 3.0, aisle - 2.2, d - 6.0, d - 2.0, 0.0, 1.15, dark)
 			person.call("work", aisle - 3.6, d - 4.0, PI * 0.5, true)
@@ -143,7 +145,7 @@ static func _venue(s, crowd: Node3D, plan, rng: RandomNumberGenerator, index: in
 				p.call(x - 0.4, x + 0.4, 1.2, 2.0, 0.0, 0.55, inner, false)
 				if rng.randf() < 0.75:
 					var seat := Life._at(c, f, x, 1.6)
-					crowd.sit(Life._look(rng, rng.randf() < 0.2, false), Vector3(seat.x, 0.55, seat.y), Life._yaw(f) + PI, true)
+					crowd.sit(Life._look(rng, rng.randf() < 0.2, false), Vector3(seat.x, 0.55, seat.y), Life._yaw(f), true)
 			# Booths down the far wall, the bar, and the dressing corridor behind the stage.
 			for z in [-3.5, 0.5]:
 				p.call(-w + 0.4, -w + 3.0, z - 0.2, z, 0.0, 1.6, inner)

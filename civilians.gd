@@ -7,6 +7,7 @@ extends Node3D
 const Fighter := preload("res://fighter.gd")
 const Builder := preload("res://arena_builder.gd")
 const Vehicles := preload("res://arena_vehicles.gd")
+const Figure := preload("res://sky/figure_mesh.gd")
 
 const LAYER := 1 << 11          # shots find it; players, bots and vehicles walk through
 const SHOW := 60.0              # metres: drawn, and solid to shots
@@ -63,6 +64,7 @@ class Person extends AnimatableBody3D:
 	var strayed := Vector3.ZERO
 	var down := 0.0
 	var seat_height := 0.0
+	var stool := 0.55           # how far the floor is below the seat
 	var drinking := false
 	var seated := 1.0
 	var cup: MeshInstance3D
@@ -120,9 +122,10 @@ func add(role: String, look: Array, at: Vector3, yaw: float, extra: Dictionary =
 	return p
 
 # seat_top is the actual top of the stool, in the crowd's local coordinates.
-func sit(look: Array, seat_top: Vector3, yaw: float, drinking := false) -> Person:
+func sit(look: Array, seat_top: Vector3, yaw: float, drinking := false, stool := 0.55) -> Person:
 	var p := add("sit", look, seat_top - Vector3.UP * 0.72, yaw)
 	p.seat_height = seat_top.y
+	p.stool = stool
 	p.drinking = drinking
 	if drinking:
 		var cup := MeshInstance3D.new()
@@ -137,7 +140,13 @@ func sit(look: Array, seat_top: Vector3, yaw: float, drinking := false) -> Perso
 		p.parts.r_elbow.add_child(cup)
 		p.cup = cup
 	Vehicles.pose_seated(p.parts, false)
+	_show_pose(p.parts)
 	return p
+
+# The one-piece bodies only move when the joints are copied to their skeleton.
+static func _show_pose(parts: Dictionary) -> void:
+	if parts.get("anatomy") != null:
+		Figure.sync(parts)
 
 # Someone who is not built like a fighter: `shape_it` hangs meshes on the rig. They bob as they go.
 func add_creature(role: String, shape_it: Callable, at: Vector3, yaw: float, height: float) -> Person:
@@ -274,10 +283,11 @@ func _physics_process(delta: float) -> void:
 		if p.role == "sit":
 			var target := 1.0 if p.flee <= 0.0 and p.strayed.length() < 0.05 else 0.0
 			p.seated = move_toward(p.seated, target, delta * 2.5)
-			at.y += 0.72 * (1.0 - p.seated)
+			at.y += (0.72 - p.stool) * (1.0 - p.seated)   # up onto the floor, not onto the stool
 		p.position = at + p.strayed
 		p.rotation.y = yaw
-		if near > ANIMATE or not p.visible:
+		# Anyone on the move is animated as far as they can be seen: a slide is worse than a cost.
+		if not p.visible or (near > ANIMATE and velocity == Vector3.ZERO):
 			continue
 		if p.parts.is_empty():
 			var moving := velocity != Vector3.ZERO
@@ -300,6 +310,8 @@ func _physics_process(delta: float) -> void:
 			_dance(p, t, delta)
 		else:
 			Fighter.animate(p.parts, p.state, velocity, delta, 0.0)
+			p.parts.r_elbow.rotation.x = p.parts.l_elbow.rotation.x   # no gun to hold up
+		_show_pose(p.parts)
 
 # Straight away from the noise, stopping at whatever is in the road.
 func _run(p: Person, delta: float) -> Vector3:
