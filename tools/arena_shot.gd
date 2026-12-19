@@ -150,6 +150,7 @@ const SHOTS := {
 		["vice_court", Vector3(43,1,-17), Vector3(13,3,-55), "Club Vice forecourt"],
 		["vice_club_vice", Vector3(30,0.3,-39), Vector3(30,4,-54), "Club Vice"],
 		["vice_east_yard", Vector3(137,0.3,42), Vector3(110,3,21), "Afterlife east lane"],
+		["vice_supper", Vector3(-69,0.24,61), Vector3(-81,2.02,59), "covered night market"],
 		["vice_west_yard", Vector3(-56,0.3,61), Vector3(-98,3,46), "market back street"],
 		["vice_east_air", Vector3(148,41,76), Vector3(119,0,35), "above east lane"],
 		["vice_west_air", Vector3(-64,57,108), Vector3(-92,0,46), "above market back street"],

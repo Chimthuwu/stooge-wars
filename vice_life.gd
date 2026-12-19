@@ -1237,6 +1237,8 @@ static func build(s) -> Life:
 	for person in s.root.get_meta("vice_row_customers", []):
 		life.crowd.add(person[2], _look(nightlife_rng, nightlife_rng.randf()>0.46, false),person[0],person[1])
 	_night_crowd(s, life, nightlife_rng)
+	for guest in s.root.get_meta("vice_midnight_guests",[]):
+		life.crowd.add(guest[2], _look(nightlife_rng, nightlife_rng.randf()>0.5, false),guest[0],guest[1])
 	return life
 
 # The moving things that must not be re-surfaced, and the node that drives everything.
@@ -1394,6 +1396,158 @@ static func _shop_rows(s, plan: Plan) -> void:
 		if _lease(s,plan,room,at,normal,18 if attempt<450 else 12,count):
 			count += 1
 	s.root.set_meta("vice_shopping_rows",count)
+	_night_markets(s, room, plan)
+
+# Narrow double-fronted drinking houses fit the residual strips beside
+# stair approaches and along the long market return. Reserve the solid core
+# against the same route graph as the shops. The awnings shelter pedestrians.
+static func _night_markets(s, room: Plan, plan: Plan) -> void:
+	var sites: Array = []
+	var guests: Array = []
+	var choices := [
+		[126,29,1,0], [126,51,1,0], [131,34,1,0], [126,64,1,0],
+		[143,66,0,-1], [155,65,0,-1], [113,12,0,-1],
+		[-67,66,0,-1], [-84,68,0,-1], [-101,65,0,-1], [-50,67,0,-1],
+		[-111,40,1,0], [-69,38,0,1], [-87,84,0,-1], [-39,84,0,-1],
+		[-105,94,0,1], [-80,95,0,1], [-61,94,0,1], [-45,95,0,1],
+		[56,93,0,-1], [78,94,0,-1], [99,94,0,-1], [132,-154,0,1],
+		[50,-159,0,1], [87,-159,0,1], [-76,-158,0,1], [-110,-158,0,1]]
+	for spec in choices:
+		var normal := Vector2(spec[2],spec[3])
+		var centre := Vector2(spec[0],spec[1])
+		var found := false
+		for length in [14.0,9.0,5.2]:
+			if found:
+				break
+			for shift in [0,2,-2,4,-4,6,-6,8,-8]:
+				if found:
+					break
+				for lateral in [0,3,-3,6,-6]:
+					var pos := _at(centre,normal,lateral,shift)
+					var core := _foot(pos,normal,length,3.6)
+					if not room.clear_for(core.grow(0.3)):
+						continue
+					if core.grow(1.5).has_point(Vector2(137,42)) or core.grow(1.5).has_point(Vector2(-56,61)):
+						continue
+					var key := sites.size()
+					sites.append(pos)
+					room.blocked.append(core.grow(3.6))
+					plan.blocked.append(core.grow(3.6))
+					_drinking_house(s,pos,normal,length,key,guests)
+					found = true
+					break
+	if sites.has(Vector2(-81,68)):
+		_after_hours(s,guests)
+	s.root.set_meta("vice_midnight_bars",sites)
+	s.root.set_meta("vice_midnight_guests",guests)
+
+# A pedestrian cut between the rear stage wall and the north-facing bars.
+# Suspended fabric spans the route with no posts in the walking aisle.
+static func _after_hours(s, guests: Array) -> void:
+	var frame := Architecture.Site.Facade.new(s.root, Vector3(-81,0,52))
+	var metal: StandardMaterial3D = s.m(Color("231d28"),0.46,0.6)
+	var wine: StandardMaterial3D = s.m(Color("862138"),0.06,0.76)
+	var pavement: StandardMaterial3D = s.m(Color("30252c"),0.31,0.37)
+	var amber := _glow(s,Color("ffb24e"),0.72)
+	var crimson := _glow(s,Color("ff2542"),0.89)
+	for row in 16:
+		frame.panel(-1,0.009,0.5+row,9.3,0.016,0.97,pavement)
+	for side: float in [-1,1]:
+		frame.panel(-1+side*4.45,0.022,8,0.1,0.021,15.86,wine)
+		var x := -0.68+side*2.35
+		frame.panel(x,4.36,7.12,0.13,0.21,14.46,metal)
+		frame.panel(x,4.65,7.12,2.59,0.082,14.4,wine if side<0 else metal,side*-0.19)
+		for z in [0.14,14.04]:
+			frame.panel(x,3.57,z,0.25,2.22,0.32,metal)
+		for n in 8:
+			var at := Vector3(-81+x,3.72,53+n*1.72)
+			Builder.add_detail_cylinder(s.root,"Silk",at,0.29,0.32,0.76,amber if n%3==0 else crimson)
+			Builder.add_detail_cylinder(s.root,"Cord",at+Vector3.UP*0.45,0.043,0.043,0.28,metal)
+			Builder.add_detail_cylinder(s.root,"Foot",at-Vector3.UP*0.4,0.18,0.18,0.072,metal)
+	for z in [0.6,3.9,7.2,10.5,13.8]:
+		frame.panel(-0.68,4.48,z,7.69,0.1,0.12,metal)
+		frame.panel(-0.68,4.92,z,2.34,0.09,1.57,wine)
+	var blade := Architecture.Site.Facade.new(s.root,Vector3(-78.22,4.56,59),PI/2)
+	blade.panel(0,0,0,9,1.22,0.23,metal)
+	blade.sign_text("NIGHT   /   MARKET", Vector3(0,0,0.15),0.77,Color("ff9962"))
+	blade.panel(0,-0.57,0.14,9,0.08,0.075,crimson)
+	for n in 3:
+		var seed_x := -85.3+4.1*n
+		for k in 3:
+			var p := Vector3(seed_x+cos(k*TAU/3),0.02,61+sin(k*TAU/3))
+			guests.append([p,PI/2-k*TAU/3,"dance" if n!=1 else "talk"])
+	for x in [-77.0,-74.6,-72.2,-69.8,-67.4,-65.0]:
+		guests.append([Vector3(x,0,58.5+1.2*sin(x)),1.3+sin(x),"phone" if x<-75 else "dance"])
+
+static func _drinking_house(s, at: Vector2, facing: Vector2, width: float, key: int, guests: Array) -> void:
+	var half := width*0.5
+	var cedar: StandardMaterial3D = s.m(Color("46252a"),0.13,0.77)
+	var ink: StandardMaterial3D = s.m(Color("161520"),0.26,0.74)
+	var warm := _glow(s,Color("ffab56"),0.69)
+	var red := _glow(s,Color("ed334b") if key%3 else Color("df66ac"),0.73)
+	var paper := _glow(s,Color("ffd8a1"),0.56)
+	var names := ["VINYL","SOUR","RED HEN","YAKI","LATE FEE","TORO","KICK","HALF MOON","GINZA 9","UFO","KATSU","BEER"]
+	_part(s,at,facing,-half,half,-0.44,0.44,0,4.57,cedar)
+	_part(s,at,facing,-half,half,-1.8,1.8,0,1.03,ink)
+	_part(s,at,facing,-half,half,-1.8,1.8,3.02,4.56,ink)
+	var bays := maxi(1,roundi(width/4.6))
+	var pitch := width/bays
+	var height := 4.56+3.02*(key%3)
+	if height>4.6:
+		_part(s,at,facing,-half,half,-1.8,1.8,4.56,height,cedar)
+	for face in [facing,-facing]:
+		var yaw := _yaw(face)
+		var f := Architecture.Site.Facade.new(s.root,Vector3(at.x,0,at.y),yaw)
+		f.panel(0,0.021,3.07,width+0.25,0.04,2.54,cedar)
+		f.panel(0,0.047,4.34,width+0.24,0.05,0.1,ink)
+		f.panel(0,1.07,1.38,width,0.12,1.04,cedar)
+		f.panel(0,3.13,2.45,width+0.15,0.13,2.73,ink)
+		f.panel(0,3.01,3.71,width,0.084,0.11,red)
+		f.panel(0,4.48,2.04,width,0.07,0.08,warm)
+		for j in bays:
+			var x := -half+pitch*(j+0.5)
+			var id := (key*5+j+int(face!=facing)*3)%names.size()
+			f.panel(x,1.98,0.48,pitch-0.23,1.87,0.073,ink)
+			for k in 2:
+				f.panel(x,1.27+0.69*k,0.78,pitch-0.31,0.078,0.56,cedar)
+				for bottle in 8:
+					var px := x+(bottle-3.5)*pitch*0.087
+					var mat := warm if (bottle+j)%3 else red
+					f.panel(px,1.51+0.69*k,0.77,0.16,0.39,0.14,mat)
+					f.panel(px,1.74+0.69*k,0.77,0.073,0.12,0.078,mat)
+			f.panel(x,3.83,1.86,pitch-0.13,1,0.24,cedar)
+			f.sign_text(names[id],Vector3(x,3.85,2.02),0.57,Color("ffd5a1"))
+			for edge: float in [-1,1]:
+				var px := x+edge*(pitch/2-0.24)
+				f.panel(px,2,1.57,0.14,2.03,0.22,cedar)
+				var lamp: Vector3 = f.frame*Vector3(px,2.55,3.2)
+				Builder.add_detail_cylinder(s.root,"Lantern",lamp,0.19,0.19,0.76,red if id%2 else paper)
+				Builder.add_detail_cylinder(s.root,"Chain",lamp+Vector3.UP*0.44,0.026,0.026,0.25,ink)
+				Builder.add_detail_cylinder(s.root,"Rim",lamp-Vector3.UP*0.38,0.16,0.16,0.058,ink)
+			for floor_index in key%3:
+				var y := 6.02+3.02*floor_index
+				f.panel(x,y,1.86,pitch-0.38,2.15,0.15,ink)
+				for pane in 5:
+					f.panel(x+(pane-2)*(pitch-0.65)/5,y,1.97,(pitch-0.86)/5,1.82,0.12,paper if (id+floor_index)%2 else cedar)
+				f.panel(x,y-1,2.2,pitch,0.15,1.13,ink)
+				f.panel(x,y-0.15,2.73,pitch,0.076,0.085,ink)
+				for rail in 8:
+					f.panel(x+(rail-3.5)*pitch/8,y-0.59,2.72,0.05,0.84,0.07,ink)
+			if face==facing and j==0:
+				for n in 2:
+					guests.append([f.frame*Vector3(x+1.33*n-0.6,0.04,2.54+n*0.31),yaw+0.55-1.19*n,"talk" if n else "smoke"])
+		f.panel(0,height+0.11,1.09,width+0.45,0.22,2.38,ink)
+		var pitch_roof := f.frame*Transform3D(Basis(Vector3.RIGHT,0.34),Vector3(0,height+0.59,1.07))
+		Builder.add_detail(s.root,"Tin",pitch_roof.origin,Vector3(width+0.62,0.14,2.45),cedar,pitch_roof.basis.get_euler())
+		for n in range(1,int(width*2)):
+			var rib := pitch_roof*Vector3(-half+n*0.5,0.086,0)
+			Builder.add_detail(s.root,"RoofFold",rib,Vector3(0.044,0.068,2.47),ink,pitch_roof.basis.get_euler())
+		var end := Architecture.Site.Facade.new(s.root,f.frame*Vector3(half,0,0),yaw+PI/2)
+		end.panel(0,2.07,0,3.58,2.1,0.12,cedar)
+		end.panel(0,3.81,0.06,3.59,0.92,0.18,ink)
+		end.sign_text("BAR   /   24H",Vector3(0,3.81,0.17),0.4,Color("ff9664"))
+		Architecture.throw_up(s.root,end.frame*Vector3(0,1.83,0.12),yaw+PI/2,3.42,key)
+
 
 static func _lease(s, plan: Plan, room: Plan, centre: Vector2, facing: Vector2, width: float, key: int) -> bool:
 	var lot := _foot(centre,facing,width,7.0)
