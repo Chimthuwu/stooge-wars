@@ -100,7 +100,7 @@ var hell_distortion := 0.55
 var music_volume := 0.5
 var last_arena := 0      # the arena and the open world you picked last
 var last_world := -1
-var adult_detail := false
+var adult_detail := true
 var look: Array = Fighter.default_look()   # your character, see fighter.gd
 var player_name := ""       # what the others see over your head; empty means YOU / P2
 var characters: Array = []  # designs the player has saved: {"name", "look"}
@@ -387,7 +387,7 @@ func load_file() -> void:
 		controller_sensitivity = clampf(float(file.get_value("controller", "sensitivity", controller_sensitivity)), 0.5, 6.0)
 		deadzone = clampf(float(file.get_value("controller", "deadzone", deadzone)), 0.05, 0.6)
 		vibration = bool(file.get_value("controller", "vibration", vibration))
-		adult_detail = file.get_value("display", "adult_detail", false) == true
+		adult_detail = true  # always on; the toggle was removed
 		look = Fighter.clean(file.get_value("look", "fighter", look))
 		player_name = clean_name(str(file.get_value("look", "name", "")))
 		characters = []

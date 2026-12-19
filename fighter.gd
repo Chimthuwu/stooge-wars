@@ -63,8 +63,8 @@ const FOOTWEAR := ["BUILT IN", "COMBAT BOOTS", "HEELS", "THIGH BOOTS", "SNEAKERS
 const LEGWEAR := ["NONE", "STOCKINGS", "THIGH HIGHS", "FISHNETS", "KNEE HIGHS"]
 const HEADWEAR := ["NONE", "CAT EARS", "HORNS", "ANTENNAE", "HALO", "VISOR", "CROWN", "BEANIE", "GLASSES", "FLOWER"]
 const NECKWEAR := ["NONE", "CHOKER", "BELL", "PENDANT", "SCARF", "SPIKED COLLAR", "O-RING CHOKER", "CHAIN", "BUCKLED COLLAR", "TWIN INDUSTRIAL", "NEURAL COLLAR"]
-const UNDER_TOPS := ["NONE", "STRAP SET", "BUSTIER", "SPORT BRA", "LACE BRALETTE"]
-const UNDER_BOTTOMS := ["NONE", "BRIEF", "THONG", "HIGH-WAIST", "G-STRING", "HIGH CUT", "BOYSHORTS", "SEAMLESS", "TANGA", "STRING", "LACE BRIEF", "BIKINI CUT"]
+const UNDER_TOPS := ["NONE", "STRAP SET", "BUSTIER", "SPORT BRA", "LACE BRALETTE", "PASTIES", "CORSET", "TEDDY"]
+const UNDER_BOTTOMS := ["NONE", "BRIEF", "THONG", "HIGH-WAIST", "G-STRING", "HIGH CUT", "BOYSHORTS", "SEAMLESS", "TANGA", "STRING", "LACE BRIEF", "BIKINI CUT", "CHEEKY", "C-STRING"]
 const FACE_STYLES := ["NATURAL", "SOFT", "ELEGANT", "ANIME", "SHARP", "MATURE", "GOTHIC", "FELINE", "CYBERPUNK"]
 const FABRICS := ["COTTON", "THIN FABRIC", "WET LOOK", "SATIN", "SILK", "LATEX", "LEATHER", "MESH", "METALLIC", "LACE"]
 const PERSONALITIES := ["NATURAL", "STOIC", "CHEERFUL", "MISCHIEVOUS", "AGGRESSIVE", "SHY", "CONFIDENT"]
@@ -412,7 +412,7 @@ static func default_look() -> Array:
 	return [0, 0, 0, 0, 12, 0, 0,
 		0, 0, 1, 1, 0, 0, 0, 0, 1,
 		0, 0, 0, 0, 0, 0, 5, 0,
-		4, 4, 4, 4, 4, 4, 4, 4, 3,
+		4, 4, 4, 4, 4, 4, 4, 4, 5,
 		0, 0, 0, 0,
 		4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 0, 0, 0,
 		0, 0, 0, 0, 0,
@@ -568,7 +568,7 @@ static func proportions(look_in: Array) -> Dictionary:
 	# built from. 1.0 sits at the middle of the slider.
 	var shoulder_m: float = [0.82, 0.88, 0.94, 0.97, 1.0, 1.035, 1.064, 1.086, 1.10][clampi(look[30], 0, 8)]
 	# Preserve saved slider ranks within the first fifth of the old interval.
-	var female_shoulder_m := lerpf(0.90, 0.936, clampi(look[30], 0, 8) / 8.0)
+	var female_shoulder_m := lerpf(0.88, 1.05, clampi(look[30], 0, 8) / 8.0)
 	var muscle_m: float = [0.82, 0.88, 0.93, 0.97, 1.0, 1.045, 1.081, 1.11, 1.13][clampi(look[31], 0, 8)]
 	out.height = height_m
 	out.muscle = muscle_m

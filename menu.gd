@@ -774,30 +774,27 @@ func _creator_body(look: Array) -> void:
 		_creator_proportion(24, "BUST")
 		for slot in range(37, 42):
 			_creator_proportion(slot, ["PROJECTION", "SPACING", "FULLNESS", "POSITION", "FIRMNESS"][slot - 37])
-		if game.settings.adult_detail:
-			_button(column, ("- " if show_surface else "+ ") + "ADVANCED DETAIL", func():
-				show_surface = not show_surface
-				open("character"), 28, 13)
-			if show_surface:
-				if look[16] in [9, 11]:
-					_creator_choice(71, "CHEST CHAIN")
-					if look[71] or (look[16] == 11 and look[49]):
-						_creator_colour(-1, 67, "JEWELLERY", Fighter.COLOURS, Color("d5deea"))
-						_creator_proportion(95, "JEWEL SIZE")
-						_creator_choice(96, "METAL")
-					if look[71]:
-						_creator_proportion(72, "CHAIN LENGTH")
-				if look[16] == 11:
-					_creator_proportion(44, "AREOLA SIZE")
-					_creator_choice(45, "SHAPE")
-					_creator_proportion(46, "NIPPLE SIZE")
-					_creator_proportion(47, "RELIEF")
-					_creator_choice(48, "PIGMENT")
-					_creator_choice(49, "PIERCING")
-				else:
-					_label(column, "Choose a BARE top in Wardrobe for surface details.", 13, DIM)
-		else:
-			_label(column, "Advanced detail is optional in Wardrobe (18+).", 13, DIM)
+		_button(column, ("- " if show_surface else "+ ") + "ADVANCED DETAIL", func():
+			show_surface = not show_surface
+			open("character"), 28, 13)
+		if show_surface:
+			if look[16] in [9, 11]:
+				_creator_choice(71, "CHEST CHAIN")
+				if look[71] or (look[16] == 11 and look[49]):
+					_creator_colour(-1, 67, "JEWELLERY", Fighter.COLOURS, Color("d5deea"))
+					_creator_proportion(95, "JEWEL SIZE")
+					_creator_choice(96, "METAL")
+				if look[71]:
+					_creator_proportion(72, "CHAIN LENGTH")
+			if look[16] == 11:
+				_creator_proportion(44, "AREOLA SIZE")
+				_creator_choice(45, "SHAPE")
+				_creator_proportion(46, "NIPPLE SIZE")
+				_creator_proportion(47, "RELIEF")
+				_creator_choice(48, "PIGMENT")
+				_creator_choice(49, "PIERCING")
+			else:
+				_label(column, "Choose a BARE top in Wardrobe for surface details.", 13, DIM)
 	_label(column, "SILHOUETTE", 13, DIM, true)
 	var silhouettes := GridContainer.new()
 	silhouettes.columns = 4
@@ -1127,12 +1124,7 @@ func _creator_wardrobe(look: Array) -> void:
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.clip_text = true
 	if Fighter.is_female(look):
-		var toggle := _button(column, "ADULT BODY DETAIL (18+)  " + ("ON" if game.settings.adult_detail else "OFF"), func():
-			game.settings.adult_detail = not game.settings.adult_detail
-			game.settings.save()
-			open("character"), 30, 13)
-		toggle.name = "adult_detail"
-		_label(column, "Local only. Choose BARE pieces and edit advanced details in Body.", 13, DIM)
+		_label(column, "Advanced details are in Body → ADVANCED DETAIL.", 13, DIM)
 	var suit_now: Color = Fighter.custom_colour(look, 56, Fighter.COLOURS[look[3]][1])
 	var trim_now: Color = Fighter.custom_colour(look, 57, Fighter.COLOURS[look[4]][1])
 	if _wardrobe_section("UNDERGARMENTS", "under"):

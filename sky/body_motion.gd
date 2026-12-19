@@ -3,13 +3,13 @@ extends RefCounted
 # Rows follow the adult body order. Each region has its own stiffness,
 # damping ratio, influence and displacement stop (metres).
 const CHEST := [
-	Vector4(235, 0.72, 0.90, 0.043), Vector4(255, 0.76, 0.85, 0.040),
-	Vector4(205, 0.68, 1.00, 0.046), Vector4(190, 0.71, 1.03, 0.047),
-	Vector4(178, 0.73, 1.07, 0.048)]
+	Vector4(235, 0.72, 0.90, 0.065), Vector4(255, 0.76, 0.85, 0.060),
+	Vector4(205, 0.68, 1.00, 0.068), Vector4(190, 0.71, 1.03, 0.070),
+	Vector4(178, 0.73, 1.07, 0.072)]
 const GLUTES := [
-	Vector4(285, 0.73, 0.91, 0.031), Vector4(310, 0.78, 0.88, 0.029),
-	Vector4(255, 0.74, 1.01, 0.033), Vector4(235, 0.70, 1.08, 0.035),
-	Vector4(225, 0.76, 1.04, 0.034)]
+	Vector4(285, 0.73, 0.91, 0.050), Vector4(310, 0.78, 0.88, 0.047),
+	Vector4(255, 0.74, 1.01, 0.053), Vector4(235, 0.70, 1.08, 0.055),
+	Vector4(225, 0.76, 1.04, 0.054)]
 const KEYS := ["l_bust", "r_bust", "l_glute", "r_glute"]
 const INWARD := [0.016, 0.012]
 var rest: Array[Vector3] = []
@@ -34,11 +34,18 @@ func _init(parts: Dictionary, look: Array) -> void:
 func configure(look: Array) -> void:
 	influence = look[32] / 8.0
 	var base: Vector4 = CHEST[look[0] - 5]
+	var gbase: Vector4 = GLUTES[look[0] - 5]
 	var mass: float = (look[24] - 4) / 4.0 + (look[37] - 4) * 0.04
 	var firm: float = (look[41] - 4) / 4.0
 	tuning[0] = Vector4(base.x * (0.94 + 0.17 * firm - 0.12 * mass + 0.075 * (look[42] - 4)),
 		clampf(base.y - 0.08 + 0.065 * (look[43] - 4), 0.41, 1.0),
 		base.z * (1.0 + 0.18 * mass - 0.14 * firm), base.w)
+	# Glutes get their own tuning from the same sliders, weighted toward hips/thighs mass.
+	var gmass: float = (look[26] - 4) / 4.0 + (look[27] - 4) / 4.0
+	var gfirm: float = (look[41] - 4) / 4.0
+	tuning[1] = Vector4(gbase.x * (0.94 + 0.17 * gfirm - 0.12 * gmass + 0.075 * (look[42] - 4)),
+		clampf(gbase.y - 0.08 + 0.065 * (look[43] - 4), 0.41, 1.0),
+		gbase.z * (1.0 + 0.18 * gmass - 0.14 * gfirm), gbase.w)
 
 func advance(parts: Dictionary, velocity: Vector3, dt: float, detail: float) -> void:
 	if influence == 0.0 or detail <= 0.0 or dt <= 0.0 or dt > 0.15 or not velocity.is_finite():

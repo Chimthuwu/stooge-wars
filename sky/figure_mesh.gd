@@ -512,7 +512,7 @@ func _relief(upper: Array, mid: Array, lower: Array, at: int, size: float) -> vo
 	# A deeper, more saturated rose than before, so the areola and nipple read at a distance.
 	var pigment := skin.lerp([Color("702621"), Color("b05159"), Color("9b4b30"), Color("612d48"), Color("512f27")][look[48]], 0.6 if look[48] == 0 else 0.7).darkened(0.0)
 	var joint: Array = joints[centre]
-	var cap: float = 0.26 + 0.05 * look[46]
+	var cap: float = 0.26 + 0.09 * look[46]
 	var lift: float = 0.0022 + 0.00078 * look[47]
 	for spec in [[1.0, 0.0, skin], [0.86, 0.00045, skin.lerp(pigment, 0.5)],
 			[0.68, 0.00085, pigment], [cap, 0.0011, pigment],
@@ -673,6 +673,18 @@ func _panel(row: int, sector: int) -> Array:
 			# A lace bralette: a narrow cup with straps, the lace edge scalloped in trim colour.
 			under_ok = (row >= 5 and row <= 10 and sector < 6) or (row in range(2, 10) and strap)
 			seam = row == 10 and sector % 2 == 0
+		elif ut == 5:
+			# Pasties: small circles over each nipple, nothing else.
+			under_ok = row in [7, 8] and sector in [3, 4, 12, 13]
+			seam = false
+		elif ut == 6:
+			# Corset: structured torso panel with a front busk line, down to the hip.
+			under_ok = (row >= 5 and row <= 13 and sector < 6) or (row >= 5 and row <= 13 and sector >= 10)
+			seam = sector == 0 or sector == 8
+		elif ut == 7:
+			# Teddy: one-piece from the bust down through the crotch, with a V neckline.
+			under_ok = (row >= 5 and row <= 11 and sector < 6) or (row >= 12 and row <= 16 and sector >= 5 and sector <= 10) or row == 11
+			seam = row == 11 or sector == 8
 		if under_ok:
 			covered = true
 			colour = under_col
@@ -685,9 +697,11 @@ func _panel(row: int, sector: int) -> Array:
 		var rise := clampi((13 if style == 3 else 15) - roundi((look[73] - 4) * 0.5), 12, 17)
 		var start := rise
 		var band := 1
+		if style == 13:
+			band = 0  # C-string: no waistband
 		var depth := maxi(0, row - rise)
-		var front := maxi(2, int([0, 7, 6, 8, 4, 6, 9, 7, 4, 1, 7, 5][style]) - depth)
-		var rear := maxi(1, int([0, 8, 5, 9, 1, 7, 9, 8, 2, 1, 8, 3][style]) - depth)
+		var front := maxi(2, int([0, 7, 6, 8, 4, 6, 9, 7, 4, 1, 7, 5, 6, 3][style]) - depth)
+		var rear := maxi(1, int([0, 8, 5, 9, 1, 7, 9, 8, 2, 1, 8, 3, 7, 0][style]) - depth)
 		if style == 2:
 			rear = maxi(1, 5 - 2 * depth)
 		elif style == 4:
@@ -695,6 +709,13 @@ func _panel(row: int, sector: int) -> Array:
 			front = maxi(1, 3 - depth)
 		if style == 6:
 			front = 9
+		if style == 12:
+			# Cheeky: more rear than a thong, less than a brief — a wide, low scoop.
+			rear = maxi(3, 8 - 2 * depth)
+		if style == 13:
+			# C-string: no waistband at all, just a small front panel lower down.
+			front = maxi(1, 4 - depth)
+			rear = 0
 		if row >= start and (row < start + band or sector < front or sector >= 16 - rear):
 			covered = true
 			seam = false

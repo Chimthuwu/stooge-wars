@@ -453,7 +453,7 @@ func _run() -> void:
 	var rising := true
 	for i in range(1, shoulder_values.size()):
 		rising = rising and shoulder_values[i] > shoulder_values[i - 1]
-	_check("the female shoulder slider is 0.90 to 0.936 over its range", is_equal_approx(shoulder_values[4], 0.918) and absf(shoulder_values[0] - 0.90) < 0.001 and absf(shoulder_values[8] - 0.936) < 0.001 and rising)
+	_check("the female shoulder slider is 0.88 to 1.05 over its range", is_equal_approx(shoulder_values[4], 0.965) and absf(shoulder_values[0] - 0.88) < 0.001 and absf(shoulder_values[8] - 1.05) < 0.001 and rising)
 	var frame_same := true
 	var neutral: Dictionary = Fighter.proportions(shoulder_looks[4])
 	for look in shoulder_looks:
@@ -840,8 +840,8 @@ func _run() -> void:
 			for rank in 9:
 				expr_look[30] = rank
 				var factor: float = Fighter.proportions(expr_look).shoulder
-				restricted = restricted and is_equal_approx(factor, 0.90 + 0.0045 * rank)
-	_check("all feminine bodies and silhouettes use the first fifth of the shoulder interval", restricted)
+				restricted = restricted and is_equal_approx(factor, 0.88 + 0.02125 * rank)
+	_check("all feminine bodies and silhouettes use the full shoulder interval", restricted)
 	var legacy_chain := chain_look.slice(0, 71)
 	legacy_chain[21] = 7
 	_check("legacy combined chain migrates once", Fighter.clean(legacy_chain)[71] == 1 and Fighter.from_wire(legacy_chain.slice(0, 6), legacy_chain[6], legacy_chain.slice(7))[71] == 1)
