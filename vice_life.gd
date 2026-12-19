@@ -190,6 +190,7 @@ class Life extends Node3D:
 	var departure_message := ""
 	var drones: Array = []
 	var beams: Array = []
+	var pulses: Array = []
 	var t := 0.0
 	var prior_culling := false
 
@@ -238,6 +239,9 @@ class Life extends Node3D:
 			d.node.rotation.y = -a
 		for b in beams:
 			b.node.rotation = Vector3(sin(t * 0.23 + b.phase) * 0.5, 0, cos(t * 0.17 + b.phase) * 0.5)
+		for p in pulses:
+			# Nightlife light breathes with the beat the marquees imply.
+			p.node.light_energy = p.base * (0.55 + 0.45 * sin(t * p.speed + p.phase))
 # ---------------------------------------------------------------- the pieces
 
 static func _club(s, life: Life, rng: RandomNumberGenerator, centre: Vector2, facing: Vector2, name: String, color: Color) -> void:
@@ -477,6 +481,25 @@ static func _watch(s, life: Life, rng: RandomNumberGenerator) -> void:
 		life.add_child(pivot)
 		Builder.add_detail_cylinder(pivot, "Beam", Vector3(0, 110, 0), 9.0, 0.8, 220.0, light)
 		life.beams.append({"node": pivot, "phase": rng.randf() * TAU})
+	# Breathing pools of nightlife colour over the club fronts, the casino
+	# atrium and the market lane.
+	var washes := [
+		[Vector3(70, 5.5, 17), VIOLET, 3.4, 2.4],
+		[Vector3(56, 4.0, 17), PINK, 2.6, 1.9],
+		[Vector3(-65, 5.0, -13), Color(1.0, 0.78, 0.4), 3.0, 1.5],
+		[Vector3(-65, 7.0, -40), Color(0.5, 0.9, 1.0), 2.4, 0.9],
+	]
+	for meta_at in s.root.get_meta("vice_market_wash", []):
+		washes.append([meta_at, Color(1.0, 0.55, 0.3), 2.8, 1.2])
+	for w in washes:
+		var wash := OmniLight3D.new()
+		wash.position = w[0]
+		wash.light_color = w[1]
+		wash.omni_range = 26.0
+		wash.light_energy = w[2]
+		wash.shadow_enabled = false
+		life.add_child(wash)
+		life.pulses.append({"node": wash, "base": w[2], "speed": w[3], "phase": rng.randf() * TAU})
 
 static func _solid(body: Node3D, at: Vector3, size: Vector3) -> void:
 	var shape := CollisionShape3D.new()
@@ -705,6 +728,7 @@ static func _skyline(s, rng: RandomNumberGenerator) -> void:
 	var stone: StandardMaterial3D = s.m(Color(0.11, 0.09, 0.14), 0.2, 0.8)
 	# The street grid continues outside the retaining wall.
 	s.trim(-650,650,-620,620,-23,-19,stone)
+	var outer_log: Array = []
 	for side: float in [-1,1]:
 		for n in range(-9,10):
 			var t := n*26.0
@@ -716,9 +740,12 @@ static func _skyline(s, rng: RandomNumberGenerator) -> void:
 				var m := Builder.add_detail(s.root,"OuterBorough",front+Vector3.UP*(h-19)*0.5,size,glass)
 				Architecture.glazing(s,m,posmod(n+axis,8))
 				s.trim(at.x-10,at.x+7,at.y-9,at.y+8,h,h+5,stone)
+				outer_log.append({"at": at, "top": h, "w": (size.x if absf(at.x) > absf(at.y) else size.z) * 0.5})
 				if n%3==0:
 					var yaw := (PI if side>0 else 0.0) if axis==0 else -side*PI/2
 					Architecture.screen(s,front+Vector3(sin(yaw)*12,h*0.64,cos(yaw)*12),yaw,Vector2(19,13),posmod(n,4),["SOMA","ORBIT","HIVE","LOVE"][posmod(n,4)],"CITYWIDE")
+	s.root.set_meta("vice_outer_towers", outer_log)
+	var ring_log: Array = []
 	var count := 0
 	for ring in [[292.0, 252.0, 26], [380.0, 340.0, 30]]:
 		for i in ring[2]:
@@ -728,6 +755,7 @@ static func _skyline(s, rng: RandomNumberGenerator) -> void:
 			var p := Vector2(signf(c.x) * pow(absf(c.x), 0.5) * ring[0], signf(c.y) * pow(absf(c.y), 0.5) * ring[1])
 			var w := rng.randf_range(11.0, 22.0)
 			var h := rng.randf_range(45.0, 150.0) * (1.0 if ring[0] < 300.0 else 1.35)
+			ring_log.append({"p": p, "w": w, "h": h})
 			s.trim(p.x - w, p.x + w, p.y - w, p.y + w, -19, h, glass if count % 2 == 0 else stone)
 			s.trim(p.x - w * 0.6, p.x + w * 0.6, p.y - w * 0.6, p.y + w * 0.6, h, h + rng.randf_range(6.0, 22.0), stone)
 			var color: Color = NEONS[rng.randi() % NEONS.size()]
@@ -738,6 +766,161 @@ static func _skyline(s, rng: RandomNumberGenerator) -> void:
 				var front := _at(p, facing, 0, w + 0.6)
 				_text(s, ADS[rng.randi() % ADS.size()], Vector3(front.x, h * 0.55, front.y), _yaw(facing), color, 3.2)
 			count += 1
+	s.root.set_meta("vice_ring_towers", ring_log)
+
+# Service alleys cut into the block grid: fire escapes, steam, tags, laundry
+# and a climbable catwalk. Walls claim their footprints in the plan.
+static func _alleys(s, life: Life, rng: RandomNumberGenerator, plan: Plan) -> void:
+	var wishes := [Vector2(-156, 22), Vector2(98, 74), Vector2(-50, -98), Vector2(168, -86), Vector2(-96, 130)]
+	var made := 0
+	for wish in wishes:
+		if made >= 3:
+			break
+		for attempt in 4:
+			var facing: Vector2 = [_to_road(plan, wish), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)][attempt]
+			var centre: Vector2 = wish + (facing * attempt * 9.0 if attempt > 0 else Vector2.ZERO)
+			var long := Rect2(centre - Vector2(3.4, 13.0), Vector2(6.8, 26.0)) if absf(facing.y) > 0.5 else Rect2(centre - Vector2(13.0, 3.4), Vector2(26.0, 6.8))
+			if not plan.clear_for(long.grow(2.0)):
+				continue
+			_alley(s, life, rng, centre, facing, made)
+			plan.blocked.append(Rect2(centre.x - 4.6, centre.y - 13.4, 9.2, 26.8) if absf(facing.y) > 0.5 else Rect2(centre.x - 13.4, centre.y - 4.6, 26.8, 9.2))
+			made += 1
+			break
+
+static func _alley(s, life: Life, rng: RandomNumberGenerator, centre: Vector2, facing: Vector2, index: int) -> void:
+	var brick: StandardMaterial3D = s.m([Color("3d3129"), Color("332c36"), Color("2f3230")][index % 3], 0.16, 0.82)
+	var steel: StandardMaterial3D = s.m(Color("2c2f36"), 0.5, 0.5)
+	var rust: StandardMaterial3D = s.m(Color("6d4a33"), 0.55, 0.58)
+	var ink: StandardMaterial3D = s.m(Color("191821"), 0.2, 0.72)
+	var warm := _glow(s, Color("ffb26a"), 0.9)
+	var teal := _glow(s, Color("7de8d4"), 1.1)
+	var along := Vector2(-facing.y, facing.x)
+	var height := 12.0 + float(index) * 1.5
+	# Two facing party walls with cap stones; the entry opens to the road.
+	for side: float in [-1.0, 1.0]:
+		var a := _at(centre, facing, side * 4.1, -13.0)
+		var b := _at(centre, facing, side * 3.6, 13.0)
+		s.box(minf(a.x, b.x), maxf(a.x, b.x), minf(a.y, b.y), maxf(a.y, b.y), 0, height, brick)
+		var cap_a := _at(centre, facing, side * 4.1, -13.0)
+		var cap_b := _at(centre, facing, side * 3.4, 13.0)
+		s.trim(minf(cap_a.x, cap_b.x), maxf(cap_a.x, cap_b.x), minf(cap_a.y, cap_b.y), maxf(cap_a.y, cap_b.y), height, height + 0.5, ink)
+	# One wall carries a zig-zag fire escape; the other pipes and AC units.
+	var escapes: Array = [2.6, 5.2, 7.8, 10.4]
+	for level in escapes.size():
+		var y: float = escapes[level]
+		var z0: float = -10.0 + (level % 2) * 7.0
+		for t in range(0, 13):
+			var zz: float = z0 + t * 0.62
+			var pad_a := _at(centre, facing, 3.0, zz)
+			var pad_b := _at(centre, facing, 3.8, zz + 0.62)
+			s.trim(minf(pad_a.x, pad_b.x), maxf(pad_a.x, pad_b.x), minf(pad_a.y, pad_b.y), maxf(pad_a.y, pad_b.y), y, y + 0.09, steel)
+		for rail_z in [z0, z0 + 7.44]:
+			var r_a := _at(centre, facing, 2.95, rail_z)
+			var r_b := _at(centre, facing, 3.85, rail_z)
+			s.trim(minf(r_a.x, r_b.x), maxf(r_a.x, r_b.x), minf(r_a.y, r_b.y), maxf(r_a.y, r_b.y), y + 0.85, y + 0.95, steel)
+		var latch_a := _at(centre, facing, 3.75, z0 + 3.7)
+		s.trim(latch_a.x - 0.07, latch_a.x + 0.07, latch_a.y - 0.07, latch_a.y + 0.07, y + 0.09, y + 0.9, steel)
+		# Ladder segment between landings.
+		var lad_a := _at(centre, facing, 3.4, z0 + (7.44 if level % 2 == 0 else 0.0))
+		for rung in 6:
+			var ly: float = y + 0.2 + rung * 0.4
+			var ln_a := _at(centre, facing, 3.0, lad_a.y)
+			var ln_b := _at(centre, facing, 3.8, lad_a.y)
+			s.trim(minf(ln_a.x, ln_b.x), maxf(ln_a.x, ln_b.x), minf(ln_a.y, ln_b.y), maxf(ln_a.y, ln_b.y), ly, ly + 0.07, rust)
+	# The other wall: a service door, AC units, pipes and a shutter at the far end.
+	for ac in 3:
+		var az: float = -9.0 + ac * 8.0
+		var box_a := _at(centre, facing, -4.1, az)
+		var box_b := _at(centre, facing, -3.3, az + 1.6)
+		s.trim(minf(box_a.x, box_b.x), maxf(box_a.x, box_b.x), minf(box_a.y, box_b.y), maxf(box_a.y, box_b.y), 4.4, 5.7, steel)
+		s.trim(minf(box_a.x, box_b.x) + 0.06, maxf(box_a.x, box_b.x) - 0.06, minf(box_a.y, box_b.y) + 0.06, maxf(box_a.y, box_b.y) - 0.06, 4.46, 5.5, rust)
+	var door_a := _at(centre, facing, -3.95, 10.5)
+	var door_b := _at(centre, facing, -3.55, 12.2)
+	s.trim(minf(door_a.x, door_b.x), maxf(door_a.x, door_b.x), minf(door_a.y, door_b.y), maxf(door_a.y, door_b.y), 0, 2.6, ink)
+	s.trim(minf(door_a.x, door_b.x) + 0.08, maxf(door_a.x, door_b.x) - 0.08, minf(door_a.y, door_b.y) + 0.08, maxf(door_a.y, door_b.y) - 0.08, 0.05, 2.5, rust)
+	var far_a := _at(centre, facing, -3.6, -13.0)
+	var far_b := _at(centre, facing, 3.6, -12.6)
+	s.trim(minf(far_a.x, far_b.x), maxf(far_a.x, far_b.x), minf(far_a.y, far_b.y), maxf(far_a.y, far_b.y), 0, height, ink)
+	for pipe_z in [-8.0, 1.0]:
+		var p_a := _at(centre, facing, -3.45, pipe_z)
+		var p_b := _at(centre, facing, -3.35, pipe_z + 14.0)
+		s.trim(minf(p_a.x, p_b.x), maxf(p_a.x, p_b.x), minf(p_a.y, p_b.y), maxf(p_a.y, p_b.y), 0.4, 0.62, rust)
+	# Cables with lanterns across the alley, and laundry between them.
+	for line in 3:
+		var cz: float = -8.0 + line * 8.0
+		for sag in range(0, 9):
+			var u := -4.0 + sag * 1.0
+			var y := 6.6 + 0.55 * (1.0 - pow(absf(u) / 4.0, 2.0)) - line * 0.4
+			var c_a := _at(centre, facing, u, cz)
+			var c_b := _at(centre, facing, u + 1.0, cz)
+			s.trim(minf(c_a.x, c_b.x), maxf(c_a.x, c_b.x), minf(c_a.y, c_b.y), maxf(c_a.y, c_b.y), y, y + 0.055, ink)
+		var hook := _at(centre, facing, 0.0, cz)
+		s.trim(hook.x - 0.12, hook.x + 0.12, hook.y - 0.12, hook.y + 0.12, 6.9 - line * 0.4, 7.35 - line * 0.4, warm if line % 2 == 0 else teal)
+		if line == 1:
+			for shirt in 4:
+				var sx := -3.0 + shirt * 1.7
+				var s_a := _at(centre, facing, sx, cz + 0.06)
+				var s_b := _at(centre, facing, sx + 1.1, cz + 0.12)
+				s.trim(minf(s_a.x, s_b.x), maxf(s_a.x, s_b.x), minf(s_a.y, s_b.y), maxf(s_a.y, s_b.y),
+					5.0, 6.55, s.m([Color("b55e77"), Color("8592ae"), Color("c6ae7b"), Color("608979")][shirt], 0.02, 0.94))
+	# Dumpsters and sacks by the entry, puddles on the floor.
+	for k in 2:
+		var dx := 1.6 - k * 3.2
+		var d_a := _at(centre, facing, dx, 9.5)
+		var d_b := _at(centre, facing, dx + 2.0, 11.6)
+		s.box(minf(d_a.x, d_b.x), maxf(d_a.x, d_b.x), minf(d_a.y, d_b.y), maxf(d_a.y, d_b.y), 0, 1.35, steel)
+		var lid_a := _at(centre, facing, dx - 0.1, 9.4)
+		var lid_b := _at(centre, facing, dx + 2.1, 11.7)
+		s.trim(minf(lid_a.x, lid_b.x), maxf(lid_a.x, lid_b.x), minf(lid_a.y, lid_b.y), maxf(lid_a.y, lid_b.y), 1.35, 1.5, rust)
+	for puddle in 3:
+		var pz: float = -11.0 + puddle * 8.5
+		var px: float = -2.2 + puddle * 1.7
+		var q_a := _at(centre, facing, px, pz)
+		var q_b := _at(centre, facing, px + 1.4, pz + 2.4)
+		s.trim(minf(q_a.x, q_b.x), maxf(q_a.x, q_b.x), minf(q_a.y, q_b.y), maxf(q_a.y, q_b.y), 0.012, 0.018,
+			s.m(Color("0e1420"), 0.04, 0.24))
+	# Tags on both walls, and a lamp over the entry.
+	var tag_a := _at(centre, facing, 3.42, -4.0)
+	var tag_b := _at(centre, facing, -3.42, 3.0)
+	var entry := _at(centre, facing, 0.0, 12.4)
+	var yaw_a := atan2(-facing.x, -facing.y)
+	var yaw_b := atan2(facing.x, facing.y)
+	Architecture.tag(s, Vector3(tag_a.x, 2.9, tag_a.y), yaw_a, Vector2(4.6, 2.3),
+		[Color("ff5f8e"), Color("5ff0ff"), Color("c99bff")][index % 3], 401 + index * 17, 1.0 if index % 2 == 0 else -1.0)
+	Architecture.tag(s, Vector3(tag_b.x, 3.4, tag_b.y), yaw_b, Vector2(3.4, 1.9),
+		[Color("ffe25f"), Color("9dff5f"), Color("ff8a5f")][index % 3], 613 + index * 29, -1.0)
+	s.trim(entry.x - 0.5, entry.x + 0.5, entry.y - 0.5, entry.y + 0.5, height - 1.6, height - 1.3, warm)
+	# A climbable catwalk in the first alley: stair up, deck across, rail round.
+	if index == 0:
+		var stair_from := _at(centre, facing, -1.0, -11.5)
+		var stair_to := _at(centre, facing, -1.0, 1.5)
+		s.flight("AlleyCatStair", Vector3(stair_from.x, 0, stair_from.y), Vector3(stair_to.x, 5.4, stair_to.y), 2.2, steel)
+		for side: float in [-1.0, 1.0]:
+			var rail_a := _at(centre, facing, side * 1.05, -0.6)
+			var rail_b := _at(centre, facing, side * 1.05, 3.4)
+			s.trim(minf(rail_a.x, rail_b.x), maxf(rail_a.x, rail_b.x), minf(rail_a.y, rail_b.y), maxf(rail_a.y, rail_b.y), 6.4, 6.5, steel)
+		var deck_a := _at(centre, facing, -1.9, -0.4)
+		var deck_b := _at(centre, facing, 1.9, 3.2)
+		s.trim(minf(deck_a.x, deck_b.x), maxf(deck_a.x, deck_b.x), minf(deck_a.y, deck_b.y), maxf(deck_a.y, deck_b.y), 5.28, 5.42, steel)
+	# Bots get the alley too: link its mouth to the nearest street node.
+	s.node("alley_%d" % index, Vector3(centre.x, 0.2, centre.y))
+	var best := ""
+	var best_d := INF
+	for id in s.nav:
+		if String(id).begins_with("sw_") or String(id).begins_with("alley_"):
+			continue
+		var n: Vector3 = s.nav[id]
+		if absf(n.y - 0.2) > 1.2:
+			continue
+		var d := Vector2(n.x, n.z).distance_to(centre)
+		if d < best_d:
+			best_d = d
+			best = id
+	if best != "":
+		s.chain(["alley_%d" % index, best])
+	# One regular leaning in the entry, one cat on the dumpster.
+	var lean := _at(centre, facing, -2.2, 10.8)
+	life.crowd.add("smoke", _look(rng, index % 2 == 1, false), Vector3(lean.x, 0, lean.y), _yaw(facing) + PI)
 
 static func _street(s, rng: RandomNumberGenerator, plan: Plan) -> void:
 	var post: StandardMaterial3D = s.m(Color(0.2, 0.2, 0.24), 0.6, 0.4)
@@ -903,6 +1086,9 @@ static func build(s) -> Life:
 			plan.blocked.append(lot.grow(5.0))
 			placed += 1
 
+	# Service alleys claim their lots before infill fills the gaps.
+	_alleys(s, life, rng, plan)
+
 	# Compact mixed-use blocks occupy the remaining reserved lots. Their separate
 	# seed leaves the existing shops, venues and civilian routines deterministic.
 	# Venue links are created after _plan(), so reserve their new walking edges.
@@ -946,6 +1132,8 @@ static func build(s) -> Life:
 		[Vector3(-14, 0, 12), Vector3(-9, 0, 12), Vector3(-4, 0, 12), Vector3(4, 0, 12)],
 		[Vector3(16, 0, -12), Vector3(11, 0, -12), Vector3(6, 0, -12), Vector3(1, 0, -12)],
 		[Vector3(-29, 0, 15), Vector3(-25, 0, 15), Vector3(28, 0, -15), Vector3(24, 0, -15)],
+		[Vector3(-221, 0, -27), Vector3(-222, 0, -33), Vector3(-223, 0, 27.5), Vector3(-226, 0, 24)],
+		[Vector3(-94.5, 0, 10.8), Vector3(-97.5, 0, 10.4), Vector3(-96, 0, 7.2)],
 	]
 	for group_index in street_groups.size():
 		for person_index in street_groups[group_index].size():

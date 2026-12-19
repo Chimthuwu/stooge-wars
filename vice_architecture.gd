@@ -1,6 +1,7 @@
 extends RefCounted
 ## Street walls, upper floors and landmarks. Lots are still owned by ViceLife.
 const Site := preload("res://arena_site.gd")
+const Builder := preload("res://arena_builder.gd")
 const DISPLAY := preload("res://vice_display.gdshader")
 
 enum Family { APARTMENTS, ENTERTAINMENT, CORPORATE, UTILITY, HOTEL, ELECTRONICS, CLUB, LUXURY }
@@ -256,6 +257,9 @@ static func landmarks(s: Site) -> void:
 	_entertainment(s)
 	_orbit_suites(s)
 	_kaiju(s)
+	_media_walls(s)
+	skyline_dressing(s)
+	street_wear(s)
 
 # Distinguish the commercial strips at eye level. Each set fits an existing
 # facade; door openings, service lanes and the vehicle route stay clear.
@@ -677,3 +681,246 @@ static func arcade(s: Site, f: Site.Facade, bays: int, east: bool) -> void:
 		for end: float in [-1,1]:
 			f.panel(x+end*3.3,y*0.5,1.15,0.32,y,0.6,wood)
 			f.panel(x+end*3.3,y-0.46,1.86,0.16,0.23,2.2,iron)
+
+
+# ---------------------------------------------------------------- reboot pass
+# Two tower-height media walls that turn the boulevard into a canyon of light.
+static func _media_walls(s: Site) -> void:
+	screen(s, Vector3(199.35, 27, 4), -PI * 0.5, Vector2(36, 24), 2, "ORBIT", "THE CITY RUNS ON CREDIT", 41)
+	screen(s, Vector3(-199.35, 24, -6), PI * 0.5, Vector2(34, 22), 0, "GOLDEN ORBIT", "WIN BACK YOUR NIGHT", 38)
+	# Crowd the frame: stacked storefront bands and a ticker under each wall.
+	for side: float in [-1.0, 1.0]:
+		var x: float = 199.3 if side < 0 else -199.3
+		var yaw: float = -PI * 0.5 if side < 0 else PI * 0.5
+		var f := Site.Facade.new(s.root, Vector3(x, 0, 4 + side * 22))
+		var band := s.m(Color("26233a"), 0.2, 0.7)
+		for tier in 3:
+			f.panel(0, 3.4 + tier * 3.1, 0.24, 30, 2.5, 0.3, band)
+			f.panel(0, 4.5 + tier * 3.1, 0.42, 28.4, 0.34, 0.14, s.m([Color("ff7c2e"), Color("59ffcc"), Color("fb5f91")][tier], 0, 0.5, 0.9))
+			for bay in 7:
+				f.panel(-12.6 + bay * 4.2, 3.4 + tier * 3.1, 0.44, 3.1, 1.7, 0.12, s.m(Color("ffdf9b"), 0, 0.5, 0.55) if (bay + tier) % 3 == 0 else s.m(Color("2c2940"), 0.1, 0.6))
+		f.sign_text("CREDIT RATES DROP AT DAWN   ///   THE ORBIT SEES YOU   ///   SLEEP IS A LOAN", Vector3(0, 0.6, 0.5), 0.52, Color("ffd27f"))
+
+# Silhouette variety for the skyline: beacons, spires, sky bridges, cranes
+# and giant rooftop billboards on the towers Life registers in meta.
+static func skyline_dressing(s: Site) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 93274
+	var steel := s.m(Color("3a4048"), 0.55, 0.5)
+	var rust := s.m(Color("6d4a33"), 0.5, 0.6)
+	var beacon := s.m(Color("ff3b30"), 0, 0.4, 2.4)
+	# The two atrium towers get crowns and aircraft beacons of their own.
+	for crown in [[-81.0, 131.0], [-49.0, 104.0]]:
+		var top: float = crown[1]
+		var x: float = crown[0]
+		s.trim(x - 5.2, x + 5.2, -81.2, -70.8, top, top + 1.6, steel)
+		s.trim(x - 3.6, x + 3.6, -79.6, -72.4, top + 1.6, top + 4.2, rust)
+		s.trim(x - 0.5, x + 0.5, -76.4, -75.6, top + 4.2, top + 12.0, steel)
+		s.trim(x - 0.8, x + 0.8, -76.7, -75.3, top + 12.0, top + 12.6, beacon)
+		s.trim(x - 0.14, x + 0.14, -76.04, -75.96, top + 12.6, top + 19.0, steel)
+		s.trim(x - 0.5, x + 0.5, -76.4, -75.6, top + 19.0, top + 19.4, beacon)
+	if not s.root.has_meta("vice_ring_towers"):
+		return
+	var ring: Array = s.root.get_meta("vice_ring_towers")
+	var tallest: Array = []
+	for entry in ring:
+		tallest.append(entry)
+	tallest.sort_custom(func(a, b): return a["h"] > b["h"])
+	# Spires and twin masts on the six tallest, tickers and beacons on the rest.
+	for i in mini(6, tallest.size()):
+		var t: Dictionary = tallest[i]
+		var c: Vector2 = t["p"]
+		var w: float = t["w"]
+		var h: float = t["h"]
+		s.trim(c.x - 1.1, c.x + 1.1, c.y - 1.1, c.y + 1.1, h, h + rng.randf_range(9.0, 17.0), steel)
+		s.trim(c.x - 0.24, c.x + 0.24, c.y - 0.24, c.y + 0.24, h + 8.0, h + rng.randf_range(22.0, 34.0), steel)
+		s.trim(c.x - 0.7, c.x + 0.7, c.y - 0.7, c.y + 0.7, h + 6.0, h + 6.6, beacon)
+		if i % 2 == 0:
+			for side: float in [-1.0, 1.0]:
+				var mx: float = c.x + side * w * 0.55
+				s.trim(mx - 0.16, mx + 0.16, c.y - 0.16, c.y + 0.16, h, h + rng.randf_range(11.0, 20.0), rust)
+				s.trim(mx - 0.4, mx + 0.4, c.y - 0.4, c.y + 0.4, h + 5.0, h + 5.5, beacon)
+	for i in ring.size():
+		var t: Dictionary = ring[i]
+		if i % 4 == 1:
+			var c: Vector2 = t["p"]
+			var h: float = t["h"]
+			var ticker := s.m([Color("59ffcc"), Color("ff7c2e"), Color("fb5f91")][i % 3], 0, 0.4, 1.3)
+			s.trim(c.x - t["w"], c.x + t["w"], c.y - t["w"] - 0.4, c.y - t["w"] - 0.1, h * 0.82, h * 0.82 + 1.5, ticker)
+	# Sky bridges join neighbouring inner-ring towers into a real skyline.
+	var glass := s.m(Color("141d2c"), 0.4, 0.3)
+	var glow := s.m(Color("ffd89a"), 0, 0.4, 1.0)
+	for k in 3:
+		var a: Dictionary = ring[(k * 8 + 2) % ring.size()]
+		var b: Dictionary = ring[(k * 8 + 3) % ring.size()]
+		var pa: Vector2 = a["p"]
+		var pb: Vector2 = b["p"]
+		var span: float = pa.distance_to(pb)
+		if span < 8.0 or span > 150.0:
+			continue
+		var y: float = minf(a["h"], b["h"]) * 0.58
+		var mid: Vector2 = (pa + pb) * 0.5
+		var tube := Builder.add_detail(s.root, "SkyBridge", Vector3(mid.x, y, mid.y), Vector3(span, 3.4, 4.2), glass)
+		tube.rotation.y = atan2(pb.x - pa.x, pb.y - pa.y) - PI * 0.5
+		var floor := Builder.add_detail(tube, "WalkGlow", Vector3(0, -1.55, 0), Vector3(span * 0.9, 0.16, 3.4), glow)
+		floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Construction cranes over two outer-borough roofs.
+	var outer: Array = s.root.get_meta("vice_outer_towers", [])
+	if not outer.is_empty():
+		for k in 2:
+			if k * 9 >= outer.size():
+				break
+			var t: Dictionary = outer[k * 9]
+			var c: Vector2 = t["at"]
+			var h: float = t["top"]
+			s.trim(c.x - 1.0, c.x + 1.0, c.y - 1.0, c.y + 1.0, h, h + 26.0, rust)
+			for zig in 6:
+				s.trim(c.x - 1.4 + zig * 0.4, c.x - 1.0 + zig * 0.4, c.y - 1.0, c.y + 1.0, h + zig * 4.0, h + zig * 4.0 + 4.0, steel)
+			var jib := Builder.add_detail(s.root, "CraneJib", Vector3(c.x + 14.0, h + 26.0, c.y), Vector3(34.0, 1.4, 1.4), rust)
+			var counter := Builder.add_detail(s.root, "CraneCounter", Vector3(c.x - 9.0, h + 26.0, c.y), Vector3(10.0, 2.0, 2.0), steel)
+			jib.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			counter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			s.trim(c.x + 30.0, c.x + 30.4, c.y - 0.2, c.y + 0.2, h + 15.0, h + 26.0, steel)
+			s.trim(c.x + 29.7, c.x + 30.7, c.y - 0.7, c.y + 0.7, h + 14.0, h + 15.0, beacon)
+	# Three enormous rooftop billboards aimed back at the district.
+	var ads := [["ORBIT", "WE SEE TOMORROW", 0], ["SOMA", "HAPPINESS IS A SUBSCRIPTION", 1], ["NEKO-NET", "YOUR PRIVACY HAS EXPIRED", 2]]
+	for k in 3:
+		if k * 13 + 4 >= outer.size():
+			break
+		var t: Dictionary = outer[k * 13 + 4]
+		var c: Vector2 = t["at"]
+		var h: float = t["top"]
+		var toward := Vector2(-signf(c.x), 0) if absf(c.x) > absf(c.y) else Vector2(0, -signf(c.y))
+		var yaw: float = atan2(toward.x, toward.y)
+		screen(s, Vector3(c.x, h * 0.72, c.y) + Vector3(toward.x, 0, toward.y) * (t["w"] + 1.2), yaw,
+			Vector2(30.0, 19.0), ads[k][2], ads[k][0], ads[k][1], 0.0)
+
+const GRAFFITI := "
+shader_type spatial;
+render_mode unshaded, shadows_disabled;
+uniform vec4 ink : source_color = vec4(1.0);
+uniform float seed_value = 1.0;
+uniform float slant = 1.0;
+float hash(vec2 p){ return fract(sin(dot(p + seed_value, vec2(127.1, 311.7))) * 43758.5453); }
+void fragment(){
+	vec2 uv = UV;
+	float band = 0.0;
+	for (int k = 0; k < 3; k++) {
+		float fk = float(k);
+		float y = 0.5 + slant * (0.16 * sin(uv.x * (7.0 + fk * 2.6) + fk * 2.1 + seed_value) + (hash(vec2(fk, 3.0)) - 0.5) * 0.12);
+		float wgt = 0.035 + 0.03 * hash(vec2(fk, 7.0));
+		band += 1.0 - smoothstep(0.0, wgt, abs(uv.y - y));
+	}
+	band *= 0.55 + 0.45 * step(0.25, hash(floor(uv * vec2(30.0, 12.0)) + seed_value));
+	float drips = (1.0 - smoothstep(0.0, 0.2, uv.y)) * step(0.72, hash(floor(uv * vec2(14.0, 3.0)) + seed_value * 2.0));
+	float spray = step(0.9, hash(floor(uv * 46.0) + seed_value));
+	float alpha = clamp(band * 0.92 + drips * 0.5 + spray * 0.4, 0.0, 1.0);
+	ALBEDO = ink.rgb;
+	ALPHA = alpha * 0.88;
+}
+"
+# One spray tag on a wall. `at` sits a hand-width off the surface; yaw faces out.
+static func tag(s: Site, at: Vector3, yaw: float, size: Vector2, color: Color, seed_value: int, slant := 1.0) -> void:
+	var mesh := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = size
+	mesh.mesh = quad
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = GRAFFITI
+	mat.set_shader_parameter("ink", color)
+	mat.set_shader_parameter("seed_value", float(seed_value % 97) * 1.7)
+	mat.set_shader_parameter("slant", slant)
+	mesh.material_override = mat
+	mesh.transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	s.root.add_child(mesh)
+
+# Grime, tags, posters, a shrine, a condemned front: the district used by weather.
+static func street_wear(s: Site) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1027043
+	var stain := StandardMaterial3D.new()
+	stain.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	stain.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	stain.albedo_color = Color(0.05, 0.045, 0.07, 0.34)
+	var rust_run := StandardMaterial3D.new()
+	rust_run.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rust_run.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rust_run.albedo_color = Color(0.23, 0.12, 0.07, 0.3)
+	# Rain streaks down the big walls.
+	for wall in [[Vector3(199.28, 12, -30), -PI * 0.5], [Vector3(199.28, 12, 38), -PI * 0.5],
+			[Vector3(-199.28, 10, -34), PI * 0.5], [Vector3(-199.28, 10, 30), PI * 0.5]]:
+		for i in 5:
+			var x: float = wall[0].z + i * 5.1
+			var h := rng.randf_range(5.0, 11.0)
+			var mesh := MeshInstance3D.new()
+			var quad := QuadMesh.new()
+			quad.size = Vector2(rng.randf_range(0.7, 1.6), h)
+			mesh.mesh = quad
+			mesh.material_override = rust_run if i % 3 == 0 else stain
+			mesh.transform = Transform3D(Basis(Vector3.UP, wall[1]), Vector3(wall[0].x, h * 0.5 + 3.0, x))
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			s.root.add_child(mesh)
+	# Tags on the boulevard walls and around the media-wall frames.
+	var inks := [Color("ff5f8e"), Color("5ff0ff"), Color("ffe25f"), Color("9dff5f"), Color("c99bff")]
+	var spots := [
+		[Vector3(-224.6, 3.4, -42), PI * 0.5, Vector2(5.2, 2.4)],
+		[Vector3(-224.6, 2.8, 14), PI * 0.5, Vector2(3.6, 1.8)],
+		[Vector3(-224.6, 4.0, 46), PI * 0.5, Vector2(6.0, 2.6)],
+		[Vector3(199.5, 3.2, -46), -PI * 0.5, Vector2(4.4, 2.2)],
+		[Vector3(199.5, 3.6, 52), -PI * 0.5, Vector2(5.6, 2.4)],
+		[Vector3(-97.6, 5.4, -18.5), 0.0, Vector2(3.8, 1.9)],
+	]
+	for i in spots.size():
+		var spot: Array = spots[i]
+		tag(s, spot[0], spot[1], spot[2], inks[i % inks.size()], 31 + i * 13, 1.0 if i % 2 == 0 else -1.0)
+	# MISSING board beside the Orbit Street stair.
+	var board := Site.Facade.new(s.root, Vector3(-96.2, 0, 8.6), -PI * 0.5)
+	var paper := s.m(Color("b8ad98"), 0.0, 0.9)
+	var cork := s.m(Color("4a3826"), 0.05, 0.85)
+	var post := s.m(Color("2c2c33"), 0.4, 0.6)
+	board.panel(0, 1.62, 0.08, 3.4, 2.3, 0.14, cork)
+	for row in 2:
+		for col in 3:
+			board.panel(-1.05 + col * 1.05, 1.15 + row * 0.98, 0.2, 0.86, 0.82, 0.06, paper)
+			board.sign_text("MISSING\nSINCE THE\nBLACKOUT", Vector3(-1.05 + col * 1.05, 1.15 + row * 0.98, 0.26), 0.085, Color("40342a"))
+	for px in [-1.5, 1.5]:
+		board.panel(px, 0.8, 0.02, 0.12, 1.6, 0.12, post)
+	board.sign_text("HAVE YOU SEEN THEM?", Vector3(0, 2.62, 0.2), 0.17, Color("ffd9a0"))
+	tag(s, Vector3(-96.05, 1.2, 9.7), -PI * 0.5, Vector2(2.4, 1.2), Color("ff5f8e"), 77, -1.0)
+	# A street shrine against the west wall: candles, cranes, a photograph.
+	var shrine := Site.Facade.new(s.root, Vector3(-224.55, 0, 26), PI * 0.5)
+	var marble := s.m(Color("5c5650"), 0.1, 0.6)
+	shrine.panel(0, 0.42, 0.3, 1.9, 0.84, 0.7, marble)
+	shrine.panel(0, 0.95, 0.3, 1.7, 0.1, 0.62, s.m(Color("3a342e"), 0.1, 0.7))
+	for candle in 5:
+		shrine.panel(-0.7 + candle * 0.35, 1.06, 0.24 + (candle % 2) * 0.16, 0.09, 0.14, 0.09, s.m(Color("fff3cf"), 0, 0.4, 2.2))
+	for crane in 6:
+		shrine.panel(-0.75 + crane * 0.3, 1.24 + (crane % 3) * 0.1, 0.36, 0.16, 0.02, 0.09,
+			s.m([Color("ff8fae"), Color("8fd8ff"), Color("ffe28f")][crane % 3], 0, 0.8), crane * 0.7)
+	shrine.panel(0, 1.42, 0.18, 0.5, 0.38, 0.04, s.m(Color("201d22"), 0.1, 0.5))
+	shrine.sign_text("MIDNIGHT  /  ALWAYS", Vector3(0, 1.72, 0.2), 0.14, Color("ffcf9b"))
+	# Condemned frontage: plywood, tape, an Orbit closure order.
+	var dead := Site.Facade.new(s.root, Vector3(-224.55, 0, -30), PI * 0.5)
+	var ply := s.m(Color("6e5433"), 0.05, 0.9)
+	var tape := s.m(Color("ffd23c"), 0, 0.6, 0.5)
+	dead.panel(0, 1.7, 0.1, 7.2, 3.4, 0.18, s.m(Color("12101a"), 0.2, 0.7))
+	for panel_x in [-1.85, 0.0, 1.85]:
+		dead.panel(panel_x, 1.7, 0.24, 1.75, 3.2, 0.1, ply)
+		dead.panel(panel_x, 1.7, 0.32, 2.5, 0.24, 0.08, ply, 0.62)
+		dead.panel(panel_x, 1.7, 0.32, 2.5, 0.24, 0.08, ply, -0.62)
+	for strip_y in [0.6, 2.6]:
+		dead.panel(0, strip_y, 0.4, 7.0, 0.22, 0.05, tape)
+	dead.sign_text("CLOSED BY ORDER OF ORBIT  /  FILE 88-C", Vector3(0, 3.65, 0.2), 0.24, Color("ff9d6b"))
+	dead.sign_text("WE JUST WANTED TO KEEP THE LIGHTS ON", Vector3(0, 0.42, 0.42), 0.19, Color("d8c9b8"))
+	tag(s, Vector3(-224.4, 2.2, -26.2), PI * 0.5, Vector2(3.2, 1.6), Color("5ff0ff"), 41)
+	# Protest posters under the eye, facing the crossing.
+	var protest := Site.Facade.new(s.root, Vector3(-26.5, 0, -13.75), 0.0)
+	var stock := s.m(Color("e8ddc4"), 0.0, 0.9)
+	for i in 4:
+		protest.panel(-2.4 + i * 1.6, 2.3, 0.1, 1.28, 1.8, 0.06, stock)
+		protest.panel(-2.4 + i * 1.6, 2.72, 0.16, 0.7, 0.7, 0.04, s.m(Color("2a2438"), 0, 0.6))
+		protest.panel(-2.4 + i * 1.6, 2.72, 0.2, 0.16, 0.7, 0.05, s.m(Color("8ee2d1"), 0, 0.4, 1.6))
+		protest.sign_text("THE EYE\nIS NOT\nA NEIGHBOR", Vector3(-2.4 + i * 1.6, 1.9, 0.2), 0.14, Color("332a2a"))
+	protest.sign_text("ORBIT WATCHES  /  WE COUNT BACK", Vector3(0, 3.5, 0.14), 0.2, Color("ffb45f"))
