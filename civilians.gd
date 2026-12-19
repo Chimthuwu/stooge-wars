@@ -214,6 +214,34 @@ func add_creature(role: String, shape_it: Callable, at: Vector3, yaw: float, hei
 	people.append(p)
 	return p
 
+# One commuter's pose for this tick, as a pure function of the train state, so
+# every machine in a room sees the same commute without a word sent. A person
+# waits on the platform, walks aboard while the doors are open, rides hidden
+# inside the carriage, and steps off at their station on a later visit;
+# boarding and alighting alternate by person, so the platform keeps life at
+# every stop. Returns {at, yaw, velocity, visible}.
+static func _commute_pose(train: Dictionary, a: Vector3, b: Vector3, station: int, number: int, stops: Array) -> Dictionary:
+	var n: int = train.n
+	var last: int = n if n % 2 == station else n - 1      # last service that called here
+	var visit: int = (last - station) / 2                  # which visit to my station that was
+	var boarding: bool = (visit + number) % 2 == 0
+	var u: float
+	if train.station == station:
+		u = clampf((train.waited - 2.0) / 3.0, 0.0, 1.0) if boarding else clampf((5.0 - train.waited) / 3.0, 0.0, 1.0)
+	else:
+		u = 1.0 if boarding else 0.0                       # hold: aboard, or back on the platform
+	var at := a.lerp(b, u)
+	var yaw := 0.0
+	var velocity := Vector3.ZERO
+	if train.station == station:
+		if u > 0.0 and u < 1.0:
+			var dir: Vector3 = (b - a) if boarding else (a - b)
+			yaw = atan2(-dir.x, -dir.z)
+			velocity = dir.normalized() * 1.4
+	elif u >= 1.0:
+		at.x = train.x + (b.x - float(stops[station]))     # aboard: stay with the carriage
+	return {"at": at, "yaw": yaw, "velocity": velocity, "visible": u < 1.0 or train.open > 0.0}
+
 # ---------------------------------------------------------------- harm
 
 # A shot to the head is the end of them, and of the head.
@@ -319,16 +347,15 @@ func _physics_process(delta: float) -> void:
 			if velocity == Vector3.ZERO:
 				velocity = dir.normalized() * p.speed
 		elif p.role == "commute" and transit != null:
-			# Waits, walks aboard while the doors are open, and is gone with the train.
+			# Waits, walks aboard while the doors are open, rides inside the carriage
+			# and steps off here on a later service (the schedule in _commute_pose).
 			var train: Dictionary = transit.state(t)
-			var here: bool = train.station == int(p.offset)
-			var u: float = clampf((train.waited - 2.0) / 3.0, 0.0, 1.0) if here else 0.0
-			at = p.a.lerp(p.b, u)
-			if here and u > 0.0 and u < 1.0:
-				var dir := p.b - p.a
-				yaw = atan2(-dir.x, -dir.z)
-				velocity = dir.normalized() * 1.4
-			p.visible = p.visible and not (here and u >= 1.0)
+			var pose: Dictionary = _commute_pose(train, p.a, p.b, int(p.offset), p.number, transit.stops)
+			at = pose.at
+			if pose.velocity != Vector3.ZERO:
+				yaw = pose.yaw
+			velocity = pose.velocity
+			p.visible = p.visible and pose.visible
 		if velocity != Vector3.ZERO and p.flee > 0.0:
 			yaw = atan2(-velocity.x, -velocity.z)
 		p.collision_layer = LAYER if p.visible else 0
