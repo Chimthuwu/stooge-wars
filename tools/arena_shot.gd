@@ -133,6 +133,10 @@ const SHOTS := {
 		["vice_bench", Vector3(131, 0.29, -20.5), Vector3(135, 1.6, -24), "repair counter"],
 		["vice_hosts_view", Vector3.ZERO, Vector3.ZERO, "night workers at the hotel"],
 		["vice_suites", Vector3.ZERO, Vector3.ZERO, "Orbit Suites from the crossing"],
+		["vice_train_skin", Vector3(-109,-15.8,-7.7), Vector3(-101,-14.4,-12), "M2 carriage"],
+		["vice_underpass", Vector3(-87,-7.78,87), Vector3(-78,-5.6,78), "bypass paint"],
+		["vice_passengers", Vector3.ZERO, Vector3.ZERO, "riders between stops"],
+		["vice_tags", Vector3.ZERO, Vector3.ZERO, "running tunnel from inside M2"],
 		["vice_coach", Vector3.ZERO, Vector3.ZERO, "aboard the moving Vice Metro"],
 		["vice_express", Vector3(-19, 8.23, -184), Vector3(8, 10, -192), "East Loop express doors"],
 		["vice_ruby_gate", Vector3(27,0.24,-12), Vector3(27,3.3,-37), "Ruby Row from the strip"],
@@ -229,6 +233,18 @@ func _process(delta: float) -> bool:
 			if md.length() > 0.1:
 				md = md.normalized()
 				pose = [ma - md * 5.0 + Vector3.UP * 4.2, mb + Vector3.UP * 2.2]
+	if view[0] in ["vice_passengers", "vice_tags"]:
+		# Hold the match clock between stops for repeatable interior views.
+		game.mp.match_clock = 17.0
+		var car: Node3D = game.arena_root.get_node("Metro/Carriage")
+		var side_view: bool = view[0] == "vice_tags"
+		pose = [car.global_position+Vector3(-8,0.18,0),car.global_position+Vector3(5,1.61,0)]
+		if side_view:
+			pose = [car.global_position+Vector3(-1,0.18,0),car.global_position+Vector3(0,1.68,-3)]
+		if prepared != view[0] and prepared != "tracking":
+			prepared = "tracking"
+			wait = 4
+			return false
 	if view[0] == "vice_coach":
 		var coach: Node3D = game.arena_root.get_node("Metro/Carriage")
 		pose = [coach.global_position+Vector3(-7,0.2,0),coach.global_position+Vector3(3,1.8,-1)]

@@ -659,9 +659,41 @@ static func _train(s, life: Life) -> void:
 	var window := _glow(s, Color("efd098"), 0.64)
 	var white := _glow(s, Color("fff0d1"), 1.7)
 	var safety := _glow(s, Color("466373"), 0.5)
+	var enamel := Builder.create_material(Color("153048"),0.29,0.48,Color("14395a"),0.45)
+	var copper := Builder.create_material(Color("f67732"),0.25,0.47,Color("e64e20"),0.4)
+	var rubber := Builder.create_material(Color("121423"),0.15,0.83)
+	var mint := Builder.create_material(Color("30c8b6"),0.21,0.45,Color("31a794"),0.37)
 	for i in 5:
 		var x := -52.0 + i * 26.0
 		var z := -192.5
+		for side: float in [-1,1]:
+			var skin := Architecture.Site.Facade.new(train,Vector3(x,8.0,z+side*1.81),0 if side>0 else PI)
+			skin.panel(0,1.11,0,20.46,1.25,0.046,enamel)
+			skin.panel(0,1.56,0.04,20.46,0.21,0.05,copper)
+			skin.panel(0,1.39,0.04,20.46,0.05,0.05,white)
+			skin.panel(0,3.39,0.02,23.8,0.24,0.06,enamel)
+			for j in 7:
+				var dx := -9.0+j*3
+				for edge: float in [-1,1]:
+					skin.panel(dx+edge*1.31,2.41,0.02,0.14,1.39,0.054,rubber)
+					skin.panel(dx,2.41+edge*0.63,0.02,2.69,0.11,0.054,rubber)
+					skin.panel(dx+edge*1.23,2.41+edge*0.54,0.027,0.19,0.13,0.055,rubber,-0.71)
+				skin.panel(dx,2.68,0.02,2.55,0.042,0.04,rubber)
+				skin.panel(dx,1.97,-0.64,2.33,0.27,0.21,mint if j%3 else copper)
+				skin.panel(dx,0.87,0.03,2.83,0.43,0.04,dark)
+				for k in 3:
+					skin.panel(dx,0.77+0.095*k,0.06,2.63,0.038,0.052,enamel)
+				if j in [1,5]:
+					skin.panel(dx,3.32,0.09,2.85,0.4,0.08,rubber)
+					skin.sign_text("02  EAST LOOP",Vector3(dx,3.32,0.14),0.23,Color("ffb433"))
+			for edge: float in [-1,1]:
+				skin.panel(edge*10.23,1.93,0.04,0.13,2.87,0.07,copper)
+				skin.panel(edge*11.68,1.93,0.04,0.22,2.87,0.07,copper)
+				skin.panel(edge*10.94,3.43,0.05,1.37,0.21,0.06,mint)
+				skin.panel(edge*10.94,0.41,0.04,1.44,0.14,0.06,white)
+			if i<4:
+				for j in 9:
+					Builder.add_detail(train,"Bellows",Vector3(x+12.16+0.207*j,9.82,z+side*1.17),Vector3(0.095,2.81,0.31),rubber)
 		_solid(train, Vector3(x, 10.0, z), Vector3(24.0, 3.8, 3.4))
 		# Open window bays reveal the lit saloon. The through express crosses
 		# the map limits, so its existing collision excludes riders.
@@ -682,7 +714,7 @@ static func _train(s, life: Life) -> void:
 		Builder.add_detail(train, "RoofPlant", Vector3(x, 12.12, z), Vector3(9.6, 0.54, 2.05), dark)
 		if i < 4:
 			Builder.add_detail(train, "Gangway", Vector3(x + 13.0, 9.8, z), Vector3(2.0, 2.7, 2.16), dark)
-		var badge := Architecture.Site.Facade.new(train,Vector3(x,9.39,z+1.81))
+		var badge := Architecture.Site.Facade.new(train,Vector3(x,9.08,z+1.94))
 		badge.panel(0,0,0,6.1,0.58,0.07,dark)
 		badge.sign_text("EAST LOOP   /   CAR 0%d" % (i+1),Vector3(0,0,0.045),0.36,Color("f5c388"))
 		for axle in [-7.8, 7.8]:
@@ -718,13 +750,20 @@ static func _train(s, life: Life) -> void:
 				Builder.add_detail(train, "MarkerLight", Vector3(cab + (-0.21 if i == 0 else 0.21), 9.12, z + side), Vector3(0.08, 0.32, 0.5), _glow(s, RED, 1.0) if i == 0 else white)
 
 	Architecture.Site.join_static(train, 180.0)
+	for car in range(-2,3):
+		Architecture.throw_up(train,Vector3(car*26+5.85,9.04,-190.54),0,4.29,car+5)
+		Architecture.throw_up(train,Vector3(car*26-5.1,9.07,-190.54),0,3.62,car+9)
+		Architecture.throw_up(train,Vector3(car*26,9.16,-193.96),0,3.1,car+3)
 	# This express crosses the map boundary. Keep its shell solid behind the glazed doors.
 	for car in range(-2, 3):
 		for door in [-10.85, 10.85]:
 			for side in [-1, 1]:
 				var x: float = car * 26 + door + side * 0.33
-				var leaf := Builder.add_detail(train, "SlidingDoor", Vector3(x, 9.89, -190.62), Vector3(0.64, 2.58, 0.09), dark)
-				Builder.add_detail(leaf, "Pane", Vector3(0, 0.62, 0.06), Vector3(0.41, 0.71, 0.04), window)
+				var leaf := Builder.add_detail(train, "SlidingDoor", Vector3(x, 9.89, -190.62), Vector3(0.64, 2.58, 0.09), copper)
+				Builder.add_detail(leaf, "Pane", Vector3(0, 0.62, 0.06), Vector3(0.49, 0.93, 0.04), rubber)
+				Builder.add_detail(leaf, "Reflector", Vector3(0, 0.63, 0.094), Vector3(0.4, 0.8, 0.025), safety)
+				Builder.add_detail(leaf, "Kickplate", Vector3(0, -1.06, 0.06), Vector3(0.59, 0.32, 0.02), enamel)
+				Builder.add_detail(leaf, "Caution", Vector3(0, -0.07, 0.06), Vector3(0.61, 0.074, 0.032), window)
 				leaf.set_meta("closed", x)
 				leaf.set_meta("slide", side * 0.64)
 				life.leaves.append(leaf)

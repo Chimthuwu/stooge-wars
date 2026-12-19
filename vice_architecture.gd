@@ -823,6 +823,9 @@ void fragment(){
 "
 # One spray tag on a wall. `at` sits a hand-width off the surface; yaw faces out.
 static func tag(s: Site, at: Vector3, yaw: float, size: Vector2, color: Color, seed_value: int, slant := 1.0) -> void:
+	spray(s.root, at, yaw, size, color, seed_value, slant)
+
+static func spray(parent: Node3D, at: Vector3, yaw: float, size: Vector2, color: Color, seed_value: int, slant := 1.0) -> void:
 	var mesh := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = size
@@ -836,7 +839,35 @@ static func tag(s: Site, at: Vector3, yaw: float, size: Vector2, color: Color, s
 	mesh.material_override = mat
 	mesh.transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	s.root.add_child(mesh)
+	parent.add_child(mesh)
+
+# Layered paint attached in local coordinates, including on moving stock.
+static func throw_up(parent: Node3D, at: Vector3, yaw: float, width: float, index: int) -> void:
+	var words := ["RUST","FANG","STATIC","BITE","NITE","GHOST","NOISE","SOUR","RENT","VOID","LOST","RAZE"]
+	var inks := [Color("ff5856"), Color("52e4ca"), Color("ffbb42"), Color("dd61ed"), Color("9cc93f")]
+	var frame := Transform3D(Basis(Vector3.UP,yaw),at)
+	var ink: Color = inks[index % inks.size()]
+	spray(parent,at,yaw,Vector2(width,width*0.39),ink,index*11)
+	var word: String = words[index % words.size()]
+	var scale := width / (word.length()+1)
+	frame.basis *= Basis(Vector3.BACK, sin(1.7*index)*0.082)
+	for n in word.length():
+		var offset := Vector3((n-(word.length()-1)*0.5)*scale*0.77,scale*0.08*sin(n*3.7+index),0.014+0.004*n)
+		for layer in 2:
+			var glyph := Label3D.new()
+			glyph.set_meta("painted", true)
+			glyph.text = word[n]
+			glyph.font_size = 96
+			glyph.pixel_size = scale / 90.0
+			glyph.outline_size = 23 if layer==0 else 10
+			glyph.outline_modulate = Color("110f20") if layer==0 else ink.darkened(0.21)
+			glyph.modulate = ink.lightened(0.61)
+			glyph.double_sided = false
+			var tilt := Basis(Vector3.BACK, 0.19*sin(index+n*2.17))
+			tilt.y.x += 0.21
+			glyph.transform = frame*Transform3D(tilt,offset+Vector3(0.035,-0.08,0)*scale*(1-layer)+Vector3.BACK*0.002*layer)
+			glyph.visibility_range_end = 96
+			parent.add_child(glyph)
 
 # Grime, tags, posters, a shrine, a condemned front: the district used by weather.
 static func street_wear(s: Site) -> void:

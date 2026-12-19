@@ -4,6 +4,7 @@ extends RefCounted
 # and a shuttle train between the two. The sewer floor above is the metro's roof.
 
 const Site := preload("res://arena_site.gd")
+const Art := preload("res://vice_architecture.gd")
 const Transit := preload("res://transit.gd")
 const Builder := preload("res://arena_builder.gd")
 
@@ -40,6 +41,19 @@ static func build(s) -> void:
 	for x in range(-168, 170, 12):
 		s.trim(x - 0.3, x + 0.3, -15.6, -11.6, BED, BED + 0.08, dark)
 		s.trim(x - 0.2, x + 0.2, -16.8, -16.7, -12.4, -12.0, red if x % 48 == 0 else white)
+	# Graffiti runs uninterrupted behind the platforms. Keep the boards above
+	# the paint and stay inside the narrow clearance to the moving car.
+	for i in 31:
+		var x := -120.0+i*8
+		Art.throw_up(s.root,Vector3(x,-14.92,-16.57),0,5.8+sin(i),i)
+		if absf(x)<71:
+			Art.throw_up(s.root,Vector3(x,-14.43,-10.48),PI,6.4,i+5)
+			for z in [-16.63,-10.56]:
+				s.trim(x-3.99,x+3.99,z-0.058,z+0.058,-11.84,-11.72,steel)
+				s.trim(x-2.6,x+1.0,z-0.06,z+0.06,-12.31,-12.19,white if i%3 else red)
+				s.trim(x+3.7,x+3.91,z-0.09,z+0.09,-12.11,-10.0,steel)
+	for x in range(-115,116,1):
+		s.trim(x-0.12,x+0.12,-15.72,-11.48,BED,BED+0.09,steel)
 	for i in 2:
 		var tile_band: StandardMaterial3D = s.m(Color("82694b") if i == 0 else Color("326d68"), 0.16, 0.57)
 		var side := -1.0 if i == 0 else 1.0
@@ -204,6 +218,7 @@ static func transit(s, crowd) -> Node3D:
 	train.platform_side = 1.0
 	train.crowd = crowd
 	train.split_doors = true
+	train.window_bays = true
 	var shell := Builder.create_material(Color("b9bcb6"), 0.32, 0.42, Color("809795"), 0.38)
 	var trim := Builder.create_material(Color("8d3744"),0.27,0.44,Color("a54239"),0.33)
 	var glow := Builder.create_material(Color(1.0, 0.92, 0.7), 0.0, 0.4, Color(1.0, 0.92, 0.7), 1.2)
@@ -219,18 +234,63 @@ static func transit(s, crowd) -> Node3D:
 		lamp.light_color = Color("ffebc4")
 		lamp.light_energy = 1.65
 		coach.add_child(lamp)
+	var glass := Builder.create_material(Color("81b9b2"),0.13,0.21)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color = Color(0.38,0.62,0.64,0.17)
+	var gold := Builder.create_material(Color("f29237"),0.23,0.38,Color("df7119"),0.35)
 	for face: float in [-1,1]:
-		for spec in [[-8.5,2.76],[0,5.86],[8.5,2.76]]:
+		var bays := [[-8.5,3],[0,6],[8.5,3]] if face>0 else [[-6.5,7],[0,6],[6.5,7]]
+		for spec in bays:
 			var x: float = spec[0]
 			var w: float = spec[1]
-			var f := Site.Facade.new(coach,Vector3(x,0,face*3.01),0 if face>0 else PI)
-			f.panel(0,1.99,0.04,w-0.35,1.43,0.05,Builder.create_material(Color("101e2a")))
-			f.panel(0,1.99,0.08,w-0.54,1.25,0.05,Builder.create_material(Color("102c35"),0.2,0.38,Color("4b878a"),0.48))
-			f.panel(0,1.99,0.11,0.06,1.36,0.07,shell)
-			f.panel(0,0.8,0.04,w,0.28,0.08,trim)
-			f.panel(0,3.17,0.04,w,0.1,0.08,glow)
+			var f := Site.Facade.new(coach,Vector3(x,0,face*2.9),0 if face>0 else PI)
+			f.panel(0,2,0,w-0.46,1.42,0.022,glass)
+			for k: float in [-1,1]:
+				f.panel(k*(w/2-0.27),2,0,0.14,1.47,0.23,ink)
+				f.panel(0,2+k*0.67,0,w-0.4,0.12,0.23,ink)
+			for n in (1 if w<4 else 3):
+				f.panel((n-(0 if w<4 else 1))*1.37,2,0,0.063,1.36,0.21,ink)
+			f.panel(0,0.74,0.11,w,0.74,0.04,trim)
+			f.panel(0,1.21,0.11,w,0.092,0.05,gold)
+			f.panel(0,3.12,0.11,w,0.13,0.04,ink)
+			for n in 3:
+				f.panel(0,0.07+n*0.095,0.11,w,0.035,0.05,ink)
 			if x==0:
-				f.sign_text("M  /  VICE TRANSIT",Vector3(0,0.79,0.1),0.23,Color.WHITE)
+				f.sign_text("M2   /   VICE  TRANSIT",Vector3(0,0.76,0.15),0.31,Color.WHITE)
+			elif x<0 or face<0:
+				Art.throw_up(coach,f.frame*Vector3(0,0.72,0.16),0 if face>0 else PI,w*0.87,3+int(x+9))
+			else:
+				f.sign_text("M  7204",Vector3(0,0.76,0.15),0.28,Color.WHITE)
+		for y in [0.19,3.19]:
+			Builder.add_detail(coach,"LuggageRail",Vector3(0,y,face*2.67),Vector3(19.6,0.08,0.13),ink)
+		Builder.add_detail(coach,"Cove",Vector3(0,3.24,face*2.36),Vector3(19.7,0.18,0.67),shell,Vector3(face*0.32,0,0))
+		Builder.add_detail(coach,"Light",Vector3(0,3.11,face*2.13),Vector3(19,0.055,0.13),glow)
+		Builder.add_detail(coach,"Aisle",Vector3(0,0.011,face*1.49),Vector3(19.71,0.017,0.061),gold)
+	# Rubber gangway runners, inset brass seams and a ceiling vent spine.
+	var tread := Builder.create_material(Color("292e36"),0.36,0.73,Color("242734"),0.22)
+	var teal := Builder.create_material(Color("216163"),0.22,0.55,Color("208985"),0.31)
+	for n in 16:
+		var centre := -9.15+n*1.22
+		Builder.add_detail(coach,"Runner",Vector3(centre,0.012,0),Vector3(1.208,0.022,2.89),tread)
+		Builder.add_detail(coach,"Ceiling grille",Vector3(centre,3.31,0),Vector3(0.054,0.11,1.2),ink)
+	for n in 4:
+		var x := -7.2+n*4.8
+		var card := Site.Facade.new(coach,Vector3(x,2.84,-1.51),0)
+		card.panel(0,0,0,1.79,0.69,0.056,ink)
+		card.panel(0,0,0.039,1.69,0.59,0.021,trim if n%2 else teal)
+		card.panel(-0.66,0,0.07,0.17,0.43,0.028,gold,0.37)
+		card.sign_text(["NEKO","RUBY","SOMA","404 FM"][n],Vector3(0.12,0.07,0.068),0.24,Color("fff0ce"))
+		card.sign_text(["STAY ONLINE","OPEN ALL NIGHT","RENT A DREAM","OFF THE AIR"][n],Vector3(0.12,-0.14,0.068),0.091,Color("fff0ce"))
+		for dx in [-0.64,0.64]:
+			card.panel(dx,0.42,0,0.052,0.26,0.052,ink)
+	for x in [-8.5,-5.0,-1.65,1.65,5.0,8.5]:
+		Builder.add_detail(coach,"Rib",Vector3(x,3.26,0),Vector3(0.084,0.09,4.35),ink)
+	for x in [-5,5]:
+		for n in 11:
+			Builder.add_detail(coach,"Threshold",Vector3(x-1.75+n*0.35,0.013,2.48),Vector3(0.18,0.018,0.43),gold,Vector3(0,0.4,0))
+		var board := Site.Facade.new(coach,Vector3(x,3.04,2.64),PI)
+		board.panel(0,0,0,3.9,0.48,0.08,ink)
+		board.sign_text("M2   /   MIND THE GAP",Vector3(0,0,0.052),0.23,Color("ffb543"))
 	for x in [-9.85,9.85]:
 		var cab := Site.Facade.new(coach,Vector3(signf(x)*10.14,0,0),signf(x)*PI/2)
 		cab.panel(0,2.26,0,5.64,2.2,0.13,ink)
@@ -244,13 +304,14 @@ static func transit(s, crowd) -> Node3D:
 			Builder.add_detail(coach,"Tail",Vector3(x*1.025,0.66,z),Vector3(0.06,0.26,0.49),glow)
 	for x in [-6,0,6]:
 		var view := Site.Facade.new(coach,Vector3(x,2.2,-2.73))
-		view.panel(0,0,0,3.82,1.17,0.072,ink)
-		for side: float in [-1,1]:
-			view.panel(side*0.91,0,0.05,1.73,0.92,0.051,seat)
 		view.panel(0,0.88,0,4.82,0.47,0.13,trim)
 		view.sign_text(["NEKO  /  FREE SIGNAL","VOID COLA   120","NEXT STOP  /  SOMA"][1+x/6],Vector3(0,0.89,0.09),0.26,Color("ffedbd"))
 	for x in [-8,-2,2,8]:
 		Builder.add_detail(coach,"Cushion",Vector3(x,0.72,-2.3),Vector3(2.38,0.12,0.82),seat)
+		for dx in [-0.78,0.0,0.78]:
+			Builder.add_detail(coach,"Pad",Vector3(x+dx,0.82,-2.27),Vector3(0.74,0.12,0.69),teal)
+			Builder.add_detail(coach,"Headrest",Vector3(x+dx,1.37,-2.51),Vector3(0.72,0.18,0.16),ink)
+			Builder.add_detail(coach,"Upholstery",Vector3(x+dx,1.1,-2.54),Vector3(0.74,0.44,0.19),teal)
 		Builder.add_detail(coach,"SeatBack",Vector3(x,1.1,-2.66),Vector3(2.38,0.81,0.15),seat)
 		for dx in [-1.14,1.14]:
 			Builder.add_detail_cylinder(coach,"Pole",Vector3(x+dx,1.67,-1.94),0.041,0.041,3.3,shell)
@@ -275,11 +336,24 @@ static func transit(s, crowd) -> Node3D:
 		f.panel(0,0.02,0.09,4.92,0.09,0.05,trim)
 		f.sign_text("01   ORBIT   /   HARBOUR   02",Vector3(0,0.47,0.11),0.27,Color("ffcf88"))
 		f.sign_text("SOMA   /   SLEEP LESS",Vector3(0,-0.61,0.11),0.35,Color("69f4cc"))
+	Art.throw_up(coach,Vector3(9.69,1.02,0.6),-PI/2,2.2,8)
+	Art.throw_up(coach,Vector3(-9.69,1.02,-0.8),PI/2,2.1,3)
+	Art.throw_up(coach,Vector3(-5.3,0.76,-2.74),0,2.37,2)
 	for door in train.doors:
-		for sign_z: float in [-1,1]:
-			Builder.add_detail(door.mesh,"Gasket",Vector3(0,0.53,sign_z*0.071),Vector3(1.5,1.32,0.032),ink)
-			Builder.add_detail(door.mesh,"Glass",Vector3(0,0.53,sign_z*0.094),Vector3(1.31,1.13,0.022),seat)
-			Builder.add_detail(door.mesh,"SafetyBand",Vector3(0,-0.48,sign_z*0.09),Vector3(1.96,0.081,0.04),glow)
+		# The original node still carries the sliding collision and transform.
+		door.mesh.mesh = null
+		var leaf := Site.Facade.new(door.mesh,Vector3.ZERO)
+		leaf.panel(0,-0.96,0,1.99,1.28,0.12,trim)
+		leaf.panel(0,1.36,0,1.99,0.48,0.12,shell)
+		leaf.panel(0,0.4,0,1.57,1.45,0.021,glass)
+		for k: float in [-1,1]:
+			leaf.panel(k*0.89,0.4,0,0.22,1.44,0.12,shell)
+			leaf.panel(k*0.79,0.4,0,0.081,1.44,0.16,ink)
+			leaf.panel(0,0.4+k*0.72,0,1.69,0.1,0.15,ink)
+			leaf.panel(k*0.96,0,0,0.05,3.2,0.14,ink)
+		leaf.panel(0,-0.52,0,1.93,0.098,0.16,gold)
+		if door.x<0:
+			Art.throw_up(door.mesh,Vector3(0,-1.06,0.083),0,1.76,6)
 	var boards: Array[Label3D] = [s.root.get_node("MetroDeparture0"), s.root.get_node("MetroDeparture1")]
 	var chimes := [_platform_chime(train, 0, [392.0, 494.0, 587.0]), _platform_chime(train, 1, [330.0, 392.0, 440.0])]
 	train.service_tick.connect(func(time: float, now: Dictionary) -> void:

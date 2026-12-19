@@ -216,7 +216,7 @@ func add_creature(role: String, shape_it: Callable, at: Vector3, yaw: float, hei
 
 # One commuter's pose for this tick, as a pure function of the train state, so
 # every machine in a room sees the same commute without a word sent. A person
-# waits on the platform, walks aboard while the doors are open, rides hidden
+# waits on the platform, walks aboard while the doors are open, rides in view
 # inside the carriage, and steps off at their station on a later visit;
 # boarding and alighting alternate by person, so the platform keeps life at
 # every stop. Returns {at, yaw, velocity, visible}.
@@ -225,22 +225,27 @@ static func _commute_pose(train: Dictionary, a: Vector3, b: Vector3, station: in
 	var last: int = n if n % 2 == station else n - 1      # last service that called here
 	var visit: int = (last - station) / 2                  # which visit to my station that was
 	var boarding: bool = (visit + number) % 2 == 0
-	var u: float
+	# Let people off before the next group boards. Both paths pass through
+	# the opening, even for riders waiting well off-axis on the platform.
+	var u := 1.0 if boarding else 0.0
 	if train.station == station:
-		u = clampf((train.waited - 2.0) / 3.0, 0.0, 1.0) if boarding else clampf((5.0 - train.waited) / 3.0, 0.0, 1.0)
-	else:
-		u = 1.0 if boarding else 0.0                       # hold: aboard, or back on the platform
-	var at := a.lerp(b, u)
-	var yaw := 0.0
+		u = clampf((train.waited - 5.0) / 3.9 if boarding else (4.9 - train.waited) / 3.9, 0.0, 1.0)
+	var stop := float(stops[station])
+	var centre := stop + signf(b.x - stop) * 5.0
+	var door := Vector3(centre + clampf((b.x - centre) * 0.48, -1.14, 1.14), a.y, -10.7)
+	var length := a.distance_to(door) + door.distance_to(b)
+	var distance := length*u
+	var on_platform := distance < a.distance_to(door)
+	var at := a.move_toward(door,distance) if on_platform else door.move_toward(b,distance-a.distance_to(door))
 	var velocity := Vector3.ZERO
-	if train.station == station:
-		if u > 0.0 and u < 1.0:
-			var dir: Vector3 = (b - a) if boarding else (a - b)
-			yaw = atan2(-dir.x, -dir.z)
-			velocity = dir.normalized() * 1.4
-	elif u >= 1.0:
-		at.x = train.x + (b.x - float(stops[station]))     # aboard: stay with the carriage
-	return {"at": at, "yaw": yaw, "velocity": velocity, "visible": u < 1.0 or train.open > 0.0}
+	var yaw := PI if u == 1.0 and station == 0 else 0.0
+	if u > 0.0 and u < 1.0:
+		var dir := (door-a if on_platform else b-door) * (1.0 if boarding else -1.0)
+		yaw = atan2(-dir.x,-dir.z)
+		velocity = dir.normalized() * length / 3.9
+	elif u == 1.0:
+		at.x = train.x + (b.x-stop)
+	return {"at": at, "yaw": yaw, "velocity": velocity, "visible": true, "aboard": u == 1.0}
 
 # ---------------------------------------------------------------- harm
 
@@ -330,7 +335,11 @@ func _physics_process(delta: float) -> void:
 		var near := p.global_position.distance_to(eye)
 		p.visible = near < SHOW
 		var velocity := Vector3.ZERO
-		if p.flee > 0.0:
+		if p.flee > 0.0 and p.role == "commute":
+			# A flee offset would carry over onto the moving train, dragging
+			# passengers through walls. Duck in place on the boarding route.
+			p.flee -= delta
+		elif p.flee > 0.0:
 			velocity = _run(p, delta)
 		elif p.strayed.length() > 0.05:
 			var back := -p.strayed.normalized() * minf(p.strayed.length(), 1.6 * delta)
@@ -352,10 +361,10 @@ func _physics_process(delta: float) -> void:
 			var train: Dictionary = transit.state(t)
 			var pose: Dictionary = _commute_pose(train, p.a, p.b, int(p.offset), p.number, transit.stops)
 			at = pose.at
-			if pose.velocity != Vector3.ZERO:
-				yaw = pose.yaw
+			yaw = pose.yaw
 			velocity = pose.velocity
-			p.visible = p.visible and pose.visible
+			near = at.distance_to(eye)
+			p.visible = near < SHOW and pose.visible
 		if velocity != Vector3.ZERO and p.flee > 0.0:
 			yaw = atan2(-velocity.x, -velocity.z)
 		p.collision_layer = LAYER if p.visible else 0
@@ -391,6 +400,12 @@ func _physics_process(delta: float) -> void:
 		else:
 			Fighter.animate(p.parts, p.state, velocity, delta, 0.0)
 			p.parts.r_elbow.rotation.x = p.parts.l_elbow.rotation.x   # no gun to hold up
+		if p.role == "commute" and p.flee > 0.0:
+			var duck := minf(1.0, p.flee * 3.0)
+			p.parts.torso.rotation.x = -0.56 * duck
+			p.parts.head.rotation.x = -0.25 * duck
+			p.parts.l_shoulder.rotation.x = 1.48 * duck
+			p.parts.r_shoulder.rotation.x = 1.48 * duck
 		if p.role in ["promoter", "talk"] and p.flee <= 0.0 and velocity == Vector3.ZERO:
 			var phase := fposmod(t + p.number * 2.33, 7.8)
 			var beat := smoothstep(0.0, 0.6, phase) * (1.0 - smoothstep(2.1, 2.9, phase))

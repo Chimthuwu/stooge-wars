@@ -28,9 +28,12 @@ func _initialize() -> void:
 
 func _process(_delta: float) -> bool:
 	var t := 0.0
+	var previous_x := float(train.stops[0])
 	while t < END_T:
 		t += STEP
 		var now: Dictionary = train.state(t)
+		var travel := Vector3(now.x - previous_x, 0, 0)
+		previous_x = now.x
 		for p in people:
 			var pose: Dictionary = civilians_s._commute_pose(now, p.a, p.b, p.station, p.number, train.stops)
 			var at: Vector3 = pose.at
@@ -40,20 +43,18 @@ func _process(_delta: float) -> bool:
 				p.prev_visible = vis
 				continue
 			checks += 1
-			# Seen people move like walkers, never teleport.
-			if vis and p.prev_visible and at.distance_to(p.prev_at) > TOL:
-				_fail(p, t, "visible teleport %.2f m" % at.distance_to(p.prev_at))
-			# Nobody reappears while the train is out in the tunnel.
-			if vis and not p.prev_visible and now.station == -1 and now.open <= 0.0:
-				_fail(p, t, "reappeared while the train was away")
-			# The reported bug: vanished while the doors stood open.
-			if p.station == now.station and now.open > 0.9 and now.waited > 5.0 \
-					and absf(at.x - now.x) < 10.0 and not vis:
-				_fail(p, t, "vanished from an open carriage")
-			# A hidden rider travels with the carriage, not in the tunnel.
-			if not vis and now.station == -1 \
-					and absf(at.x - (now.x + p.b.x - train.stops[p.station])) > TOL:
-				_fail(p, t, "rider left behind by the train")
+			# A rider covers up to 1.07 m per sample with the train. Test
+			# continuity in the moving frame and independently verify the slot.
+			if not vis:
+				_fail(p, t, "vanished during commute")
+			var expected: Vector3 = p.prev_at
+			if pose.aboard:
+				expected += travel
+				var slot: Vector3 = p.b + Vector3.RIGHT * (now.x-train.stops[p.station])
+				if at.distance_to(slot) > 0.01:
+					_fail(p, t, "rider left behind by the train")
+			if at.distance_to(expected) > TOL:
+				_fail(p, t, "visible teleport %.2f m" % at.distance_to(expected))
 			# The alternation really boards and really alights.
 			var mine: bool = now.station == p.station
 			if vis and mine and at.distance_to(p.b) < 0.25:

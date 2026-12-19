@@ -711,5 +711,9 @@ static func commuters(crowd: Node3D, rng: RandomNumberGenerator) -> void:
 		var x: float = [-100.0, 100.0][station]
 		for k in 7:
 			var from := Vector3(x - 8.0 + k * 2.6 + rng.randf(), -16.0, rng.randf_range(-9.0, -7.2))
-			crowd.add("commute", Life._look(rng, rng.randf() < 0.5, false), from, PI * 0.0, {
-				"b": Vector3(x + (-5.0 if k < 4 else 5.0) + rng.randf_range(-1.0, 1.0), -16.0, -13.4), "offset": float(station)})
+			var look := Life._look(rng, rng.randf() < 0.5, false)
+			# Keep the original random draw and ID order. Each station has its
+			# own side of the aisle even when both groups ride together.
+			var slot: float = [-7.55,-5.95,-4.35,-2.75,3.35,5.15,6.95][k] + rng.randf_range(-0.07,0.07)
+			crowd.add("commute", look, from, 0.0, {
+				"b": Vector3(x + slot, -16.0, -14.54 if station == 0 else -12.51), "offset": float(station)})

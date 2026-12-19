@@ -221,6 +221,8 @@ static func _material(tint: Color, mode: int, theme: String, variant: int = 0) -
 static func _lights(root: Node3D) -> Array:
 	var lights: Array = root.get_meta("vice_screen_spill", []).duplicate()
 	for label: Label3D in root.find_children("*", "Label3D", true, false):
+		if label.has_meta("painted"):
+			continue
 		var tall := label.pixel_size * label.font_size
 		if tall >= 0.5 and absf(label.position.x) < 245.0 and absf(label.position.z) < 206.0:
 			var out := Vector3(sin(label.rotation.y), 0, cos(label.rotation.y))

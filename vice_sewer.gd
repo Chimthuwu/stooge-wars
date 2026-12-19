@@ -4,6 +4,7 @@ extends RefCounted
 
 const Site := preload("res://arena_site.gd")
 const Builder := preload("res://arena_builder.gd")
+const Paint := preload("res://vice_architecture.gd")
 const Metro := preload("res://vice_subway.gd")
 
 const FLOOR := -8.0
@@ -280,6 +281,20 @@ static func _conduits(s, pipe: StandardMaterial3D, amber: StandardMaterial3D, sl
 				for k in 3:
 					var a: Vector3 = f.frame*Vector3(2.1+k*0.46,5.91,0)
 					Builder.add_detail_cylinder(s.root,"Return",a,0.18,0.18,10,pipe if k==1 else rust,Vector3(PI/2,0,0) if axis else Vector3(0,0,PI/2))
+	for i in 18:
+		var x := -102.0+i*12
+		for side: float in [-1,1]:
+			if side>0 and absf(x)<33:
+				continue
+			var yaw := PI if side>0 else 0.0
+			var spot := Vector3(x,FLOOR+2.69,85+side*6.83)
+			var face := Site.Facade.new(s.root,spot,yaw)
+			face.panel(0,0,0,11.92,4.49,0.13,dark)
+			face.panel(0,2.01,0.09,11.92,0.18,0.09,pipe)
+			face.panel(0,-1.85,0.1,11.92,0.12,0.08,rust)
+			var seed_value := i+int(side>0)*7
+			Paint.throw_up(s.root,face.frame*Vector3(-1.15,0,0.12),yaw,8.63,seed_value)
+			Paint.spray(s.root,face.frame*Vector3(2.59,-0.13,0.22),yaw,Vector2(5.3,3.07),Color("ff69ac") if i%2 else Color("96ffe8"),i+6)
 	# Bypass gantries span the road while keeping the stair openings free.
 	for x in range(-108,109,12):
 		var f := Site.Facade.new(s.root,Vector3(x,FLOOR,85),-PI/2)

@@ -207,15 +207,26 @@ func _metro_loop(metro: Node3D) -> void:
 		var aboard_x: float = game.player.global_position.x - metro.carriage.position.x
 		var secured := true
 		var rode := false
+		var on_board := {}
+		var kept_riders := true
 		for tick in 950:
 			var now: Dictionary = metro.state(metro.clock())
 			var car_x: float = metro.carriage.position.x
 			if car_x > metro.stops[0] + 0.1 and car_x < metro.stops[1] - 0.1:
 				rode = true
+				for actor in metro.crowd.people:
+					if actor.role != "commute":
+						continue
+					var local: Vector3 = actor.global_position - metro.carriage.global_position
+					if absf(local.x)<10 and absf(local.z)<2.9:
+						on_board[actor.number] = true
+					if on_board.has(actor.number):
+						kept_riders = kept_riders and actor.visible and absf(local.x-(actor.b.x-metro.stops[int(actor.offset)]))<0.9 and absf(local.z)<2.9
 				secured = secured and metro.doors.all(func(door): return is_equal_approx(door.shape.position.x, door.x))
 			if now.station == to and now.open >= 0.99:
 				break
 			await physics_frame
+		_check("riders visible throughout leg %d (%d passengers)" % [leg+1,on_board.size()], kept_riders and on_board.size()>=6)
 		var expected: float = metro.stops[to] + aboard_x
 		_check("doors stay shut in motion and shuttle carries player to %s on leg %d (x %.2f / %.2f)" % [
 			destination, leg + 1, game.player.global_position.x, expected],

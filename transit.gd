@@ -22,6 +22,7 @@ var crowd = null                # civilians.gd, for its clock
 var carriage: AnimatableBody3D
 var doors: Array = []
 var split_doors := false
+var window_bays := false
 var _service_second := -1
 var _own_clock := 0.0
 
@@ -57,12 +58,28 @@ func build(shell: Material, trim: Material, glow: Material) -> void:
 	_part(carriage, Vector3(0, 3.5, 0), Vector3(LENGTH, 0.3, WIDTH), shell)
 	for end in [-1.0, 1.0]:
 		_part(carriage, Vector3(end * half, 1.7, 0), Vector3(0.25, 3.4, WIDTH), shell)
-	# The far wall is solid with windows; the platform side has two doorways.
-	_part(carriage, Vector3(0, 1.7, -side * platform_side), Vector3(LENGTH, 3.4, 0.2), shell)
-	for x in [-6.0, 0.0, 6.0]:
-		Builder.add_detail(carriage, "Pane", Vector3(x, 2.2, -(side - 0.12) * platform_side), Vector3(3.6, 1.0, 0.04), glow)
-	for span in [[-half, -7.0], [-3.0, 3.0], [7.0, half]]:
-		_part(carriage, Vector3((span[0] + span[1]) * 0.5, 1.7, side * platform_side), Vector3(span[1] - span[0], 3.4, 0.2), shell)
+	if window_bays:
+		# Collision stays continuous across the glazing. Model the actual reveals
+		# independently so the tunnel and platform can be seen from the seats.
+		for face in [-1.0, 1.0]:
+			var spans := [[-half,-7.0],[-3.0,3.0],[7.0,half]] if face > 0 else [[-half,-3.0],[-3.0,3.0],[3.0,half]]
+			for span in spans:
+				var x: float = (span[0]+span[1])*0.5
+				var width: float = span[1]-span[0]
+				var z_wall: float = side*face*platform_side
+				var wall := _part(carriage,Vector3(x,1.7,z_wall),Vector3(width,3.4,0.2),shell)
+				wall[1].visible = false
+				Builder.add_detail(carriage,"Sill",Vector3(x,0.65,z_wall),Vector3(width,1.3,0.2),shell)
+				Builder.add_detail(carriage,"Header",Vector3(x,3.05,z_wall),Vector3(width,0.7,0.2),shell)
+				for k in [-1.0,1.0]:
+					Builder.add_detail(carriage,"Jamb",Vector3(x+k*(width/2-0.14),2,z_wall),Vector3(0.28,1.4,0.2),shell)
+	else:
+		# The far wall is solid with windows; the platform side has two doorways.
+		_part(carriage, Vector3(0, 1.7, -side * platform_side), Vector3(LENGTH, 3.4, 0.2), shell)
+		for x in [-6.0, 0.0, 6.0]:
+			Builder.add_detail(carriage, "Pane", Vector3(x, 2.2, -(side - 0.12) * platform_side), Vector3(3.6, 1.0, 0.04), glow)
+		for span in [[-half, -7.0], [-3.0, 3.0], [7.0, half]]:
+			_part(carriage, Vector3((span[0] + span[1]) * 0.5, 1.7, side * platform_side), Vector3(span[1] - span[0], 3.4, 0.2), shell)
 	for gap in [-5.0, 5.0]:
 		if split_doors:
 			for direction in [-1.0, 1.0]:
