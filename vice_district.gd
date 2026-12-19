@@ -147,8 +147,8 @@ static func _nightlife(s: Site) -> void:
 	var pearl := s.m(Color("afabb5"), 0.55, 0.29)
 	var brass := s.m(Color("bc8145"), 0.47, 0.39)
 	var gold := s.m(Color("ffc16a"), 0, 0.4, 1.15)
-	var ice := s.m(Color("55deff"), 0, 0.4, 1.25)
-	var rose := s.m(Color("eb3687"), 0, 0.4, 1.1)
+	var ice: StandardMaterial3D = s.m(Color("55deff"), 0, 0.4, 1.25)
+	var rose: StandardMaterial3D = s.m(Color("eb3687"), 0, 0.4, 1.1)
 	for door in [Vector3(-82, 0, -19), Vector3(-49, 0, -19), Vector3(63, 0, 22)]:
 		var club: bool = door.z > 0
 		var f := Site.Facade.new(s.root, door, PI if club else 0.0)
@@ -289,6 +289,29 @@ static func _club(s, stone, glass, blue, magenta) -> void:
 	s.trim(x0 + 2, x1 - 2, z0 + 0.6, z0 + 0.7, 0, 0.04, magenta)
 	for p in [Vector2(62, 40), Vector2(78, 40), Vector2(62, 56), Vector2(78, 56), Vector2(70, 48), Vector2(92, 36), Vector2(92, 60)]:
 		s.box(p.x - 2, p.x + 2, p.y - 1.5, p.y + 1.5, 0, 1.2, s.m(Color(0.18, 0.12, 0.35), 0.2, 0.5))
+	# The inset dance floor is flush with the main crossing. Keep the combat
+	# islands in place, with low backlit grilles facing the dancers.
+	var vinyl: StandardMaterial3D = s.m(Color("170f27"), 0.44, 0.29)
+	var rail: StandardMaterial3D = s.m(Color("241937"), 0.62, 0.31)
+	var rose: StandardMaterial3D = s.m(Color("df285f"), 0.1, 0.5, 0.88)
+	var ice: StandardMaterial3D = s.m(Color("5366ee"), 0.1, 0.5, 0.94)
+	for row in 10:
+		for col in 14:
+			var x := 58.0 + col * 2
+			var z := 38.0 + row * 2
+			s.trim(x, x+1.96, z, z+1.96, 0.003, 0.018, vinyl)
+			if row in [0,9] or col in [0,13] or (row + 2*col) % 7 == 0:
+				s.trim(x+0.04, x+1.92, z+0.05, z+0.11, 0.019, 0.025, rose if col%3 else ice)
+	for island in [Vector2(62,40), Vector2(62,56), Vector2(78,40), Vector2(78,56), Vector2(70,48)]:
+		for edge in 4:
+			var frame := Site.Facade.new(s.root, Vector3(island.x,0,island.y), edge*PI/2)
+			var d := 1.51 if edge%2==0 else 2.01
+			var w := 4 if edge%2==0 else 3
+			frame.panel(0,0.62,d,w,1.17,0.04,rail)
+			for n in 3:
+				frame.panel(0,0.83+n*0.11,d+0.04,w,0.04,0.04,ice if edge%2 else rose)
+			for n in w*5:
+				frame.panel(-w*0.5+0.1+n*0.2,0.46,d+0.05,0.09,0.63,0.12,vinyl)
 	s.trim(40, 100, z0 - 0.1, z0 - 0.05, 12.6, 12.9, blue)
 	s.trim(40, 100, z0 - 0.1, z0 - 0.05, 8.6, 8.9, magenta)
 	_marquee(s, "AFTERLIFE  NIGHTCLUB", Vector3(70, 10.8, z0 - 0.2), PI, Color(0.3, 0.6, 1.0))
@@ -411,7 +434,7 @@ static func _skywalk(s, stone, cold) -> void:
 # existing skywalk away from the boulevard and lands on the south footpath.
 static func _cable_steps(s: Site) -> void:
 	var steel := s.m(Color("333b48"), 0.56, 0.52)
-	var rail := s.m(Color("222530"), 0.36, 0.61)
+	var rail: StandardMaterial3D = s.m(Color("222530"), 0.36, 0.61)
 	var orange := s.m(Color("dc8e55"), 0.0, 0.49, 0.84)
 	var cyan := s.m(Color("72bfca"), 0.0, 0.54, 0.49)
 	var foot := Vector3(10.5, 0, 45)

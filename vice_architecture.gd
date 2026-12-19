@@ -433,6 +433,8 @@ static func atmosphere(s: Site) -> void:
 	_steam(s, Vector3(52.0, 3.34, 20.93), plume, 0.9)
 	_steam(s, Vector3(-144, 50.8, -29), plume, 1.8)
 	# Quiet, original periodic loops. Whole-cycle oscillators avoid loop clicks.
+	if s.root.has_meta("vice_cabaret_count"):
+		_ambience(s, Vector3(27, 3, -34), [52.0, 78.0, 105.0], true, 23.0)
 	_ambience(s, Vector3(54, 2.8, 22), [47.0, 69.0, 91.0], true)
 	_ambience(s, Vector3(134, 3.3, -24), [55.0, 110.0, 223.0])
 	_ambience(s, Vector3(-22, 5.6, -186), [33.0, 57.0, 119.0])

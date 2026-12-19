@@ -64,6 +64,8 @@ func _run() -> void:
 		await _ticks(15)
 		_check("player walks into Golden Crane from market lane", await _walk(route[1], 110))
 		_check("player walks back into the market", await _walk(route[0], 110))
+	var dancers: Array = life.crowd.people.filter(func(actor): return actor.role == "dance" and actor.has_meta("nightlife"))
+	_check("dance floor population (%d)" % dancers.size(), dancers.size() >= 60)
 	_check("locals include asynchronous smokers and phone users",
 		life.crowd.people.any(func(actor): return actor.role == "smoke" and is_instance_valid(actor.breath)) and
 		life.crowd.people.any(func(actor): return actor.role == "phone" and is_instance_valid(actor.pocket_prop)))
@@ -72,6 +74,26 @@ func _run() -> void:
 		_place(nodes["v%d_f" % index])
 		await _ticks(15)
 		_check("walk through both doors of venue %d" % index, await _route([nodes["v%d_i" % index], nodes["v%d_b" % index]]))
+	var rows: int = arena.get_meta("vice_shopping_rows", 0)
+	_check("commercial rows occupy reserved lots (%d built)" % rows, rows >= 12)
+	_check("both banks of Ruby Row", arena.get_meta("vice_cabaret_count", 0) == 8)
+	_place(Vector3(27, 0, -16))
+	await _ticks(15)
+	var nearby := dancers.filter(func(actor): return actor.visible and actor.home.distance_to(Vector3(27, 0, -16)) < 20)
+	var arms := nearby.map(func(actor): return actor.parts.l_shoulder.rotation)
+	await _ticks(9)
+	var moving := 0
+	for i in nearby.size():
+		if not arms[i].is_equal_approx(nearby[i].parts.l_shoulder.rotation):
+			moving += 1
+	_check("visible Ruby Row dancers move (%d active)" % moving, moving >= 8)
+	_check("walk Ruby Row into Club Vice", await _route([Vector3(27, 0, -48), Vector3(30, 0, -51), Vector3(30, 0, -58)]))
+	for entry in [[60, -161, "Neon Kitten"], [30, -53, "Club Vice"]]:
+		var door := Vector3(entry[0], 0, entry[1])
+		_place(door + Vector3.BACK * 5)
+		await _ticks(15)
+		_check("walk through %s entrance and back" % entry[2],
+			await _route([door + Vector3.FORWARD * 5, door + Vector3.BACK * 5]))
 	_place(Vector3(116, 0, -18))
 	await _ticks(15)
 	_check("walk past the repair counters", await _route([Vector3(148, 0, -21)]))

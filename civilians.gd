@@ -446,6 +446,9 @@ func _lie(p: Person, delta: float) -> void:
 
 func _dance(p: Person, t: float, delta: float) -> void:
 	var parts: Dictionary = p.parts
+	if p.has_meta("nightlife"):
+		_floor_dance(p, t, delta)
+		return
 	var beat := t * 4.2 + p.number * 1.7
 	Fighter.secondary(parts, p.state, Vector3.ZERO, delta, 0.0)
 	p.position = p.home + Vector3(sin(beat * 0.5) * 0.18, absf(sin(beat)) * 0.07, 0)
@@ -459,6 +462,32 @@ func _dance(p: Person, t: float, delta: float) -> void:
 		parts[side + "_elbow"].rotation.x = 0.8 + 0.5 * sin(beat + k)
 		parts[side + "_hip"].rotation.x = 0.14 * maxf(0.0, sin(beat) * k)
 		parts[side + "_knee"].rotation.x = -0.28 * maxf(0.0, sin(beat) * k)
+
+# Two steps per second, with alternate leads and a slower shoulder roll.
+func _floor_dance(p: Person, t: float, delta: float) -> void:
+	var parts := p.parts
+	Fighter.secondary(parts, p.state, Vector3.ZERO, delta, 0.0)
+	var style := p.number % 4
+	var beat := TAU * t + (p.number % 2) * PI + sin(p.number * 4.1) * 0.38
+	var sway := sin(beat)
+	var bounce := 0.5 + 0.5 * cos(beat * 2.0)
+	var roll := sin(beat * 0.5 + p.number)
+	p.position = p.home + Vector3(0.13 * sway, -0.045 * bounce, 0).rotated(Vector3.UP, p.facing)
+	p.rotation.y = p.facing + roll * 0.32
+	parts.torso.rotation = Vector3(-0.12 * bounce, 0.18 * sway, 0.14 * sway)
+	parts.head.rotation = Vector3(-0.2 * bounce, -0.12 * roll, -0.08 * sway)
+	for side in ["l", "r"]:
+		var k := 1.0 if side == "l" else -1.0
+		var lift := maxf(0.0, sway * k)
+		var arm := 0.45 + 0.38 * k * sway
+		match style:
+			1: arm = 1.9 + 0.55 * bounce + k * roll * 0.3
+			2: arm = 2.1 + 0.6 * bounce if k > 0 else 0.45
+			3: arm = 0.9 + k * roll * 0.7
+		parts[side + "_shoulder"].rotation = Vector3(arm, k * roll * 0.26, -k * (0.38 + 0.22 * sway))
+		parts[side + "_elbow"].rotation.x = 0.88 + 0.42 * sin(beat + k)
+		parts[side + "_hip"].rotation.x = 0.3 * bounce + 0.41 * lift
+		parts[side + "_knee"].rotation.x = -0.6 * bounce - 0.55 * lift
 
 # Small repeated counter/workbench gestures, phased by stable civilian number.
 func _work(p: Person, t: float, delta: float) -> void:

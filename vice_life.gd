@@ -61,7 +61,7 @@ class Plan:
 				return true
 		return false
 
-static func _plan(s) -> Plan:
+static func _plan(s, street_rows := false) -> Plan:
 	var plan := Plan.new()
 	var stack: Array = [[s.root, Transform3D.IDENTITY]]
 	while not stack.is_empty():
@@ -79,11 +79,22 @@ static func _plan(s) -> Plan:
 	# The casino and the nightclub, with their outside stairs: nothing gets built inside them.
 	plan.blocked.append(Rect2(-121, -82, 113, 68))
 	plan.blocked.append(Rect2(18, 17, 104, 62))
-	plan.blocked.append(Rect2(-8, -52, 44, 89))   # the skywalk
+	if street_rows:
+		# Follow both elbows and the stair branch, including their landings.
+		plan.blocked.append_array([Rect2(-8,-52,14,89), Rect2(2,12,34,26), Rect2(5,19,11,30)])
+	else:
+		plan.blocked.append(Rect2(-8, -52, 44, 89))   # the skywalk
 	for hole: Rect2 in Sewer.HOLES + Metro.ENTRANCES:
 		plan.blocked.append(hole.grow(3.0))
 	# The bypass cutting and the two motor pools.
-	plan.blocked.append(Rect2(-154, 74, 308, 26))
+	if street_rows:
+		# Only the unbroken deck over the tunnel can support a frontage.
+		# Both ramp mouths, both stair cuts and their approaches stay open.
+		for opening: Rect2 in Sewer.OPEN_DECK:
+			plan.blocked.append(opening.grow(4))
+		plan.blocked.append(Rect2(-34,74,68,26))
+	else:
+		plan.blocked.append(Rect2(-154,74,308,26))
 	plan.blocked.append(Rect2(-174, 96, 46, 38))
 	plan.blocked.append(Rect2(128, -134, 46, 38))
 	for e in s.vedges:
@@ -255,11 +266,17 @@ static func _club(s, life: Life, rng: RandomNumberGenerator, centre: Vector2, fa
 	_part(s, centre, facing, -8, 8, -6.4, -1.0, 0, 0.7, s.m(Color(0.2, 0.06, 0.18), 0.3, 0.4))
 	_part(s, centre, facing, -8, 8, -1.05, -0.95, 0.55, 0.68, neon, false)
 	_part(s, centre, facing, -9.2, 9.2, -6.38, -6.3, 4.4, 4.55, neon, false)
-	_part(s, centre, facing, -10.2, 10.2, 7.0, 7.3, 6.0, 8.8, s.m(Color(0.04, 0.02, 0.05)), false)
-	var front := _at(centre, facing, 0, 7.36)
-	_text(s, name, Vector3(front.x, 7.8, front.y), _yaw(facing), color, 1.5)
-	_text(s, "LIVE DANCERS  ·  NO REFUNDS", Vector3(front.x, 6.5, front.y), _yaw(facing), AMBER, 0.55)
-	Builder.add_arena_fill(s.root, Vector3(centre.x, 4.5, centre.y), color, 18.0)
+	_marquee_club(s, centre, facing, name, color)
+	var floors: Array = s.root.get_meta("vice_dance_floors",[])
+	floors.append([centre,facing])
+	s.root.set_meta("vice_dance_floors",floors)
+	var stage_lamp := OmniLight3D.new()
+	stage_lamp.position = Vector3(centre.x, 4.6, centre.y)
+	stage_lamp.light_color = color.lightened(0.15)
+	stage_lamp.light_energy = 0.69
+	stage_lamp.omni_range = 10.8
+	stage_lamp.shadow_enabled = false
+	s.root.add_child(stage_lamp)
 	# A bar down one side, tables and stools, and colour washing the stage.
 	var bar: StandardMaterial3D = s.m(Color(0.14, 0.07, 0.1), 0.5, 0.3)
 	_part(s, centre, facing, -9.4, -8.0, -0.2, 5.0, 0, 1.15, bar)
@@ -367,12 +384,25 @@ static func _shop(s, rng: RandomNumberGenerator, centre: Vector2, facing: Vector
 static func _clutter(s, rng: RandomNumberGenerator, at: Vector2) -> void:
 	var color: Color = NEONS[rng.randi() % NEONS.size()]
 	match rng.randi() % 4:
-		0:  # a stall with a lit counter
-			s.box(at.x - 2, at.x + 2, at.y - 1, at.y + 1, 0, 1.2, s.m(Color(0.2, 0.14, 0.16), 0.2, 0.6))
-			for x in [-1.9, 1.8]:
-				s.trim(at.x + x, at.x + x + 0.1, at.y - 0.9, at.y - 0.8, 1.2, 3.0, s.m(Color(0.3, 0.3, 0.34), 0.7, 0.3))
-			s.trim(at.x - 2.4, at.x + 2.4, at.y - 1.4, at.y + 1.4, 3.0, 3.2, s.m(color.darkened(0.5), 0.1, 0.6))
-			s.trim(at.x - 2.4, at.x + 2.4, at.y + 1.38, at.y + 1.42, 3.0, 3.1, _glow(s, color))
+		0:  # covered takeaway carts
+			var cart := Architecture.Site.Facade.new(s.root,Vector3(at.x,0,at.y))
+			var wood: StandardMaterial3D = s.m(Color("482821"),0.08,0.85)
+			var tin: StandardMaterial3D = s.m(Color("27222c"),0.25,0.74)
+			var lamp := _glow(s,Color("ffa04a"),0.85)
+			s.box(at.x-2,at.x+2,at.y-1,at.y+1,0,1.02,wood)
+			cart.panel(0,1.06,0,4.25,0.14,2.27,tin)
+			cart.panel(0,2.83,0,4.67,0.22,2.8,tin)
+			for side: float in [-1,1]:
+				for end: float in [-1,1]:
+					cart.panel(end*1.91,1.88,side*0.92,0.1,1.8,0.1,wood)
+				var front := Architecture.Site.Facade.new(s.root,Vector3(at.x,0,at.y+side*1.31),PI if side<0 else 0)
+				front.panel(0,2.59,0,4.55,0.58,0.16,wood)
+				front.sign_text("MIDNIGHT    /    SOBA",Vector3(0,2.6,0.093),0.31,Color("ffd091"))
+				for k in 5:
+					front.panel(-1.4+k*0.7,1.26,-0.74,0.52,0.25,0.39,wood if k%2 else tin)
+				front.panel(0,2.25,-0.38,3.74,0.08,0.14,lamp)
+			for k in 4:
+				Builder.add_detail_cylinder(s.root,"Soup",Vector3(at.x-1.44+k*0.96,1.44,at.y),0.38,0.33,0.58,tin)
 		1:  # a pair of vending machines
 			for x in [-1.3, 0.1]:
 				s.box(at.x + x, at.x + x + 1.2, at.y - 0.5, at.y + 0.5, 0, 2.2, s.m(Color(0.14, 0.15, 0.2), 0.6, 0.35))
@@ -491,11 +521,15 @@ static func _watch(s, life: Life, rng: RandomNumberGenerator) -> void:
 	]
 	for meta_at in s.root.get_meta("vice_market_wash", []):
 		washes.append([meta_at, Color(1.0, 0.55, 0.3), 2.8, 1.2])
+	if s.root.has_meta("vice_cabaret_count"):
+		for i in 6:
+			washes.append([Vector3(23+8*(i%2),2.8,-26-8*floori(i*0.5)),
+				Color("ff2452") if i%2 else Color("ff518e"), 1.54, TAU*2, 7.0])
 	for w in washes:
 		var wash := OmniLight3D.new()
 		wash.position = w[0]
 		wash.light_color = w[1]
-		wash.omni_range = 26.0
+		wash.omni_range = w[4] if w.size()>4 else 26.0
 		wash.light_energy = w[2]
 		wash.shadow_enabled = false
 		life.add_child(wash)
@@ -1075,6 +1109,9 @@ static func build(s) -> Life:
 				plan.blocked.append(lot.grow(4.0))
 			x += 26.0
 		z += 24.0
+	# Ground-floor leases precede disposable props. Re-scan the actual built
+	# walls and venue routes so the gaps between tower setbacks can be used.
+	_shop_rows(s, plan)
 	var placed := 0
 	for attempt in 1800:
 		if placed >= 150:
@@ -1158,6 +1195,9 @@ static func build(s) -> Life:
 	for i in 4:
 		life.crowd.add(["promoter", "idle", "phone", "idle"][i], _look(nightlife_rng, i % 2 == 0, false),
 			Vector3(75.2 + i * 1.3, 0, 20.4 - i * 0.27), -1.7 if i == 0 else 1.36)
+	for person in s.root.get_meta("vice_row_customers", []):
+		life.crowd.add(person[2], _look(nightlife_rng, nightlife_rng.randf()>0.46, false),person[0],person[1])
+	_night_crowd(s, life, nightlife_rng)
 	return life
 
 # The moving things that must not be re-surfaced, and the node that drives everything.
@@ -1173,3 +1213,410 @@ static func start(s, life: Life) -> void:
 	for mesh: MeshInstance3D in life.find_children("*", "MeshInstance3D", true, false):
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	s.root.add_child(life)
+
+# The four music houses have a deep threshold, a clear central doorway and
+# a high street wall. No post lands on the bar stools or the stage.
+static func _marquee_club(s, c: Vector2, f: Vector2, title: String, hue: Color) -> void:
+	var key := CLUBS.find(title)
+	var frame := Architecture.Site.Facade.new(s.root,Vector3(c.x,0,c.y),_yaw(f))
+	var black: StandardMaterial3D = s.m(Color("17131e"),0.22,0.76)
+	var wine: StandardMaterial3D = s.m(Color("511a32") if key%2==0 else Color("312044"),0.13,0.78)
+	var brass: StandardMaterial3D = s.m(Color("503020"),0.34,0.5)
+	var light := _glow(s,hue,0.82)
+	var bulb := _glow(s,Color("ffc079"),0.73)
+	var window := _glow(s,Color("ed8642"),0.36)
+	var h: float = [25,34,20,29][key]
+	var side_pitch := 1.0 if key%2 else -1.0
+	Architecture.mass(s,_foot(c,f,19.8,13.8),7.4,h,Architecture.Family.CLUB if key%2 else Architecture.Family.HOTEL,947+key,true)
+	for side: float in [-1,1]:
+		_part(s,c,f,side*3.2,side*9.4,6.15,7.0,0,6.0,black)
+		var alley := Architecture.Site.Facade.new(s.root,frame.frame*Vector3(side*10.03,0,0),_yaw(f)+side*PI/2)
+		_graffiti(s,alley,key*2+int(side>0),hue)
+		var dx := side*6.33
+		frame.panel(dx,2.72,7.04,5.73,4.91,0.14,wine)
+		for k in 15:
+			var x := dx+(k-7)*0.36
+			var rise := 2.6+1.95*absf(cos(k*0.29))
+			frame.panel(x,2.61,7.27,0.17,rise,0.47,brass if k%4==0 else black)
+			frame.panel(x,2.61,7.52,0.055,rise-0.25,0.04,light if k%2 else bulb)
+		frame.panel(dx,2.36,7.6,3.38,2.67,0.24,black)
+		frame.panel(dx,2.36,7.75,3.08,2.35,0.09,wine)
+		frame.sign_text("23:00" if side<0 else "B1 / 2F",Vector3(dx,2.78,7.83),0.52,Color("ffe8ba"))
+		frame.sign_text("DOORS" if side<0 else "VIP LOUNGE",Vector3(dx,1.98,7.83),0.34,hue.lightened(0.4))
+		# Velvet stage wings, fluted jambs and ceiling coves.
+		for n in 8:
+			frame.panel(side*(8.81-n*0.39),3.62,-6.12,0.43,6.65,0.38+0.34*(n%2),wine)
+		for n in 4:
+			frame.panel(side*(3.27+n*0.22),2.6,7.23-n*0.25,0.16,5.2,0.34,brass if n%2 else light)
+			if side > 0:
+				frame.panel(0,6.57,5-n*2.6,18.8,0.47,0.37,black)
+				frame.panel(0,6.3,5-n*2.6,17.8,0.065,0.2,light)
+		for n in 6:
+			frame.panel(side*(2.9+0.58*n),5.36,8.2,0.36,0.26,2.95,black)
+		frame.panel(dx,6.2,7.28,6.9,1.26,0.47,black)
+		frame.sign_text(["BLUE HOUR","CATWALK","EDEN SOUND","NIGHT RADIO"][key] if side<0 else "LIVE   /   18+",Vector3(dx,6.2,7.57),0.54,hue.lightened(0.5))
+		for n in range(3):
+			frame.panel(side*8.76,10.7+3.5*n,7.33,1.9,3.27,0.67,black)
+			frame.sign_text(["03","04","05"][n],Vector3(side*8.76,10.7+n*3.5,7.73),0.96,Color("ffc78b"))
+	Architecture.screen(s,frame.frame*Vector3(0,3.7,-5.93),_yaw(f),Vector2(11.3,5.05),1,"","")
+	# Faceted projecting marquee with a fan of lamps under the lip.
+	for tier in 3:
+		frame.panel(0,5.1+tier*0.24,8.31,11.0+tier*0.73,0.24,3.7-tier*0.43,black)
+		frame.panel(0,5.13+tier*0.24,10.19-tier*0.215,11.0+tier*0.73,0.085,0.095,light if tier!=1 else bulb)
+	for i in range(-8,9):
+		for row in 3:
+			frame.panel(i*0.61,4.92,7.7+row*1.01,0.105,0.09,0.13,bulb)
+	frame.panel(0,7.96,7.52,20.4,2.23,1.45,black)
+	frame.sign_text(title,Vector3(0,7.95,8.3),1.72,hue.lightened(0.34))
+	for i in range(-15,16):
+		frame.panel(i*0.64,6.98,8.29,0.11,0.11,0.12,bulb)
+	# Stacked upper lounges behind a sawtooth wall of angled fins.
+	for tier in 2:
+		var y := 10.8+3.45*tier
+		frame.panel(0,y,7.28,15.3,3.26,1.36,black)
+		for i in range(-7,8):
+			frame.panel(i,y,8.01,0.87,2.65,0.09,window if (i+tier+key)%5 in [0,1] else wine)
+			frame.panel(i,y,8.28,0.14,3.18,0.45,brass,0.17*side_pitch)
+		frame.panel(0,y-1.49,8.47,15.62,0.23,1.16,black)
+		frame.panel(0,y-1.59,9.08,15.4,0.055,0.08,light)
+	Architecture.screen(s,frame.frame*Vector3(0,19.75,7.92),_yaw(f),Vector2(14.2,7.1),[3,1,2,1][key],["NOIR","KITTEN FM","EDEN","VICE AUDIO"][key],"RESIDENTS   /   FRI - SUN",15)
+
+static func _shop_rows(s, plan: Plan) -> void:
+	var room := _plan(s,true)
+	room.blocked.append(Rect2(-45,-188,85,32))
+	room.blocked.append(Rect2(37,-21,9,10)) # clear the turn off the main strip
+	room.blocked.append(Rect2(132,37,9,10)) # Phosphor to the club loading steps
+	# These pedestrian approaches are also used outside the navigation
+	# graph. Keep the direct lines clear of shops, stalls and service props.
+	var market: Array = s.root.get_meta("vice_market_walk", [])
+	for layout: Plan in [room,plan]:
+		layout.blocked.append(Rect2(114,-25,39,10))
+		if market.size()==3:
+			var from: Vector3 = s.nav.mh_w
+			for point: Vector3 in market:
+				layout.paths.append([Vector2(from.x,from.z),Vector2(point.x,point.z)])
+				from = point
+	for item in s.pickups:
+		var at: Vector3 = item.pos
+		if at.y >= 0:
+			room.points.append(Vector2(at.x,at.z))
+	# Keep the street doors unobstructed and leave the full commuter apron.
+	for pt in [Vector2(30,-53.5),Vector2(-90,34),Vector2(-149,19),Vector2(60,-157)]:
+		room.blocked.append(Rect2(pt-Vector2(5,5),Vector2(10,10)))
+	var seed_rng := RandomNumberGenerator.new()
+	seed_rng.seed = 0x4730
+	var count := 0
+	# Fronts follow the walking streets rather than facing the nearest wall.
+	# Each line describes the centre of the row, outward normal and length.
+	var rows := [
+		[128,41,1,0,36],
+		[152,64,0,-1,30], [-91,84,0,-1,32], [-52,85,0,-1,29], [58,88,0,-1,35], [92,14,0,-1,24], [-100,67,0,-1,34],
+		[-45,66,0,1,29], [-139,55,-1,0,24], [-29,25,0,-1,24],
+		[76,-39,-1,0,36], [-57,-110,0,1,32], [63,129,0,1,30],
+		[-93,122,0,1,24], [105,-122,0,-1,28], [-211,93,1,0,27]]
+	# The lane runs straight from the strip to Club Vice. A paired reservation
+	# keeps the arch spanning two occupied fronts and the centre walkable.
+	var lane_w := Vector2(18,-34.5)
+	var lane_e := Vector2(36,-34.5)
+	var west := _foot(lane_w,Vector2.RIGHT,24,7)
+	var east := _foot(lane_e,Vector2.LEFT,24,7)
+	if room.clear_for(west.grow(0.55)) and room.clear_for(east.grow(0.55)):
+		for side in 2:
+			var lot := west if side==0 else east
+			var c := lane_w if side==0 else lane_e
+			var face := Vector2.RIGHT if side==0 else Vector2.LEFT
+			_bar_strip(s,c,face,side)
+			room.blocked.append(lot.grow(3.0))
+			plan.blocked.append(lot.grow(3.0))
+		_lane_lights(s)
+		room.blocked.append(Rect2(21,-51,12,40))
+		plan.blocked.append(Rect2(21,-51,12,40))
+		s.root.set_meta("vice_cabaret_count",8)
+	else:
+		push_warning("Vice District: missing cabaret row")
+	for entry in rows:
+		var c := Vector2(entry[0],entry[1])
+		var normal := Vector2(entry[2],entry[3])
+		var placed := false
+		for length in [entry[4],18,13]:
+			if placed:
+				break
+			for shift in [Vector2.ZERO,Vector2(0,2),Vector2(0,-2),Vector2(4,0),Vector2(-4,0),Vector2(0,4),Vector2(0,-4)]:
+				var at := _at(c,normal,shift.x,shift.y)
+				if _lease(s,plan,room,at,normal,length,count):
+					count += 1
+					placed = true
+					break
+	for attempt in 1100:
+		if count>=36:
+			break
+		var at := Vector2(seed_rng.randf_range(-224,224),seed_rng.randf_range(-132,132))
+		var normal := _to_road(room,at)
+		if _lease(s,plan,room,at,normal,18 if attempt<450 else 12,count):
+			count += 1
+	s.root.set_meta("vice_shopping_rows",count)
+
+static func _lease(s, plan: Plan, room: Plan, centre: Vector2, facing: Vector2, width: float, key: int) -> bool:
+	var lot := _foot(centre,facing,width,7.0)
+	if not room.clear_for(lot.grow(0.55)):
+		return false
+	var apron := _foot(centre+facing*1.3,facing,width+3,11)
+	room.blocked.append(apron.grow(1.65))
+	plan.blocked.append(apron)
+	var dark: StandardMaterial3D = s.m(Color("191923"),0.18,0.77)
+	var timber: StandardMaterial3D = s.m(Color("5b3525"),0.13,0.72)
+	var tile: StandardMaterial3D = s.m(Color("201e25"),0.11,0.68)
+	var zinc: StandardMaterial3D = s.m(Color("242128"),0.32,0.58)
+	var tungsten := _glow(s,Color("ffc376"),0.71)
+	var origin := Vector3(centre.x,0,centre.y)
+	var yaw := _yaw(facing)
+	var frame := Architecture.Site.Facade.new(s.root,origin,yaw)
+	if key < 15:
+		var customers: Array = s.root.get_meta("vice_row_customers", [])
+		for n in 2:
+			var spot := _at(centre,facing,-width*0.24+n*1.41,4.48+n*0.36)
+			customers.append([Vector3(spot.x,0,spot.y),yaw+0.18 if n==0 else yaw+1.18,"idle" if n==0 else "phone"])
+		s.root.set_meta("vice_row_customers",customers)
+	var bays := maxi(2,roundi(width/5.7))
+	var pitch := width/bays
+	var names := ["KUSHI 08","MOTH BAR","RAMEN","KOBALT","TAPE CLUB","NIGHT OWL","YUZU","HOT WIRE","LOAN 99","BEER HALL","SHIO","TAXI FM"]
+	# Recessed display bays with a continuous upper walkway. Roof, return
+	# walls and the shop cores are solid. Shelves stay behind the counter.
+	_part(s,centre,facing,-width/2,width/2,-3.5,1.96,0,4.1,dark)
+	_part(s,centre,facing,-width/2,width/2,1.96,3.5,0,1.02,timber)
+	_part(s,centre,facing,-width/2,width/2,-3.5,3.5,3.77,4.1,zinc)
+	frame.panel(0,0.017,4.78,width+0.8,0.031,2.56,tile)
+	frame.panel(0,0.045,6.05,width+0.75,0.066,0.14,zinc)
+	frame.panel(0,1.04,2.86,width,0.12,1.95,dark)
+	for n in bays:
+		var x := -width/2+(n+0.5)*pitch
+		var use := (key*5+n)%names.size()
+		var hue: Color = [Color("db3926"),Color("355573"),Color("d58839"),Color("196564")][use%4]
+		var cloth: StandardMaterial3D = s.m(hue,0,0.84)
+		var glow := _glow(s,hue.lightened(0.27),0.8)
+		var h := 7.3+3.16*((key+n*7)%4)
+		_part(s,centre,facing,x-pitch/2,x+pitch/2,-3.49,3.45,4.1,h,tile if use%2 else timber)
+		frame.panel(x,2.34,2.02,pitch-0.22,2.48,0.1,dark)
+		for k in 3:
+			frame.panel(x,1.51+k*0.59,2.24,pitch-0.28,0.09,0.5,zinc)
+			for item in 7:
+				var px := x+(item-3)*pitch/8
+				frame.panel(px,1.74+k*0.59,2.25,0.31,0.37,0.23,[timber,cloth,tile,tungsten][(item+k+use)%4])
+		for sign_x: float in [-1,1]:
+			frame.panel(x+sign_x*(pitch/2-0.1),2.28,3.26,0.2,3.04,0.31,timber)
+			var lamp: Vector3 = frame.frame*Vector3(x+sign_x*(pitch/2-0.56),2.74,3.85)
+			Builder.add_detail_cylinder(s.root,"Paper",lamp,0.18,0.23,0.62,tungsten if n%2 else glow)
+			Builder.add_detail_cylinder(s.root,"Tie",lamp+Vector3.UP*0.47,0.032,0.032,0.39,dark)
+		frame.panel(x,3.51,3.92,pitch,0.21,2.7,cloth)
+		frame.panel(x,3.21,5.2,pitch-0.07,0.5,0.14,cloth)
+		frame.panel(x,3.12,4.86,pitch-0.36,0.065,0.09,tungsten)
+		frame.panel(x,4.14,4.42,pitch-0.04,1.04,0.32,dark)
+		frame.panel(x,4.63,4.48,pitch-0.06,0.086,0.34,glow)
+		frame.sign_text(names[use],Vector3(x,4.15,4.61),0.55,Color("ffdfad"))
+		for y in range(6,int(h),3):
+			frame.panel(x,y,3.52,pitch-0.53,1.94,0.21,dark)
+			for j in 4:
+				frame.panel(x+(j-1.5)*(pitch-0.7)/4,y,3.65,(pitch-0.94)/4,1.63,0.065,tungsten if (key+n+y)%5==0 else tile)
+			frame.panel(x,y-0.97,3.95,pitch,0.18,1.13,zinc)
+			frame.panel(x,y-0.18,4.46,pitch,0.078,0.09,dark)
+			for j in 7:
+				frame.panel(x+(j-3)*pitch/7,y-0.59,4.46,0.045,0.83,0.055,dark)
+		frame.panel(x,h,0,pitch+0.04,0.24,7.45,zinc)
+		if use%3==0:
+			var tank: Vector3 = frame.frame*Vector3(x,h+1.24,-1.2)
+			Builder.add_detail_cylinder(s.root,"Cistern",tank,1.21,1.21,2.45,timber)
+			for band in [-0.98,0.1,1.03]:
+				Builder.add_detail_cylinder(s.root,"Band",tank+Vector3.UP*band,1.25,1.25,0.11,dark)
+			Builder.add_detail_cylinder(s.root,"Cap",tank+Vector3.UP*1.54,0.14,1.35,0.66,zinc)
+		elif use%3==1:
+			for side: float in [-1,1]:
+				frame.panel(x+side*pitch*0.25,h+0.55,0,pitch*0.54,0.21,7.38,dark,-side*atan(2.0/pitch))
+			frame.panel(x,h+1.07,0,0.19,0.22,7.42,cloth)
+		else:
+			frame.panel(x,h+0.54,-1.15,2.8,1.12,2.04,dark)
+			for k in 5:
+				frame.panel(x,h+0.22+k*0.17,-0.08,2.61,0.075,0.1,zinc)
+		if n==0 or n==bays-1:
+			var blade := Architecture.Site.Facade.new(s.root,frame.frame*Vector3(x,6.6,5.4),yaw+PI/2)
+			blade.panel(0,0,0,1.38,3.78,0.28,cloth)
+			for offset in [-1.56,0.3]:
+				blade.panel(0.94,offset,0,2.08,0.15,0.17,dark)
+			for side: float in [-1,1]:
+				var face := Architecture.Site.Facade.new(s.root,blade.frame.origin,yaw+side*PI/2)
+				face.sign_text("B\nA\nR" if use%2 else "2\n4\nH",Vector3(0,0,0.155),0.73,Color("ffe3af"))
+		# Shuttered receiving bay on the service lane.
+		frame.panel(x,1.63,-3.53,pitch-0.6,3.22,0.13,zinc)
+		for k in 10:
+			frame.panel(x,0.28+k*0.3,-3.62,pitch-0.75,0.045,0.08,dark)
+		frame.panel(x,3.38,-3.91,pitch-0.44,0.16,1.06,tile)
+		frame.panel(x,3.29,-4.23,1.72,0.05,0.07,tungsten)
+		frame.panel(x+pitch*0.42,h/2,-3.67,0.14,h,0.17,zinc)
+		for end: float in [-1,1]:
+			if (end<0 and n==0) or (end>0 and n==bays-1):
+				var turn := Architecture.Site.Facade.new(s.root,frame.frame*Vector3(end*width/2,0,0),yaw+end*PI/2)
+				for k in 7:
+					turn.panel(-3+k,h/2,0.13,0.22,h,0.34,dark)
+				turn.panel(0,4,0.34,6.42,2.91,0.32,cloth)
+				turn.sign_text(names[use],Vector3(0,4.26,0.53),0.73,Color("ffeab5"))
+				turn.sign_text("OPEN   /   18 - 05",Vector3(0,3.44,0.53),0.31,Color("ffeab5"))
+	return true
+
+# Cabaret fronts share a party wall and an upper gallery. Each has a
+# recessed stage and a street-level apron. The central lane is never gated.
+static func _bar_strip(s, c: Vector2, facing: Vector2, bank: int) -> void:
+	var yaw := _yaw(facing)
+	var front := Architecture.Site.Facade.new(s.root,Vector3(c.x,0,c.y),yaw)
+	var ink: StandardMaterial3D = s.m(Color("110c15"),0.22,0.64)
+	var tile: StandardMaterial3D = s.m(Color("2d202d"),0.16,0.77)
+	var brass: StandardMaterial3D = s.m(Color("804231"),0.33,0.47)
+	var glow := _glow(s,Color("ffa65e"),0.94)
+	var names := ["HONEY TRAP","BANG BANG","RED FOX","ROOM 09","PINK TIGER","GOGO 66","BAD LUCK","KISS KISS"]
+	var palette := [Color("ff2047"),Color("f22d91"),Color("ff5530"),Color("b868ed")]
+	_part(s,c,facing,-12,12,-3.5,-2.85,0,5.4,ink)
+	_part(s,c,facing,-12,12,-3.5,3.5,5,5.4,tile)
+	for j in 5:
+		var x := -12.0+j*6
+		_part(s,c,facing,x-0.095,x+0.095,-2.85,3.32,0,5,ink)
+		front.panel(x,2.54,3.4,0.28,5.04,0.27,brass)
+		front.panel(x,2.61,3.57,0.056,4.66,0.09,glow)
+	for j in 4:
+		var idx := j+4*bank
+		var x := j*6.0-9.0
+		var hue: Color = palette[(j+bank)%4]
+		var tube := _glow(s,hue,0.87)
+		var velvet: StandardMaterial3D = s.m(hue.darkened(0.72),0.03,0.84)
+		var h := 10.6+3.1*posmod(j*3+bank,4)
+		_part(s,c,facing,x-3,x+3,-3.5,3.45,5.4,h,velvet)
+		_part(s,c,facing,x-2.8,x+2.8,-2.86,0.66,0,0.4,ink)
+		front.panel(x,0.31,0.7,5.61,0.075,0.057,tube)
+		front.panel(x,0.05,1.97,5.55,0.04,2.46,tile)
+		front.panel(x,2.44,-2.75,5.62,4.75,0.11,velvet)
+		# Ribbed velvet curtains frame a small stage. Alternating bars have
+		# sunbursts and backlit concentric rings.
+		for side: float in [-1,1]:
+			for k in 5:
+				front.panel(x+side*(2.77-0.19*k),2.43,-2.47,0.21,4.48,0.37+0.19*(k%2),velvet if k%2 else ink)
+			var rod: Vector3 = front.frame*Vector3(x+side*1.87,2.58,-0.65)
+			Builder.add_detail_cylinder(s.root,"Chrome",rod,0.047,0.047,4.4,brass)
+			front.panel(x+side*2.68,2.5,3.38,0.075,4.91,0.14,tube)
+			front.panel(x+side*2.67,1.05,2.08,0.44,2.1,1.37,ink)
+			for k in 3:
+				front.panel(x+side*2.67,0.65+k*0.27,2.8,0.41,0.055,0.058,brass)
+		for k in 16:
+			var a := k*TAU/16
+			var radius := 1.48 if j%2 else 1.25+0.21*(k%2)
+			front.panel(x+radius*cos(a),2.56+radius*sin(a),-2.28,0.68,0.081,0.11,tube,a+PI/2 if j%2 else a)
+		front.sign_text("18+" if idx%2 else "GO GO",Vector3(x,2.81,-2.12),0.54,Color("ffcd8d"))
+		front.panel(x,4.15,3.94,5.95,0.24,2.5,ink)
+		front.panel(x,4.85,5.09,5.95,1.42,0.24,ink)
+		front.sign_text(names[idx],Vector3(x,4.9,5.25),0.73,hue.lightened(0.65))
+		for y in [4.19,5.57]:
+			front.panel(x,y,5.25,5.98,0.072,0.08,tube)
+		for n in range(12):
+			front.panel(x-2.64+n*0.48,4.01,5.08,0.108,0.09,0.115,glow)
+		for y in range(7,int(h),3):
+			front.panel(x,y,3.53,5.32,2.42,0.18,ink)
+			for k in 6:
+				front.panel(x-2.1+k*0.84,y,3.65,0.75,2.09,0.09,velvet if k%3 else tube)
+			front.panel(x,y-1.12,4.1,5.99,0.21,1.76,ink)
+			front.panel(x,y-0.23,4.88,5.96,0.09,0.12,brass)
+			for k in 10:
+				front.panel(x-2.7+k*0.6,y-0.66,4.88,0.04,0.92,0.08,brass)
+		front.panel(x,h,0,6,0.22,7.61,ink)
+		var blade_pos: Vector3 = front.frame*Vector3(x+2.39,7.93,5.15)
+		for end: float in [-1,1]:
+			var blade := Architecture.Site.Facade.new(s.root,blade_pos,yaw+end*PI/2)
+			if end>0:
+				blade.panel(0,0,0,1.78,4.46,0.25,ink)
+				blade.panel(-0.84,0,0,0.091,4.46,0.29,tube)
+				for y in [-1.9,1.9]:
+					blade.panel(1.13,y,0,1.65,0.15,0.18,brass)
+			blade.sign_text("G\nO\nG\nO" if idx%2 else "B\nA\nR",Vector3(0,0,0.16),0.77,hue.lightened(0.48))
+		var rear := Architecture.Site.Facade.new(s.root,front.frame*Vector3(x,0,-3.56),yaw+PI)
+		for slat in 15:
+			rear.panel(0,0.13+slat*0.18,0.03,5.61,0.145,0.13,tile)
+		_graffiti(s,rear,idx,hue)
+		for z in [0.0,2.0]:
+			front.panel(x,4.84,z,4.65,0.12,0.19,tube)
+	for edge: float in [-1,1]:
+		var end := Architecture.Site.Facade.new(s.root,front.frame*Vector3(edge*12.14,0,0),yaw+edge*PI/2)
+		_graffiti(s,end,bank+2,Color("fb264a"))
+		end.panel(0,3.8,0.04,6.92,0.93,0.21,ink)
+		end.sign_text("GO GO   /   OPEN LATE",Vector3(0,3.8,0.19),0.44,Color("ffac6c"))
+
+static func _graffiti(s, face, idx: int, hue: Color) -> void:
+	var at: Vector3 = face.frame.origin
+	var yaw := atan2(face.frame.basis.z.x,face.frame.basis.z.z)
+	Architecture.tag(s,at+face.frame.basis.z*0.18+Vector3.UP*1.46,yaw,Vector2(5.6,2.87),hue,452+idx)
+	Architecture.tag(s,at+face.frame.basis.z*0.21+Vector3.UP*1.37,yaw,Vector2(4.8,2.35),Color("66bfc0"),891+idx,-1)
+	var ink: StandardMaterial3D = s.m(Color("100b11"))
+	var paint := _glow(s,Color("ffdf96"),0.55)
+	var text: String = ["EAT THE RICH","NO RENT","SINNER","VICE CITY LIMITS","LUST","NO GODS","BITE BACK","KISS OF DEBT"][idx%8]
+	var label := _text(s,text,face.frame*Vector3(0,1.43,0.25),yaw,Color("ffd478"),0.54)
+	label.basis = face.frame.basis*Basis(Vector3.BACK,0.13)
+	face.panel(0,2.97,0.17,5.84,0.32,0.54,ink)
+	face.panel(0,2.78,0.31,2.81,0.042,0.12,paint)
+	for k in 6:
+		face.panel(-2.34+0.18*k,2.02+0.08*(k%3),0.22,0.31,0.44,0.024,paint if k%3==0 else ink,0.29*(k%3-1))
+
+static func _lane_lights(s) -> void:
+	var gate := Architecture.Site.Facade.new(s.root,Vector3(27,0,-22.12))
+	var ink: StandardMaterial3D = s.m(Color("200d1a"),0.23,0.7)
+	var red := _glow(s,Color("ff153b"),0.89)
+	var warm := _glow(s,Color("ffb963"),1.18)
+	gate.panel(0,6.45,0,14.95,2.1,0.52,ink)
+	gate.sign_text("R U B Y    R O W",Vector3(0,6.56,0.3),1.21,Color("ff4968"))
+	for edge: float in [-1,1]:
+		gate.panel(0,6.45+edge,0.3,15.19,0.11,0.13,red)
+		gate.panel(edge*6.02,3.12,0,0.26,6.24,0.36,ink)
+		gate.panel(edge*6.02,3.12,0.22,0.081,6.24,0.09,red)
+		for k in 10:
+			gate.panel(edge*(4.94+k*0.23),6.49,0.32,0.12,0.12,0.11,warm)
+	for row in 5:
+		var z := -24.4-5.1*row
+		for n in range(-7,8):
+			var x := 0.72*n
+			var y := 5.32+0.035*x*x
+			gate.panel(x,y,z+22.12,0.79,0.049,0.058,ink,atan(0.07*x))
+			if n%2==0:
+				var at := Vector3(27+x,y-0.33,z)
+				Builder.add_detail_cylinder(s.root,"Ruby",at,0.19,0.24,0.58,red if (row+n)%3 else warm)
+				for dy in [-0.29,0.29]:
+					Builder.add_detail_cylinder(s.root,"Ring",at+Vector3.UP*dy,0.158,0.158,0.061,ink)
+		for sign_x: float in [-1,1]:
+			gate.panel(4.82*sign_x,0.015,z+22.12,1.24,0.024,5.09,ink)
+			gate.panel(4.37*sign_x,0.04,z+22.12,0.064,0.014,5.06,red)
+
+static func _night_crowd(s, life: Life, rng: RandomNumberGenerator) -> void:
+	var crowd := func(at: Vector2,y: float,yaw: float,role: String,stage := false) -> void:
+		var female := stage or rng.randf()<0.54
+		var guest = life.crowd.add(role,_look(rng,female,stage),Vector3(at.x,y,at.y),yaw)
+		guest.set_meta("nightlife",true)
+	for entry in s.root.get_meta("vice_dance_floors",[]):
+		var c: Vector2 = entry[0]
+		var f: Vector2 = entry[1]
+		for side: float in [-1,1]:
+			for offset in [Vector2(1.54,0.31), Vector2(2.81,0.65), Vector2(4.37,0.25),
+					Vector2(1.61,2.18), Vector2(4.86,3.17), Vector2(3.53,1.91), Vector2(2.85,3.12)]:
+				var spot := _at(c,f,side*offset.x,offset.y)
+				crowd.call(spot,0,_yaw(f)+rng.randf_range(-0.84,0.84),"dance")
+			crowd.call(_at(c,f,side*3.94,8.33),0,_yaw(f)+side*1.09,"promoter")
+			crowd.call(_at(c,f,side*5.44,8.97),0,_yaw(f)-side*1.17,"talk")
+	if s.root.get_meta("vice_cabaret_count",0)>0:
+		for side: float in [-1,1]:
+			for k in 4:
+				var z := -43.5+k*6
+				var yaw := -side*PI/2
+				crowd.call(Vector2(27+side*9.41,z),0.4,yaw+PI,"dance",true)
+				crowd.call(Vector2(27+side*7.4,z-0.83),0.09,yaw,"dance")
+				crowd.call(Vector2(27+side*6.51,z+0.98),0.09,yaw+0.43,"dance")
+				crowd.call(Vector2(27+side*4.42,z-1.36),0.05,yaw-0.6,"dance" if k%2 else "talk")
+				crowd.call(Vector2(27+side*3.38,z+1.78),0,yaw-0.84,"dance")
+				crowd.call(Vector2(27+side*3.46,z+0.28),0,yaw+0.62,"smoke" if k%2 else "promoter")
+	# The dance pit surrounds Afterlife's cover islands with clear crossing aisles.
+	for centre in [Vector2(65,44), Vector2(65,52), Vector2(74,44), Vector2(74,52), Vector2(83,45), Vector2(83,51)]:
+		var phase := rng.randf() * TAU
+		for k in 5:
+			var direction := Vector2.from_angle(phase + k * TAU / 5)
+			var spot: Vector2 = centre + direction * rng.randf_range(1.12, 1.65)
+			crowd.call(spot,0,_yaw(direction) + rng.randf_range(-0.58,0.58),"dance")
