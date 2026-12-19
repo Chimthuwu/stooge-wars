@@ -810,8 +810,8 @@ func _bot_on_foot(bot, plan: Dictionary) -> void:
 func _bot_drive(bot, vehicle, plan: Dictionary, delta: float) -> void:
 	var target = bot.player
 	var goal: Vector3 = vehicle.global_position if target == null or not is_instance_valid(target) or target == bot.bot else target.global_position
-	var nodes: Dictionary = game.arena_info.get("vehicle_nodes", {})
-	var edges: Array = game.arena_info.get("vehicle_edges", [])
+	var nodes: Dictionary = game.arena_info.get("vehicle_ai_nodes", game.arena_info.get("vehicle_nodes", {}))
+	var edges: Array = game.arena_info.get("vehicle_ai_edges", game.arena_info.get("vehicle_edges", []))
 	plan.route_wait = float(plan.route_wait) - delta
 	if not nodes.is_empty() and (float(plan.route_wait) <= 0.0 or plan.route.is_empty()):
 		plan.route_wait = 1.5

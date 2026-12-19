@@ -108,7 +108,29 @@ static func build(root: Node3D) -> Dictionary:
 	Site.join_static(root)
 	Life.start(s, life)
 	Architecture.atmosphere(s)
-	return s.info(-26.0)
+	var info := s.info(-26.0)
+	s.vnodes = s.vnodes.duplicate()
+	s.vedges = s.vedges.duplicate()
+	_strip_turns(s)
+	info["vehicle_ai_nodes"] = s.vnodes
+	info["vehicle_ai_edges"] = s.vedges
+	return info
+
+# Keep the painted and reserved road unchanged. AI needs a rounded line
+# across each junction so a car can line up with the strip before accelerating.
+static func _strip_turns(s: Site) -> void:
+	for direction in [-1, 1]:
+		var west: bool = direction < 0
+		var prefix := "west_strip" if west else "east_strip"
+		var from := "w_85" if west else "e_85"
+		var to := "cs_w" if west else "cs_e"
+		var chain := [from]
+		for point in [Vector2(180, 32), Vector2(178, 18), Vector2(173, 8), Vector2(163, 2), Vector2(150, 0)]:
+			var id := "%s_%d" % [prefix, chain.size()]
+			s.vnode(id, Vector3(point.x * direction, 0.3, point.y))
+			chain.append(id)
+		chain.append(to)
+		s.vchain(chain)
 
 # A deep proscenium around the existing six-metre openings. Recesses and
 # fins sit beside the door or above the lintel, clear of the strip.
