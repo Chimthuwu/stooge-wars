@@ -41,11 +41,16 @@ func _run() -> void:
 	while game.warming:
 		await process_frame
 	game.arena_choice = MapCatalog.VICE_DISTRICT
-	game.mp.bot_count = 0
+	game.mp.configure(false, 0, 0, false)
 	game.mp.vehicles_on = true
 	game._build_arena()
+	game._start_match()
+	while game.warming:
+		await process_frame
 	game.game_state = "playing"
 	Engine.time_scale = 2.0
+	if DisplayServer.get_name() == "headless":
+		Engine.max_fps = 0
 	await _ticks(25)
 	var arena: Node3D = game.arena_root
 	var life: Node3D = arena.get_node("ViceLife")
@@ -68,22 +73,113 @@ func _run() -> void:
 	life.t = 25.0
 	await _ticks(3)
 	_check("Vice Central train leaves on existing tracks", life.train.position.x > 120.0)
-	life.crowd._own_clock = 2.0
-	_place(Vector3(-105.0, -16.0, -8.3))
-	await _ticks(15)
-	var aboard := await _walk(Vector3(-105.0, -16.0, -13.0), 110)
-	_check("player boards open metro at Orbit Street", aboard)
-	for tick in 900:
-		if metro.state(metro.clock()).station == 1:
-			break
-		await physics_frame
-	_check("metro carries player to Harbour Gate", game.player.global_position.x > 91.0 and game.player.global_position.y > -16.7)
-	await _ticks(35)
-	_check("player exits open metro at Harbour Gate", await _walk(Vector3(95.0, -16.0, -8.25), 110))
+	await _exploration(arena)
+	await _metro_loop(metro)
 	await _vehicle_routes()
 	print("RESULT vice_district_check passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed > 0 else 0)
 
+
+func _route(points: Array) -> bool:
+	for point: Vector3 in points:
+		var reached := await _walk(point, 420)
+		if not reached or absf(game.player.global_position.y - point.y) > 0.65:
+			print("ROUTE expected ", point, " reached ", game.player.global_position.snappedf(0.01))
+			return false
+		for tick in 25:
+			var planar: Vector3 = game.player.velocity
+			planar.y = 0.0
+			if planar.length_squared() < 0.25:
+				break
+			await physics_frame
+	return true
+
+func _exploration(arena: Node3D) -> void:
+	var bar: Array = arena.get_meta("vice_listening_route", [])
+	_check("404 Listening Bar has two thresholds and a through aisle", bar.size() == 3)
+	if bar.size() == 3:
+		_place(bar[0])
+		await _ticks(15)
+		_check("walk into 404 from Lantern Row and out the service door", await _route([bar[1], bar[2]]))
+		_check("walk back through 404 to Lantern Row", await _route([bar[1], bar[0]]))
+	var nodes: Dictionary = game.arena_info.nav_nodes
+	_place(nodes.cable_foot)
+	await _ticks(20)
+	_check("walk up Cable Steps and onto the central skywalk",
+		await _route([nodes.cable_landing, nodes.cable_turn, nodes.cable_skywalk]))
+	_check("walk back down Cable Steps to street level",
+		await _route([nodes.cable_turn, nodes.cable_landing, nodes.cable_foot]))
+
+func _wait_for_open(metro: Node3D, station: int) -> bool:
+	for tick in 1600:
+		var now: Dictionary = metro.state(metro.clock())
+		if now.station == station and now.open >= 0.99 and now.waited <= 6.0:
+			return true
+		await physics_frame
+	return false
+
+func _metro_loop(metro: Node3D) -> void:
+	var nodes: Dictionary = game.arena_info.nav_nodes
+	_place(nodes.mh_w)
+	await _ticks(20)
+	_check("walk from Orbit Street down both flights to the platform", await _route([
+		nodes.mf_w, nodes.mc_w, nodes.mt_w, nodes.mb_w, nodes.mp_w, Vector3(-105.0, -16.0, -8.3)]))
+	for leg in 4:
+		var from := leg % 2
+		var to := 1 - from
+		var origin: String = "Orbit Street" if from == 0 else "Harbour Gate"
+		var destination: String = "Harbour Gate" if from == 0 else "Orbit Street"
+		var door_x: float = metro.stops[from] - 5.0
+		var berth: float = metro.stops[to] - 5.0
+		var ready := await _wait_for_open(metro, from)
+		_check("%s boarding window opens on leg %d" % [origin, leg + 1], ready)
+		if not ready:
+			return
+		_check("player boards at %s on leg %d" % [origin, leg + 1], await _route([Vector3(door_x, -16.0, -13.0)]))
+		# Let the normal movement controller finish braking after crossing the threshold.
+		await _ticks(15)
+		var aboard_x: float = game.player.global_position.x - metro.carriage.position.x
+		var secured := true
+		var rode := false
+		for tick in 950:
+			var now: Dictionary = metro.state(metro.clock())
+			var car_x: float = metro.carriage.position.x
+			if car_x > metro.stops[0] + 0.1 and car_x < metro.stops[1] - 0.1:
+				rode = true
+				secured = secured and metro.doors.all(func(door): return is_equal_approx(door.shape.position.x, door.x))
+			if now.station == to and now.open >= 0.99:
+				break
+			await physics_frame
+		var expected: float = metro.stops[to] + aboard_x
+		_check("doors stay shut in motion and shuttle carries player to %s on leg %d (x %.2f / %.2f)" % [
+			destination, leg + 1, game.player.global_position.x, expected],
+			rode and secured and absf(game.player.global_position.x - expected) < 0.8 and game.player.global_position.y > -16.65)
+		_check("player exits onto %s platform on leg %d" % [destination, leg + 1],
+			await _route([Vector3(berth, -16.0, -8.3)]))
+		if leg == 0:
+			_check("walk from Harbour Gate platform to its street exit", await _route([
+				nodes.mp_e, Vector3(114.0, -16.0, -4.0), nodes.mt_e, nodes.mc_e, nodes.mf_e, nodes.mh_e]))
+			_check("walk back from Harbour Gate street to the boarding line", await _route([
+				nodes.mf_e, nodes.mc_e, nodes.mt_e, nodes.mb_e, nodes.mp_e, Vector3(berth, -16.0, -8.3)]))
+	await _check_closing_threshold(metro)
+	_check("walk from Orbit Street platform back to the casino side", await _route([
+		nodes.mp_w, Vector3(-114.0, -16.0, -4.0), nodes.mt_w, nodes.mc_w, nodes.mf_w, nodes.mh_w]))
+
+func _check_closing_threshold(metro: Node3D) -> void:
+	if not await _wait_for_open(metro, 0):
+		_check("Orbit Street doors reopen for the threshold check", false)
+		return
+	for tick in 330:
+		var now: Dictionary = metro.state(metro.clock())
+		if now.station == 0 and now.waited >= 8.5:
+			break
+		await physics_frame
+	var plane: float = metro.carriage.global_position.z + metro.WIDTH * 0.5
+	game.player.global_position = Vector3(-105, -15.98, plane + 0.15)
+	game.player.velocity = Vector3.ZERO
+	await _ticks(60)
+	_check("closing leaves move a rider on the seam to the platform", game.player.global_position.z > plane + 0.45
+		and game.player.global_position.y > -16.5 and absf(game.player.global_position.x + 105.0) < 0.7)
 
 func _vehicle_routes() -> void:
 	var vehicles: Array = game.riding.manager.all()

@@ -10,6 +10,9 @@ const PLATFORM := -16.0
 const BED := -17.0
 const HALL := -8.0
 const TRACK_Z := -13.6
+const NAMES := ["ORBIT STREET", "HARBOUR GATE"]
+const EXITS := ["CASINO STRIP / LANTERN ROW", "PHOSPHOR ELECTRONICS / AFTERLIFE"]
+const PALETTE := [Color("ffbd77"), Color("68e0d2")]
 # Street holes (stair down to the ticket hall) and holes in the hall floor (stair to the platform).
 const ENTRANCES := [Rect2(-118, 10, 20, 4), Rect2(98, 10, 20, 4)]
 const DOWNS := [Rect2(-110, -6, 20, 4), Rect2(90, -6, 20, 4)]
@@ -19,7 +22,7 @@ const HALLS := [Rect2(-120, -6, 34, 22), Rect2(86, -6, 34, 22), Rect2(-87, 2, 8,
 static func build(s) -> void:
 	var tile: StandardMaterial3D = s.m(Color(0.2, 0.22, 0.24), 0.1, 0.4)
 	var dark: StandardMaterial3D = s.m(Color(0.08, 0.08, 0.1), 0.2, 0.8)
-	var steel: StandardMaterial3D = s.m(Color(0.42, 0.44, 0.5), 0.7, 0.3)
+	var steel: StandardMaterial3D = s.m(Color("363943"), 0.43, 0.52)
 	var white: StandardMaterial3D = s.m(Color(0.9, 0.95, 1.0), 0.0, 0.4, 2.0)
 	var yellow: StandardMaterial3D = s.m(Color(1.0, 0.75, 0.1), 0.0, 0.4, 1.2)
 	var red: StandardMaterial3D = s.m(Color(1.0, 0.15, 0.2), 0.0, 0.4, 2.0)
@@ -39,7 +42,7 @@ static func build(s) -> void:
 	for i in 2:
 		var tile_band: StandardMaterial3D = s.m(Color("82694b") if i == 0 else Color("326d68"), 0.16, 0.57)
 		var side := -1.0 if i == 0 else 1.0
-		var name_: String = ["ORBIT STREET", "HARBOUR GATE"][i]
+		var name_: String = NAMES[i]
 		var x0 := -125.0 if i == 0 else 75.0
 		var x1 := x0 + 50.0
 		var mid := (x0 + x1) * 0.5
@@ -49,6 +52,7 @@ static func build(s) -> void:
 		s.box(x0 - 0.6, x0, -10.4, 2.6, BED, -10.0, tile)
 		s.box(x1, x1 + 0.6, -10.4, 2.6, BED, -10.0, tile)
 		s.trim(x0, x1, -10.4, -10.0, PLATFORM, PLATFORM + 0.02, yellow)
+		_platform_address(s, i, mid, steel, dark)
 		for x in [x0 + 8.0, x0 + 20.0, x1 - 20.0, x1 - 8.0]:
 			s.box(x - 0.4, x + 0.4, -1.0, -0.2, PLATFORM, -10.0, steel)
 			s.trim(x - 3.0, x - 1.0, 0.8, 1.6, PLATFORM + 0.4, PLATFORM + 0.55, steel)
@@ -77,6 +81,7 @@ static func build(s) -> void:
 		s.box(side * 112.0 - 2.0, side * 112.0 + 2.0, -5.4, -4.2, HALL, HALL + 1.2, steel)
 		_sign(s, "TICKETS", Vector3(side * 112.0, HALL + 2.6, -5.9), 0.0, Color(0.1, 0.85, 1.0), 0.8)
 		_sign(s, "%s  ·  PLATFORM BELOW" % name_, Vector3(side * 100.0, HALL + 4.2, -5.9), 0.0, Color(1.0, 0.75, 0.2), 0.7)
+		_sign(s, "EXIT / " + EXITS[i], Vector3(mid, HALL + 2.25, 15.92), PI, PALETTE[i], 0.43)
 		_sign(s, "TO SEWERS  ·  STAFF ONLY", Vector3(side * 86.3, HALL + 3.2, 6.0), -side * PI * 0.5, Color(0.5, 1.0, 0.25), 0.5)
 		for x in [side * 92.0, side * 106.0]:
 			s.trim(x - 2.0, x + 2.0, 4.0, 4.5, -1.12, -1.0, white)
@@ -106,12 +111,47 @@ static func build(s) -> void:
 		for z in [e.position.y - 0.4, e.end.y + 0.1]:
 			s.box(far - 0.15, far + 0.15, z, z + 0.3, 0.0, 4.0, steel)
 		s.trim(far - 0.2, far + 0.2, e.position.y - 0.4, e.end.y + 0.4, 3.4, 4.6, dark)
-		_sign(s, "M  %s" % name_, Vector3(far + 0.25 * side, 4.0, 12.0), side * PI * 0.5, Color(0.1, 0.85, 1.0), 0.7)
-		_sign(s, "M  %s" % name_, Vector3(far - 0.25 * side, 4.0, 12.0), -side * PI * 0.5, Color(0.1, 0.85, 1.0), 0.7)
-		Builder.add_arena_fill(s.root, Vector3(mid, -12.0, -5.0), Color(0.8, 0.9, 1.0), 24.0)
-		Builder.add_arena_fill(s.root, Vector3(side * 100.0, -4.0, 6.0), Color(1.0, 0.8, 0.5), 20.0)
+		var signal_mat: StandardMaterial3D = s.m(PALETTE[i], 0.0, 0.5, 0.68)
+		_sign(s, "M  %s" % name_, Vector3(far + 0.25 * side, 4.0, 12.0), side * PI * 0.5, PALETTE[i], 0.7)
+		_sign(s, "M  %s" % name_, Vector3(far - 0.25 * side, 4.0, 12.0), -side * PI * 0.5, PALETTE[i], 0.7)
+		if i == 0:
+			s.trim(far - 0.21, far + 0.21, 9.49, 14.51, 4.50, 4.59, signal_mat)
+			s.trim(far - 0.21, far + 0.21, 9.49, 14.51, 3.45, 3.53, signal_mat)
+		else:
+			for z in [9.54, 14.39]:
+				for n in 3:
+					s.trim(far - 0.35 - n * 0.15, far + 0.35 + n * 0.15,
+						z - 0.06, z + 0.06, 2.8 + n * 0.27, 2.94 + n * 0.27, signal_mat)
+		_sign(s, EXITS[i], Vector3(far - 0.26 * side, 3.32, 12.0), -side * PI * 0.5, PALETTE[i], 0.29)
+		var fill := Color("efc69b") if i == 0 else Color("9bd9de")
+		Builder.add_arena_fill(s.root, Vector3(mid, -12.0, -5.0), fill, 24.0)
+		Builder.add_arena_fill(s.root, Vector3(side * 100.0, -4.0, 6.0), fill, 20.0)
+		var suffix := "orbit" if i == 0 else "harbour"
+		s.root.set_meta("vice_" + suffix + "_exit", [Vector3(far + 4.4 * side, 0.35, 12), Vector3(far - 4.0 * side, 2.6, 12)])
+		s.root.set_meta("vice_" + suffix + "_platform", [Vector3(mid - 7.0, PLATFORM + 0.2, -6.8), Vector3(mid + 6.0, PLATFORM + 2.0, -10.0)])
 
-static func _sign(s, text: String, at: Vector3, yaw: float, color: Color, height: float) -> void:
+static func _platform_address(s, station: int, mid: float, steel: StandardMaterial3D, dark: StandardMaterial3D) -> void:
+	# Thinner end of the platform lip reaches the train floor, leaving room for
+	# the carriage's walls beside the platform during arrival and departure.
+	var lit: StandardMaterial3D = s.m(PALETTE[station], 0.0, 0.52, 0.55)
+	for door_x in [mid - 5.0, mid + 5.0]:
+		s.box(door_x - 2.02, door_x + 2.02, -10.62, -10.37, PLATFORM - 0.18, PLATFORM, steel)
+		s.trim(door_x - 1.9, door_x + 1.9, -10.40, -9.87, PLATFORM, PLATFORM + 0.035, lit)
+		s.trim(door_x - 1.2, door_x + 1.2, -9.15, -9.03, PLATFORM, PLATFORM + 0.021, lit)
+	# At the ends a curb gives anyone knocked down to the rail bed a way up.
+	for x in [mid - 22.0, mid + 22.0]:
+		s.box(x - 1.12, x + 1.12, -10.82, -10.39, BED, BED + 0.53, steel)
+		s.trim(x - 1.09, x + 1.09, -10.8, -10.75, BED + 0.47, BED + 0.54, lit)
+	for x in [mid - 5.0, mid + 5.0]:
+		s.trim(x - 3.8, x + 3.8, -10.38, -10.03, -12.47, -11.53, dark)
+		_sign(s, ("01" if station == 0 else "02") + "  /  BOARD HERE", Vector3(x, -11.79, -9.98), 0.0, PALETTE[station], 0.33)
+	var label := _sign(s, "SERVICE STARTING", Vector3(mid, -12.06, -9.97), 0.0, PALETTE[station], 0.35)
+	label.name = "MetroDeparture%d" % station
+	s.trim(mid - 6.8, mid + 6.8, -10.36, -10.02, -12.36, -11.88, dark)
+	for x in [mid - 19.0, mid + 19.0]:
+		_sign(s, "EXIT  /  " + EXITS[station], Vector3(x, -13.6, 1.64), PI, PALETTE[station], 0.26)
+
+static func _sign(s, text: String, at: Vector3, yaw: float, color: Color, height: float) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
 	label.font_size = 96
@@ -123,8 +163,9 @@ static func _sign(s, text: String, at: Vector3, yaw: float, color: Color, height
 	label.position = at
 	label.rotation.y = yaw
 	s.root.add_child(label)
+	return label
 
-static func transit(crowd) -> Node3D:
+static func transit(s, crowd) -> Node3D:
 	var train := Transit.new()
 	train.name = "Metro"
 	train.stops = [-100.0, 100.0]
@@ -132,15 +173,58 @@ static func transit(crowd) -> Node3D:
 	train.z = TRACK_Z
 	train.platform_side = 1.0
 	train.crowd = crowd
+	train.split_doors = true
 	var shell := Builder.create_material(Color(0.5, 0.53, 0.6), 0.8, 0.25)
 	var trim := Builder.create_material(Color(0.6, 0.08, 0.35), 0.5, 0.35)
 	var glow := Builder.create_material(Color(1.0, 0.92, 0.7), 0.0, 0.4, Color(1.0, 0.92, 0.7), 1.2)
 	train.build(shell, trim, glow)
+	var boards: Array[Label3D] = [s.root.get_node("MetroDeparture0"), s.root.get_node("MetroDeparture1")]
+	var chimes := [_platform_chime(train, 0, [392.0, 494.0, 587.0]), _platform_chime(train, 1, [330.0, 392.0, 440.0])]
+	train.service_tick.connect(func(time: float, now: Dictionary) -> void:
+		for station in 2:
+			var text: String = "TO " + NAMES[1 - station] + "  /  "
+			if now.station == station:
+				if now.waited < 1.0:
+					chimes[station].play()
+					text += "ARRIVING"
+				elif now.waited >= Transit.DWELL - 1.0:
+					text += "STAND CLEAR"
+				else:
+					text += "BOARD  %02ds" % ceili(Transit.DWELL - now.waited)
+			else:
+				text += "NEXT TRAIN  %02ds" % train.seconds_until_arrival(time, station)
+			boards[station].text = text
+	)
 	return train
+
+static func _platform_chime(train: Node3D, station: int, notes: Array) -> AudioStreamPlayer3D:
+	const RATE := 16000
+	const NOTE := 2560
+	var samples := PackedByteArray()
+	samples.resize(NOTE * 2 * notes.size())
+	for i in notes.size():
+		for step in NOTE:
+			var t := float(step) / RATE
+			var u := float(step) / NOTE
+			var volume := sin(PI * u) * (1.0 - u * 0.6)
+			var value := sin(TAU * notes[i] * t) + 0.18 * sin(TAU * notes[i] * t * 2.0)
+			samples.encode_s16((i * NOTE + step) * 2, roundi(value * volume * 3800.0))
+	var audio := AudioStreamWAV.new()
+	audio.format = AudioStreamWAV.FORMAT_16_BITS
+	audio.mix_rate = RATE
+	audio.data = samples
+	var chime := AudioStreamPlayer3D.new()
+	chime.position = Vector3(train.stops[station], PLATFORM + 2.6, -7.0)
+	chime.bus = &"Ambient"
+	chime.max_distance = 24.0
+	chime.unit_size = 5.0
+	chime.volume_db = -13.0
+	chime.stream = audio
+	train.add_child(chime)
+	return chime
 
 static func graph(s) -> void:
 	for i in 2:
-		var tile_band: StandardMaterial3D = s.m(Color("82694b") if i == 0 else Color("326d68"), 0.16, 0.57)
 		var side := -1.0 if i == 0 else 1.0
 		var t := "w" if i == 0 else "e"
 		s.node("mh_" + t, Vector3(side * 120.5, 0.2, 12.0))

@@ -215,6 +215,15 @@ static func _venue(s, crowd: Node3D, plan, rng: RandomNumberGenerator, index: in
 					var z := -d + 2.3 + k * (d * 2.0 - 5.6) / 8.0
 					p.call(x + 0.8, x + 0.86, z, z + 0.45, 1.0, 1.55, Life._glow(s, Life.NEONS[rng.randi() % Life.NEONS.size()], 0.45), false)
 			p.call(0.0, aisle - 2.0, -d + 2.0, -d + 2.8, 0.0, 1.15, dark)
+			if kind == "pawn":
+				p.call(-w + 0.5, -w + 1.45, -1.95, 1.2, 0, 1.06, steel)
+				for row in 4:
+					var z := -1.76 + row * 0.62
+					p.call(-w + 0.59, -w + 1.18, z, z + 0.44, 1.06, 1.59, dark)
+					p.call(-w + 1.18, -w + 1.22, z + 0.04, z + 0.4, 1.15, 1.51, Life._glow(s, Color("65dca4"), 0.61 if row % 2 == 0 else 0.25), false)
+				var sign_at := Life._at(c, f, -w + 0.46, -0.25)
+				Life._text(s, "PHOSPHOR FIELD REPAIRS\nTUNERS  /  CRT  /  PATCH LEADS", Vector3(sign_at.x, 2.38, sign_at.y),
+					Life._yaw(f) + PI * 0.5, Color("a3e8c3"), 0.19)
 			person.call("work", 1.2, -d + 1.2, 0.0, kind == "adult")
 			person.call("idle", -w + 3.3, 0.5, -PI * 0.5, false)
 	_link(s, plan, index, Life._at(c, f, aisle, d + 2.0), Life._at(c, f, aisle, 0.0), Life._at(c, f, aisle, -d - 2.0))
@@ -324,19 +333,24 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 	var cloth: StandardMaterial3D = s.m(Color(0.5, 0.06, 0.07), 0.0, 0.9)
 	var lantern := Life._glow(s, Color(1.0, 0.22, 0.09), 0.91)
 	var warm := Life._glow(s, Color(1.0, 0.59, 0.25), 0.76)
-	var names := ["GOLDEN CRANE IZAKAYA", "AUNTIE MEI DUMPLINGS", "TEA HOUSE", "NINE SPICE GRILL", "JADE GROCERS", "ROAST DUCK"]
+	var names := ["GOLDEN CRANE IZAKAYA", "AUNTIE MEI DUMPLINGS", "TEA HOUSE", "404 LISTENING BAR", "JADE GROCERS", "ROAST DUCK"]
 	for i in 6:
 		var x := -12.0 + (i % 3) * 10.0
 		var z := -6.0 if i < 3 else 6.0
 		var turn := 1.0 if i < 3 else -1.0          # counters face the middle
+		if i != 0:
+			_market_frontage(s, c, f, x, z, turn, wood, cloth, warm)
 		if i == 0:
 			_izakaya(s, c, f, x, z, wood, cloth, lantern, warm)
+		elif i == 3:
+			_listening_bar(s, c, f, x, z, wood, cloth, warm)
 		else:
 			Life._part(s, c, f, x - 3.0, x + 3.0, z - 0.4, z + 0.4, 0.0, 1.15, wood)
-		Life._part(s, c, f, x - 3.0, x + 3.0, z - turn * 2.6, z - turn * 2.3, 0.0, 3.0, wood)
+		if i != 3:
+			Life._part(s, c, f, x - 3.0, x + 3.0, z - turn * 2.6, z - turn * 2.3, 0.0, 3.0, wood)
 		Life._part(s, c, f, x - 3.4, x + 3.4, z - 2.8, z + 2.8, 3.0, 3.15, cloth, false)
 		for k in 4:
-			if i != 0:
+			if i != 0 and i != 3:
 				Life._part(s, c, f, x - 2.6 + k * 1.5, x - 1.8 + k * 1.5, z - 0.25, z + 0.25, 1.15, 1.35, warm, false)
 		var sign_at := Life._at(c, f, x, z + turn * 2.85)
 		Life._text(s, names[i], Vector3(sign_at.x, 3.5, sign_at.y), Life._yaw(f) + (0.0 if turn > 0.0 else PI), Color(1.0, 0.75, 0.25), 0.55)
@@ -368,8 +382,72 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 		var z := -6.0 if i < 3 else 6.0
 		var stall := Life._at(c, f, x, z)
 		plan.blocked.append(Life._foot(stall, f, 6.6, 5.6))
+	var outside := Life._at(c, f, -7.2, -5.7)
+	var inside := Life._at(c, f, -7.2, -4.2)
+	var yaw := Life._yaw(f)
+	s.root.set_meta("vice_market_regulars", [[Vector3(outside.x, 0, outside.y), yaw + PI, "smoke"],
+		[Vector3(inside.x, 0, inside.y), yaw, "idle"]])
 	# A walkway down the middle for bots.
 	_link(s, plan, 20, Life._at(c, f, -20.0, 0.0), Life._at(c, f, 0.0, 0.0), Life._at(c, f, 20.0, 0.0))
+
+# A through-room behind the market's south counter. The registered route
+# follows its open side, past the bar and out the service door.
+static func _listening_bar(s, c: Vector2, f: Vector2, x: float, z: float, wood: StandardMaterial3D,
+		cloth: StandardMaterial3D, warm: StandardMaterial3D) -> void:
+	var p := func(x0: float, x1: float, z0: float, z1: float, y0: float, y1: float, mat: StandardMaterial3D, solid := false) -> void:
+		Life._part(s, c, f, x + x0, x + x1, z + z0, z + z1, y0, y1, mat, solid)
+	var charcoal: StandardMaterial3D = s.m(Color("2e232b"), 0.14, 0.72)
+	var amber := Life._glow(s, Color("df9051"), 0.45)
+	for side in [-1.0, 1.0]:
+		p.call(side * 3.0, side * 3.17, -2.52, 2.54, 0, 3.0, wood, true)
+		p.call(-3.0, 0.85, side * 2.49, side * 2.7, 0, 3.0, wood, true)
+		p.call(0.85, 3.0, side * 2.49, side * 2.7, 2.45, 3.0, wood, true)
+	p.call(-3.0, 0.65, -0.31, 0.32, 0, 1.1, charcoal, true)
+	p.call(-3.0, 0.78, -0.36, 0.45, 1.10, 1.17, cloth)
+	p.call(-2.97, 0.73, 2.22, 2.48, 1.14, 1.30, charcoal)
+	p.call(-2.77, -2.08, 2.18, 2.4, 1.3, 2.12, charcoal)
+	p.call(-2.65, -2.19, 2.15, 2.18, 1.42, 1.82, amber)
+	p.call(-1.55, -0.14, 2.24, 2.47, 1.3, 1.54, cloth)
+	for i in 4:
+		var bin := -2.8 + i * 0.84
+		p.call(bin, bin + 0.58, -2.43, -2.19, 1.05, 1.70, charcoal)
+		p.call(bin + 0.035, bin + 0.54, -2.15, -2.11, 1.17, 1.57, cloth)
+		p.call(bin + 0.42, bin + 0.48, 0.03, 0.14, 1.17, 1.30, amber)
+	p.call(-2.4, 0.38, -0.14, 0.09, 2.8, 2.87, warm)
+	p.call(-2.9, -0.9, -2.0, -1.68, 0, 0.58, charcoal)
+	var sign_at := Life._at(c, f, x - 1.23, z + 2.11)
+	Life._text(s, "LIVE SETS / NO RECORDING", Vector3(sign_at.x, 2.3, sign_at.y), Life._yaw(f) + PI, Color("ffb96b"), 0.165)
+	var route: Array[Vector3] = []
+	for pz in [-3.55, 0.0, 3.45]:
+		var at := Life._at(c, f, x + 1.93, z + pz)
+		route.append(Vector3(at.x, 0, at.y))
+	s.root.set_meta("vice_listening_route", route)
+	s.root.set_meta("vice_listening_bar", [route[0] + Vector3.UP * 0.17, Vector3(sign_at.x, 1.8, sign_at.y)])
+	var rooms: Array = s.root.get_meta("indoors", [])
+	rooms.append(Life._foot(Life._at(c, f, x, z), f, 6.0, 5.0))
+	s.root.set_meta("indoors", rooms)
+
+# Low roofs and layered fabric mark the change from the open road to the
+# market aisle. Keep the central four metres clear and the cooks' stations open.
+static func _market_frontage(s, c: Vector2, f: Vector2, x: float, z: float, turn: float,
+		wood: StandardMaterial3D, cloth: StandardMaterial3D, warm: StandardMaterial3D) -> void:
+	var front := Life._at(c, f, x, z + turn * 2.6)
+	var facade := Architecture.Site.Facade.new(s.root, Vector3(front.x, 0, front.y), Life._yaw(f) + (0.0 if turn > 0.0 else PI))
+	var canvas: StandardMaterial3D = s.m(Color("594232"), 0.02, 0.91)
+	var soot: StandardMaterial3D = s.m(Color("2a2126"), 0.24, 0.74)
+	facade.panel(0, 2.85, 0.55, 6.45, 0.15, 1.24, canvas)
+	facade.panel(0, 2.68, 1.13, 6.4, 0.27, 0.12, cloth)
+	for lx in [-2.88, 2.88]:
+		facade.panel(lx, 1.43, 0.33, 0.12, 2.87, 0.13, wood)
+		facade.panel(lx * 0.82, 2.48, 0.87, 0.24, 0.39, 0.26, warm)
+	for j in 4:
+		facade.panel(-1.4 + j * 0.91, 2.60, 1.2, 0.038, 0.22, 0.028, canvas)
+		facade.panel(2.57, 0.10 + j * 0.03, 0.1 + j * 0.13, 0.65, 0.09, 0.26, soot, j * 0.06)
+	# Each stall gets its own little handwritten special.
+	var special := ["STEW / 450", "TEA / 180", "GRILL / 300", "PICKLES / 160", "DUCK / 500"]
+	facade.panel(-2.42, 1.53, 0.31, 0.64, 0.83, 0.12, soot, -0.09)
+	facade.sign_text(special[posmod(roundi(x) + (0 if turn > 0 else 2), special.size())],
+		Vector3(-2.42, 1.55, 0.385), 0.105, Color("edcf97"))
 
 static func _izakaya(s, c: Vector2, f: Vector2, x: float, z: float, wood: StandardMaterial3D,
 		cloth: StandardMaterial3D, lantern: StandardMaterial3D, warm: StandardMaterial3D) -> void:

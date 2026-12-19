@@ -135,7 +135,7 @@ static func road_segments(nodes: Dictionary, edges: Array) -> PackedVector4Array
 # stop at a fixed distance, so it would otherwise light tunnels in patches that move with you.
 const UNDERGROUND := 1 << 18
 
-static func join_static(root: Node3D, patch: float = 90.0) -> void:
+static func join_static(root: Node3D, patch: float = 90.0, detail_shadows := true) -> void:
 	var groups: Dictionary = {}
 	for piece: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		var mat: Material = piece.material_override
@@ -160,7 +160,12 @@ static func join_static(root: Node3D, patch: float = 90.0) -> void:
 			up = up.get_parent()
 		var span: AABB = at * piece.mesh.get_aabb()
 		var under := span.end.y <= 0.05 and span.get_center().y < -1.5
-		var key := [floori(at.origin.x / patch), floori(at.origin.z / patch), mat, under]
+		# In the night city, collision geometry still casts architectural shadows.
+		# Non-solid trim has hundreds of small coplanar details that do not need a shadow pass.
+		var shadow := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if not detail_shadows:
+			shadow = piece.cast_shadow if piece.get_parent() is StaticBody3D else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var key := [floori(at.origin.x / patch), floori(at.origin.z / patch), mat, under, shadow]
 		if not groups.has(key):
 			var tool := SurfaceTool.new()
 			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -173,6 +178,7 @@ static func join_static(root: Node3D, patch: float = 90.0) -> void:
 		node.name = "Joined"
 		node.mesh = groups[key].commit()
 		node.material_override = key[2]
+		node.cast_shadow = key[4]
 		if key[3]:
 			node.layers = UNDERGROUND
 		root.add_child(node)

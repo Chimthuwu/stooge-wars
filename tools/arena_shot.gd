@@ -86,6 +86,13 @@ const SHOTS := {
 		["vice_street_skyline", Vector3(-37, 0.5, 1), Vector3(-53, 59, -102), "skyline from the central strip"],
 		["vice_rooftop_skyline", Vector3(-64, 16, -33), Vector3(-137, 51, -42), "above the casino roof"],
 		["vice_vehicle_approach", Vector3(-163, 2.5, 1), Vector3(-103, 8, -2), "hover car chase camera approaching the strip"],
+		["vice_cable_street", Vector3.ZERO, Vector3.ZERO, "Cable Steps from the south footpath"],
+		["vice_cable_view", Vector3.ZERO, Vector3.ZERO, "the Golden Orbit view from Cable Steps"],
+		["vice_listening_bar", Vector3.ZERO, Vector3.ZERO, "404 Listening Bar"],
+		["vice_orbit_exit", Vector3.ZERO, Vector3.ZERO, "Orbit Street / Golden Orbit"],
+		["vice_harbour_exit", Vector3.ZERO, Vector3.ZERO, "Harbour Gate / Afterlife"],
+		["vice_orbit_platform", Vector3.ZERO, Vector3.ZERO, "Orbit Street boarding platform"],
+		["vice_harbour_platform", Vector3.ZERO, Vector3.ZERO, "Harbour Gate boarding platform"],
 		["vice_venue_street", Vector3(20, 4, -84), Vector3(40, 3, -112), "a venue from the street"],
 	],
 	MapCatalog.FOUNDRY: [

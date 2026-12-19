@@ -5,6 +5,10 @@ extends Node3D
 
 const Builder := preload("res://arena_builder.gd")
 
+# For station boards and audible cues. The clock and phase are the ones
+# already used by the carriage and the commuter routines.
+signal service_tick(time: float, state_now: Dictionary)
+
 const DWELL := 10.0
 const RIDE := 14.0
 const LENGTH := 20.0
@@ -17,6 +21,8 @@ var platform_side := 1.0        # +1 if the platforms are on the +z side
 var crowd = null                # civilians.gd, for its clock
 var carriage: AnimatableBody3D
 var doors: Array = []
+var split_doors := false
+var _service_second := -1
 var _own_clock := 0.0
 
 # {x, station (0, 1 or -1 while moving), waited (seconds at the station), open (0..1)}
@@ -57,11 +63,22 @@ func build(shell: Material, trim: Material, glow: Material) -> void:
 	for span in [[-half, -7.0], [-3.0, 3.0], [7.0, half]]:
 		_part(carriage, Vector3((span[0] + span[1]) * 0.5, 1.7, side * platform_side), Vector3(span[1] - span[0], 3.4, 0.2), shell)
 	for gap in [-5.0, 5.0]:
-		var door := _part(carriage, Vector3(gap, 1.6, side * platform_side), Vector3(4.0, 3.2, 0.12), trim)
-		doors.append({"shape": door[0], "mesh": door[1], "x": gap})
+		if split_doors:
+			for direction in [-1.0, 1.0]:
+				_door(carriage, gap + direction, direction * 2.02, 2.0, side, trim)
+		else:
+			_door(carriage, gap, signf(gap) * 3.9, 4.0, side, trim)
 	for x in [-8.0, -2.0, 2.0, 8.0]:
 		_part(carriage, Vector3(x, 0.45, -(side - 0.6) * platform_side), Vector3(2.4, 0.5, 0.8), trim)
 	Builder.add_detail(carriage, "Strip", Vector3(0, 3.3, 0), Vector3(LENGTH - 2.0, 0.06, 0.4), glow)
+
+func _door(body: Node3D, x: float, travel: float, width: float, side: float, trim: Material) -> void:
+	var door := _part(body, Vector3(x, 1.6, side * platform_side), Vector3(width, 3.2, 0.12), trim)
+	doors.append({"shape": door[0], "mesh": door[1], "x": x, "travel": travel})
+
+func seconds_until_arrival(time: float, station: int) -> int:
+	var half := DWELL + RIDE
+	return ceili(fposmod(half * station - time, half * 2.0))
 
 func _part(body: Node3D, at: Vector3, size: Vector3, mat: Material) -> Array:
 	var shape := CollisionShape3D.new()
@@ -80,32 +97,53 @@ func _part(body: Node3D, at: Vector3, size: Vector3, mat: Material) -> Array:
 	body.add_child(mesh)
 	return [shape, mesh]
 
+func _local_bodies() -> Array:
+	var game = crowd._game() if crowd != null else null
+	if game == null:
+		return []
+	var bodies: Array = [game.player]
+	for id in game.mp.bots:
+		bodies.append(game.mp.bots[id].bot)
+	return bodies
+
 # The player ignores moving floors (a teleported body underfoot would fling them), so whoever is
 # aboard is moved with the train by hand. Each machine carries the bodies it owns.
 func _carry(step: float) -> void:
-	var game = crowd._game() if crowd != null else null
-	if game == null:
-		return
-	var aboard: Array = [game.player]
-	for id in game.mp.bots:
-		aboard.append(game.mp.bots[id].bot)
-	for body in aboard:
+	for body in _local_bodies():
 		if not is_instance_valid(body):
 			continue
 		var local: Vector3 = body.global_position - carriage.global_position
 		if absf(local.x) < LENGTH * 0.5 and absf(local.z) < WIDTH * 0.5 and local.y > -0.3 and local.y < 3.3:
 			body.global_position.x += step
 
+# While the split leaves close, clear the narrow overlap between a body's
+# capsule and the panels. Keep the player on the side their feet are on.
+func _clear_threshold() -> void:
+	for body in _local_bodies():
+		if not is_instance_valid(body):
+			continue
+		var local: Vector3 = body.global_position - carriage.global_position
+		var outside := local.z * platform_side - WIDTH * 0.5
+		if absf(absf(local.x) - 5.0) < 2.3 and absf(outside) < 0.5 and local.y >= -0.12 and local.y < 2.8:
+			body.global_position.z = carriage.global_position.z + (WIDTH * 0.5 + signf(outside + 0.001) * 0.52) * platform_side
+
 func _physics_process(delta: float) -> void:
 	_own_clock += delta
 	if carriage == null:
 		return
-	var now := state(clock())
+	var time := clock()
+	var now := state(time)
 	var step: float = now.x - carriage.position.x
 	if step != 0.0:
 		_carry(step)
 	carriage.position.x = now.x
+	if split_doors and now.station >= 0 and now.waited >= DWELL - 0.7:
+		_clear_threshold()
 	for door in doors:
-		var shift: float = 3.9 * now.open * signf(door.x)
+		var shift: float = door.travel * now.open
 		door.shape.position.x = door.x + shift
 		door.mesh.position.x = door.x + shift
+	var second := floori(time)
+	if second != _service_second:
+		_service_second = second
+		service_tick.emit(time, now)

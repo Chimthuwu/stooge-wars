@@ -215,6 +215,9 @@ static func atmosphere(s: Site) -> void:
 	var kitchen: Array = s.root.get_meta("vice_izakaya_in", [])
 	if kitchen.size() == 2:
 		_steam(s, kitchen[1] + Vector3(0, -0.12, 0), plume, 0.4)
+	var listening: Array = s.root.get_meta("vice_listening_route", [])
+	if listening.size() == 3:
+		_ambience(s, listening[1] + Vector3.UP * 1.8, [82.0, 123.0, 164.0], false, 8.0)
 	_steam(s, Vector3(52.0, 3.34, 20.93), plume, 0.9)
 	_steam(s, Vector3(-144, 50.8, -29), plume, 1.8)
 	# Quiet, original periodic loops. Whole-cycle oscillators avoid loop clicks.
@@ -241,7 +244,7 @@ static func _steam(s: Site, at: Vector3, mesh: Mesh, strength: float) -> void:
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	s.root.add_child(particles)
 
-static func _ambience(s: Site, at: Vector3, tones: Array, club := false) -> void:
+static func _ambience(s: Site, at: Vector3, tones: Array, club := false, reach := 28.0) -> void:
 	const RATE := 12000
 	const COUNT := RATE * 2
 	var data := PackedByteArray()
@@ -264,7 +267,7 @@ static func _ambience(s: Site, at: Vector3, tones: Array, club := false) -> void
 	sound.bus = &"Ambient"
 	sound.volume_db = -15.0
 	sound.unit_size = 5.0
-	sound.max_distance = 28.0
+	sound.max_distance = reach
 	sound.autoplay = true
 	s.root.add_child(sound)
 

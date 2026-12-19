@@ -90,6 +90,7 @@ static func build(root: Node3D) -> Dictionary:
 	# ---- pools, graphs, loot
 	_pools(s, stone)
 	_graphs(s)
+	_cable_steps(s)
 	Sewer.graph(s)
 	Metro.graph(s)
 	_loot(s)
@@ -105,7 +106,10 @@ static func build(root: Node3D) -> Dictionary:
 	Architecture.landmarks(s)
 	Art.dress(root, "vice", Site.road_segments(s.vnodes, s.vedges))
 	_nightlife(s)
-	Site.join_static(root)
+	for label: Label3D in root.find_children("*", "Label3D", true, false):
+		if is_zero_approx(label.visibility_range_end):
+			label.visibility_range_end = 52.0 + label.pixel_size * label.font_size * 65.0
+	Site.join_static(root, 115.0, false)
 	Life.start(s, life)
 	Architecture.atmosphere(s)
 	var info := s.info(-26.0)
@@ -292,6 +296,59 @@ static func _skywalk(s, stone, cold) -> void:
 	s.box(-0.5, 0.5, 25, 26, 0, MEZ - 0.4, stone)
 	for z in range(-40, 31, 14):
 		s.trim(-2.0, 2.0, z, z + 1, MEZ + 2.6, MEZ + 2.7, cold)
+
+# Halfway between Golden Orbit and Afterlife. This branch joins the
+# existing skywalk away from the boulevard and lands on the south footpath.
+static func _cable_steps(s: Site) -> void:
+	var steel := s.m(Color("333b48"), 0.56, 0.52)
+	var rail := s.m(Color("222530"), 0.36, 0.61)
+	var orange := s.m(Color("dc8e55"), 0.0, 0.49, 0.84)
+	var cyan := s.m(Color("72bfca"), 0.0, 0.54, 0.49)
+	var foot := Vector3(10.5, 0, 45)
+	var landing := Vector3(10.5, MEZ, 23)
+	s.box(2, 12.8, 16.2, 20.4, MEZ - 0.26, MEZ, steel)
+	s.box(8.25, 12.8, 20.4, 23, MEZ - 0.26, MEZ, steel)
+	s.flight("CableSteps", foot, landing, 3.6, steel)
+	for x in [8.43, 12.57]:
+		s.box(x - 0.07, x + 0.07, 20.4 if x < 10.5 else 16.2, 23.0, MEZ, MEZ + 1.06, rail)
+		var side := -1.0 if x < 10.5 else 1.0
+		var pose := Vector3(atan2(8.0, 22.0), 0, 0)
+		var rail_mid := (foot + landing) * 0.5 + Vector3(side * 1.78, 0, 0)
+		for height in [0.30, 0.89]:
+			Site.Builder.add_box(s.root, "CableStairRail", rail_mid + Vector3.UP * height,
+				Vector3(0.17, 0.25, foot.distance_to(landing)), rail, pose)
+		for i in 11:
+			var u := float(i) / 10.0
+			var at := foot.lerp(landing, u) + Vector3(side * 1.82, 0.53, 0)
+			s.trim(at.x - 0.052, at.x + 0.052, at.z - 0.15, at.z + 0.15, at.y - 0.48, at.y + 0.48, rail)
+			s.trim(at.x - 0.076, at.x + 0.076, at.z - 0.11, at.z + 0.11, at.y + 0.45, at.y + 0.5, orange if i % 2 else cyan)
+	s.box(2, 12.8, 16.2, 16.36, MEZ, MEZ + 1.05, rail)
+	s.box(2, 8.25, 20.24, 20.4, MEZ, MEZ + 1.05, rail)
+	for x in [8.28, 12.72]:
+		s.box(x - 0.15, x + 0.15, 18.9, 19.25, 0, MEZ - 0.28, steel)
+	s.trim(2.0, 12.6, 16.08, 16.2, MEZ - 0.24, MEZ - 0.1, cyan)
+	s.trim(8.4, 12.6, 19.55, 19.66, MEZ + 2.55, MEZ + 2.68, orange)
+	for x in [8.32, 12.68]:
+		s.trim(x - 0.06, x + 0.06, 19.59, 19.71, MEZ + 1.0, MEZ + 2.68, steel)
+	var street := Site.Facade.new(s.root, Vector3(10.5, 0, 44.92))
+	street.panel(0, 3.2, 0, 3.86, 0.75, 0.23, rail)
+	for x in [-1.85, 1.85]:
+		street.panel(x, 1.49, 0, 0.12, 2.99, 0.18, steel)
+	street.sign_text("CABLE STEPS  /  SKYWALK", Vector3(0, 3.22, 0.14), 0.31, Color("ffd99c"))
+	var upper := Site.Facade.new(s.root, Vector3(10.5, MEZ, 19.7))
+	upper.sign_text("AFTERLIFE  /  STREET EXIT", Vector3(0, 2.37, 0.12), 0.3, Color("bedeea"))
+	s.node("cable_foot", foot + Vector3(0, 0.2, 1.4))
+	s.node("cable_landing", landing + Vector3(0, 0.2, -1))
+	s.node("cable_turn", Vector3(10.5, MEZ + 0.2, 18.25))
+	s.node("cable_skywalk", Vector3(0, MEZ + 0.2, 18.25))
+	s.chain(["mid_far", "cable_foot", "cable_landing", "cable_turn", "cable_skywalk"])
+	# Insert the branch into the existing skywalk edge so incoming routes
+	# turn on the deck instead of cutting diagonally over open space.
+	s.edges.erase(["sk_b", "sk_c"])
+	s.chain(["sk_b", "cable_skywalk", "sk_c"])
+	s.pickups.append({"pos": Vector3(7.15, MEZ + 0.8, 17.32), "kind": "health"})
+	s.root.set_meta("vice_cable_street", [Vector3(10.5, 0.25, 54), Vector3(10.5, MEZ + 1.5, 20)])
+	s.root.set_meta("vice_cable_view", [Vector3(10.2, MEZ + 0.22, 18.5), Vector3(-12.0, 17.0, -34.0)])
 
 static func _pools(s, mat: StandardMaterial3D) -> void:
 	for k in 2:

@@ -694,18 +694,20 @@ static func build(s) -> Life:
 	Architecture.street_details(s)
 	var nightlife_rng := RandomNumberGenerator.new()
 	nightlife_rng.seed = 0xB491
-	for person in [
+	var regulars := [
 		[Vector3(53, 0, 19.5), -0.8, "smoke"], [Vector3(55, 0, 19.2), 0.95, "phone"],
 		[Vector3(69, 0, 20.2), PI, "idle"], [Vector3(72, 0, 18.7), PI, "phone"],
 		[Vector3(128.3, 0, -21.9), -PI * 0.5, "work"],
-	]:
+	]
+	regulars.append_array(s.root.get_meta("vice_market_regulars", []))
+	for person in regulars:
 		life.crowd.add(person[2], _look(nightlife_rng, nightlife_rng.randf() > 0.4, false), person[0], person[1])
 	return life
 
 # The moving things that must not be re-surfaced, and the node that drives everything.
 static func start(s, life: Life) -> void:
 	_train(s, life)
-	var metro := Metro.transit(life.crowd)
+	var metro := Metro.transit(s, life.crowd)
 	life.crowd.transit = metro
 	s.root.add_child(metro)
 	var rng := RandomNumberGenerator.new()
