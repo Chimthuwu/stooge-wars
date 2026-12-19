@@ -271,8 +271,13 @@ func _casino_crossing() -> void:
 	var nodes: Dictionary = game.arena_info.nav_nodes
 	_place(Vector3(-113, 0, -23))
 	await _ticks(20)
-	_check("walk both west flights onto the casino roof", await _route([
-		nodes.cr_w_land, Vector3(-113, 8, -56.4), Vector3(-109, 8, -56.4), nodes.cr_w_roof]))
+	var lower := await _route([nodes.cr_w_land])
+	# Brake on the narrow switchback. Full-speed coasting takes 2.4 m.
+	Input.action_press("crouch")
+	var turn := await _route([Vector3(-113, 8, -57), Vector3(-109, 8, -57)])
+	Input.action_release("crouch")
+	var upper := await _route([nodes.cr_w_roof])
+	_check("walk both west flights onto the casino roof", lower and turn and upper)
 	_check("reach the sniper perch and cross under Orbit Suites", await _route([
 		Vector3(-102, 16, -30), nodes.cr_perch, Vector3(-27, 16, -66), nodes.cr_e_roof]))
 
