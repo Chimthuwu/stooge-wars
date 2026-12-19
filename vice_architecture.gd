@@ -86,6 +86,29 @@ static func mass(s: Site, lot: Rect2, bottom: float, top: float, family: Family,
 		s.trim(x - 2.5, x + 2.5, z - 2.2, z + 2.2, top + 2.4, top + 2.62, edge)
 		s.trim(x - 0.11, x + 0.11, z - 0.11, z + 0.11, top + 2.62, top + 8.0, edge)
 		s.trim(x - 0.21, x + 0.21, z - 0.21, z + 0.21, top + 8.0, top + 8.45, lit)
+		# Roof plant gives the otherwise sheer procedural towers a lived-in crown.
+		for side in [-1.0, 1.0]:
+			var unit_x: float = x + side * minf(lot.size.x * 0.24, 3.8)
+			s.trim(unit_x - 1.55, unit_x + 1.55, z - 1.3, z + 1.3, top + 0.04, top + 0.18, frame)
+			s.trim(unit_x - 1.35, unit_x + 1.35, z - 1.08, z + 1.08, top + 0.18, top + 1.25, wall)
+			for rib in 5:
+				var rib_x: float = unit_x - 1.02 + rib * 0.51
+				s.trim(rib_x, rib_x + 0.12, z - 0.87, z + 0.87, top + 0.25, top + 0.83, edge)
+			s.trim(unit_x - 0.9, unit_x + 0.9, z - 0.95, z - 0.88, top + 0.8, top + 0.96, lit)
+		# A fenced service corner, aerial mast and rooftop water tank.
+		for side in [-1.0, 1.0]:
+			var rail_x: float = x + side * minf(lot.size.x * 0.40, 5.4)
+			s.trim(rail_x, rail_x + 0.09, z - 1.8, z + 2.8, top + 0.08, top + 1.24, frame)
+			for rail_z in [-1.8, 0.4, 2.8]:
+				s.trim(rail_x - 0.05, rail_x + 0.42, z + rail_z, z + rail_z + 0.08, top + 1.14, top + 1.22, edge)
+		var tank_x: float = x + minf(lot.size.x * 0.24, 3.8)
+		s.trim(tank_x - 1.0, tank_x + 1.0, z + 2.5, z + 4.1, top + 0.08, top + 0.34, frame)
+		s.trim(tank_x - 0.92, tank_x + 0.92, z + 2.64, z + 3.96, top + 0.34, top + 2.0, edge)
+		s.trim(tank_x - 0.88, tank_x + 0.88, z + 2.68, z + 3.92, top + 1.75, top + 1.91, lit)
+		s.trim(x - 0.045, x + 0.045, z - 4.2, z - 1.1, top + 0.08, top + 3.7, frame)
+		for dish in [-1.0, 1.0]:
+			var dish_x: float = x + dish * minf(lot.size.x * 0.39, 5.1)
+			s.trim(dish_x - 0.63, dish_x + 0.63, z - 3.8, z - 2.5, top + 1.0, top + 1.08, edge)
 
 static func screen(s: Site, at: Vector3, yaw: float, size: Vector2, brand: int, title: String, subtitle: String, spread := 0.0) -> void:
 	var colors := [Color("ffb442"), Color("a87dff"), Color("59ffcc"), Color("fb5f91")]

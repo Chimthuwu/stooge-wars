@@ -306,6 +306,32 @@ static func _shop(s, rng: RandomNumberGenerator, centre: Vector2, facing: Vector
 		var blade := _at(centre, facing, 6.45, 5.7)
 		_text(s, "\n".join(letters.split("")), Vector3(blade.x, (height + 5.0) * 0.5, blade.y), _yaw(facing) + PI * 0.5, other, 1.0)
 	_part(s, centre, facing, -4, -1, -2, 1, height, height + 1.6, s.m(Color(0.18, 0.18, 0.2), 0.7, 0.35), false)
+	# Roofs above street shops collect utility plant, laundry and repair equipment.
+	var plant: StandardMaterial3D = s.m(Color("34343a"), 0.58, 0.66)
+	var rust: StandardMaterial3D = s.m(Color("79543a"), 0.62, 0.53)
+	for unit in 3:
+		var ux := -4.7 + unit * 4.7
+		_part(s, centre, facing, ux - 1.45, ux + 1.45, -3.8, -1.6, height + 0.04, height + 0.22, plant, false)
+		_part(s, centre, facing, ux - 1.28, ux + 1.28, -3.62, -1.78, height + 0.22, height + 1.24 + (unit % 2) * 0.24, plant, false)
+		for fin in 5:
+			var fx := ux - 0.94 + fin * 0.47
+			_part(s, centre, facing, fx, fx + 0.10, -3.52, -1.88, height + 0.31, height + 1.11, rust if unit == 2 else wall, false)
+		_part(s, centre, facing, ux - 1.08, ux + 1.08, -3.72, -3.64, height + 0.67, height + 0.8, _glow(s, color, 0.32), false)
+	# A rooftop drum and wrapped service line connect the clustered machines.
+	for side in [-1.0, 1.0]:
+		var tx: float = side * 5.35
+		_part(s, centre, facing, tx - 0.86, tx + 0.86, 0.85, 2.55, height + 0.05, height + 0.30, rust, false)
+		_part(s, centre, facing, tx - 0.76, tx + 0.76, 0.95, 2.45, height + 0.30, height + 1.55, plant, false)
+		_part(s, centre, facing, tx - 0.79, tx + 0.79, 0.92, 2.48, height + 1.45, height + 1.58, rust, false)
+		_part(s, centre, facing, tx - 0.04, tx + 0.04, -2.7, 1.0, height + 1.2, height + 1.31, rust, false)
+	if height < 16.0:
+		for line in [-1.0, 1.0]:
+			_part(s, centre, facing, -4.4, 4.4, line * 0.15, line * 0.15 + 0.08, height + 2.2, height + 2.27, rust, false)
+			for shirt in 4:
+				var sx: float = -3.8 + shirt * 2.4
+				_part(s, centre, facing, sx, sx + 1.2, line * 0.15 - 0.08, line * 0.15 + 0.16,
+					height + 0.65, height + 2.18 + float((shirt + int(absf(line))) % 2) * 0.23,
+					s.m([Color("b55e77"), Color("8592ae"), Color("c6ae7b"), Color("608979")][shirt], 0.02, 0.94), false)
 	var seed_value := absi(hash(Vector2i(centre * 10.0)))
 	Architecture.directory(s, Vector3(front.x, 0, front.y), _yaw(facing), height, seed_value)
 	if seed_value % 5 < 3 and centre.y < 142.0:
@@ -322,7 +348,7 @@ static func _shop(s, rng: RandomNumberGenerator, centre: Vector2, facing: Vector
 
 static func _clutter(s, rng: RandomNumberGenerator, at: Vector2) -> void:
 	var color: Color = NEONS[rng.randi() % NEONS.size()]
-	match rng.randi() % 3:
+	match rng.randi() % 4:
 		0:  # a stall with a lit counter
 			s.box(at.x - 2, at.x + 2, at.y - 1, at.y + 1, 0, 1.2, s.m(Color(0.2, 0.14, 0.16), 0.2, 0.6))
 			for x in [-1.9, 1.8]:
@@ -333,9 +359,18 @@ static func _clutter(s, rng: RandomNumberGenerator, at: Vector2) -> void:
 			for x in [-1.3, 0.1]:
 				s.box(at.x + x, at.x + x + 1.2, at.y - 0.5, at.y + 0.5, 0, 2.2, s.m(Color(0.14, 0.15, 0.2), 0.6, 0.35))
 				s.trim(at.x + x + 0.1, at.x + x + 0.8, at.y + 0.5, at.y + 0.55, 0.9, 2.0, _glow(s, color, 0.8))
-		_:  # stacked crates
+		2:  # stacked crates
 			s.box(at.x - 1.5, at.x + 0.3, at.y - 0.9, at.y + 0.9, 0, 1.3, s.m(Color(0.22, 0.2, 0.18), 0.4, 0.5))
 			s.box(at.x + 0.4, at.x + 1.6, at.y - 0.6, at.y + 0.6, 0, 0.9, s.m(Color(0.16, 0.2, 0.22), 0.4, 0.5))
+		_:  # refuse, bottles and a service bin
+			var bin: StandardMaterial3D = s.m(Color("34343a"), 0.38, 0.72)
+			var crate: StandardMaterial3D = s.m(Color("654735"), 0.12, 0.9)
+			var glass: StandardMaterial3D = s.m(Color("5d8d78"), 0.18, 0.26)
+			s.box(at.x - 1.8, at.x + 0.2, at.y - 0.85, at.y + 0.75, 0, 1.35, bin)
+			s.trim(at.x - 1.95, at.x + 0.35, at.y - 0.95, at.y + 0.85, 1.34, 1.46, s.m(Color("55545a"), 0.4, 0.54))
+			for i in 3:
+				var bx: float = at.x + 0.6 + i * 0.52
+				s.box(bx, bx + 0.37, at.y - 0.52 + (i % 2) * 0.47, at.y - 0.18 + (i % 2) * 0.47, 0, 0.68 + (i % 2) * 0.12, crate if i == 2 else glass)
 
 # A skyscraper: a broad base you can hide behind, three setbacks, lit edges and a red-tipped mast.
 static func _tower(s, rng: RandomNumberGenerator, at: Vector2) -> void:
@@ -659,8 +694,8 @@ static func _street(s, rng: RandomNumberGenerator, plan: Plan) -> void:
 # Walkers go up and down a clear stretch of pavement.
 static func _walkers(s, life: Life, rng: RandomNumberGenerator, plan: Plan) -> void:
 	var made := 0
-	for attempt in 600:
-		if made >= 26:
+	for attempt in 1000:
+		if made >= 42:
 			break
 		var a := Vector2(rng.randf_range(-215.0, 215.0), rng.randf_range(-165.0, 165.0))
 		var dir := Vector2(1, 0) if rng.randf() < 0.5 else Vector2(0, 1)
@@ -735,8 +770,8 @@ static func build(s) -> Life:
 			x += 26.0
 		z += 24.0
 	var placed := 0
-	for attempt in 900:
-		if placed >= 60:
+	for attempt in 1800:
+		if placed >= 150:
 			break
 		var at := Vector2(rng.randf_range(-230, 230), rng.randf_range(-170, 190))
 		var lot := Rect2(at - Vector2(2.5, 1.6), Vector2(5, 3.2))
@@ -752,6 +787,22 @@ static func build(s) -> Life:
 	_walkers(s, life, rng, plan)
 	Venues.commuters(life.crowd, rng)
 	Architecture.street_details(s)
+	# Night districts have people outside their doors and market thresholds.
+	var street_groups := [
+		[Vector3(48, 0, 17), Vector3(54, 0, 18), Vector3(58, 0, 16)],
+		[Vector3(125, 0, -19), Vector3(125, 0, -23), Vector3(126, 0, -27)],
+		[Vector3(-96, 0, 99), Vector3(-92, 0, 99), Vector3(-88, 0, 99)],
+		[Vector3(93, 0, -76), Vector3(97, 0, -76), Vector3(101, 0, -76)],
+		[Vector3(-14, 0, 12), Vector3(-9, 0, 12), Vector3(-4, 0, 12), Vector3(4, 0, 12)],
+		[Vector3(16, 0, -12), Vector3(11, 0, -12), Vector3(6, 0, -12), Vector3(1, 0, -12)],
+		[Vector3(-29, 0, 15), Vector3(-25, 0, 15), Vector3(28, 0, -15), Vector3(24, 0, -15)],
+	]
+	for group_index in street_groups.size():
+		for person_index in street_groups[group_index].size():
+			var at: Vector3 = street_groups[group_index][person_index]
+			var role: String = ["phone", "idle", "smoke"][(person_index + group_index) % 3]
+			life.crowd.add(role, _look(rng, (person_index + group_index) % 2 == 0, false),
+				at, float(group_index) * 0.72 + person_index * 0.85)
 	var nightlife_rng := RandomNumberGenerator.new()
 	nightlife_rng.seed = 0xB491
 	var regulars := [
