@@ -346,6 +346,9 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 	var f: Vector2 = lot.facing
 	var wood: StandardMaterial3D = s.m(Color(0.22, 0.1, 0.08), 0.1, 0.8)
 	var cloth: StandardMaterial3D = s.m(Color(0.5, 0.06, 0.07), 0.0, 0.9)
+	var canopies: Array[StandardMaterial3D] = [cloth, s.m(Color("554635"), 0.0, 0.92), s.m(Color("394847"), 0.0, 0.9), s.m(Color("463b4b"), 0.0, 0.92), s.m(Color("705c43"), 0.0, 0.92), s.m(Color("49312d"), 0.0, 0.9)]
+	var dark_wood: StandardMaterial3D = s.m(Color("302724"), 0.06, 0.9)
+	var crockery: StandardMaterial3D = s.m(Color("c4b296"), 0.02, 0.6)
 	var lantern := Life._glow(s, Color(1.0, 0.22, 0.09), 0.91)
 	var warm := Life._glow(s, Color(1.0, 0.59, 0.25), 0.76)
 	var names := ["GOLDEN CRANE IZAKAYA", "AUNTIE MEI DUMPLINGS", "TEA HOUSE", "404 LISTENING BAR", "JADE GROCERS", "ROAST DUCK"]
@@ -363,7 +366,17 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 			Life._part(s, c, f, x - 3.0, x + 3.0, z - 0.4, z + 0.4, 0.0, 1.15, wood)
 		if i != 3:
 			Life._part(s, c, f, x - 3.0, x + 3.0, z - turn * 2.6, z - turn * 2.3, 0.0, 3.0, wood)
-		Life._part(s, c, f, x - 3.4, x + 3.4, z - 2.8, z + 2.8, 3.0, 3.15, cloth, false)
+		Life._part(s, c, f, x - 3.4, x + 3.4, z - 2.8, z + 2.8, 3.0, 3.15, canopies[i], false)
+		# Different trades fill their counters and rear walls differently.
+		if i != 0 and i != 3:
+			for shelf in 3:
+				Life._part(s, c, f, x - 2.7, x + 2.7, z - turn * 2.35, z - turn * 2.15, 1.05 + shelf * 0.58, 1.13 + shelf * 0.58, dark_wood, false)
+				for item in 5:
+					var px := x - 2.3 + item * 0.96
+					Life._part(s, c, f, px, px + 0.38 + (i % 2) * 0.17, z - turn * 2.25, z - turn * 1.98, 1.13 + shelf * 0.58, 1.44 + shelf * 0.58, crockery if (item + shelf + i) % 3 == 0 else dark_wood, false)
+			for stool in [-2.0, 0.0, 2.0]:
+				Life._part(s, c, f, x + stool - 0.28, x + stool + 0.28, z + turn * 1.2, z + turn * 1.75, 0.42, 0.50, dark_wood, false)
+				Life._part(s, c, f, x + stool - 0.07, x + stool + 0.07, z + turn * 1.4, z + turn * 1.55, 0.0, 0.42, dark_wood, false)
 		for k in 4:
 			if i != 0 and i != 3:
 				Life._part(s, c, f, x - 2.6 + k * 1.5, x - 1.8 + k * 1.5, z - 0.25, z + 0.25, 1.15, 1.35, warm, false)
@@ -392,7 +405,8 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 	# Lanterns strung across, and the gate at each end.
 	for x in range(-14, 15, 4):
 		for z in [-2.2, 0.0, 2.2]:
-			Life._part(s, c, f, x - 0.25, x + 0.25, z - 0.25, z + 0.25, 3.6, 4.1, lantern, false)
+			var lamp := Life._at(c, f, x, z)
+			Builder.add_detail_cylinder(s.root, "MarketPaperLantern", Vector3(lamp.x, 3.87, lamp.y), 0.16, 0.22, 0.42, lantern if z != 0.0 else warm)
 		Life._part(s, c, f, x - 0.03, x + 0.03, -6.0, 6.0, 4.15, 4.2, wood, false)
 	for x in [-16.0, 16.0]:
 		for z in [-4.0, 3.6]:

@@ -296,6 +296,20 @@ static func _shop(s, rng: RandomNumberGenerator, centre: Vector2, facing: Vector
 	_part(s, centre, facing, -6.4, 6.4, 5.0, 6.6, 3.4, 3.65, s.m(color.darkened(0.6), 0.1, 0.6), false)
 	_part(s, centre, facing, -6.4, 6.4, 6.55, 6.65, 3.4, 3.52, _glow(s, color), false)
 	_part(s, centre, facing, -6.0, 6.0, 5.0, 5.2, 4.0, 5.6, s.m(Color(0.03, 0.02, 0.05)), false)
+	# Shopfronts have a framed display and a sheltered threshold.
+	var frame: StandardMaterial3D = s.m(Color("39342f"), 0.48, 0.61)
+	var display: StandardMaterial3D = s.m(Color("292a2c"), 0.22, 0.7)
+	for post in [-6.15, 2.15, 5.75]:
+		_part(s, centre, facing, post, post + 0.18, 5.1, 5.28, 0.0, 3.45, frame, false)
+	_part(s, centre, facing, -5.9, 1.9, 5.1, 5.26, 0.62, 0.82, frame, false)
+	_part(s, centre, facing, -5.9, 1.9, 5.12, 5.37, 2.95, 3.12, frame, false)
+	for shelf in 2:
+		_part(s, centre, facing, -5.8, 1.8, 5.16, 5.43, 1.12 + shelf * 0.83, 1.18 + shelf * 0.83, frame, false)
+		for item in 5:
+			var ix := -5.3 + item * 1.38 + shelf * 0.2
+			_part(s, centre, facing, ix, ix + 0.67, 5.20, 5.38, 1.18 + shelf * 0.83, 1.62 + shelf * 0.83, display if item % 2 == 0 else frame, false)
+	_part(s, centre, facing, 2.85, 5.35, 5.11, 5.24, 2.6, 2.77, frame, false)
+	_part(s, centre, facing, 5.0, 5.1, 5.13, 5.30, 1.0, 1.45, _glow(s, color, 0.38), false)
 	var front := _at(centre, facing, 0, 5.3)
 	_text(s, SHOPS[rng.randi() % SHOPS.size()], Vector3(front.x, 4.8, front.y), _yaw(facing), color, 1.1)
 	# A blade sign down one corner, and roof plant.
@@ -513,6 +527,13 @@ static func _station(s, life: Life, rng: RandomNumberGenerator) -> void:
 		s.box(x - 0.8, x + 0.8, -193.3, -191.7, 0, 6.9, deck)
 	for z in [-194.4, -190.8]:
 		s.trim(-250, 250, z, z + 0.2, 7.5, 7.7, steel)
+	# Sleepers and longitudinal service trays make the elevated track read as railway infrastructure.
+	for x in range(-248, 249, 2):
+		s.trim(x, x + 0.28, -195.5, -189.7, 7.48, 7.58, steel)
+	for z in [-195.65, -189.65]:
+		s.trim(-250, 250, z, z + 0.14, 7.12, 7.33, steel)
+	for x in range(-225, 226, 30):
+		s.trim(x - 1.5, x + 1.5, -196, -189, 6.65, 7.10, steel)
 
 static func _station_details(s, steel: StandardMaterial3D, deck: StandardMaterial3D) -> void:
 	var ivory := _glow(s, Color("e2e3cd"), 0.78)
@@ -573,12 +594,21 @@ static func _train(s, life: Life) -> void:
 			Builder.add_detail(train, "Gangway", Vector3(x + 13.0, 9.8, z), Vector3(2.0, 2.7, 2.16), dark)
 		for axle in [-7.8, 7.8]:
 			Builder.add_detail(train, "Bogie", Vector3(x + axle, 7.71, z), Vector3(3.2, 0.54, 3.13), dark)
+			for wheel in [-1.0, 1.0]:
+				for side in [-1.0, 1.0]:
+					Builder.add_detail_cylinder(train, "Wheel", Vector3(x + axle + wheel, 7.62, z + side * 1.45), 0.44, 0.44, 0.20, dark, Vector3(PI * 0.5, 0, 0))
+		for equipment in [-3.8, 1.2, 5.8]:
+			Builder.add_detail(train, "UnderfloorCabinet", Vector3(x + equipment, 8.03, z), Vector3(2.7, 0.65, 2.35), dark)
+		for vent in range(-4, 5):
+			Builder.add_detail(train, "RoofLouver", Vector3(x + vent * 0.9, 12.42, z), Vector3(0.12, 0.10, 1.82), shell)
 		for side in [-1, 1]:
 			var face: float = z + side * 1.73
 			Builder.add_detail(train, "Stripe", Vector3(x, 8.89, face), Vector3(24.0, 0.21, 0.10), _glow(s, CYAN, 0.61))
 			for bay in range(-9, 10, 3):
 				Builder.add_detail(train, "WindowFrame", Vector3(x + bay, 10.42, face), Vector3(2.58, 1.32, 0.1), dark)
 				Builder.add_detail(train, "Window", Vector3(x + bay, 10.44, face + side * 0.08), Vector3(2.24, 1.02, 0.06), window)
+				Builder.add_detail(train, "WindowMullion", Vector3(x + bay, 10.44, face + side * 0.12), Vector3(0.08, 1.06, 0.06), shell)
+				Builder.add_detail(train, "WindowSill", Vector3(x + bay, 9.88, face + side * 0.13), Vector3(2.30, 0.10, 0.12), shell)
 				if (i + bay) % 3 != 1:
 					Builder.add_detail(train, "Passenger", Vector3(x + bay + 0.29, 10.22, face + side * 0.12), Vector3(0.37, 0.53, 0.06), dark)
 			for door in [-10.85, 10.85]:

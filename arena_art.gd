@@ -74,13 +74,13 @@ void fragment() {
 		} else {
 			// Paving slabs, with darker patches of bare ground between the blocks.
 			vec3 slab = texture(walk_tex, uv / 7.0).rgb;
-			float patch_ = smoothstep(0.35, 0.65, noise(uv * 0.045));
+			float patch_ = theme_id == 2 ? 0.12 * noise(uv * 0.13) : smoothstep(0.35, 0.65, noise(uv * 0.045));
 			col = mix(slab * texture(concrete_tex, uv / 3.0).rgb * 0.34, asphalt * 0.55, patch_) * (tint * 2.0 + 0.45);
 			rough = 0.7;
 		}
-		wet = smoothstep(0.52, 0.68, noise(uv * 0.09) * 0.75 + noise(uv * 0.4) * 0.25);
-		col *= 1.0 - 0.45 * wet;
-		rough = mix(rough, 0.08, wet);
+		wet = theme_id == 2 ? smoothstep(0.68, 0.82, noise(uv * 0.19) * 0.7 + noise(uv * 0.57) * 0.3) : smoothstep(0.52, 0.68, noise(uv * 0.09) * 0.75 + noise(uv * 0.4) * 0.25);
+		col *= 1.0 - (theme_id == 2 ? 0.13 : 0.45) * wet;
+		rough = mix(rough, theme_id == 2 ? 0.22 : 0.08, wet);
 		bump = mix(bump, vec3(0.0, 0.0, 1.0), wet);
 	} else if (mode == 1 && !flat_face) {
 		// Photographed fronts in several families: tower blocks, narrow tenements, ribbon-window estates.

@@ -14,11 +14,14 @@ const ACCENTS := [Color("dac3a3"), Color("db806c"), Color("90bacd"), Color("ded2
 # tiers stay behind the street wall so the base reservation is sufficient.
 static func block(s: Site, lot: Rect2, height: float, family: Family, seed_value: int) -> void:
 	var podium := minf(height * 0.48, 28.0)
-	var shoulder := height * 0.78
+	var shoulder := height * (0.70 if family == Family.HOTEL else 0.82 if family == Family.CORPORATE else 0.76)
 	mass(s, lot, 0.0, podium, family, seed_value)
-	var setback := lot.grow(-minf(3.5, minf(lot.size.x, lot.size.y) * 0.13))
+	var setback := lot.grow(-minf(4.8 if family == Family.HOTEL else 3.0, minf(lot.size.x, lot.size.y) * 0.16))
+	if family == Family.ENTERTAINMENT or family == Family.ELECTRONICS:
+		setback.position.x += setback.size.x * 0.12
+		setback.size.x *= 0.78
 	mass(s, setback, podium, shoulder, family, seed_value + 97)
-	var crown := setback.grow(-minf(2.8, minf(setback.size.x, setback.size.y) * 0.15))
+	var crown := setback.grow(-minf(4.0 if family == Family.LUXURY else 2.0, minf(setback.size.x, setback.size.y) * 0.16))
 	mass(s, crown, shoulder, height, family, seed_value + 215, true)
 
 static func mass(s: Site, lot: Rect2, bottom: float, top: float, family: Family, seed_value: int, roof := false) -> void:
@@ -50,31 +53,46 @@ static func mass(s: Site, lot: Rect2, bottom: float, top: float, family: Family,
 		var origin := Vector3(mid.x, bottom, mid.y) + Vector3(sin(yaw), 0, cos(yaw)) * depth * 0.5
 		var f := Site.Facade.new(s.root, origin, yaw)
 		f.panel(0, top - bottom - 0.22, 0.17, width + 0.45, 0.58, 0.62, edge)
-		var bays := maxi(2, roundi(width / (5.8 if corporate else (6.0 if family == Family.UTILITY else 3.9))))
+		var bays := maxi(2, roundi(width / (5.8 if corporate else (6.0 if family == Family.UTILITY else 4.8 if family == Family.HOTEL else 3.9))))
 		var bay := width / bays
 		if corporate:
 			for i in range(bays + 1):
 				f.panel(-width * 0.5 + i * bay, (top - bottom) * 0.5, 0.25, 0.19, top - bottom, 0.56, edge)
 		for row in rows:
 			var y := 0.55 + (row + 0.5) * pitch
-			var glazed := bay * (0.89 if corporate else (0.57 if residential else 0.71))
-			var pane_height := pitch * (0.71 if corporate else 0.50)
+			var glazed := bay * (0.89 if corporate else 0.46 if family == Family.HOTEL else 0.57 if residential else 0.71)
+			var pane_height := pitch * (0.71 if corporate else 0.62 if family == Family.HOTEL else 0.50)
 			if corporate or express or row % 3 == 0:
 				f.panel(0, y - pitch * 0.48, 0.22, width, 0.22, 0.54, frame)
 			for col in bays:
 				var x := -width * 0.5 + (col + 0.5) * bay
 				var chance := rng.randf()
 				var pane := glass
-				if chance < 0.23:
-					pane = lit if chance < 0.07 else (warm if chance < 0.16 else cool)
-				elif chance < 0.45:
+				if chance < 0.13:
+					pane = warm if chance < 0.10 else cool
+				elif chance < 0.39:
 					pane = blind
+				if family == Family.UTILITY and col % 3 == 1:
+					continue
 				f.panel(x, y, 0.055, glazed + 0.30, pane_height + 0.26, 0.13, frame)
 				f.panel(x, y, 0.13, glazed, pane_height, 0.05, pane)
+				if residential:
+					f.panel(x, y, 0.17, 0.075, pane_height, 0.07, frame)
+					if chance < 0.39 and chance >= 0.13:
+						f.panel(x + glazed * 0.24, y, 0.20, glazed * 0.42, pane_height * 0.91, 0.05, edge)
 				if residential and (col + side) % 3 == 0:
 					f.panel(x, y - pane_height * 0.62, 0.43, glazed + 0.65, 0.19, 1.02, edge)
 					f.panel(x, y - pane_height * 0.51, 0.87, glazed + 0.61, 0.06, 0.10, frame)
 					f.panel(x - glazed * 0.33, y - pane_height * 0.40, 0.49, 0.49, 0.31, 0.43, edge)
+					for rail in 5:
+						f.panel(x - glazed * 0.45 + rail * glazed * 0.225, y - pane_height * 0.43, 0.88, 0.045, 0.64, 0.06, frame)
+		if family == Family.ELECTRONICS or family == Family.ENTERTAINMENT:
+			for rib in range(1, bays, 2):
+				var rib_x := -width * 0.5 + rib * bay
+				f.panel(rib_x, (top - bottom) * 0.5, 0.40, 0.30, top - bottom - 0.8, 0.78, frame)
+		if family == Family.UTILITY:
+			for band in range(3, floori(top - bottom), 7):
+				f.panel(0, band, 0.38, width - 0.5, 0.38, 0.78, edge)
 		if residential or family == Family.UTILITY or family == Family.ELECTRONICS:
 			f.panel(-width * 0.5 + 0.48, (top - bottom) * 0.5, 0.26, 0.16, top - bottom, 0.21, edge)
 			for bracket in range(2, floori(top - bottom), 5):
