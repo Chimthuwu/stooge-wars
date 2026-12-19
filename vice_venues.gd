@@ -110,7 +110,7 @@ static func _venue(s, crowd: Node3D, plan, rng: RandomNumberGenerator, index: in
 	s.root.add_child(lamp)
 	# Wainscot, pilasters and lit frames down both side walls; lamps over the floor.
 	var wood: StandardMaterial3D = s.m(Color(0.07, 0.035, 0.03), 0.35, 0.35)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var face: float = side * (w - 0.4)
 		p.call(face, face - side * 0.06, -d + 0.4, d - 0.4, 0.0, 1.2, wood, false)
 		p.call(face, face - side * 0.09, -d + 0.4, d - 0.4, 1.2, 1.28, steel, false)
@@ -365,6 +365,7 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 					crowd.sit(look, Vector3(seat.x, 0.55, seat.y), Life._yaw(f), true)
 				else:
 					crowd.add("idle", look, Vector3(eater.x, 0, eater.y), Life._yaw(f) + (0.0 if turn > 0.0 else PI))
+	_market_block(s, c, f)
 	# Lanterns strung across, and the gate at each end.
 	for x in range(-14, 15, 4):
 		for z in [-2.2, 0.0, 2.2]:
@@ -376,7 +377,15 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 		Life._part(s, c, f, x - 0.4, x + 0.4, -5.0, 5.0, 5.0, 5.7, cloth, false)
 		var at := Life._at(c, f, x + signf(x) * 0.45, 0.0)
 		Life._text(s, "LANTERN ROW NIGHT MARKET", Vector3(at.x, 5.35, at.y), Life._yaw(f) + signf(x) * PI * 0.5, Color(1.0, 0.8, 0.3), 0.5)
-	Builder.add_arena_fill(s.root, Vector3(c.x, 4.5, c.y), Color(1.0, 0.55, 0.3), 22.0)
+	var alley_light := OmniLight3D.new()
+	alley_light.position = Vector3(c.x, 4.5, c.y)
+	alley_light.light_color = Color("ffac70")
+	alley_light.light_energy = 0.48
+	alley_light.omni_range = 16.0
+	s.root.add_child(alley_light)
+	var rooms: Array = s.root.get_meta("indoors", [])
+	rooms.append(Life._foot(c, f, 35.1, 14.8))
+	s.root.set_meta("indoors", rooms)
 	for i in 6:
 		var x := -12.0 + (i % 3) * 10.0
 		var z := -6.0 if i < 3 else 6.0
@@ -387,8 +396,96 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 	var yaw := Life._yaw(f)
 	s.root.set_meta("vice_market_regulars", [[Vector3(outside.x, 0, outside.y), yaw + PI, "smoke"],
 		[Vector3(inside.x, 0, inside.y), yaw, "idle"]])
+	# Reserve only the building strips. Both ends of the lane and the bar's
+	# service passage stay open; the main grid can still reach the market.
+	for z in [-8.85, 7.9]:
+		var back := Life._at(c, f, 0.0, z + 0.47)
+		plan.blocked.append(Life._foot(back, f, 35.5, 1.1))
+	var side_door := Life._at(c, f, 3.3, -10.45)
+	plan.blocked.append(Life._foot(side_door, f, 1.9, 3.6))
 	# A walkway down the middle for bots.
 	_link(s, plan, 20, Life._at(c, f, -20.0, 0.0), Life._at(c, f, 0.0, 0.0), Life._at(c, f, 20.0, 0.0))
+	_link(s, plan, 21, Life._at(c, f, 3.3, -11.35), Life._at(c, f, 3.3, -1.1), Life._at(c, f, 3.3, 0.0))
+	s.chain(["v21_b", "v20_i"])
+
+# A low street wall with flats above the cooks, and service courts behind.
+# Everything is inside the settled market lot. The 404 rear door opens
+# through the original frontage line at local x = -10.07.
+static func _market_block(s, c: Vector2, f: Vector2) -> void:
+	var brick: StandardMaterial3D = s.m(Color("2d2021"), 0.08, 0.92)
+	var tile: StandardMaterial3D = s.m(Color("352b26"), 0.11, 0.78)
+	var sheet: StandardMaterial3D = s.m(Color("24212a"), 0.31, 0.75)
+	var dark: StandardMaterial3D = s.m(Color("1d1c24"), 0.11, 0.89)
+	var warm := Life._glow(s, Color("eaa66b"), 0.48)
+	var red := Life._glow(s, Color("e25338"), 0.68)
+	var p := func(x0: float, x1: float, z0: float, z1: float, y0: float, y1: float, mat: StandardMaterial3D, solid := false) -> void:
+		Life._part(s, c, f, x0, x1, z0, z1, y0, y1, mat, solid)
+	for side: float in [-1.0, 1.0]:
+		var z := 8.35 * side
+		var facade_z := 5.30 * side
+		var bays := [[-17.65, -11.31, 8.4], [-11.31, -8.77, 8.4], [-8.77, 2.3, 12.2], [2.3, 4.35, 9.7], [4.35, 10.4, 9.7], [10.4, 17.65, 7.1]]
+		for bay in bays:
+			var lo: float = bay[0]
+			var hi: float = bay[1]
+			var h: float = bay[2] + (1.3 if side < 0.0 and lo > -9 else 0.0)
+			var passage := is_equal_approx(lo, -11.31) if side > 0.0 else is_equal_approx(lo, 2.3)
+			p.call(lo, hi, z - 0.45, z + 0.45, 3.1 if passage else 0.0, h, brick if lo < 3.0 else tile, true)
+			p.call(lo, hi, facade_z, z - side * 0.3, 5.07, h, brick if lo < 3.0 else tile, true)
+			p.call(lo, hi, facade_z - side * 0.14, z + side * 0.58, h - 0.16, h + 0.13, sheet)
+			p.call(lo + 0.52, minf(lo + 2.1, hi - 0.15), 6.05 * side, 7.62 * side, h + 0.13, h + 0.64, dark)
+			p.call(lo + 0.65, minf(lo + 1.9, hi - 0.16), 6.16 * side, 7.51 * side, h + 0.64, h + 0.77, tile)
+			var width := hi - lo
+			var count := maxi(1, floori(width / 2.2))
+			for col in count:
+				var x := lerpf(lo, hi, (col + 0.5) / count)
+				for row in range(6, int(h - 1.2), 3):
+					var lit := (col + row + int(lo) + int(side)) % 4 == 0
+					for face in [facade_z - side * 0.05, z + side * 0.47]:
+						p.call(x - 0.72, x + 0.72, face - 0.035, face + 0.035, row + 0.08, row + 1.38, dark)
+						p.call(x - 0.55, x + 0.51, face - 0.059, face + 0.059, row + 0.22, row + 1.23, warm if lit else sheet)
+					p.call(x - 0.71, x + 0.71, facade_z - 0.22, facade_z + 0.22, row - 0.03, row + 0.08, tile)
+					if (col + row) % 3 == 0:
+						p.call(x + 0.64, x + 1.16, facade_z - 0.26, facade_z + 0.26, row + 0.28, row + 0.76, sheet)
+			p.call(hi - 0.21, hi - 0.08, facade_z - 0.12, facade_z + 0.12, 5.08, h, sheet)
+		# Offset second-floor eaves cast a readable ceiling over each edge
+		# of the lane while the middle remains open to the skyline.
+		for x in [-15.9, -9.4, -3.3, 3.8, 10.3, 15.8]:
+			var edge := 1.9 * side if int(x) % 2 == 0 else 2.65 * side
+			p.call(x - 2.85, x + 2.85, edge, 8.1 * side, 4.82, 5.03, sheet)
+			p.call(x - 2.84, x + 2.84, edge - 0.06, edge + 0.06, 4.68, 4.98, brick)
+			p.call(x - 1.86, x + 1.86, edge - 0.065, edge + 0.065, 4.72, 4.8, red if x < -5.0 else warm)
+	# Bands across the lane mark each threshold. Brick paving and a narrow
+	# drain give the passage a continuous surface at street level.
+	for x in range(-17, 18, 3):
+		p.call(x - 0.08, x + 2.86, -3.2, 3.2, 0.004, 0.024, brick if x % 2 else tile)
+		p.call(x, x + 2.78, -0.24, 0.24, 0.027, 0.044, sheet)
+		for slat in 4:
+			p.call(x + 0.18 + slat * 0.64, x + 0.26 + slat * 0.64, -0.195, 0.195, 0.045, 0.054, dark)
+	for x in [-16.9, 16.9]:
+		p.call(x - 0.48, x + 0.48, -3.45, -2.88, 0, 4.78, brick, true)
+		p.call(x - 0.48, x + 0.48, 2.88, 3.45, 0, 4.78, brick, true)
+		p.call(x - 0.49, x + 0.49, -3.45, 3.45, 4.51, 4.8, sheet)
+		p.call(x - 0.50, x + 0.50, -2.8, 2.8, 4.65, 4.74, red)
+	for x in [-16.1, -6.9, 2.05, 11.8]:
+		for n in 3:
+			var rear := -7.43 if int(x) % 2 else 7.43
+			p.call(x + 0.22 * n, x + 0.62 + 0.22 * n, rear - 0.31, rear + 0.24, 0.04, 0.27 + 0.27 * n, tile if n == 1 else sheet)
+	p.call(2.32, 4.33, -8.94, -8.79, 3.17, 3.65, sheet)
+	p.call(2.34, 4.31, -8.95, -8.92, 3.17, 3.28, red)
+	var side_door := Life._at(c, f, 3.3, -11.35)
+	var side_inside := Life._at(c, f, 3.3, -1.1)
+	var side_sign := Life._at(c, f, 3.3, -8.99)
+	Life._text(s, "LANTERN ROW", Vector3(side_sign.x, 3.46, side_sign.y), Life._yaw(f) + PI, Color("f3be81"), 0.22)
+	s.root.set_meta("vice_market_side_walk", [Vector3(side_door.x, 0, side_door.y), Vector3(side_inside.x, 0, side_inside.y)])
+	s.root.set_meta("vice_lantern_side", [Vector3(side_door.x, 0.24, side_door.y), Vector3(side_inside.x, 2.15, side_inside.y)])
+	var entry := Life._at(c, f, -20.0, 0.0)
+	var inside := Life._at(c, f, -12.0, 0.0)
+	var exit := Life._at(c, f, 20.0, 0.0)
+	s.root.set_meta("vice_market_walk", [Vector3(entry.x, 0, entry.y), Vector3(inside.x, 0, inside.y), Vector3(exit.x, 0, exit.y)])
+	s.root.set_meta("vice_lantern_threshold", [Vector3(entry.x, 0.2, entry.y), Vector3(inside.x, 2.9, inside.y)])
+	s.root.set_meta("vice_lantern_lane", [Vector3(inside.x, 0.23, inside.y), Vector3(exit.x, 2.1, exit.y)])
+	var overlook := Life._at(c, f, -22.0, 0.0)
+	s.root.set_meta("vice_lantern_aerial", [Vector3(overlook.x, 18.0, overlook.y), Vector3(c.x, 3.0, c.y)])
 
 # A through-room behind the market's south counter. The registered route
 # follows its open side, past the bar and out the service door.
@@ -398,7 +495,7 @@ static func _listening_bar(s, c: Vector2, f: Vector2, x: float, z: float, wood: 
 		Life._part(s, c, f, x + x0, x + x1, z + z0, z + z1, y0, y1, mat, solid)
 	var charcoal: StandardMaterial3D = s.m(Color("2e232b"), 0.14, 0.72)
 	var amber := Life._glow(s, Color("df9051"), 0.45)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		p.call(side * 3.0, side * 3.17, -2.52, 2.54, 0, 3.0, wood, true)
 		p.call(-3.0, 0.85, side * 2.49, side * 2.7, 0, 3.0, wood, true)
 		p.call(0.85, 3.0, side * 2.49, side * 2.7, 2.45, 3.0, wood, true)

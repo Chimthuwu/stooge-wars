@@ -125,6 +125,45 @@ static func landmarks(s: Site) -> void:
 	screen(s, Vector3(10, 27, -99.6), 0, Vector2(15, 18), 3, "LOVE.exe", "VACANCY  /  REST  /  STAY", 24)
 	_kaiju(s)
 
+# Distinguish the commercial strips at eye level. Each set fits an existing
+# facade; door openings, service lanes and the vehicle route stay clear.
+static func neighbourhood_frontages(s: Site) -> void:
+	var anodized := s.m(Color("3d2924"), 0.42, 0.56)
+	var stone := s.m(Color("403236"), 0.28, 0.68)
+	var bronze := s.m(Color("896042"), 0.43, 0.45)
+	var gold := s.m(Color("edb573"), 0.04, 0.47, 0.65)
+	var ruby := s.m(Color("5c292e"), 0.13, 0.65)
+	for x in [-97.0, -67.3, -35.0]:
+		var front := Site.Facade.new(s.root, Vector3(x, 0, -18.95))
+		front.panel(0, 4.44, 0.84, 12.7, 0.23, 1.72, anodized)
+		front.panel(0, 4.35, 1.73, 12.72, 0.085, 0.095, gold)
+		front.panel(0, 1.82, 0.18, 11.9, 3.66, 0.31, stone)
+		for side: float in [-1.0, 1.0]:
+			for row in 3:
+				var xx := side * (1.6 + row * 1.72)
+				front.panel(xx, 2.4, 0.37, 1.62, 1.94, 0.13, bronze)
+				front.panel(xx, 2.4, 0.47, 1.42, 1.71, 0.09, ruby)
+				for rib in [-0.41, 0.0, 0.41]:
+					front.panel(xx + rib, 2.38, 0.53, 0.04, 1.57, 0.08, bronze)
+		front.sign_text("PRIVATE SALON" if x < -80 else ("CASHIER  /  LEVEL 01" if x < -55 else "VALET  /  RESERVATIONS"),
+			Vector3(0, 4.95, 0.37), 0.45, Color("f0ba79"))
+
+	var pcb := s.m(Color("354944"), 0.15, 0.72)
+	var rail := s.m(Color("262d33"), 0.43, 0.53)
+	var green := s.m(Color("7ab999"), 0, 0.55, 0.44)
+	var annex := Site.Facade.new(s.root, Vector3(150.08, 0, -36), PI / 2)
+	for row in 3:
+		var z := -5.3 + row * 4.1
+		annex.panel(z, 2.83, 0.09, 3.79, 0.64, 0.21, pcb)
+		annex.panel(z, 1.42, 0.17, 3.58, 2.11, 0.35, rail)
+		for blade in 7:
+			annex.panel(z, 0.61 + blade * 0.26, 0.39, 3.42, 0.11, 0.14, pcb)
+		annex.panel(z - 1.53, 2.81, 0.23, 0.20, 0.15, 0.11, green)
+	annex.sign_text("PHOSPHOR  /  BENCH INTAKE", Vector3(0, 3.64, 0.21), 0.35, Color("a2daba"))
+	annex.panel(0, 4.48, 0.39, 15.9, 0.13, 0.19, rail)
+	annex.panel(0, 4.68, 0.40, 15.9, 0.076, 0.12, pcb)
+	annex.panel(-6.25, 2.6, 0.38, 0.13, 4.0, 0.14, rail)
+
 static func street_details(s: Site) -> void:
 	var mint := s.m(Color("9cddbf"), 0.0, 0.6, 0.68)
 	var oxide := s.m(Color("32242e"), 0.28, 0.78)

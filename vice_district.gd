@@ -90,6 +90,7 @@ static func build(root: Node3D) -> Dictionary:
 	# ---- pools, graphs, loot
 	_pools(s, stone)
 	_graphs(s)
+	_afterlife_service(s)
 	_cable_steps(s)
 	Sewer.graph(s)
 	Metro.graph(s)
@@ -104,6 +105,7 @@ static func build(root: Node3D) -> Dictionary:
 	root.add_child(fence)
 	var life := Life.build(s)
 	Architecture.landmarks(s)
+	Architecture.neighbourhood_frontages(s)
 	Art.dress(root, "vice", Site.road_segments(s.vnodes, s.vedges))
 	_nightlife(s)
 	for label: Label3D in root.find_children("*", "Label3D", true, false):
@@ -274,6 +276,63 @@ static func _club(s, stone, glass, blue, magenta) -> void:
 	_roof_routes(s, x0, x1, z0, z1, stone)
 	s.box(97, 103, 70, 71, ROOF, ROOF + 1.4, s.m(Color(0.12, 0.12, 0.15)))
 	s.box(50, 58, 40, 41, ROOF, ROOF + 1.4, s.m(Color(0.12, 0.12, 0.15)))
+
+# Roof plant belongs to Afterlife's service side. The existing stair gates,
+# pickup and route across the deck remain open around both ends of the plant.
+static func _afterlife_service(s: Site) -> void:
+	var panel := s.m(Color("352b43"), 0.35, 0.71)
+	var iron := s.m(Color("343744"), 0.42, 0.55)
+	var black := s.m(Color("1a1922"), 0.28, 0.78)
+	var violet := s.m(Color("9756ce"), 0.0, 0.46, 0.72)
+	var red := s.m(Color("df694e"), 0.0, 0.5, 0.58)
+	s.box(59, 80, 36, 50, ROOF, ROOF + 3.35, panel)
+	s.trim(58.8, 80.2, 35.8, 50.2, ROOF + 3.32, ROOF + 3.60, iron)
+	for x in [61.9, 68.1, 74.3]:
+		s.trim(x - 1.7, x + 1.7, 38.5, 42.1, ROOF + 3.6, ROOF + 4.48, black)
+		Site.Builder.add_detail_cylinder(s.root, "FanHousing", Vector3(x, ROOF + 4.53, 40.3), 1.20, 1.20, 0.13, iron)
+		for fin in 5:
+			Site.Builder.add_detail(s.root, "FanGrille", Vector3(x, ROOF + 4.62, 39.53 + fin * 0.38), Vector3(1.64, 0.06, 0.10), panel)
+		s.trim(x - 0.48, x + 0.48, 42.1, 47.2, ROOF + 3.62, ROOF + 4.17, iron)
+	var frame := Site.Facade.new(s.root, Vector3(69.5, ROOF, 50.0))
+	frame.panel(0, 3.02, 0.13, 20.6, 0.16, 0.28, violet)
+	frame.sign_text("AFTERLIFE  /  AIR HANDLING 03", Vector3(0, 2.45, 0.14), 0.46, Color("d4b5fa"))
+	for x in [-8.7, -5.5, 5.5, 8.7]:
+		frame.panel(x, 1.42, 0.13, 2.44, 2.23, 0.25, black)
+		for slat in 7:
+			frame.panel(x, 0.54 + slat * 0.275, 0.27, 2.21, 0.078, 0.11, iron)
+		frame.panel(x + 1.15, 2.69, 0.18, 0.20, 0.13, 0.22, red)
+	for x in [38.0, 96.0]:
+		for z in [27.5, 67.0]:
+			s.trim(x - 1.50, x + 1.50, z - 0.045, z + 0.045, ROOF + 0.015, ROOF + 0.038, violet)
+	for x in [42.0, 90.0]:
+		var exit := Site.Facade.new(s.root, Vector3(x, ROOF, 57), PI / 2 if x < 60.0 else -PI / 2)
+		exit.panel(0, 0.86, 0, 2.6, 1.72, 0.18, iron)
+		exit.sign_text("STAIR / STREET", Vector3(0, 1.45, 0.10), 0.28, Color("f5b2a6"))
+	for pair in [["roof_service_w", Vector3(30, ROOF + 0.2, 59)], ["roof_service_s", Vector3(46, ROOF + 0.2, 63)],
+			["roof_service_e", Vector3(88, ROOF + 0.2, 59)], ["roof_service_n", Vector3(95, ROOF + 0.2, 34)],
+			["roof_service_out", Vector3(109, ROOF + 0.2, 34)], ["roof_service_mid", Vector3(110, MEZ + 0.2, 59)]]:
+		s.node(pair[0], pair[1])
+	s.node("roof_service_e_street", Vector3(118.4, 0.2, 47))
+	s.node("roof_service_e_approach", Vector3(118.4, 0.2, 26))
+	s.node("roof_service_e_foot", Vector3(114, 0.2, 27))
+	s.node("roof_service_e_mez", Vector3(114, MEZ + 0.2, 50))
+	s.node("roof_service_e_head", Vector3(110, ROOF + 0.2, 38))
+	s.node("roof_service_w_foot", Vector3(26, 0.2, 69))
+	s.node("roof_service_w_mez", Vector3(26, MEZ + 0.2, 46))
+	s.node("roof_service_w_turn", Vector3(30, MEZ + 0.2, 36.5))
+	s.node("roof_service_w_head", Vector3(30, ROOF + 0.2, 58))
+	s.node("roof_service_w_street", Vector3(19.5, 0.2, 73.0))
+	s.chain(["k_e", "roof_service_e_street", "roof_service_e_approach", "roof_service_e_foot", "roof_service_e_mez", "roof_service_mid", "roof_service_e_head", "roof_service_out",
+		"roof_service_n", "roof_service_e", "roof_service_s", "roof_service_w", "roof_service_w_head", "roof_service_w_turn",
+		"roof_service_w_mez", "roof_service_w_foot", "roof_service_w_street", "mid_far"])
+	for x in [63.8, 75.0]:
+		s.trim(x - 0.37, x + 0.37, 43.8, 45.7, ROOF + 3.60, ROOF + 5.7, iron)
+		s.trim(x - 0.56, x + 0.56, 43.62, 45.88, ROOF + 5.65, ROOF + 5.83, black)
+		s.trim(x - 0.40, x + 0.40, 43.72, 43.88, ROOF + 5.34, ROOF + 5.45, red)
+	for z in range(53, 69, 3):
+		s.trim(55.5, 55.67, z, z + 1.7, ROOF + 0.015, ROOF + 0.035, red)
+		s.trim(83.5, 83.67, z, z + 1.7, ROOF + 0.015, ROOF + 0.035, red)
+	s.root.set_meta("vice_afterlife_plant", [Vector3(85, ROOF + 0.25, 57), Vector3(67, ROOF + 3.0, 46)])
 
 static func _marquee(s, text: String, at: Vector3, yaw: float, color: Color) -> void:
 	var label := Label3D.new()

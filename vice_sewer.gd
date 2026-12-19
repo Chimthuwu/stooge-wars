@@ -2,6 +2,7 @@ extends RefCounted
 # The undercity: the street is a 1 m deck, and under it a grid of sewer tunnels at -8 m with junction
 # chambers, stairs back up, the open canal in the south and the road bypass all joined together.
 
+const Site := preload("res://arena_site.gd")
 const Builder := preload("res://arena_builder.gd")
 const Metro := preload("res://vice_subway.gd")
 
@@ -115,10 +116,10 @@ static func build(s) -> void:
 		s.box(p.position.x, p.end.x, p.position.y, p.end.y, FLOOR - 2.0, FLOOR, floor_mat)
 	_walls(s, brick)
 	var water := StandardMaterial3D.new()
-	water.albedo_color = Color(0.08, 0.3, 0.12, 0.62)
+	water.albedo_color = Color(0.06, 0.15, 0.12, 0.73)
 	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	water.emission_enabled = true
-	water.emission = Color(0.05, 0.22, 0.06)
+	water.emission = Color(0.026, 0.065, 0.045)
 	water.roughness = 0.05
 	water.metallic = 0.4
 	# Drains down the middle, pipes and lamps along the walls.
@@ -143,7 +144,8 @@ static func build(s) -> void:
 			for dz in [-7.0, 7.0]:
 				s.box(c.x + dx - 1.0, c.x + dx + 1.0, c.y + dz - 1.0, c.y + dz + 1.0, FLOOR, -1.0, brick)
 				s.trim(c.x + dx - 1.08, c.x + dx + 1.08, c.y + dz - 1.08, c.y + dz + 1.08, -4.6, -4.4, amber)
-		Builder.add_arena_fill(s.root, Vector3(c.x, -2.5, c.y), Color(1.0, 0.6, 0.25), 24.0)
+		_service_chamber(s, c, i, pipe)
+		Builder.add_arena_fill(s.root, Vector3(c.x, -2.5, c.y), Color(1.0, 0.6, 0.25) if i % 2 == 0 else Color("65a8a3"), 21.0)
 		var at := Vector3(c.x + 3.0, FLOOR + 0.8, c.y + 3.0)
 		s.spots.append(at)
 		s.pickups.append({"pos": at, "kind": loot[i]})
@@ -156,6 +158,40 @@ static func build(s) -> void:
 			s.trim(side, side + 0.1, h.position.y, h.end.y, 1.0, 1.1, amber)
 			for z in range(int(h.position.y), int(h.end.y), 4):
 				s.trim(side, side + 0.1, z, z + 0.1, 0.0, 1.0, pipe)
+
+# Dress the existing junctions as recognizable pieces of working flood
+# infrastructure. Pipes and control panels stay above or beside the routes.
+static func _service_chamber(s, c: Vector2, index: int, pipe: StandardMaterial3D) -> void:
+	var ink: StandardMaterial3D = s.m(Color("1d241f"), 0.18, 0.91)
+	var oxide: StandardMaterial3D = s.m(Color("574534"), 0.23, 0.78)
+	var metal: StandardMaterial3D = s.m(Color("3c4143"), 0.43, 0.63)
+	var accent: Color = Color("dda269") if index % 2 == 0 else Color("75c7b7")
+	var light: StandardMaterial3D = s.m(accent, 0, 0.55, 0.55)
+	var name_: String = ["ORBIT RETURN", "HARBOUR PUMP", "WEST FLOOD RELIEF", "EAST INTERCEPTOR", "OUTFALL CONTROLS", "NORTH CATCHMENT"][index]
+	for side: int in [-1, 1]:
+		var frame := Site.Facade.new(s.root, Vector3(c.x + side * 7, -6.1, c.y - 5.95))
+		frame.panel(0, 0, 0.05, 1.62, 2.08, 0.31, metal)
+		frame.panel(0, 0.42, 0.22, 1.31, 0.13, 0.055, light)
+		for detail in 5:
+			frame.panel(-0.58 + detail * 0.285, -0.55, 0.24, 0.10, 0.62, 0.057, ink)
+		for j in 3:
+			var x := c.x + side * (7.3 + j * 0.61)
+			s.trim(x - 0.11, x + 0.11, c.y - 7.7, c.y - 7.55, -7.65, -3.22 - j * 0.64, oxide)
+		for z in [-7.0, 7.0]:
+			s.trim(c.x + side * 7 - 0.97, c.x + side * 7 + 0.97, c.y + z + 1.02, c.y + z + 1.1, -6.4, -6.26, oxide)
+	for z in [-7.0, 7.0]:
+		Builder.add_detail_cylinder(s.root, "PressureMain", Vector3(c.x, -2.56, c.y + z), 0.33, 0.33, 14.3, pipe, Vector3(0, 0, PI / 2))
+		for n in range(-6, 7, 3):
+			Builder.add_detail_cylinder(s.root, "Coupling", Vector3(c.x + n, -2.56, c.y + z), 0.39, 0.39, 0.16, oxide, Vector3(0, 0, PI / 2))
+		var header := Site.Facade.new(s.root, Vector3(c.x, -3.27, c.y + z), PI if z > 0.0 else 0.0)
+		header.panel(0, 0, 0.04, 8.8, 0.67, 0.23, ink)
+		header.panel(0, 0.35, 0.14, 8.7, 0.09, 0.12, light)
+		header.sign_text("%02d  /  %s" % [index + 1, name_], Vector3(0, -0.03, 0.17), 0.42, accent)
+	for i in range(-9, 10, 2):
+		s.trim(c.x + i, c.x + i + 0.27, c.y - 2.02, c.y - 1.8, FLOOR + 0.01, FLOOR + 0.025, oxide)
+	if index == 0 or index == 1:
+		s.root.set_meta("vice_sewer_" + ("orbit" if index == 0 else "harbour"),
+			[Vector3(c.x - 10, FLOOR + 0.22, c.y - 1.4), Vector3(c.x + 3, -4.0, c.y + 5.5)])
 
 # Walking graph: every junction, the stair feet and heads, joined to the streets above.
 static func graph(s) -> void:

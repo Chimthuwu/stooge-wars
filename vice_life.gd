@@ -357,10 +357,10 @@ static func _canal(s) -> void:
 		s.trim(x - 0.2, x + 0.2, 162, 176, -1.2, -0.9, slime)
 	# Water, ankle deep and only drawn.
 	var water := StandardMaterial3D.new()
-	water.albedo_color = Color(0.08, 0.3, 0.12, 0.62)
+	water.albedo_color = Color(0.055, 0.14, 0.12, 0.72)
 	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	water.emission_enabled = true
-	water.emission = Color(0.05, 0.22, 0.06)
+	water.emission = Color(0.027, 0.058, 0.049)
 	water.roughness = 0.05
 	water.metallic = 0.4
 	s.trim(-198, -72, 163.5, 174.5, -7.75, -7.65, water)
@@ -369,8 +369,22 @@ static func _canal(s) -> void:
 			s.trim(-198, -81, z - 0.12, z + 0.12, y, y + 0.4, pipe)
 		for x in range(-190, -84, 16):
 			s.trim(x - 0.3, x + 0.3, z - 0.2, z + 0.2, -7.9, -1.0, pipe)
-	for x in [-180.0, -128.0, -100.0]:
-		Builder.add_arena_fill(s.root, Vector3(x, -3.0, 169), Color(0.4, 1.0, 0.35), 20.0)
+	var steel: StandardMaterial3D = s.m(Color("373e42"), 0.42, 0.62)
+	var oxide: StandardMaterial3D = s.m(Color("5b4236"), 0.29, 0.79)
+	var faints := _glow(s, Color("d89d54"), 0.62)
+	for x in [-159.0, -97.0]:
+		s.trim(x - 0.88, x + 0.88, 162.25, 175.74, -1.83, -1.18, steel)
+		s.trim(x - 0.72, x + 0.72, 164.9, 173.1, -1.89, -1.78, faints)
+		for z in [162.31, 175.61]:
+			s.trim(x - 1.9, x + 1.9, z - 0.18, z + 0.18, -7.87, -1.24, oxide)
+		for y in [-6.4, -4.7, -3.0]:
+			s.trim(x - 1.94, x + 1.94, 162.49, 162.56, y, y + 0.16, steel)
+		Builder.add_arena_fill(s.root, Vector3(x, -4.1, 168.5), Color("dab58a"), 16.0)
+	for x in [-185, -172, -150, -112, -90, -79]:
+		for z in [163.05, 174.95]:
+			for n in 3:
+				s.trim(x - 0.18 - n * 0.12, x + 0.45 + n * 0.24, z - 0.09, z + 0.09, -7.66, -7.32 + n * 0.15, oxide)
+	s.root.set_meta("vice_outfall", [Vector3(-184.5, -7.74, 167.1), Vector3(-154, -3.9, 169.0)])
 	# Railings on the open stretches.
 	for z in [161.8, 176.2]:
 		for span in [[-206.0, -160.0], [-96.0, -64.0]]:

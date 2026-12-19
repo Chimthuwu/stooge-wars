@@ -95,6 +95,19 @@ func _route(points: Array) -> bool:
 	return true
 
 func _exploration(arena: Node3D) -> void:
+	var market: Array = arena.get_meta("vice_market_walk", [])
+	_check("Lantern Row has two street thresholds and a central lane", market.size() == 3)
+	if market.size() == 3:
+		_place(game.arena_info.nav_nodes.mh_w)
+		await _ticks(15)
+		_check("walk from Orbit Street through the entire Lantern Row lane", await _route([market[0], market[1], market[2]]))
+	var side: Array = arena.get_meta("vice_market_side_walk", [])
+	_check("Lantern Row side entrance has a street connection", side.size() == 2)
+	if side.size() == 2:
+		_place(side[0])
+		await _ticks(15)
+		_check("walk into Lantern Row through the side passage", await _route([side[1]]))
+		_check("walk back out through the side passage", await _route([side[0]]))
 	var bar: Array = arena.get_meta("vice_listening_route", [])
 	_check("404 Listening Bar has two thresholds and a through aisle", bar.size() == 3)
 	if bar.size() == 3:
@@ -109,6 +122,16 @@ func _exploration(arena: Node3D) -> void:
 		await _route([nodes.cable_landing, nodes.cable_turn, nodes.cable_skywalk]))
 	_check("walk back down Cable Steps to street level",
 		await _route([nodes.cable_turn, nodes.cable_landing, nodes.cable_foot]))
+	_place(nodes.roof_service_w)
+	await _ticks(20)
+	_check("walk across the Afterlife service deck between the stair gates",
+		await _route([nodes.roof_service_s, nodes.roof_service_e, nodes.roof_service_n, nodes.roof_service_out]))
+	for chamber in [["Orbit Return", nodes.sw_1_1], ["Harbour Pump", nodes.sw_2_2]]:
+		var at: Vector3 = chamber[1]
+		_place(at - Vector3(12, 0, 0))
+		await _ticks(14)
+		_check("walk through the %s sewer junction and turn into its service route" % chamber[0],
+			await _route([at, at + Vector3(0, 0, 12)]))
 
 func _wait_for_open(metro: Node3D, station: int) -> bool:
 	for tick in 1600:
