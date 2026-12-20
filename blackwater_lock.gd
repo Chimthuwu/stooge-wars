@@ -110,6 +110,7 @@ static func build(root: Node3D) -> Dictionary:
 		s.trim(p.x - 0.7, p.x + 0.7, p.z - 0.4, p.z + 0.4, p.y + tall, p.y + tall + 0.35, white)
 	_superstructure(s)
 	_chamber_works(s)
+	_weather(s)
 	_bank_plant(s)
 	_standing_water(s)
 	_pools(s, conc)
@@ -291,6 +292,91 @@ static func _superstructure(s: Site) -> void:
 		for y: float in [-8.0, -5.5, -3.0]:
 			s.trim(-160.0, -32.0, minf(wz, wz - side * 0.14), maxf(wz, wz - side * 0.14), y - 0.09, y + 0.09, dark)
 			s.trim(32.0, 160.0, minf(wz, wz - side * 0.14), maxf(wz, wz - side * 0.14), y - 0.09, y + 0.09, dark)
+
+# Water has been in this chamber and will be again. A tide stain hangs below the -3 flood ledge
+# round both chamber walls, drip streaks run down between the ribs, the perimeter wall weeps from
+# its coping, and every pool leaves a damp frame on the concrete around it. Each stain lies a
+# centimetre proud of the face it marks (back faces flush and culled), and none of it collides.
+static func _weather(s: Site) -> void:
+	var tide := s.m(Color(0.10, 0.16, 0.14), 0.1, 0.95)
+	var drip := s.m(Color(0.13, 0.16, 0.16), 0.1, 0.92)
+	var damp := s.m(Color(0.14, 0.17, 0.18), 0.2, 0.8)
+	# The flood line itself, just under the ledge, broken only at the ramp mouth.
+	for side: float in [-1.0, 1.0]:
+		var wx := side * 160.0
+		var xa: float = minf(wx, wx - side * 0.14)
+		var xb: float = maxf(wx, wx - side * 0.14)
+		for z in range(-148, 149, 4):
+			if absf(z - 65.0) < 13.0:
+				continue
+			s.trim(xa, xb, float(z), float(z + 4), -3.8, -3.05, tide)
+	# Streaks down from the flood line to the floor, between the ribs, of unequal width.
+	for side: float in [-1.0, 1.0]:
+		var wx := side * 160.0
+		var xa: float = minf(wx, wx - side * 0.11)
+		var xb: float = maxf(wx, wx - side * 0.11)
+		var k := 0
+		for z in range(-140, 141, 20):
+			k += 1
+			if absf(z - 65.0) < 13.0 or posmod(k, 3) == 1:
+				continue
+			var w := 2.6 if posmod(k, 2) == 0 else 1.3
+			s.trim(xa, xb, z - w * 0.5, z + w * 0.5, -9.95, -3.1, drip)
+	for side: float in [-1.0, 1.0]:
+		var wz := side * 150.0
+		var za: float = minf(wz, wz - side * 0.14)
+		var zb: float = maxf(wz, wz - side * 0.14)
+		for x in range(-158, 159, 4):
+			if absf(x) < 34.0:
+				continue
+			s.trim(za, zb, float(x), float(x + 4), -3.8, -3.05, tide)
+		var xs := [-150, -125, -95, -69, -45, 45, 69, 95, 125, 150]
+		for i in xs.size():
+			if posmod(i, 3) == 1:
+				continue
+			var w := 2.4 if posmod(i, 2) == 0 else 1.2
+			var x0: float = xs[i]
+			s.trim(za, zb, x0 - w * 0.5, x0 + w * 0.5, -9.95, -3.1, drip)
+	# The perimeter weeping from its coping: long and short runs down the inner faces,
+	# set between the buttresses so they read on the wall, not buried in them.
+	for side: float in [-1.0, 1.0]:
+		var wx := side * 236.0
+		var xa: float = minf(wx, wx - side * 0.11)
+		var xb: float = maxf(wx, wx - side * 0.11)
+		var k := 0
+		for z in range(-150, 151, 30):
+			k += 1
+			var top := 11.4
+			var bottom := 0.4 if posmod(k, 2) == 0 else 4.9
+			s.trim(xa, xb, z - 0.9, z + 0.9, bottom, top, drip)
+	for side: float in [-1.0, 1.0]:
+		var wz := side * 186.0
+		var za: float = minf(wz, wz - side * 0.11)
+		var zb: float = maxf(wz, wz - side * 0.11)
+		var k := 0
+		for x in range(-195, 196, 30):
+			k += 1
+			var bottom := 0.4 if posmod(k, 2) == 0 else 4.9
+			s.trim(za, zb, x - 0.9, x + 0.9, bottom, 11.4, drip)
+	# Damp frames round the pools: thin bars, never a slab (a slab would take the street skin).
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var x0: float = minf(sx * 96.0, sx * 157.0)
+			var x1: float = maxf(sx * 96.0, sx * 157.0)
+			var z0: float = minf(sz * 99.0, sz * 145.0)
+			var z1: float = maxf(sz * 99.0, sz * 145.0)
+			s.trim(x0, x1, z0, z0 + 1.8, -9.997, -9.992, damp)
+			s.trim(x0, x1, z1 - 1.8, z1, -9.997, -9.992, damp)
+			s.trim(x0, x0 + 1.8, z0, z1, -9.997, -9.992, damp)
+			s.trim(x1 - 1.8, x1, z0, z1, -9.997, -9.992, damp)
+	for sx: float in [-1.0, 1.0]:
+		var x0: float = minf(sx * 151.0, sx * 159.4)
+		var x1: float = maxf(sx * 151.0, sx * 159.4)
+		for z0: float in [-104.0, 78.0]:
+			s.trim(x0, x1, z0, z0 + 1.8, -9.988, -9.983, damp)
+			s.trim(x0, x1, z0 + 46.0, z0 + 47.8, -9.988, -9.983, damp)
+			s.trim(x0, x0 + 1.8, z0, z0 + 47.8, -9.988, -9.983, damp)
+			s.trim(x1 - 1.8, x1, z0, z0 + 47.8, -9.988, -9.983, damp)
 
 # Shallow standing water in the low corners and wall drains: visual only, no collision, no handling change.
 static func _standing_water(s: Site) -> void:
