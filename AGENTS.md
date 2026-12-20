@@ -269,17 +269,17 @@ There is no measured cost for the five-arena roster yet: the last arena measurem
 
 The Windows game updates itself (`updater.gd`) from the latest GitHub release. **Publish only with `bash tools/release.sh "notes"`** from a pushed main: it stamps `version.txt`, tags `build-<commit count>-<sha>`, exports Windows and web, deploys the web build and uploads `StoogeWars-windows.zip`. A release made by hand without that tag and stamp is ignored by friends' games.
 
-## Required Windows delivery
+## Windows Desktop Build & Shortcut — Required
 
-For every playable release or build update, export Windows Desktop from verified clean main with the 18 local soundtrack files in music/. The existing web build music directory can supply those files when absent from Git. Record the source SHA and executable hash. Refresh the existing `C:\Users\Serge\Desktop\Stooge Wars.lnk` in place. Keep its name and location. Set TargetPath to the verified release (normally `Z:\GITHUB\stooge-characters\.godot\StoogeWars.exe`), WorkingDirectory to `Z:\GITHUB\stooge-characters` and clear any legacy wrapper arguments. Read the properties back, launch through that shortcut and verify the running executable, responsive game window and startup log before reporting delivery. Never redirect to a development wrapper or create a second shortcut.
+The owner plays the Windows build from the persistent desktop shortcut `C:\Users\Serge\Desktop\Stooge Wars.lnk`:
 
-## Windows Desktop Build Shortcut — Required
-
-The owner plays the Windows build from a desktop shortcut. Keep it working permanently:
-
-- Maintain `C:\Users\Serge\Desktop\Stooge Wars.lnk`. Never delete or rename it without a verified replacement already in place, and never point it at a temporary agent worktree or a disposable build directory.
-- The shortcut must point to the persistent launcher `tools\launch-stooge-wars.cmd` in this repository (via `cmd.exe /c`), not directly at a build executable. The launcher starts the stable build at `Z:\GITHUB\Arena PewPew builds\IonCircuit.exe`, reports a useful error if that file is missing, and sets the working directory to `Z:\GITHUB\Arena PewPew builds`.
-- Rebuilds replace that stable exe in place (export with `godot --headless --path . --export-release "Windows Desktop" "Z:\GITHUB\Arena PewPew builds\IonCircuit.exe"`). Keep the previous working exe as `IonCircuit-previous.exe` in the same folder before overwriting it, so a failed export never leaves the shortcut pointing at a broken build.
-- The shortcut's working directory must be `Z:\GITHUB\Arena PewPew builds`.
-- After updating the build or the shortcut, verify the target exists and actually launch the game through the shortcut itself. Do not claim it works from the `.lnk` file merely existing.
-- Whenever a build is produced or the shortcut/launcher is touched, report: the build output location, the launcher location, the shortcut's target, whether the shortcut was updated, and whether launching through it was actually verified.
+- Export Windows Desktop from the repository with:
+  `godot_console --headless --path "Z:\GITHUB\Stooge Wars" --export-release "Windows Desktop" "Z:\GITHUB\Arena PewPew builds\IonCircuit.exe"`
+- Before overwriting, keep the previous working executable as `Z:\GITHUB\Arena PewPew builds\IonCircuit-previous.exe`.
+- Ensure the 18 local soundtrack files are present in `music/` when building a release.
+- Maintain `C:\Users\Serge\Desktop\Stooge Wars.lnk` in place (do not delete, rename, or duplicate it, and never point it at a temporary worktree or disposable directory):
+  - `TargetPath`: `C:\Windows\System32\cmd.exe`
+  - `Arguments`: `/c "Z:\github\Stooge Wars\tools\launch-stooge-wars.cmd"`
+  - `WorkingDirectory`: `Z:\GITHUB\Arena PewPew builds`
+- The launcher (`tools\launch-stooge-wars.cmd`) starts `Z:\GITHUB\Arena PewPew builds\IonCircuit.exe` with working directory `Z:\GITHUB\Arena PewPew builds` and reports an error if the exe is missing.
+- After every export or shortcut edit, verify the exe exists, launch the game through `C:\Users\Serge\Desktop\Stooge Wars.lnk` itself, and verify the running executable and startup log before reporting success. Record: source SHA, build output path, launcher path, shortcut target, whether the shortcut was updated, and launch verification.
