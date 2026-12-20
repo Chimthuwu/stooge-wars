@@ -32,8 +32,6 @@ static func grade() -> Dictionary:
 		"sky_energy": 1.0, "ambient": Color(0.23, 0.27, 0.39), "fog": Color(0.059, 0.085, 0.141), "fog_density": 0.0042,
 		"exposure": 1.15, "glow": 0.75, "light_a": Color(0.55, 0.65, 1.0), "light_energy": 0.47,
 		"light_rotation": Vector3(-46.0, -30.0, 0.0),
-		# The neon is the point: never let the grade pull it back to grey.
-		"identity": 0.7, "exposure_mul": 0.92, "key_mul": 0.8, "sky_mul": 0.58, "fog_dark": 0.18,
 	}
 
 static func sky() -> Texture2D:
