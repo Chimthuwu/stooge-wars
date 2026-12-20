@@ -155,7 +155,9 @@ static func grade() -> Dictionary:
 	return {
 		"sky_energy": 0.6, "ambient": Color(0.52, 0.44, 0.38),
 		"fog": Color(0.42, 0.26, 0.14), "fog_density": 0.0042,
-		"light_a": Color(1.0, 0.66, 0.40), "light_energy": 1.35, "exposure": 1.12
+		"light_a": Color(1.0, 0.66, 0.40), "light_energy": 1.35, "exposure": 1.12,
+		# Sodium dusk: hold the amber instead of washing it back to grey.
+		"identity": 0.62, "exposure_mul": 0.94, "key_mul": 0.86, "sky_mul": 0.62,
 	}
 
 # Long nav edges are cut into pieces of at most 24 m: the bots start every route from the node
@@ -697,6 +699,12 @@ static func _ground_colour(q: Vector3) -> Color:
 		var wet := clampf(1.0 - (maxf(absf(q.x) - 34.0, 0.0) + maxf(absf(q.z) - 20.0, 0.0)) / 8.0, 0.0, 1.0)
 		c = c.lerp(Color(0.30, 0.28, 0.25), wet * 0.6)
 	c = c * (0.79 + n * 0.26 + fine * 0.12)
+	# Scree and mineral staining: the quarry floor is worked rock, not a flat tone. Coarse patches
+	# of broken grey stone, and oxide wash where water has run off the benches.
+	var scree := 0.5 + 0.5 * _noise.get_noise_2d(q.x * 0.09 + 40.0, q.z * 0.09 - 17.0)
+	c = c.lerp(Color(0.47, 0.45, 0.43), smoothstep(0.62, 0.92, scree) * 0.5)
+	var oxide := 0.5 + 0.5 * _noise.get_noise_2d(q.x * 0.045 - 61.0, q.z * 0.045 + 23.0)
+	c = c.lerp(Color(0.60, 0.34, 0.20), smoothstep(0.70, 0.95, oxide) * 0.34)
 	# Haul roads: compacted, paler, with two darker wheel ruts.
 	var road := _road_distance(q)
 	if road < 9.0:

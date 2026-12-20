@@ -26,6 +26,8 @@ static func grade() -> Dictionary:
 		"sky_energy": 1.0, "ambient": Color(0.68, 0.80, 0.88), "fog": Color(0.13, 0.22, 0.26), "fog_density": 0.0017,
 		"exposure": 1.34, "glow": 0.6, "light_a": Color(0.82, 0.92, 1.0), "light_energy": 2.0,
 		"light_rotation": Vector3(-40.0, 140.0, 0.0),
+		# Moonlight over pumped concrete: the cold blue is the whole read.
+		"identity": 0.6, "exposure_mul": 0.94, "key_mul": 0.9, "sky_mul": 0.62,
 	}
 
 static func sky() -> Texture2D:

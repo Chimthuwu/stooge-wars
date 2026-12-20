@@ -60,6 +60,8 @@ static func grade() -> Dictionary:
 		"sky_energy": 1.0, "ambient": Color(0.62, 0.62, 0.78), "fog": Color(0.2, 0.14, 0.18), "fog_density": 0.0018,
 		"exposure": 1.2, "glow": 0.55, "light_a": Color(0.8, 0.78, 1.0), "light_energy": 1.5,
 		"light_rotation": Vector3(-42.0, 40.0, 0.0),
+		# Sodium windows against a cold moon: keep both, do not neutralise them.
+		"identity": 0.58, "exposure_mul": 0.92, "key_mul": 0.88, "sky_mul": 0.6,
 	}
 
 static func sky() -> Texture2D:

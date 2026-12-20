@@ -1663,6 +1663,9 @@ func _build_world() -> void:
 
 func _apply_arena_grade(choice: int) -> void:
 	var environment := world_environment.environment
+	# The map's own grade. Empty means "use the house defaults", which is what the older arenas
+	# do; a map that wants its air back fills the `*_wash` keys below.
+	var grade := {}
 	if choice < SKY:
 		arena_sky_material.panorama = TextureFactory.sky(choice)
 	environment.glow_hdr_threshold = 1.1
@@ -1690,7 +1693,7 @@ func _apply_arena_grade(choice: int) -> void:
 		arena_key_light.light_color = Color(1.0, 0.62, 0.38)
 	elif choice >= HELIX and choice < SKY:
 		var large = _large_script(choice)
-		var grade: Dictionary = Ut99Arena.grade() if choice == DECK16 else (PsychosisBasin.grade() if choice == BASIN else ExtraLevels.grade(choice))
+		grade = Ut99Arena.grade() if choice == DECK16 else (PsychosisBasin.grade() if choice == BASIN else ExtraLevels.grade(choice))
 		if large and large.has_method("grade"):
 			grade = large.grade()
 		if large and large.has_method("sky"):
@@ -1723,19 +1726,22 @@ func _apply_arena_grade(choice: int) -> void:
 	environment.glow_intensity *= 0.5
 	environment.glow_hdr_threshold = 1.25
 	arena_key_light.light_energy *= 1.1 if indoors else 0.78
-	arena_sky_material.energy_multiplier *= 0.5
-	environment.ambient_light_energy *= 0.66
-	environment.tonemap_exposure *= 0.86
-	arena_key_light.light_energy *= 0.7
-	environment.fog_light_color = environment.fog_light_color.darkened(0.3)
+	arena_sky_material.energy_multiplier *= grade.get("sky_mul", 0.5)
+	environment.ambient_light_energy *= grade.get("ambient_mul", 0.66)
+	environment.tonemap_exposure *= grade.get("exposure_mul", 0.86)
+	arena_key_light.light_energy *= grade.get("key_mul", 0.7)
+	environment.fog_light_color = environment.fog_light_color.darkened(grade.get("fog_dark", 0.3))
 	if indoors:
 		# Deadhall and the station are mostly indoors and was the hardest to see in.
 		environment.ambient_light_color = environment.ambient_light_color.lightened(0.25)
-	environment.ambient_light_color = environment.ambient_light_color.lerp(Color(0.47, 0.49, 0.48), 0.85)
-	# Coloured lamps and haze are what made everything read as one colour.
-	arena_key_light.light_color = arena_key_light.light_color.lerp(Color(0.84, 0.85, 0.83), 0.8)
+	# Coloured lamps and haze are what made everything read as one colour. A map that has earned
+	# its own palette asks for less of this wash through `identity` in grade(); the older arenas
+	# keep the full amount and look exactly as they did.
+	var identity: float = clampf(grade.get("identity", 0.0), 0.0, 1.0)
+	environment.ambient_light_color = environment.ambient_light_color.lerp(Color(0.47, 0.49, 0.48), 0.85 * (1.0 - identity))
+	arena_key_light.light_color = arena_key_light.light_color.lerp(Color(0.84, 0.85, 0.83), 0.8 * (1.0 - identity))
 	var haze := environment.fog_light_color.get_luminance()
-	environment.fog_light_color = environment.fog_light_color.lerp(Color(haze, haze, haze * 0.95), 0.8)
+	environment.fog_light_color = environment.fog_light_color.lerp(Color(haze, haze, haze * 0.95), 0.8 * (1.0 - identity * 0.7))
 	# The sky worlds have their own air, and this puts the arenas' sky back after them.
 	SkyAir.apply(self, choice)
 

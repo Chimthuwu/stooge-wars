@@ -90,6 +90,8 @@ static func grade() -> Dictionary:
 		"light_energy": 2.1,
 		# A low sun from the west-north-west: long shadows across the lanes.
 		"light_rotation": Vector3(-25.0, -124.0, 0.0),
+		# Bleached noon: the sand keeps its heat and the haze stays dusty, not grey.
+		"identity": 0.55, "exposure_mul": 0.9, "key_mul": 0.9, "sky_mul": 0.62,
 	}
 
 # A hazy desert sky: pale blue overhead, amber at the horizon, the sun's glare where the key light is.
@@ -848,14 +850,27 @@ static func lanes() -> Array:
 	]
 	return _lanes
 
+# The ground is not one sheet of pale sand: it is wind-scoured dust over hardpan, with darker
+# gravel washes, sun-cracked clay in the low basins and dry scrub clinging to the lee of every rise.
+# Two noise fields at different scales keep it from reading as a gradient.
 static func _ground_colour(x: float, z: float, h: float) -> Color:
 	var n := 0.5 + 0.5 * sin(x * 0.021 + sin(z * 0.017) * 2.0) * sin(z * 0.025 - 0.7)
 	var col := SAND.lerp(DUST, n * 0.8)
+	# A coarse second field: gravel fans and scoured patches, the thing that reads from the air.
+	var g := 0.5 + 0.5 * sin(x * 0.083 + 1.9) * sin(z * 0.071 - 0.4)
+	var patch := smoothstep(0.62, 0.9, g)
+	col = col.lerp(Color(0.52, 0.40, 0.29), patch * 0.55)
+	# Fine grain, so no metre of it is the same value as its neighbour.
+	var fine := 0.5 + 0.5 * sin(x * 0.41 + z * 0.37) * sin(z * 0.29 - x * 0.11)
+	col = col.darkened((fine - 0.5) * 0.14)
 	if z < mesa_edge(x) - 1.0:
 		col = col.lerp(Color(0.80, 0.56, 0.40), 0.5)
 	if h < -4.0:
 		var damp := 0.5 + 0.5 * sin(x * 0.11 + z * 0.07) * sin(z * 0.13)
 		col = MUD.lerp(Color(0.66, 0.56, 0.45), smoothstep(0.55, 0.9, damp))
+		# Cracked clay in the riverbed: a dark polygon network, dry all year.
+		var crack := absf(sin(x * 0.33 + sin(z * 0.27) * 1.7) * sin(z * 0.31 - 0.9))
+		col = col.darkened((1.0 - smoothstep(0.0, 0.16, crack)) * 0.3)
 	var p := Vector2(x, z)
 	var road := 0.0
 	for lane in lanes():
@@ -866,10 +881,17 @@ static func _ground_colour(x: float, z: float, h: float) -> Color:
 			var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 			var d := p.distance_to(a + ab * t)
 			road = maxf(road, 1.0 - smoothstep(2.5, 5.5, d))
+	# Wheel-worn track: darker in the two ruts, bleached to the crown between them.
 	col = col.lerp(TRACK.darkened(0.18), road * 0.83)
 	for sx: float in [-1.0, 1.0]:
 		if absf(x - sx * BASE_X) < 43.0 and absf(z) < 44.0:
 			col = SLAB.lerp(WORN, 0.3 + 0.3 * n)
+	# Dry scrub: sparse dark tufts off the lanes, greener where the ground holds water.
+	var scrub := 0.5 + 0.5 * sin(x * 0.19 + 4.1) * sin(z * 0.17 - 2.3)
+	var tuft := smoothstep(0.86, 0.97, scrub) * (1.0 - road)
+	if tuft > 0.0:
+		var green := Color(0.33, 0.34, 0.19) if h > -4.0 else Color(0.30, 0.36, 0.24)
+		col = col.lerp(green, tuft * 0.7)
 	return col
 
 static func _terrain(site: Site, mats: Dictionary) -> void:
@@ -1672,8 +1694,18 @@ static func _town(site: Site) -> void:
 
 # One adobe or weathered-concrete building family: flat roofs with parapets, shaded doorways,
 # shopfronts, wings, courtyard walls, round towers, rooftop tanks and grounded clutter.
+# Each cluster is painted in its own run of colours, so a settlement reads as a place rather than
+# a scatter of the same beige box: lime-washed white, ochre adobe, oxide red, teal shiplap, grey
+# board-formed concrete. A few buildings keep the bare mud of the ground they stand on.
+const CLUSTER_PAINT := [
+	[Color(0.90, 0.86, 0.76), Color(0.84, 0.74, 0.56), Color(0.72, 0.60, 0.44)],   # lime wash and mud
+	[Color(0.86, 0.66, 0.34), Color(0.78, 0.52, 0.26), Color(0.90, 0.78, 0.52)],   # ochre adobe
+	[Color(0.70, 0.36, 0.24), Color(0.62, 0.30, 0.22), Color(0.82, 0.56, 0.38)],   # oxide red
+	[Color(0.42, 0.58, 0.56), Color(0.56, 0.68, 0.62), Color(0.34, 0.46, 0.46)],   # teal shiplap
+	[Color(0.72, 0.71, 0.68), Color(0.62, 0.60, 0.56), Color(0.80, 0.78, 0.72)],   # board concrete
+]
 static func _adobe_building(site: Site, p: Vector2, rng: RandomNumberGenerator, index: int, clearance: float) -> Dictionary:
-	var palette := [Color(0.84, 0.72, 0.55), Color(0.78, 0.63, 0.47), Color(0.88, 0.79, 0.64), Color(0.70, 0.56, 0.43), Color(0.80, 0.75, 0.66)]
+	var palette: Array = CLUSTER_PAINT[(index / 7) % CLUSTER_PAINT.size()]
 	var family := index % 4
 	var w := 6.0 + rng.randf_range(-0.4, 0.6)
 	var d := 4.4 + rng.randf_range(-0.3, 0.5)
@@ -1682,7 +1714,7 @@ static func _adobe_building(site: Site, p: Vector2, rng: RandomNumberGenerator, 
 		h = 4.5
 	elif family == 3:
 		h = 3.5
-	var tint: Color = palette[index % 5] if family != 3 else Color(0.67, 0.64, 0.59)
+	var tint: Color = palette[index % palette.size()] if family != 3 else Color(0.67, 0.64, 0.59)
 	var yaw: float = float(index % 4) * PI * 0.5 + rng.randf_range(-0.12, 0.12)
 	var basis := Basis(Vector3.UP, yaw)
 	var floor_y := ground(p.x, p.y)
