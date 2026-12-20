@@ -8,6 +8,7 @@ const BuildClock := preload("res://build_clock.gd")
 const CODE := """
 shader_type spatial;
 uniform vec3 tint;
+uniform bool tint_vertex = false; // the skin is batched: its tint arrives in UV/UV2 as floats
 uniform int mode = 2; // 0 ground, 1 building front, 2 concrete, 3 steel
 uniform int variant = 0;
 uniform int theme_id = 0; // 0 lowline, 1 blackwater, 2 vice
@@ -33,6 +34,7 @@ const vec2 MAP_ORIGIN = vec2(-250.0, -210.0);
 const vec2 MAP_SIZE = vec2(500.0, 420.0);
 varying vec3 wp;
 varying vec3 wn;
+varying vec3 piece_tint;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -43,14 +45,16 @@ float noise(vec2 p) {
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	piece_tint = vec3(UV.x, UV.y, UV2.x);
 }
 void fragment() {
+	vec3 T = tint_vertex ? piece_tint : tint;
 	vec3 an = abs(wn);
 	bool flat_face = an.y > 0.7;
 	vec2 uv = flat_face ? wp.xz : (an.x > an.z ? wp.zy : wp.xy);
 	float near = clamp(1.0 - length(VERTEX) / 90.0, 0.0, 1.0);
 	float n = noise(uv * 0.3);
-	vec3 col = tint;
+	vec3 col = T;
 	float rough = 0.85;
 	vec3 glow = vec3(0.0);
 	float metal = 0.0;
@@ -63,7 +67,7 @@ void fragment() {
 		float d = wp.y > -0.5 ? abs(map.r) : 1000.0;
 		float along = map.g > 0.5 ? uv.x : uv.y;
 		if (!has_roads || d < 7.6 || wp.y < -0.5) {
-			col = asphalt * tint * 1.5;
+			col = asphalt * T * 1.5;
 			rough = 0.75;
 			if (has_roads && wp.y > -0.5) {
 				float dash = step(abs(d), 0.16) * step(fract(along / 6.0), 0.55);
@@ -77,7 +81,7 @@ void fragment() {
 			// Paving slabs, with darker patches of bare ground between the blocks.
 			vec3 slab = texture(walk_tex, uv / 7.0).rgb;
 			float patch_ = theme_id == 2 ? 0.12 * noise(uv * 0.13) : smoothstep(0.35, 0.65, noise(uv * 0.045));
-			col = mix(slab * texture(concrete_tex, uv / 3.0).rgb * 0.34, asphalt * 0.55, patch_) * (tint * 2.0 + 0.45);
+			col = mix(slab * texture(concrete_tex, uv / 3.0).rgb * 0.34, asphalt * 0.55, patch_) * (T * 2.0 + 0.45);
 			rough = 0.7;
 		}
 		wet = theme_id == 2 ? smoothstep(0.68, 0.82, noise(uv * 0.19) * 0.7 + noise(uv * 0.57) * 0.3) : smoothstep(0.52, 0.68, noise(uv * 0.09) * 0.75 + noise(uv * 0.4) * 0.25);
@@ -99,7 +103,7 @@ void fragment() {
 		vec2 cell = vec2(uv.x, -uv.y) / size * grid;
 		vec2 c = floor(cell);
 		vec2 f = fract(cell);
-		col = photo * (tint * 1.6 + 0.25);
+		col = photo * (T * 1.6 + 0.25);
 		rough = 0.6;
 		bool glass = variant == 0 ? photo.b > photo.r * 1.05 : (variant == 4 ? (f.x > 0.08 && f.x < 0.92 && f.y > 0.3 && f.y < 0.72) : (f.x > 0.12 && f.x < 0.88 && f.y > 0.18 && f.y < 0.86));
 		if (glass) {
@@ -122,7 +126,7 @@ void fragment() {
 		vec3 steel = texture(steel_tex, uv / 2.5).rgb;
 		vec3 plate = texture(metal_tex, uv / 2.0).rgb;
 		col = flat_face ? plate * 2.6 : steel * 0.8;
-		col *= tint * 1.5 + 0.3;
+		col *= T * 1.5 + 0.3;
 		if (flat_face) {
 			vec2 cell = uv * 4.0;
 			vec2 p = fract(cell) - 0.5;
@@ -133,7 +137,7 @@ void fragment() {
 		rough = 0.3;
 		metal = 0.7;
 	} else {
-		col = texture(concrete_tex, uv / 4.0).rgb * tint * 1.7;
+		col = texture(concrete_tex, uv / 4.0).rgb * T * 1.7;
 		bump = texture(concrete_n, uv / 4.0).rgb * 2.0 - 1.0;
 		vec2 panel = fract(uv / vec2(4.0, 3.0));
 		col *= 1.0 - 0.45 * max(step(panel.x, 0.012), step(panel.y, 0.016)) * near;
@@ -214,6 +218,8 @@ static func _material(tint: Color, mode: int, theme: String, variant: int = 0) -
 		m.set_shader_parameter("mode", mode)
 		m.set_shader_parameter("variant", variant)
 		m.set_shader_parameter("theme_id", int(t.get("id", 0)))
+		# The tint as data, so the static join can batch every colour of a mode under one skin.
+		m.set_meta("art_tint", Color(tint.r, tint.g, tint.b, 1.0))
 		for name in TEXTURES:
 			m.set_shader_parameter(name, load("res://art/tex/%s.jpg" % TEXTURES[name]))
 		_mats[key] = m

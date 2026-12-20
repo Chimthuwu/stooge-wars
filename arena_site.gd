@@ -131,17 +131,49 @@ static func road_segments(nodes: Dictionary, edges: Array) -> PackedVector4Array
 			roads.append(Vector4(a.x, a.z, b.x, b.z))
 	return roads
 
-# Everything that stands still is drawn in batches, by surface and by patch. Collision stays.
+# One merged mesh under construction: parallel vertex arrays plus 32-bit indices.
+class Batch:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var indices := PackedInt32Array()
+
+static var _art_batch_mats := {}
+
+# The ArenaArt surface shader keys its skin on the tint colour, which gave the district one
+# material per building tone. The static join carries that tint in the (unused) UV and UV2
+# floats instead (see ArenaArt.CODE: piece_tint = vec3(UV.x, UV.y, UV2.x)), so every colour
+# of a mode shares one skin with the tint still exact float32.
+static func _art_batch_material(mat: ShaderMaterial) -> ShaderMaterial:
+	var key := [mat.shader, mat.get_shader_parameter("mode"), mat.get_shader_parameter("variant"),
+		mat.get_shader_parameter("theme_id"), mat.get_shader_parameter("has_roads"),
+		mat.get_shader_parameter("road_map"), mat.get_shader_parameter("glow_street"), mat.get_shader_parameter("glow_under")]
+	if _art_batch_mats.has(key):
+		return _art_batch_mats[key]
+	var batched := ShaderMaterial.new()
+	batched.shader = mat.shader
+	for param in ["mode", "variant", "theme_id", "win_a", "win_b", "pool", "road_tex", "road_n", "walk_tex",
+			"concrete_tex", "concrete_n", "steel_tex", "metal_tex", "facade_a", "facade_b", "facade_c",
+			"has_roads", "road_map", "glow_street", "glow_under"]:
+		batched.set_shader_parameter(param, mat.get_shader_parameter(param))
+	batched.set_shader_parameter("tint_vertex", true)
+	_art_batch_mats[key] = batched
+	return batched
+
+# Everything that stands still is drawn in batches, by surface (whole map: the frustum test on a
+# few 100 m batches cost hundreds of draw calls). Collision stays.
 # Meshes wholly below the street go on their own render layer, which the sun skips: its shadows
 # stop at a fixed distance, so it would otherwise light tunnels in patches that move with you.
 const UNDERGROUND := 1 << 18
 
-static func join_static(root: Node3D, patch: float = 90.0, detail_shadows := true) -> void:
+static func join_static(root: Node3D, _patch: float = 90.0, detail_shadows := true) -> void:
 	BuildClock.begin("static mesh batches: join_static")
 	var groups: Dictionary = {}
 	for piece: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		var mat: Material = piece.material_override
-		if mat == null or piece.get_child_count() > 0 or not piece.visible:
+		if mat == null or piece.get_child_count() > 0 or not piece.visible or piece.mesh == null:
 			continue
 		# Carriages and civilian rigs move after the arena has been built.
 		var ancestor := piece.get_parent()
@@ -167,21 +199,109 @@ static func join_static(root: Node3D, patch: float = 90.0, detail_shadows := tru
 		var shadow := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if not detail_shadows:
 			shadow = piece.cast_shadow if piece.get_parent() is StaticBody3D else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var key := [floori(at.origin.x / patch), floori(at.origin.z / patch), mat, under, shadow]
+		var tint := Color(1, 1, 1, 1)
+		var skin: Material = mat
+		if mat is ShaderMaterial and mat.has_meta("art_tint"):
+			tint = mat.get_meta("art_tint")
+			skin = _art_batch_material(mat)
+		var arrays: Array = piece.mesh.surface_get_arrays(0)
+		if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null:
+			continue
+		var is_art: bool = skin != mat
+		var has_tangents: bool = arrays[Mesh.ARRAY_TANGENT] != null
+		# uv mode: 0 none, 1 the piece's own UVs, 2 the packed tint (art skins).
+		var uv_mode := 2 if is_art else (1 if arrays[Mesh.ARRAY_TEX_UV] != null else 0)
+		var key := [skin, under, shadow, has_tangents, uv_mode]
 		if not groups.has(key):
-			var tool := SurfaceTool.new()
-			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-			groups[key] = tool
-		groups[key].append_from(piece.mesh, 0, at)
+			groups[key] = Batch.new()
+		var batch: Batch = groups[key]
+		var src_verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var count := src_verts.size()
+		var offset := batch.verts.size()
+		var basis := at.basis
+		var origin := at.origin
+		if basis.is_equal_approx(Basis.IDENTITY):
+			if origin == Vector3.ZERO:
+				batch.verts.append_array(src_verts)
+			else:
+				var placed := PackedVector3Array()
+				placed.resize(count)
+				for i in count:
+					placed[i] = src_verts[i] + origin
+				batch.verts.append_array(placed)
+			batch.normals.append_array(arrays[Mesh.ARRAY_NORMAL])
+		else:
+			var src_normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			var moved := PackedVector3Array()
+			moved.resize(count)
+			var turned := PackedVector3Array()
+			turned.resize(count)
+			for i in count:
+				moved[i] = basis * src_verts[i] + origin
+				turned[i] = (basis * src_normals[i]).normalized()
+			batch.verts.append_array(moved)
+			batch.normals.append_array(turned)
+		if has_tangents:
+			var src_tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+			var out_t := PackedFloat32Array()
+			out_t.resize(count * 4)
+			for i in count:
+				var t := (basis * Vector3(src_tangents[i * 4], src_tangents[i * 4 + 1], src_tangents[i * 4 + 2])).normalized()
+				out_t[i * 4] = t.x
+				out_t[i * 4 + 1] = t.y
+				out_t[i * 4 + 2] = t.z
+				out_t[i * 4 + 3] = src_tangents[i * 4 + 3]
+			batch.tangents.append_array(out_t)
+		if uv_mode == 1:
+			batch.uvs.append_array(arrays[Mesh.ARRAY_TEX_UV])
+		elif uv_mode == 2:
+			var pack := PackedVector2Array()
+			pack.resize(count)
+			pack.fill(Vector2(tint.r, tint.g))
+			batch.uvs.append_array(pack)
+			var pack2 := PackedVector2Array()
+			pack2.resize(count)
+			pack2.fill(Vector2(tint.b, 0.0))
+			batch.uv2s.append_array(pack2)
+		var src_index = arrays[Mesh.ARRAY_INDEX]
+		if src_index != null and not src_index.is_empty():
+			if offset == 0:
+				batch.indices.append_array(src_index)
+			else:
+				var shifted := PackedInt32Array()
+				shifted.resize(src_index.size())
+				for i in src_index.size():
+					shifted[i] = src_index[i] + offset
+				batch.indices.append_array(shifted)
+		else:
+			var seq := PackedInt32Array()
+			seq.resize(count)
+			for i in count:
+				seq[i] = offset + i
+			batch.indices.append_array(seq)
 		piece.get_parent().remove_child(piece)
 		piece.free()
 	for key in groups:
+		var batch: Batch = groups[key]
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = batch.verts
+		arrays[Mesh.ARRAY_NORMAL] = batch.normals
+		if key[3]:
+			arrays[Mesh.ARRAY_TANGENT] = batch.tangents
+		if key[4] > 0:
+			arrays[Mesh.ARRAY_TEX_UV] = batch.uvs
+		if key[4] == 2:
+			arrays[Mesh.ARRAY_TEX_UV2] = batch.uv2s
+		arrays[Mesh.ARRAY_INDEX] = batch.indices
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var node := MeshInstance3D.new()
 		node.name = "Joined"
-		node.mesh = groups[key].commit()
-		node.material_override = key[2]
-		node.cast_shadow = key[4]
-		if key[3]:
+		node.mesh = mesh
+		node.material_override = key[0]
+		node.cast_shadow = key[2]
+		if key[1]:
 			node.layers = UNDERGROUND
 		root.add_child(node)
 	BuildClock.end()

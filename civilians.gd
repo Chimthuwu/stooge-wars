@@ -333,7 +333,7 @@ func _physics_process(delta: float) -> void:
 			_lie(p, delta)
 			continue
 		var near := p.global_position.distance_to(eye)
-		p.visible = near < SHOW
+		var show := near < SHOW
 		var velocity := Vector3.ZERO
 		if p.flee > 0.0 and p.role == "commute":
 			# A flee offset would carry over onto the moving train, dragging
@@ -364,17 +364,24 @@ func _physics_process(delta: float) -> void:
 			yaw = pose.yaw
 			velocity = pose.velocity
 			near = at.distance_to(eye)
-			p.visible = near < SHOW and pose.visible
+			show = near < SHOW and pose.visible
 		if velocity != Vector3.ZERO and p.flee > 0.0:
 			yaw = atan2(-velocity.x, -velocity.z)
-		p.collision_layer = LAYER if p.visible else 0
+		# Toggling visibility and the collision layer reaches the physics server; only do it
+		# when the state actually changes.
+		if p.visible != show:
+			p.visible = show
+			p.collision_layer = LAYER if show else 0
 		# A seated person's origin is lowered to the stool; rise before moving away.
 		if p.role == "sit":
 			var target := 1.0 if p.flee <= 0.0 and p.strayed.length() < 0.05 else 0.0
 			p.seated = move_toward(p.seated, target, delta * 2.5)
 			at.y += (0.72 - p.stool) * (1.0 - p.seated)   # up onto the floor, not onto the stool
-		p.position = at + p.strayed
-		p.rotation.y = yaw
+		var target := at + p.strayed
+		if p.position != target:
+			p.position = target
+		if p.rotation.y != yaw:
+			p.rotation.y = yaw
 		# Anyone on the move is animated as far as they can be seen: a slide is worse than a cost.
 		if not p.visible or (near > ANIMATE and velocity == Vector3.ZERO):
 			continue
