@@ -336,10 +336,12 @@ func _process(delta: float) -> bool:
 		for ms in samples:
 			mean += ms / samples.size()
 		samples.sort()
-		print("PERF %s %.1f fps, p95 %.1f ms, p99 %.1f ms, worst %.1f ms, %d draws, %d prims, cpu %.1f ms, phys %.1f ms" % [
+		print("PERF %s %.1f fps, p95 %.1f ms, p99 %.1f ms, worst %.1f ms, %d draws, %d prims, %d objs, %.0f MB mem, cpu %.1f ms, phys %.1f ms" % [
 			view[0], 1000.0 / mean, samples[142], samples[148], samples[149],
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+			Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
 			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
 		samples.clear()
