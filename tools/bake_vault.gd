@@ -21,6 +21,7 @@ func _initialize():
 			site.edges = info.nav_edges
 		else:
 			extra = load(path + ".gd").build(site)
+			preload("res://vault/streets.gd").tile_boxes(site.root)
 			Site.join_static(site.root)
 			var art := Node3D.new()
 			art.name = "Architecture"

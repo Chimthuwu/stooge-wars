@@ -137,7 +137,6 @@ func _place_bot() -> void:
 func _park() -> Vector3:
 	match game.arena_choice:
 		MapCatalog.ORBITAL_SIEGE: return Vector3(0,8.2,-35)
-		MapCatalog.POLYGON_KINGDOM: return Vector3(0,18.3,18)
 		MapCatalog.KICKFLIP_DISTRICT: return Vector3(0,0.2,116)
 		MapCatalog.NEON_SHORES: return Vector3(0,0.2,121)
 		MapCatalog.FOGBOUND: return Vector3(0,0.2,0)

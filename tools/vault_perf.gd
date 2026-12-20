@@ -23,13 +23,13 @@ func run():
 	for i in 30:
 		await process_frame
 		var start := Time.get_ticks_usec()
-		g._choose_arena(MapCatalog.VAULT.keys()[i % 5] if "vault" in OS.get_cmdline_user_args() else [MapCatalog.VICE_DISTRICT,MapCatalog.BRIDGEWORKS][i % 2])
+		g._choose_arena(MapCatalog.VAULT.keys()[i % MapCatalog.VAULT.size()] if "vault" in OS.get_cmdline_user_args() else [MapCatalog.VICE_DISTRICT,MapCatalog.BRIDGEWORKS][i % 2])
 		await RenderingServer.frame_post_draw
 		times.append((Time.get_ticks_usec() - start) / 1000.0)
 	print("BROWSE ", stats(times), " builds ", g.arena_builds - builds, " size ", root.size)
 	g.mp.configure(false, 3, g.mp.skill)
 	g.mp.vehicles_on = true
-	for id in ([11,12,13,14,15,11,10] if "vault" in OS.get_cmdline_user_args() else [10,0,10,0]):
+	for id in (MapCatalog.VAULT.keys()+[MapCatalog.ORBITAL_SIEGE,MapCatalog.VICE_DISTRICT] if "vault" in OS.get_cmdline_user_args() else [10,0,10,0]):
 		seed(8128)
 		g._choose_arena(id)
 		await process_frame

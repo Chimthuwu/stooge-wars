@@ -6,11 +6,6 @@ extends SceneTree
 # Diagnostic, not a test: nothing here passes or fails. It is how the maps are looked at.
 
 const SHOTS := {
-	MapCatalog.POLYGON_KINGDOM: [
-		["orchard",Vector3(-47, 21, 52),Vector3(0, 16, 4),"orchard"],
-		["clock",Vector3(0, 3, 5),Vector3(0, 5, -24),"clock"],
-		["bells",Vector3(29, 21, 26),Vector3(0, 21, 15),"bells"],
-	],
 	MapCatalog.KICKFLIP_DISTRICT: [
 		["stage",Vector3(18, 10, 90),Vector3(79, 7, 48),"stage"],
 		["pool",Vector3(-93, 7, 29),Vector3(-30, -5, -16),"pool"],
@@ -19,10 +14,13 @@ const SHOTS := {
 	MapCatalog.NEON_SHORES: [
 		["marina",Vector3(-93, 39, 214),Vector3(90, 17, 48),"marina"],
 		["aquarium",Vector3(0, 3, 68),Vector3(20, 4, 47),"aquarium"],
-		["club",Vector3(-147, 3, 84),Vector3(-147, 4, 54),"club"],
+		["club",Vector3(-147, 8, 88),Vector3(-147, 2, 62),"club"],
 	],
 	MapCatalog.FOGBOUND: [
-		["lake",Vector3(-2, 6, 83),Vector3(-57, 8, 31),"lake"],
+		["lake",Vector3(-5, 2.4, 80),Vector3(-46, 5, 58),"lake"],
+		["arcade",Vector3(7,1.75,1),Vector3(-16,4,-22),"arcade"],
+		["street",Vector3(-65,1.7,2),Vector3(0,2,0),"street"],
+		["inside",Vector3(-10,1.7,-29),Vector3(-26,2,-51),"inside"],
 		["tower",Vector3(-50, 3, 9),Vector3(-78, 18, -46),"tower"],
 		["ferry",Vector3(43, 4, 80),Vector3(69, 7, 45),"ferry"],
 	],
@@ -212,10 +210,9 @@ const GROUND_VIEWS := ["dustbowl_town_day", "dustbowl_town_night", "dustbowl_tow
 # The one view each map shows while it is only being browsed in the menu (PREVIEWS in
 # map_catalog.gd). Captured with: godot --path . --script res://tools/arena_shot.gd -- previews
 const PREVIEW_VIEWS := {
-	MapCatalog.POLYGON_KINGDOM: "orchard",
 	MapCatalog.KICKFLIP_DISTRICT: "stage",
 	MapCatalog.NEON_SHORES: "marina",
-	MapCatalog.FOGBOUND: "lake",
+	MapCatalog.FOGBOUND: "arcade",
 	MapCatalog.DECK16: "deck_overview",
 	MapCatalog.ORBITAL_SIEGE: "relay",
 	MapCatalog.BRIDGEWORKS: "bridgeworks_floor",

@@ -1,6 +1,6 @@
-extends "res://vault/layout.gd"
+extends "res://vault/streets.gd"
 static func build(s) -> Dictionary:
-	var tile = s.m(Color("44bdb9"))
+	var tile = surface("Concrete_Floor_Texture","44bdb9",4.0)
 	var faded = s.m(Color("e4ded2"))
 	var asphalt = s.m(Color("363346"))
 	var plum = s.m(Color("812c75"))
@@ -57,7 +57,7 @@ static func build(s) -> Dictionary:
 	s.box(58,106,38,39,3,13,asphalt)
 	for i in 20:
 		s.trim(60+i*2.2,61+i*2.2,39,39.2,3,5+sin(i*2.3)*3+3,lime)
-	signboard(s,"OFF   THE   DEEP   END",Vector3(82,10,40),3,Color.WHITE)
+	signboard(s,"DEEP END",Vector3(79,12.2,42),2.6,Color.WHITE)
 	s.ramp_x("Launch",Vector3(0,0,55),Vector3(34,12,55),12,lime)
 	s.box(34,37,49,61,11,12,lime)
 	for j in 6:
@@ -98,8 +98,70 @@ static func build(s) -> Dictionary:
 			for j in 5: s.trim(x-5+j*2,x-3.2+j*2,side*95-1,side*95+1,22,24,lime)
 	circuit(s,150,116,asphalt,lime)
 	bounds(s,195,160,plum)
+	_dress(s,faded,tile,plum,lime,flame)
 	s.spots.append_array([Vector3(-76,16.8,-66),Vector3(-35,-7.2,0),Vector3(77,3.8,59),Vector3(-66,0.8,68),Vector3(80,7.8,-46)])
 	route(s,{"rim":Vector3(-105,0,-23),"west":Vector3(-79,-8,-23),"deep":Vector3(14,-8,-23),"exit":Vector3(40,0,-23),"end":Vector3(144,0,-23)})
 	s.chain(["-1E","rim"])
 	s.chain(["end","1E"])
 	return {"portal_spot":Vector3(-4,-7.2,10)}
+
+static func _dress(s,faded,tile,plum,lime,flame):
+	var iron = s.m(Color("242737"))
+	var white = s.m(Color("f3eddc"))
+	# The outer circuit reads as a real municipal street before the player reaches the pool.
+	road_paint(s,150,116,faded,lime)
+	var palette := [Color("ef596f"),Color("42c9bc"),Color("f0b94a"),Color("9463b5"),Color("e7dfcf")]
+	shop_row(s,Vector3(-166,0,96),PI/2,11,["GRIND SUPPLY","VHS REPLAY","TATTOO","SODA STOP","SKATE REPAIR","LATE PASS"],palette,0)
+	shop_row(s,Vector3(166,0,-96),-PI/2,11,["LOCALS ONLY","BASS 03","NO DIVING","VIDEO CLUB","POOL CAFE","98.2 FM"],palette,3)
+	shop_row(s,Vector3(-2,0,-47),0,4,["GRIND SUPPLY","VHS REPLAY","SODA STOP","SKATE REPAIR"],palette,2)
+	shop_row(s,Vector3(-128,0,-18),PI/2,4,["LATE PASS","TATTOO","VIDEO CLUB","POOL CAFE"],palette,1)
+	for d in [-1,1]:
+		for z in [-82,-34,14,62]: street_light(s,d*135,z,Color("dafa35"))
+		for x in [-112,-56,0,56,112]: street_light(s,x,d*101,Color("f54931"))
+	# Garage: stall paint, parked cars, level markers and a roof sign visible over the pool.
+	for level in [8,16]:
+		for x in range(-101,-37,13):
+			for z in [-88,-68]:
+				s.trim(x-5,x+5,z,z+0.16,level+0.035,level+0.055,faded)
+		signboard(s,"P / 0"+str(level/8)+"  /  ROOF",Vector3(-72,level+2.2,-50.4),2.4,Color("dafa35"))
+	vehicle(s,"Car_1_R",Vector3(-91,8,-77),0.12)
+	vehicle(s,"Van_1",Vector3(-67,8,-66),-0.08)
+	vehicle(s,"Pick_Up_1",Vector3(-83,16,-75),0.1)
+	vehicle(s,"Car_1_R",Vector3(128,0,86),1.4)
+	vehicle(s,"Van_1",Vector3(-128,0,-86),1.7)
+	# Pool hardware and readable depth notices; all sit clear of the two rideable transitions.
+	signboard(s,"DEEP END / 3.8 M",Vector3(-31,-2.8,-34.2),1.8,Color("f3eddc"))
+	signboard(s,"NO RUNNING",Vector3(-31,-2.4,34.2),1.5,Color("dafa35"),PI)
+	for x in [-99,34]:
+		for dx in [-0.45,0.45]:
+			drum(s,Vector3(x+dx,-4.2,25),0.075,0.075,7.6,iron)
+		s.trim(x-0.55,x+0.55,24.6,25.4,-0.55,-0.42,iron)
+		s.trim(x-0.55,x+0.55,25,29,-7.6,-7.48,iron)
+	drum(s,Vector3(-34,-7.93,10),2.1,2.1,0.06,iron)
+	for i in 8:
+		s.trim(-35.4+i*0.4,-35.2+i*0.4,8.4,11.6,-7.88,-7.84,faded)
+	for z in [-24,24]:
+		s.trim(-119,-111,z-1.2,z+1.2,0.75,0.95,faded)
+		for x in [-118,-112]: s.trim(x,x+0.35,z-1,z+1,0,0.75,iron)
+	# A side rail and bench make the basin read as a skate place, not a swimming pool.
+	s.trim(-48,-18,19.7,20.3,-6.55,-6.4,iron)
+	for x in [-46,-32,-20]: s.trim(x,x+0.25,19.8,20.2,-8,-6.55,iron)
+	# The audience is original low-poly dressing behind the stage barrier, outside the driving line.
+	for i in 22:
+		var c: Color = palette[i%palette.size()]
+		var p := Vector3(54+i*2.55,1.05,82+(i%3)*1.2)
+		B.add_detail(s.root,"CrowdBody",p,Vector3(0.72,1.25,0.48),s.m(c))
+		B.add_detail(s.root,"CrowdHead",p+Vector3.UP*0.88,Vector3(0.52,0.52,0.52),faded)
+		if i%4==0: B.add_detail(s.root,"CrowdArm",p+Vector3(0.52,0.55,0),Vector3(0.22,1.0,0.22),s.m(c),Vector3(0,0,-0.5))
+	signboard(s,"LOCALS ONLY / NO POSERS",Vector3(82,5.8,80.4),2.2,Color("dafa35"))
+	s.trim(42,49,52,78,0,0.8,plum)
+	for i in 8:
+		var p := Vector3(44+(i%2)*2.2,1.75,56+int(i/2)*5)
+		B.add_detail(s.root,"SideFan",p,Vector3(0.72,1.25,0.48),s.m(palette[(i+2)%palette.size()]))
+		B.add_detail(s.root,"SideFanHead",p+Vector3.UP*0.88,Vector3(0.52,0.52,0.52),faded)
+	# Small domestic details in the empty approaches: utility boxes, vents and poster clusters.
+	for x in [-132,-86,-40,6,52,98,144]:
+		s.trim(x,x+1.8,-119,-117.8,0,2.1,iron)
+		s.trim(x+0.25,x+1.55,-117.75,-117.6,1.2,1.8,flame)
+		for j in 3:
+			s.trim(x+2.2+j*1.1,x+3.1+j*1.1,-119.2,-119,0.7+j*0.7,1.35+j*0.7,tile if j%2 else plum)

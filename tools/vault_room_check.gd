@@ -35,7 +35,7 @@ func run():
 		await create_timer(2).timeout
 		await game._start_match()
 		await until(func(): return mp.peers.values().any(func(p): return p.playing),"guest spawned")
-		for index in [12,13,14,15,11]:
+		for index in [12,13,14,11]:
 			game.switch_map(index)
 			await create_timer(3).timeout
 		await create_timer(3).timeout
@@ -46,7 +46,7 @@ func run():
 		await until(func(): return mp.can_start(),"committed")
 		await game._start_match()
 		await until(func(): return game.built_choice==MapCatalog.FOUNDRY,"foundry")
-		for index in [12,13,14,15,11]:
+		for index in [12,13,14,11]:
 			await until(func(): return game.built_choice==index,"host switch "+str(index))
 		var mid: int = mp.match_id
 		await until(func(): return mp.match_id>mid,"restart")

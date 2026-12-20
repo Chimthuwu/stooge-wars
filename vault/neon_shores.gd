@@ -1,4 +1,4 @@
-extends "res://vault/layout.gd"
+extends "res://vault/streets.gd"
 static func build(s) -> Dictionary:
 	var sea = s.m(Color("148b99"),0.32,0.24,0.16)
 	var coral = s.m(Color("fc9574"))
@@ -52,8 +52,11 @@ static func build(s) -> Dictionary:
 		B.add_detail(s.root,"Splinter",Vector3(-25,-0.5,174+i*4),Vector3(8,1,1.5),sand,Vector3(0,i*0.1,-i*0.12))
 	# Aquarium, pool terrace, service corridor and dance floor.
 	s.room(-44,44,15,73,12,"s",0,20,glass)
+	var tank_water = s.m(Color("1a8b99"),0.12,0.2)
+	tank_water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tank_water.albedo_color = Color(0.08,0.42,0.52,0.36)
 	for d in [-1,1]:
-		drum(s,Vector3(22*d,5,55),8,8,10,sea)
+		drum(s,Vector3(22*d,5,55),8,8,10,tank_water)
 		for j in 5: ring(s,Vector3(22*d,1+2*j,55),8,0.25,0.15,mint)
 		s.box(d*10,d*38,32,33,0,8,coral)
 		for j in 6: s.trim(d*(12+j*4),d*(14+j*4),25,28,0,2,sand)
@@ -93,6 +96,7 @@ static func build(s) -> Dictionary:
 		s.trim(-37+i*11,-36+i*11,73,73.6,0,12,coral)
 		s.trim(-37+i*11,-27+i*11,73.2,73.6,7,7.25,mint)
 	circuit(s,271,121,road,sand)
+	_dress(s,sand,glass,mint,pink,coral,sea)
 	s.spots.append_array([Vector3(0,0.8,42),Vector3(145,14.8,-86),Vector3(-145,14.8,-86),Vector3(123,62.8,-20),Vector3(-140,0.8,67)])
 	route(s,{"west":Vector3(-244,0,-86),"w1":Vector3(-197,14,-86),"w2":Vector3(-93,14,-86),"w3":Vector3(-46,0,-86),"e3":Vector3(46,0,-86),"e2":Vector3(93,14,-86),"e1":Vector3(197,14,-86),"east":Vector3(244,0,-86)},true)
 	s.chain(["-1F","west"])
@@ -100,3 +104,81 @@ static func build(s) -> Dictionary:
 	s.vchain(["-1F","west"])
 	s.vchain(["east","1F"])
 	return {"portal_spot":Vector3(41,4.8,185)}
+
+static func _dress(s,sand,glass,mint,pink,coral,sea):
+	var white = s.m(Color("ffe3ae"))
+	var iron = s.m(Color("23313d"))
+	# Both coastal approaches get pavements, shopfronts and useful silhouettes between the hotels and road.
+	road_paint(s,271,121,sand,coral)
+	# A continuous pedestrian line links the aquarium, crossing and pier instead of empty sand.
+	for z in range(74,165,4):
+		if z>108 and z<134: continue
+		s.trim(-2.2,2.2,z,z+3.8,0.035,0.055,sand)
+	for x in range(-7,8,2): s.trim(x,x+0.8,109,133,0.06,0.075,white)
+	var palette := [Color("ff7878"),Color("41c9c1"),Color("ffc45f"),Color("b77bb8"),Color("f4dfbd")]
+	shop_row(s,Vector3(-232,0,-100),PI/2,9,["TIDE CAFE","SURF REPAIR","MARINA BAR","NEON ARCADE","HOTEL MANTA","FERRY TICKETS"],palette,1)
+	shop_row(s,Vector3(232,0,-20),-PI/2,5,["SUNSET RADIO","24H MOTEL","PACIFIC MART","POOL SUPPLIES","NIGHT SYNTH"],palette,4)
+	shop_row(s,Vector3(-76,0,8),0,2,["TIDE CAFE","SURF REPAIR"],palette,1)
+	shop_row(s,Vector3(44,0,8),0,2,["PACIFIC MART","FERRY TICKETS"],palette,3)
+	for d in [-1,1]:
+		for z in [-84,-36,12,60]: street_light(s,d*250,z,Color("10ffdc"))
+		for x in [-220,-148,-76,0,76,148,220]: street_light(s,x,d*104,Color("ff2871") if x%3 else Color("10ffdc"))
+		for z in [42,-104]: vehicle(s,"Car_1_R" if z>0 else "Van_1",Vector3(d*214,0,z),d*1.5)
+		for x in [60,90]:
+			var stall_x: float = d*x
+			s.box(stall_x-7,stall_x+7,91,99,0,3.6,coral)
+			s.trim(stall_x-7.5,stall_x+7.5,90.5,99.5,3.6,4.1,pink if x==60 else mint)
+			signboard(s,"SURF CLUB" if x==60 else "TIDE BITES",Vector3(stall_x,2.7,99.3),1.35,Color("ffe3ae"))
+			for dx in [-4,3]: s.trim(stall_x+dx,stall_x+dx+1.2,100,103,0,1.8,sand)
+		for x in [70,110,190,230]:
+			var px: float = d*x
+			drum(s,Vector3(px,1.8,137),0.07,0.09,3.6,coral)
+			drum(s,Vector3(px,3.7,137),0.15,3.4,0.65,pink if x%2 else mint)
+			s.trim(px-2.3,px+2.3,141,145,0.035,0.06,coral if x%2 else sand)
+		for i in 4:
+			var bx: float = d*(150+i*26)+9
+			s.trim(bx-3,bx+3,216,222,0.1,1.25,coral)
+			s.trim(bx-2.4,bx+2.4,215.7,216.1,0.65,1.05,glass)
+			B.add_detail(s.root,"Sail",Vector3(bx+2.2,10.5,219),Vector3(0.1,10,6.5),sand,Vector3(0,0.15*d,0.08*d))
+		for x in [38,96,154,212]:
+			var px: float = d*x
+			drum(s,Vector3(px,-2.7,174),0.65,0.9,1.8,coral)
+			drum(s,Vector3(px,-1.65,174),0.72,0.72,0.3,white)
+		for x in [128,164,200]:
+			var px: float = d*x
+			s.trim(px-3,px+3,24,28,0,0.65,coral)
+			s.trim(px-2.6,px+2.6,24.4,27.6,0.65,1.6,sea)
+		signboard(s,"HOTEL DRIVE / RECEPTION",Vector3(d*135,4.2,24),2.2,Color("10ffdc"))
+	# Aquarium: real exhibits, benches and ceiling strips instead of a bare cylinder in a dark room.
+	for d in [-1,1]:
+		for i in 12:
+			var a := i*2.399
+			var p := Vector3(d*22+sin(a)*(3.2+(i%3)),2.3+(i%5)*1.05,55+cos(a)*(3.2+(i%3)))
+			var mat = pink if i%4==0 else (mint if i%3 else sand)
+			B.add_detail(s.root,"Fish",p,Vector3(0.85,0.3,0.22),mat,Vector3(0,-a,0))
+			B.add_detail(s.root,"Tail",p-Vector3(sin(a),0,cos(a))*0.48,Vector3(0.3,0.42,0.28),mat,Vector3(0,-a,0))
+		for z in [35,45,65]:
+			s.trim(d*10-3,d*10+3,z-1,z+1,0.55,0.75,coral)
+			for x in [d*10-2.5,d*10+2.5]: s.trim(x-0.15,x+0.15,z-0.8,z+0.8,0,0.55,iron)
+		signboard(s,"TIDEPOOL / LOCAL SPECIES",Vector3(d*22,10.4,64),1.3,Color("10ffdc"))
+	for x in range(-36,37,12): s.trim(x-2,x+2,29,66,11.75,11.85,mint)
+	signboard(s,"AQUARIUM -> / <- POOL DECK",Vector3(0,8.2,72.8),1.7,Color("ffe3ae"))
+	# The after-hours club has a readable dance floor, DJ booth, bar and low-poly crowd.
+	for x in range(-180,-114,6):
+		for z in range(60,84,6):
+			s.trim(x,x+5.86,z,z+5.86,0.035,0.065,pink if posmod((x+z)/6,2)==0 else glass)
+	s.trim(-158,-138,55,59,0,1.35,iron)
+	s.trim(-157,-139,56,58,1.35,1.65,mint)
+	for x in [-179,-117]:
+		for y in [1.2,3.5,5.8]:
+			s.box(x-1.4,x+1.4,55,58,y-1.2,y+1.2,iron)
+			drum(s,Vector3(x,y,58.2),0.75,0.75,0.3,pink,Vector3(PI/2,0,0))
+	for i in 7:
+		var p := Vector3(-174+i*8.3,1.05,70+(i%2)*6)
+		B.add_detail(s.root,"Dancer",p,Vector3(0.68,1.2,0.48),s.m(palette[i%palette.size()]))
+		B.add_detail(s.root,"DancerHead",p+Vector3.UP*0.85,Vector3(0.5,0.5,0.5),sand)
+		B.add_detail(s.root,"DancerArm",p+Vector3(0.46,0.6,0),Vector3(0.2,1.0,0.2),mint,Vector3(0,0,-0.6 if i%2 else 0.6))
+	s.trim(-184,-181,66,86,0,1.3,coral)
+	for z in range(68,86,3): drum(s,Vector3(-182.5,1.7,z),0.13,0.13,0.8,mint)
+	signboard(s,"AFTER HOURS / SYNTH 02:45",Vector3(-148,8.5,90.8),2.1,Color("ff2871"))
+	signboard(s,"FERRY / PIER 03",Vector3(-60,3.2,164),2.0,Color("ffe3ae"))

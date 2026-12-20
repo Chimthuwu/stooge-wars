@@ -37,7 +37,7 @@ func run():
 		await process_frame
 	check(g.arena_builds==count and g.arena_choice==0,"30 selections leave active world alone")
 	menu.find_child("collection_forward",true,false).pressed.emit()
-	check(menu.selection() in MapCatalog.VAULT and menu._step_map(11,1)==MapCatalog.POLYGON_KINGDOM and menu._step_map(11,-1)==MapCatalog.FOGBOUND,"collection wrap")
+	check(menu.selection() in MapCatalog.VAULT and menu._step_map(11,1)==MapCatalog.KICKFLIP_DISTRICT and menu._step_map(11,-1)==MapCatalog.FOGBOUND,"collection wrap")
 	g._start_match()
 	menu.open("main")
 	await ticks(5)
@@ -108,15 +108,17 @@ func run():
 	g._go_to_menu()
 	check(g.retro_layer == null and is_equal_approx(root.scaling_3d_scale,g.settings.render_scale),"retro restored")
 	g.mp.configure(false,0,1)
-	g._choose_arena(MapCatalog.POLYGON_KINGDOM)
+	for old in range(12,18):
+		check(MapCatalog.migrate(old,8)==old-1,"v8 migration "+str(old))
+	g._choose_arena(MapCatalog.FOGBOUND)
 	await g._start_match()
-	var bells = g.arena_root.get_node("Vault/Live")
-	for x in [-24,0,24]:
-		g.player.position = Vector3(x,18.2,18)
-		await ticks(2)
-	check(bells.reward.visible,"one-life flourish")
-	g._restore_player_spawn()
-	check(bells.rung.is_empty() and not bells.reward.visible,"bell reset")
+	var town = g.arena_root.get_node("Vault/Live")
+	await ticks(3)
+	var bodies = g.arena_root.find_children("*","StaticBody3D",true,false).size()
+	g.mp.match_clock = 32
+	await ticks(2)
+	check(town.phase==1 and town.screens[0].text!=town.screens[2].text,"delayed forecast")
+	check(bodies==g.arena_root.find_children("*","StaticBody3D",true,false).size(),"inversion keeps collision")
 	if existed:
 		var out := FileAccess.open(cfg, FileAccess.WRITE)
 		out.store_buffer(previous)

@@ -8,7 +8,7 @@ class_name MapCatalog
 
 # Bumped whenever the numbering below changes. Rooms compare it before they trust a map index
 # from the other end of the connection.
-const VERSION := 8
+const VERSION := 9
 
 const BRIDGEWORKS := 0
 const FOUNDRY := 1
@@ -22,19 +22,17 @@ const LOWLINE := 8
 const BLACKWATER_LOCK := 9
 const VICE_DISTRICT := 10
 const ORBITAL_SIEGE := 11
-const POLYGON_KINGDOM := 12
-const KICKFLIP_DISTRICT := 13
-const NEON_SHORES := 14
-const FOGBOUND := 15
+const KICKFLIP_DISTRICT := 12
+const NEON_SHORES := 13
+const FOGBOUND := 14
 const VAULT := {
 	ORBITAL_SIEGE: "orbital_siege",
-	POLYGON_KINGDOM: "polygon_kingdom",
 	KICKFLIP_DISTRICT: "kickflip_district",
 	NEON_SHORES: "neon_shores",
 	FOGBOUND: "fogbound",
 }
-const CITY_TO_MOON := 16
-const JOURNEY := 17
+const CITY_TO_MOON := 15
+const JOURNEY := 16
 
 const ARENA_COUNT := CITY_TO_MOON
 const SKY := CITY_TO_MOON        # the open worlds start here
@@ -53,7 +51,6 @@ const NAMES := [
 	"BLACKWATER LOCK",
 	"VICE DISTRICT",
 	"ORBITAL SIEGE",
-	"POLYGON KINGDOM",
 	"KICKFLIP DISTRICT",
 	"NEON SHORES",
 	"FOGBOUND",
@@ -74,7 +71,6 @@ const ABOUT := [
 	"A flood-control complex at night: crest road, drained chamber, pump galleries and a maintenance gantry. Vehicles.",
 	"Neon boulevard, casino strip and an underground bypass: three ways to run. Vehicles.",
 	"Ride the freight lift or launch through the aerials to seize the orbital relay.",
-	"Climb the orchard and ring all three brass bells in one life.",
 	"Carve the drained wave pool, fly over the stage and lose the pack in the garage.",
 	"Run the marina loop, jump the ferry gap and find the rooftop station.",
 	"Follow the railway through the mist. The forecast keeps changing.",
@@ -101,7 +97,6 @@ const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE, BLACKWATER_LOCK, VICE_DISTRICT
 
 # Static captures from tools/arena_shot.gd. Missing art never triggers a build.
 const PREVIEWS := {
-	POLYGON_KINGDOM: "res://art/maps/polygon_kingdom.jpg",
 	KICKFLIP_DISTRICT: "res://art/maps/kickflip_district.jpg",
 	NEON_SHORES: "res://art/maps/neon_shores.jpg",
 	FOGBOUND: "res://art/maps/fogbound.jpg",
@@ -198,6 +193,9 @@ static func migrate(old_index: int, from_version: int = 1) -> int:
 		if old_index == 12: return CITY_TO_MOON
 		if old_index == 13: return JOURNEY
 		if old_index > 13: return BRIDGEWORKS
+	if from_version == 8:
+		if old_index == 12: return ORBITAL_SIEGE
+		if old_index in range(13,18): return old_index - 1
 	if valid(old_index):
 		return old_index
 	return BRIDGEWORKS

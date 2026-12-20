@@ -1,11 +1,10 @@
 # Nostalgia Vault
 
-Choose Singleplayer, Arena, then Nostalgia Vault in Collection. The selector previews five arenas. Start Match commits the choice and builds the arena. Multiplayer hosts can browse while guests wait for the host to start. Catalog version 8 is required on every client.
+Choose Singleplayer, Arena, then Nostalgia Vault in Collection. The selector previews four arenas. Start Match commits the choice and builds the arena. Multiplayer hosts can browse while guests wait for the host to start. Catalog version 9 is required on every client.
 
 | Arena | Route to try |
 |---|---|
 | Orbital Siege | Cross the trench, ride the freight lift or take the gallery to the broadcast hall. The service arm holds a sniper above a health pickup. |
-| Polygon Kingdom | Walk the orchard switchback to the bells. Ring all three in one life and look behind the telescope. |
 | Kickflip District | Take a bike into the pool, drive up the transition and aim the launch ramp at the stage. |
 | Neon Shores | Follow the coastal road to the ferry jump or take the raised bypass. Explore the club behind the pink sign. |
 | Fogbound | Find the shuttered arcade, motel and ferry hall. Compare the forecasts when the match clock crosses a 30-second boundary. |
@@ -25,16 +24,32 @@ godot --windowed --resolution 1920x1080 --path . --script res://tools/vault_perf
 python tools/vault_room_check.py
 ```
 
-The room check uses two local clients, Python websockets 16 and a loopback relay. It exercises lobby selection, commit, five switches, restart, late join and a v6 mismatch. It does not test production network latency or host migration. The visual check drives a car and bike on both road maps and writes flashlight and filter captures under .godot.
+The room check uses two local clients, Python websockets 16 and a loopback relay. It exercises lobby selection, commit, four switches, restart, late join and a v6 mismatch. It does not test production network latency or host migration. The visual check drives a car and bike on both road maps and writes flashlight and filter captures under .godot.
 
-## Local performance sample
+## Current v9 performance sample
+
+RX 6600, Compatibility, 1920 by 1080, three bots, 180 moving frames per visit. This run includes the Fogbound relighting and the Kickflip/Neon street dressing. Static memory includes the engine and excludes GPU memory. Selection-to-draw percentiles are median / p95 / p99 / worst; frame columns use the same ordering.
+
+Thirty selections caused **zero gameplay builds**: 27.5 / 47.8 / 224.9 / 224.9 ms (p95 under the 100 ms target). A separate instrumented match-load trace confirmed **one committed arena build per load**, including a return to Orbital Siege. The five Vault visits below grew static memory by about 1 MB before the later Vice visit; that is not enough to establish leak freedom.
+
+| Visit | Ready / first draw ms | Frame median / p95 / p99 / worst ms | Draw calls | Static MB |
+|---|---:|---:|---:|---:|
+| Orbital Siege | 803 / 18 | 16.65 / 18.91 / 19.49 / 19.72 | 119 | 134 |
+| Kickflip District | 563 / 2 | 16.66 / 17.82 / 18.61 / 19.24 | 217 | 137 |
+| Neon Shores | 432 / 3 | 16.64 / 19.16 / 20.11 / 20.48 | 267 | 137 |
+| Fogbound | 326 / 4 | 16.68 / 18.05 / 18.63 / 160.34 | 223 | 138 |
+| Orbital Siege again | 183 / 4 | 16.72 / 17.71 / 18.35 / 19.11 | 141 | 135 |
+| Vice District | 109386 / 11 | 30.01 / 60.05 / 129.98 / 201.15 | 567 | 1063 |
+
+The Vault maps sit near 60 fps but their p95 frame time is above the strict 16.7 ms target. Fogbound had one 160 ms outlier; Vice District remains a separate, severe loading and runtime problem. A rendered vehicle/flashlight pass moved both car and bike on Kickflip and Neon, and measured 2.93 ms first flashlight, 3.50 ms off and 5.04 ms repeat activation. Checks: 52 arena checks, 57 ramp checks, 16 bot checks, 35 Vault integration checks, 129 menu checks, 71 weapons-overhaul checks, 55 expanded-weapon checks, 78 vehicle checks, 52 ride checks and the two-client room sweep all passed.
+
+## Historical v8 performance sample
 
 RX 6600, Compatibility, 1920 by 1080, three bots, 180 moving frames per visit, concurrent headless tests. Thirty selections caused zero builds. Median selection to draw took 26.4 ms, p95 40.5 ms and worst 149.3 ms. Every start built once. These are in-development measurements before the last Fogbound lighting and route adjustments. Static memory includes the engine and excludes GPU memory.
 
 | Visit | Ready ms | Frame median / p95 ms | Static MB |
 |---|---:|---:|---:|
 | Orbital Siege | 836 | 16.64 / 17.27 | 130 |
-| Polygon Kingdom | 353 | 16.65 / 17.27 | 130 |
 | Kickflip District | 452 | 16.66 / 17.26 | 131 |
 | Neon Shores | 359 | 16.64 / 17.17 | 131 |
 | Fogbound | 417 | 16.66 / 17.21 | 132 |

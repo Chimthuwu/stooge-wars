@@ -403,6 +403,14 @@ func _set_portal_module(on: bool) -> void:
 
 func _ready() -> void:
 	_prepare_effects()
+	# Arena checks can place the expanded Vault pickups before the first spawn refill.
+	owned.resize(WEAPON_NAMES.size())
+	owned.fill(false)
+	owned[0] = true
+	ammo.resize(WEAPON_NAMES.size())
+	ammo.fill(0)
+	ammo[0] = -1
+	ammo[PORTAL_GUN] = -1
 	settings = Settings.new(self)
 	settings.load_file()
 	settings.apply_audio()
@@ -4457,8 +4465,6 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 	_update_hud()
 
 func _restore_player_spawn() -> void:
-	var live := arena_root.get_node_or_null("Vault/Live")
-	if live and live.has_method("reset_life"): live.reset_life()
 	riding.leave_now()
 	player.position = mp.spawn_point(mp.me())
 	_refill()

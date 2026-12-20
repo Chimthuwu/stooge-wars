@@ -13,8 +13,8 @@ func run():
 	while game.warming: await process_frame
 	game.mp.configure(false,0,1)
 	game.mp.vehicles_on = true
-	for id in [11,13,14,15]:
-		game.settings.retro = {11:511,13:45,14:284,15:0}[id]
+	for id in MapCatalog.VAULT:
+		game.settings.retro = {11:511,12:45,13:284,14:0}[id]
 		game._choose_arena(id)
 		await game._start_match()
 		await ticks(15)
@@ -34,8 +34,8 @@ func run():
 				if travel < 5 or game.riding.ride != v: failed = true
 				game.riding.leave_now()
 				await ticks(5)
-		elif id != 11 and id != 15: failed = true
-		if id==15:
+		elif id != 11 and id != MapCatalog.FOGBOUND: failed = true
+		if id==MapCatalog.FOGBOUND:
 			game.player.position = Vector3(-9,0.2,0)
 			game.player.rotation = Vector3.ZERO
 			await ticks(5)
