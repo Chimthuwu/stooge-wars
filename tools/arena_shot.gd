@@ -84,6 +84,9 @@ const SHOTS := {
 		["blackwater_pump_inside", Vector3(-82, -8.2, 13), Vector3(-100, -8.0, -3), "inside a pump house"],
 		["blackwater_gate", Vector3(-56, -3.0, 104), Vector3(-12, -1, 146), "the south sluice gate mechanism"],
 		["blackwater_bank_plant", Vector3(196, 3.2, -128), Vector3(220, 2.4, -150), "the bank substation and pumps"],
+		["blackwater_wall", Vector3(118, -6.5, -70), Vector3(160, -6, -70), "the east chamber wall: tide line and drips"],
+		["blackwater_gauge", Vector3(128, -6.5, 30), Vector3(160, -6, 30), "a draft gauge on the east wall"],
+		["blackwater_channel", Vector3(0, 24, 125), Vector3(0, -10, -50), "down the channel from above"],
 	],
 	MapCatalog.VICE_DISTRICT: [
 		["vice_station", Vector3(-40, 3, -150), Vector3(0, 9, -185), "the station"],

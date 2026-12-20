@@ -111,6 +111,7 @@ static func build(root: Node3D) -> Dictionary:
 	_superstructure(s)
 	_chamber_works(s)
 	_weather(s)
+	_lock_marks(s)
 	_bank_plant(s)
 	_standing_water(s)
 	_pools(s, conc)
@@ -315,12 +316,9 @@ static func _weather(s: Site) -> void:
 		var wx := side * 160.0
 		var xa: float = minf(wx, wx - side * 0.11)
 		var xb: float = maxf(wx, wx - side * 0.11)
-		var k := 0
-		for z in range(-140, 141, 20):
-			k += 1
-			if absf(z - 65.0) < 13.0 or posmod(k, 3) == 1:
-				continue
-			var w := 2.6 if posmod(k, 2) == 0 else 1.3
+		# Between the ribs: a streak laid on a rib line would be buried inside it.
+		for z: float in [-130.0, -90.0, -50.0, -10.0, 10.0, 50.0, 90.0, 130.0]:
+			var w := 1.2 + fmod(absf(z) * 0.017, 1.6)
 			s.trim(xa, xb, z - w * 0.5, z + w * 0.5, -9.95, -3.1, drip)
 	for side: float in [-1.0, 1.0]:
 		var wz := side * 150.0
@@ -377,6 +375,41 @@ static func _weather(s: Site) -> void:
 			s.trim(x0, x1, z0 + 46.0, z0 + 47.8, -9.988, -9.983, damp)
 			s.trim(x0, x0 + 1.8, z0, z0 + 47.8, -9.988, -9.983, damp)
 			s.trim(x1 - 1.8, x1, z0, z0 + 47.8, -9.988, -9.983, damp)
+
+# Painted lock furniture: faded keel guide lines down the channel (broken where the drains and
+# the crossing cut them) and draft gauges - a cream board let into the wall with a raised dark
+# metre tick every metre - so the depth in the chamber can still be read off the floor. Paint and
+# board only: none of it collides, and none is a slab, so none of it can take the street skin.
+static func _lock_marks(s: Site) -> void:
+	var cream := s.m(Color(0.55, 0.55, 0.50), 0.5, 0.0)
+	var board := s.m(Color(0.62, 0.61, 0.55), 0.35, 0.0)
+	var tick := s.m(Color(0.10, 0.11, 0.12), 0.45, 0.1)
+	# Keel guide lines, two of them, straight down the channel.
+	for sx: float in [-1.0, 1.0]:
+		var x0: float = minf(sx * 24.6, sx * 25.4)
+		var x1: float = maxf(sx * 24.6, sx * 25.4)
+		s.trim(x0, x1, -148.0, 51.0, -9.99, -9.96, cream)
+		s.trim(x0, x1, 79.0, 148.0, -9.99, -9.96, cream)
+	# Draft gauges on the long walls, between the ribs and clear of the ramp mouths.
+	for sx: float in [-1.0, 1.0]:
+		var face := sx * 160.0
+		var back := face - sx * 0.09
+		var front := face - sx * 0.15
+		for gz: float in [-110.0, -30.0, 30.0, 110.0]:
+			s.trim(minf(face, back), maxf(face, back), gz - 0.5, gz + 0.5, -9.5, -1.5, board)
+			for k in 8:
+				var y := -9.0 + float(k)
+				s.trim(minf(back, front), maxf(back, front), gz - 0.5, gz + 0.5, y, y + 0.14, tick)
+	# The same gauges on the end walls, clear of the spillway fins and their weirs.
+	for sz: float in [-1.0, 1.0]:
+		var face := sz * 150.0
+		var back := face - sz * 0.09
+		var front := face - sz * 0.15
+		for gx: float in [-95.0, -35.0, 35.0, 95.0]:
+			s.trim(gx - 0.5, gx + 0.5, minf(face, back), maxf(face, back), -9.5, -1.5, board)
+			for k in 8:
+				var y := -9.0 + float(k)
+				s.trim(gx - 0.5, gx + 0.5, minf(back, front), maxf(back, front), y, y + 0.14, tick)
 
 # Shallow standing water in the low corners and wall drains: visual only, no collision, no handling change.
 static func _standing_water(s: Site) -> void:
