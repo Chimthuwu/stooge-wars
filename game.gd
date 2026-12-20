@@ -533,8 +533,9 @@ func _process(delta: float) -> void:
 		mayhem_time = maxf(0.0, mayhem_time - delta)
 		fury_time = maxf(0.0, fury_time - delta)
 		leap_time = maxf(0.0, leap_time - delta)
-		_hold_to_fire()
-		_update_alt_fire(delta)
+		if not invasion.down:
+			_hold_to_fire()
+			_update_alt_fire(delta)
 		
 		_update_weapon_switching(delta)
 		_update_barrel_heat(delta)
@@ -921,6 +922,7 @@ func _stance_speed(input_dir: Vector2) -> float:
 	return MAX_SPEED
 
 func _update_stance(delta: float) -> void:
+	if invasion.down: return
 	# Aim: the aim button (middle mouse by default) toggles; the sniper also aims
 	# while its alternate-fire button (right mouse by default) is held.
 	if portal_ready() or driving:
@@ -1562,7 +1564,7 @@ func _grant_dev_loadout() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _handle_dev_secret_input(event):
 		return
-	if game_state == "playing" and not event.is_echo():
+	if game_state == "playing" and not invasion.down and not event.is_echo():
 		if event.is_action_pressed("use"):
 			_toggle_vehicle()
 			return
@@ -1584,7 +1586,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if is_instance_valid(viewmodel_container):
 				viewmodel_container.visible = true
 	
-	if game_state == "playing" and not event.is_echo() and not driving and not riding.driver_controls():
+	if game_state == "playing" and not invasion.down and not event.is_echo() and not driving and not riding.driver_controls():
 		var held: int = target_weapon if switch_state != SwitchState.NONE else selected_weapon
 		var number := -1
 		# Fifteen guns have a key of their own; the rest are reached with next and last weapon.
@@ -2451,7 +2453,7 @@ func fighter_count() -> int:
 
 # More people, more guns.
 func weapon_pickup_count(fighters: int) -> int:
-	return clampi(9 + fighters * 2, 13, 28)
+	return clampi(9 + fighters * 2, 13, 28) + (14 if arena_choice == MapCatalog.VICE_DISTRICT else 0)
 
 # Called when people or bots come and go.
 func refresh_pickups() -> void:
@@ -3295,6 +3297,7 @@ func _show_menu(page: String, note: String = "", title: String = "") -> void:
 	screen.open(page, note, title)
 
 func _go_to_menu() -> void:
+	invasion.restore_bots()
 	invasion.stop()
 	_clear_retro()
 	if not offline_map.is_empty():
@@ -3457,6 +3460,10 @@ func _start_match() -> void:
 	invasion.stop()
 	var setup: bool = game_state == "title" and screen.page == "play"
 	var target: int = screen.selection() if setup else arena_choice
+	if invading and invasion.selection >= 0:
+		target = invasion.selection
+		invasion.selection = -1
+		if target == built_choice: mp.refresh()
 	var vehicles: bool = mp.vehicles_on
 	var room_id: int = mp.my_id
 	if target != built_choice or (MapCatalog.has_vehicles(target) and vehicles != built_vehicles):
@@ -3464,6 +3471,7 @@ func _start_match() -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		if screen.page != "loading" or (setup and screen.selection() != target) or vehicles != mp.vehicles_on or room_id != mp.my_id or not mp.can_start():
+			if invading: invasion.restore_bots()
 			loading_match = false
 			if screen.page == "loading": screen.open("play")
 			return
@@ -3471,7 +3479,8 @@ func _start_match() -> void:
 			prepared_vault = Vault.prepare(target)
 			if not prepared_vault:
 				loading_match = false
-				screen.open("play", "Could not load " + MapCatalog.name_of(target))
+				if invading: invasion.restore_bots()
+				screen.open("invasion" if invading else "play", "Could not load " + MapCatalog.name_of(target))
 				return
 		arena_choice = target
 		_build_arena()
@@ -4496,6 +4505,8 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 func _restore_player_spawn() -> void:
 	riding.leave_now()
 	player.position = mp.spawn_point(mp.me())
+	if invasion.active:
+		player.position = invasion.safer_spawn(player.position)
 	_refill()
 	player.velocity = Vector3.ZERO
 	_reset_player_jump()
@@ -4799,7 +4810,7 @@ func _update_pickups(delta: float) -> void:
 				child.rotation.y += delta * 0.7
 				child.position.y = art_origin.y + sin(phase * 2.0 + float(i)) * 0.09
 
-		if player.global_position.distance_to(pickup_nodes[i].global_position) < 1.6:
+		if not invasion.down and player.global_position.distance_to(pickup_nodes[i].global_position) < 1.6:
 			if WEAPON_KINDS.has(data.kind):
 				if not give_weapon(WEAPON_KINDS[data.kind]):
 					continue

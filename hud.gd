@@ -177,11 +177,12 @@ func _draw_hud() -> void:
 	_draw_vehicle()
 	_draw_weapon()
 	_draw_ping()
+	_draw_invasion()
 	# Down the sight, only what keeps you alive stays up.
 	if game.scoped:
 		return
-	_draw_score()
-	_draw_invasion()
+	if not game.invasion.active:
+		_draw_score()
 	var feed_top := 30.0
 	if game.arena_choice >= game.SKY:
 		_draw_platform()
@@ -361,10 +362,26 @@ func _draw_invasion() -> void:
 	_slab(Rect2(middle - 150, 10, 300, 54), Color(ACID, 0.7), 10.0)
 	_text(Vector2(middle, 38), "WAVE %d" % maxi(1, inv.wave), 28, BONE, 1, digits)
 	var left: int = inv.alive_count() + inv.to_spawn
-	var line := "%d ALIENS LEFT" % left if inv.phase == "fight" else ("FIRST WAVE IN %d" % ceili(inv.phase_left) if inv.phase == "ready" else "NEXT WAVE IN %d" % ceili(inv.phase_left))
+	var line := "%d ALIEN%s LEFT" % [left, "" if left == 1 else "S"] if inv.phase == "fight" else ("FIRST WAVE IN %d" % ceili(inv.phase_left) if inv.phase == "ready" else "NEXT WAVE IN %d" % ceili(inv.phase_left))
 	_text(Vector2(middle, 58), line, 13, Color(BONE, 0.8), 1)
 	_text(Vector2(middle - 160, 38), "KILLS %d" % inv.kills, 15, ACID, 2)
 	_text(Vector2(middle + 160, 38), "DOWNS %d" % inv.deaths, 15, HURT)
+	if not inv.down and is_instance_valid(inv.shooter):
+		_text(Vector2(middle, size.y * 0.36), "DRONE LOCK   /   MOVE", 21, HURT, 1, words)
+	elif not inv.down and inv.phase == "fight" and inv.to_spawn == 0 and left in [1, 2, 3]:
+		var nearest := INF
+		var bearing := ""
+		for a in inv.aliens:
+			if not is_instance_valid(a) or not a.alive: continue
+			var offset: Vector3 = game.player.to_local(a.global_position)
+			if offset.length() >= nearest: continue
+			nearest = offset.length()
+			if absf(offset.x) > absf(offset.z):
+				bearing = "LEFT" if offset.x < 0 else "RIGHT"
+			else:
+				bearing = "BEHIND" if offset.z > 0 else "AHEAD"
+		if nearest < INF:
+			_text(Vector2(middle, 83), "%s   /   %d M" % [bearing, roundi(nearest)], 16, ACID, 1)
 	if inv.down:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.35, 0.0, 0.02, 0.35))
 		_text(Vector2(middle, size.y * 0.42), "YOU ARE DOWN", 40, BLOOD, 1, words)

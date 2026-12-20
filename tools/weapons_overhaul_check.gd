@@ -220,6 +220,12 @@ func _arena_pickups() -> void:
 		game._build_arena()
 		game._place_pickups()
 		var kinds: Array = game.pickups.map(func(p): return p.kind).filter(func(k): return game.WEAPON_KINDS.has(k))
+		if arena == MapCatalog.VICE_DISTRICT:
+			var guns: Array = game.pickups.filter(func(p): return game.WEAPON_KINDS.has(p.kind))
+			var positions := {}
+			for pickup in guns: positions[pickup.origin] = true
+			_check("Vice has at least 27 separate gun locations", positions.size()==guns.size() and guns.size()>=27)
+			_check("Vice has guns in both motor pools", guns.any(func(p): return p.origin.distance_to(Vector3(-150,0,115))<15) and guns.any(func(p): return p.origin.distance_to(Vector3(150,0,-115))<15))
 		var distinct: Array = []
 		for k in kinds:
 			if not distinct.has(k):

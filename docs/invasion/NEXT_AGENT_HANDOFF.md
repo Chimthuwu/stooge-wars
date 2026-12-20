@@ -1,5 +1,20 @@
 # Alien Invasion: handoff
 
+## Playable solo mode, December 21
+
+Singleplayer > Invasion opens a map picker for Fogbound, Salvage Yard, Reactor Foundry and Dustbowl Divide. The game keeps the 30-second respawn and endless waves. The director builds a private navigation mesh from static collision and caches it per arena. Ground creatures use paths around cover. Hovering creatures follow the ground routes at a visual offset. Ranged enemies can lock on to elevated players. Move away from the target or break sight before the shot.
+
+The full local build has 48 combat models. The regular and heavy groups each draw from a shuffled bag. Wave one has nine distinct creatures. Both groups finish their first rotation by wave six. Six local-only scenes are listed in `invasion_art/roster/.gitignore`. A checkout without the placeholder assets plays with the other 42. The egg prop and the three rejected models are excluded.
+
+Use Godot 4.7.2 from the project root with a disposable APPDATA profile. Rebuilding the extra 45 scenes with `--headless --script res://tools/bake_invasion.gd` requires the local lab and originals described below. Run `--headless --import` afterwards. The source manifest and audit supply the clip mappings, borrowed animations and timing data. Review credits before redistribution.
+
+- `tools/invasion_roster_check.gd -- --full` validates all local models and clips. A rendered 1440 by 1080 run writes the lineup to `.godot/hive.jpg`.
+- `tools/invasion_maps_check.gd` drives selection, restart, close-range pursuit, down and return on all four maps. Add `-- --siege` to replay the six-wave Fogbound pursuit test.
+- `tools/invasion_check.gd` exercises the real weapons and damage paths. Use `--fixed-fps 60` for these tests.
+- Online co-op remains future work.
+
+## Historical handoff
+
 > **Update 21 December 2026, later the same day:** the owner asked for a first playable slice, and it is built
 > (offline, Dustbowl Divide, SINGLEPLAYER > INVASION). See the Invasion entry in `AGENTS.md` and
 > `invasion.gd` / `invasion_alien.gd`. Rules the owner set: **no points or shop** (find something else later),

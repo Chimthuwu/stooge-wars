@@ -2,3 +2,50 @@ Alien Invasion placeholder creatures (the full source notes and licences are in 
 - drone: "PSX Sci-Fi Creatures Free" by heyheythere, CC BY 4.0, https://heyheythere.itch.io/psx-aliens
 - spider: Quaternius, CC0, https://poly.pizza/m/yRYJiAJyiM
 - giant mutant: Eldritch Grim, CC0, https://opengameart.org/content/giant-mutant
+
+Additional playable placeholders. Adapted for game scale, texture size and animation sets.
+- alien_bug: Alien Bug / CDmir / CC0 / https://opengameart.org/content/alien-bug-animated
+- roach: Roach / Danimal (original model: Atmostatic) / CC BY-SA 3.0 / https://opengameart.org/content/roach-game-ready-and-animated
+- grub: Grub / br-n518 / CC0 / https://opengameart.org/content/low-poly-mutant-creature
+- raptor: Raptor (re-skin as hunter) / pistachio / CC BY 4.0 / https://opengameart.org/content/low-spec-velociraptor
+- boar: Boar (charger stand-in) / Teh_Bucket / CC0 / https://opengameart.org/content/boar
+- forest_monster: Forest Monster / Cestmir Dammer (CDmir) / CC0 / https://opengameart.org/content/forest-monster
+- wolf_mutant: Wolf Mutant / Prjsj8guge (animations are Mixamo) / listed CC0; Mixamo terms forbid raw redistribution / https://opengameart.org/content/wolf-mutant-3d
+- grey_a: Alien (green, big) / Quaternius / CC0 1.0 / https://poly.pizza/m/HYUUkdugoP
+- grey_b: Alien (Ultimate Monsters) / Quaternius / CC0 1.0 / https://poly.pizza/m/RRliSQBP7r
+- blob_alien: Alien (blob) / Quaternius / CC0 1.0 / https://poly.pizza/m/sUTLXji0aL
+- enemy_large: Enemy Large / Quaternius / CC0 1.0 / https://poly.pizza/m/UgBmRVnQ9h
+- enemy_flying: Enemy Flying / Quaternius / CC0 1.0 / https://poly.pizza/m/kzpT6fNmM5
+- qwasp: Wasp / Quaternius / CC0 1.0 / https://poly.pizza/m/3aQgc75sUR
+- tentacle: Tentacle / Quaternius / CC0 1.0 / https://poly.pizza/m/BR1vpIvvvv
+- squidle: Squidle / Quaternius / CC0 1.0 / https://poly.pizza/m/54QyRcsogk
+- hywirl: Hywirl / Quaternius / CC0 1.0 / https://poly.pizza/m/zjr7CmWGER
+- um_ghost: Ghost / Quaternius / CC0 1.0 / https://poly.pizza/m/Iip30bDHmu
+- armabee_evo: Armabee Evolved / Quaternius / CC0 1.0 / https://poly.pizza/m/GcttdvsqsQ
+- dragon_evo: Dragon Evolved / Quaternius / CC0 1.0 / https://poly.pizza/m/LlwD0QNUPj
+- mushroom_king: Mushroom King / Quaternius / CC0 1.0 / https://poly.pizza/m/grnFTziU8u
+- blue_demon: Blue Demon / Quaternius / CC0 1.0 / https://poly.pizza/m/S7jYW6Amye
+- monkroose: Monkroose / Quaternius / CC0 1.0 / https://poly.pizza/m/j4rVPvxyLg
+- bot_small: Robot Enemy / Quaternius / CC0 1.0 / https://poly.pizza/m/1gNo5ezvmr
+- bot_legs: Robot Enemy Legs Gun / Quaternius / CC0 1.0 / https://poly.pizza/m/lFZfDh2hzP
+- bot_large: Robot Enemy Large / Quaternius / CC0 1.0 / https://poly.pizza/m/mPDR0L5uKx
+- bot_flyer: Robot Flying Gun / Quaternius / CC0 1.0 / https://poly.pizza/m/UDTM6X1y9a
+- mech: Mech / Quaternius / CC0 1.0 / https://poly.pizza/m/D5wW2jDO42
+- eye_drone: Eye Drone / Quaternius / CC0 / https://opengameart.org/content/sci-fi-essentials-kit
+- quad_shell: Quad Shell / Quaternius / CC0 / https://opengameart.org/content/sci-fi-essentials-kit
+- trilobite: Trilobite / Quaternius / CC0 / https://opengameart.org/content/sci-fi-essentials-kit
+- hazmat: Hazmat / Quaternius / CC0 1.0 / https://poly.pizza/m/z3TSQYx1Kn
+- astronaut: Astronaut / Quaternius / CC0 1.0 / https://poly.pizza/m/3hC2i0CTuO
+- zombie_runner: Zombie Runner / Polyy.AI / CC0 / https://polyy.ai
+- zombie_brute: Zombie Brute / Polyy.AI / CC0 / https://polyy.ai
+- zombie_bloater: Zombie Bloater / Polyy.AI / CC0 / https://polyy.ai
+- lbl_zombie: PSX Zombie / Lowbit Lab / CC0 / https://itch.io (Lowbit Lab, PSX Horror NPCs and Monsters, free sample)
+- lbl_dog: PSX Undead Dog / Lowbit Lab / CC0 / https://itch.io (Lowbit Lab, PSX Horror NPCs and Monsters, free sample)
+- alien_soldier: Polyy Alien Soldier / Polyy.AI / CC0 / https://polyy.ai
+- alien_enforcer: Polyy Alien Enforcer / Polyy.AI / CC0 / https://polyy.ai
+- alien_astronaut: Polyy Alien Astronaut / Polyy.AI / CC0 / https://polyy.ai
+- suture: The Suture / godver3 / Derelict Crew licence (no redistribution); animations CC0 / https://itch.io (godver3, Derelict Horrors: The Suture, free)
+- pf_mantis: Mantis Blade (voxel) / PixelForge 3D / Commercial licence (no raw redistribution) / https://itch.io (PixelForge 3D, Sci-Fi Characters free demo)
+- pf_chitin: Chitin Defender (voxel) / PixelForge 3D / Commercial licence (no raw redistribution) / https://itch.io (PixelForge 3D, Sci-Fi Characters free demo)
+- pf_kraken: Void Kraken (voxel) / PixelForge 3D / Commercial licence (no raw redistribution) / https://itch.io (PixelForge 3D, Sci-Fi Characters free demo)
+- octaminator: Octaminator / Teh_Bucket / CC0 / https://opengameart.org/content/octaminator

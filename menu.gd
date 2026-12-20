@@ -127,6 +127,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		"main":
 			_main_page()
 			_watching_eye()
+		"invasion": _invasion_page()
 		"play": _play_page()
 		"multiplayer": _multiplayer_page()
 		"options_sound": _sound_page()
@@ -184,7 +185,7 @@ func still_showing() -> bool:
 
 func _backdrop() -> void:
 	still = null
-	if game.game_state == "title" and not game.menu_city and not page in ["play", "pause", "finished", "match"] and DisplayServer.get_name() != "headless":
+	if game.game_state == "title" and not game.menu_city and not page in ["play", "invasion", "pause", "finished", "match"] and DisplayServer.get_name() != "headless":
 		still = TextureRect.new()
 		still.texture = load("res://art/menu_city.jpg")
 		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -194,16 +195,17 @@ func _backdrop() -> void:
 		add_child(still)
 	# The play page over a map that is chosen but not built yet (browsing never builds):
 	# the map's own picture stands in for the live arena behind the shade.
-	if page == "play" and DisplayServer.get_name() != "headless" and not is_world(selection()):
+	if DisplayServer.get_name() != "headless" and (page == "invasion" or (page == "play" and not is_world(selection()))):
 		still = TextureRect.new()
-		still.texture = _picture(selection())
+		still.texture = _picture(MapCatalog.FOGBOUND if page == "invasion" else selection())
 		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		still.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		still.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(still)
-		for step in [-1, 1]:
-			_picture(_step_map(selection(), step))
+		if page == "play":
+			for step in [-1, 1]:
+				_picture(_step_map(selection(), step))
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color = Color(0, 0, 0, 0.22 if page == "main" else (0.38 if is_instance_valid(game.flyover) and game.flyover.active else 0.62))
@@ -632,7 +634,7 @@ func _main_page() -> void:
 	var journey := _entry("JOURNEY", "ALONE", func(): _launch("JOURNEY", _start_journey), ACID)
 	journey.visible = false  # hidden from the menu (owner's call); its routing and code stay
 	var arena_single := _entry("ARENA", "AGAINST BOTS", _singleplayer_arena, ACID)
-	var invasion := _entry("INVASION", "ALIEN WAVES  •  DUSTBOWL DIVIDE  •  ALONE FOR NOW", func(): _launch("ALIEN INVASION", _start_invasion), ACID)
+	var invasion := _entry("INVASION", "SOLO SURVIVAL   /   CHOOSE MAP", func(): open("invasion"), ACID)
 	invasion.name = "INVASION"
 	_section("MULTIPLAYER", ARENA)
 	_entry("ARENA", "FRIENDS AND BOTS  •  TEAMS", func():
@@ -1763,13 +1765,32 @@ func _start_journey() -> void:
 	game._set_arena(JOURNEY)
 	game._start_match()
 
-# Singleplayer Invasion: the aliens, alone, on the Dustbowl Divide (the first Invasion map).
-func _start_invasion() -> void:
+func _invasion_page() -> void:
+	_title("ALIEN INVASION", 54, "SOLO SURVIVAL", ACID)
+	_label(column, "Clear each wave. If you fall, you return after 30 seconds.", 16, DIM)
+	_section("CHOOSE A MAP", ACID)
+	for id in InvasionDirector.MAPS:
+		var name_text := MapCatalog.name_of(id)
+		var button := _entry(name_text, InvasionDirector.MAPS[id], _launch.bind(name_text, _start_invasion.bind(id)), ACID)
+		button.name = "inv_%s" % id
+		if still:
+			var preview := func(): still.texture = _picture(id)
+			button.focus_entered.connect(preview)
+			button.mouse_entered.connect(preview)
+		if id == MapCatalog.FOGBOUND:
+			button.grab_focus()
+	_gap(8)
+	_button(column, "BACK", func(): open("main"))
+
+func _start_invasion(id: int) -> void:
+	if not InvasionDirector.MAPS.has(id):
+		return
 	if game.mp.connected():
 		game.mp.leave()
+	game.invasion.saved_bots = game.mp.bot_count
 	game.mp.bot_count = 0
-	game._set_arena(MapCatalog.DUSTBOWL)
 	game.invasion.armed = true
+	game.invasion.selection = id
 	game._start_match()
 
 # Singleplayer Arena: bots only. No room, no human slots.
@@ -2315,14 +2336,16 @@ func _pause_page() -> void:
 	var mp = game.mp
 	_title("PAUSED", 56, note)
 	_label(column, ("ROOM %s  •  " % mp.room.to_upper() if mp.connected() else "") + map_label(game.arena_choice), 15, kind_color(world).lightened(0.25), true)
-	if not world:
+	if game.invasion.active:
+		_label(column, "INVASION   /   WAVE %d   /   %d KILLS" % [maxi(1, game.invasion.wave), game.invasion.kills], 16, ACID, true)
+	elif not world:
 		_label(column, mp.rules_text() + "  •  " + game._clock_text(mp.match_clock) + " PLAYED", 14, DIM, true)
 	if is_instance_valid(game.player):
 		var position: Vector3 = game.player.global_position
 		_label(column, "XYZ   X %0.1f   Y %0.1f   Z %0.1f" % [position.x, position.y, position.z], 14, DIM, true)
 	_gap(6)
 	_primary("RESUME", game._overlay_primary).grab_focus()
-	if not world and mp.can_admin():
+	if not world and not game.invasion.active and mp.can_admin():
 		_button(column, "MATCH CONTROLS  •  MAP, BOTS, RULES", func(): open("match")).name = "match_controls"
 	# Only the host (or a player alone) restarts or ends a match; everyone else follows.
 	if mp.can_control_match():
@@ -2331,7 +2354,8 @@ func _pause_page() -> void:
 				_button(column, "BACK TO THE START", game._start_match)
 		else:
 			_button(column, "RESTART MATCH", game._play_again).name = "restart_match"
-			_button(column, "END MATCH", game.end_match_now).name = "end_match"
+			if not game.invasion.active:
+				_button(column, "END MATCH", game.end_match_now).name = "end_match"
 	_button(column, "OPTIONS", func(): open("options_sound"))
 	_button(column, "MAIN MENU", game._go_to_menu)
 	if not OS.has_feature("web"):
@@ -2463,7 +2487,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		pending = {}
 		open("options_controls")
-	elif escape and page in ["play", "multiplayer", "options_sound", "options_graphics", "options_controls", "exit"]:
+	elif escape and page in ["invasion", "play", "multiplayer", "options_sound", "options_graphics", "options_controls", "exit"]:
 		get_viewport().set_input_as_handled()
 		if page.begins_with("options"):
 			_leave_options()

@@ -531,9 +531,26 @@ static func _loot(s) -> void:
 	var west: Array = s.spawns.slice(0, 4)
 	var east: Array = s.spawns.slice(4, 8)
 	s.spawns = [west[0], east[0], west[1], east[1], west[2], east[2], west[3], east[3]] + hubs
-	for p in [Vector3(-80, 0.8, -30), Vector3(-90, 0.8, -66), Vector3(-30, MEZ + 0.8, -60), Vector3(-30, MEZ + 0.8, -30), Vector3(-101, ROOF + 0.8, -73),
-			Vector3(70, 0.8, 30), Vector3(95, 0.8, 66), Vector3(40, MEZ + 0.8, 48), Vector3(102, ROOF + 0.8, 68), Vector3(0, MEZ + 0.8, 0),
-			Vector3(-68, 0.8, -85), Vector3(93, 0.8, 82), Vector3(40, 0.8, 100), Vector3(-40, 0.8, 100), Vector3(0, TUN + 0.8, 85), Vector3(130, 0.8, 0)]:
+	# Guaranteed guns at both motor pools, the outer loop, bypass and interior routes.
+	# Keep the rotating pool separate so two guns never share one pickup.
+	s.spots.clear() # sewer chambers already have fixed loot
+	for pair in [
+		["nailer", Vector3(-140, 0.8, 115)], ["nailer", Vector3(140, 0.8, -115)],
+		["arc", Vector3(-130, 0.8, 125)], ["arc", Vector3(130, 0.8, -105)],
+		["plasma", Vector3(-90, 0.8, -145)], ["plasma", Vector3(90, 0.8, 145)],
+		["grenade", Vector3(-180, 0.8, -65)], ["grenade", Vector3(180, 0.8, 65)],
+		["saw", Vector3(-78, TUN + 0.8, 86)], ["glaive", Vector3(78, TUN + 0.8, 86)],
+		["laser", Vector3(-59, 0.8, -45)], ["sticky", Vector3(86, 0.8, 50)],
+		["thump", Vector3(0, MEZ + 0.8, 0)], ["rail", Vector3(-130, 0.8, 0)]]:
+		s.pickups.append({"pos": pair[1], "kind": pair[0]})
+	for p in [Vector3(-90, 0.8, -66), Vector3(95, 0.8, 66), Vector3(-30, MEZ + 0.8, -30),
+			Vector3(0, TUN + 0.8, 85), Vector3(130, 0.8, 0), Vector3(-45, 0.8, -110),
+			Vector3(45, 0.8, 110), Vector3(0, MEZ + 0.8, 33), Vector3(0, MEZ + 0.8, -20),
+			Vector3(-160, 0.8, -145), Vector3(160, 0.8, 145), Vector3(112, 0.8, -62),
+			Vector3(-20, 0.8, -42), Vector3(60, 0.8, 90), Vector3(112, 0.8, 48),
+			Vector3(-60, 0.8, 60), Vector3(-20, 0.8, -30), Vector3(20, 0.8, 15),
+			Vector3(-50, TUN + 0.8, 86), Vector3(50, TUN + 0.8, 86), Vector3(12, 0.8, 70),
+			Vector3(-90, 0.8, 0), Vector3(90, 0.8, 0), Vector3(40, MEZ + 0.8, 68)]:
 		s.spots.append(p)
 	s.pickups.append({"pos": Vector3(-101, ROOF + 0.8, -73), "kind": "sniper"})
 	s.pickups.append({"pos": Vector3(102, ROOF + 0.8, 68), "kind": "rail"})
