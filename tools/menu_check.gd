@@ -193,7 +193,7 @@ func _run() -> void:
 	_check("Multiplayer Arena is the room page for arenas", menu.page == "multiplayer" and menu.mp_kind == "arena" and menu.new_map >= 0 and not menu.is_world(menu.new_map))
 	menu.open_named("multiplayer_roam")
 	_check("Free Roam is the room page for the city (City to Moon, not Hell)", menu.page == "multiplayer" and menu.mp_kind == "roam" and menu.new_map == game.CITY)
-	_check("no multiplayer choice can reach Crawling Out of Hell", not menu.maps_of(true).has(game.JOURNEY) and not menu.maps_of(false).has(11))
+	_check("no multiplayer choice can reach Crawling Out of Hell", not menu.maps_of(true).has(game.JOURNEY) and not menu.maps_of(false).has(game.JOURNEY))
 	menu.open_named("multiplayer_arena")
 	menu.show_rooms([{"name": "hellroom", "arena": game.JOURNEY, "n": 1, "max": 6}, {"name": "cityroom", "arena": game.CITY, "n": 1, "max": 6}, {"name": "pitroom", "arena": 4, "n": 2, "max": 6}])
 	var rows: Array = menu.room_list.get_children().map(func(c): return String(c.name))

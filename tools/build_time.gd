@@ -36,15 +36,15 @@ func _process(_delta: float) -> bool:
 		return false
 	var browse := step - 1 - maps.size()
 	if browse < maps.size():
-		# The same step through _set_arena, the way the menu's next/prev button does it.
+		# The same step through _choose_arena, the way the menu's next/prev button does it.
 		var index: int = maps[browse]
 		var next: int = maps[(browse + 1) % maps.size()]
-		game.arena_choice = index
+		var before: int = game.arena_builds
 		var started := Time.get_ticks_usec()
-		game._set_arena(next)
+		game._choose_arena(next)
 		print("BROWSE %s -> %s: %d us, built=%s" % [
 			MapCatalog.name_of(index), MapCatalog.name_of(next),
-			Time.get_ticks_usec() - started, str(game.arena_built())])
+			Time.get_ticks_usec() - started, str(game.arena_builds != before)])
 		step += 1
 		return false
 	print("build_time: done")

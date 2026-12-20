@@ -20,7 +20,7 @@ const MAPS := MapCatalog.ARENA_COUNT
 
 var game: Node
 var frame := 0
-var index := 0
+var index := MapCatalog.ORBITAL_SIEGE if "vault" in OS.get_cmdline_user_args() else 0
 var wait := 0
 var phase := "build"
 var passed := 0

@@ -458,6 +458,10 @@ func _ready() -> void:
 		add_child(preload("res://tools/astra_play.gd").new())
 	if DisplayServer.get_name() != "headless":
 		_warm_up()
+	var args := OS.get_cmdline_user_args()
+	var custom := args.find("--custom-map")
+	if custom >= 0 and custom+1 < args.size():
+		_launch_package.call_deferred(args[custom+1])
 
 func _warm_up() -> void:
 	warming = true
@@ -1696,6 +1700,10 @@ func _apply_arena_grade(choice: int) -> void:
 	elif choice >= HELIX and choice < SKY:
 		var large = _large_script(choice)
 		grade = Ut99Arena.grade() if choice == DECK16 else (PsychosisBasin.grade() if choice == BASIN else ExtraLevels.grade(choice))
+		if MapCatalog.VAULT.has(choice):
+			grade = Vault.grade(choice)
+			if grade.has("horizon"):
+				arena_sky_material.panorama = Vault.panorama(grade)
 		if large and large.has_method("grade"):
 			grade = large.grade()
 		if large and large.has_method("sky"):
@@ -1746,6 +1754,9 @@ func _apply_arena_grade(choice: int) -> void:
 	environment.fog_light_color = environment.fog_light_color.lerp(Color(haze, haze, haze * 0.95), 0.8 * (1.0 - identity * 0.7))
 	# The sky worlds have their own air, and this puts the arenas' sky back after them.
 	SkyAir.apply(self, choice)
+	if MapCatalog.VAULT.has(choice):
+		environment.adjustment_saturation = 1.06
+		environment.ambient_light_sky_contribution = 0.18
 
 func _setup_audio() -> void:
 	settings.apply_audio()
@@ -2252,9 +2263,38 @@ func _spawn_rocket_exhaust(pos: Vector3) -> void:
 	tween.tween_property(mat, "albedo_color:a", 0.0, 0.28)
 	tween.chain().tween_callback(exhaust.queue_free)
 
+const Vault = preload("res://vault/vault_builder.gd")
+var prepared_vault: Node3D
+var arena_builds := 0
+
+const OfflinePackage = preload("res://vault/package.gd")
+var offline_map := {}
+
+func _launch_package(path: String):
+	while warming: await get_tree().process_frame
+	if mp.connected(): return
+	offline_map = OfflinePackage.read_package(path)
+	if offline_map.is_empty():
+		push_error("Rejected custom arena")
+		return
+	arena_choice = BRIDGEWORKS
+	_build_arena()
+	mp.configure(false,2,1)
+	mp.refresh()
+	await _start_match()
+	print("Offline arena ",offline_map.id," ",game_state)
+
+var retro_layer
+func _clear_retro():
+	if is_instance_valid(retro_layer): retro_layer.restore(self)
+	retro_layer = null
+
 func _build_arena() -> void:
+	_clear_retro()
+	arena_builds += 1
 	var build_started := Time.get_ticks_usec()
 	BuildClock.begin("arena:whole")
+	BuildClock.begin("retire previous")
 	riding.forget()
 	if driving:
 		driving = null
@@ -2273,9 +2313,13 @@ func _build_arena() -> void:
 		# the player and "recover" them (the Hell start is far below the city).
 		arena_root.process_mode = Node.PROCESS_MODE_DISABLED
 		arena_root.queue_free()
+	BuildClock.end()
+	BuildClock.begin("attach root")
 	arena_root = Node3D.new()
 	arena_root.name = "ArenaGeometry"
 	add_child(arena_root)
+	BuildClock.end()
+	BuildClock.begin("construct and attach content")
 	
 	pickup_nodes.clear()
 	pickups.clear()
@@ -2290,6 +2334,8 @@ func _build_arena() -> void:
 		arena_root.add_child(world)
 		jump_pads.clear()
 		arena_info = world.setup(self)
+	elif not offline_map.is_empty() and not mp.connected():
+		arena_info = OfflinePackage.build(arena_root,offline_map)
 	elif arena_choice == BRIDGEWORKS:
 		arena_info = ArenaBuilder.build_bridgeworks(arena_root)
 	elif arena_choice == FOUNDRY:
@@ -2302,6 +2348,14 @@ func _build_arena() -> void:
 		arena_info = PsychosisBasin.build(arena_root)
 	elif arena_choice == DECK16:
 		arena_info = Ut99Arena.build_deck16(arena_root)
+	elif MapCatalog.VAULT.has(arena_choice):
+		var level = prepared_vault if prepared_vault else Vault.prepare(arena_choice)
+		prepared_vault = null
+		if not level:
+			push_error("Invalid Vault arena")
+			return
+		arena_root.add_child(level)
+		arena_info = level.info
 	elif arena_choice == MapCatalog.QUARRY:
 		arena_info = _build_large(LARGE_MAPS[MapCatalog.QUARRY])
 	elif arena_choice == MapCatalog.DUSTBOWL:
@@ -2316,12 +2370,12 @@ func _build_arena() -> void:
 		# An index no map owns builds nothing rather than quietly building a deleted arena.
 		push_error("No arena for map index %d" % arena_choice)
 		arena_info = {"player_spawn": Vector3(0, 1, 0), "bot_spawn": Vector3(4, 1, 4)}
-	if arena_choice < HELIX:
+	if arena_choice < HELIX and offline_map.is_empty():
 		ArenaBuilder.add_landmarks(arena_root, arena_choice)
 	Lava.dress(arena_root, arena_choice, ArenaBuilder.quake_material("lava"))
 	
 	# Journey has its own watchers; every other map gets these.
-	if not (sky_world and sky_world.has_method("open_the_eye")):
+	if offline_map.is_empty() and not MapCatalog.VAULT.has(arena_choice) and not (sky_world and sky_world.has_method("open_the_eye")):
 		Watchers.haunt(self, arena_root, arena_choice, arena_choice >= SKY)
 	grapple_unlocked = bool(arena_info.get("grapple", true))
 	arena_gravity = float(arena_info.get("gravity", GRAVITY))
@@ -2335,6 +2389,7 @@ func _build_arena() -> void:
 	ramps.assign(arena_info.get("ramps", []))
 	teleports.assign(arena_info.get("teleports", []))
 	teleport_cooldown = 0.0
+	built_vehicles = mp.vehicles_on
 	riding.build(arena_info)
 	# The level's own pickups at once; the guns follow when its floors are solid.
 	pickup_fighters = -1
@@ -2342,12 +2397,12 @@ func _build_arena() -> void:
 	# The open worlds list all their own. Placing them again would throw away
 	# everything found while streaming.
 	pickups_wait = 3 if arena_choice < SKY else 0
+	BuildClock.end()
 	built_choice = arena_choice
 	BuildClock.end()
 	BuildClock.report(_arena_name(), Time.get_ticks_usec() - build_started)
 
-# Whether the map on the menu is the map that is actually built. Browsing the map list only
-# moves `arena_choice`; the playable arena is built when the match starts.
+# The active arena and the installed geometry must agree.
 func arena_built() -> bool:
 	return arena_choice == built_choice
 
@@ -3220,6 +3275,11 @@ func _show_menu(page: String, note: String = "", title: String = "") -> void:
 	screen.open(page, note, title)
 
 func _go_to_menu() -> void:
+	_clear_retro()
+	if not offline_map.is_empty():
+		offline_map.clear()
+		_build_arena()
+		mp.refresh()
 	game_state = "title"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_clear_impact_effects()
@@ -3237,13 +3297,7 @@ func _set_arena(choice: int) -> void:
 	var wanted := clampi(choice, 0, LAST_ARENA)
 	if wanted == arena_choice:
 		return
-	# Browsing the menu must not construct the map: stepping onto Vice District froze the
-	# selector for seconds. A pre-made picture stands in on the play page and _start_match
-	# builds the real thing behind the loading page. Maps without a picture (Deck 16, the
-	# open worlds) are built here exactly as they always were.
-	if game_state == "title" and not MapCatalog.preview_of(wanted).is_empty():
-		arena_choice = wanted
-		return
+	screen.pending_map = -1
 	arena_choice = (wanted + LAST_ARENA) % (LAST_ARENA + 1)
 	_toggle_arena()
 	if game_state == "playing" or game_state == "paused":
@@ -3266,7 +3320,7 @@ func _play_again() -> void:
 	_start_match()
 
 func _on_room_changed() -> void:
-	if not screen or not screen.visible or game_state != "title":
+	if loading_match or not screen or not screen.visible or game_state != "title":
 		return
 	if screen.page == "multiplayer":
 		if mp.connected():
@@ -3277,9 +3331,11 @@ func _on_room_changed() -> void:
 		_show_menu("play")
 
 func _choose_arena(choice: int) -> void:
-	_set_arena(choice)
+	if loading_match or not mp.authority() or not MapCatalog.valid(choice):
+		return
+	screen.pending_map = choice
 	if mp.connected():
-		mp.send({"t": "arena", "a": arena_choice})
+		mp.send({"t": "arena", "a": choice, "lobby": true, "cv": MapCatalog.VERSION})
 	settings.save()
 	_show_menu("play")
 
@@ -3361,40 +3417,69 @@ func _set_volume(value: float) -> void:
 	if music:
 		music.set_volume(master_volume, settings.music_volume)
 
+var loading_match := false
+var built_vehicles := false
+
 func _start_match() -> void:
-	if warming:
+	if warming or loading_match:
 		return
 	# A room where the two ends disagree about what a map index means never starts.
 	if mp and mp.connected() and not mp.can_start():
 		_feedback("MAP LIST MISMATCH — EVERYONE NEEDS THE SAME BUILD", 5.0, 3)
 		return
-	if not arena_built():
-		# The map was only previewed while browsing: build it now, behind the loading page.
-		if is_instance_valid(screen):
-			screen.open("loading", "", _arena_name())
+	loading_match = true
+	var setup: bool = game_state == "title" and screen.page == "play"
+	var target: int = screen.selection() if setup else arena_choice
+	var vehicles: bool = mp.vehicles_on
+	var room_id: int = mp.my_id
+	if target != built_choice or (MapCatalog.has_vehicles(target) and vehicles != built_vehicles):
+		screen.open("loading", "", MapCatalog.name_of(target))
 		await get_tree().process_frame
 		await get_tree().process_frame
+		if screen.page != "loading" or (setup and screen.selection() != target) or vehicles != mp.vehicles_on or room_id != mp.my_id or not mp.can_start():
+			loading_match = false
+			if screen.page == "loading": screen.open("play")
+			return
+		if MapCatalog.VAULT.has(target):
+			prepared_vault = Vault.prepare(target)
+			if not prepared_vault:
+				loading_match = false
+				screen.open("play", "Could not load " + MapCatalog.name_of(target))
+				return
+		arena_choice = target
 		_build_arena()
-		# What _toggle_arena does after a build: put the bots on the new map's spawns.
 		mp.refresh()
 		mp.respawn_bots.call_deferred()
+		await get_tree().physics_frame
 		await get_tree().process_frame
+	if setup and mp.connected() and mp.authority():
+		mp.send({"t": "arena", "a": target, "cv": MapCatalog.VERSION})
+	screen.pending_map = -1
 	flyover.set_active(false)
 	for crowd in get_tree().get_nodes_in_group("civilians"):
 		crowd.reset()
+	_clear_retro()
 	settings.apply_graphics()
+	if settings.retro and arena_root.has_node("Vault"):
+		retro_layer = preload("res://vault/retro.gd").new()
+		add_child(retro_layer)
+		retro_layer.apply(self,settings.retro)
 	if WarmUp.needed(self):
 		warming = true
 		AudioServer.set_bus_mute(0, true)
 		game_state = "playing"
 		screen.visible = false
+		var warm_start := Time.get_ticks_msec()
 		await WarmUp.map(self)
+		if BuildClock.on: print("WARM ", Time.get_ticks_msec() - warm_start)
 		warming = false
 		AudioServer.set_bus_mute(0, false)
 		mp.refresh()
 		mp.respawn_bots.call_deferred()
 	_clear_impact_effects()
 	damage_notice_left = 0.0
+	notice_time = 0.0
+	notice_label.text = ""
 	if not mp.connected():
 		mp.reset_scores()
 		mp.begin_match()
@@ -3428,7 +3513,9 @@ func _start_match() -> void:
 	bot_projectiles.clear()
 
 	_restore_player_spawn()
+	var warm_light_start := Time.get_ticks_msec()
 	await _warm_flashlight()
+	if BuildClock.on: print("FLASH WARM ", Time.get_ticks_msec() - warm_light_start)
 
 	fire_wait = 0.0
 	rocket_wait = 0.0
@@ -3450,6 +3537,7 @@ func _start_match() -> void:
 	_switch_weapon_model(0)
 	screen.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	loading_match = false
 	mp.after_start()
 	_update_hud()
 
@@ -4369,6 +4457,8 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 	_update_hud()
 
 func _restore_player_spawn() -> void:
+	var live := arena_root.get_node_or_null("Vault/Live")
+	if live and live.has_method("reset_life"): live.reset_life()
 	riding.leave_now()
 	player.position = mp.spawn_point(mp.me())
 	_refill()
@@ -4400,6 +4490,19 @@ func _warm_flashlight() -> void:
 	warming = true
 	var kept := camera.transform
 	flashlight.visible = false
+	# Cover the real draw variants at spawn, including imported multi-surface meshes.
+	if MapCatalog.VAULT.has(arena_choice) or arena_choice == MapCatalog.VICE_DISTRICT:
+		flashlight.visible = true
+		for i in 3: await get_tree().process_frame
+		var live := arena_root.get_node_or_null("Vault/Live")
+		if live and live.has_method("light_probe"):
+			camera.global_transform = live.light_probe()
+			for i in 2: await RenderingServer.frame_post_draw
+			camera.transform = kept
+		flashlight.visible = false
+		await get_tree().process_frame
+		warming = false
+		return
 	# Only the camera moves (the torch is its child); the player never leaves the spawn.
 	camera.global_position = Vector3(0, 3000, 0)
 	camera.global_rotation = Vector3.ZERO

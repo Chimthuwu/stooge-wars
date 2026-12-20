@@ -8,7 +8,7 @@ class_name MapCatalog
 
 # Bumped whenever the numbering below changes. Rooms compare it before they trust a map index
 # from the other end of the connection.
-const VERSION := 6
+const VERSION := 8
 
 const BRIDGEWORKS := 0
 const FOUNDRY := 1
@@ -21,10 +21,22 @@ const DUSTBOWL := 7
 const LOWLINE := 8
 const BLACKWATER_LOCK := 9
 const VICE_DISTRICT := 10
-const CITY_TO_MOON := 11
-const JOURNEY := 12
+const ORBITAL_SIEGE := 11
+const POLYGON_KINGDOM := 12
+const KICKFLIP_DISTRICT := 13
+const NEON_SHORES := 14
+const FOGBOUND := 15
+const VAULT := {
+	ORBITAL_SIEGE: "orbital_siege",
+	POLYGON_KINGDOM: "polygon_kingdom",
+	KICKFLIP_DISTRICT: "kickflip_district",
+	NEON_SHORES: "neon_shores",
+	FOGBOUND: "fogbound",
+}
+const CITY_TO_MOON := 16
+const JOURNEY := 17
 
-const ARENA_COUNT := 11
+const ARENA_COUNT := CITY_TO_MOON
 const SKY := CITY_TO_MOON        # the open worlds start here
 const LAST := JOURNEY
 
@@ -40,6 +52,11 @@ const NAMES := [
 	"LOWLINE",
 	"BLACKWATER LOCK",
 	"VICE DISTRICT",
+	"ORBITAL SIEGE",
+	"POLYGON KINGDOM",
+	"KICKFLIP DISTRICT",
+	"NEON SHORES",
+	"FOGBOUND",
 	"CITY TO MOON",
 	"JOURNEY",
 ]
@@ -56,6 +73,11 @@ const ABOUT := [
 	"A housing district under the expressway: night market, court, murals and a boulevard loop. Vehicles.",
 	"A flood-control complex at night: crest road, drained chamber, pump galleries and a maintenance gantry. Vehicles.",
 	"Neon boulevard, casino strip and an underground bypass: three ways to run. Vehicles.",
+	"Ride the freight lift or launch through the aerials to seize the orbital relay.",
+	"Climb the orchard and ring all three brass bells in one life.",
+	"Carve the drained wave pool, fly over the stage and lose the pack in the garage.",
+	"Run the marina loop, jump the ferry gap and find the rooftop station.",
+	"Follow the railway through the mist. The forecast keeps changing.",
 	"Tower City's dense core, highways, landmarks and train, with a direct climb to the moon.",
 	"You wake at the bottom. Nothing is explained.",
 ]
@@ -75,13 +97,16 @@ const LEGACY_MAPS_V5 := [0, 1, 2, 3, 4, DECK16, QUARRY, DUSTBOWL, CITY_TO_MOON, 
 # Reserved arena slots with no world behind them yet.
 const UPCOMING_ARENAS := []
 # The large arenas, built for the hover car and bike as well as on foot.
-const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE, BLACKWATER_LOCK, VICE_DISTRICT]
+const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE, BLACKWATER_LOCK, VICE_DISTRICT, KICKFLIP_DISTRICT, NEON_SHORES]
 
-# Pre-made pictures of the maps, shown by the menu while the real arena is not built yet:
-# browsing the map list must not construct the playable map (Vice District took seconds and
-# froze the selector on every step). A map with no picture here is built when it is chosen,
-# exactly as it always was. Captured with tools/arena_shot.gd; see tools/preview_shot.gd.
+# Static captures from tools/arena_shot.gd. Missing art never triggers a build.
 const PREVIEWS := {
+	POLYGON_KINGDOM: "res://art/maps/polygon_kingdom.jpg",
+	KICKFLIP_DISTRICT: "res://art/maps/kickflip_district.jpg",
+	NEON_SHORES: "res://art/maps/neon_shores.jpg",
+	FOGBOUND: "res://art/maps/fogbound.jpg",
+	DECK16: "res://art/maps/deck16.jpg",
+	ORBITAL_SIEGE: "res://art/maps/orbital.jpg",
 	BRIDGEWORKS: "res://art/maps/bridgeworks.jpg",
 	FOUNDRY: "res://art/maps/foundry.jpg",
 	HELIX: "res://art/maps/helix.jpg",
@@ -94,7 +119,7 @@ const PREVIEWS := {
 	VICE_DISTRICT: "res://art/maps/vice.jpg",
 }
 
-# The picture for a map, or "" when it has none (it is then built as soon as it is chosen).
+
 static func preview_of(index: int) -> String:
 	return String(PREVIEWS.get(index, ""))
 
@@ -165,6 +190,14 @@ static func migrate(old_index: int, from_version: int = 1) -> int:
 		if old_index >= 0 and old_index < LEGACY_MAPS_V5.size():
 			return int(LEGACY_MAPS_V5[old_index])
 		return BRIDGEWORKS
+	if from_version == 6:
+		if old_index == 11: return CITY_TO_MOON
+		if old_index == 12: return JOURNEY
+		if old_index > 12: return BRIDGEWORKS
+	if from_version == 7:
+		if old_index == 12: return CITY_TO_MOON
+		if old_index == 13: return JOURNEY
+		if old_index > 13: return BRIDGEWORKS
 	if valid(old_index):
 		return old_index
 	return BRIDGEWORKS

@@ -1,0 +1,284 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lhpru"]
+albedo_color = Color(0.25882354, 0.3254902, 0.42745098, 1)
+metallic = 0.1
+roughness = 0.85
+
+[sub_resource type="BoxMesh" id="BoxMesh_1jf1i"]
+size = Vector3(66, 2, 66)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ooe4c"]
+size = Vector3(66, 2, 66)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sbpyv"]
+albedo_color = Color(0.80784315, 0.40784314, 0.26666668, 1)
+metallic = 0.1
+roughness = 0.85
+
+[sub_resource type="BoxMesh" id="BoxMesh_i1sgg"]
+size = Vector3(1, 3, 64)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_j13lo"]
+size = Vector3(1, 3, 64)
+
+[sub_resource type="BoxMesh" id="BoxMesh_b86p8"]
+size = Vector3(64, 3, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_d6bvc"]
+size = Vector3(64, 3, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ik1o4"]
+size = Vector3(1, 3, 64)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_o0fn6"]
+size = Vector3(1, 3, 64)
+
+[sub_resource type="BoxMesh" id="BoxMesh_12gk2"]
+size = Vector3(64, 3, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0jwhu"]
+size = Vector3(64, 3, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_je7mq"]
+size = Vector3(10, 4, 12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_oydis"]
+size = Vector3(10, 4, 12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_k6x14"]
+size = Vector3(6, 2, 8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_c7ypy"]
+size = Vector3(6, 2, 8)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wq43t"]
+size = Vector3(6, 2, 8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0x8h5"]
+size = Vector3(6, 2, 8)
+
+[node name="template" type="Node3D" unique_id=1068936202]
+metadata/routes = {
+"edges": [["0", "1"], ["1", "2"], ["2", "3"], ["3", "4"], ["4", "5"], ["5", "6"], ["6", "7"], ["7", "8"], ["8", "9"], ["9", "10"], ["10", "11"], ["11", "0"]],
+"extra": {
+"portal_spot": Vector3(24, 0.8, 20)
+},
+"ramps": [],
+"vedges": []
+}
+
+[node name="Box1" type="StaticBody3D" parent="." unique_id=1492399283]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+
+[node name="@MeshInstance3D@2" type="MeshInstance3D" parent="Box1" unique_id=305542921]
+material_override = SubResource("StandardMaterial3D_lhpru")
+mesh = SubResource("BoxMesh_1jf1i")
+
+[node name="@CollisionShape3D@3" type="CollisionShape3D" parent="Box1" unique_id=176591571]
+shape = SubResource("BoxShape3D_ooe4c")
+
+[node name="Box2" type="StaticBody3D" parent="." unique_id=1081021456]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -32.5, 1.5, 0)
+
+[node name="@MeshInstance3D@4" type="MeshInstance3D" parent="Box2" unique_id=1162973911]
+material_override = SubResource("StandardMaterial3D_sbpyv")
+mesh = SubResource("BoxMesh_i1sgg")
+
+[node name="@CollisionShape3D@5" type="CollisionShape3D" parent="Box2" unique_id=1674865851]
+shape = SubResource("BoxShape3D_j13lo")
+
+[node name="Box3" type="StaticBody3D" parent="." unique_id=425025162]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -32.5)
+
+[node name="@MeshInstance3D@6" type="MeshInstance3D" parent="Box3" unique_id=1410611079]
+material_override = SubResource("StandardMaterial3D_sbpyv")
+mesh = SubResource("BoxMesh_b86p8")
+
+[node name="@CollisionShape3D@7" type="CollisionShape3D" parent="Box3" unique_id=1265438497]
+shape = SubResource("BoxShape3D_d6bvc")
+
+[node name="Box4" type="StaticBody3D" parent="." unique_id=949292658]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32.5, 1.5, 0)
+
+[node name="@MeshInstance3D@8" type="MeshInstance3D" parent="Box4" unique_id=1152563209]
+material_override = SubResource("StandardMaterial3D_sbpyv")
+mesh = SubResource("BoxMesh_ik1o4")
+
+[node name="@CollisionShape3D@9" type="CollisionShape3D" parent="Box4" unique_id=1392933455]
+shape = SubResource("BoxShape3D_o0fn6")
+
+[node name="Box5" type="StaticBody3D" parent="." unique_id=454039713]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 32.5)
+
+[node name="@MeshInstance3D@10" type="MeshInstance3D" parent="Box5" unique_id=1979552792]
+material_override = SubResource("StandardMaterial3D_sbpyv")
+mesh = SubResource("BoxMesh_12gk2")
+
+[node name="@CollisionShape3D@11" type="CollisionShape3D" parent="Box5" unique_id=1677768321]
+shape = SubResource("BoxShape3D_0jwhu")
+
+[node name="Box6" type="StaticBody3D" parent="." unique_id=1465612822]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+
+[node name="@MeshInstance3D@12" type="MeshInstance3D" parent="Box6" unique_id=1378671221]
+material_override = SubResource("StandardMaterial3D_sbpyv")
+mesh = SubResource("BoxMesh_je7mq")
+
+[node name="@CollisionShape3D@13" type="CollisionShape3D" parent="Box6" unique_id=1439473990]
+shape = SubResource("BoxShape3D_oydis")
+
+[node name="Box7" type="StaticBody3D" parent="." unique_id=648211646]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 1, 0)
+
+[node name="@MeshInstance3D@14" type="MeshInstance3D" parent="Box7" unique_id=2121928625]
+material_override = SubResource("StandardMaterial3D_sbpyv")
+mesh = SubResource("BoxMesh_k6x14")
+
+[node name="@CollisionShape3D@15" type="CollisionShape3D" parent="Box7" unique_id=131436314]
+shape = SubResource("BoxShape3D_c7ypy")
+
+[node name="Box8" type="StaticBody3D" parent="." unique_id=1149528885]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 1, 0)
+
+[node name="@MeshInstance3D@16" type="MeshInstance3D" parent="Box8" unique_id=145922634]
+material_override = SubResource("StandardMaterial3D_sbpyv")
+mesh = SubResource("BoxMesh_wq43t")
+
+[node name="@CollisionShape3D@17" type="CollisionShape3D" parent="Box8" unique_id=1710442052]
+shape = SubResource("BoxShape3D_0x8h5")
+
+[node name="spawn_0" type="Marker3D" parent="." unique_id=1979159101]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -26, 0.2, -16)
+metadata/role = "spawn"
+metadata/id = "0"
+
+[node name="spawn_1" type="Marker3D" parent="." unique_id=865867122]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26, 0.2, 16)
+metadata/role = "spawn"
+metadata/id = "1"
+
+[node name="weapon_0" type="Marker3D" parent="." unique_id=207028683]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 0.8, -20)
+metadata/role = "weapon"
+metadata/id = "0"
+
+[node name="weapon_1" type="Marker3D" parent="." unique_id=612181287]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0.8, -20)
+metadata/role = "weapon"
+metadata/id = "1"
+
+[node name="weapon_2" type="Marker3D" parent="." unique_id=1042875944]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0.8, -20)
+metadata/role = "weapon"
+metadata/id = "2"
+
+[node name="weapon_3" type="Marker3D" parent="." unique_id=596758214]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, -20)
+metadata/role = "weapon"
+metadata/id = "3"
+
+[node name="weapon_4" type="Marker3D" parent="." unique_id=473755346]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.8, -20)
+metadata/role = "weapon"
+metadata/id = "4"
+
+[node name="weapon_5" type="Marker3D" parent="." unique_id=96809895]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 0.8, -20)
+metadata/role = "weapon"
+metadata/id = "5"
+
+[node name="weapon_6" type="Marker3D" parent="." unique_id=97103694]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 0.8, -20)
+metadata/role = "weapon"
+metadata/id = "6"
+
+[node name="weapon_7" type="Marker3D" parent="." unique_id=14189131]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 0.8, 20)
+metadata/role = "weapon"
+metadata/id = "7"
+
+[node name="weapon_8" type="Marker3D" parent="." unique_id=273170108]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0.8, 20)
+metadata/role = "weapon"
+metadata/id = "8"
+
+[node name="weapon_9" type="Marker3D" parent="." unique_id=1820365105]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0.8, 20)
+metadata/role = "weapon"
+metadata/id = "9"
+
+[node name="weapon_10" type="Marker3D" parent="." unique_id=1612247780]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 20)
+metadata/role = "weapon"
+metadata/id = "10"
+
+[node name="weapon_11" type="Marker3D" parent="." unique_id=1057989334]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.8, 20)
+metadata/role = "weapon"
+metadata/id = "11"
+
+[node name="weapon_12" type="Marker3D" parent="." unique_id=1587900534]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 0.8, 20)
+metadata/role = "weapon"
+metadata/id = "12"
+
+[node name="node_0" type="Marker3D" parent="." unique_id=130495793]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0, -16)
+metadata/role = "node"
+metadata/id = "0"
+
+[node name="node_1" type="Marker3D" parent="." unique_id=1008919824]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -16)
+metadata/role = "node"
+metadata/id = "1"
+
+[node name="node_2" type="Marker3D" parent="." unique_id=1682399859]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -16)
+metadata/role = "node"
+metadata/id = "2"
+
+[node name="node_3" type="Marker3D" parent="." unique_id=2049508625]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, -16)
+metadata/role = "node"
+metadata/id = "3"
+
+[node name="node_4" type="Marker3D" parent="." unique_id=2039538230]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, -16)
+metadata/role = "node"
+metadata/id = "4"
+
+[node name="node_5" type="Marker3D" parent="." unique_id=312035190]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 0)
+metadata/role = "node"
+metadata/id = "5"
+
+[node name="node_6" type="Marker3D" parent="." unique_id=1072986818]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 16)
+metadata/role = "node"
+metadata/id = "6"
+
+[node name="node_7" type="Marker3D" parent="." unique_id=1822240135]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 16)
+metadata/role = "node"
+metadata/id = "7"
+
+[node name="node_8" type="Marker3D" parent="." unique_id=1017808110]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 16)
+metadata/role = "node"
+metadata/id = "8"
+
+[node name="node_9" type="Marker3D" parent="." unique_id=657061121]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, 16)
+metadata/role = "node"
+metadata/id = "9"
+
+[node name="node_10" type="Marker3D" parent="." unique_id=734341035]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0, 16)
+metadata/role = "node"
+metadata/id = "10"
+
+[node name="node_11" type="Marker3D" parent="." unique_id=1270336411]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0, 0)
+metadata/role = "node"
+metadata/id = "11"

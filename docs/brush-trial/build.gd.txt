@@ -1,0 +1,27 @@
+extends SceneTree
+func _initialize(): run.call_deferred()
+func run():
+	var room = load("res://addons/func_godot/src/map/func_godot_map.gd").new()
+	root.add_child(room)
+	room.local_map_file="res://relay.map"
+	room.build()
+	await physics_frame
+	await physics_frame
+	var meshes = room.find_children("*","MeshInstance3D",true,false)
+	var shapes = room.find_children("*","CollisionShape3D",true,false)
+	print("ROOM ",meshes.size()," shapes ",shapes.size())
+	var space=room.get_world_3d().direct_space_state
+	var ok = meshes.size()>0 and shapes.size()>0
+	for dir in [Vector3.UP,Vector3.DOWN,Vector3.LEFT,Vector3.RIGHT,Vector3.FORWARD,Vector3.BACK]:
+		var at = Vector3(0,2,0)
+		var hit = space.intersect_ray(PhysicsRayQueryParameters3D.create(at,at+dir*25))
+		print(dir," ",hit.get("position")," ",hit.get("normal"))
+		if hit.is_empty(): ok=false
+	for m in meshes:
+		var arrays=m.mesh.surface_get_arrays(0)
+		print("UV ", arrays[Mesh.ARRAY_TEX_UV].size())
+	for n in room.find_children("*","",true,false): n.owner=room
+	var scene=PackedScene.new()
+	scene.pack(room)
+	ResourceSaver.save(scene,"res://room.tscn")
+	quit(0 if ok else 1)

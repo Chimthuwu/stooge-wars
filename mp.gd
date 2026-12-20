@@ -11,6 +11,7 @@ const SERVER := "wss://stooge-wars-rooms.chimske.workers.dev/ws"
 # the two: a client that reads index 3 as Salvage Yard and a host that reads it as something else
 # would fight on two different maps without either noticing.
 var catalog_mismatch := false
+var room_map := -1
 
 const SEND_EVERY := 0.05
 # Other people are drawn this far in the past, so there is usually a newer position to move
@@ -260,7 +261,7 @@ func restart_match() -> void:
 	reset_scores()
 	begin_match()
 	if connected():
-		send({"t": "restart", "mid": match_id})
+		send({"t": "restart", "mid": match_id, "cv": MapCatalog.VERSION, "a": game.arena_choice})
 
 func team_of(id: int) -> int:
 	if id == me():
@@ -608,6 +609,8 @@ func join(room_name: String, password: String = "", arena: int = -1) -> void:
 	changed.emit()
 
 func leave() -> void:
+	catalog_mismatch = false
+	room_map = -1
 	if game.portals:
 		game.portals.clear_all()
 	if socket:
@@ -723,11 +726,23 @@ func _check_catalog(message: Dictionary) -> void:
 	if int(message.get("cv", 1)) == MapCatalog.VERSION:
 		return
 	catalog_mismatch = true
+	changed.emit()
 	game._feedback("MAP LIST MISMATCH — EVERYONE NEEDS THE SAME BUILD", 8.0, 3)
 
 # Rooms only start on a map list both ends agree on.
 func can_start() -> bool:
-	return not catalog_mismatch
+	return not catalog_mismatch and (authority() or room_map == game.screen.selection())
+
+func _accept_map(m: Dictionary) -> bool:
+	_check_catalog(m)
+	var id := int(m.get("a", -1))
+	return not catalog_mismatch and (MapCatalog.is_arena(id) or id in MapCatalog.room_worlds())
+
+func _room_selection(m: Dictionary) -> void:
+	room_map = -1 if m.get("lobby", false) else int(m.a)
+	if not _in_match():
+		game.screen.pending_map = int(m.a)
+		changed.emit()
 
 func _packed(at: Vector3) -> Array:
 	return [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)]
@@ -820,12 +835,12 @@ func _receive(m: Dictionary) -> void:
 			for other in m.get("peers", []):
 				_add_peer(int(other.id), int(other.slot), false)
 			refresh()
-			if int(m.get("arena", -1)) >= 0:
-				game._set_arena(int(m.arena))
-			elif host_id == my_id:
-				if wanted_arena >= 0:
-					game._set_arena(wanted_arena)
-				send({"t": "arena", "a": game.arena_choice, "cv": MapCatalog.VERSION})
+			# A joining client waits for the versioned host sync.
+			if authority():
+				room_map = wanted_arena if wanted_arena >= 0 else game.arena_choice
+				game.screen.pending_map = room_map
+				send({"t": "arena", "a": room_map, "lobby": true, "cv": MapCatalog.VERSION})
+			changed.emit()
 		"full":
 			problem = "That room is full."
 		"denied":
@@ -841,7 +856,7 @@ func _receive(m: Dictionary) -> void:
 				var list := []
 				for id in scores:
 					list.append([id, scores[id]])
-				send({"t": "sync", "to": int(m.id), "scores": list, "fd": fallen.keys().map(func(id): return [id, fallen[id]]), "ts": team_scores, "a": game.arena_choice, "cv": MapCatalog.VERSION,
+				send({"t": "sync", "to": int(m.id), "scores": list, "fd": fallen.keys().map(func(id): return [id, fallen[id]]), "ts": team_scores, "a": game.screen.selection() if not _in_match() else game.arena_choice, "lobby": not _in_match(), "cv": MapCatalog.VERSION,
 					"tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams,
 					"fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over})
 				for crowd in game.get_tree().get_nodes_in_group("civilians"):
@@ -882,7 +897,7 @@ func _receive(m: Dictionary) -> void:
 			if game.has_method("host_changed"):
 				game.host_changed()
 		"sync":
-			if from != host_id:
+			if from != host_id or not _accept_map(m):
 				return
 			for entry in m.get("scores", []):
 				if entry is Array and entry.size() == 2:
@@ -898,7 +913,7 @@ func _receive(m: Dictionary) -> void:
 			match_clock = maxf(0.0, float(m.get("clk", 0.0)))
 			match_over = bool(m.get("over", false))
 			configure(bool(m.get("tm", false)), int(m.get("n", 0)), int(m.get("k", 1)), false)
-			game._set_arena(int(m.get("a", 0)))
+			_room_selection(m)
 		"cfg":
 			if from == host_id:
 				_take_bot_teams(m.get("bt"))
@@ -931,7 +946,11 @@ func _receive(m: Dictionary) -> void:
 					game._feedback("THE HOST GAVE YOU MATCH CONTROLS  •  ESC" if not had else "THE HOST TOOK BACK MATCH CONTROLS", 4.0, 3)
 				changed.emit()
 		"arena":
-			if from == host_id:
+			if from == host_id and _accept_map(m):
+				if not _in_match() or m.get("lobby", false):
+					_room_selection(m)
+					return
+				room_map = int(m.a)
 				var before: int = game.arena_choice
 				if bool(m.get("r", false)) and int(m.get("a", -1)) == before:
 					game._reload_arena()
@@ -942,6 +961,9 @@ func _receive(m: Dictionary) -> void:
 			if peers.has(from):
 				var p: Dictionary = peers[from]
 				_check_catalog(m)
+				if catalog_mismatch or int(m.get("a", -1)) != game.arena_choice:
+					p.playing = false
+					return
 				_move_peer(from, _vector(m.get("p")), float(m.get("y", 0.0)), bool(m.get("i", false)), float(m.get("ms", Time.get_ticks_msec())))
 				p.crouch = bool(m.get("c", false))
 				var given: String = game.settings.clean_name(str(m.get("nm", "")))
@@ -1073,7 +1095,7 @@ func _receive(m: Dictionary) -> void:
 				_record(victim, int(m.get("by", 0)), bool(m.get("hs", false)), at)
 		"restart":
 			# Only the host decides when a match starts over.
-			if from != host_id:
+			if from != host_id or not _accept_map(m) or (game.game_state != "title" and int(m.a) != game.arena_choice):
 				return
 			match_id = int(m.get("mid", match_id + 1))
 			reset_scores()

@@ -89,6 +89,8 @@ var effects := 3
 var lighting := 3
 var textures := 3
 var msaa := 0
+var retro := 0
+var retro_preset := 0
 var render_scale := 1.0
 var view_distance := 2    # an index into DISTANCES
 var detail_distance := 2  # an index into DISTANCES
@@ -381,6 +383,8 @@ func load_file() -> void:
 		lighting = clampi(int(file.get_value("graphics", "lighting", lighting)), 0, 3)
 		textures = clampi(int(file.get_value("graphics", "textures", textures)), 0, 3)
 		msaa = clampi(int(file.get_value("graphics", "msaa", msaa)), 0, 2)
+		retro = int(file.get_value("graphics","retro",0)) & 511
+		retro_preset = clampi(int(file.get_value("graphics","retro_preset",0)),0,3)
 		render_scale = clampf(float(file.get_value("graphics", "render_scale", render_scale)), 0.5, 1.0)
 		view_distance = clampi(int(file.get_value("graphics", "view_distance", view_distance)), 0, DISTANCES.size() - 1)
 		detail_distance = clampi(int(file.get_value("graphics", "detail_distance", detail_distance)), 0, DISTANCES.size() - 1)
@@ -435,11 +439,17 @@ func load_match() -> void:
 	if schema < MapCatalog.VERSION:
 		save()
 
+func _preferred_map() -> int:
+	if is_instance_valid(game.screen) and game.game_state == "title":
+		return game.screen.selection()
+	return game.arena_choice
+
 func _note_arena() -> void:
-	if game.arena_choice >= game.SKY:
-		last_world = game.arena_choice
+	var chosen := _preferred_map()
+	if chosen >= game.SKY:
+		last_world = chosen
 	else:
-		last_arena = game.arena_choice
+		last_arena = chosen
 
 func save() -> void:
 	var file := ConfigFile.new()
@@ -461,10 +471,12 @@ func save() -> void:
 	file.set_value("graphics", "lighting", lighting)
 	file.set_value("graphics", "textures", textures)
 	file.set_value("graphics", "msaa", msaa)
+	file.set_value("graphics","retro",retro)
+	file.set_value("graphics","retro_preset",retro_preset)
 	file.set_value("graphics", "render_scale", render_scale)
 	file.set_value("graphics", "view_distance", view_distance)
 	file.set_value("graphics", "detail_distance", detail_distance)
-	file.set_value("match", "arena", game.arena_choice)
+	file.set_value("match", "arena", _preferred_map())
 	file.set_value("match", "last_arena", last_arena)
 	file.set_value("match", "last_world", last_world)
 	file.set_value("match", "map_catalog", MapCatalog.VERSION)
@@ -491,7 +503,7 @@ func save() -> void:
 		file.set_value("match", "frag_limit", mp.frag_cap)
 		file.set_value("match", "time_limit", mp.time_cap)
 		file.set_value("match", "vehicles", mp.vehicles_on)
-		file.set_value("match", "arena", game.arena_choice)
+		file.set_value("match", "arena", _preferred_map())
 		_note_arena()
 		file.set_value("match", "last_arena", last_arena)
 		file.set_value("match", "last_world", last_world)

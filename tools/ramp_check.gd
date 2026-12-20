@@ -12,8 +12,8 @@ extends SceneTree
 const Navigation := preload("res://arena_navigation.gd")
 const Builder := preload("res://arena_builder.gd")
 
-const MAPS := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX, MapCatalog.YARD,
-	MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL, MapCatalog.LOWLINE, MapCatalog.BLACKWATER_LOCK, MapCatalog.VICE_DISTRICT]
+var MAPS := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX, MapCatalog.YARD,
+	MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL, MapCatalog.LOWLINE, MapCatalog.BLACKWATER_LOCK, MapCatalog.VICE_DISTRICT] + MapCatalog.VAULT.keys()
 const CLIMB := 7.0      # seconds allowed to get up a flight
 const DESCEND := 7.0
 const APPROACH := 1.2   # metres of flat floor before the foot (some flights start at a ledge)
@@ -21,7 +21,7 @@ const APPROACH := 1.2   # metres of flat floor before the foot (some flights sta
 var game: Node
 var frame := 0
 var stage := "build"
-var index := 0
+var index := MAPS.find(MapCatalog.ORBITAL_SIEGE) if "vault" in OS.get_cmdline_user_args() else 0
 var job := 0
 var jobs: Array = []
 var began := 0

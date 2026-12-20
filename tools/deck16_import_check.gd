@@ -123,13 +123,13 @@ func _run() -> void:
 	arena_entries[0].pressed.emit()   # SINGLEPLAYER -> ARENA
 	_check("singleplayer ARENA opens the arena setup page", menu.page == "play", "page is " + str(menu.page))
 	var steps := 0
-	while game.arena_choice != MapCatalog.DECK16 and steps < 12:
+	while menu.selection() != MapCatalog.DECK16 and steps < MapCatalog.ARENA_COUNT:
 		var forward: Button = _button_named(menu, "arena_forward")
 		if forward == null:
 			break
 		forward.pressed.emit()
 		steps += 1
-	_check("the singleplayer map chooser reaches DECK 16", game.arena_choice == MapCatalog.DECK16, "choices stepped: %d, index %d" % [steps, game.arena_choice])
+	_check("the singleplayer map chooser reaches DECK 16", menu.selection() == MapCatalog.DECK16, "choices stepped: %d, index %d" % [steps, menu.selection()])
 	_check("the setup page names DECK 16", _labels(menu, []).has("DECK 16"))
 	var start: Button = _button_named(menu, "start")
 	_check("the arena setup has START MATCH", start != null)

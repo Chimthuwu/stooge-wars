@@ -202,7 +202,7 @@ func _room_checks() -> void:
 	_check("the next death counts", _score() == start + 2)
 	mp._receive({"t": "dead", "from": 2, "v": 1, "by": 2, "n": 9, "mid": mid})
 	_check("a peer cannot report someone else's death", int(mp.scores.get(2, 0)) == 0)
-	mp._receive({"t": "restart", "from": 2, "mid": mid + 5})
+	mp._receive({"t": "restart", "from": 2, "cv": MapCatalog.VERSION, "a": game.arena_choice, "mid": mid + 5})
 	_check("a non-host restart is ignored", mp.match_id == mid and _score() == start + 2)
 	mp._receive({"t": "end", "from": 2, "mid": mid, "scores": [[2, 99]], "ts": [0, 0], "clk": 1.0})
 	_check("a non-host end is ignored", not mp.match_over and game.game_state == "playing")
@@ -210,6 +210,7 @@ func _room_checks() -> void:
 	_check("a non-host cannot change the rules", mp.frag_cap == 0 and mp.time_cap == 0 and mp.vehicles_on)
 	# Now this machine is a client and peer 2 the host.
 	mp.host_id = 2
+	mp.room_map = game.arena_choice
 	_check("a client may not control the match", not mp.can_control_match())
 	mp._receive({"t": "rules", "from": 2, "fl": 30, "tl": 15, "vh": true})
 	_check("the host's rules arrive", mp.frag_cap == 30 and mp.time_cap == 15)
@@ -230,7 +231,7 @@ func _room_checks() -> void:
 	game.screen.open("pause")
 	_check("a client's pause menu has no END MATCH or RESTART", game.screen.find_child("end_match", true, false) == null and game.screen.find_child("restart_match", true, false) == null)
 	# A host restart reaches the client.
-	mp._receive({"t": "restart", "from": 2, "mid": mid + 1})
+	mp._receive({"t": "restart", "from": 2, "cv": MapCatalog.VERSION, "a": game.arena_choice, "mid": mid + 1})
 	_check("the host's restart starts the client's next match", mp.match_id == mid + 1 and not mp.match_over and _score() == 0 and game.game_state == "playing")
 	# Host migration: the bots' death numbers carry on.
 	mp.deaths_seen[101] = 40

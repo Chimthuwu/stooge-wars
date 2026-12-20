@@ -10,24 +10,21 @@ const ACID := Color(0.72, 1.0, 0.25)    # whatever you are about to press
 const ARENA := Color(1.0, 0.16, 0.38)   # arenas and their pages
 const INK := Color(0.018, 0.012, 0.024)
 const WORLD := Color(0.72, 0.28, 1.0)   # open worlds
-# In game.gd's order: the arenas first, then the open worlds from game.SKY on.
-# The map menu, in MapCatalog order. Names and descriptions are the catalog's: this array is the
-# menu's copy of it, and `tools/arena_check.gd` fails if the two ever disagree.
-const MAPS := [
-	{"name": "BRIDGEWORKS", "about": "Bridges and decks between two ends, with jump pads."},
-	{"name": "REACTOR FOUNDRY", "about": "A foundry floor fought over round the reactor."},
-	{"name": "HELIX STATION", "about": "An underground atrium: masonry, a black pit you can fight out of, a catwalk ring and a gallery."},
-	{"name": "SALVAGE YARD", "about": "Container lanes, a crane deck and a night scrapyard, with a few decks hanging over the lanes."},
-	{"name": "PSYCHOSIS BASIN", "about": "A violet lake under an ancient platform complex, watched."},
-	{"name": "DECK 16", "about": "Classic UT99 industrial arena: slime vats, twin lifts, sniper ledges and tight combat."},
-	{"name": "STONE QUARRY", "about": "The largest arena: a 120 m quarry floor and a stone plateau in the middle, up four ramps."},
-	{"name": "DUSTBOWL DIVIDE", "about": "Wide open ground made for the vehicles."},
-	{"name": "LOWLINE", "about": "A housing district under the expressway: night market, court, murals and a boulevard loop. Vehicles."},
-	{"name": "BLACKWATER LOCK", "about": "A flood-control complex at night: crest road, drained chamber, pump galleries and a maintenance gantry. Vehicles."},
-	{"name": "VICE DISTRICT", "about": "Neon boulevard, casino strip and an underground bypass: three ways to run. Vehicles."},
-	{"name": "CITY TO MOON", "about": "Tower City's dense core, highways, landmarks and train, with a direct climb to the moon."},
-	{"name": "JOURNEY", "about": "You wake at the bottom. Nothing is explained."},
-]
+var pending_map := -1
+var vault_only := false
+var pictures := {}
+
+func selection() -> int:
+	return pending_map if MapCatalog.valid(pending_map) else game.arena_choice
+
+func _collection(world: bool) -> Array:
+	return MapCatalog.VAULT.keys() if vault_only and not world else maps_of(world)
+
+func _picture(index: int) -> Texture2D:
+	if not pictures.has(index):
+		var path := MapCatalog.preview_of(index)
+		pictures[index] = load(path) if not path.is_empty() and ResourceLoader.exists(path) else load("res://art/menu_city.jpg")
+	return pictures[index]
 
 var game
 var page := ""
@@ -105,7 +102,10 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		keep_rooms = false
 	elif next_page != "character":
 		keep_rooms = false
-	# The main menu sits over the city; coming back from an arena preview builds it again.
+	if next_page == "main":
+		pending_map = -1
+		vault_only = false
+	# Return to the live city only when the player enabled it.
 	if next_page == "main" and game.menu_city and game.arena_choice != game.CITY and not game.mp.connected():
 		game._set_arena(game.CITY)
 	var scrolled := scroller.scroll_vertical if next_page == page and is_instance_valid(scroller) else 0
@@ -194,16 +194,16 @@ func _backdrop() -> void:
 		add_child(still)
 	# The play page over a map that is chosen but not built yet (browsing never builds):
 	# the map's own picture stands in for the live arena behind the shade.
-	if page == "play" and DisplayServer.get_name() != "headless" and not game.arena_built():
-		var pic_path := MapCatalog.preview_of(game.arena_choice)
-		if pic_path != "":
-			var chosen := TextureRect.new()
-			chosen.texture = load(pic_path)
-			chosen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			chosen.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-			chosen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			chosen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			add_child(chosen)
+	if page == "play" and DisplayServer.get_name() != "headless" and not is_world(selection()):
+		still = TextureRect.new()
+		still.texture = _picture(selection())
+		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		still.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		still.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(still)
+		for step in [-1, 1]:
+			_picture(_step_map(selection(), step))
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color = Color(0, 0, 0, 0.22 if page == "main" else (0.38 if is_instance_valid(game.flyover) and game.flyover.active else 0.62))
@@ -411,8 +411,8 @@ func maps_of(world: bool) -> Array:
 	return MapCatalog.arenas()
 
 func map_info(index: int) -> Dictionary:
-	if index >= 0 and index < MAPS.size():
-		return MAPS[index]
+	if MapCatalog.valid(index):
+		return {"name": MapCatalog.name_of(index), "about": MapCatalog.about_of(index)}
 	return {"name": "%s %d" % [kind_name(is_world(index)), index + 1], "about": ""}
 
 # "OPEN WORLD  •  CITY TO MOON"
@@ -421,7 +421,7 @@ func map_label(index: int) -> String:
 
 # The next or previous map of the same kind.
 func _step_map(index: int, step: int) -> int:
-	var list := maps_of(is_world(index))
+	var list := _collection(is_world(index))
 	return list[posmod(list.find(index) + step, list.size())]
 
 func _remembered(world: bool) -> int:
@@ -1640,7 +1640,7 @@ func _preview_input(event: InputEvent) -> void:
 
 # The right-hand column of the arena and multiplayer pages: the player's own fighter, and the way in.
 func _fighter_panel(with_actions: bool = true, interactive_preview: bool = false) -> void:
-	var accent := ARENA if not is_world(game.arena_choice) else WORLD
+	var accent := ARENA if not is_world(selection()) else WORLD
 	# A plate of shade behind it, fading out at the bottom, so the fighter reads against the lit city
 	# instead of into it.
 	var fade := Gradient.new()
@@ -1767,15 +1767,12 @@ func _singleplayer_arena() -> void:
 		game.mp.leave()
 	if game.mp.bot_count < 1:
 		game.mp.configure(game.mp.teams_mode, 3, game.mp.skill)
-	if is_world(game.arena_choice):
-		game._choose_arena(_remembered(false))
-	else:
-		open("play")
+	game._choose_arena(_remembered(false))
 
 func _play_page() -> void:
 	var mp = game.mp
 	var host: bool = mp.authority()
-	var index: int = game.arena_choice
+	var index: int = selection()
 	var world := is_world(index)
 	var accent := kind_color(world)
 	if mp.connected():
@@ -1784,13 +1781,18 @@ func _play_page() -> void:
 	else:
 		_title("OPEN WORLD" if world else "ARENA", 40,
 			"No finish line. Climb, grapple, glide and see how far it goes." if world else "SINGLEPLAYER  •  You against bots, for as long as you like or to the limits you set.", accent)
+	if not note.is_empty(): _label(column, note, 16, ARENA)
 	var apply := func(teams: bool, count: int, level: int):
 		mp.configure(teams, count, level)
 		game.settings.save()
 		open("play")
+	if not world and host:
+		_choice("collection", "COLLECTION", "NOSTALGIA VAULT" if vault_only else "ALL", func(_step):
+			vault_only = not vault_only
+			game._choose_arena(MapCatalog.ORBITAL_SIEGE if vault_only and not MapCatalog.VAULT.has(index) else index))
 	_card(column, "map_card", index, kind_name(world), map_info(index).name, map_info(index).about, func():
 		game._choose_arena(_step_map(index, 1)), 92).disabled = not host
-	_choice("arena", "WORLD" if world else "ARENA", "%d OF %d" % [maps_of(world).find(index) + 1, maps_of(world).size()], func(step):
+	_choice("arena", "WORLD" if world else "ARENA", "%d OF %d" % [_collection(world).find(index) + 1, _collection(world).size()], func(step):
 		game._choose_arena(_step_map(index, step)), host)
 	# Alone in an open world there is nobody to take sides with.
 	var teams_matter: bool = not world or mp.connected()
@@ -1859,6 +1861,9 @@ func _play_page() -> void:
 	_gap(2)
 	var go := _primary(("ENTER WORLD" if world else "START MATCH"), game._start_match, accent)
 	go.name = "start"
+	go.disabled = not mp.can_start()
+	if go.disabled:
+		go.text = "MAP LIST MISMATCH" if mp.catalog_mismatch else "WAITING FOR HOST"
 	go.grab_focus()
 	_fighter_panel()
 	_button(column, "LEAVE ROOM" if mp.connected() else "BACK", func():
@@ -1963,6 +1968,7 @@ func show_rooms(rooms) -> void:
 		if entry is Dictionary:
 			# This entry's own kind of room only, and never a Journey.
 			var kind := int(entry.get("arena", -1))
+			if int(entry.get("cv", MapCatalog.VERSION)) != MapCatalog.VERSION: continue
 			if kind >= 0 and (is_world(kind) != (mp_kind == "roam") or kind >= JOURNEY):
 				continue
 			_room_row(entry)
@@ -2105,6 +2111,8 @@ func _cycle(id: String, label: String, choices: Array, index: int, change: Calla
 		game.settings.save()
 		open("options_graphics"), enabled)
 
+const Retro = preload("res://vault/retro.gd")
+
 func _graphics_page() -> void:
 	_options_header("options_graphics")
 	var settings = game.settings
@@ -2126,6 +2134,15 @@ func _graphics_page() -> void:
 	if not OS.has_feature("web"):
 		_cycle("menu_city", "MENU BACKGROUND (NEXT LAUNCH)", ["PICTURE (FAST)", "LIVE CITY (SLOW)"], 1 if settings.menu_live_city else 0, func(i):
 			settings.menu_live_city = i == 1)
+	_gap(6)
+	_label(column, "NOSTALGIA VAULT / NEXT MATCH", 13, DIM)
+	_cycle("retro","RETRO PROFILE",Retro.PRESETS,settings.retro_preset,func(i):
+		settings.retro_preset = i
+		settings.retro = Retro.MASKS[i])
+	for n in Retro.OPTIONS.size():
+		var bit := 1 << n
+		_cycle("retro_"+str(n),Retro.OPTIONS[n].to_upper(),["OFF","ON"],int(bool(settings.retro & bit)),func(_i):
+			settings.retro ^= bit)
 	_gap(6)
 	_cycle("preset", "QUALITY PRESET", settings.PRESETS, settings.quality, func(i):
 		settings.set_preset(mini(i, 3)))

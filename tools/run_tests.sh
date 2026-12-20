@@ -4,13 +4,19 @@
 # Diagnostics (city_perf, city_shot, gun_shot, arena_shot, map, train_probe) are not run here.
 GODOT="${GODOT:-godot}"
 cd "$(dirname "$0")/.." || exit 1
-TESTS="menu_check beauty_check pickup_check weapon_check bot_check portal_gun_check city_probe depths_collision_check hell_check journey_check journey_recovery journey_branches journey_spiral hell_monkey_check bug_check hell_play descent_check highway_drive city_walk jungle_city_check city_biome_check arena_check arena_play ramp_check body_motion_check weapons_overhaul_check journey_world_check percussion_check deck16_import_check deck16_play deck16_lift_check continuous_check five_guns_check match_rules_check vehicle_check vehicle_ride_check flight_controls_check lowline_transit_check spaceport_check dustbowl_clock_check"
+TESTS="menu_check beauty_check pickup_check weapon_check bot_check portal_gun_check city_probe depths_collision_check hell_check journey_check journey_recovery journey_branches journey_spiral hell_monkey_check bug_check hell_play descent_check highway_drive city_walk jungle_city_check city_biome_check arena_check vault_check validate_vault arena_play ramp_check body_motion_check weapons_overhaul_check journey_world_check percussion_check deck16_import_check deck16_play deck16_lift_check continuous_check five_guns_check match_rules_check vehicle_check vehicle_ride_check flight_controls_check lowline_transit_check spaceport_check dustbowl_clock_check"
+# Shards use separate user profiles. Default remains one real-time process.
 bad=0
+index=0
+args=()
+if [ -n "$TEST_FIXED_FPS" ]; then args+=(--fixed-fps "$TEST_FIXED_FPS"); fi
 for t in $TESTS; do
-  out=$(timeout 900 "$GODOT" --headless --path . --script "res://tools/$t.gd" 2>&1)
+  if (( index++ % ${TEST_SHARDS:-1} != ${TEST_SHARD:-0} )); then continue; fi
+  echo "RUN $t"
+  out=$(timeout 900 "$GODOT" "${args[@]}" --headless --path . --script "res://tools/$t.gd" 2>&1)
   code=$?
   echo "$out" | grep -E "^RESULT" | tail -1
-  if [ $code -ne 0 ]; then echo "FAILED $t (exit $code)"; echo "$out" | grep -E "CHECK FAIL|SCRIPT ERROR" | head -5; bad=1; fi
+  if [ $code -ne 0 ] || grep -q "SCRIPT ERROR" <<< "$out"; then echo "FAILED $t (exit $code)"; echo "$out" | grep -E "CHECK FAIL|^FAIL |SCRIPT ERROR" | head -5; bad=1; fi
 done
 [ $bad -eq 0 ] && echo "ALL STRICT TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $bad

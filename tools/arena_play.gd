@@ -10,8 +10,8 @@ extends SceneTree
 # from where the bot's body actually went.
 
 const Navigation := preload("res://arena_navigation.gd")
-const MAPS_ALL := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX,
-	MapCatalog.YARD, MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL, MapCatalog.LOWLINE, MapCatalog.BLACKWATER_LOCK, MapCatalog.VICE_DISTRICT]
+var MAPS_ALL := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX,
+	MapCatalog.YARD, MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL, MapCatalog.LOWLINE, MapCatalog.BLACKWATER_LOCK, MapCatalog.VICE_DISTRICT] + MapCatalog.VAULT.keys()
 var MAPS := MAPS_ALL.duplicate()
 const SECONDS := 60.0
 
@@ -58,6 +58,7 @@ func _process(_delta: float) -> bool:
 		if index >= MAPS.size():
 			_finish()
 			return true
+		seed(8128 + MAPS[index])
 		game.arena_choice = MAPS[index]
 		game.mp.bot_count = 1
 		game.mp.skill = 1
@@ -135,6 +136,11 @@ func _place_bot() -> void:
 # Somewhere the bot has to work to reach, per map.
 func _park() -> Vector3:
 	match game.arena_choice:
+		MapCatalog.ORBITAL_SIEGE: return Vector3(0,8.2,-35)
+		MapCatalog.POLYGON_KINGDOM: return Vector3(0,18.3,18)
+		MapCatalog.KICKFLIP_DISTRICT: return Vector3(0,0.2,116)
+		MapCatalog.NEON_SHORES: return Vector3(0,0.2,121)
+		MapCatalog.FOGBOUND: return Vector3(0,0.2,0)
 		MapCatalog.BRIDGEWORKS:
 			return Vector3(-30.0, 1.3, -30.0)
 		MapCatalog.FOUNDRY:
