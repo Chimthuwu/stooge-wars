@@ -72,6 +72,7 @@ const SHOTS := {
 		["lowline_roof", Vector3(66, 22, -40), Vector3(80, 14, -13), "the radio roof"],
 		["lowline_radio", Vector3(90, 16.5, 24), Vector3(79, 17.5, -15), "the radio mast and roof sign from the street"],
 		["lowline_pool_yard", Vector3(-104, 2.3, 76), Vector3(-122, 2.2, 95), "the sheltered vehicle yard"],
+		["lowline_watertower", Vector3(-96, 30, -52), Vector3(-119, 21, -90), "the water tower on the north-west roof"],
 	],
 	MapCatalog.BLACKWATER_LOCK: [
 		["blackwater_overview", Vector3(-200, 70, 170), Vector3(0, -5, 0), "the lock from the south-west"],

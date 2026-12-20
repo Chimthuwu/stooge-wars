@@ -41,6 +41,17 @@ const AMBER := Color(1.0, 0.62, 0.22)
 const CYAN := Color(0.30, 0.85, 1.0)
 const MURAL := [Color(0.62, 0.20, 0.30), Color(0.20, 0.45, 0.55), Color(0.70, 0.52, 0.18), Color(0.34, 0.26, 0.55)]
 
+# Each run of four blocks is painted as one street, so the district reads as a row of different
+# buildings instead of one material cut four ways: soot brick, teal render, ochre, lime wash,
+# violet pebbledash, dirty cream. All of them are night-dark; the sodium light does the work.
+const BLOCK_PAINT := [
+	Color(0.31, 0.20, 0.17), Color(0.22, 0.33, 0.32), Color(0.40, 0.30, 0.19),
+	Color(0.42, 0.40, 0.35), Color(0.28, 0.26, 0.32), Color(0.37, 0.33, 0.26),
+]
+
+static func _block_paint(i: int) -> Color:
+	return BLOCK_PAINT[int(i / 4.0) % BLOCK_PAINT.size()]
+
 # Apartment block footprints: x0, x1, z0, z1, height.
 const BLOCKS := [
 	[66, 92, -28, -2, 14],        # radio block
@@ -128,6 +139,8 @@ static func build(root: Node3D) -> Dictionary:
 	_graphs(site)
 	_loot(site)
 	_lamps(site)
+	_skyline(site)
+	_water_tower(site)
 	Art.dress(root, "lowline", Layout.road_segments(site.vnodes, site.vedges))
 	_street_life(root)
 	Layout.join_static(root, 120.0)
@@ -187,6 +200,17 @@ static func _ground(site: Site) -> void:
 		_box(site, slab[0], slab[1], slab[2], slab[3], -1, 0, _m(ASPHALT, 0.2, 0.55))
 	for patch in [Vector4(-20, 70, 14, 9), Vector4(60, 100, 10, 7), Vector4(-90, -20, 12, 8), Vector4(20, 10, 9, 14)]:
 		_trim(site, patch.x - patch.z, patch.x + patch.z, patch.y - patch.w, patch.y + patch.w, 0.0, 0.025, _m(PATCH, 0.4, 0.3))
+	# Zebra crossings where the side streets meet the boulevard: worn bars over each lane, at the
+	# two depot junctions (the cut runs east-west) and the two motor-pool junctions (loop road).
+	var zebra := _m(Color(0.74, 0.73, 0.68), 0.0, 0.8)
+	for c: Vector2 in [Vector2(158, -40), Vector2(-158, -40), Vector2(-158, 88), Vector2(158, -88)]:
+		for k in 4:
+			var cz := c.y - 1.7 + k * 1.15
+			_trim(site, c.x - 6.4, c.x + 6.4, cz, cz + 0.5, 0.008, 0.032, zebra)
+	for c: Vector2 in [Vector2(146, -48), Vector2(-146, -48)]:
+		for k in 4:
+			var cx := c.x - 1.7 + k * 1.15
+			_trim(site, cx, cx + 0.5, c.y - 6.4, c.y + 6.4, 0.008, 0.032, zebra)
 	# The perimeter wall, outside the boulevard.
 	var wall := _m(CONCRETE)
 	_box(site, -176, 176, -142, -138, 0, 12, wall)
@@ -261,7 +285,7 @@ static func _street_life(root: Node3D) -> void:
 static func _blocks(site: Site) -> void:
 	var i := 0
 	for b in BLOCKS:
-		var mat := _m(BRICK.lerp(CONCRETE, 0.25 * (i % 3)))
+		var mat := _m(_block_paint(i).darkened(0.05 * float(i % 4)))
 		if i == 16:
 			# A public house in place of the solid block; its cellar is below the street.
 			_room(site, b[0], b[1], b[2], b[3], 5.0, "s", 0.0, 5.0, mat)
@@ -524,7 +548,6 @@ static func _architecture(site: Site) -> void:
 	var bulb := _m(AMBER, 0.0, 0.45, 1.35)
 	var cloths := [_m(MURAL[0]), _m(MURAL[1]), _m(MURAL[2]), _m(MURAL[3]), _m(Color("b7ada0"))]
 	var shops := ["LAUNDRY", "NOODLES", "REPAIR", "TEA", "GROCERY", "HARDWARE", "GAMES", "TAILOR"]
-	var walls: Array = [conc, brick, conc, old]
 	for i in BLOCKS.size():
 		var b: Array = BLOCKS[i]
 		var x0: float = b[0]
@@ -535,7 +558,7 @@ static func _architecture(site: Site) -> void:
 		var w := x1 - x0
 		var d := z1 - z0
 		var family := i % 4
-		var wall: StandardMaterial3D = walls[family]
+		var wall: StandardMaterial3D = _m(_block_paint(i))
 		var trim_mat: StandardMaterial3D = brick if family == 1 else (old if family == 3 else conc)
 		# Storey bands and a heavy cornice ring the whole block at the real 14 m height.
 		for raw_y: float in [4.55, 8.25, 13.35]:
@@ -670,6 +693,71 @@ static func _neighbours(site: Site) -> void:
 	for entry in [[Vector3(-68.0, 0, 19.0), 0.2], [Vector3(-38.0, 0, 28.5), 2.8], [Vector3(46.0, 0, 36.0), -0.6], [Vector3(64.5, 0, 46.5), 2.4],
 			[Vector3(-146.0, 0, 62.0), PI], [Vector3(146.0, 0, -76.0), 0.4], [Vector3(-10.0, 0, 32.0), 0.0], [Vector3(84.0, 0, 10.0), -1.2]]:
 		crowd.add("idle", Life._look(rng, rng.randf() < 0.5, false), entry[0], entry[1])
+
+# The district ends at its wall; the city does not. A ring of dark towers stands beyond the
+# perimeter, close enough to read through the night haze, so every overview and every rooftop
+# has a skyline behind the roofs instead of empty sky. Nothing out there is reachable.
+static func _skyline(site: Site) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8817
+	var tints := [Color(0.10, 0.12, 0.15), Color(0.13, 0.14, 0.17), Color(0.09, 0.11, 0.13), Color(0.15, 0.14, 0.16)]
+	var neon := [_m(Color(0.30, 0.85, 1.0), 0.0, 0.4, 1.5), _m(Color(1.0, 0.45, 0.70), 0.0, 0.4, 1.4), _m(AMBER, 0.0, 0.45, 1.5)]
+	var place: Array = []
+	for side: float in [-1.0, 1.0]:
+		# North and south rows, behind the wall.
+		for i in 11:
+			place.append(Vector2(-240.0 + i * 48.0 + rng.randf_range(-9.0, 9.0), side * rng.randf_range(196.0, 244.0)))
+		# East and west rows, closing the ends.
+		for i in 9:
+			place.append(Vector2(side * rng.randf_range(216.0, 264.0), -170.0 + i * 42.0 + rng.randf_range(-8.0, 8.0)))
+	for p: Vector2 in place:
+		var w := rng.randf_range(16.0, 34.0)
+		var d := rng.randf_range(16.0, 34.0)
+		var h := rng.randf_range(26.0, 66.0)
+		var tint: Color = tints[rng.randi() % tints.size()]
+		_box(site, p.x - w * 0.5, p.x + w * 0.5, p.y - d * 0.5, p.y + d * 0.5, -14.0, h, _m(tint))
+		# A lit crown or a mast on some, so the top line is not one flat height.
+		var r := rng.randf()
+		if r < 0.30:
+			_trim(site, p.x - w * 0.3, p.x + w * 0.3, p.y - d * 0.3, p.y + d * 0.3, h, h + rng.randf_range(2.0, 6.0), _m(tint.lightened(0.12)))
+		elif r < 0.5:
+			_trim(site, p.x - 0.3, p.x + 0.3, p.y - 0.3, p.y + 0.3, h, h + rng.randf_range(6.0, 14.0), _m(Color(0.2, 0.22, 0.24), 0.5, 0.5))
+		# A neon spine on the inner face of a few, facing the district.
+		if rng.randf() < 0.16:
+			var glow: StandardMaterial3D = neon[rng.randi() % neon.size()]
+			var face_y := p.y - d * 0.5 - 0.15 if p.y > 0.0 else p.y + d * 0.5 + 0.15
+			var strip_h := h * rng.randf_range(0.4, 0.7)
+			_trim(site, p.x - 1.2, p.x + 1.2, face_y, face_y + 0.1, h * 0.3, h * 0.3 + strip_h, glow)
+
+# A staved water tower on the roof of the north-west block: the one silhouette in Lowline that
+# is not a rectangle, visible from every overview and from the boulevard.
+static func _water_tower(site: Site) -> void:
+	var steel := _m(Color(0.17, 0.19, 0.20), 0.3, 0.7)
+	var dark := _m(Color(0.12, 0.13, 0.14), 0.35, 0.65)
+	var lamp := _m(Color(1.0, 0.25, 0.2), 0.0, 0.4, 1.6)
+	var lx := [-121.4, -116.6]
+	var lz := [-92.4, -87.6]
+	for sx: float in lx:
+		for sz: float in lz:
+			_box(site, sx - 0.28, sx + 0.28, sz - 0.28, sz + 0.28, 14.0, 20.0, dark)
+	# Cross bracing between the legs on all four sides.
+	for sz: float in lz:
+		_trim(site, -121.4, -116.6, sz - 0.15, sz + 0.15, 16.6, 17.1, dark)
+	for sx: float in lx:
+		_trim(site, sx - 0.15, sx + 0.15, -92.4, -87.6, 16.6, 17.1, dark)
+	# The tank, its conical-ish cap stepped in twice, and its staving bands.
+	_box(site, -125.5, -112.5, -96.5, -83.5, 20.0, 25.4, steel)
+	_box(site, -124.3, -113.7, -95.3, -84.7, 25.4, 26.4, dark)
+	_box(site, -121.0, -117.0, -92.0, -88.0, 26.4, 27.2, steel)
+	for y: float in [21.2, 23.0, 24.6]:
+		_trim(site, -125.7, -112.3, -96.7, -83.3, y, y + 0.3, dark)
+	# Ladder up the south-east leg to the tank floor.
+	_trim(site, -117.0, -116.8, -87.75, -87.45, 14.2, 20.4, dark)
+	_trim(site, -116.4, -116.2, -87.75, -87.45, 14.2, 20.4, dark)
+	for rung in 10:
+		_trim(site, -117.0, -116.2, -87.75, -87.45, 14.7 + rung * 0.6, 14.9 + rung * 0.6, dark)
+	# Aviation lamp on the cap.
+	_trim(site, -119.3, -118.7, -89.3, -88.7, 27.2, 28.0, lamp)
 
 static var _mesh_mat: StandardMaterial3D
 
