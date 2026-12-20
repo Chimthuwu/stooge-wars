@@ -10,8 +10,9 @@ extends SceneTree
 # from where the bot's body actually went.
 
 const Navigation := preload("res://arena_navigation.gd")
-const MAPS := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX,
+const MAPS_ALL := [MapCatalog.BRIDGEWORKS, MapCatalog.FOUNDRY, MapCatalog.HELIX,
 	MapCatalog.YARD, MapCatalog.PSYCHOSIS_BASIN, MapCatalog.QUARRY, MapCatalog.DUSTBOWL, MapCatalog.LOWLINE, MapCatalog.BLACKWATER_LOCK, MapCatalog.VICE_DISTRICT]
+var MAPS := MAPS_ALL.duplicate()
 const SECONDS := 60.0
 
 var game: Node
@@ -38,6 +39,11 @@ func _check(name: String, ok: bool, detail: String = "") -> void:
 	print("CHECK %s %s%s" % ["PASS" if ok else "FAIL", name, (" (" + detail + ")") if not detail.is_empty() else ""])
 
 func _initialize() -> void:
+	# ONLY=6,8 limits the sweep to those map indices, for running the suite in pieces.
+	var only := OS.get_environment("ONLY")
+	if only != "":
+		var ids := only.split(",", false)
+		MAPS = MAPS.filter(func(m): return str(m) in ids)
 	game = load("res://Main.tscn").instantiate()
 	root.add_child(game)
 	Engine.time_scale = 4.0
