@@ -56,7 +56,10 @@ var turntable: Node3D      # the character preview, while that page is open
 var preview_parts := {}    # its joints, so the preview can breathe and wobble
 var preview_walk := {}
 var preview_action := "IDLE"
+var preview_mode := "NEUTRAL"   # NEUTRAL (relaxed, no weapon), COMBAT (weapon stance), ANIMATION
 var preview_time := 0.0
+var creator_undo: Array = []
+var creator_redo: Array = []
 var show_surface := false
 var preview_camera: Camera3D
 var preview_yaw := 0.45
@@ -704,6 +707,7 @@ func _character_page() -> void:
 				button.add_theme_stylebox_override(state, _style(Color(ARENA, 0.42), Color.WHITE, 8))
 	_label(column, "%s  •  %s" % [Fighter.gender_name(look), Fighter.option_name(0, look[0])], 14, DIM)
 	_creator_tabs()
+	_creator_history_bar()
 	_gap(4)
 	match creator_tab:
 		"body": _creator_body(look)
@@ -716,6 +720,7 @@ func _character_page() -> void:
 	row.add_theme_constant_override("separation", 6)
 	column.add_child(row)
 	var surprise := _button(row, "SURPRISE ME", func():
+		_push_undo()
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
 		var made: Array = Fighter.random_look(rng)
@@ -739,12 +744,12 @@ func _creator_tabs() -> void:
 	row.add_theme_constant_override("h_separation", 4)
 	row.add_theme_constant_override("v_separation", 4)
 	column.add_child(row)
-	for entry in [["BODY", "body"], ["SPECIES", "species"], ["HEAD", "head"], ["WARDROBE", "wardrobe"], ["SAVED", "saved"]]:
+	for entry in [["BODY", "body"], ["SPECIES", "species"], ["HEAD", "head"], ["OUTFIT", "wardrobe"], ["SAVED", "saved"]]:
 		var tab_id: String = entry[1]
 		var button := _button(row, entry[0], func():
 			scroller.scroll_vertical = 0
 			creator_tab = tab_id
-			open("character"), 30, 12)
+			open("character"), 30, 11)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.clip_text = true
@@ -816,9 +821,13 @@ func _creator_body(look: Array) -> void:
 	for i in Fighter.FIGURES.size():
 		var figure_index: int = i
 		var button := _button(silhouettes, Fighter.FIGURES[i], func():
+			_push_undo()
 			game.settings.look[6] = figure_index
 			for slot in range(24, 32):
 				game.settings.look[slot] = 4
+			for slot in range(97, 105):
+				if slot < game.settings.look.size():
+					game.settings.look[slot] = 0
 			for slot in range(37, 42):
 				game.settings.look[slot] = 4
 			game.settings.save()
@@ -840,14 +849,98 @@ func _creator_body(look: Array) -> void:
 	_label(column, "The figure is a preset; the sliders then shape it. TINY to MAX.", 13, DIM)
 	_label(column, "Height stays inside the walk cycle; the hit capsule never changes.", 13, DIM)
 
+func _creator_history_bar() -> void:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 4)
+	column.add_child(bar)
+	var undo_btn := _button(bar, "UNDO", func(): _undo_look(), 26, 11)
+	undo_btn.name = "creator_undo"
+	undo_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	undo_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	undo_btn.disabled = creator_undo.is_empty()
+	var redo_btn := _button(bar, "REDO", func(): _redo_look(), 26, 11)
+	redo_btn.name = "creator_redo"
+	redo_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	redo_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	redo_btn.disabled = creator_redo.is_empty()
+	if creator_tab in ["body", "species", "head", "wardrobe"]:
+		var reset_btn := _button(bar, "RESET TAB", func(): _reset_creator_tab(), 26, 11)
+		reset_btn.name = "creator_reset_tab"
+		reset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		reset_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _push_undo() -> void:
+	var snap: Array = Fighter.clean(game.settings.look).duplicate()
+	if not creator_undo.is_empty() and creator_undo.back() == snap:
+		return
+	creator_undo.append(snap)
+	if creator_undo.size() > 40:
+		creator_undo.pop_front()
+	creator_redo.clear()
+
+func _undo_look() -> void:
+	if creator_undo.is_empty():
+		return
+	creator_redo.append(Fighter.clean(game.settings.look).duplicate())
+	game.settings.look = creator_undo.pop_back()
+	game.settings.save()
+	open("character")
+
+func _redo_look() -> void:
+	if creator_redo.is_empty():
+		return
+	creator_undo.append(Fighter.clean(game.settings.look).duplicate())
+	game.settings.look = creator_redo.pop_back()
+	game.settings.save()
+	open("character")
+
+func _reset_creator_tab() -> void:
+	var def := Fighter.default_look()
+	var s: Array = Fighter.clean(game.settings.look)
+	_push_undo()
+	match creator_tab:
+		"body":
+			s[6] = def[6]
+			for slot in range(24, 33): s[slot] = def[slot]
+			for slot in range(37, 44): s[slot] = def[slot]
+			for slot in range(97, 105): s[slot] = def[slot]
+		"species":
+			for slot in [22, 23, 33, 34, 35, 36, 61, 86, 87, 88, 89, 90, 91, 92]:
+				s[slot] = def[slot]
+		"head":
+			for slot in [8, 9, 10, 11, 12, 13, 14, 15, 20, 62, 63, 64, 65, 69]:
+				s[slot] = def[slot]
+			for slot in range(76, 86): s[slot] = def[slot]
+		"wardrobe":
+			for slot in [16, 17, 18, 19, 21, 51, 52, 53, 54, 55, 58, 59, 60, 70, 71, 72, 73, 74, 75, 93, 94]:
+				s[slot] = def[slot]
+	game.settings.look = Fighter.clean(s)
+	game.settings.save()
+	open("character")
+
 func _creator_proportion(slot: int, label: String, enabled: bool = true) -> void:
 	if not enabled:
 		_label(column, label + "  —", 14, Color(DIM, 0.6))
+		return
+	# Core body proportion sliders (24..31) use smooth 1% fine steps backed by append-only slots 97..104.
+	if slot >= 24 and slot <= 31:
+		var fine_slot := 97 + (slot - 24)
+		var look: Array = game.settings.look
+		var cur_pct := roundf(Fighter._slider_t(look, slot, fine_slot) * 100.0)
+		var slider := _slider(label, 0, 100, 1, cur_pct, func(value: float):
+			var pct := clampi(roundi(value), 0, 100)
+			game.settings.look[fine_slot] = pct + 1
+			game.settings.look[slot] = clampi(roundi(float(pct) / 100.0 * 8.0), 0, 8)
+			_refresh_preview())
+		slider.editable = true
+		slider.drag_started.connect(func(): _push_undo())
+		slider.name = Fighter.KEYS[slot] + "_slider"
 		return
 	var slider := _slider(label, 0, 8, 1, game.settings.look[slot], func(value: float):
 		game.settings.look[slot] = int(value)
 		_refresh_preview())
 	slider.editable = true
+	slider.drag_started.connect(func(): _push_undo())
 	slider.name = Fighter.KEYS[slot] + "_slider"
 
 # Keep slider, swatch, hex and the mounted preview in sync during a drag.
@@ -1182,6 +1275,11 @@ func _creator_wardrobe(look: Array) -> void:
 		_creator_colour(5, 66, "GLOW", Fighter.GLOWS)
 		_creator_proportion(68, "GLOW EMISSION")
 		_label(column, "SUIT and ARMOUR are the base cloth colours; TOP/BOTTOM/UNDER override their layer. GLOW is the lit trim.", 13, DIM)
+	var toggle := _button(column, "ADULT DETAIL   " + ("ON" if game.settings.adult_detail else "OFF"), func():
+		game.settings.adult_detail = not game.settings.adult_detail
+		game.settings.save()
+		open("character"), 32, 14)
+	toggle.name = "adult_detail"
 	_label(column, "BARE on top and bottom is the naked option. Every piece is separate.", 13, DIM)
 
 func _creator_physics(look: Array) -> void:
@@ -1197,35 +1295,52 @@ func _creator_physics(look: Array) -> void:
 				game.settings.look[control] = int(value)
 				preview_parts.anatomy.get_meta("motion").configure(game.settings.look))
 			slider.name = Fighter.KEYS[slot] + "_slider"
-	var row := HBoxContainer.new()
+	var row := GridContainer.new()
+	row.columns = 4
+	row.add_theme_constant_override("h_separation", 4)
+	row.add_theme_constant_override("v_separation", 4)
 	column.add_child(row)
 	var group := ButtonGroup.new()
-	for action in ["IDLE", "WALK", "RUN", "JUMP"]:
+	for action in ["IDLE", "WALK", "RUN", "SPRINT", "JUMP", "LAND", "TURN"]:
 		var mode: String = action
 		var button := _button(row, mode, func():
+			preview_mode = "ANIMATION"
 			preview_action = mode
-			preview_time = 0.0, 30, 13)
+			preview_time = 0.0, 28, 11)
 		button.name = "preview_" + mode
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.clip_text = true
 		button.toggle_mode = true
 		button.button_group = group
 		button.button_pressed = mode == preview_action
 		button.add_theme_stylebox_override("pressed", _style(Color(ACID, 0.36), ACID, 5))
 
 func _animate_preview(delta: float) -> void:
-	preview_time = fmod(preview_time + delta, 1.8)
+	preview_time = fmod(preview_time + delta, 2.2)
 	var velocity := Vector3.ZERO
 	turntable.position.y = 0.0
-	if creator_tab == "body":
+	var is_neutral := preview_mode == "NEUTRAL"
+	if preview_mode == "ANIMATION":
 		match preview_action:
 			"WALK": velocity.z = -3.0
-			"RUN": velocity.z = -game.SPRINT_SPEED
+			"RUN": velocity.z = -6.0
+			"SPRINT": velocity.z = -game.SPRINT_SPEED
 			"JUMP":
-				if preview_time < 2.0 * game.JUMP / game.GRAVITY:
+				var air_t: float = 2.0 * game.JUMP / game.GRAVITY
+				if preview_time < air_t:
 					velocity.y = game.JUMP - game.GRAVITY * preview_time
-					# Compress the arc for the studio frame, keep full takeoff and impact speeds.
 					turntable.position.y = 0.04 * preview_time * (game.JUMP - game.GRAVITY * preview_time * 0.5)
+			"LAND":
+				if preview_time < 0.35:
+					velocity.y = -6.5
+				else:
+					velocity.y = 0.0
+			"TURN":
+				var angle := preview_time / 2.2 * TAU
+				turntable.rotation.y = angle
+				velocity.z = -4.2
+	preview_walk["neutral_pose"] = is_neutral
 	preview_walk["hold_expression"] = creator_tab == "head"
 	Fighter.animate(preview_parts, preview_walk, turntable.basis.orthonormalized() * velocity, delta)
 
@@ -1324,6 +1439,29 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 	hint.offset_top = 6
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mode_bar := HBoxContainer.new()
+	mode_bar.add_theme_constant_override("separation", 3)
+	mode_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	mode_bar.offset_left = 6
+	mode_bar.offset_right = -6
+	mode_bar.offset_top = -66
+	mode_bar.offset_bottom = -36
+	holder.add_child(mode_bar)
+	var mode_group := ButtonGroup.new()
+	for m_entry in [["NEUTRAL", "NEUTRAL"], ["COMBAT", "COMBAT"], ["MOTION", "ANIMATION"]]:
+		var m_id: String = m_entry[1]
+		var mb := _button(mode_bar, m_entry[0], func():
+			preview_mode = m_id
+			preview_time = 0.0
+			if m_id == "ANIMATION" and preview_action == "IDLE":
+				preview_action = "WALK", 26, 11)
+		mb.name = "preview_mode_" + m_id.to_lower()
+		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mb.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mb.toggle_mode = true
+		mb.button_group = mode_group
+		mb.button_pressed = preview_mode == m_id
+		mb.add_theme_stylebox_override("pressed", _style(Color(ACID, 0.36), ACID, 5))
 	var controls := HBoxContainer.new()
 	controls.add_theme_constant_override("separation", 3)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -1332,7 +1470,7 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 	controls.offset_top = -34
 	controls.offset_bottom = -4
 	holder.add_child(controls)
-	for entry in [["FRONT", 0.0], ["SIDE", PI * 0.5], ["REAR", PI]]:
+	for entry in [["FRONT", 0.0], ["3/4", 0.55], ["SIDE", PI * 0.5], ["REAR", PI]]:
 		var angle: float = entry[1]
 		var choose := func() -> void:
 			preview_yaw = angle
@@ -1390,12 +1528,12 @@ func _place_preview_camera() -> void:
 # The nearest distance at which every vertex of the fighter, turned to any angle, stays inside the part
 # of the panel the hint line and the button row do not cover. Worked out once per panel shape.
 func _preview_fit_distance(viewport_size: Vector2) -> float:
-	var framed := Vector2(maxf(viewport_size.x - 24.0, 80.0), maxf(viewport_size.y - 88.0, 80.0))
+	var framed := Vector2(maxf(viewport_size.x - 28.0, 80.0), maxf(viewport_size.y - 118.0, 80.0))
 	var vertical_fov := deg_to_rad(preview_camera.fov)
 	var horizontal_fov := 2.0 * atan(tan(vertical_fov * 0.5) * viewport_size.x / viewport_size.y)
 	var tan_v: float = maxf(tan(vertical_fov * 0.5) * framed.y / viewport_size.y, 0.01)
 	var tan_h: float = maxf(tan(horizontal_fov * 0.5) * framed.x / viewport_size.x, 0.01)
-	var clearance := 1.06   # a little air around the model, so the outline never touches the edge
+	var clearance := 1.10   # clean air around head/ears/horns and footwear so nothing ever crops
 	var need := 0.6
 	for point in preview_points:
 		# `point.x` is the vertex's distance out from the turn axis and `point.y` its distance above or
@@ -1885,7 +2023,8 @@ func _process(delta: float) -> void:
 		if page == "character":
 			if not preview_drag and not preview_manual:
 				preview_yaw += delta * 0.35
-			turntable.rotation.y = preview_yaw
+			if not (preview_mode == "ANIMATION" and preview_action == "TURN"):
+				turntable.rotation.y = preview_yaw
 			_place_preview_camera()
 			if not preview_parts.is_empty():
 				_animate_preview(delta)

@@ -36,7 +36,8 @@ const KEYS := ["body", "head", "back", "suit", "trim", "glow", "figure",
 	"custom_hair", "custom_hair2", "custom_eye", "custom_lip", "custom_glow", "custom_jewellery",
 	"glow_emission", "personality", "waist_height",
 	"chest_chain", "chain_length", "rise", "strap_width", "strap_position", "face_style", "eye_size", "eye_spacing", "eye_tilt", "jaw_width", "chin", "cheek", "nose", "lips", "brow",
-	"ink", "ink_opacity", "ink_scale", "ink_intensity", "ink_glow", "ink_energy", "ink_region", "strap", "hardware", "jewel_size", "jewel_finish"]
+	"ink", "ink_opacity", "ink_scale", "ink_intensity", "ink_glow", "ink_energy", "ink_region", "strap", "hardware", "jewel_size", "jewel_finish",
+	"bust_fine", "waist_fine", "hips_fine", "glutes_fine", "thighs_fine", "height_fine", "shoulders_fine", "muscle_fine"]
 const BODIES := ["TROOPER", "HEAVY", "SCOUT", "COVEN COAT", "BONES", "VALKYRIE", "AMAZON", "SIREN", "VENUS", "BOMBSHELL"]
 const HEADS := ["VISOR HELM", "GAS MASK", "HOOD", "SKULL", "HORNED HELM", "MOHAWK", "LANTERN", "BUCKET", "WATCHER", "PLAITS", "SHORN", "MASQUE", "VEIL", "FACE"]
 const BACKS := ["POWER PACK", "NOTHING", "CAPE", "MOTH WINGS", "BLADES", "ANTENNA", "CANDLE FRAME", "BONE WINGS", "BANNER", "JET VANES"]
@@ -105,9 +106,11 @@ const IVORY := Color(0.78, 0.73, 0.6)
 
 static var cache: Dictionary = {}
 static var suit_material_shared: StandardMaterial3D
-static var skin_material_shared: StandardMaterial3D
-static var hair_material_shared: StandardMaterial3D
+static var skin_material_shared: ShaderMaterial
+static var hair_material_shared: ShaderMaterial
 static var weighted_material_shared: ShaderMaterial
+static var skin_shader: Shader
+static var tail_shader: Shader
 
 static func suit_material() -> StandardMaterial3D:
 	if not suit_material_shared:
@@ -125,31 +128,90 @@ static func suit_material() -> StandardMaterial3D:
 		suit_material_shared = made
 	return suit_material_shared
 
+static func _shared_skin_material() -> ShaderMaterial:
+	if skin_material_shared:
+		return skin_material_shared
+	if not skin_shader:
+		skin_shader = Shader.new()
+		skin_shader.code = """
+shader_type spatial;
+render_mode specular_schlick_ggx, diffuse_burley;
+uniform vec3 own_light : source_color = vec3(0.035, 0.037, 0.045);
+varying vec3 local_pos;
+void vertex() {
+	local_pos = VERTEX;
+	if (!OUTPUT_IS_SRGB) {
+		COLOR.rgb = mix(pow((COLOR.rgb + vec3(0.055)) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
+	}
+}
+void fragment() {
+	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float graze = pow(1.0 - ndv, 2.4);
+	// Soft warm subsurface-like sheen that matches the weighted torso skin shader.
+	vec3 warm = mix(COLOR.rgb, COLOR.rgb * vec3(1.16, 0.89, 0.82) + vec3(0.055, 0.015, 0.010), 0.35);
+	ALBEDO = mix(COLOR.rgb, warm, graze * 0.42);
+	float luma = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));
+	ROUGHNESS = clamp(0.60 - 0.08 * smoothstep(0.14, 0.24, local_pos.y) + 0.04 * (1.0 - luma), 0.46, 0.68);
+	METALLIC = 0.0;
+	SPECULAR = 0.28;
+	RIM = 0.16;
+	RIM_TINT = 0.65;
+	EMISSION = own_light + warm * graze * 0.045;
+}
+"""
+	var made := ShaderMaterial.new()
+	made.shader = skin_shader
+	skin_material_shared = made
+	return skin_material_shared
+
+static func _shared_tail_material() -> ShaderMaterial:
+	if hair_material_shared:
+		return hair_material_shared
+	if not tail_shader:
+		tail_shader = Shader.new()
+		tail_shader.code = """
+shader_type spatial;
+render_mode specular_schlick_ggx, diffuse_burley;
+uniform vec3 own_light : source_color = vec3(0.035, 0.037, 0.045);
+varying vec3 local_pos;
+void vertex() {
+	local_pos = VERTEX;
+	if (!OUTPUT_IS_SRGB) {
+		COLOR.rgb = mix(pow((COLOR.rgb + vec3(0.055)) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
+	}
+}
+void fragment() {
+	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float fur = 0.5 + 0.5 * sin(local_pos.z * 95.0 + local_pos.y * 52.0);
+	float strand_aa = 1.0 - smoothstep(0.8, 2.4, fwidth(local_pos.z * 95.0));
+	ALBEDO = COLOR.rgb * (0.94 + 0.09 * fur * strand_aa);
+	float sheen = pow(1.0 - abs(dot(NORMAL, VIEW) - 0.58), 6.0);
+	ROUGHNESS = 0.50;
+	METALLIC = 0.0;
+	SPECULAR = 0.34;
+	RIM = 0.32;
+	RIM_TINT = 0.72;
+	EMISSION = own_light + COLOR.rgb * sheen * 0.08 * (0.5 + 0.5 * ndv);
+}
+"""
+	var made := ShaderMaterial.new()
+	made.shader = tail_shader
+	hair_material_shared = made
+	return hair_material_shared
+
 # Cosmetics reuse the same vertex palette and draw count. The broad, soft
 # highlight on the face should match the skinned neck below it.
 static func _finish(key: String, look: Array) -> Material:
 	if key == "hair":
 		return hair_swing_material()
 	if key == "tail":
-		if not hair_material_shared:
-			hair_material_shared = suit_material().duplicate()
-			hair_material_shared.metallic = 0.0
-			hair_material_shared.roughness = 0.54
-			hair_material_shared.rim = 0.26
-			hair_material_shared.rim_tint = 0.78
-		return hair_material_shared
+		return _shared_tail_material()
 	if key in ["skull", "face"] or (is_feminine(look[0]) and key in ["l_fore", "r_fore", "head"]):
-		if not skin_material_shared:
-			skin_material_shared = suit_material().duplicate()
-			skin_material_shared.metallic = 0.0
-			skin_material_shared.metallic_specular = 0.33
-			skin_material_shared.roughness = 0.68
-			skin_material_shared.rim_enabled = false
-		return skin_material_shared
+		return _shared_skin_material()
 	return suit_material()
 
-# Hair looks like the tail's material but bends: the cap stays on the scalp and only the lengths
-# below the hairline swing, further the lower they hang. One material a head, so each swings alone.
+# Hair bends softly below the hairline and shades with a stylized dual-band anisotropic sheen
+# (inspired by Kajiya-Kay strand highlights) so locks read like silky hair, not plastic tubes.
 static var hair_shader: Shader
 
 static func hair_swing_material() -> ShaderMaterial:
@@ -160,6 +222,7 @@ shader_type spatial;
 render_mode specular_schlick_ggx, diffuse_burley;
 uniform vec2 sway = vec2(0.0);
 uniform vec3 own_light : source_color = vec3(0.035, 0.037, 0.045);
+varying vec3 local_pos;
 const float HAIRLINE = 0.235;
 void vertex() {
 	float drop = max(HAIRLINE - VERTEX.y, 0.0);
@@ -167,17 +230,32 @@ void vertex() {
 	// Positive sway.x would drive the hair forward into the back, so it gets very little of that.
 	VERTEX.z -= reach * min(sway.x, 0.02);
 	VERTEX.x += reach * sway.y;
+	local_pos = VERTEX;
 	if (!OUTPUT_IS_SRGB) {
 		COLOR.rgb = mix(pow((COLOR.rgb + vec3(0.055)) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
 	}
 }
 void fragment() {
-	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 0.54;
-	METALLIC = 0.0;
-	RIM = 0.26;
-	RIM_TINT = 0.78;
-	EMISSION = own_light;
+	// Stylized strand variation & dual anisotropic halo bands (soft primary + tinted secondary).
+	float angle = atan(local_pos.x, -local_pos.z + 0.001);
+	float strand_coord = angle * 46.0 + local_pos.y * 8.0;
+	float strand_aa = 1.0 - smoothstep(0.6, 2.0, fwidth(strand_coord));
+	float strand = sin(strand_coord) * 0.5 + sin(strand_coord * 2.1 + 1.3) * 0.5;
+	ALBEDO = COLOR.rgb * (1.0 + strand * 0.055 * strand_aa);
+	// Halo ring wrapping the crown & curving locks.
+	vec3 t = normalize(cross(NORMAL, vec3(0.0, 0.0, 1.0)) + vec3(0.001, 1.0, 0.0));
+	float tdv = dot(t, VIEW);
+	float band1 = pow(clamp(1.0 - abs(tdv - 0.16), 0.0, 1.0), 18.0);
+	float band2 = pow(clamp(1.0 - abs(tdv + 0.18), 0.0, 1.0), 10.0);
+	float crown_mask = smoothstep(-0.20, 0.32, local_pos.y);
+	vec3 primary_tint = mix(vec3(1.0, 0.97, 0.94), COLOR.rgb * 1.4 + vec3(0.25), 0.38);
+	vec3 secondary_tint = COLOR.rgb * 1.25 + vec3(0.05);
+	ROUGHNESS = clamp(0.46 - 0.10 * band1 - strand * 0.04 * strand_aa, 0.28, 0.58);
+	METALLIC = 0.04;
+	SPECULAR = 0.42;
+	RIM = 0.34;
+	RIM_TINT = 0.72;
+	EMISSION = own_light + (primary_tint * band1 * 0.16 + secondary_tint * band2 * 0.09) * crown_mask;
 }
 """
 	var made := ShaderMaterial.new()
@@ -235,11 +313,12 @@ float motif(vec2 q) {
 }
 void fragment() {
 	ALBEDO = COLOR.rgb;
-	float rough = 0.68;
+	float rough = 0.62;
 	float metal = 0.0;
-	float spec = 0.33;
-	RIM = 0.0;
-	RIM_TINT = 0.8;
+	float spec = 0.28;
+	RIM = 0.16;
+	RIM_TINT = 0.65;
+	vec3 skin_glow = vec3(0.0);
 	int code = int(COLOR.a * 255.0 + 0.5);
 	if (code >= 200 && code < 254) {
 		int f = (code - 200) / 6;
@@ -251,32 +330,82 @@ void fragment() {
 			float knee = (1.0 - smoothstep(0.0, 0.085, abs(UV.y + 0.48))) * smoothstep(0.0, 0.04, UV2.x);
 			float wave = 118.0 * UV.y + 3.0 * sin(flank * 20.0 + UV.y * 9.0);
 			float relief = (waist + knee) * (1.0 - smoothstep(0.8, 2.5, fwidth(wave)));
-			ALBEDO *= 1.0 + (sin(wave) * 0.085 - 0.035) * relief;
-			RIM = 0.13;
+			ALBEDO *= 1.0 + (sin(wave) * 0.075 - 0.025) * relief;
 		}
-		if (f == 0) { rough = 0.92; spec = 0.22; }
-		else if (f == 1) { rough = 0.68; spec = 0.45; }
-		else if (f == 2) { rough = 0.16; metal = 0.05; spec = 0.95; }
-		else if (f == 3) { rough = 0.34; metal = 0.15; spec = 0.7; }
-		else if (f == 4) { rough = 0.3; spec = 0.8; }
-		else if (f == 5) { rough = 0.12; metal = 0.1; spec = 1.0; }
-		else if (f == 6) { rough = 0.45; metal = 0.05; spec = 0.6; }
-		else if (f == 7) { rough = 0.62; spec = 0.5; }
-		else if (f == 8) { rough = 0.3; metal = 0.65; spec = 0.9; }
-	}
-	if (code == 194 || code == 242) {
+		vec2 weave_uv = vec2(UV.x + UV2.x * 0.55, UV.y);
+		if (f == 0) {
+			// Cotton: soft matte micro-weave.
+			vec2 g = weave_uv * 280.0;
+			float fade = 1.0 - smoothstep(0.25, 0.9, length(fwidth(g)));
+			float grain = sin(g.x) * sin(g.y);
+			ALBEDO *= 1.0 + grain * 0.032 * fade;
+			rough = 0.90; spec = 0.16; RIM = 0.14; RIM_TINT = 0.35;
+		} else if (f == 1) {
+			// Thin fabric: fine soft jersey sheen.
+			rough = 0.66; spec = 0.36; RIM = 0.20; RIM_TINT = 0.55;
+		} else if (f == 2) {
+			// Wet look: glossy highlight with soft dark edge depth.
+			rough = 0.18; metal = 0.06; spec = 0.92; RIM = 0.24; RIM_TINT = 0.85;
+		} else if (f == 3) {
+			// Satin: lush directional velvet-like sheen.
+			float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+			ALBEDO *= 0.96 + 0.10 * pow(1.0 - ndv, 1.8);
+			rough = 0.34; metal = 0.12; spec = 0.68; RIM = 0.30; RIM_TINT = 0.78;
+		} else if (f == 4) {
+			// Silk: luminous flowing sheen.
+			float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+			ALBEDO *= 0.95 + 0.12 * pow(1.0 - ndv, 2.2);
+			rough = 0.28; metal = 0.08; spec = 0.78; RIM = 0.32; RIM_TINT = 0.82;
+		} else if (f == 5) {
+			// Latex: crisp mirror-like gloss.
+			rough = 0.11; metal = 0.10; spec = 1.0; RIM = 0.28; RIM_TINT = 0.9;
+		} else if (f == 6) {
+			// Leather: rich pebbled grain with satin sheen.
+			vec2 lg = weave_uv * 165.0;
+			float lfade = 1.0 - smoothstep(0.25, 0.9, length(fwidth(lg)));
+			float pebble = fract(sin(dot(floor(lg), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+			ALBEDO *= 1.0 + pebble * 0.06 * lfade;
+			rough = clamp(0.46 + pebble * 0.10 * lfade, 0.32, 0.60);
+			metal = 0.05; spec = 0.54; RIM = 0.18; RIM_TINT = 0.55;
+		} else if (f == 7) {
+			// Mesh: breathable micro-diamond knit.
+			vec2 mg = weave_uv * 210.0;
+			float mfade = 1.0 - smoothstep(0.25, 0.85, length(fwidth(mg)));
+			float cell = abs(sin(mg.x + mg.y)) * abs(sin(mg.x - mg.y));
+			ALBEDO *= 1.0 - mfade * smoothstep(0.32, 0.68, cell) * 0.24;
+			rough = 0.64; spec = 0.38; RIM = 0.16;
+		} else if (f == 8) {
+			// Metallic: brushed reflective sheen.
+			float brush = sin(UV.y * 420.0);
+			float bfade = 1.0 - smoothstep(0.3, 1.0, fwidth(UV.y * 420.0));
+			rough = clamp(0.26 + brush * 0.05 * bfade, 0.16, 0.38);
+			metal = 0.82; spec = 0.94; RIM = 0.28; RIM_TINT = 0.9;
+		}
+	} else if (code == 194 || code == 242) {
 		vec2 weave = UV * 240.0;
 		float fade = 1.0 - smoothstep(0.16, 0.55, length(fwidth(weave)));
 		float thread = abs(sin(weave.x + weave.y)*sin(weave.x - weave.y));
 		if (code == 194) thread *= abs(cos(weave.x*0.4)+sin(weave.y*0.4));
-		ALBEDO *= 1.0 - fade * smoothstep(0.2,0.65,thread) * 0.45;
-		rough = 0.73;
+		ALBEDO *= 1.0 - fade * smoothstep(0.2,0.65,thread) * 0.42;
+		rough = 0.76; spec = 0.26; RIM = 0.14;
+	} else if (code == 188) {
+		rough = 0.38; metal = 0.84; spec = 0.92; RIM = 0.24;
+	} else {
+		// Skin: soft warm subsurface terminator & subtle region roughness matching face/neck shader.
+		float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		float graze = pow(1.0 - ndv, 2.4);
+		vec3 warm = mix(COLOR.rgb, COLOR.rgb * vec3(1.16, 0.89, 0.82) + vec3(0.055, 0.015, 0.010), 0.35);
+		ALBEDO = mix(COLOR.rgb, warm, graze * 0.42);
+		float luma = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));
+		float clavicle = exp(-pow((UV.y - 0.36) / 0.08, 2.0));
+		float knee_h = exp(-pow((UV.y + 0.47) / 0.07, 2.0));
+		rough = clamp(0.62 - 0.08 * max(clavicle, knee_h) + 0.04 * (1.0 - luma), 0.46, 0.68);
+		skin_glow = warm * graze * 0.045;
 	}
-	if (code == 188) { rough = 0.48; metal = 0.81; }
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = spec;
-	EMISSION = vec3(0.035, 0.037, 0.045);
+	EMISSION = vec3(0.035, 0.037, 0.045) + skin_glow;
 	if (portrait) {
 		vec2 q = vec2(abs(facial_position.x),facial_position.y) * tuning.y;
 		float cheek = smoothstep(0.015,0.05,abs(facial_position.x)) *
@@ -332,7 +461,8 @@ static func counts() -> Array:
 		16777217, 16777217, 16777217, 16777217, 16777217, 16777217,
 		16777217, 16777217, 16777217, 16777217, 16777217, 16777217,
 		9, PERSONALITIES.size(), 9, 4, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
-		16777217, 9, 9, 9, 16777217, 9, 8, 16777217, 16777217, 9, 3]
+		16777217, 9, 9, 9, 16777217, 9, 8, 16777217, 16777217, 9, 3,
+		102, 102, 102, 102, 102, 102, 102, 102]
 
 static func option_name(slot: int, value: int) -> String:
 	match slot:
@@ -418,7 +548,8 @@ static func default_look() -> Array:
 		0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 		4, 0, 4, 0, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-		0, 7, 4, 4, 0, 0, 0, 0, 0, 4, 0]
+		0, 7, 4, 4, 0, 0, 0, 0, 0, 4, 0,
+		0, 0, 0, 0, 0, 0, 0, 0]
 
 # Anything from a file or another machine is brought into range. Six or seven values is a look saved
 # before the extras existed: it loads exactly as it was, and every extra takes its default.
@@ -541,8 +672,19 @@ static func profile(body: int, figure: int) -> Dictionary:
 	out.thigh = out.thick
 	return out
 
-# The independent proportion steps (slots 24-31) on top of the figure preset. Every slider is a step
-# from TINY to MAX, so the same character is reproduced exactly on every machine.
+static func _slider_t(look: Array, coarse_slot: int, fine_slot: int) -> float:
+	if fine_slot < look.size() and int(look[fine_slot]) > 0:
+		return clampf((float(look[fine_slot]) - 1.0) / 100.0, 0.0, 1.0)
+	return clampf(float(look[coarse_slot]) / 8.0, 0.0, 1.0)
+
+static func _sample_curve(table: Array, t: float) -> float:
+	var f := clampf(t, 0.0, 1.0) * float(table.size() - 1)
+	var i0 := floori(f)
+	var i1 := mini(i0 + 1, table.size() - 1)
+	return lerpf(float(table[i0]), float(table[i1]), f - float(i0))
+
+# The independent proportion steps (slots 24-31, refined by append-only slots 97-104) on top of
+# the figure preset. Legacy 0..8 integer steps match their exact anchor values.
 static func proportions(look_in: Array) -> Dictionary:
 	var look := clean(look_in)
 	var out := profile(look[0], look[6])
@@ -556,21 +698,21 @@ static func proportions(look_in: Array) -> Dictionary:
 	out.muscle = out.get("muscle", 1.0)
 	out.height = out.get("height", 1.0)
 	var female: bool = is_feminine(look[0])
-	var bust_m: float = [0.45, 0.6, 0.75, 0.88, 1.0, 1.16, 1.36, 1.62, 1.9][clampi(look[24], 0, 8)]
-	var waist_m: float = [1.26, 1.17, 1.09, 1.035, 1.0, 0.95, 0.89, 0.83, 0.77][clampi(look[25], 0, 8)]
-	var hip_m: float = [0.82, 0.88, 0.94, 0.97, 1.0, 1.07, 1.15, 1.24, 1.34][clampi(look[26], 0, 8)]
-	var glute_m: float = [0.66, 0.76, 0.86, 0.93, 1.0, 1.11, 1.24, 1.4, 1.56][clampi(look[27], 0, 8)]
-	var thigh_m: float = [0.72, 0.8, 0.88, 0.94, 1.0, 1.09, 1.2, 1.34, 1.5][clampi(look[28], 0, 8)]
-	var height_m: float = [0.92, 0.94, 0.96, 0.98, 1.0, 1.02, 1.04, 1.06, 1.09][clampi(look[29], 0, 8)]
+	var bust_m := _sample_curve([0.45, 0.6, 0.75, 0.88, 1.0, 1.16, 1.36, 1.62, 1.9], _slider_t(look, 24, 97))
+	var waist_m := _sample_curve([1.26, 1.17, 1.09, 1.035, 1.0, 0.95, 0.89, 0.83, 0.77], _slider_t(look, 25, 98))
+	var hip_m := _sample_curve([0.82, 0.88, 0.94, 0.97, 1.0, 1.07, 1.15, 1.24, 1.34], _slider_t(look, 26, 99))
+	var glute_m := _sample_curve([0.66, 0.76, 0.86, 0.93, 1.0, 1.11, 1.24, 1.4, 1.56], _slider_t(look, 27, 100))
+	var thigh_m := _sample_curve([0.72, 0.8, 0.88, 0.94, 1.0, 1.09, 1.2, 1.34, 1.5], _slider_t(look, 28, 101))
+	var height_m := _sample_curve([0.92, 0.94, 0.96, 0.98, 1.0, 1.02, 1.04, 1.06, 1.09], _slider_t(look, 29, 102))
 	# Shoulders. The masculine bodies keep the frame multiplier they have always had: their shoulder
 	# slider widens the whole upper body, and their geometry is not to change. A feminine body gets a
 	# shoulder breadth of its own instead, so the slider moves the shoulder line without widening the
 	# waist, pelvis or legs: `wide` is the archetype and figure width, and stays the width those are
-	# built from. 1.0 sits at the middle of the slider.
-	var shoulder_m: float = [0.82, 0.88, 0.94, 0.97, 1.0, 1.035, 1.064, 1.086, 1.10][clampi(look[30], 0, 8)]
-	# Preserve saved slider ranks within the first fifth of the old interval.
-	var female_shoulder_m := lerpf(0.88, 1.05, clampi(look[30], 0, 8) / 8.0)
-	var muscle_m: float = [0.82, 0.88, 0.93, 0.97, 1.0, 1.045, 1.081, 1.11, 1.13][clampi(look[31], 0, 8)]
+	# built from.
+	var shoulder_m := _sample_curve([0.82, 0.88, 0.94, 0.97, 1.0, 1.035, 1.064, 1.086, 1.10], _slider_t(look, 30, 103))
+	# Preserve saved slider ranks within the calibrated interval.
+	var female_shoulder_m := lerpf(0.88, 1.05, _slider_t(look, 30, 103))
+	var muscle_m := _sample_curve([0.82, 0.88, 0.93, 0.97, 1.0, 1.045, 1.081, 1.11, 1.13], _slider_t(look, 31, 104))
 	out.height = height_m
 	out.muscle = muscle_m
 	out.thick *= muscle_m
@@ -881,6 +1023,24 @@ static func animate(parts: Dictionary, state: Dictionary, velocity: Vector3, del
 	parts.l_shoulder.rotation.x += (0.2 - forward * 0.65) * swing * (1.0 - state.air) + 0.55 * extension + 0.36 * tuck - 0.42 * push
 	parts.l_elbow.rotation.x = 0.45 + 0.53 * tuck + 0.24 * load
 	parts.r_elbow.rotation.x = 1.25 + 0.14 * tuck
+	var neutral_pose: bool = state.get("neutral_pose", false)
+	if is_instance_valid(parts.get("gun", null)):
+		parts.gun.visible = not neutral_pose
+	if neutral_pose:
+		# Relaxed neutral standing stance: arms softly angled down at sides, weapon hidden.
+		var breath := sin(float(state.get("flex_time", 0.0)) * 2.1) * 0.014
+		parts.torso.rotation.x = breath * 0.6
+		parts.l_shoulder.rotation.x = 0.06 + breath
+		parts.r_shoulder.rotation.x = 0.06 + breath
+		parts.l_elbow.rotation.x = 0.16
+		parts.r_elbow.rotation.x = 0.16
+		parts.l_elbow.rotation.z = -0.06
+		parts.r_elbow.rotation.z = 0.06
+		parts.l_hip.rotation.z = -0.04
+		parts.r_hip.rotation.z = 0.04
+	else:
+		parts.l_elbow.rotation.z = 0.05
+		parts.r_elbow.rotation.z = 0.0
 	secondary(parts, state, velocity, delta, detail)
 
 # Spring-driven secondary motion for the bust, the glutes, the hair and a tail. Each pivot is driven
@@ -1019,14 +1179,17 @@ static func secondary(parts: Dictionary, state: Dictionary, velocity: Vector3, d
 		target *= gain
 		var a: Vector3 = state.get(key + "a", Vector3.ZERO)
 		var w: Vector3 = state.get(key + "w", Vector3.ZERO)
-		# stiffness 110, damping 9: underdamped enough to jiggle, damped enough to settle in ~1 s.
-		w += (-110.0 * a - 9.0 * w + target * 110.0) * delta
-		a += w * delta
+		# Sub-stepped damped spring (stiffness 108, damping 13.5): crisp sway that settles quickly without ringing.
+		var substeps := maxi(1, ceili(delta * 120.0))
+		var h := delta / float(substeps)
+		for _s in substeps:
+			w += (-108.0 * a - 13.5 * w + target * 108.0) * h
+			a += w * h
 		if not (is_finite(a.x) and is_finite(a.y) and is_finite(a.z) and is_finite(w.x)):
 			a = Vector3.ZERO
 			w = Vector3.ZERO
-		a = a.limit_length(0.7)
-		w = w.limit_length(20.0)
+		a = a.limit_length(0.55)
+		w = w.limit_length(16.0)
 		state[key + "a"] = a
 		state[key + "w"] = w
 		if kind == "hair":
@@ -1261,9 +1424,10 @@ static func _head(s, g, look: Array, p: Dictionary, pa: Dictionary, suit: Color,
 	var kind: int = look[1]
 	var neck_colour: Color = pa.skin if is_feminine(look[0]) else BLACK
 	if is_feminine(look[0]):
-		# Start inside the weighted collar, then carry the neck into the jaw.
-		s.loft([[v(0, 0, 0), 0.052, 0.053*p.wide], [v(0, 0.035, 0), 0.055, 0.057*p.wide],
-			[v(0, 0.067, 0.004), 0.052, 0.054], [v(0, 0.107, 0.002), 0.057, 0.058]], neck_colour, 32)
+		# Start inside the weighted collar, then carry the neck smoothly into the jaw base.
+		s.loft([[v(0, -0.008, 0), 0.056, 0.057*p.wide], [v(0, 0.014, 0), 0.054, 0.055*p.wide],
+			[v(0, 0.042, 0.001), 0.052, 0.054], [v(0, 0.072, 0.003), 0.052, 0.054],
+			[v(0, 0.104, 0.002), 0.055, 0.057], [v(0, 0.128, -0.002), 0.058, 0.059]], neck_colour, 36)
 	else:
 		s.tube([[v(0, -0.02, 0), 0.062, 0.062], [v(0, 0.09, 0), 0.056, 0.056]], neck_colour, 10)
 	if kind == 13:

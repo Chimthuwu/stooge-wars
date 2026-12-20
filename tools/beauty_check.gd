@@ -158,7 +158,7 @@ func _run() -> void:
 	game.add_child(rig)
 	var base := Fighter.default_look()
 	# ---------------------------------------------------------------- schema and migration
-	_check("a look has a slot for every option (%d)" % Fighter.KEYS.size(), Fighter.KEYS.size() == 97 and Fighter.counts().size() == 97)
+	_check("a look has a slot for every option (%d)" % Fighter.KEYS.size(), Fighter.KEYS.size() == 105 and Fighter.counts().size() == 105)
 	var limits: Array = Fighter.counts()
 	var all_slots := true
 	for i in limits.size():
@@ -709,7 +709,7 @@ func _run() -> void:
 		if mesh.has_meta("team_colour"):
 			team_meshes += 1
 			team_ok = team_ok and mesh.material_override == game.mp.material(game.mp.color_of(peer_id))
-	_check("a remote peer rebuilds all 97 slots and applies its team colour", peer.look == wardrobe and peer.parts.anatomy.skin != null and team_ok and team_meshes > 0)
+	_check("a remote peer rebuilds all %d slots and applies its team colour" % Fighter.KEYS.size(), peer.look == wardrobe and peer.parts.anatomy.skin != null and team_ok and team_meshes > 0)
 	var first_mesh: Mesh = peer.parts.anatomy.mesh
 	wardrobe[8] = 7
 	game.mp._dress_peer(peer_id, wardrobe)
@@ -850,6 +850,28 @@ func _run() -> void:
 	for slot in range(71, Fighter.KEYS.size()):
 		max_tail[slot] = Fighter.counts()[slot] - 1
 	_check("extended controls round trip on the appearance wire", Fighter.from_wire(max_tail.slice(0, 6), max_tail[6], max_tail.slice(7)) == max_tail)
+	# Character Creator 2.0: 97-slot migration, fine precision sliders & neutral preview pose.
+	var legacy97 := Fighter.default_look().slice(0, 97)
+	legacy97[0] = 9
+	legacy97[24] = 6
+	var mig97 := Fighter.clean(legacy97)
+	_check("97-slot save migrates cleanly with fine overrides defaulted to 0", mig97.size() == 105 and mig97[24] == 6 and mig97[97] == 0)
+	var fine_lo := mig97.duplicate()
+	fine_lo[97] = 51   # 50%
+	var fine_hi := mig97.duplicate()
+	fine_hi[97] = 61   # 60%
+	var fine_p_lo := Fighter.proportions(fine_lo)
+	var fine_p_hi := Fighter.proportions(fine_hi)
+	_check("fine bust slider smoothly interpolates between legacy steps", fine_p_hi.bust > fine_p_lo.bust and absf(fine_p_lo.bust - Fighter.profile(9, 0).bust) < 0.001)
+	_check("fine slider matches legacy anchor at step 4 (50%) and step 8 (100%)", is_equal_approx(Fighter.proportions(fine_lo).bust, Fighter.proportions(Fighter.clean([9, 13, 0, 0, 12, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 5, 0, 4])).bust))
+	_clear(rig)
+	var neutral_test := Fighter.build(rig, mig97, null)
+	var n_state := {"neutral_pose": true}
+	Fighter.animate(neutral_test, n_state, Vector3.ZERO, 0.016)
+	var hidden_in_neutral: bool = not neutral_test.gun.visible
+	n_state["neutral_pose"] = false
+	Fighter.animate(neutral_test, n_state, Vector3.ZERO, 0.016)
+	_check("neutral preview hides weapon and combat preview restores it", hidden_in_neutral and neutral_test.gun.visible)
 	# ---------------------------------------------------------------- cleanup
 	_clear(rig)
 	rig.queue_free()

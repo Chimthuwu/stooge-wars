@@ -91,7 +91,7 @@ static func attach(rig: Node3D, parts: Dictionary, outfit: Array, frame: Diction
 	var pelvic: bool = outfit[0] in [5, 6, 7, 8, 9] and outfit[17] == 8 and outfit[19] == 0 and outfit[52] == 0
 	var id := str([pelvic, outfit.slice(37, 42), outfit.slice(44, 50) if detailed else [], detailed, outfit[0], outfit[3], outfit[4], outfit[6], outfit.slice(16, 20),
 		outfit.slice(22, 29), outfit[30], outfit[31], outfit.slice(71, 76), outfit.slice(95), outfit[94] if outfit[16] == 9 else 0, outfit.slice(51, 56), outfit.slice(56, 62), outfit.slice(65, 68), outfit[70] if outfit.size() > 70 else 4,
-		adult and outfit[71] > 0])
+		adult and outfit[71] > 0, outfit.slice(97, 105) if outfit.size() > 97 else []])
 	if not cache.has(id):
 		if cache.size() >= 48:
 			cache.erase(cache.keys()[0])
@@ -191,23 +191,28 @@ func _tailor() -> void:
 			else:
 				borders[edge] = face[2]
 	var before := points.duplicate()
-	for id in cuts:
-		var neighbours: Array = cuts[id]
-		if neighbours.size() != 2:
-			continue
-		var mid := (before[neighbours[0]] + before[neighbours[1]]) * 0.5
-		var delta := mid - before[id]
-		var normal := normals[id].normalized()
-		# Limit tangential adjustments on the more closely spaced upper rings.
-		var allowance := lerpf(0.025, 0.016, smoothstep(0.04, 0.10, before[id].y))
-		# Round corners in the local tangent plane. Limit the shift by the
-		# shorter incident edge to prevent folds around narrow straps.
-		var shortest := minf(before[id].distance_to(before[neighbours[0]]), before[id].distance_to(before[neighbours[1]]))
-		var shift := (delta.slide(normal) * 0.88).limit_length(minf(allowance, shortest * 0.45))
-		# Round stepped panel corners without pulling the front inward.
-		if before[id].y > 0.09 and before[id].z < 0.0:
-			shift.z = minf(shift.z, 0.0) if absf(before[id].x) > 0.115 else 0.0
-		points[id] += shift
+	for pass_i in 2:
+		var snap := points.duplicate()
+		for id in cuts:
+			var neighbours: Array = cuts[id]
+			if neighbours.size() != 2:
+				continue
+			var mid := (snap[neighbours[0]] + snap[neighbours[1]]) * 0.5
+			var delta := mid - snap[id]
+			var normal := normals[id].normalized()
+			# Smooth staircase garment cuts along the tangent plane while preserving surface curvature.
+			var allowance := lerpf(0.028, 0.017, smoothstep(0.04, 0.14, before[id].y))
+			var shortest := minf(snap[id].distance_to(snap[neighbours[0]]), snap[id].distance_to(snap[neighbours[1]]))
+			var weight := 0.85 if pass_i == 0 else 0.55
+			var shift := (delta.slide(normal) * weight).limit_length(minf(allowance, shortest * 0.44))
+			if before[id].y > 0.09 and before[id].z < 0.0:
+				shift.z = minf(shift.z, 0.0) if absf(before[id].x) > 0.115 else 0.0
+			points[id] += shift
+		# Never drift too far from the underlying sculpted body point.
+		for id in cuts:
+			var drift := points[id] - before[id]
+			if drift.length() > 0.032:
+				points[id] = before[id] + drift.normalized() * 0.032
 
 func _finish() -> ArrayMesh:
 	_tailor()
@@ -249,10 +254,18 @@ func _shape_pelvis(x: float, y: float, z: float, front: float, back: float) -> f
 		var cleft := exp(-pow(x / 0.0055, 2.0) - pow((y + 0.157) / 0.039, 2.0))
 		z -= front * (0.007 * mons + 0.020 * outer + 0.0035 * hood)
 		z += front * 0.016 * cleft
-	var centre := hip(p) * 0.91
-	var upper := exp(-pow((absf(x) - centre) / 0.074, 2.0) - pow((y + 0.137) / 0.061, 2.0))
-	var lower := exp(-pow((absf(x) - centre * 0.96) / 0.066, 2.0) - pow((y + 0.174) / 0.037, 2.0))
-	z += back * (upper * (0.029 + 0.029 * p.glute) + lower * (0.008 + 0.008 * p.glute))
+	# Sculpted rounded glutes with a softer sacral slope above and smooth plush roll into the hamstring.
+	var centre := hip(p) * 0.88
+	var g_dy := y + 0.172
+	var upper := exp(-pow((absf(x) - centre) / 0.094, 2.0) - pow((g_dy - 0.036) / 0.102, 2.0))
+	var core := exp(-pow((absf(x) - centre * 0.94) / 0.086, 2.0) - pow((g_dy + 0.018) / 0.088, 2.0))
+	var glute_amp: float = 0.022 + 0.024 * p.glute
+	var lumbar := exp(-pow(x / 0.125, 2.0) - pow((y - 0.032) / 0.095, 2.0))
+	var sacral_cleft := exp(-pow(x / 0.018, 2.0) - pow((y + 0.155) / 0.090, 2.0))
+	z += back * (upper * glute_amp * 0.65 + core * glute_amp * 0.62 - 0.014 * lumbar - 0.008 * sacral_cleft)
+	# Subtle lower-abdomen softness and smooth iliac curve on the front.
+	var belly := exp(-pow(x / 0.085, 2.0) - pow((y + 0.065) / 0.062, 2.0))
+	z -= front * 0.004 * belly
 	if pelvic_detail:
 		var cleft := exp(-pow(x / 0.007, 2.0) - pow((y + 0.158) / 0.065, 2.0))
 		var fold := exp(-pow((absf(x) - centre) / 0.068, 2.0) - pow((y + 0.177) / 0.010, 2.0))
@@ -298,23 +311,24 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 	var waist: float = w * (0.086 + 0.056 * p.waist)
 	var shoulder: float = socket(p)
 	# Height, half breadth and depth. Rows 2..6 frame the arm openings.
+	# Graceful continuous trapezius slope from neck (0.50) into rounded shoulder (0.396..0.334).
 	var profile := [
-		[0.50, 0.054, 0.056], [0.445, 0.068, 0.068], [0.396, shoulder * 0.82, 0.095],
-		[0.367, shoulder * 0.86, 0.109], [0.334, shoulder * 0.87, 0.119], [0.29, 0.178 * w, 0.122],
-		[0.245, 0.171 * w, 0.120], [0.21, 0.17 * w, 0.119], [0.17, 0.166 * w, 0.118],
-		[0.135, 0.161 * w, 0.113], [0.11, 0.155 * w, 0.109], [0.084, lerpf(0.153 * w, waist, 0.36), 0.106],
-		[0.05, lerpf(0.15 * w, waist, 0.74), 0.102], [0.015, waist, 0.10],
-		[-0.02, lerpf(waist, h, 0.12), 0.104], [-0.05, lerpf(waist, h, 0.36), 0.111],
-		[-0.088, lerpf(waist, h, 0.69), 0.119], [-0.13, h * 0.96, 0.125], [-0.16, h, 0.124]]
+		[0.50, 0.052, 0.054], [0.448, 0.086, 0.070], [0.396, shoulder * 0.78, 0.095],
+		[0.367, shoulder * 0.85, 0.109], [0.334, shoulder * 0.87, 0.119], [0.29, 0.176 * w, 0.123],
+		[0.245, 0.170 * w, 0.121], [0.21, 0.168 * w, 0.120], [0.17, 0.163 * w, 0.117],
+		[0.135, 0.158 * w, 0.113], [0.11, 0.151 * w, 0.108], [0.084, lerpf(0.149 * w, waist, 0.40), 0.104],
+		[0.05, lerpf(0.146 * w, waist, 0.78), 0.100], [0.015, waist, 0.099],
+		[-0.02, lerpf(waist, h, 0.18), 0.105], [-0.05, lerpf(waist, h, 0.44), 0.114],
+		[-0.088, lerpf(waist, h, 0.74), 0.122], [-0.13, h * 0.96, 0.126], [-0.16, h, 0.125]]
 	var rows := []
-	# Extra samples through the lower curve only. Preserve the authored row
-	# numbers used by the arm sockets, panel cuts and skirt.
+	# Extra samples through the trapezius, torso curves, waist and lower hip without shifting
+	# authored integer row numbers used by the arm sockets, panel cuts and skirt.
 	var form := chest(p)
 	var previous := []
 	var middle := []
 	var pelvic_rings := []
-	var samples := [0, 1, 2, 3, 4, 5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 12, 13, 14, 15, 16]
-	samples.append_array([16.25, 16.5, 16.75, 17, 17.25, 17.5, 17.75, 18] if pelvic else [17, 18])
+	var samples := [0, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16]
+	samples.append_array([16.25, 16.5, 16.75, 17, 17.25, 17.5, 17.75, 18] if pelvic else [16.5, 17, 17.5, 18])
 	for sample in samples:
 		var row := ceili(sample)
 		var section: Array = profile[row]
@@ -347,20 +361,41 @@ func build(outfit: Array, frame: Dictionary, colour: Color, fabric: Color, edge:
 			var zone := smoothstep(0.08, 0.18, y) * (1.0 - smoothstep(0.21, 0.334, y)) * smoothstep(0.35, 0.93, front)
 			y += zone * (form.y - 0.19)
 			x += signf(x) * zone * smoothstep(0.0, 0.062 * w, absf(x)) * (form.x - 0.067 * w)
-			var upper: float = 0.134 + 0.022 * p.fullness - 0.009 * p.firmness
-			var lower: float = 0.082 + 0.009 * p.fullness + 0.009 * p.firmness
+			# Soft natural teardrop bust profile: gentler upper-pole slope into clavicle, fuller rounded
+			# lower pole, smoother lateral wrap toward the ribcage, and delicate centre cleavage.
+			var upper: float = 0.152 + 0.024 * p.fullness - 0.010 * p.firmness
+			var lower: float = 0.092 + 0.012 * p.fullness + 0.008 * p.firmness
 			var level: float = (y - form.y) / (upper if y > form.y else lower)
-			var roll := exp(-0.49 * level * level - (0.43 if level < 0 else 0.30) * pow(level, 4))
-			var breadth: float = (0.077 + 0.011 * p.fullness) * w + form.z * 0.077
+			var roll := exp(-0.56 * level * level - (0.18 if level < 0 else 0.08) * level * level * level * level)
+			# Subtle gravity drop bias on fuller chests so side profile curves like a teardrop, not a cone.
+			roll *= 1.0 + 0.08 * clampf(-level, 0.0, 1.0) * (1.0 - smoothstep(0.9, 1.5, absf(level)))
+			var breadth: float = (0.082 + 0.014 * p.fullness) * w + form.z * 0.095
 			var u := (absf(x) - form.x) / breadth
-			var arc := exp(-0.96 * u * u)
-			var bust := roll * arc * smoothstep(0.0, 0.88, front)
-			x *= 1.0 + roll * smoothstep(0.0, 0.54, front) * (0.055 + 0.60 * form.z)
-			var rear := exp(-pow((absf(x) - hip(p)) / 0.093, 2) - pow((y + 0.16) / 0.099, 2)) * back
+			var arc := exp(-0.84 * u * u)
+			var bust := roll * arc * smoothstep(0.0, 0.85, front)
+			# Gentle rounded lateral swell into the ribcage instead of boxy widening.
+			x *= 1.0 + roll * smoothstep(0.0, 0.62, front) * (0.045 + 0.36 * form.z)
+			var rear := exp(-pow((absf(x) - hip(p)) / 0.105, 2) - pow((y + 0.16) / 0.115, 2)) * back
 			z = _shape_pelvis(x, y, z, front, back) - bust * form.z
-			# Flatten the clavicle where it turns out from the neck.
-			if row == 2:
-				y -= 0.009 * pow(sin(a), 4)
+			# Continuous trapezius-to-deltoid slope (eliminates the horizontal shoulder shelf!).
+			if sample >= 0.5 and sample <= 2.5:
+				var trap_t := smoothstep(0.5, 2.2, sample)
+				y -= 0.006 * trap_t * pow(absf(sin(a)), 1.6)
+				# Subtle sternal notch dip & rounded clavicle ridge on the front.
+				if sample >= 1.5 and sample <= 2.2:
+					var clav := pow(sin(absf(a)), 2.0) * exp(-pow((absf(x) - 0.068 * w) / 0.055, 2.0)) * front
+					z -= 0.004 * clav
+					var notch := exp(-pow(x / 0.022, 2.0)) * front
+					z += 0.004 * notch
+			# Subtle ribcage/oblique contour and soft upper-back shoulder blade fullness.
+			if sample >= 8.0 and sample <= 12.0:
+				var side_band := exp(-pow((y - 0.11) / 0.055, 2.0)) * pow(absf(sin(a)), 2.0)
+				z += side_band * 0.002 * back
+			var blade := exp(-pow((absf(x) - 0.075 * w) / 0.055, 2.0) - pow((y - 0.275) / 0.075, 2.0)) * back
+			z += 0.008 * blade
+			# Keep a clean hairline notch at the navel on bare torso.
+			var navel := exp(-pow(x / 0.012, 2.0) - pow((y + 0.008) / 0.014, 2.0)) * front
+			z += 0.004 * navel
 			var point := Vector3(x, y, z)
 			var side := 0 if x > 0 else 1
 			if y > 0.09:
@@ -639,15 +674,21 @@ func _panel(row: int, sector: int) -> Array:
 			covered = (row >= 6 or (row >= 2 and strap)) and row <= (11 if top == 4 else 15)
 			if top == 5:
 				covered = row >= 2
-				colour = top_col.darkened(0.35) if sector > 3 else top_col
+				colour = top_col.darkened(0.28) if sector > 3 else top_col
 			seam = row == 11 if top == 4 else sector in [5, 10] or row == 15
 			if top == 5:
-				seam = seam or row == 2 or (row in [4, 5, 6] and sector == 6 - row)
+				# Sleek tailored neckline & princess panels instead of chunky diagonal pixel squares.
+				var v_cut: bool = (row == 2 and sector == 0) or (row == 3 and sector == 0)
+				if v_cut:
+					covered = false
+				seam = row == 2 or sector in [4, 11] or (row == 4 and sector in [0, 1]) or (row == 3 and sector == 1)
 			if top == 7 and row < 7 and sector in [0, 15]:
 				covered = false
 		8:
 			covered = row in range(7, 13)
-			seam = row == 7 or (sector in [0, 15] and row == 8)
+			seam = row == 7 or row == 12
+			if row == 7 and sector in [0, 1]:
+				colour = top_col.darkened(0.06)
 		9:
 			covered = row in [8, 9, 10, 14] or (row >= 2 and row < 11 and strap)
 			covered = covered or (row in [11, 12, 13] and sector in [13 - row, row + 2])
@@ -790,30 +831,68 @@ func _leg_panel(y: float, i: int, side_for_leg: int) -> Array:
 func _skirt(rows: Array) -> void:
 	if bottom not in [2, 4, 7]:
 		return
+	# High-resolution 64-segment 3D pleated skirt with real radial wave folds, valley shading,
+	# contoured waistband and clean hem trim so skirts never read as flat painted stripes.
+	var segs := 64
+	var base_ring: Array = rows[15]
 	var prev := []
-	for row in [15, 16, 17, 18, 19, 20]:
+	var steps := [15.0, 15.6, 16.5, 17.5, 18.5, 19.3, 20.0]
+	for s_idx in steps.size():
+		var row: float = steps[s_idx]
+		var r_lo := mini(18, floori(row))
+		var r_hi := mini(18, ceili(row))
+		var r_t := row - floorf(row)
 		var ring := []
-		for i in 32:
-			var point: Vector3 = points[rows[mini(18, row)][i]]
-			var angle := TAU * i / 32
-			var flare := maxf(0, row - 16) * 0.016
-			if bottom == 4 and i % 4 == 0:
-				flare *= 0.6
-			point += Vector3(sin(angle), 0, -cos(angle)) * (0.011 + flare)
-			if row > 18:
-				point.y -= (row - 18)*[0.0, 0.0, 0.053, 0.0, 0.081, 0.0, 0.0, 0.076 + 0.041 * sin(angle)][bottom]
-			var weight := smoothstep(16, 21, row) * 0.54
-			ring.append(_vertex(point, 0, 6 if i <= 16 else 8, weight))
-		if row > 15:
-			for i in 32:
-				if bottom == 7 and i in [3, 4] and row > 18:
+		for i in segs:
+			var f := i * 0.5
+			var i0 := floori(f) % 32
+			var i1 := (i0 + 1) % 32
+			var ft := f - floorf(f)
+			var p0: Vector3 = points[rows[r_lo][i0]].lerp(points[rows[r_lo][i1]], ft)
+			var p1: Vector3 = points[rows[r_hi][i0]].lerp(points[rows[r_hi][i1]], ft)
+			var point := p0.lerp(p1, r_t)
+			var angle := TAU * i / segs
+			var out := Vector3(sin(angle), 0, -cos(angle))
+			var flare_t := maxf(0.0, row - 15.6)
+			var flare := flare_t * (0.017 if bottom == 2 else (0.014 if bottom == 4 else 0.012))
+			var pleat_amp := 0.0
+			if bottom == 2:
+				# Crisp accordion box pleats growing smoothly down from the waistband.
+				pleat_amp = sin(angle * 16.0) * 0.013 * clampf(flare_t / 2.2, 0.0, 1.0)
+			elif bottom == 4:
+				# Overlapping armoured tasset panels (8 wide faceted flaps).
+				pleat_amp = cos(angle * 8.0) * 0.011 * clampf(flare_t / 2.0, 0.0, 1.0)
+			elif bottom == 7:
+				# Soft flowing draped wrap folds.
+				pleat_amp = sin(angle * 10.0 + 0.4) * 0.009 * clampf(flare_t / 2.5, 0.0, 1.0)
+			point += out * (0.011 + flare + pleat_amp)
+			if row > 18.0:
+				var drop_t := row - 18.0
+				point.y -= drop_t * [0.0, 0.0, 0.056, 0.0, 0.082, 0.0, 0.0, 0.078 + 0.044 * sin(angle)][bottom]
+			var weight := smoothstep(15.8, 20.5, row) * 0.52
+			ring.append(_vertex(point, 0, 6 if i <= segs / 2 else 8, weight))
+		if s_idx > 0:
+			for i in segs:
+				if bottom == 7 and i in [6, 7, 8] and row > 18.2:
 					continue
-				var j := (i + 1) % 32
-				var colour := trim if row == 16 else bot_col.darkened(0.16 * (i % 2))
-				if bottom == 4:
-					colour = bot_col if i % 4 == 0 else trim.darkened(0.12 * (i % 3))
+				var j := (i + 1) % segs
+				var is_band := s_idx == 1
+				var is_hem := s_idx == steps.size() - 1
+				var shade := 1.0
+				if bottom == 2:
+					shade = 0.86 + 0.14 * (0.5 + 0.5 * sin(TAU * (i + 0.5) / segs * 16.0))
+				elif bottom == 4:
+					shade = 0.88 + 0.12 * (0.5 + 0.5 * cos(TAU * (i + 0.5) / segs * 8.0))
+				elif bottom == 7:
+					shade = 0.88 + 0.12 * (0.5 + 0.5 * sin(TAU * (i + 0.5) / segs * 10.0 + 0.4))
+				var colour := trim if is_band else (bot_col.darkened(0.08) if is_hem else bot_col * Color(shade, shade, shade, 1.0))
+				if bottom == 4 and not is_band:
+					var seam_gap: bool = (i % 8) == 0
+					colour = trim.darkened(0.18) if seam_gap else bot_col * Color(shade, shade, shade, 1.0)
 				_quad(prev[i], prev[j], ring[j], ring[i], fabric_colour(colour, fabric_bottom))
 		prev = ring
+	# Suppress unused warning on base_ring
+	var _unused := base_ring.size()
 
 func _arm(rows: Array, start: int, side: int, bone: int) -> void:
 	var loop := []
@@ -832,19 +911,20 @@ func _arm(rows: Array, start: int, side: int, bone: int) -> void:
 	# Centre height, lateral/depth radii, ring tilt, arm influence, centre offset.
 	# The upper rings turn around the deltoid. The inner edge drops faster so
 	# it clears the chest before the elbow starts to flex.
-	for spec in [[0.323, 0.025, 0.076, 0.065, 0.50, -0.026],
-			[0.309, 0.043, 0.074, 0.066, 0.66, -0.014],
-			[0.294, 0.055, 0.071, 0.062, 0.77, -0.006],
-			[0.272, 0.061, 0.068, 0.052, 0.91, 0.0],
-			[0.233, 0.057, 0.061, 0.029, 1, 0.003],
-			[0.191, 0.051, 0.057, 0, 1, 0.006],
-			[0.141, 0.043, 0.047, 0, 1, 0.009],
-			[0.10, 0.039, 0.04, 0, 1, 0.011],
-			[0.065, 0.043, 0.046, 0, 1, 0.010],
-			[0.022, 0.041, 0.042, 0, 1, 0.007],
-			[-0.04, 0.032, 0.033, 0, 1, 0.005],
-			[-0.101, 0.027, 0.027, 0, 1, 0.004],
-			[-0.14, 0.03, 0.03, 0, 1, 0.003]]:
+	# Rounded deltoid cap blending seamlessly from the sloped trapezius into upper arm & forearm.
+	for spec in [[0.320, 0.036, 0.076, 0.052, 0.50, -0.020],
+			[0.306, 0.050, 0.075, 0.048, 0.66, -0.011],
+			[0.290, 0.058, 0.072, 0.042, 0.78, -0.004],
+			[0.268, 0.062, 0.068, 0.036, 0.91, 0.0],
+			[0.233, 0.056, 0.060, 0.026, 1, 0.003],
+			[0.188, 0.049, 0.056, 0, 1, 0.005],
+			[0.138, 0.042, 0.046, 0, 1, 0.008],
+			[0.10, 0.038, 0.041, 0, 1, 0.010],
+			[0.064, 0.042, 0.045, 0, 1, 0.009],
+			[0.020, 0.039, 0.041, 0, 1, 0.007],
+			[-0.04, 0.031, 0.032, 0, 1, 0.005],
+			[-0.098, 0.026, 0.027, 0, 1, 0.004],
+			[-0.14, 0.027, 0.027, 0, 1, 0.003]]:
 		var ring := []
 		var y: float = spec[0]
 		for i in 24:
@@ -866,28 +946,36 @@ func _arm(rows: Array, start: int, side: int, bone: int) -> void:
 func _leg(loop: Array, side: int, bone: int) -> void:
 	var t: float = 0.62 + 0.38 * p.thigh
 	var calf: float = 0.73 + 0.27 * p.thick
-	for spec in [[-0.217, 0.104, 0.122, 0.012], [-0.26, 0.099, 0.11, 0.006],
-			[-0.306, 0.093, 0.102, 0], [-0.366, 0.079, 0.087, -0.004],
-			[-0.423, 0.062, 0.069, -0.005], [-0.461, 0.055, 0.061, -0.008],
-			[-0.49, 0.054, 0.06, -0.006], [-0.52, 0.051, 0.052, 0.002],
-			[-0.56, 0.055, 0.061, 0.013], [-0.6, 0.057, 0.065, 0.017],
-			[-0.66, 0.049, 0.054, 0.014], [-0.73, 0.035, 0.04, 0.006],
-			[-0.787, 0.032, 0.035, 0], [-0.819, 0.033, 0.036, 0]]:
+	# Sculpted thigh flow into patella/knee hollow, curved gastrocnemius calf and slender ankle.
+	for spec in [[-0.214, 0.106, 0.124, 0.010], [-0.258, 0.101, 0.114, 0.005],
+			[-0.308, 0.092, 0.103, 0.0], [-0.366, 0.078, 0.086, -0.005],
+			[-0.422, 0.062, 0.069, -0.006], [-0.458, 0.055, 0.063, -0.010],
+			[-0.488, 0.053, 0.059, -0.007], [-0.522, 0.050, 0.053, 0.003],
+			[-0.562, 0.057, 0.063, 0.014], [-0.602, 0.058, 0.066, 0.018],
+			[-0.658, 0.048, 0.053, 0.014], [-0.728, 0.034, 0.038, 0.006],
+			[-0.787, 0.030, 0.034, 0.0], [-0.819, 0.031, 0.035, 0.0]]:
 		var ring := []
 		var y: float = spec[0]
-		var scale := lerpf(calf, t, smoothstep(-0.48, -0.3, y))
+		var scale := lerpf(calf, t, smoothstep(-0.48, -0.28, y))
 		for i in 24:
 			var a := TAU * (i - 2) / 24
 			var x := hip(p)
 			var rx: float = minf(spec[1] * scale, x * 0.995)
-			rx = lerpf(rx, x * 0.99, smoothstep(-0.39, -0.19, y))
+			rx = lerpf(rx, x * 0.985, smoothstep(-0.40, -0.19, y))
+			var back := maxf(0.0, -side * cos(a))
+			var fwd := maxf(0.0, side * cos(a))
 			var at := Vector3(side * (x + sin(a) * rx), y, -side * cos(a) * spec[2] * scale + spec[3])
-			if y > -0.36:
-				var back := maxf(0.0, -side * cos(a))
-				var centre := hip(p) * 0.90
-				var cheek := exp(-pow((absf(at.x) - centre) / 0.070, 2.0) - pow((y + 0.19) / 0.065, 2.0))
-				var fade := 1.0 - smoothstep(-0.36, -0.21, y)
-				at.z += back * cheek * fade * (0.038 + 0.025 * p.glute)
+			# Soft kneecap rounding forward and subtle popliteal hollow behind.
+			if y > -0.52 and y < -0.41:
+				var knee_env := exp(-pow((y + 0.468) / 0.032, 2.0))
+				at.z -= fwd * 0.006 * knee_env
+				at.z += back * 0.004 * knee_env
+			# Smooth posterior thigh rollover from the glute instead of an abrupt under-shelf.
+			if y > -0.41:
+				var centre := hip(p) * 0.88
+				var cheek := exp(-pow((absf(at.x) - centre) / 0.086, 2.0) - pow((y + 0.195) / 0.105, 2.0))
+				var fade := 1.0 - smoothstep(-0.41, -0.19, y)
+				at.z += back * cheek * fade * (0.038 + 0.026 * p.glute)
 				if pelvic_detail:
 					var cleft := exp(-pow(at.x / 0.008, 2.0) - pow((y + 0.19) / 0.055, 2.0))
 					at.z -= back * cleft * fade * 0.010

@@ -95,8 +95,8 @@ func advance(parts: Dictionary, velocity: Vector3, dt: float, detail: float) -> 
 			var stride: float = parts.l_hip.rotation.x - parts.r_hip.rotation.x
 			var drive := Vector3(0.25 * stride, side * stride, -0.34 * side * sin(phase))
 			var lever := Vector3(rest[i].x, 0.0, -0.18 if chest else 0.13)
-			var rotation_lag := ((turn * lever - lever) / dt).limit_length(1.4)
-			var force := drive * gait * 5.0 - local * 0.12 + rotation_lag * 6.0
+			var rotation_lag := ((turn * lever - lever) / dt).limit_length(0.85)
+			var force := drive * gait * 5.0 - local * 0.12 + rotation_lag * 5.5
 			var x := displacement[i]
 			var v := rate[i]
 			if chest:
