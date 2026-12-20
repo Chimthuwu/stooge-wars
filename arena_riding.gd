@@ -783,10 +783,9 @@ func _bot_on_foot(bot, plan: Dictionary) -> void:
 	plan.wait = randf_range(1.0, 2.0)
 	var target = bot.player
 	if target == null or target == bot.bot or not is_instance_valid(target):
+		bot.set("errand", Vector3.INF)
 		return
 	var far: float = bot.bot.global_position.distance_to(target.global_position)
-	if far < 45.0:
-		return
 	# A free driver's seat close by: take it. One further off becomes the bot's errand.
 	var best = null
 	var best_d := INF
@@ -798,12 +797,22 @@ func _bot_on_foot(bot, plan: Dictionary) -> void:
 			best = vehicle
 			best_d = d
 	if best == null:
-		return
-	if best_d < REACH and manager.occupy(best.vid, 0, bot.id):
 		bot.set("errand", Vector3.INF)
-		plan.route = []
-		_occupancy_changed()
-	elif best_d < 40.0:
+		return
+	# Already at the seat: climb in whatever the fight is doing; if the seat went, drop the errand.
+	if best_d < REACH:
+		if manager.occupy(best.vid, 0, bot.id):
+			bot.set("errand", Vector3.INF)
+			plan.route = []
+			_occupancy_changed()
+		else:
+			bot.set("errand", Vector3.INF)
+		return
+	# The fight is here: stop walking to a vehicle and turn to it (an old errand is dropped too).
+	if far < 45.0:
+		bot.set("errand", Vector3.INF)
+		return
+	if best_d < 40.0:
 		bot.set("errand", best.global_position)
 
 # Drives along the map's lane graph towards the bot's target, and straight at it once in the open.
