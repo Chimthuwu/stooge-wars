@@ -22,6 +22,7 @@ const Art := preload("res://arena_art.gd")
 const Life := preload("res://vice_life.gd")
 const Sewer := preload("res://vice_sewer.gd")
 const Metro := preload("res://vice_subway.gd")
+const BuildClock := preload("res://build_clock.gd")
 const EDGE := Vector2(246.0, 206.0)
 const TUN := -8.0
 const MEZ := 8.0
@@ -50,9 +51,14 @@ static func build(root: Node3D) -> Dictionary:
 	var cold := s.m(Color(0.85, 0.95, 1.0), 0.0, 0.4, 1.4)
 	# ---- the street, cut open over the bypass
 	# A thin deck with the sewers under it (vice_sewer.gd cuts the holes).
+	BuildClock.begin("underground: sewer")
 	Sewer.deck(s, road)
 	Sewer.build(s)
+	BuildClock.end()
+	BuildClock.begin("metro")
 	Metro.build(s)
+	BuildClock.end()
+	BuildClock.begin("street and bypass")
 	s.box(-150, 150, 78, 96, -14, TUN, stone)
 	s.ramp_x("BypassRampW", Vector3(-114, TUN, 85), Vector3(-150, 0, 85), 13.8, road)
 	s.ramp_x("BypassRampE", Vector3(114, TUN, 85), Vector3(150, 0, 85), 13.8, road)
@@ -66,7 +72,9 @@ static func build(root: Node3D) -> Dictionary:
 	# ---- perimeter wall and lane paint
 	for b in [[-246, 246, -210, -206], [-246, 246, 206, 210], [-250, -246, -206, 206], [246, 250, -206, 206]]:
 		s.box(b[0], b[1], b[2], b[3], 0, 14, glass)
+	BuildClock.end()
 	# ---- the casino
+	BuildClock.begin("architecture: massing")
 	_casino(s, stone, glass, gold, magenta)
 	_club(s, stone, glass, blue, magenta)
 	_skywalk(s, stone, cold)
@@ -87,7 +95,9 @@ static func build(root: Node3D) -> Dictionary:
 	# distant towers as landmarks, outside the play space
 	for x in range(-200, 201, 100):
 		s.trim(x - 8, x + 8, -230, -214, 0, 70 + (absi(x) % 3) * 20, glass)
+	BuildClock.end()
 	# ---- pools, graphs, loot
+	BuildClock.begin("architecture: props")
 	_pools(s, stone)
 	_graphs(s)
 	_afterlife_service(s)
@@ -103,18 +113,31 @@ static func build(root: Node3D) -> Dictionary:
 	fence.half = EDGE
 	fence.top = 70.0
 	root.add_child(fence)
+	BuildClock.end()
+	BuildClock.begin("npc: life build")
 	var life := Life.build(s)
+	BuildClock.end()
+	BuildClock.begin("architecture: frontages")
 	Architecture.landmarks(s)
 	Architecture.neighbourhood_frontages(s)
+	BuildClock.end()
 	Art.dress(root, "vice", Site.road_segments(s.vnodes, s.vedges))
+	BuildClock.begin("interiors: nightlife")
 	_nightlife(s)
+	BuildClock.end()
 	for label: Label3D in root.find_children("*", "Label3D", true, false):
 		if is_zero_approx(label.visibility_range_end):
 			label.visibility_range_end = 52.0 + label.pixel_size * label.font_size * 65.0
+	BuildClock.begin("occluders")
 	Architecture.occluders(root)
+	BuildClock.end()
 	Site.join_static(root, 115.0, false)
+	BuildClock.begin("npc: life start")
 	Life.start(s, life)
+	BuildClock.end()
+	BuildClock.begin("atmosphere")
 	Architecture.atmosphere(s)
+	BuildClock.end()
 	var info := s.info(-26.0)
 	s.vnodes = s.vnodes.duplicate()
 	s.vedges = s.vedges.duplicate()

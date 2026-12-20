@@ -40,6 +40,9 @@ func _next() -> bool:
 		game._reload_arena()
 	else:
 		game._set_arena(runs[at][1])
+		# Browsing no longer builds: measure the build itself, as this number means to.
+		if not game.arena_built():
+			game._build_arena()
 	load_ms = Time.get_ticks_msec() - before
 	game._start_match()
 	game.health = 100000

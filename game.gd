@@ -26,6 +26,7 @@ const SKY := MapCatalog.SKY
 const LAST_ARENA := MapCatalog.LAST
 const ARENA_COUNT := MapCatalog.ARENA_COUNT
 const WarmUp := preload("res://warm_up.gd")
+const BuildClock := preload("res://build_clock.gd")
 const Lava := preload("res://lava.gd")
 const Ut99Arena := preload("res://ut99_arena.gd")
 const Menu := preload("res://menu.gd")
@@ -284,6 +285,7 @@ var menu_city := true   # false in headless tests, which build the maps they nee
 var hud_detail_level := 2
 
 var arena_choice := 0
+var built_choice := -1      # the arena_choice whose map arena_root actually holds; -1 before the first build
 var arena_root: Node3D
 var arena_info: Dictionary = {}
 var world_environment: WorldEnvironment
@@ -2251,6 +2253,8 @@ func _spawn_rocket_exhaust(pos: Vector3) -> void:
 	tween.chain().tween_callback(exhaust.queue_free)
 
 func _build_arena() -> void:
+	var build_started := Time.get_ticks_usec()
+	BuildClock.begin("arena:whole")
 	riding.forget()
 	if driving:
 		driving = null
@@ -2338,6 +2342,14 @@ func _build_arena() -> void:
 	# The open worlds list all their own. Placing them again would throw away
 	# everything found while streaming.
 	pickups_wait = 3 if arena_choice < SKY else 0
+	built_choice = arena_choice
+	BuildClock.end()
+	BuildClock.report(_arena_name(), Time.get_ticks_usec() - build_started)
+
+# Whether the map on the menu is the map that is actually built. Browsing the map list only
+# moves `arena_choice`; the playable arena is built when the match starts.
+func arena_built() -> bool:
+	return arena_choice == built_choice
 
 # The large vehicle arenas each live in their own file.
 # The big vehicle maps live in scripts of their own, loaded when first wanted.
@@ -2350,7 +2362,10 @@ func _large_script(choice: int):
 
 func _build_large(path: String) -> Dictionary:
 	if ResourceLoader.exists(path):
-		return load(path).build(arena_root)
+		BuildClock.begin("large:" + path.get_file().get_basename())
+		var info: Dictionary = load(path).build(arena_root)
+		BuildClock.end()
+		return info
 	push_warning("%s is missing; building the small quarry instead" % path)
 	return ExtraLevels.build_quarry(arena_root)
 
@@ -3222,6 +3237,13 @@ func _set_arena(choice: int) -> void:
 	var wanted := clampi(choice, 0, LAST_ARENA)
 	if wanted == arena_choice:
 		return
+	# Browsing the menu must not construct the map: stepping onto Vice District froze the
+	# selector for seconds. A pre-made picture stands in on the play page and _start_match
+	# builds the real thing behind the loading page. Maps without a picture (Deck 16, the
+	# open worlds) are built here exactly as they always were.
+	if game_state == "title" and not MapCatalog.preview_of(wanted).is_empty():
+		arena_choice = wanted
+		return
 	arena_choice = (wanted + LAST_ARENA) % (LAST_ARENA + 1)
 	_toggle_arena()
 	if game_state == "playing" or game_state == "paused":
@@ -3346,6 +3368,17 @@ func _start_match() -> void:
 	if mp and mp.connected() and not mp.can_start():
 		_feedback("MAP LIST MISMATCH — EVERYONE NEEDS THE SAME BUILD", 5.0, 3)
 		return
+	if not arena_built():
+		# The map was only previewed while browsing: build it now, behind the loading page.
+		if is_instance_valid(screen):
+			screen.open("loading", "", _arena_name())
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_build_arena()
+		# What _toggle_arena does after a build: put the bots on the new map's spawns.
+		mp.refresh()
+		mp.respawn_bots.call_deferred()
+		await get_tree().process_frame
 	flyover.set_active(false)
 	for crowd in get_tree().get_nodes_in_group("civilians"):
 		crowd.reset()

@@ -3,6 +3,8 @@ extends RefCounted
 # from plain boxes; dress() gives each box a surface by its shape, in world space, so nothing moves
 # and no collision changes. sky() and grade() are the air round them.
 
+const BuildClock := preload("res://build_clock.gd")
+
 const CODE := """
 shader_type spatial;
 uniform vec3 tint;
@@ -238,6 +240,7 @@ static func _lights(root: Node3D) -> Array:
 	return lights
 
 static func _bake(root: Node3D, roads: PackedVector4Array) -> Array:
+	BuildClock.begin("lighting textures: bake")
 	const W := 500
 	const H := 420
 	var road := Image.create(W, H, false, Image.FORMAT_RGF)
@@ -294,11 +297,13 @@ static func _bake(root: Node3D, roads: PackedVector4Array) -> Array:
 			for i in range(maxi(0, floori(room.position.x + 250.0)), mini(W, ceili(room.end.x + 250.0))):
 				var lit: Color = layers[0].get_pixel(i, j)
 				layers[0].set_pixel(i, j, Color(lit.r * 0.18, lit.g * 0.18, lit.b * 0.18))
+	BuildClock.end()
 	return [ImageTexture.create_from_image(road), ImageTexture.create_from_image(layers[0]), ImageTexture.create_from_image(layers[1])]
 
 # Every solid and trim box that does not glow gets a surface chosen by its shape. `roads` are the
 # vehicle routes ([x0, z0, x1, z1]), painted onto the ground.
 static func dress(root: Node3D, theme: String, roads: PackedVector4Array = PackedVector4Array()) -> void:
+	BuildClock.begin("materials: dress")
 	var t: Dictionary = THEMES[theme]
 	var maps := _bake(root, roads)
 	var used := {}
@@ -332,6 +337,7 @@ static func dress(root: Node3D, theme: String, roads: PackedVector4Array = Packe
 		skin.set_shader_parameter("road_map", maps[0])
 		skin.set_shader_parameter("glow_street", maps[1])
 		skin.set_shader_parameter("glow_under", maps[2])
+	BuildClock.end()
 
 # A night sky with a glowing horizon and a far skyline of lit towers.
 static func sky(theme: String) -> Texture2D:

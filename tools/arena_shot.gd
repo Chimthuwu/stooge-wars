@@ -96,6 +96,7 @@ const SHOTS := {
 		["vice_overview", Vector3(-200, 80, 170), Vector3(0, 0, 0), "the district from the south-west"],
 		["vice_boulevard", Vector3(-180, 3, 130), Vector3(-180, 2, -60), "the neon boulevard"],
 		["vice_strip", Vector3(-150, 3, 0), Vector3(0, 3, 0), "the casino strip"],
+		["vice_drive", Vector3.ZERO, Vector3.ZERO, "high speed along the casino strip"],
 		["vice_casino", Vector3(-82, 2, -17), Vector3(-65, 3, -48), "the casino lobby"],
 		["vice_club", Vector3(70, 22, 30), Vector3(70, 3, 48), "the club"],
 		["vice_tunnel", Vector3(-110, -5, 85), Vector3(0, -6, 85), "the bypass tunnel"],
@@ -173,6 +174,7 @@ var maps: Array = []
 var wait := 0
 var path := "user://arenashots"
 var perf := false
+var previews := false
 var samples: Array[float] = []
 var prepared := ""
 var car_view := false
@@ -180,15 +182,35 @@ var selected: PackedStringArray
 const GROUND_VIEWS := ["dustbowl_town_day", "dustbowl_town_night", "dustbowl_town_second", "dustbowl_vehicle_approach",
 	"dustbowl_dam", "dustbowl_arch", "dustbowl_river", "dustbowl_mesa"]
 
+# The one view each map shows while it is only being browsed in the menu (PREVIEWS in
+# map_catalog.gd). Captured with: godot --path . --script res://tools/arena_shot.gd -- previews
+const PREVIEW_VIEWS := {
+	MapCatalog.BRIDGEWORKS: "bridgeworks_floor",
+	MapCatalog.FOUNDRY: "foundry_core",
+	MapCatalog.HELIX: "helix_chamber",
+	MapCatalog.YARD: "yard_overview",
+	MapCatalog.PSYCHOSIS_BASIN: "basin_wide",
+	MapCatalog.QUARRY: "quarry_overview",
+	MapCatalog.DUSTBOWL: "dustbowl_overview",
+	MapCatalog.LOWLINE: "lowline_overview",
+	MapCatalog.BLACKWATER_LOCK: "blackwater_overview",
+	MapCatalog.VICE_DISTRICT: "vice_overview",
+}
+
 func _initialize() -> void:
 	# A fixed viewport lets matched captures and timed passes use the same render size.
 	var args := OS.get_cmdline_user_args()
-	if not args.is_empty():
+	previews = "previews" in args
+	if previews:
+		# Menu map pictures go straight into the project so the menu can load them.
+		path = "res://art/maps"
+	elif not args.is_empty():
 		path = args[0]
-	perf = "perf" in args
+	perf = "perf" in args and not previews
 	selected = OS.get_environment("VIEWS").split(",", false)
 	if perf and selected.is_empty():
-		selected = PackedStringArray(["vice_strip", "vice_overview", "vice_market", "vice_platform"])
+		selected = PackedStringArray(["vice_strip", "vice_lantern_lane", "vice_pit", "vice_metro",
+			"vice_tunnel", "vice_street_skyline", "vice_drive"])
 	game = load("res://Main.tscn").instantiate()
 	root.add_child(game)
 
@@ -210,7 +232,9 @@ func _process(delta: float) -> bool:
 		wait -= 1
 		return false
 	var views: Array = SHOTS[maps[map_index]]
-	if not selected.is_empty():
+	if previews:
+		views = views.filter(func(camera_view): return camera_view[0] == PREVIEW_VIEWS.get(maps[map_index], ""))
+	elif not selected.is_empty():
 		views = views.filter(func(camera_view): return camera_view[0] in selected)
 	if views.is_empty():
 		return _next_map()
@@ -266,8 +290,33 @@ func _process(delta: float) -> bool:
 			car_view = true
 			wait = 24
 			return false
+	elif view[0] == "vice_drive":
+		# High-speed driving: board a car at the west end of the strip and hold the road east.
+		if not car_view:
+			if not game.riding.active():
+				print("PERF vice_drive skipped — this map has no vehicles")
+				shot += 1
+				wait = 5
+				return false
+			var cars: Array = game.riding.manager.all().filter(func(vehicle): return vehicle.kind == "car")
+			if cars.is_empty():
+				print("PERF vice_drive skipped — no car to drive")
+				shot += 1
+				wait = 5
+				return false
+			var drive_car: Node3D = cars[0]
+			drive_car.global_position = Vector3(-161, 0.8, 0)
+			drive_car.rotation.y = -PI * 0.5
+			game.riding.manager.occupy(drive_car.vid, 0, game.mp.me())
+			game.riding._board(drive_car, 0)
+			game.camera.rotation = Vector3(-0.20, 0, 0)
+			Input.action_press("move_forward")
+			car_view = true
+			wait = 90    # off the mark and up to speed before the frames are counted
+			return false
 	else:
 		if car_view:
+			Input.action_release("move_forward")
 			game.riding.leave_now()
 			car_view = false
 		game.player.global_position = pose[0]
@@ -287,15 +336,27 @@ func _process(delta: float) -> bool:
 		for ms in samples:
 			mean += ms / samples.size()
 		samples.sort()
-		print("PERF %s %.1f fps, p95 %.1f ms, %d draws" % [
-			view[0], 1000.0 / mean, samples[142], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+		print("PERF %s %.1f fps, p95 %.1f ms, p99 %.1f ms, worst %.1f ms, %d draws, %d prims, cpu %.1f ms, phys %.1f ms" % [
+			view[0], 1000.0 / mean, samples[142], samples[148], samples[149],
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
 		samples.clear()
 	elif frame % 3 != 0:
 		return false
 	if not perf:
 		var image: Image = root.get_viewport().get_texture().get_image()
-		image.save_png("%s/%s.png" % [path, view[0]])
-		print("SHOT %s — %s" % [view[0], view[3]])
+		if previews:
+			# One JPEG per map for the menu's map browser, small enough to ship in the repo.
+			if image.get_width() > 1280:
+				image.resize(1280, int(1280.0 * image.get_height() / image.get_width()), Image.INTERPOLATE_LANCZOS)
+			var slug := MapCatalog.preview_of(maps[map_index]).get_file()
+			image.save_jpg("%s/%s" % [path, slug], 0.86)
+			print("PREVIEW %s" % slug)
+		else:
+			image.save_png("%s/%s.png" % [path, view[0]])
+			print("SHOT %s — %s" % [view[0], view[3]])
 	shot += 1
 	if shot >= views.size():
 		return _next_map()
@@ -303,6 +364,9 @@ func _process(delta: float) -> bool:
 	return false
 
 func _next_map() -> bool:
+	if car_view:
+		Input.action_release("move_forward")
+		car_view = false
 	shot = 0
 	map_index += 1
 	if map_index >= maps.size():
@@ -314,7 +378,9 @@ func _next_map() -> bool:
 func _build(index: int) -> void:
 	game.arena_choice = index
 	game.mp.bot_count = 0
-	if index == MapCatalog.VICE_DISTRICT and not perf:
+	if index == MapCatalog.VICE_DISTRICT:
+		# Vehicles stay on for every pass, perf included: the driving view needs them and
+		# the traffic is part of what the frame costs.
 		game.mp.vehicles_on = true
 	game.game_state = "title"
 	game._build_arena()

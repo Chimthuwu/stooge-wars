@@ -11,6 +11,7 @@ const Sewer := preload("res://vice_sewer.gd")
 const Metro := preload("res://vice_subway.gd")
 const Civilians := preload("res://civilians.gd")
 const Venues := preload("res://vice_venues.gd")
+const BuildClock := preload("res://build_clock.gd")
 
 const PINK := Color(1.0, 0.12, 0.62)
 const CYAN := Color(0.1, 0.85, 1.0)
@@ -1101,12 +1102,19 @@ static func build(s) -> Life:
 	life.crowd = Civilians.new()
 	life.crowd.name = "Civilians"
 	life.add_child(life.crowd)
+	BuildClock.begin("life: station")
 	_station(s, life, rng)
+	BuildClock.end()
+	BuildClock.begin("life: canal")
 	_canal(s)
+	BuildClock.end()
+	BuildClock.begin("life: plan")
 	var plan := _plan(s)
+	BuildClock.end()
 	plan.blocked.append(Rect2(-242, 156, 208, 26))
 
 	# Clubs first, as they need the biggest lots.
+	BuildClock.begin("life: clubs")
 	var clubs := 0
 	for spot in [Vector2(-135, 30), Vector2(140, -30), Vector2(-30, 122), Vector2(60, -168), Vector2(-90, 45), Vector2(30, -60), Vector2(150, 40), Vector2(-120, -175)]:
 		if clubs >= CLUBS.size():
@@ -1120,7 +1128,9 @@ static func build(s) -> Life:
 				plan.blocked.append(lot.grow(3.0))
 				clubs += 1
 				break
+	BuildClock.end()
 
+	BuildClock.begin("life: towers")
 	var towers := 0
 	for attempt in 1500:
 		if towers >= 14:
@@ -1131,11 +1141,15 @@ static func build(s) -> Life:
 			_tower(s, rng, at)
 			plan.blocked.append(lot.grow(8.0))
 			towers += 1
+	BuildClock.end()
 
+	BuildClock.begin("life: venues")
 	Venues.build(s, life.crowd, plan, rng)
+	BuildClock.end()
 
 	# Then shops over every lot that is left, and clutter in the gaps.
 	plan.blocked.append(Rect2(-45, -188, 85, 32))  # station forecourt
+	BuildClock.begin("life: shops")
 	var z := -168.0
 	while z <= 170.0:
 		var x := -228.0
@@ -1151,6 +1165,8 @@ static func build(s) -> Life:
 	# Ground-floor leases precede disposable props. Re-scan the actual built
 	# walls and venue routes so the gaps between tower setbacks can be used.
 	_shop_rows(s, plan)
+	BuildClock.end()
+	BuildClock.begin("life: clutter")
 	var placed := 0
 	for attempt in 1800:
 		if placed >= 150:
@@ -1164,10 +1180,12 @@ static func build(s) -> Life:
 
 	# Service alleys claim their lots before infill fills the gaps.
 	_alleys(s, life, rng, plan)
+	BuildClock.end()
 
 	# Compact mixed-use blocks occupy the remaining reserved lots. Their separate
 	# seed leaves the existing shops, venues and civilian routines deterministic.
 	# Venue links are created after _plan(), so reserve their new walking edges.
+	BuildClock.begin("life: infill blocks")
 	for edge in s.edges:
 		var start: Vector3 = s.nav[edge[0]]
 		var end: Vector3 = s.nav[edge[1]]
@@ -1191,14 +1209,20 @@ static func build(s) -> Life:
 		Architecture.block(s, lot, height, family, 0x2D11 + infill * 173)
 		plan.blocked.append(lot.grow(2.0))
 		infill += 1
+	BuildClock.end()
 
+	BuildClock.begin("life: street and skyline")
 	_street(s, rng, plan)
 	_highway(s, life, rng, 186.0, 17.0, true)
 	_highway(s, life, rng, -232.0, 26.0, true)
 	_skyline(s, rng)
+	BuildClock.end()
+	BuildClock.begin("life: walkers and street detail")
 	_walkers(s, life, rng, plan)
 	Venues.commuters(life.crowd, rng)
 	Architecture.street_details(s)
+	BuildClock.end()
+	BuildClock.begin("life: night crowd")
 	# Night districts have people outside their doors and market thresholds.
 	var street_groups := [
 		[Vector3(48, 0, 17), Vector3(54, 0, 18), Vector3(58, 0, 16)],
@@ -1239,6 +1263,7 @@ static func build(s) -> Life:
 	_night_crowd(s, life, nightlife_rng)
 	for guest in s.root.get_meta("vice_midnight_guests",[]):
 		life.crowd.add(guest[2], _look(nightlife_rng, nightlife_rng.randf()>0.5, false),guest[0],guest[1])
+	BuildClock.end()
 	return life
 
 # The moving things that must not be re-surfaced, and the node that drives everything.

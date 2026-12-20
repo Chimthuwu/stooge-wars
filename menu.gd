@@ -189,6 +189,18 @@ func _backdrop() -> void:
 		still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		still.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(still)
+	# The play page over a map that is chosen but not built yet (browsing never builds):
+	# the map's own picture stands in for the live arena behind the shade.
+	if page == "play" and DisplayServer.get_name() != "headless" and not game.arena_built():
+		var pic_path := MapCatalog.preview_of(game.arena_choice)
+		if pic_path != "":
+			var chosen := TextureRect.new()
+			chosen.texture = load(pic_path)
+			chosen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			chosen.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			chosen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			chosen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(chosen)
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color = Color(0, 0, 0, 0.22 if page == "main" else (0.38 if is_instance_valid(game.flyover) and game.flyover.active else 0.62))

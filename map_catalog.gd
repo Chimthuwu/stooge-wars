@@ -77,6 +77,27 @@ const UPCOMING_ARENAS := []
 # The large arenas, built for the hover car and bike as well as on foot.
 const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE, BLACKWATER_LOCK, VICE_DISTRICT]
 
+# Pre-made pictures of the maps, shown by the menu while the real arena is not built yet:
+# browsing the map list must not construct the playable map (Vice District took seconds and
+# froze the selector on every step). A map with no picture here is built when it is chosen,
+# exactly as it always was. Captured with tools/arena_shot.gd; see tools/preview_shot.gd.
+const PREVIEWS := {
+	BRIDGEWORKS: "res://art/maps/bridgeworks.jpg",
+	FOUNDRY: "res://art/maps/foundry.jpg",
+	HELIX: "res://art/maps/helix.jpg",
+	YARD: "res://art/maps/yard.jpg",
+	PSYCHOSIS_BASIN: "res://art/maps/basin.jpg",
+	QUARRY: "res://art/maps/quarry.jpg",
+	DUSTBOWL: "res://art/maps/dustbowl.jpg",
+	LOWLINE: "res://art/maps/lowline.jpg",
+	BLACKWATER_LOCK: "res://art/maps/blackwater.jpg",
+	VICE_DISTRICT: "res://art/maps/vice.jpg",
+}
+
+# The picture for a map, or "" when it has none (it is then built as soon as it is chosen).
+static func preview_of(index: int) -> String:
+	return String(PREVIEWS.get(index, ""))
+
 static func count() -> int:
 	return LAST + 1
 

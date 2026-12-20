@@ -3,6 +3,7 @@ extends RefCounted
 # spawns, pickups, graphs and registered flights while a map is built from boxes.
 
 const Builder := preload("res://arena_builder.gd")
+const BuildClock := preload("res://build_clock.gd")
 
 var root: Node3D
 var spawns: Array = []
@@ -136,6 +137,7 @@ static func road_segments(nodes: Dictionary, edges: Array) -> PackedVector4Array
 const UNDERGROUND := 1 << 18
 
 static func join_static(root: Node3D, patch: float = 90.0, detail_shadows := true) -> void:
+	BuildClock.begin("static mesh batches: join_static")
 	var groups: Dictionary = {}
 	for piece: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		var mat: Material = piece.material_override
@@ -182,3 +184,4 @@ static func join_static(root: Node3D, patch: float = 90.0, detail_shadows := tru
 		if key[3]:
 			node.layers = UNDERGROUND
 		root.add_child(node)
+	BuildClock.end()
