@@ -7,20 +7,29 @@ extends SceneTree
 
 const SHOTS := {
 	MapCatalog.KICKFLIP_DISTRICT: [
-		["stage",Vector3(18, 10, 90),Vector3(79, 7, 48),"stage"],
-		["pool",Vector3(-93, 7, 29),Vector3(-30, -5, -16),"pool"],
+		["stage",Vector3(18, 6, 87),Vector3(79, 9, 48),"stage"],
+		["pool",Vector3(-68, 2, 30),Vector3(-28, 4, -31),"pool"],
+		["kickroad",Vector3(-109,2,116),Vector3(28,9,61),"south road"],
 		["garage",Vector3(-5, 18, -22),Vector3(-71, 6, -73),"garage"],
 	],
 	MapCatalog.NEON_SHORES: [
-		["marina",Vector3(-93, 39, 214),Vector3(90, 17, 48),"marina"],
+		["marina",Vector3(-57, 13, 186),Vector3(8, 20, 0),"marina"],
 		["aquarium",Vector3(0, 3, 68),Vector3(20, 4, 47),"aquarium"],
+		["hotel",Vector3(271,2,13),Vector3(144,18,-10),"east approach"],
+		["coast",Vector3(-115,2,122),Vector3(32,12,69),"coast road"],
+		["deck",Vector3(89,14,67),Vector3(19,20,10),"skywalk"],
 		["club",Vector3(-147, 8, 88),Vector3(-147, 2, 62),"club"],
 	],
 	MapCatalog.FOGBOUND: [
+		["arrival",Vector3(25,1.9,88),Vector3(29,6,115),"last ferry"],
+		["motel",Vector3(-71,1.7,48.5),Vector3(-14,2,48.5),"motel passage"],
+		["signal",Vector3(39,2,72),Vector3(15,7,48),"signal room"],
 		["lake",Vector3(-5, 2.4, 80),Vector3(-46, 5, 58),"lake"],
 		["arcade",Vector3(7,1.75,1),Vector3(-16,4,-22),"arcade"],
 		["street",Vector3(-65,1.7,2),Vector3(0,2,0),"street"],
 		["inside",Vector3(-10,1.7,-29),Vector3(-26,2,-51),"inside"],
+		["tank",Vector3(-83,1.75,-2),Vector3(-83,26,-50),"tank face"],
+		["pitch",Vector3(-76,10.05,41),Vector3(-35,8,41),"motel roof"],
 		["tower",Vector3(-50, 3, 9),Vector3(-78, 18, -46),"tower"],
 		["ferry",Vector3(43, 4, 80),Vector3(69, 7, 45),"ferry"],
 	],
@@ -210,7 +219,7 @@ const GROUND_VIEWS := ["dustbowl_town_day", "dustbowl_town_night", "dustbowl_tow
 # The one view each map shows while it is only being browsed in the menu (PREVIEWS in
 # map_catalog.gd). Captured with: godot --path . --script res://tools/arena_shot.gd -- previews
 const PREVIEW_VIEWS := {
-	MapCatalog.KICKFLIP_DISTRICT: "stage",
+	MapCatalog.KICKFLIP_DISTRICT: "pool",
 	MapCatalog.NEON_SHORES: "marina",
 	MapCatalog.FOGBOUND: "arcade",
 	MapCatalog.DECK16: "deck_overview",
@@ -269,6 +278,12 @@ func _process(delta: float) -> bool:
 	if views.is_empty():
 		return _next_map()
 	var view: Array = views[shot]
+	if game.arena_choice == MapCatalog.FOGBOUND:
+		game.mp.match_clock = 34.0 if view[0]=="arrival" else 12.0
+	elif game.arena_choice == MapCatalog.KICKFLIP_DISTRICT:
+		game.mp.match_clock = 8.5
+	elif game.arena_choice == MapCatalog.NEON_SHORES:
+		game.mp.match_clock = 7.0
 	var pose: Array = game.arena_root.get_meta(view[0], [view[1], view[2]])
 	if maps[map_index] == MapCatalog.DUSTBOWL and view[0] in GROUND_VIEWS and pose[0] != Vector3.ZERO:
 		var dust = load("res://dustbowl_divide.gd")

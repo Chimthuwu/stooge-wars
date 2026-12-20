@@ -53,3 +53,54 @@ func _process(delta):
 			var d := lens.to_local(camera.global_position).normalized()
 			lens.material_override.set_shader_parameter("gaze",Vector2(d.x*0.2,d.y*0.12))
 			lens.material_override.set_shader_parameter("open",smoothstep(0,0.14,absf(fposmod(elapsed,5)-2)))
+
+# Non-solid scenery driven by match time. Never advances simulation or damage.
+var water_shader: ShaderMaterial
+func water_plane(at: Vector3, span: Vector2, base: Color, glow: Color):
+	var node := MeshInstance3D.new()
+	var sea := PlaneMesh.new()
+	sea.size = span
+	sea.subdivide_depth = 52
+	sea.subdivide_width = 64
+	node.mesh = sea
+	node.position = at
+	water_shader = ShaderMaterial.new()
+	water_shader.shader = preload("res://vault/lake_surface.gdshader")
+	water_shader.set_shader_parameter("water",base)
+	water_shader.set_shader_parameter("glimmer",glow)
+	node.material_override = water_shader
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+
+func light_pool(at: Vector3, color: Color, radius: float, energy: float):
+	var lamp := OmniLight3D.new()
+	lamp.position = at
+	lamp.light_color = color
+	lamp.light_energy = energy
+	lamp.omni_range = radius
+	lamp.omni_attenuation = 0.54
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 32
+	lamp.distance_fade_length = 28
+	add_child(lamp)
+	return lamp
+
+func carriages(count: int,accent: Color):
+	var train := Node3D.new()
+	var builder = preload("res://arena_builder.gd")
+	var shell = builder.create_material(Color("293340"),0.65,0.36)
+	var belt = builder.create_material(accent,0,0.5,accent,0.75)
+	var dark = builder.create_material(Color("090d19"),0.5,0.6)
+	for i in count:
+		var x := i*17.0
+		builder.add_detail(train,"Coach",Vector3(x,2.16,0),Vector3(16.6,3.3,3.8),shell)
+		builder.add_detail(train,"Roof",Vector3(x,3.99,0),Vector3(15.6,0.38,3.2),dark)
+		builder.add_detail(train,"Undercarriage",Vector3(x,0.35,0),Vector3(14,0.5,3),dark)
+		for d in [-1,1]:
+			builder.add_detail(train,"Line",Vector3(x,1,d*1.92),Vector3(16.6,0.17,0.06),belt)
+			for j in 7:
+				builder.add_detail(train,"Window",Vector3(x-6+j*2,2.6,d*1.93),Vector3(1.6,1,0.08),dark if (j+i)%4==0 else belt)
+	for d in [-1,1]: builder.add_detail(train,"Headlight",Vector3((count-1)*17+8.36,1,d),Vector3(0.13,0.32,0.7),belt)
+	preload("res://arena_site.gd").join_static(train)
+	add_child(train)
+	return train

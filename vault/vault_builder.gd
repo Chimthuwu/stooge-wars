@@ -76,6 +76,8 @@ static func grade(index: int) -> Dictionary:
 	return load("res://vault/%s_live.gd" % MapCatalog.VAULT[index]).grade()
 
 static func panorama(look: Dictionary) -> Texture2D:
+	if look.has("panorama") and ResourceLoader.exists(look.panorama):
+		return load(look.panorama)
 	var image := Image.create(128,64,false,Image.FORMAT_RGB8)
 	for y in 64:
 		image.fill_rect(Rect2i(0,y,128,1),look.sky.lerp(look.horizon,smoothstep(0,32,y)))

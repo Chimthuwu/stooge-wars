@@ -5,9 +5,13 @@ Choose Singleplayer, Arena, then Nostalgia Vault in Collection. The selector pre
 | Arena | Route to try |
 |---|---|
 | Orbital Siege | Cross the trench, ride the freight lift or take the gallery to the broadcast hall. The service arm holds a sniper above a health pickup. |
-| Kickflip District | Take a bike into the pool, drive up the transition and aim the launch ramp at the stage. |
-| Neon Shores | Follow the coastal road to the ferry jump or take the raised bypass. Explore the club behind the pink sign. |
-| Fogbound | Find the shuttered arcade, motel and ferry hall. Compare the forecasts when the match clock crosses a 30-second boundary. |
+| Kickflip District | Drop into the drained pool under the freight line, launch over the stage and take the second garage approach. Look back at the outfalls. |
+| Neon Shores | Follow the evacuation signs through the port checkpoint. Climb from the club to the aquarium crossing between the hotels. |
+| Fogbound | Cross the motel through the connecting doors or take the roof. Follow the signal room ramp to the ferry terminal. At 30 seconds, compare the forecasts and look out over the lake. |
+
+The ferry and trains are scenery outside the main routes. The ferry crosses every minute on the match clock. The passenger appears between seconds 30 and 50.
+
+Regenerate the three panoramas with `godot --headless --path . --script res://tools/vault_skies.gd`, then run `godot --headless --path . --import`.
 
 Graphics options apply next match. Choose Modern, Soft 64, CRT or Low-Res 3D, then customize individual effects. Online play disables scenery displacement, UV distortion, coarse pixelation and extra fog, reduces screen effects and limits the additional resolution reduction. HUD and menus stay separate. Lo-fi sound lowers the pitch of the map loops.
 

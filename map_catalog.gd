@@ -71,9 +71,9 @@ const ABOUT := [
 	"A flood-control complex at night: crest road, drained chamber, pump galleries and a maintenance gantry. Vehicles.",
 	"Neon boulevard, casino strip and an underground bypass: three ways to run. Vehicles.",
 	"Ride the freight lift or launch through the aerials to seize the orbital relay.",
-	"Carve the drained wave pool, fly over the stage and lose the pack in the garage.",
-	"Run the marina loop, jump the ferry gap and find the rooftop station.",
-	"Follow the railway through the mist. The forecast keeps changing.",
+	"Fly over the stage under the freight line. The drains are watching.",
+	"Run the port checkpoint. Cross the aquarium roof beneath the eclipse.",
+	"Cut through the motel to the signal room. Watch the last ferry come in.",
 	"Tower City's dense core, highways, landmarks and train, with a direct climb to the moon.",
 	"You wake at the bottom. Nothing is explained.",
 ]

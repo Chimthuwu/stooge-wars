@@ -115,9 +115,19 @@ func run():
 	var town = g.arena_root.get_node("Vault/Live")
 	await ticks(3)
 	var bodies = g.arena_root.find_children("*","StaticBody3D",true,false).size()
+	var space = town.get_world_3d().direct_space_state
+	for z in [38.0,44.75,51.5]:
+		var cast := PhysicsRayQueryParameters3D.create(Vector3(-69,12,z),Vector3(-69,5,z),1)
+		var hit = space.intersect_ray(cast)
+		var height := 9.24-absf(z-44.75)*tan(0.22)
+		check(not hit.is_empty() and absf(hit.position.y-height)<0.1,"walkable motel roof at %s" % z)
 	g.mp.match_clock = 32
 	await ticks(2)
 	check(town.phase==1 and town.screens[0].text!=town.screens[2].text,"delayed forecast")
+	check(town.ferry.position.z<120 and town.passenger.visible,"last ferry arrives")
+	g.mp.match_clock = 58
+	await ticks(2)
+	check(town.ferry.position.z>145 and not town.passenger.visible,"last ferry departs")
 	check(bodies==g.arena_root.find_children("*","StaticBody3D",true,false).size(),"inversion keeps collision")
 	if existed:
 		var out := FileAccess.open(cfg, FileAccess.WRITE)

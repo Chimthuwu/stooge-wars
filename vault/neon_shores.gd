@@ -1,13 +1,13 @@
-extends "res://vault/streets.gd"
+extends "res://vault/night_city.gd"
 static func build(s) -> Dictionary:
-	var sea = s.m(Color("148b99"),0.32,0.24,0.16)
-	var coral = s.m(Color("fc9574"))
-	var sand = s.m(Color("fed391"))
-	var glass = s.m(Color("233751"),0.38)
-	var mint = s.m(Color("10ffdc"),0.12,0.48,1.4)
-	var pink = s.m(Color("ff2871"),0.1,0.5,1.1)
-	var road = s.m(Color("454053"))
-	s.box(-340,340,-240,153,-6,0,sand)
+	var sea = s.m(Color("124753"),0.32,0.24,0.03)
+	var coral = surface("Concrete_Barricade_Texture","76546b",7)
+	var sand = surface("Concrete_Floor_Texture","beb2a4",6)
+	var glass = surface("Shed_Plate_Texture","293948",5)
+	var mint = s.m(Color("10ffdc"),0.12,0.48,0.62)
+	var pink = s.m(Color("ff2871"),0.1,0.5,0.52)
+	var road = surface("Concrete_Barricade_Texture","343649",7)
+	s.box(-340,340,-240,153,-6,0,road)
 	s.box(-500,500,153,520,-7,-4,sea)
 	for x in range(-290,300,20):
 		var end := 165+0.00068*x*x
@@ -20,8 +20,8 @@ static func build(s) -> Dictionary:
 		s.box(d*78,d*192,-55,22,15,16,coral)
 		s.box(d*90,d*176,-50,7,16,62,glass)
 		for y in range(18,63,4):
-			s.trim(d*88,d*178,-52,9,y,y+0.6,sand)
-			s.trim(d*88,d*178,9,9.3,y,y+0.24,mint if y%3 else pink)
+			s.trim(d*88,d*178,-52,9,y,y+0.6,glass)
+			s.trim(d*88,d*178,9,9.3,y,y+0.12,mint if y%3 else pink)
 		for x in [84,115,154,187]:
 			for z in [-51,18]: drum(s,Vector3(d*x,8,z),1.4,2,16,sand)
 		s.ramp_x("Bypass up",Vector3(d*46,0,-86),Vector3(d*93,14,-86),21,road)
@@ -51,7 +51,10 @@ static func build(s) -> Dictionary:
 	for i in 8:
 		B.add_detail(s.root,"Splinter",Vector3(-25,-0.5,174+i*4),Vector3(8,1,1.5),sand,Vector3(0,i*0.1,-i*0.12))
 	# Aquarium, pool terrace, service corridor and dance floor.
-	s.room(-44,44,15,73,12,"s",0,20,glass)
+	for z in [15,72.5]:
+		B.add_wall(s.root,"Aquarium","z",z,z+0.5,-44,44,0,12,[{"lo":-10,"hi":10,"top":5}],glass)
+	for x in [-44,43.5]: s.box(x,x+0.5,15,73,0,12,glass)
+	s.box(-44,44,15,73,12,12.4,glass)
 	var tank_water = s.m(Color("1a8b99"),0.12,0.2)
 	tank_water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	tank_water.albedo_color = Color(0.08,0.42,0.52,0.36)
@@ -75,10 +78,6 @@ static func build(s) -> Dictionary:
 			var px: float = d*(20+i*28)
 			s.trim(px,px+0.4,89,109,0,0.05,coral)
 			s.trim(px,px+0.4,-145,-133,0,0.05,coral)
-			var h := 24+(i*37)%52
-			s.trim(px,px+19,-246,-215,0,h,glass)
-			for y in range(6,h-1,6):
-				s.trim(px+1,px+18,-215,-214.6,y,y+1,mint if i%2 else pink)
 		for i in 4:
 			var x: float = d*(150+i*26)
 			s.box(x-2,x+2,174,229,-4,0,glass)
@@ -97,6 +96,7 @@ static func build(s) -> Dictionary:
 		s.trim(-37+i*11,-27+i*11,73.2,73.6,7,7.25,mint)
 	circuit(s,271,121,road,sand)
 	_dress(s,sand,glass,mint,pink,coral,sea)
+	_quarantine(s,glass,road,mint,pink,sand)
 	s.spots.append_array([Vector3(0,0.8,42),Vector3(145,14.8,-86),Vector3(-145,14.8,-86),Vector3(123,62.8,-20),Vector3(-140,0.8,67)])
 	route(s,{"west":Vector3(-244,0,-86),"w1":Vector3(-197,14,-86),"w2":Vector3(-93,14,-86),"w3":Vector3(-46,0,-86),"e3":Vector3(46,0,-86),"e2":Vector3(93,14,-86),"e1":Vector3(197,14,-86),"east":Vector3(244,0,-86)},true)
 	s.chain(["-1F","west"])
@@ -116,8 +116,8 @@ static func _dress(s,sand,glass,mint,pink,coral,sea):
 		s.trim(-2.2,2.2,z,z+3.8,0.035,0.055,sand)
 	for x in range(-7,8,2): s.trim(x,x+0.8,109,133,0.06,0.075,white)
 	var palette := [Color("ff7878"),Color("41c9c1"),Color("ffc45f"),Color("b77bb8"),Color("f4dfbd")]
-	shop_row(s,Vector3(-232,0,-100),PI/2,9,["TIDE CAFE","SURF REPAIR","MARINA BAR","NEON ARCADE","HOTEL MANTA","FERRY TICKETS"],palette,1)
-	shop_row(s,Vector3(232,0,-20),-PI/2,5,["SUNSET RADIO","24H MOTEL","PACIFIC MART","POOL SUPPLIES","NIGHT SYNTH"],palette,4)
+	shop_row(s,Vector3(-232,0,69),PI/2,9,["TIDE CAFE","SURF REPAIR","MARINA BAR","NEON ARCADE","HOTEL MANTA","FERRY TICKETS"],palette,1)
+	shop_row(s,Vector3(247,0,64),PI/2,8,["SUNSET RADIO","24H MOTEL","PACIFIC MART","POOL SUPPLIES","NIGHT SYNTH"],palette,4)
 	shop_row(s,Vector3(-76,0,8),0,2,["TIDE CAFE","SURF REPAIR"],palette,1)
 	shop_row(s,Vector3(44,0,8),0,2,["PACIFIC MART","FERRY TICKETS"],palette,3)
 	for d in [-1,1]:
@@ -163,7 +163,7 @@ static func _dress(s,sand,glass,mint,pink,coral,sea):
 		signboard(s,"TIDEPOOL / LOCAL SPECIES",Vector3(d*22,10.4,64),1.3,Color("10ffdc"))
 	for x in range(-36,37,12): s.trim(x-2,x+2,29,66,11.75,11.85,mint)
 	signboard(s,"AQUARIUM -> / <- POOL DECK",Vector3(0,8.2,72.8),1.7,Color("ffe3ae"))
-	# The after-hours club has a readable dance floor, DJ booth, bar and low-poly crowd.
+	# The after-hours club has an abandoned dance floor, DJ booth and bar.
 	for x in range(-180,-114,6):
 		for z in range(60,84,6):
 			s.trim(x,x+5.86,z,z+5.86,0.035,0.065,pink if posmod((x+z)/6,2)==0 else glass)
@@ -173,12 +173,121 @@ static func _dress(s,sand,glass,mint,pink,coral,sea):
 		for y in [1.2,3.5,5.8]:
 			s.box(x-1.4,x+1.4,55,58,y-1.2,y+1.2,iron)
 			drum(s,Vector3(x,y,58.2),0.75,0.75,0.3,pink,Vector3(PI/2,0,0))
-	for i in 7:
-		var p := Vector3(-174+i*8.3,1.05,70+(i%2)*6)
-		B.add_detail(s.root,"Dancer",p,Vector3(0.68,1.2,0.48),s.m(palette[i%palette.size()]))
-		B.add_detail(s.root,"DancerHead",p+Vector3.UP*0.85,Vector3(0.5,0.5,0.5),sand)
-		B.add_detail(s.root,"DancerArm",p+Vector3(0.46,0.6,0),Vector3(0.2,1.0,0.2),mint,Vector3(0,0,-0.6 if i%2 else 0.6))
 	s.trim(-184,-181,66,86,0,1.3,coral)
 	for z in range(68,86,3): drum(s,Vector3(-182.5,1.7,z),0.13,0.13,0.8,mint)
 	signboard(s,"AFTER HOURS / SYNTH 02:45",Vector3(-148,8.5,90.8),2.1,Color("ff2871"))
 	signboard(s,"FERRY / PIER 03",Vector3(-60,3.2,164),2.0,Color("ffe3ae"))
+
+static func _quarantine(s,glass,road,mint,pink,sand):
+	var iron = s.m(Color("162238"))
+	var hazard = s.m(Color("ff993c"),0,0.7,0.8)
+	var rust = surface("Shed_Corrugated_Texture","b35746",3)
+	var pane = surface("building_02.jpg","5494a6",8)
+	skyline(s,344,246,true)
+	viaduct(s,-156,24,332,[-298,-218,-110,-35,35,110,218,298],mint)
+	# Mooring cranes, hotels with occupied rooms, walkable colonnades and service entrances.
+	for d in [-1,1]:
+		for i in range(10):
+			var x: float = d*(92+i*8)
+			s.trim(x,x+d*7.85,7,7.18,16,62,pane)
+			for y in range(19,60,4):
+				if (int(x)+y*7)%13<3: s.trim(x,x+d*3,7.19,7.24,y,y+1.8,hazard if i%3 else mint)
+		for z in range(-50,4,8): s.trim(d*176,d*176.2,z,z+7.9,16,62,pane)
+		s.box(d*99,d*161,-33,-11,0,15,glass)
+		for x in [105,121,137,153]:
+			frame_window(s,d*x,1.2,-11,12,7,iron,pane)
+			s.trim(d*x-6,d*x+6,-11,-6,9,9.4,mint)
+		signboard(s,"HEALTH  SCREENING     /     GATE  07",Vector3(d*130,11,-5.8),2.3,Color("ffc45a"))
+		for i in range(4):
+			var x: float = d*(103+i*20)
+			cargo(s,x,39,rust if i%2 else road,iron,hazard)
+			cargo(s,x+d*7,52,glass,iron,mint)
+		for z in [-74,-23,26,76]:
+			cargo(s,d*302,z,glass,iron,hazard)
+			s.box(d*317,d*321,z-6,z+6,0,35,iron)
+			truss(s,Vector3(d*319,31,z),Vector3(d*292,44,z),1.1,glass)
+			truss(s,Vector3(d*319,31,z),Vector3(d*335,44,z),1.1,glass)
+			s.trim(d*284,d*338,z-1,z+1,43,46,rust)
+			for dx in [291,295]: s.trim(d*dx,d*dx+0.12,z,z+0.12,24,43,iron)
+			s.trim(d*289,d*297,z-1,z+1,23,24,hazard)
+		# Radio relays over the coastal road, with a sheltered lane underneath.
+		for x in [62,205]:
+			var anchor: float = x*d
+			for z in [103,139]:
+				s.box(anchor-0.7,anchor+0.7,z-1,z+1,0,15,iron)
+				s.trim(anchor-0.8,anchor+0.8,z-1.1,z+1.1,2,3,hazard)
+			s.box(anchor-1,anchor+1,102,140,14,15,iron)
+			for z in range(104,138,4):
+				truss(s,Vector3(anchor,15,z),Vector3(anchor,18,z+2),0.26,glass)
+				truss(s,Vector3(anchor,18,z+2),Vector3(anchor,15,z+4),0.26,glass)
+			s.trim(anchor-0.5,anchor+0.5,103,139,17.8,18,mint)
+			s.trim(anchor-1.3,anchor+1.3,111,131,10,14,glass)
+			for facing in [-1,1]:
+				signboard(s,"PIER  /  CLOSED" if x==62 else "EVAC   >   07",Vector3(anchor+facing*1.4,12,121),1.9,Color("ff915c"),facing*PI/2)
+	# Storm wall, lookout tower and a makeshift checkpoint on the pier.
+	for x in [9,91]:
+		s.box(x-4,x+4,176,180,4,7,rust)
+		for z in [165,205]: s.box(x,x+1,z,z+1,4,15,glass)
+		s.trim(x-0.45,x+1.45,165,206,14.8,15.2,mint)
+	for i in range(10):
+		s.trim(i*10,i*10+5,190,190.22,4,4.1,hazard)
+	# Upper concourse joins dry land to the aquarium and two hotel observation decks.
+	for d in [-1,1]:
+		s.box(d*36,d*116,64,71,11.4,12.4,glass)
+		s.box(d*108,d*116,19,64,11.4,12.4,glass)
+		if d>0:
+			s.ramp_x("Hotel service",Vector3(158,0,67),Vector3(116,12.4,67),7,road)
+		else:
+			var base := Vector3(-103,0,104)
+			var top := Vector3(-103,12.4,71)
+			B.add_ramp(s.root,"Club stairs",base,top,7,road)
+			s.ramps.append({"entry":base,"landing":top})
+			signboard(s,"HOTEL   /   WALK",Vector3(-102,14,71.5),1.08,Color("4cffe6"))
+		# Canopy ribs frame the exposed crossing.
+		for j in range(50,110,18):
+			var column: float = j*d
+			for z in [64,71]:
+				s.trim(column,column+0.34,z,z+0.26,12.4,17,iron)
+			s.trim(column,column+0.34,64,71,17,17.32,iron)
+			s.trim(column,column+0.36,64.6,70.4,16.85,17,mint)
+		# Light wells and painted hazard stripes at each landing.
+		for j in range(6):
+			var x: float = (44+j*10)*d
+			s.trim(x,x+2,67,67.22,12.4,12.46,sand)
+		for x in [52,83,111]:
+			var p: float = d*x
+			s.box(p-0.8,p+0.8,66,68,0,11.4,glass)
+			s.trim(p-1,p+1,65.75,68.25,8,9,hazard)
+		for z in [64,71]:
+			for j in range(47,108,6):
+				var x: float = d*j
+				if not (d<0 and z==71 and j>=95): s.trim(x,x+0.12,z,z+0.12,12.4,13.8,iron)
+				if not (d<0 and z==71 and j>=95): s.trim(x,x+d*6,z,z+0.1,13.7,13.8,mint)
+		s.trim(d*46,d*114,71,71.3,11.45,11.68,mint)
+		s.spots.append(Vector3(d*88,13.2,67))
+		# Gantry above an open checkpoint.
+		for j in range(3):
+			var x: float = d*(124+j*24)
+			s.box(x-6,x+6,83,88,0,4,glass)
+			frame_window(s,x,1.25,88,10,1.9,iron,pane)
+			s.trim(x-7,x+7,82,90,4,4.34,iron)
+			s.trim(x-7,x+7,89.9,90.2,3.8,4,pink)
+			signboard(s,"SCAN  /  0"+str(j+1),Vector3(x,3.57,89.7),0.9,Color("fcb065"))
+			vehicle(s,"Van_1",Vector3(x+9,0,93),0.37)
+	for x in [-32,32]:
+		for z in [18,69]:
+			s.box(x-0.8,x+0.8,z-0.8,z+0.8,0,12,iron)
+			s.trim(x-0.9,x+0.9,z-0.9,z+0.9,8.4,8.6,mint)
+	for x in [-35,35]:
+		cargo(s,x,87,glass,iron,mint)
+		s.box(x-4,x+4,94,96,0,1.4,road)
+	route(s,{"gate":Vector3(0,0,88),"fish":Vector3(0,0,43),"rear":Vector3(0,0,0)})
+	s.chain(["1B","gate"])
+	s.chain(["rear","-1B"])
+	route(s,{"clubFoot":Vector3(-103,0,104),"clubTop":Vector3(-103,12.4,67),"cross":Vector3(0,12.4,67),"manta":Vector3(116,12.4,67),"hotelFoot":Vector3(158,0,67),"eastDrop":Vector3(159,0,77),"lane":Vector3(159,0,121)})
+	s.node("westDrop",Vector3(-103,0,121))
+	s.chain(["1B","westDrop","clubFoot"])
+	s.chain(["lane","1B"])
+	s.node("deck",Vector3(0,12.4,43))
+	s.chain(["cross","deck"])
+	s.pickups.append({"kind":"health","pos":Vector3(0,0.8,23)})

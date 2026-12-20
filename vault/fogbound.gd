@@ -7,8 +7,13 @@ static func build(s) -> Dictionary:
 	var amber = s.m(Color("ff933b"),0.1,0.6,1.5)
 	var lake = s.m(Color("0b222d"),0.4,0.25)
 	s.box(-125,125,-105,86,-4,0,tar)
-	s.box(-125,125,86,265,-5,-1,lake)
-	bounds(s,125,105,rust)
+	s.box(-125,125,86,105,-5,-1,lake)
+	for d in [-1,1]: s.box(d*125,d*126,-105,105,-1,3,rust)
+	s.box(-125,125,-106,-105,0,3,rust)
+	# A net below the surface and low floating booms keep the far shore in view.
+	s.box(-125,125,104,105,-2,0.1,tar)
+	s.trim(-180,180,185,236,-2,1.0,tar)
+	for x in range(-120,125,8): drum(s,Vector3(x,0.35,104),0.24,0.65,0.82,rust)
 	for x in range(-99,100,11):
 		s.trim(x,x+0.65,-85,-73,8,8.2,rust)
 	for d in [-1,1]:
@@ -47,7 +52,12 @@ static func build(s) -> Dictionary:
 	signboard(s,"FERRY   06:20",Vector3(67,12,54),2,Color.WHITE)
 	for i in 6:
 		var x := -96+i*15
-		s.room(x,x+15,33,56,6,"s",x+6,4,tile)
+		for z in [33,55.5]:
+			var openings := [{"lo":x+4,"hi":x+8,"top":3.2}] if z>50 or i in [1,3,5] else []
+			B.add_wall(s.root,"Motel","z",z,z+0.5,x,x+15,0,6,openings,tile)
+		for end in [x,x+14.6]:
+			B.add_wall(s.root,"Suite","x",end,end+0.4,33,56,0,6,[{"lo":47,"hi":50,"top":3.25}],tile)
+		s.box(x,x+15,33,56,5.65,6,tile)
 		s.trim(x+10,x+14,56,56.2,2,4,tar)
 		signboard(s,str(11+i),Vector3(x+6,4.8,56.2),1,Color.RED)
 	s.box(-98,-4,56,63,5.5,6.2,rust)
@@ -65,7 +75,7 @@ static func build(s) -> Dictionary:
 	for j in 4:
 		s.box(20+j*4,21+j*4,72,97,-1,0.1,rust)
 	s.box(18,36,72,97,0.1,0.18,rust)
-	for j in 7:
+	for j in [0,1,2,4,5,6]:
 		s.box(-39+j*9,-36+j*9,-58,-55,0,3,tar)
 		s.trim(-39+j*9,-36+j*9,-55,-54.9,1.4,2.7,cold)
 	s.spawns = [Vector3(-106,0.2,0),Vector3(100,0.2,0),Vector3(-64,0.2,68),Vector3(35,0.2,68),Vector3(-45,8.5,-79),Vector3(71,8.5,-79)]
@@ -74,12 +84,18 @@ static func build(s) -> Dictionary:
 	route(s,{"center":Vector3(0,0,0),"arcade":Vector3(-9,0,-36)})
 	s.chain(["w","center","e"])
 	s.chain(["center","s"])
+	route(s,{"rear":Vector3(-30,0,16),"room":Vector3(-30,0,48.5),"porch":Vector3(-30,0,68)})
+	s.chain(["center","rear"])
+	s.chain(["sw","porch","s"])
+	route(s,{"suite":Vector3(-75,0,48.5),"office":Vector3(-75,0,28)})
+	s.chain(["suite","room"])
 	route(s,{"entrance":Vector3(-9,0,-12),"crossing":Vector3(-9,0,-42),"alley":Vector3(-9,0,-67)})
 	s.chain(["center","entrance","arcade","crossing"])
 	route(s,{"ticket":Vector3(67,0,5),"hall":Vector3(67,0,37),"pier":Vector3(67,0,68)})
 	s.chain(["center","ticket","e"])
 	s.chain(["s","pier","se"])
 	_scenery(s,tar,rust,tile,amber)
+	_station(s,tar,rust,tile,amber,cold)
 	for pt in s.nav.values(): s.spots.append(pt+Vector3.UP*0.8)
 	s.spots.append_array([Vector3(65,0.8,35),Vector3(-90,0.8,45),Vector3(0,8.8,-79),Vector3(-42,0.8,0),Vector3(37,0.8,0)])
 	return {"large":false,"road_only":false,"portal_spot":Vector3(0,0.8,81)}
@@ -105,7 +121,13 @@ static func _high_street(s,tar,rust,tile,cold,amber):
 		for z in [-13,-12,-10]:
 			drum(s,Vector3(x,10.5,z),0.13,0.16,0.5,tile)
 			var poles := [-100,-58,-30,12,56,91]
-			if x!=91: wire(s,Vector3(x,10.7,z),Vector3(poles[poles.find(x)+1],10.7,z),iron,1.1+z*0.03)
+			if x==-100:
+				# Storm damage has severed the span in front of the tank.
+				for end in [-100,-58]:
+					var offset := 3.0 if end==-100 else -3.0
+					wire(s,Vector3(end,10.7,z),Vector3(end+offset,5+(z+13),z+0.6),iron,0.8)
+			elif x!=91:
+				wire(s,Vector3(x,10.7,z),Vector3(poles[poles.find(x)+1],10.7,z),iron,1.1+z*0.03)
 	# Broken marquee, ticket booth and shutter bays.
 	s.trim(-46,33,-16.3,-16,5.6,8,iron)
 	for y in [5.65,7.8]: s.trim(-46,33,-16.4,-16.3,y,y+0.14,red)
@@ -172,17 +194,39 @@ static func _waterfront(s,tar,rust,tile,cold,amber):
 		s.trim(x+8,x+8.26,56,56.18,0,3.36,iron)
 		s.trim(x+4,x+8,56,56.18,3.2,3.4,iron)
 		s.trim(x+8,x+10.1,53.5,53.7,0,3.2,door)
+		# Former interconnecting suites. Frame both sides of the continuous sightline.
+		for end in [x+0.2,x+14.8]:
+			for z in [46.88,50.12]: s.trim(end-0.35,end+0.35,z-0.12,z+0.12,0,3.48,wood)
+			s.trim(end-0.38,end+0.38,46.75,50.25,3.25,3.53,wood)
+			s.trim(end-0.4,end+0.4,47.65,49.35,3.65,4.14,iron)
+			signboard(s,"0"+str(j+11),Vector3(end-0.42,3.9,48.5),0.36,Color("ffbf77"),-PI/2)
+			signboard(s,"0"+str(j+11),Vector3(end+0.42,3.9,48.5),0.36,Color("ffbf77"),PI/2)
+			for start in [33,50]:
+				var stop := 47 if start==33 else 56
+				s.trim(end-0.29,end+0.29,start,stop,0,1.16,wood)
+				s.trim(end-0.33,end+0.33,start,stop,1.14,1.22,iron)
+		s.trim(x,x+15,46.6,50.4,0,0.03,rust)
+		for z in [46.72,50.18]: s.trim(x,x+15,z,z+0.09,0.03,0.045,tile)
+		s.trim(x+6.8,x+8.2,48,48.8,5.25,5.56,iron)
+		s.trim(x+7,x+8,48.1,48.7,5.18,5.25,amber if j%2 else cold)
+		s.trim(x+9.25,x+12.1,42.2,44.9,1.28,3.23,iron)
+		s.trim(x+9.5,x+11.63,44.91,44.95,1.55,2.97,tar)
+		for y in [1.75,2.2,2.65]: drum(s,Vector3(x+11.87,y,44.94),0.1,0.1,0.09,tile,Vector3(PI/2,0,0))
+		s.trim(x+1,x+3.5,37,41.8,0.8,0.97,red if j==2 else tar)
+		s.trim(x+1,x+3.5,36.5,37.45,0.81,1.08,tile)
 		s.trim(x+4,x+8,59,59.42,5.25,5.5,amber if j!=3 else tar)
-		s.box(x+1,x+6,35,42,0,0.8,wood)
-		s.trim(x+1,x+6,35,36.4,0.8,1.12,tile)
-		s.box(x+9,x+14,41,46,0,1.28,rust)
-		s.trim(x,x+15,35,35.45,2,4.9,tar)
+		s.box(x+0.6,x+3.8,35,42,0,0.8,wood)
+		s.trim(x+0.6,x+3.8,35,36.4,0.8,1.12,tile)
+		s.box(x+9,x+14,41,45,0,1.28,rust)
+		s.trim(x+8,x+15,35,35.45,2,4.9,tar)
 		frame_window(s,x+9,2,35.5,5,2,iron,cold)
-		B.add_detail(s.root,"Pitch",Vector3(x+7.5,7.55,38),Vector3(15.2,0.36,14),rust,Vector3(-0.22,0,0))
-		B.add_detail(s.root,"Pitch",Vector3(x+7.5,7.55,51.5),Vector3(15.2,0.36,14),rust,Vector3(0.22,0,0))
-		s.trim(x+2,x+3.4,40,41.5,7,11,tar)
+		s.box(x+2,x+3.4,40,41.5,7,11,tar)
 		s.trim(x+1.8,x+3.6,39.8,41.7,10.9,11.2,iron)
-		if j in [0,2,4]: vehicle(s,["Car_1_R","Van_1","Pick_Up_1"][j/2],Vector3(x+8,0,63),0.18*j)
+		if j in [0,2,4]: vehicle(s,["Car_1_R","Van_1","Pick_Up_1"][j/2],Vector3(x+10,0,63),0.18*j)
+	# Continuous walkable slopes, with no seams between the six rooms.
+	for side in [-1,1]:
+		B.add_box(s.root,"Motel pitch",Vector3(-51,7.55,44.75+side*6.75),Vector3(92,0.36,14),rust,Vector3(side*0.22,0,0))
+	s.trim(-97,-5,44.48,45.02,9.12,9.3,iron)
 	for x in [-68,-50]: s.trim(x,x+0.32,61,61.5,6,13,iron)
 	s.trim(-69,-49,61,62,8,13,iron)
 	for y in [8.1,12.8]: s.trim(-69,-49,62,62.1,y,y+0.14,red)
@@ -227,6 +271,7 @@ static func _scenery(s,tar,rust,tile,amber):
 		var d := -1 if i%2 else 1
 		var x := rng.randf_range(-148,148) if i%4<2 else d*rng.randf_range(118,146)
 		var z := d*rng.randf_range(101,124) if i%4<2 else rng.randf_range(-96,96)
+		if z>86: z+=94
 		var h := rng.randf_range(10,32)
 		drum(s,Vector3(x,h/2,z),0.13,0.67,h,rust)
 		for j in 5:
@@ -253,8 +298,8 @@ static func _scenery(s,tar,rust,tile,amber):
 			barrel.get_child(0).free()
 			drum(s,p,0.57,0.57,1.3,rust)
 			for h in [-0.46,0.46]: drum(s,p+Vector3.UP*h,0.6,0.6,0.1,tar)
-	for y in [6,13,20,25,33]:
-		ring(s,Vector3(-83,y,-50),11.9 if y>=25 else 9.9,0.42,0.45,tar,24)
+	for y in [6,13,20,23.6,33]:
+		ring(s,Vector3(-83,y,-50),11.9 if y>=23 else 9.9,0.42,0.45,tar,24)
 	for x in [-90,-76]:
 		for j in 3:
 			for d in [-1,1]:
@@ -268,3 +313,119 @@ static func _scenery(s,tar,rust,tile,amber):
 	for x in [-77,-39,17,78]:
 		s.box(x-3,x+3,22,25,0,2.45,rust)
 		s.trim(x-3.3,x+3.3,21.7,25.3,2.45,2.68,tar)
+
+static func _station(s,tar,rust,tile,amber,cold):
+	var metal = s.m(Color("17212a"))
+	var red = s.m(Color("d73224"),0,0.8,0.85)
+	var boards = surface("Pallet-Texture","88765b")
+	# Outbound gate. Walk up the outside stairs to the signal box, then
+	# cross the covered link to the old ferry terminal roof.
+	s.box(7,20,36,55,6,6.5,tar)
+	B.add_ramp(s.root,"Signal box",Vector3(11,0,14),Vector3(11,6.5,36),6,tile)
+	s.ramps.append({"entry":Vector3(11,0,14),"landing":Vector3(11,6.5,36)})
+	s.ramp_x("Ferry roof",Vector3(20,6.5,44),Vector3(39,13,44),6,tile)
+	for x in [7.4,19]:
+		for z in [37,54]: s.box(x-0.38,x+0.38,z-0.38,z+0.38,0,6,metal)
+		s.box(x-0.28,x+0.28,46,55,6.5,11,rust)
+	s.box(7,20,54.5,55,6.5,11,rust)
+	s.box(6,21,45,56,11,11.45,metal)
+	frame_window(s,13.5,7.6,55,10,2.5,metal,amber)
+	s.box(8,19,50,51,6.5,7.8,metal)
+	signboard(s,"SIGNAL   06",Vector3(13.5,6.9,55.2),1.05,Color("fff3bd"))
+	s.spots.append(Vector3(13,7.3,47))
+	s.spots.append(Vector3(59,13.8,43))
+	s.pickups.append({"kind":"health","pos":Vector3(13,0.8,49)})
+	route(s,{"base":Vector3(11,0,14),"steps":Vector3(11,6.5,36),"radio":Vector3(20,6.5,44),"roofEdge":Vector3(39,13,44),"roof":Vector3(65,13,44)})
+	# Cross the motel rooms through their adjoining doors.
+	s.node("door",Vector3(-15,0,48.5))
+	s.chain(["room","door"])
+	s.chain(["center","base"])
+	for x in [52,79]:
+		s.box(x,x+6,23,30,13,15.5,rust)
+		for j in 5: s.trim(x+0.5,x+5.5,30,30.14,13.2+j*0.38,13.35+j*0.38,metal)
+	for z in [20,51]: s.trim(43,93,z,z+0.2,13,13.44,metal)
+	for i in 12:
+		var h := i*1.6
+		for d in [-1,1]:
+			s.trim(85+d-0.1,85+d+0.1,37,37.25,13+h,14.6+h,metal)
+			B.add_detail(s.root,"Antenna",Vector3(85,13.8+h,37.1),Vector3(2.55,0.09,0.09),metal,Vector3(0,0,d*0.67))
+	drum(s,Vector3(85,33,37),0.2,0.52,1.8,red)
+	B.add_grapple_box(s.root,"Array",Vector3(85,30,37),Vector3(6,0.45,1),metal)
+	# One surviving timber walkway, two abandoned customs sheds.
+	for x in [51,85]:
+		s.box(x-5,x+5,75,82,0,3.7,rust)
+		s.trim(x-6,x+6,74,83,3.7,4.05,metal)
+		frame_window(s,x,1.1,74.5,6,1.7,metal,cold)
+		for j in [-3,0,3]: s.trim(x+j,x+j+0.08,74.5,75,0,3.7,tile)
+		signboard(s,"BAG DROP" if x==51 else "CUSTOMS",Vector3(x,3.17,73.8),0.92,Color("9edfbd"),PI)
+		frame_window(s,x,1.2,82,7,1.7,metal,cold)
+	for x in [18,35]:
+		for z in [78,93]:
+			s.trim(x,x+0.23,z,z+0.23,0,5.3,metal)
+			s.trim(x-0.35,x+0.58,z-0.36,z+0.55,5,5.4,amber)
+	for i in range(5):
+		var x := 2+i*2
+		s.box(x,x+1.9,87,89,-1,0.2,boards)
+		s.trim(x,x+1.9,88,88.8,0.2,0.3,red if i==1 else metal)
+	# A derelict inspection lane guides arrivals past the pier, leaving the centre open.
+	for x in [40,57,76,94]:
+		s.box(x,x+0.25,60,60.25,0,5.9,metal)
+		s.trim(x-0.25,x+0.5,59.72,60.48,5.8,6.12,cold)
+		for i in 3:
+			s.trim(x-0.9,x+0.9,59.9,60.35,0.6+i*0.87,1.34+i*0.87,boards)
+		s.trim(x-1,x+1,60.35,60.48,2.68,3.03,red)
+	for x in [40,76]:
+		for j in 8:
+			s.trim(x+j*2,x+1.5+j*2,60,60.45,4.45,4.85,red if j%2 else tile)
+	for i in 3:
+		var x := 5+i*4
+		for z in [61,65]: s.box(x,x+1.8,z,z+1.9,0,1.65,boards)
+		if i==1: s.box(x,x+1.8,61,62.9,1.65,3.3,boards)
+	for d in [-1,1]:
+		var x: float = 28+d*8
+		for z in [76,91]:
+			s.box(x-0.16,x+0.16,z,z+0.32,0,5.8,metal)
+			s.trim(x-0.24,x+0.24,z-0.04,z+0.36,5,5.76,red)
+		wire(s,Vector3(x,5,76),Vector3(x,5,91),metal,1.5)
+		for j in 7:
+			var p := Vector3(x,4.85-1.5*sin(PI*j/6),76+j*2.5)
+			drum(s,p,0.17,0.18,0.43,amber)
+	for x in [8,19]:
+		for z in [40,53]:
+			B.add_detail(s.root,"Brace",Vector3(x,5,z),Vector3(0.26,4.4,0.26),metal,Vector3(0.75,0,0))
+	for i in 4:
+		var x := 9+i*3
+		s.trim(x,x+2.5,50,50.7,7.8,8.8,metal)
+		for j in [0,1]: s.trim(x+0.16+j*1.15,x+1.1+j*1.15,49.97,50.1,7.92,8.64,cold if (i+j)%3 else red)
+	for x in [-94,-64,-34]:
+		for j in 3:
+			s.trim(x+j*0.72,x+0.4+j*0.72,56.65,57,1,1.6,red if j==1 else boards)
+		s.box(x,x+2,57.1,58.4,0,0.74,boards)
+	# Signal lines sag between the terminal, boathouse and weather mast.
+	for z in [46,52]:
+		wire(s,Vector3(19,11.4,z),Vector3(46,16,z),metal,2)
+		s.trim(46,46.15,z,z+0.15,13,16,metal)
+	for x in [20.2,38.7]:
+		s.trim(x,x+0.2,40.9,41.1,0,5.8,metal)
+	for z in [41,47]:
+		B.add_detail(s.root,"Stringer",Vector3(29.5,9.03,z),Vector3(20.1,0.45,0.36),metal,Vector3(0,0,0.33))
+		B.add_detail(s.root,"Guide",Vector3(29.5,10.94,z),Vector3(20.1,0.13,0.15),amber,Vector3(0,0,0.33))
+		for i in 6:
+			var y := 6.3+1.3*i
+			s.trim(20+i*3.8,20.1+i*3.8,z-0.12,z+0.12,y-0.5,y+1.45,metal)
+	wire(s,Vector3(-76,23.6,-42),Vector3(-58,10,-12),metal,3)
+	wire(s,Vector3(-58,10,-12),Vector3(-51,13,61),metal,4)
+	for x in [7.25,19.25]:
+		s.trim(x,x+0.19,35.96,55,6.5,6.78,red)
+		s.trim(x,x+0.19,46,55,10.4,10.62,cold)
+	# Weather station beside the western tower.
+	for x in [-100,-68]:
+		drum(s,Vector3(x,5,-19),2.8,2.8,10,rust)
+		for h in [1,8,10]: drum(s,Vector3(x,h,-19),2.95,2.95,0.36,metal)
+		s.box(x-1.95,x+1.95,-20.95,-17.05,0,10,metal)
+		s.trim(x-3,x+3,-16.4,-16.1,3,5,metal)
+		signboard(s,"WATER  /  06",Vector3(x,4,-16),0.83,Color("e0d2ad"))
+	for x in range(-108,-55,4):
+		if -89<x and x<-79: continue
+		s.trim(x,x+0.2,-28,-27.8,0,2.4,metal)
+		for y in [1,1.85]: s.trim(x,x+4,-28,-27.9,y,y+0.13,rust)
