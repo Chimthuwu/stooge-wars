@@ -8,13 +8,14 @@ var audio := []
 
 func apply(game, mask: int):
 	layer = -1
+	var profile: int = game.settings.retro_preset
 	var online: bool = game.mp.connected()
 	var env: Environment = game.world_environment.environment
 	original_fog = env.fog_density
 	var original_scale := get_viewport().scaling_3d_scale
-	if mask & 1: get_viewport().scaling_3d_scale = minf(original_scale,0.85 if online else 0.65)
-	if mask & 32 and not online: env.fog_density = maxf(original_fog,0.008)
-	if mask & 30:
+	if mask & 1: get_viewport().scaling_3d_scale = minf(original_scale,0.85 if online else (0.55 if profile==3 else 0.60))
+	if mask & 32 and not online: env.fog_density = maxf(original_fog,0.010 if profile==3 else 0.0075)
+	if mask & 31:
 		var rect := ColorRect.new()
 		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(rect)
@@ -22,14 +23,16 @@ func apply(game, mask: int):
 		var material := ShaderMaterial.new()
 		material.shader = preload("res://vault/retro.gdshader")
 		material.set_shader_parameter("flags",mask)
+		material.set_shader_parameter("profile",profile)
 		material.set_shader_parameter("strength",0.35 if online else 1.0)
 		rect.material = material
-	var vault = game.arena_root.get_node("Vault")
+	var vault = game.arena_root.get_node_or_null("Vault")
+	if not vault: return
 	if mask & 256:
 		for player in vault.find_children("*","AudioStreamPlayer3D",true,false):
 			audio.append([player,player.pitch_scale])
 			player.pitch_scale *= 0.88
-	if online or not (mask & 192): return
+	if online or not (mask & 192) or vault.get_child_count()<2: return
 	# Only imported background surfaces. Live props, fighters and pickups stay precise.
 	for mesh in vault.get_child(1).find_children("*","MeshInstance3D",true,false):
 		for i in mesh.mesh.get_surface_count():

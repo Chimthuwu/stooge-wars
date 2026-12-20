@@ -1562,6 +1562,12 @@ func _grant_dev_loadout() -> void:
 	_feedback("DEV LOADOUT: ALL WEAPONS", 2.5, 2)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if game_state == "playing" and not warming and event.is_action_pressed("retro_cycle", false):
+		get_viewport().set_input_as_handled()
+		set_retro_profile((settings.retro_preset + 1) % Retro.PRESETS.size())
+		settings.save_retro()
+		_feedback("GRAPHICS   /   " + Retro.PRESETS[settings.retro_preset].to_upper(), 1.6, 2)
+		return
 	if _handle_dev_secret_input(event):
 		return
 	if game_state == "playing" and not invasion.down and not event.is_echo():
@@ -2306,7 +2312,22 @@ func _launch_package(path: String):
 	await _start_match()
 	print("Offline arena ",offline_map.id," ",game_state)
 
+const Retro := preload("res://vault/retro.gd")
 var retro_layer
+
+func set_retro_profile(index: int) -> void:
+	settings.retro_preset = index
+	settings.retro = Retro.MASKS[index]
+	if game_state in ["playing","paused"]:
+		_refresh_retro()
+
+func _refresh_retro() -> void:
+	_clear_retro()
+	if settings.retro:
+		retro_layer = Retro.new()
+		add_child(retro_layer)
+		retro_layer.apply(self, settings.retro)
+
 func _clear_retro():
 	if is_instance_valid(retro_layer): retro_layer.restore(self)
 	retro_layer = null
@@ -3496,10 +3517,7 @@ func _start_match() -> void:
 		crowd.reset()
 	_clear_retro()
 	settings.apply_graphics()
-	if settings.retro and arena_root.has_node("Vault"):
-		retro_layer = preload("res://vault/retro.gd").new()
-		add_child(retro_layer)
-		retro_layer.apply(self,settings.retro)
+	_refresh_retro()
 	if WarmUp.needed(self):
 		warming = true
 		AudioServer.set_bus_mute(0, true)

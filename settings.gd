@@ -17,6 +17,7 @@ const ACTIONS := [
 	["alt_fire", "ALT FIRE", "m", MOUSE_BUTTON_RIGHT],
 	["aim", "AIM (TOGGLE)", "m", MOUSE_BUTTON_MIDDLE],
 	["flashlight", "FLASHLIGHT", "k", KEY_F],
+	["retro_cycle", "CYCLE RETRO PROFILE", "k", KEY_F8],
 	["use", "ENTER / LEAVE VEHICLE", "k", KEY_E],
 	["seat", "CHANGE SEAT", "k", KEY_R],
 	["camera", "VEHICLE CAMERA", "k", KEY_T],
@@ -451,6 +452,18 @@ func _note_arena() -> void:
 	else:
 		last_arena = chosen
 
+# A live shortcut must not persist temporary match rules (including the
+# zero-bot roster and map selection used during solo Invasion).
+func save_retro() -> void:
+	var file := ConfigFile.new()
+	file.load(PATH)
+	_write_retro(file)
+	file.save(PATH)
+
+func _write_retro(file: ConfigFile) -> void:
+	file.set_value("graphics","retro",retro)
+	file.set_value("graphics","retro_preset",retro_preset)
+
 func save() -> void:
 	var file := ConfigFile.new()
 	file.load(PATH)
@@ -471,8 +484,7 @@ func save() -> void:
 	file.set_value("graphics", "lighting", lighting)
 	file.set_value("graphics", "textures", textures)
 	file.set_value("graphics", "msaa", msaa)
-	file.set_value("graphics","retro",retro)
-	file.set_value("graphics","retro_preset",retro_preset)
+	_write_retro(file)
 	file.set_value("graphics", "render_scale", render_scale)
 	file.set_value("graphics", "view_distance", view_distance)
 	file.set_value("graphics", "detail_distance", detail_distance)

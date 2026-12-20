@@ -2110,6 +2110,7 @@ func _options_done() -> void:
 	done.name = "DONE"
 
 func _leave_options() -> void:
+	if game.game_state == "paused" and game.settings.retro: game._refresh_retro()
 	game.settings.save()
 	if came_from == "pause":
 		open("pause")
@@ -2167,14 +2168,14 @@ func _graphics_page() -> void:
 		_cycle("menu_city", "MENU BACKGROUND (NEXT LAUNCH)", ["PICTURE (FAST)", "LIVE CITY (SLOW)"], 1 if settings.menu_live_city else 0, func(i):
 			settings.menu_live_city = i == 1)
 	_gap(6)
-	_label(column, "NOSTALGIA VAULT / NEXT MATCH", 13, DIM)
+	_label(column, "ALL MAPS   /   CYCLE IN PLAY WITH " + settings.key_name("retro_cycle"), 13, DIM)
 	_cycle("retro","RETRO PROFILE",Retro.PRESETS,settings.retro_preset,func(i):
-		settings.retro_preset = i
-		settings.retro = Retro.MASKS[i])
+		game.set_retro_profile(i))
 	for n in Retro.OPTIONS.size():
 		var bit := 1 << n
 		_cycle("retro_"+str(n),Retro.OPTIONS[n].to_upper(),["OFF","ON"],int(bool(settings.retro & bit)),func(_i):
-			settings.retro ^= bit)
+			settings.retro ^= bit
+			if game.game_state == "paused": game._refresh_retro())
 	_gap(6)
 	_cycle("preset", "QUALITY PRESET", settings.PRESETS, settings.quality, func(i):
 		settings.set_preset(mini(i, 3)))

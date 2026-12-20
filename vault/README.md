@@ -13,7 +13,7 @@ The ferry and trains are scenery outside the main routes. The ferry crosses ever
 
 Regenerate the three panoramas with `godot --headless --path . --script res://tools/vault_skies.gd`, then run `godot --headless --path . --import`.
 
-Graphics options apply next match. Choose Modern, Soft 64, CRT or Low-Res 3D, then customize individual effects. Online play disables scenery displacement, UV distortion, coarse pixelation and extra fog, reduces screen effects and limits the additional resolution reduction. HUD and menus stay separate. Lo-fi sound lowers the pitch of the map loops.
+Press F8 during play to cycle Modern, Soft 64, CRT and Low-Res 3D on any arena. The choice takes effect immediately and is saved. Rebind Cycle Retro Profile in Controls. Graphics options let you customize individual effects. Scenery warping and lo-fi ambience use the Vault maps? imported surfaces and sounds. Online play disables scenery displacement, UV distortion, coarse pixelation and extra fog, reduces screen effects and limits the additional resolution reduction. HUD and menus stay separate. Lo-fi sound lowers the pitch of the map loops.
 
 ## Repeatable checks
 
