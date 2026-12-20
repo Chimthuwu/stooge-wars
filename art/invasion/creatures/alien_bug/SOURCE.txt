@@ -1,0 +1,6 @@
+Alien Bug
+Author: CDmir
+Source: https://opengameart.org/content/alien-bug-animated
+Licence: CC0
+Original file: _extracted/oga_alien_bug_animated/alien-bug/alien-bug.glb
+Changes: None.

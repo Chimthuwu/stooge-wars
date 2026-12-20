@@ -1,0 +1,6 @@
+Giant Mutant
+Author: Eldritch Grim
+Source: https://opengameart.org/content/giant-mutant
+Licence: CC0
+Original file: _extracted/oga_giant_mutant/giant_mutant/Giant Mutant.glb
+Changes: None.

@@ -181,6 +181,7 @@ func _draw_hud() -> void:
 	if game.scoped:
 		return
 	_draw_score()
+	_draw_invasion()
 	var feed_top := 30.0
 	if game.arena_choice >= game.SKY:
 		_draw_platform()
@@ -350,6 +351,24 @@ func _draw_portals(at: Vector2, in_hand: bool) -> void:
 			draw_circle(middle, 6.0, color)
 		if in_hand:
 			_text(middle + Vector2(-30, 6), "LR"[i], 14, Color(BONE, 0.8))
+
+# ALIEN INVASION: the wave, what is left of it, and the count while you are down.
+func _draw_invasion() -> void:
+	var inv = game.invasion
+	if not inv.active:
+		return
+	var middle := size.x * 0.5
+	_slab(Rect2(middle - 150, 10, 300, 54), Color(ACID, 0.7), 10.0)
+	_text(Vector2(middle, 38), "WAVE %d" % maxi(1, inv.wave), 28, BONE, 1, digits)
+	var left: int = inv.alive_count() + inv.to_spawn
+	var line := "%d ALIENS LEFT" % left if inv.phase == "fight" else ("FIRST WAVE IN %d" % ceili(inv.phase_left) if inv.phase == "ready" else "NEXT WAVE IN %d" % ceili(inv.phase_left))
+	_text(Vector2(middle, 58), line, 13, Color(BONE, 0.8), 1)
+	_text(Vector2(middle - 160, 38), "KILLS %d" % inv.kills, 15, ACID, 2)
+	_text(Vector2(middle + 160, 38), "DOWNS %d" % inv.deaths, 15, HURT)
+	if inv.down:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.35, 0.0, 0.02, 0.35))
+		_text(Vector2(middle, size.y * 0.42), "YOU ARE DOWN", 40, BLOOD, 1, words)
+		_text(Vector2(middle, size.y * 0.42 + 56), "BACK IN %d" % ceili(inv.down_left), 34, BONE, 1, digits)
 
 func _draw_score() -> void:
 	var mp = game.mp

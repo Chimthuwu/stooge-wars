@@ -1,0 +1,6 @@
+Enemy Large
+Author: Quaternius
+Source: https://poly.pizza/m/UgBmRVnQ9h
+Licence: CC0 1.0
+Original file: polypizza_singles/Enemy_Large_UgBmRVnQ9h.glb
+Changes: None.

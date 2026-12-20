@@ -1,0 +1,6 @@
+Wasp
+Author: Quaternius
+Source: https://poly.pizza/m/3aQgc75sUR
+Licence: CC0 1.0
+Original file: polypizza_singles/Wasp_3aQgc75sUR.glb
+Changes: None.

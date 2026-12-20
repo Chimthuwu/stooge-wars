@@ -1,0 +1,6 @@
+Raptor (re-skin as hunter)
+Author: pistachio
+Source: https://opengameart.org/content/low-spec-velociraptor
+Licence: CC BY 4.0
+Original file: _converted/raptor.glb
+Changes: Converted from .blend to GLB with Blender 5.2; materials rebuilt.

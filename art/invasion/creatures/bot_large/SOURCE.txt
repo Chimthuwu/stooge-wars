@@ -1,0 +1,6 @@
+Robot Enemy Large
+Author: Quaternius
+Source: https://poly.pizza/m/mPDR0L5uKx
+Licence: CC0 1.0
+Original file: polypizza_singles/Robot_Enemy_Large_mPDR0L5uKx.glb
+Changes: None.

@@ -1,0 +1,4 @@
+Alien Invasion placeholder creatures (the full source notes and licences are in docs/invasion/ASSET_LICENSES.md):
+- drone: "PSX Sci-Fi Creatures Free" by heyheythere, CC BY 4.0, https://heyheythere.itch.io/psx-aliens
+- spider: Quaternius, CC0, https://poly.pizza/m/yRYJiAJyiM
+- giant mutant: Eldritch Grim, CC0, https://opengameart.org/content/giant-mutant

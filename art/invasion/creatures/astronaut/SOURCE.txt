@@ -1,0 +1,6 @@
+Astronaut
+Author: Quaternius
+Source: https://poly.pizza/m/3hC2i0CTuO
+Licence: CC0 1.0
+Original file: polypizza_singles/Astronaut_3hC2i0CTuO.glb
+Changes: None.

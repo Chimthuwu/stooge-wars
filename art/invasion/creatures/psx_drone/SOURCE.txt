@@ -1,0 +1,6 @@
+PSX Drone
+Author: heyheythere
+Source: https://heyheythere.itch.io/psx-aliens
+Licence: CC BY 4.0
+Original file: _extracted/heyheythere_psx_aliens_demo/PSX_Sci-Fi_Creatures_Free__demo_/psx-aliens-free/glb/drone.glb
+Changes: None.

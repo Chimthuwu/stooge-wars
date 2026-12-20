@@ -1,0 +1,6 @@
+Robot Enemy Legs Gun
+Author: Quaternius
+Source: https://poly.pizza/m/lFZfDh2hzP
+Licence: CC0 1.0
+Original file: polypizza_singles/Robot_Enemy_Legs_Gun_lFZfDh2hzP.glb
+Changes: None.

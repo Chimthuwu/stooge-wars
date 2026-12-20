@@ -1,0 +1,6 @@
+Alien Bug Egg
+Author: John Maksym
+Source: https://opengameart.org/content/alien-bug-egg
+Licence: CC BY 3.0
+Original file: _converted/alien_bug_egg.glb
+Changes: Converted from .blend to GLB with Blender 5.2; materials rebuilt.

@@ -632,6 +632,8 @@ func _main_page() -> void:
 	var journey := _entry("JOURNEY", "ALONE", func(): _launch("JOURNEY", _start_journey), ACID)
 	journey.visible = false  # hidden from the menu (owner's call); its routing and code stay
 	var arena_single := _entry("ARENA", "AGAINST BOTS", _singleplayer_arena, ACID)
+	var invasion := _entry("INVASION", "ALIEN WAVES  •  DUSTBOWL DIVIDE  •  ALONE FOR NOW", func(): _launch("ALIEN INVASION", _start_invasion), ACID)
+	invasion.name = "INVASION"
 	_section("MULTIPLAYER", ARENA)
 	_entry("ARENA", "FRIENDS AND BOTS  •  TEAMS", func():
 		mp_kind = "arena"
@@ -1759,6 +1761,15 @@ func _start_journey() -> void:
 		game.mp.leave()
 	game.mp.bot_count = 0
 	game._set_arena(JOURNEY)
+	game._start_match()
+
+# Singleplayer Invasion: the aliens, alone, on the Dustbowl Divide (the first Invasion map).
+func _start_invasion() -> void:
+	if game.mp.connected():
+		game.mp.leave()
+	game.mp.bot_count = 0
+	game._set_arena(MapCatalog.DUSTBOWL)
+	game.invasion.armed = true
 	game._start_match()
 
 # Singleplayer Arena: bots only. No room, no human slots.

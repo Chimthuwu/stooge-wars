@@ -1,0 +1,6 @@
+Hazmat
+Author: Quaternius
+Source: https://poly.pizza/m/z3TSQYx1Kn
+Licence: CC0 1.0
+Original file: polypizza_singles/Character_Hazmat_z3TSQYx1Kn.glb
+Changes: None.

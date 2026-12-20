@@ -1,0 +1,6 @@
+Tentacle
+Author: Quaternius
+Source: https://poly.pizza/m/BR1vpIvvvv
+Licence: CC0 1.0
+Original file: polypizza_singles/Tentacle_BR1vpIvvvv.glb
+Changes: None.

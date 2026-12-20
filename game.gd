@@ -227,6 +227,7 @@ var hud_ui
 var announcer  # the arena announcer (announcer.gd)
 var skull      # THE SKULL (skull.gd)
 var hellhogs   # the feral hogs a long streak earns (hellhogs.gd)
+var invasion: InvasionDirector   # ALIEN INVASION (invasion.gd); idle unless the menu armed it
 var crosshair: Control
 var selected_weapon := 0
 # For the HUD: which guns you hold, and rounds left in each (-1 is unlimited).
@@ -438,6 +439,9 @@ func _ready() -> void:
 	hellhogs = Hellhogs.new()
 	hellhogs.game = self
 	add_child(hellhogs)
+	invasion = InvasionDirector.new()
+	invasion.game = self
+	add_child(invasion)
 	riding = Riding.new(self)
 	add_child(riding)
 	settings.load_match()
@@ -581,7 +585,7 @@ func _update_viewmodel_motion(delta: float) -> void:
 	if not is_instance_valid(viewmodel_container) or not is_instance_valid(player):
 		return
 	
-	viewmodel_container.visible = (game_state == "playing")
+	viewmodel_container.visible = game_state == "playing" and not invasion.down
 	if not viewmodel_container.visible:
 		return
 
@@ -757,6 +761,8 @@ func _hold_to_fire() -> void:
 	_fire_selected()
 
 func _fire_selected() -> void:
+	if invasion.active and invasion.down:
+		return
 	if selected_weapon == PORTAL_GUN:
 		_shoot_portal(0)
 		return
@@ -766,6 +772,8 @@ func _fire_selected() -> void:
 	[_fire, _fire_rocket, _fire_flak, _fire_sniper, _fire_laser][selected_weapon].call()
 
 func _fire_alt_selected() -> void:
+	if invasion.active and invasion.down:
+		return
 	if selected_weapon == PORTAL_GUN:
 		_shoot_portal(1)
 		return
@@ -946,6 +954,10 @@ func _physics_process(delta: float) -> void:
 			_place_pickups()
 	if game_state != "playing":
 		return
+	if invasion.active:
+		invasion.tick(delta)
+		if invasion.down:
+			return   # out for the count: the view lies on the ground until the respawn
 	# The hogs and the fallen skull live beside everything else in the arena.
 	if hellhogs.active():
 		hellhogs.tick(delta)
@@ -3283,6 +3295,7 @@ func _show_menu(page: String, note: String = "", title: String = "") -> void:
 	screen.open(page, note, title)
 
 func _go_to_menu() -> void:
+	invasion.stop()
 	_clear_retro()
 	if not offline_map.is_empty():
 		offline_map.clear()
@@ -3320,6 +3333,7 @@ func _set_arena(choice: int) -> void:
 # Play again / restart: the host (or a player alone) starts everyone over. A client in a room cannot
 # restart the host's match; it goes back to playing the one that is running.
 func _play_again() -> void:
+	invasion.armed = invasion.active
 	if not mp.can_control_match():
 		if not mp.match_over:
 			_start_match()
@@ -3436,6 +3450,11 @@ func _start_match() -> void:
 		_feedback("MAP LIST MISMATCH — EVERYONE NEEDS THE SAME BUILD", 5.0, 3)
 		return
 	loading_match = true
+	# The menu arms the Invasion for one start; any other start (or a restart from the pause menu of
+	# another mode) leaves it off.
+	var invading: bool = invasion.armed
+	invasion.armed = false
+	invasion.stop()
 	var setup: bool = game_state == "title" and screen.page == "play"
 	var target: int = screen.selection() if setup else arena_choice
 	var vehicles: bool = mp.vehicles_on
@@ -3547,6 +3566,8 @@ func _start_match() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	loading_match = false
 	mp.after_start()
+	if invading:
+		invasion.begin()
 	_update_hud()
 
 func _fire() -> void:
@@ -4256,6 +4277,7 @@ func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D
 	riding.splash(impact, radius, damage, mp.me())
 	for crowd in get_tree().get_nodes_in_group("civilians"):
 		crowd.splash(impact, radius, damage)
+	invasion.splash(impact, radius, damage)
 	for enemy in _enemies():
 		var target: Vector3 = enemy.global_position + Vector3.UP * 0.8
 		var d := impact.distance_to(target)
@@ -4430,6 +4452,8 @@ func _damage_enemy(body, amount: int, origin: Vector3 = Vector3.ZERO, directiona
 func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, attacker: int = 0, head: bool = false) -> void:
 	if amount > 0 and console and console.god_on():
 		return
+	if invasion.active and invasion.down:
+		return
 	health -= amount
 	if amount > 0:
 		settings.rumble(0.3, clampf(amount / 40.0, 0.2, 1.0), 0.25)
@@ -4455,6 +4479,11 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 		var fell_at := player.global_position
 		_spawn_elimination_burst(player.global_position, false)
 		_play_cue("elimination")
+		if invasion.active:
+			# No instant respawn here: the Invasion keeps you down for its count.
+			invasion.player_fell(fell_at)
+			_update_hud()
+			return
 		_restore_player_spawn()
 		_feedback("ELIMINATED — RESPAWNED", 1.2, 3)
 		mp.died(mp.me(), attacker, head, fell_at)
@@ -4686,7 +4715,7 @@ func _reset_player_jump() -> void:
 # chose END MATCH). Only the host or a player alone decides; everyone else follows the host's "end".
 # With no frag limit, kills never end a match.
 func _check_end(forced: bool = false) -> void:
-	if arena_choice >= SKY or not mp.authority() or mp.match_over:
+	if arena_choice >= SKY or invasion.active or not mp.authority() or mp.match_over:
 		return
 	if not forced:
 		var limit: int = mp.frag_limit()
