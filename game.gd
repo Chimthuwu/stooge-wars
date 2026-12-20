@@ -1204,6 +1204,10 @@ func share_vehicles(to: int) -> void:
 
 func host_changed() -> void:
 	riding.host_changed()
+	# A host leaving mid-invasion hands the swarm over: the aliens lived only on the old
+	# host's machine, so the new one restarts the wave it was on, and the fight continues.
+	if invasion and invasion.active and mp.authority() and mp.connected():
+		invasion.host_migration()
 
 func _enter_vehicle(car) -> void:
 	_release_grapple()
@@ -3381,7 +3385,7 @@ func _choose_arena(choice: int) -> void:
 		return
 	screen.pending_map = choice
 	if mp.connected():
-		mp.send({"t": "arena", "a": choice, "lobby": true, "cv": MapCatalog.VERSION})
+		mp.send({"t": "arena", "a": choice, "lobby": true, "cv": MapCatalog.VERSION, "iv": 1 if mp.coop else 0, "df": mp.difficulty})
 	settings.save()
 	_show_menu("play")
 
@@ -3475,8 +3479,9 @@ func _start_match() -> void:
 		return
 	loading_match = true
 	# The menu arms the Invasion for one start; any other start (or a restart from the pause menu of
-	# another mode) leaves it off.
-	var invading: bool = invasion.armed
+	# another mode) leaves it off. In a co-op room every start is an Invasion: the room plays it
+	# together, and the room's map is one of the four arenas the swarm knows.
+	var invading: bool = invasion.armed or (mp.connected() and mp.coop)
 	invasion.armed = false
 	invasion.stop()
 	var setup: bool = game_state == "title" and screen.page == "play"
@@ -3510,7 +3515,7 @@ func _start_match() -> void:
 		await get_tree().physics_frame
 		await get_tree().process_frame
 	if setup and mp.connected() and mp.authority():
-		mp.send({"t": "arena", "a": target, "cv": MapCatalog.VERSION})
+		mp.send({"t": "arena", "a": target, "cv": MapCatalog.VERSION, "iv": 1 if mp.coop else 0, "df": mp.difficulty})
 	screen.pending_map = -1
 	flyover.set_active(false)
 	for crowd in get_tree().get_nodes_in_group("civilians"):
@@ -3594,6 +3599,7 @@ func _start_match() -> void:
 	loading_match = false
 	mp.after_start()
 	if invading:
+		invasion.difficulty = mp.difficulty if mp.connected() else 0
 		invasion.begin()
 	_update_hud()
 
@@ -4480,6 +4486,9 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 	if amount > 0 and console and console.god_on():
 		return
 	if invasion.active and invasion.down:
+		return
+	# Spawn protection is the player's own, wherever the bite came from (aliens hit as attacker 0).
+	if invasion.active and invasion.grace > 0.0 and attacker == 0:
 		return
 	health -= amount
 	if amount > 0:

@@ -94,7 +94,7 @@ func _run() -> void:
 	_check("the old OPEN WORLD entry is gone", not all.has("OPEN WORLD") and not all.has("ARENA MATCH"))
 	_check("ARENA appears twice (singleplayer and multiplayer)", all.count("ARENA") == 2)
 	var coop := _button_named(menu, "CO-OP")
-	_check("Co-op is shown but disabled, and says it is not built", coop != null and coop.disabled and all.any(func(t): return t.contains("NOT BUILT")))
+	_check("Co-op is live and offers the invasion (1-6 players)", coop != null and not coop.disabled and all.any(func(t): return t.contains("ALIEN INVASION")))
 	var journey := _button_named(menu, "JOURNEY")
 	_check("Journey is hidden from the main menu (owner's call)", journey != null and not journey.visible)
 	var arena_btn := _button_named(menu, "ARENA")
@@ -191,6 +191,8 @@ func _run() -> void:
 	# ---------------------------------------------------------------- multiplayer entries
 	menu.open_named("multiplayer_arena")
 	_check("Multiplayer Arena is the room page for arenas", menu.page == "multiplayer" and menu.mp_kind == "arena" and menu.new_map >= 0 and not menu.is_world(menu.new_map))
+	menu.open_named("multiplayer_coop")
+	_check("Co-op is the room page for the invasion, on a map the swarm knows", menu.page == "multiplayer" and menu.mp_kind == "coop" and menu.new_map >= 0 and InvasionDirector.MAPS.has(menu.new_map))
 	menu.open_named("multiplayer_roam")
 	_check("Free Roam is the room page for the city (City to Moon, not Hell)", menu.page == "multiplayer" and menu.mp_kind == "roam" and menu.new_map == game.CITY)
 	_check("no multiplayer choice can reach Crawling Out of Hell", not menu.maps_of(true).has(game.JOURNEY) and not menu.maps_of(false).has(game.JOURNEY))

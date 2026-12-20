@@ -12,6 +12,10 @@ const SERVER := "wss://stooge-wars-rooms.chimske.workers.dev/ws"
 # would fight on two different maps without either noticing.
 var catalog_mismatch := false
 var room_map := -1
+# Invasion co-op: the room plays the survival mode together (host-run aliens, see invasion.gd).
+var coop := false
+# The host's difficulty for co-op (0 STANDARD, 1 HARD, 2 BRUTAL). Part of the room's rules.
+var difficulty := 0
 
 const SEND_EVERY := 0.05
 # Other people are drawn this far in the past, so there is usually a newer position to move
@@ -139,22 +143,29 @@ func admin(op: String, value = null) -> void:
 
 func _do_admin(op: String, value) -> void:
 	var number := int(value) if (value is int or value is float or value is bool) else 0
+	# An invasion runs as it runs: no map, bot or rule change under it, only restart and end.
+	var invading: bool = coop or (game.invasion != null and game.invasion.active)
 	match op:
 		"map":
-			if MapCatalog.is_arena(number):
+			if not invading and MapCatalog.is_arena(number):
 				game.switch_map(number)
 		"bots":
-			configure(teams_mode, number, skill)
+			if not invading:
+				configure(teams_mode, number, skill)
 		"skill":
-			configure(teams_mode, bot_count, number)
+			if not invading:
+				configure(teams_mode, bot_count, number)
 		"teams":
-			configure(number != 0, bot_count, skill)
+			if not invading:
+				configure(number != 0, bot_count, skill)
 		"frags":
-			set_rules(number, time_cap, vehicles_on)
+			if not invading:
+				set_rules(number, time_cap, vehicles_on)
 		"time":
-			set_rules(frag_cap, number, vehicles_on)
+			if not invading:
+				set_rules(frag_cap, number, vehicles_on)
 		"vehicles":
-			if (number != 0) != vehicles_on:
+			if not invading and (number != 0) != vehicles_on:
 				set_rules(frag_cap, time_cap, number != 0)
 				game.switch_map(game.arena_choice)
 		"cheats":
@@ -166,6 +177,13 @@ func _do_admin(op: String, value) -> void:
 			game._play_again()
 		"end":
 			game.end_match_now()
+
+# The host's co-op rules travel with the room, so a late joiner is told once.
+func set_difficulty(level: int, share: bool = true) -> void:
+	difficulty = clampi(level, 0, 2)
+	if share and connected() and authority():
+		send({"t": "cfg", "tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams, "fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "df": difficulty})
+	changed.emit()
 
 func set_admin(id: int, allowed: bool) -> void:
 	if not authority():
@@ -367,7 +385,9 @@ func set_team(team: int) -> void:
 # Brings the bots and everyone's colours in line with the settings.
 func refresh() -> void:
 	materials.clear()
-	if authority():
+	# Invasion co-op plays people only: the mode has no bots, wherever it is armed.
+	var invading: bool = coop or (game.invasion != null and (game.invasion.armed or game.invasion.active))
+	if authority() and not invading:
 		for id in peers.keys():
 			if peers[id].bot:
 				_remove_peer(id)
@@ -611,6 +631,8 @@ func join(room_name: String, password: String = "", arena: int = -1) -> void:
 func leave() -> void:
 	catalog_mismatch = false
 	room_map = -1
+	coop = false
+	difficulty = 0
 	if game.portals:
 		game.portals.clear_all()
 	if socket:
@@ -706,9 +728,14 @@ func _process(delta: float) -> void:
 	send_wait = maxf(send_wait + SEND_EVERY, 0.0)
 	var stamp := Time.get_ticks_msec()
 	var at: Vector3 = game.player.position
+	var invasion = game.invasion
+	var inv_state = null
+	if invasion != null and invasion.active:
+		inv_state = [int(invasion.down), snappedf(invasion.grace, 0.1)]
 	send({"t": "s", "p": _packed(at), "y": snappedf(game.player.rotation.y, 0.001),
 		"c": game.crouching, "i": _in_match(), "tm": my_team, "ms": stamp, "a": game.arena_choice,
 		"cv": MapCatalog.VERSION, "nm": game.settings.player_name,
+		"iv": inv_state,
 		"fate": game.sky_world.biome if game.sky_world else 0, "depth": game.sky_world.depths.unlocked if game.sky_world else 0,
 		"lk": game.settings.look.slice(0, 6), "lf": game.settings.look[6], "lx": game.settings.look.slice(7)})
 	if authority():
@@ -856,9 +883,16 @@ func _receive(m: Dictionary) -> void:
 				var list := []
 				for id in scores:
 					list.append([id, scores[id]])
-				send({"t": "sync", "to": int(m.id), "scores": list, "fd": fallen.keys().map(func(id): return [id, fallen[id]]), "ts": team_scores, "a": game.screen.selection() if not _in_match() else game.arena_choice, "lobby": not _in_match(), "cv": MapCatalog.VERSION,
+				var invasion = game.invasion
+				var cooping: bool = coop or (invasion != null and invasion.active)
+				var sync := {"t": "sync", "to": int(m.id), "scores": list, "fd": fallen.keys().map(func(id): return [id, fallen[id]]), "ts": team_scores, "a": game.screen.selection() if not _in_match() else game.arena_choice, "lobby": not _in_match(), "cv": MapCatalog.VERSION,
 					"tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams,
-					"fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over})
+					"fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over,
+					"iv": cooping, "df": difficulty}
+				if cooping and invasion and invasion.active:
+					sync.iw = invasion.wave
+					sync.ik = invasion.kills
+				send(sync)
 				for crowd in game.get_tree().get_nodes_in_group("civilians"):
 					send({"t": "civ", "to": int(m.id), "l": crowd.dead_numbers()})
 				if game.has_method("share_vehicles"):
@@ -909,6 +943,10 @@ func _receive(m: Dictionary) -> void:
 				team_scores = [int(ts[0]), int(ts[1])]
 			_take_bot_teams(m.get("bt"))
 			_take_rules(m)
+			coop = bool(m.get("iv", false))
+			difficulty = clampi(int(m.get("df", 0)), 0, 2)
+			if coop and game.invasion and not _in_match():
+				game.invasion.net_room(int(m.get("iw", 0)), int(m.get("ik", 0)))
 			match_id = int(m.get("mid", match_id))
 			match_clock = maxf(0.0, float(m.get("clk", 0.0)))
 			match_over = bool(m.get("over", false))
@@ -917,6 +955,8 @@ func _receive(m: Dictionary) -> void:
 		"cfg":
 			if from == host_id:
 				_take_bot_teams(m.get("bt"))
+				if m.has("df"):
+					difficulty = clampi(int(m.df), 0, 2)
 				if m.has("fl"):
 					_take_rules(m)
 				configure(bool(m.get("tm", false)), int(m.get("n", 0)), int(m.get("k", 1)), false)
@@ -947,6 +987,11 @@ func _receive(m: Dictionary) -> void:
 				changed.emit()
 		"arena":
 			if from == host_id and _accept_map(m):
+				var was_coop := coop
+				coop = bool(m.get("iv", false))
+				difficulty = clampi(int(m.get("df", 0)), 0, 2)
+				if coop != was_coop:
+					refresh()
 				if not _in_match() or m.get("lobby", false):
 					_room_selection(m)
 					return
@@ -984,6 +1029,11 @@ func _receive(m: Dictionary) -> void:
 				if team != p.team:
 					p.team = team
 					refresh()
+				# Invasion: whether they are down, and how long their spawn protection runs.
+				var inv_state = m.get("iv", null)
+				if inv_state is Array and inv_state.size() == 2:
+					p.down = bool(inv_state[0])
+					p.grace = clampf(float(inv_state[1]), 0.0, 10.0)
 		"bs":
 			if from != host_id or authority():
 				return
@@ -1093,6 +1143,21 @@ func _receive(m: Dictionary) -> void:
 				if m.has("x"):
 					at = _vector(m.get("x"))
 				_record(victim, int(m.get("by", 0)), bool(m.get("hs", false)), at)
+		"ia":
+			# The host's alien swarm. Only while an invasion is running here too.
+			if from == host_id and not authority() and game.invasion and game.invasion.active:
+				game.invasion.net_apply(m, Time.get_ticks_msec())
+		"ih":
+			# A client's shot against an alien: the host owns the aliens' health.
+			if authority() and game.invasion and game.invasion.active and from != my_id:
+				game.invasion.net_shot(from, int(m.get("a", 0)), clampf(float(m.get("d", 0.0)), 0.0, 400.0), bool(m.get("h", false)), _vector(m.get("o")))
+		"is":
+			# A client's explosion: the host decides what it hurts.
+			if authority() and game.invasion and game.invasion.active and from != my_id:
+				game.invasion.splash(_vector(m.get("o")), clampf(float(m.get("r", 0.0)), 0.5, 30.0), clampf(float(m.get("d", 0.0)), 0.0, 400.0))
+		"ie":
+			if from == host_id and game.invasion and game.invasion.active:
+				game.invasion.net_event(m)
 		"restart":
 			# Only the host decides when a match starts over.
 			if from != host_id or not _accept_map(m) or (game.game_state != "title" and int(m.a) != game.arena_choice):
@@ -1160,6 +1225,6 @@ func _add_peer(id: int, slot: int, is_bot: bool) -> void:
 	# Shots still hit them, but you walk through: two people arriving on one spot would
 	# otherwise climb each other into the sky.
 	game.player.add_collision_exception_with(body)
-	peers[id] = {"body": body, "rig": rig, "tag": tag, "slot": slot, "team": slot % 2, "playing": false, "position": GONE, "yaw": 0.0, "crouch": false, "bot": is_bot, "trail": [], "offset": INF, "jitter": 0.0, "look": [], "parts": {}, "walk": {}, "was": GONE, "height": 1.0}
+	peers[id] = {"body": body, "rig": rig, "tag": tag, "slot": slot, "team": slot % 2, "playing": false, "position": GONE, "yaw": 0.0, "crouch": false, "bot": is_bot, "trail": [], "offset": INF, "jitter": 0.0, "look": [], "parts": {}, "walk": {}, "was": GONE, "height": 1.0, "down": false, "grace": 0.0}
 	scores[id] = int(scores.get(id, 0))
 	_dress_peer(id, Fighter.bot_look(id - FIRST_BOT) if is_bot else Fighter.default_look())

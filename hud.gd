@@ -366,7 +366,7 @@ func _draw_invasion() -> void:
 	_text(Vector2(middle, 58), line, 13, Color(BONE, 0.8), 1)
 	_text(Vector2(middle - 160, 38), "KILLS %d" % inv.kills, 15, ACID, 2)
 	_text(Vector2(middle + 160, 38), "DOWNS %d" % inv.deaths, 15, HURT)
-	if not inv.down and is_instance_valid(inv.shooter):
+	if not inv.down and (is_instance_valid(inv.shooter) or inv.net_lock > 0.0):
 		_text(Vector2(middle, size.y * 0.36), "DRONE LOCK   /   MOVE", 21, HURT, 1, words)
 	elif not inv.down and inv.phase == "fight" and inv.to_spawn == 0 and left in [1, 2, 3]:
 		var nearest := INF

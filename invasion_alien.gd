@@ -29,6 +29,15 @@ var last_spot := Vector3.INF
 var clean := 0.0
 var motion_time := 0.0
 
+# Online co-op. The host thinks for the alien; a client only copies where it is.
+var net_id := 0             # the id the host gave it (0 offline and on the host before sending)
+var target_id := 0          # which player it chases: 0 is this machine's own player (host only)
+var lock_id := 0            # which player the drone's beam lock is on (host, ranged kinds)
+var net_pos := Vector3.ZERO
+var net_yaw := 0.0
+var net_flags := 0          # 1 attacking, 2 dying
+var net_seen := 1.0         # seconds of grace before a missed bundle removes the alien
+
 func setup(config: Dictionary, boss_of: InvasionDirector, at: Vector3, scale_hp: float, scale_speed: float) -> void:
 	kind = config.duplicate()
 	director = boss_of
@@ -74,6 +83,11 @@ func _play(key: String, rate: float = 1.0, blend: float = 0.2) -> void:
 func civilian_hurt(amount: float, _origin: Vector3, head: bool = false) -> void:
 	if not alive:
 		return
+	# A client does not own the aliens' health: its shot is told to the host, and the
+	# hitmarker it saw was drawn by the gun. The host's copy here is the real one.
+	if director != null and director.game.mp.connected() and not director.game.mp.authority():
+		director.client_hit(self, amount, head)
+		return
 	health -= amount * (2.0 if head else 1.0)
 	director.note_hit(self, head)
 	if health <= 0.0:
@@ -100,17 +114,7 @@ func _die() -> void:
 ## One physics step, called by the director only while the match is running.
 func step(delta: float) -> void:
 	if mode == "dead":
-		velocity.y -= GRAVITY * delta
-		velocity.x = 0.0
-		velocity.z = 0.0
-		move_and_slide()
-		if kind.clips.death.is_empty():
-			model.scale.y = move_toward(model.scale.y,0.08,delta*2.0)
-		clean -= delta
-		if clean < 1.5:
-			model.position.y -= delta * float(kind.height) * 0.8   # sinks away
-		if clean <= 0.0:
-			queue_free()
+		decay_dead(delta)
 		return
 	motion_time += delta
 	if kind.get("hover",false):
@@ -119,7 +123,7 @@ func step(delta: float) -> void:
 		model.rotation.x = -0.36*sin(PI*attack_left/kind.length) if mode=="attack" else 0.0
 	cooldown = maxf(0.0, cooldown - delta)
 	hit_left = maxf(0.0, hit_left - delta)
-	var target: Vector3 = director.target_point()
+	var target: Vector3 = director.target_point_for(self)
 	var has_target: bool = target != Vector3.INF
 	var to_target := target - global_position if has_target else Vector3.ZERO
 	var flat := Vector2(to_target.x, to_target.z)
@@ -163,7 +167,7 @@ func step(delta: float) -> void:
 		if stalled_time >= 9.0:
 			stalled_time = 0.0
 			if not director.can_see(global_position + Vector3.UP, target):
-				var alternate: Vector3 = director._spawn_spot(kind)
+				var alternate: Vector3 = director._spawn_spot(kind, target_id)
 				if alternate.is_finite() and alternate.distance_squared_to(global_position)>25:
 					global_position = alternate
 					velocity = Vector3.ZERO
@@ -202,7 +206,68 @@ func _pick_route(target: Vector3) -> void:
 	var flat := Vector2(target.x - here.x, target.z - here.z).length()
 	if flat < 4.0 and absf(target.y - here.y) < 2.0 and director.can_see(here + Vector3.UP * 0.8, target):
 		return
-	route_to = director.path_step(here, target)
+	route_to = director.path_step(here, target, target_id)
+
+# ---- the client's copy: follow the host's word, and never think
+
+## One mirror step: ease to the last position the host sent, and animate from speed.
+func net_step(delta: float) -> void:
+	if mode == "dead":
+		decay_dead(delta)
+		return
+	if net_flags & 2:
+		net_die()
+		return
+	var before := global_position
+	if global_position.distance_to(net_pos) > 8.0:
+		global_position = net_pos   # a recovery teleport, not a walk
+	else:
+		global_position = global_position.lerp(net_pos, clampf(delta * 12.0, 0.0, 1.0))
+	rotation.y = lerp_angle(rotation.y, net_yaw, clampf(delta * 10.0, 0.0, 1.0))
+	if kind.get("hover", false):
+		motion_time += delta
+		model.position.y = 0.09 * sin(motion_time * 4.0)
+	if net_flags & 1:
+		_play("attack", 1.0, 0.1)
+		return
+	var moved := (global_position - before).length() / maxf(delta, 0.001)
+	if moved > float(kind.run_above) and kind.clips.get("run", "") != "":
+		_play("run", clampf(moved / float(kind.walk_speed), 0.7, 1.6))
+	elif moved > 0.4:
+		_play("walk", clampf(moved / float(kind.walk_speed), 0.7, 1.6))
+	else:
+		_play("idle")
+
+## The host says this one died: the same body the players saw goes down, without
+## touching the wave's bookkeeping (the kill count travels with the bundle).
+func net_die() -> void:
+	if mode == "dead":
+		return
+	alive = false
+	mode = "dead"
+	collision_layer = 0
+	collision_mask = 1
+	velocity = Vector3.ZERO
+	clip = ""
+	_play("death", 1.0, 0.08)
+	clean = 4.0 if not kind.clips.death.is_empty() else 1.8
+	if anim and kind.clips.get("death", "") != "" and anim.has_animation(kind.clips.death):
+		clean += anim.get_animation(kind.clips.death).length
+	director.game._play_cue_3d("gore", global_position)
+
+## What a dead body does while it is still on screen (shared with the host's death).
+func decay_dead(delta: float) -> void:
+	velocity.y -= GRAVITY * delta
+	velocity.x = 0.0
+	velocity.z = 0.0
+	move_and_slide()
+	if kind.clips.death.is_empty():
+		model.scale.y = move_toward(model.scale.y, 0.08, delta * 2.0)
+	clean -= delta
+	if clean < 1.5:
+		model.position.y -= delta * float(kind.height) * 0.8   # sinks away
+	if clean <= 0.0:
+		queue_free()
 
 func _face(aim: Vector2, delta: float, rate: float) -> void:
 	if aim.length() < 0.05:

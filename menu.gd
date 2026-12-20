@@ -158,6 +158,9 @@ func open_named(name: String) -> void:
 		"multiplayer_roam":
 			mp_kind = "roam"
 			open("multiplayer")
+		"multiplayer_coop":
+			mp_kind = "coop"
+			open("multiplayer")
 		"singleplayer_arena":
 			_singleplayer_arena()
 		"options_controls_pad":
@@ -426,6 +429,11 @@ func _step_map(index: int, step: int) -> int:
 	var list := _collection(is_world(index))
 	return list[posmod(list.find(index) + step, list.size())]
 
+# The next or previous arena the swarm knows, for co-op rooms.
+func _step_inv_map(index: int, step: int) -> int:
+	var list: Array = InvasionDirector.MAPS.keys()
+	return list[posmod(list.find(index) + step, list.size())]
+
 func _remembered(world: bool) -> int:
 	var index: int = game.settings.last_world if world else game.settings.last_arena
 	return index if maps_of(world).has(index) else maps_of(world)[0]
@@ -640,8 +648,10 @@ func _main_page() -> void:
 	_entry("ARENA", "FRIENDS AND BOTS  •  TEAMS", func():
 		mp_kind = "arena"
 		open("multiplayer"), ARENA)
-	# The campaign has no networking behind it yet: shown, and honest about it.
-	var coop := _entry("CO-OP", "JOURNEY FOR UP TO 6  •  NOT BUILT YET", func(): pass, WORLD, false)
+	# Invasion co-op: the survival mode together, host-run aliens (invasion.gd).
+	var coop := _entry("CO-OP", "ALIEN INVASION  •  1-6 PLAYERS", func():
+		mp_kind = "coop"
+		open("multiplayer"), ACID)
 	coop.name = "CO-OP"
 	var free_roam := _entry("FREE ROAM", "THE CITY  •  TEAMS OR FREE FOR ALL", func():
 		mp_kind = "roam"
@@ -1803,6 +1813,10 @@ func _singleplayer_arena() -> void:
 
 func _play_page() -> void:
 	var mp = game.mp
+	# An Invasion co-op room has its own setup: the swarm's maps and a difficulty, people only.
+	if mp.connected() and mp.coop:
+		_coop_play_page()
+		return
 	var host: bool = mp.authority()
 	var index: int = selection()
 	var world := is_world(index)
@@ -1903,10 +1917,49 @@ func _play_page() -> void:
 			mp.leave()
 		open("main"), 34, 17)
 
+# The room setup for an Invasion co-op room: which map the swarm takes and how hard it bites.
+func _coop_play_page() -> void:
+	var mp = game.mp
+	var host: bool = mp.authority()
+	var index: int = selection()
+	if not InvasionDirector.MAPS.has(index):
+		index = InvasionDirector.MAPS.keys()[0]
+	if mp.connected():
+		_title("ROOM " + mp.room.to_upper(), 34, "%d %s HERE  •  %s" % [mp.player_count(), "PLAYER" if mp.player_count() == 1 else "PLAYERS", "YOU HOST" if host else "THE HOST SETS THE MATCH"], ACID)
+	else:
+		_title("ALIEN INVASION", 40, "Survive the waves together.", ACID)
+	if not note.is_empty():
+		_label(column, note, 16, ARENA)
+	_label(column, "INVASION CO-OP  •  WAVES THAT ONLY GROW  •  DOWN 30 SECONDS", 15, ACID.lightened(0.2), true)
+	_card(column, "map_card", index, "MAP", map_info(index).name, InvasionDirector.MAPS.get(index, ""), func():
+		game._choose_arena(_step_inv_map(index, 1)), 92).disabled = not host
+	_choice("map", "MAP", "%d OF %d" % [InvasionDirector.MAPS.keys().find(index) + 1, InvasionDirector.MAPS.size()], func(step):
+		game._choose_arena(_step_inv_map(index, step)), host)
+	var names := ["STANDARD", "HARD", "BRUTAL"]
+	_choice("difficulty", "DIFFICULTY", names[mp.difficulty], func(step):
+		mp.set_difficulty(posmod(mp.difficulty + step, names.size()))
+		game.settings.save()
+		open("play"), host)
+	_label(column, "EVERYONE NEEDS THE SAME BUILD  •  HOLD OUT TOGETHER", 13, DIM)
+	_gap(2)
+	var go := _primary("START MATCH", game._start_match, ACID)
+	go.name = "start"
+	go.disabled = not mp.can_start()
+	if go.disabled:
+		go.text = "MAP LIST MISMATCH" if mp.catalog_mismatch else "WAITING FOR HOST"
+	go.grab_focus()
+	_fighter_panel()
+	_button(column, "LEAVE ROOM" if mp.connected() else "BACK", func():
+		if mp.connected():
+			mp.leave()
+		open("main"), 34, 17)
+
 func _multiplayer_page() -> void:
 	var roam: bool = mp_kind == "roam"
-	_title("FREE ROAM" if roam else "MULTIPLAYER ARENA", 40,
-		"The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players.", kind_color(roam))
+	var cooping: bool = mp_kind == "coop"
+	_title("ALIEN INVASION" if cooping else ("FREE ROAM" if roam else "MULTIPLAYER ARENA"), 40,
+		"Survive the waves together. Up to 6 players." if cooping else ("The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players."),
+		ACID if cooping else kind_color(roam))
 	if not game.mp.problem.is_empty():
 		_label(column, game.mp.problem, 16, ARENA, true)
 	_label(column, "ROOMS OPEN NOW", 14, DIM, true)
@@ -1935,13 +1988,22 @@ func _multiplayer_page() -> void:
 	password_input.text = typed_password
 	password_input.text_changed.connect(func(text): typed_password = text)
 	# What a new room will play. Joining a room that has people in it uses theirs.
-	if new_map < 0 or new_map >= JOURNEY or is_world(new_map) != roam:
-		new_map = _remembered(roam)
+	if cooping:
+		if not InvasionDirector.MAPS.has(new_map):
+			new_map = InvasionDirector.MAPS.keys()[0]
+	else:
+		if new_map < 0 or new_map >= JOURNEY or is_world(new_map) != roam:
+			new_map = _remembered(roam)
 	var world := roam
 	_label(column, "IF YOU ARE MAKING IT, IT PLAYS", 13, DIM, true)
-	_choice("new_map", "WORLD" if world else "ARENA", map_info(new_map).name, func(step):
-		new_map = _step_map(new_map, step)
-		open("multiplayer"), maps_of(world).size() > 1, kind_color(world).lightened(0.3))
+	if cooping:
+		_choice("new_map", "MAP", map_info(new_map).name, func(step):
+			new_map = _step_inv_map(new_map, step)
+			open("multiplayer"), true, ACID.lightened(0.3))
+	else:
+		_choice("new_map", "WORLD" if world else "ARENA", map_info(new_map).name, func(step):
+			new_map = _step_map(new_map, step)
+			open("multiplayer"), maps_of(world).size() > 1, kind_color(world).lightened(0.3))
 	_gap(4)
 	_primary("GO", func(): _join(room_input.text))
 	_button(column, "BACK", func():
@@ -2003,6 +2065,10 @@ func show_rooms(rooms) -> void:
 			if int(entry.get("cv", MapCatalog.VERSION)) != MapCatalog.VERSION: continue
 			if kind >= 0 and (is_world(kind) != (mp_kind == "roam") or kind >= JOURNEY):
 				continue
+			# Invasion co-op rooms are their own list, and stay out of the arena and roam lists.
+			var room_coop := int(entry.get("iv", 0)) == 1
+			if room_coop != (mp_kind == "coop"):
+				continue
 			_room_row(entry)
 			shown += 1
 	if shown == 0:
@@ -2053,6 +2119,8 @@ func _room_row(entry: Dictionary) -> void:
 	_label(words, map_label(index) if known else "MAP NOT KNOWN", 12, accent.lightened(0.25), true)
 	var count := _label(row, "%s%d / %d%s" % ["PASSWORD    " if locked else "", here, most, "  FULL" if here >= most else ""], 14, DIM.lightened(0.2), true)
 	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if int(entry.get("iv", 0)) == 1:
+		title.text = "INVASION  •  " + room_name.to_upper()
 
 func _process(delta: float) -> void:
 	# The fighter turns on every page that shows one. In the creator it can be dragged, and it breathes

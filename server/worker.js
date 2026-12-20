@@ -10,10 +10,13 @@ const CLIENT_TYPES = new Set([
   'adm', 'admins',
   'cs', 'ce', 'cd', 'cr', 'mh', 'mm', 'ml',
   've', 'vl', 'vo', 'vsync', 'vt', 'vh', 'vd', 'vx', 'vr',
+  'ia', 'ie', 'ih', 'is',
 ]);
 // Only the longest-standing player (the host) speaks for the match, the bots and the vehicles. The
 // clients check this too; refusing here keeps a modified client from even reaching the others.
-const HOST_ONLY = new Set(['arena', 'admins', 'bs', 'cfg', 'rules', 'sync', 'restart', 'sc', 'end', 'ml', 'vo', 'vsync', 'vd', 'vx', 'vr']);
+// Invasion co-op: `ia` is the host's alien bundle, `ie` its one-off events; `ih`/`is` are a
+// client's shots and explosions for the host, who owns the aliens' health.
+const HOST_ONLY = new Set(['arena', 'admins', 'bs', 'cfg', 'rules', 'sync', 'restart', 'sc', 'end', 'ml', 'vo', 'vsync', 'vd', 'vx', 'vr', 'ia', 'ie']);
 // Per connection: a bucket of messages that refills at RATE a second up to BURST. A full room at the
 // normal rates sends about 20 position updates, 20 for each vehicle it drives and a few shots a second.
 const RATE = 160;
@@ -63,6 +66,8 @@ export class Room {
         // Which map the host has picked, so the room list can say. -1 until they do.
         cv: (await this.ctx.storage.get('cv')) ?? 1,
         arena: (await this.ctx.storage.get('arena')) ?? -1,
+        // 1 when the room plays Invasion co-op.
+        iv: (await this.ctx.storage.get('iv')) ?? 0,
       });
     }
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
@@ -122,7 +127,7 @@ export class Room {
     if (HOST_ONLY.has(m.t) && id !== host) return;
     m.from = id; // stamped here, so nobody can speak as somebody else
     // Only the host's choice counts, as it does for the other players.
-    if (m.t === 'arena' && id === host) await this.ctx.storage.put({arena: m.a | 0, cv: m.cv | 0});
+    if (m.t === 'arena' && id === host) await this.ctx.storage.put({arena: m.a | 0, cv: m.cv | 0, iv: (m.iv | 0) || 0});
     if (m.to) {
       const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === (m.to | 0));
       try { target?.send(JSON.stringify(m)); } catch { /* gone */ }
@@ -160,7 +165,7 @@ export class Lobby {
       const room = this.env.ROOMS.get(this.env.ROOMS.idFromName(name));
       const info = await (await room.fetch('https://room/info')).json();
       if (!info.n) await this.ctx.storage.delete(key);
-      return { name, n: info.n, max: MAX_ROOM, locked: info.locked, arena: info.arena, cv: info.cv };
+      return { name, n: info.n, max: MAX_ROOM, locked: info.locked, arena: info.arena, cv: info.cv, iv: info.iv };
     }));
     return Response.json(
       { rooms: rooms.filter((r) => r.n).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)) },

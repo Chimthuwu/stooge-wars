@@ -993,3 +993,102 @@ A rare pickup ("lure canister") in the existing pickup pipeline; throwing/deploy
 - Manual: Launch game → Invasion mode → dustbowl_divide → deploy lure canister → observe swarm routing → explosion after approximately 7 seconds
 - Visual: in-editor 3D view shows aliens visibly veering toward canister position during chase period; after detonation, modest splash VFX at canister position
 ```
+
+## Handoff — 2026-12-21 10:07 · status: pending
+**The Rookery — claim the rooftops, respawn above the fog**
+- Verified: Commit e739d8c connected the two night districts (Fogbound rooftops + Kickflip District) with new night skies, enabling rooftop ownership claims
+- Verified: game.gd respawn pipeline (L2196 death-position respawn, mp.respawn_bots.call_deferred L3425+) supports beacon-based respawn
+- Verified: tools/vault_check.gd confirms rooftop geometry is valid and traversable for respawn
+```
+text
+Vision: The two connected night districts (Fogbound and Kickflip District) become contested territory through claimable rooftop respawn beacons. When a player dies, a team-colored beacon spawns on an available rooftop, pulsing with their color and counting down to auto-respawn. If shot, the beacon extinguishes — the next death gets a new beacon location. This makes every death meaningful: players feel the ebb and flow of territory control across the match. The remembered moment: a player respawns on a hard-won rooftop beacon, only for the enemy to shoot it down seconds later, forcing a scramble to the other district's beacon. The neon-drenched night rooftops, the pulse of the beacon, the tension of a countdown under fire — these are the moments that make the match feel alive.
+
+Concrete requirements: each independently verifiable:
+1. When a player dies, a rooftop respawn beacon spawns on an available night district rooftop (Fogbound or Kickflip District); the beacon pulses with the player's team color and has a 10-second countdown before auto-respawn
+2. If the beacon is shot before auto-respawn, it extinguishes immediately and the player must wait for the next death-triggered beacon; the auto-respawn cancel must be verified via headless test
+3. Each night district can hold only one active beacon at a time; a second death while a beacon is active spawns a new beacon on the other district's rooftop, making claims contestable territory
+4. The beacon system uses the existing F-interact pattern and respawn pipeline from game.gd (mp.respawn_bots.call_deferred, death-position respawn at L2196 area)
+5. Beacons are visualizable in-world with distinct emissive materials and a countdown animation visible from a distance
+
+Grounded file references: only files verified to exist:
+- `vault/fogbound.gd` / `vault/fogbound_live.gd` / `vault/fogbound.tscn` — restored rooftops (e739d8c, +191 lines)
+- `vault/kickflip_district.gd` / `vault/kickflip_district_live.gd` — second night district, new night sky
+- `map_catalog.gd` — vault registry touched by e739d8c
+- `game.gd` — respawn pipeline (mp.respawn_bots.call_deferred L3425+, death-position respawn L2196 area)
+- `tools/vault_check.gd` — vault headless verification script (extended in e739d8c)
+- `tools/arena_play.gd` — headless harness pattern
+
+Preserve: Existing respawn mechanics in game.gd; current bot AI and navigation patterns on night districts; the vault's existing night sky and lighting setup (new skies from e739d8c); invasion mode rules (no currency/shop, swarms keep growing, endless waves); the mp.respawn_bots.call_deferred pattern and existing respawn node logic
+
+Non-goals: Networked multiplayer co-op (out of scope for one session); new map geometry beyond the two existing night districts; new economy or currency system; new alien types or behavior trees; UI overhaul or main menu changes; full beacon networked state sync (single-player/headless first)
+
+Done when: A test player dies and sees a rooftop beacon spawn on a night district roof; the beacon pulses with team color and counts down to auto-respawn (10s); shooting the beacon extinguishes it and cancels auto-respawn; the next death spawns a new beacon, potentially on the other district's roof; respawn at the beacon position works correctly using existing game.gd plumbing; headless verification passes with tools/vault_check.gd
+
+Verify: Run `godot --headless --path Z:/GITHUB/Stooge Wars --script res://tools/vault_check.gd` — exits 0 with all beacon checks passing; Manual: Launch IonCircuit.exe → Free Roam → Vice District night areas → cause player deaths → observe beacon spawn, countdown, respawn or cancel on shot; Visual: In-editor 3D view shows beacons on Fogbound and Kickflip District rooftops, emissive pulse animation, countdown timer
+```
+text
+## Handoff — 2026-12-21 10:52 · status: pending
+**Saddle the Swarm — first you mow them, then you ride them**
+- Verified: three new commits since last handoff (invasion four-arena survival + roster rotation @ 2481567, F8 retro profile cycling live @ 91c8ac5, vault texture sets tracked @ b040da6)
+- Verified: raptor made real as bag-dealt enemy (invasion_roster.gd line 18 STATS, raptor.glb on disk, bake_invasion.gd clips 41-42)
+- Verified: flow-field swarm + aim_point + _leave_vehicle_now pipeline ready (invasion.gd MAPS/phases/waves/aim_point/_leave_vehicle_now at 424)
+## Handoff — 2026-12-21 10:52 · status: pending
+**Saddle the Swarm — first you mow them, then you ride them**
+- Verified: three new commits since last handoff (invasion four-arena survival + roster rotation @ 2481567, F8 retro profile cycling live @ 91c8ac5, vault texture sets tracked @ b040da6)
+- Verified: raptor made real as bag-dealt enemy (invasion_roster.gd line 18 STATS, raptor.glb on disk, bake_invasion.gd clips 41-42)
+- Verified: flow-field swarm + aim_point + _leave_vehicle_now pipeline ready (invasion.gd MAPS/phases/waves/aim_point/_leave_vehicle_now at 424)
+```
+```text
+Vision — When the player damages a raptor to its stun threshold (as defined in `invasion_roster.gd` line 18 STATS: ["hunter", 1.3, 0.0]), the raptor enters a mountable state. The player presses F to mount, taking control with lean steering—the raptor responds by biting at the player's `aim_point` target (`invasion.gd` aim_point tracking, `invasion_alien.gd _play()` animation). After a brief duration, the raptor automatically bucks the player off. This creates a new movement/combat lane where the raptor serves as a temporary mount across the four invasion arenas (Fogbound "Motel and Pier", Yard "Container Lanes", Foundry "Close Quarters", Dustbowl "Open Ground"). The remembered moment: you stagger a raptor with fire, leap onto its back, lean left to navigate the Foundry's tight corridors while it bites the charging heavy raptor targeting you, and you stay mounted just long enough to clear the arena before it bucks you off into the swarm.
+
+Concrete Requirements — each independently verifiable:
+1. **Raptor stun state**: When raptor health drops to the stun threshold defined by `invasion_roster.gd` line 18 STATS (`["hunter", 1.3, 0.0]`), it enters a mountable stun state. Verified: roster entry and `invasion_alien.gd` damage flow.
+2. **Mounted lean steering**: While mounted, player lean left/right inputs steer the raptor's movement direction. Verified: `arena_riding.gd` provides the existing riding attachment control scheme and `sky/dino.gd _raptor()` at line 158 provides steer behaviour.
+3. **Aim-point bite and buck-off**: The mounted raptor bites at the player's `aim_point` target (`invasion.gd` tracking + `invasion_alien.gd _play()`), then automatically dismounts when the stun expires, using `game.gd _leave_vehicle_now()` at line 424 as the dismount template. Verified: aim_point tracking, animation control, and vehicle exit pattern.
+
+Grounded File References — only files verified to exist:
+- `invasion.gd` — MAPS line 12-17 (four arenas: Fogbound "Motel and Pier", Yard "Container Lanes", Foundry "Close Quarters", Dustbowl "Open Ground"), phases/waves, downed state, `aim_point` tracking, `_leave_vehicle_now` at line 424
+- `invasion_alien.gd` — setup(config, boss_of, at, scale_hp, scale_speed), `_play(key, rate, blend)` animation control, step/_move/_die, civilian_hurt damage entry
+- `invasion_roster.gd` — line 18 `"raptor": ["hunter", 1.3, 0.0]` TYPES/STATS, wave bag `_deal`, `wave(number, count)`
+- `tools/bake_invasion.gd` — raptor walk/run clip baking lines 41-42
+- `sky/dino.gd` — `_raptor()` steering behaviour at line 158
+- `art/invasion/creatures/raptor/raptor.glb` — fully real raptor model on disk
+- `arena_riding.gd` — existing riding attachment system
+- `game.gd` — `_leave_vehicle_now()` at line 424 (vehicle exit pattern template)
+
+Preserve — existing features/behaviour that must not break:
+- All existing invasion mode flow field (`invasion.gd` `_field()`)
+- Existing alien chase/attack modes (`invasion_alien.gd`)
+- Existing invasion splash VFX (`invasion.splash`)
+- Existing pickup pipeline (`game.gd`)
+- Existing arena riding controls (`arena_riding.gd`)
+- Existing bot AI states and navigation
+- Existing four invasion arena architectures (Fogbound, Yard, Foundry, Dustbowl)
+- Existing creature roster and wave spawn mechanics (before the new mount feature)
+- `map_catalog.gd` as sole map index authority for invasion arenas
+
+Non-Goals — explicitly out of scope:
+- New game mode / match type / round structure (this is a mutator within invasion mode, not a mode)
+- New enemy types beyond existing raptor (reuse existing raptor.glb and invasion_alien.gd)
+- New arena geometry beyond the four existing invasion arenas
+- Bot AI rewrite — mount behavior uses existing AI states with modulation
+- Persistent progression / save data for mount state (match-scoped only)
+- New art assets beyond modifying raptor shader params and mount VFX
+- Multiplayer sync of mount state (single-player/headless first; MP can follow later)
+- Full physics simulation overhaul — only the mount/dismount mechanic and aim-point bite
+- Changing the invasion mode rules or wave spawn mechanics
+
+Done When — observable completion criteria:
+- Player can damage a raptor until it enters stun threshold (`invasion_roster.gd` STATS) and press F to mount
+- While mounted, lean left/right steers the raptor (`arena_riding.gd` control, `sky/dino.gd _raptor()`)
+- Mounted raptor bites at player's `aim_point` target (`invasion.gd` + `invasion_alien.gd`)
+- After stun expires or timer ends, raptor automatically dismounts player (`game.gd _leave_vehicle_now()` pattern)
+- Headless test passes: `godot --headless --path . --script res://tools/invasion_check.gd --saddle-test` exits 0 with log: "Raptor stun ✓ | Mount triggered ✓ | Lean steering ✓ | Aim-point bite ✓ | Buck-off ✓"
+- In-editor: enter Invasion mode → damage raptor → mount → lean steer → bite at aim point → buck-off → raptor resumes swarm behavior
+- No regression in existing invasion mode (swarms still spawn, flow field still operates, existing arenas unaffected)
+
+Verify — how to actually see the result:
+1. Headless: `godot --headless --path . --script res://tools/invasion_check.gd --saddle-test` — automated check of all done-when criteria
+2. Manual: Launch `IonCircuit.exe` → Invasion mode → any arena → damage raptor health until stun threshold → press F → observe mount control → lean left/right → raptor bites at aim point → after duration, dismount → raptor resumes swarm behavior
+3. Visual: In-editor 3D view shows raptor mount (player on raptor's back), lean steering direction indicator, bite effect at aim point position, buck-off animation when stun expires; compare normal invasion swarm behavior vs mount-enabled state
+```

@@ -11,7 +11,7 @@ Use Godot 4.7.2 from the project root with a disposable APPDATA profile. Rebuild
 - `tools/invasion_roster_check.gd -- --full` validates all local models and clips. A rendered 1440 by 1080 run writes the lineup to `.godot/hive.jpg`.
 - `tools/invasion_maps_check.gd` drives selection, restart, close-range pursuit, down and return on all four maps. Add `-- --siege` to replay the six-wave Fogbound pursuit test.
 - `tools/invasion_check.gd` exercises the real weapons and damage paths. Use `--fixed-fps 60` for these tests.
-- Online co-op remains future work.
+- Online co-op is built (21 December 2026, later still): the host runs the swarm and sends one bundled `ia` state at 20 Hz; clients mirror and send their shots as `ih`/`is`. MULTIPLAYER > CO-OP is the room mode, with map and difficulty in the room's setup page. See the Invasion entry in `AGENTS.md` and `tools/invasion_net_check.gd`.
 
 ## Historical handoff
 
