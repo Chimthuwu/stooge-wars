@@ -3428,6 +3428,7 @@ func _start_match() -> void:
 	bot_projectiles.clear()
 
 	_restore_player_spawn()
+	await _warm_flashlight()
 
 	fire_wait = 0.0
 	rocket_wait = 0.0
@@ -4387,6 +4388,89 @@ func _restore_player_spawn() -> void:
 	camera.make_current()
 	game_state = "playing"
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+# The Compatibility renderer builds the lit shader variants the first time a spot light is in
+# view: a ~150 ms hitch on the cold press of F, and every press after it cheap. A spot at the
+# spawn only sees its courtyard, so instead show one small box per way the scene's materials
+# are drawn, out in empty sky with the torch on, while the loading page covers the screen.
+# Targeted on purpose: the browser's WarmUp rebuilds the whole arena and is not wanted here.
+func _warm_flashlight() -> void:
+	if flashlight == null or DisplayServer.get_name() == "headless" or OS.has_feature("web"):
+		return
+	warming = true
+	var kept := camera.transform
+	flashlight.visible = false
+	# Only the camera moves (the torch is its child); the player never leaves the spawn.
+	camera.global_position = Vector3(0, 3000, 0)
+	camera.global_rotation = Vector3.ZERO
+	var materials: Array = []
+	_warm_materials(self, {}, materials)
+	var box := BoxMesh.new()
+	box.size = Vector3(0.22, 0.22, 0.22)
+	var table := Node3D.new()
+	add_child(table)
+	var eye := camera.global_transform
+	for i in materials.size():
+		var piece := MeshInstance3D.new()
+		piece.mesh = box
+		piece.material_override = materials[i]
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var col := i % 16
+		var row := (i / 16) % 12
+		piece.position = eye.origin - eye.basis.z * 4.0 + eye.basis.x * (col - 7.5) * 0.27 + eye.basis.y * (row - 5.5) * 0.27
+		table.add_child(piece)
+	flashlight.visible = true
+	for i in 3:
+		await get_tree().process_frame
+	flashlight.visible = false
+	await get_tree().process_frame
+	table.queue_free()
+	await get_tree().process_frame
+	camera.transform = kept
+	warming = false
+
+# One material per distinct way of drawing (shader code, or a BaseMaterial3D's switches and
+# texture slots; colours and amounts share a variant), from every visible mesh in the scene.
+func _warm_materials(node: Node, seen: Dictionary, out: Array) -> void:
+	if node is MeshInstance3D and node.mesh != null:
+		var mats: Array = []
+		if node.material_override != null:
+			mats.append(node.material_override)
+		else:
+			for i in node.mesh.get_surface_count():
+				var own: Material = node.get_surface_override_material(i)
+				mats.append(own if own != null else node.mesh.surface_get_material(i))
+		for material in mats:
+			if material == null:
+				continue
+			var key = null
+			if material is ShaderMaterial and material.shader != null:
+				key = material.shader.code.hash()
+			elif material is BaseMaterial3D:
+				key = str(WarmUp._way(material))
+			else:
+				continue
+			if not seen.has(key):
+				seen[key] = true
+				out.append(material)
+	elif node is MultiMeshInstance3D and node.multimesh != null and node.multimesh.mesh != null:
+		var mesh: Mesh = node.multimesh.mesh
+		for i in mesh.get_surface_count():
+			var material: Material = node.material_override if node.material_override != null else mesh.surface_get_material(i)
+			if material == null:
+				continue
+			var key = null
+			if material is ShaderMaterial and material.shader != null:
+				key = material.shader.code.hash()
+			elif material is BaseMaterial3D:
+				key = str(WarmUp._way(material))
+			if key != null and not seen.has(key):
+				seen[key] = true
+				out.append(material)
+	for child in node.get_children():
+		if child.name == "WarmFlashlightTable":
+			continue
+		_warm_materials(child, seen, out)
 
 func _refill() -> void:
 	health = 100

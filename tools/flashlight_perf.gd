@@ -1,23 +1,24 @@
 extends SceneTree
 # What one flashlight toggle costs: the frame times right after it flips, cold (the first
-# toggle since the process started) and then repeated. The game's own toggle only sets
+# toggle after a real match start) and then repeated. The game's own toggle only sets
 # flashlight.visible, so this measures the same path the F key takes.
 #
-#   godot --path . --resolution 1280x720 --script res://tools/flashlight_perf.gd
+#   godot --path . --script res://tools/flashlight_perf.gd
 #
 # Prints one line per toggle: the frame at the flip and the worst frame in the 30 after it.
 # Windowed on purpose — a headless run has no GPU to pay the cost on.
 
 var game: Node
 var frame := 0
-var phase := 0            # 0 build, 1 settle, 2..: toggling rounds
+var phase := 0            # 0 wait, 1 start match, 2 wait playing, 3 settle, 4..: toggling
 var round_index := 0
 var capture_left := 0
 var capture_on := false
 var results: Array = []
 var pending: Array = []   # frame deltas of the current capture window
+var started := false
 
-const SETTLE := 90        # frames of stillness before the first toggle
+const SETTLE := 60        # frames of stillness before the first toggle
 const WINDOW := 30        # frames measured after each flip
 
 func _initialize() -> void:
@@ -29,14 +30,26 @@ func _process(delta: float) -> bool:
 	if game.warming:
 		return false
 	if phase == 0:
+		if frame < 3:
+			return false
 		game.game_state = "title"
 		game.mp.bot_count = 0
 		game.mp.vehicles_on = true
 		game.arena_choice = MapCatalog.VICE_DISTRICT
-		game._build_arena()
-		game.game_state = "playing"
-		game.health = 100.0
-		game.player.global_position = Vector3(-150, 2, 0)
+		game._start_match()
+		started = true
+		phase = 1
+		return false
+	if phase == 1:
+		if game.warming or not started:
+			return false
+		phase = 2
+		return false
+	if phase == 2:
+		if game.game_state != "playing" or game.warming:
+			return false
+		# A real match start ran (including the flashlight warm-up). Look down the strip.
+		game.player.global_position = Vector3(-150, 3, 0)
 		game.player.velocity = Vector3.ZERO
 		game.camera.look_at(Vector3(0, 3, 0), Vector3.UP)
 		if is_instance_valid(game.screen):
@@ -45,19 +58,21 @@ func _process(delta: float) -> bool:
 			node.visible = false
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		Engine.max_fps = 0
-		phase = 1
+		phase = 3
+		frame = 0
 		return false
-	if phase == 1:
+	if phase == 3:
+		game.player.velocity = Vector3.ZERO
 		if frame < SETTLE:
 			return false
-		phase = 2
+		phase = 4
 		_begin_toggle()
 		return false
 	if capture_left > 0:
 		pending.append(delta * 1000.0)
 		capture_left -= 1
 		if capture_left == 0:
-			_end_toggle()
+			return _end_toggle()
 		return false
 	return false
 
