@@ -31,7 +31,7 @@ async def relay(ws):
             if len(s) > 4096:
                 oversized.append(m["t"])
                 continue
-            if m["t"] in ["ia", "arena", "sync", "cfg"] and i != 1:
+            if m["t"] in ["ia", "arena", "sync", "cfg", "rules", "restart"] and i != 1:
                 continue
             m["from"] = i
             for k, p in list(clients.items()):

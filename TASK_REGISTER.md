@@ -1,45 +1,19 @@
 # Gameplay expansion register
 
-Baseline 7565d11 on updated main, branch gameplay-expansion-vice. No checktodo.md was found. The source checks below describe that revision. A failing source check means a required capability was missing. Runtime checks are separate.
+Baseline `7565d11` was synced from main before this work. Work branch `gameplay-expansion-vice`. The original `checktodo.md` was absent. Handoff audit separated accepted Scrap Runs from pending, rejected and superseded proposals. The private imported Deck 16 scene exists on this machine.
 
-| Task | Baseline status | Source | Check and evidence |
+| Task | Status | Main files | Verification |
 |---|---|---|---|
-| Zombie Apocalypse | Missing | game.gd, menu.gd, mp.gd | FAIL, no ZombieDirector or page. Require tools/zombie_vice_check.gd |
-| Vice outbreak | Missing | vice_district.gd, vice_life.gd | FAIL, no provider or conversion points. Require zombie_vice_check |
-| Destructibles | Missing | vice_architecture.gd, vice_district.gd | FAIL, no damage wrapper after join_static |
-| Drones | Missing | vice_life.gd | FAIL, _watch uses visual nodes |
-| Dynamic events | Pending | AGENT_HANDOFF.md, game.gd | FAIL, no event restore/net_apply lifecycle |
-| Scrap Runs | Partial | vehicle_blast.gd | FAIL, LIFE expires after seven seconds. Require collision and salvage checks |
-| Persistent gore | Partial | gore.gd, civilians.gd | FAIL, six bodies, circular stains, resting slot reuse |
-| Driven traffic and theft | Missing | vice_life.gd, arena_vehicles.gd | FAIL, highway cars follow clock without seats |
-| Dinosaur roaming | Partial | jurassic/director.gd, jurassic/herds.gd | PASS existing population source check, 47 slots. Require jurassic_dino_check for more packs |
-| Landmark overhaul | Partial | map_catalog.gd, jurassic/island.gd, jurassic/park.gd | PASS symbolic JURASSIC builder and gate/centre functions. FAIL named landmark coverage |
-| Enclosure breaches | Partial | jurassic/park.gd | FAIL two fence calls, no eight-state replication test |
-| Regression | Required | tools/arena_play.gd, tools/invasion_check.gd, tools/invasion_net_check.gd | PASS Invasion 22 and network 22 on base. Arena traversal failed six assertions across Stone Quarry, Lowline and Blackwater Lock |
+| Standalone Zombie Apocalypse | Complete locally | `game.gd`, `menu.gd`, `mp.gd`, `zombie_director.gd` | `zombie_vice_check` passes without arming Arena or Invasion |
+| Vice District outbreak | Complete locally | `vice_zombie_provider.gd`, `zombie_actor.gd`, `vice_district.gd` | Continuous 60 s pressure, three entry sides, noise, civilian and player infection, bite, cap, cleanup pass |
+| Room infection | Complete locally | `mp.gd`, `tools/local_room_check.py`, `tools/zombie_room_check.gd`, `server/worker.js` | Two clients on a loopback relay agree player 2 is infected. Production Worker is not deployed |
+| Other catalogue providers | Experimental, not exposed | `zombie_provider.gd`, `zombie_routes.gd`, `tools/zombie_map_check.gd` | Local probes ran but selection integration was reverted after a multiplayer script parse failure. No map is advertised as enabled |
+| Shops and drones | Complete locally on Vice | `district_damage.gd`, `vice_life.gd` | `living_vice_check` breaks both end drone IDs and a shop, checks collision and restoration |
+| Dynamic event | Complete locally on Vice | `district_damage.gd` | Checkpoint divider toggles and restores independently |
+| Persistent gore | Complete locally | `gore.gd`, `civilians.gd` | More than six civilian deaths and 9,600 stains without overwrite. Gore clears between matches |
+| Living traffic and theft | Complete locally on Vice, road graphs elsewhere | `traffic_director.gd`, `arena_riding.gd` | NPC car motion, theft and driver panic verified. Vehicle checks pass 78 and 52 assertions |
+| Scrap Runs | Complete locally | `wrecks.gd`, `arena_riding.gd`, `game.gd` | Solid persistent wrecks grow as cover, grant a weapon, support bot pickup and clear on reset |
+| Jurassic overhaul | Complete locally for standard Arena | `jurassic/park.gd`, `jurassic/containment.gd`, `jurassic/director.gd`, `jurassic/herds.gd` | Dinosaur gate 44 checks, survival gate 35 checks, 59 animals and eight physical shutters. Local room confirms breach and death replication |
+| Arena and Invasion regression | Passed on test revision | Core arena and Invasion code | `arena_play` 56/56, `invasion_check` 22/22, `invasion_net_check` 22/22, `menu_check` 131/131. Some Godot harnesses emit shutdown resource warnings |
 
-Scrap Runs is accepted. The earlier Scrap Runs and train drafts are superseded. Loading crane and wreck replay were rejected. Other proposals including the revised commuter, blackout, mast, breach, tagging and rex taunt remain pending. The master request promotes dynamic events to scope. FRIEND_IDEAS.md lists destruction and Zombie, plus an unapproved boss concept. Pending proposals supply no completion evidence.
-
-## Vice implementation
-
-In progress in zombie_maps.gd, vice_zombie_provider.gd, zombie_director.gd, zombie_actor.gd, game.gd, mp.gd, menu.gd, civilians.gd and server/worker.js. The first zombie_vice_check passed. Two Godot processes on loopback with tools/zombie_room_check.gd agreed on player 2 turning while player 1 stayed human. Production room listing requires the worker update. Invasion and Invasion networking passed again. All three original traversal failures passed after adding walk_surface.gd. The combined run had two new Vice failures. Restricting foot access preferences to maps using the new surface restored all four Vice assertions in isolation.
-
-## District systems
-
-tools/living_vice_check.gd failed five checks before changes. The implementation uses district_damage.gd, vice_life.gd, gore.gd, civilians.gd, traffic_director.gd, wrecks.gd and arena_riding.gd. The selected shops are the first three clear lots generated by the seeded Vice shop pass. Their AnimatableBody3D parents exclude their meshes from batching. Driver roles transfer to the existing seat table. Verification in progress.
-
-Phase 3 remains closed until the gameplay checks pass. Island support also depends on the island gate.
-
-## Gate evidence before expanding the registry
-
-| Work package | Status | Evidence |
-|---|---|---|
-| Standalone outbreak and Vice | Complete locally | zombie_vice_check passes with Vice as sole enabled provider. Two local Godot processes agree on infection via python tools/local_room_check.py |
-| Persistent blood and corpses | Complete | living_vice_check exceeds both original limits, checks no overwrite and reset. Fighter and infected rigs are retained by Gore until clear |
-| Drones and shops | Complete | living_vice_check destroys both end drone IDs and the first shop, checks removal and restoration. district_damage.gd rebuilds the walking surface on host |
-| Dynamic geometry | Complete for Vice | The emergency checkpoint has separate collision and event runtime. living_vice_check toggles and restores it |
-| Traffic and theft | Complete on road graphs | living_vice_check drives and steals a car, checks bike panic. vehicle_check 78 and vehicle_ride_check 52 passed. Original overhead scenery remains decorative |
-| Scrap Runs | Complete | living_vice_check verifies collision, growth, one player grant, bot priority and cleanup. Use the vehicle interaction within 2 m. The cited add_portal_pickup only sets a sky coordinate. give_weapon is the actual grant. Cover persists after salvage |
-| Core regression | Passed | arena_play 56/56 including all three baseline failures. invasion_check 22/22 and invasion_net_check 22/22. menu_check 131/131. Godot emits shutdown leak warnings on some existing harnesses |
-| Island | Additional review | jurassic_dino_check passes on 59 animals and eight shutters. jurassic_check 44 and jurassic_survival_check 35 passed. python tools/local_room_check.py --park mirrored animal 57 dying and the North Holding breach. A second visual pass found North Holding obscured by the tree canopy. Forest clearance updated |
-
-The non-expansion gate now passes locally. The relay harness checks two clients on loopback. It does not deploy or exercise the production Worker. Changes to server/worker.js require separate deployment for room discovery.
+The additional providers have individual files, but they do not appear in the playable registry. Their single-player selection path and open world support need more verification. This keeps Phase 3 incomplete in the register.
