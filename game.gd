@@ -762,6 +762,7 @@ func _hold_to_fire() -> void:
 	_fire_selected()
 
 func _fire_selected() -> void:
+	if arena_info.has("wildlife"): arena_info.wildlife.noise(player.position)
 	if invasion.active and invasion.down:
 		return
 	if selected_weapon == PORTAL_GUN:
@@ -1170,6 +1171,8 @@ func _toggle_vehicle() -> void:
 	if driving:
 		_exit_vehicle()
 		return
+	if arena_info.has("wildlife") and not riding.riding() and arena_info.wildlife.use_panel(player.position):
+		return
 	if riding.active():
 		riding.use()
 		return
@@ -1194,6 +1197,7 @@ func map_has_vehicles(index: int) -> bool:
 
 func _reset_vehicles() -> void:
 	riding.reset()
+	if arena_info.has("wildlife"): arena_info.wildlife.reset()
 
 func _leave_vehicle_now() -> void:
 	riding.leave_now()
@@ -1786,7 +1790,7 @@ func _apply_arena_grade(choice: int) -> void:
 	environment.fog_light_color = environment.fog_light_color.lerp(Color(haze, haze, haze * 0.95), 0.8 * (1.0 - identity * 0.7))
 	# The sky worlds have their own air, and this puts the arenas' sky back after them.
 	SkyAir.apply(self, choice)
-	if MapCatalog.VAULT.has(choice):
+	if MapCatalog.VAULT.has(choice) or choice == MapCatalog.JURASSIC:
 		environment.adjustment_saturation = 1.06
 		environment.ambient_light_sky_contribution = 0.18
 
@@ -2403,6 +2407,8 @@ func _build_arena() -> void:
 			return
 		arena_root.add_child(level)
 		arena_info = level.info
+	elif arena_choice == MapCatalog.JURASSIC:
+		arena_info = _build_large(LARGE_MAPS[MapCatalog.JURASSIC])
 	elif arena_choice == MapCatalog.QUARRY:
 		arena_info = _build_large(LARGE_MAPS[MapCatalog.QUARRY])
 	elif arena_choice == MapCatalog.DUSTBOWL:
@@ -2455,7 +2461,7 @@ func arena_built() -> bool:
 
 # The large vehicle arenas each live in their own file.
 # The big vehicle maps live in scripts of their own, loaded when first wanted.
-const LARGE_MAPS := {MapCatalog.QUARRY: "res://quarry_expanse.gd", MapCatalog.DUSTBOWL: "res://dustbowl_divide.gd", MapCatalog.LOWLINE: "res://lowline.gd", MapCatalog.BLACKWATER_LOCK: "res://blackwater_lock.gd", MapCatalog.VICE_DISTRICT: "res://vice_district.gd"}
+const LARGE_MAPS := {MapCatalog.JURASSIC: "res://jurassic/island.gd", MapCatalog.QUARRY: "res://quarry_expanse.gd", MapCatalog.DUSTBOWL: "res://dustbowl_divide.gd", MapCatalog.LOWLINE: "res://lowline.gd", MapCatalog.BLACKWATER_LOCK: "res://blackwater_lock.gd", MapCatalog.VICE_DISTRICT: "res://vice_district.gd"}
 
 func _large_script(choice: int):
 	if not LARGE_MAPS.has(choice) or not ResourceLoader.exists(LARGE_MAPS[choice]):
@@ -3383,6 +3389,8 @@ func _on_room_changed() -> void:
 func _choose_arena(choice: int) -> void:
 	if loading_match or not mp.authority() or not MapCatalog.valid(choice):
 		return
+	if screen.pending_map == MapCatalog.JURASSIC and choice != MapCatalog.JURASSIC and MapCatalog.is_arena(choice) and not mp.connected() and mp.bot_count == 0:
+		mp.configure(mp.teams_mode, 1, mp.skill)
 	screen.pending_map = choice
 	if mp.connected():
 		mp.send({"t": "arena", "a": choice, "lobby": true, "cv": MapCatalog.VERSION, "iv": 1 if mp.coop else 0, "df": mp.difficulty})
@@ -4311,6 +4319,8 @@ func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D
 	for crowd in get_tree().get_nodes_in_group("civilians"):
 		crowd.splash(impact, radius, damage)
 	invasion.splash(impact, radius, damage)
+	if arena_info.has("wildlife"):
+		arena_info.wildlife.splash(impact, radius, damage, direct_target)
 	for enemy in _enemies():
 		var target: Vector3 = enemy.global_position + Vector3.UP * 0.8
 		var d := impact.distance_to(target)

@@ -1854,8 +1854,8 @@ func _play_page() -> void:
 		_label(column, "OPEN-WORLD CREATURES.%s" % ("" if mp.connected() else "  Bring friends through Multiplayer."), 14, DIM)
 	else:
 		_choice("bots", "BOTS", str(mp.bot_count), func(step):
-			# Alone, there is always at least one bot to play against.
-			var least := 0 if mp.connected() else 1
+			# The park stays populated even on a solo drive.
+			var least := 0 if mp.connected() or index == MapCatalog.JURASSIC else 1
 			apply.call(mp.teams_mode, least + posmod(mp.bot_count + step - least, mp.MAX_BOTS + 1 - least), mp.skill), host)
 		_choice("skill", "BOT SKILL", mp.Bot.SKILLS[mp.skill].name, func(step):
 			apply.call(mp.teams_mode, mp.bot_count, posmod(mp.skill + step, mp.Bot.SKILLS.size())), host and mp.bot_count > 0)

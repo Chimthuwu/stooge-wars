@@ -438,6 +438,8 @@ func after_start() -> void:
 
 # The spot farthest from enemies, leaning towards your team's end.
 func spawn_point(id: int) -> Vector3:
+	if game.arena_info.has("arrival") and not connected() and id == me() and bot_count == 0:
+		return game.arena_info.arrival
 	if game.arena_info.has("hell_start") and not connected() and id == me():
 		return game.arena_info.hell_start
 	var home: Vector3 = game.get_player_spawn() if team_of(id) == my_team or not teams_mode else game.get_bot_spawn()
@@ -1143,6 +1145,9 @@ func _receive(m: Dictionary) -> void:
 				if m.has("x"):
 					at = _vector(m.get("x"))
 				_record(victim, int(m.get("by", 0)), bool(m.get("hs", false)), at)
+		"ia", "ih" when m.has("park"):
+			if game.arena_info.has("wildlife"):
+				game.arena_info.wildlife.receive(m, from)
 		"ia":
 			# The host's alien swarm. Only while an invasion is running here too.
 			if from == host_id and not authority() and game.invasion and game.invasion.active:

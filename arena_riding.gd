@@ -82,6 +82,9 @@ func _physics_process(delta: float) -> void:
 		for id in mp.fighters():
 			if id != driver and mp.hostile(driver, id) and manager.seat_of(id).is_empty():
 				_run_down(vehicle, mp.body_of(id), driver, harm)
+		if game.arena_info.has("wildlife"):
+			for animal in game.arena_info.wildlife.animals:
+				if animal.alive: _run_down(vehicle, animal, driver, harm)
 		for crowd in get_tree().get_nodes_in_group("civilians"):
 			for person in crowd.people:
 				if person.alive and person.visible:
@@ -113,6 +116,7 @@ func _blast(at: Vector3, by: int, occupants: Array) -> void:
 			mp.hurt(from, body, int(lerpf(170.0, 35.0, d / BLAST_REACH)), at)
 	for crowd in get_tree().get_nodes_in_group("civilians"):
 		crowd.splash(at, BLAST_REACH, 120)
+	if game.arena_info.has("wildlife"): game.arena_info.wildlife.splash(at, BLAST_REACH, 120)
 	splash(at, 6.0, 130.0, from)
 
 # ---------------------------------------------------------------- arena lifetime
