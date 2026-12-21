@@ -46,17 +46,60 @@ func build(s,t):
 	var p=Vector3(-29,32,42)
 	roof(p+Vector3.UP*5,11,5)
 	for i in 8:
-		var q=p+Vector3.RIGHT.rotated(Vector3.UP,i*PI/4)*9
+		var radial=Vector3.RIGHT.rotated(Vector3.UP,(i+.5)*PI/4)
+		var q=p+radial*9
 		box(q+Vector3.UP*2.5,Vector3(.4,5,.4),wood,true)
+		tube(q+Vector3.UP*.4,.4,.53,.9,stone)
+		tube(q+Vector3.UP*3.55,.34,.34,.16,lamp)
+		rod(q+Vector3.UP*3.7,p+radial*6+Vector3.UP*5,.24,wood)
+		rod(q+Vector3.UP*4.7,p+radial.rotated(Vector3.UP,PI/4)*9+Vector3.UP*4.7,.31,dark)
+	tube(p+Vector3.DOWN*.09,9.8,10,.28,stone)
 	sign_at(p+Vector3(0,4,9),"ISLAND TOURS",.95)
 	for d in [-1,1]:
-		box(p+Vector3(d*4,.45,0),Vector3(4,.9,1),wood,true)
+		# Ticket counter, departure board and waiting seats flank the through aisle.
+		var counter=p+Vector3(d*4.8,.6,2)
+		box(counter,Vector3(4,1.15,1.2),wood,true)
+		box(counter+Vector3.UP*.61,Vector3(4.35,.13,1.45),gold)
+		box(counter+Vector3(0,1.,0),Vector3(.94,.72,.34),dark)
+		box(counter+Vector3(0,1.,.18),Vector3(.73,.44,.03),aqua)
+		sign_at(counter+Vector3(0,2.,.1),"01  VALLEY" if d<0 else "02  EAST DOCK",.45)
+		for j in 3:
+			var seat=p+Vector3(d*5,.54,-1.4-j*1.72)
+			box(seat,Vector3(3,.25,.7),wood,true)
+			box(seat+Vector3(0,.46,-.3),Vector3(3,.7,.14),dark)
+			for k in [-1,1]:
+				box(seat+Vector3(k,-.23,0),Vector3(.14,.53,.55),ink)
 	landmark("EmergencyBunker")
 	p=Vector3(-56,32,29)
 	for d in [-1,1]:
 		box(p+Vector3(5*d,2,0),Vector3(.6,5,13),stone,true)
 	box(p+Vector3.UP*4.6,Vector3(11,.7,14),stone,true)
-	box(p+Vector3.UP*4.2,Vector3(4,.1,9),lamp)
+	for side in [-1,1]:
+		var wall=p+Vector3(4.4*side,0,0)
+		box(wall+Vector3.UP*2.6,Vector3(.82,.36,13.4),red)
+		for j in [-5,0,5]:
+			box(wall+Vector3(0,2.1,j),Vector3(.94,4.2,.56),dark,true)
+			box(wall+Vector3(0,3.6,j),Vector3(1,.22,.65),lamp)
+		for j in 4:
+			var locker=wall+Vector3(-.19*side,1.,j-3.9)
+			box(locker,Vector3(.89,2,.92),ink,true)
+			box(locker-Vector3.RIGHT*side*.46,Vector3(.05,1.9,.85),dark)
+			for k in 3:
+				box(locker+Vector3(-side*.51,.57+k*.09,0),Vector3(.04,.04,.57),gold)
+		var jamb=p+Vector3(side*3.7,2,6.5)
+		box(jamb,Vector3(2.65,4.5,.8),dark,true)
+		for k in 7:
+			box(jamb+Vector3(0,k*.48-1.55,.43),Vector3(1.95,.19,.1),ink)
+		box(jamb+Vector3(-side*1.24,.12,.46),Vector3(.13,3.9,.12),lamp)
+		for j in [-3,3]:
+			box(p+Vector3(side*1.8,4.19,j),Vector3(.19,.14,3),lamp)
+	box(p+Vector3(0,3.94,6.58),Vector3(5,.78,.67),dark,true)
+	box(p+Vector3(0,4.95,0),Vector3(10,.17,13),dark)
+	for i in 3:
+		tube(p+Vector3(-3.5+i*1.32,5.32,-2),.46,.46,.76,ink)
+		tube(p+Vector3(-3.5+i*1.32,5.77,-2),.64,.64,.17,dark)
+	rod(p+Vector3(4,4,4),p+Vector3(4,9,4),.14,dark)
+	tube(p+Vector3(4,9,4),.17,.17,.42,lamp)
 	sign_at(p+Vector3(0,3.7,7),"SHELTER   02",.55)
 	var containment=preload("containment.gd").new()
 	s.root.add_child(containment)

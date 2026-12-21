@@ -32,12 +32,26 @@ func run():
 	var space=game.get_world_3d().direct_space_state
 	var packs={}
 	var starts=[]
+	var exclude:Array[RID]=[]
+	for a in d.animals: exclude.append(a.get_rid())
+	var counts=[0,0,0,0,0,0,0,0]
+	check(d.climate.DAY_SECONDS==900.,"15 minute day")
 	for a in d.animals:
 		starts.append(a.position)
-		if a.number<47: continue
-		packs[a.herd.id]=true
-		var ground=space.intersect_ray(PhysicsRayQueryParameters3D.create(a.home+Vector3.UP*.45,a.home-Vector3.UP*1.3,1,[a.get_rid()]))
-		check(not ground.is_empty() and ground.normal.y>.75 and absf(ground.position.y-a.home.y)<.65,"footing "+str(a.number)+" "+str(a.home))
+		if a.number<47: counts[a.kind]+=1
+		else: packs[a.herd.id]=true
+		var base=a.home-Vector3.UP*(47.82 if a.kind==7 else 0.)
+		var ground=space.intersect_ray(PhysicsRayQueryParameters3D.create(base+Vector3.UP*.45,base-Vector3.UP*1.3,1,exclude))
+		var probe=PhysicsShapeQueryParameters3D.new()
+		probe.collision_mask=1
+		probe.exclude=exclude
+		probe.shape=SphereShape3D.new()
+		probe.shape.radius=a.spec[3]*a.spec[1]
+		probe.transform=Transform3D(Basis.IDENTITY,a.home+Vector3.UP*a.spec[2])
+		var clear=space.intersect_shape(probe,1).is_empty()
+		if ground.is_empty() or ground.normal.y<.77 or absf(ground.position.y-base.y)>=.65: print("ground ",a.number,ground)
+		check(a.alive and clear and not ground.is_empty() and ground.normal.y>=.77 and absf(ground.position.y-base.y)<.65,"footing "+str(a.number)+" "+str(a.home)+" clear "+str(clear))
+	check(counts==[3,8,6,8,10,4,3,5],"base species counts "+str(counts))
 	check(packs.size()==4 and d.animals.size()==59,"pack and population cap")
 	check(d.herds.can_move(d.animals[49],Vector3(0,33,9)) and d.herds.can_move(d.animals[50],Vector3(526,48,518)) and d.herds.can_move(d.animals[47],Vector3(-56,32,29)),"rotunda, service tunnel and shelter routing")
 	for i in 150: await physics_frame
@@ -48,6 +62,10 @@ func run():
 	d.time=111
 	c.tick()
 	check(not c.gates[3].visible and not c.gates[6].visible,"breach releases")
+	for i in [3,6]:
+		check(c.wreckage[i].visible and c.gates[i].collision_layer==0,"physical breach "+str(i))
+		var p=c.routes[i]+Vector3.UP*1.2
+		check(space.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.BACK*2,p+Vector3.FORWARD*2,1,exclude)).is_empty(),"clear exit "+str(i))
 	var snap=JSON.parse_string(JSON.stringify(d.snapshot()))
 	game.mp.my_id=2
 	game.mp.host_id=1
