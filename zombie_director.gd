@@ -6,6 +6,7 @@ const Actor=preload("zombie_actor.gd")
 const Nav=preload("arena_navigation.gd")
 var game
 var active=false
+var overrun=false
 var provider
 var rules={}
 var actors={}
@@ -28,10 +29,11 @@ var routes={}
 var cues=[]
 
 func start(id):
-	if not Maps.ENTRIES.has(id): return
+	if not id in Maps.enabled_ids(): return
 	game.mp.zombie=true
 	game.mp.zombie_id=id
-	game._start_match()
+	await game._start_match()
+	if not active and not game.mp.connected(): game.mp.zombie=false
 
 func stop():
 	active=false
@@ -39,6 +41,9 @@ func stop():
 		scene.visible=false
 		scene.queue_free()
 	scene=null
+	groan=null
+	entries=[]
+	nav={}
 	actors.clear()
 	infected.clear()
 	cooldown.clear()
@@ -53,20 +58,21 @@ func begin():
 	stop()
 	provider=Maps.provider_for(game.mp.zombie_id)
 	if not provider or game.arena_choice!=provider.catalog_index: return
-	provider.data=game.arena_info
+	provider.bind(game)
 	entries=provider.horde_entries()
 	civilians=provider.conversion_points()
 	rules=provider.tuning()
 	cues=provider.audio_events()
 	scene=Node3D.new()
 	add_child(scene)
-	provider.dress(scene,game.arena_info.zombie_life)
+	provider.dress(scene,game.arena_info.get("zombie_life"))
 	groan=AudioStreamPlayer3D.new()
 	groan.bus="Ambient"
 	groan.max_distance=52.
 	groan.unit_size=11.
 	groan.stream=voice()
 	scene.add_child(groan)
+	overrun=false
 	serial=0
 	elapsed=0.
 	surge_left=0.
@@ -79,6 +85,8 @@ func begin():
 	for i in rules.initial: spawn()
 
 func build_graph():
+	graph.clear()
+	routes.clear()
 	nav=provider.navigation_data()
 	for id in nav.nodes: graph[id]=[]
 	for e in nav.edges:
@@ -117,27 +125,38 @@ func create(id,p):
 
 func spawn():
 	if entries.is_empty(): return
-	var sector=serial%4
+	var players=[]
+	for id in game.mp.fighters():
+		var b=game.mp.body_of(id)
+		if b and not infected.has(id): players.append(b.position)
+	var focus=players[serial%players.size()] if not players.is_empty() else game.player.position
 	var best=null
 	var cost=INF
 	for e in entries:
-		if e.sector!=sector: continue
-		var gap=e.position.distance_to(game.player.position)
-		var score=absf(gap-32)+randf()*20
-		if gap<12 or score>=cost: continue
-		best=e
-		cost=score
-	if not best: best=entries[serial%entries.size()]
+		if e.position.distance_to(game.player.position)<12: continue
+		if players.any(func(p):return p.distance_to(e.position)<12): continue
+		if actors.values().any(func(a):return a.position.distance_to(e.position)<1.4): continue
+		var score=absf(e.position.distance_to(focus)-32)+randf()*20
+		if e.sector!=serial%4: score+=200
+		if score<cost:
+			best=e
+			cost=score
+	if not best: return
 	var a=create(serial+1,best.position+Vector3.UP*.3)
 	used[best.sector]=true
-	a.hear(game.player.position,INF)
+	if not players.is_empty(): a.hear(focus,INF)
+
+func survivors():
+	for id in game.mp.fighters():
+		if not infected.has(id): return true
+	return civilians.any(func(c):return c.person.alive)
 
 func line(a,b):
-	var ray=PhysicsRayQueryParameters3D.create(a+Vector3.UP,b+Vector3.UP,1)
+	var ray=PhysicsRayQueryParameters3D.create(a+Vector3.UP,b+Vector3.UP,1,game.mp.bodies().map(func(body):return body.get_rid()))
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 func hop(p,goal):
-	if line(p,goal): return goal
+	if graph.is_empty() or line(p,goal): return goal
 	var a=Nav.nearest_node(nav.nodes,p)
 	var b=Nav.nearest_node(nav.nodes,goal)
 	if a==b or not graph.has(a) or not graph.has(b): return goal
@@ -229,7 +248,7 @@ func splash(p,r,damage):
 		if gap<r: a.civilian_hurt(int(damage*(1.-gap/r)),p)
 
 func _physics_process(dt):
-	if not active or game.warming or (game.game_state!="playing" and not (game.mp.connected() and game.game_state=="paused")): return
+	if not active or game.mp.match_over or game.warming or (game.game_state!="playing" and not (game.mp.connected() and game.game_state=="paused")): return
 	tick(dt)
 
 func tick(dt):
@@ -247,6 +266,7 @@ func tick(dt):
 		if int(elapsed/rules.interval)>int((elapsed-dt)/rules.interval):
 			surge_left=12.
 			game._feedback("HORDE INBOUND",3.,3)
+			if not entries.is_empty(): game._play_cue_3d(cues[0].cue,entries.front().position)
 		surge_left=maxf(0,surge_left-dt)
 		spawn_wait-=dt
 		var cap=mini(rules.cap,rules.initial+4+int(elapsed/8)+(16 if surge_left>0 else 0))
@@ -259,6 +279,9 @@ func tick(dt):
 		if not a.alive:
 			actors.erase(id)
 			a.queue_free()
+	if game.mp.authority() and not survivors():
+		game._check_end()
+		return
 	send_wait-=dt
 	if game.mp.connected() and game.mp.authority() and send_wait<=0:
 		send_wait=.05
@@ -275,12 +298,12 @@ func request(id,damage,head):
 	game.mp.send({"t":"ih","za":id,"d":damage,"h":head,"to":game.mp.host_id,"mid":game.mp.match_id})
 
 func receive(m,from):
-	if not active or int(m.get("mid",-1))!=game.mp.match_id: return
+	if not active or game.mp.match_over or int(m.get("mid",-1))!=game.mp.match_id: return
 	if game.mp.authority():
-		if m.t!="ih" or not game.mp.peers.has(from): return
+		if m.t!="ih" or not game.mp.peers.has(from) or not game.mp.peers[from].playing: return
 		var id=int(m.za)
 		if id==-1: melee(from)
-		elif actors.has(id) and not infected.has(from):
+		elif actors.has(id) and not infected.has(from) and m.has("d") and m.has("h"):
 			actors[id].civilian_hurt(clampi(int(m.d),0,300),game.mp.body_of(from).position,bool(m.h))
 		return
 	if from!=game.mp.host_id or m.t!="ia": return

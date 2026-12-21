@@ -10,13 +10,13 @@ const CLIENT_TYPES = new Set([
   'adm', 'admins',
   'cs', 'ce', 'cd', 'cr', 'mh', 'mm', 'ml',
   've', 'vl', 'vo', 'vsync', 'vt', 'vh', 'vd', 'vx', 'vr',
-  'ia', 'ie', 'ih', 'is',
+  'ia', 'ie', 'ih', 'is', 'civ',
 ]);
 // Only the longest-standing player (the host) speaks for the match, the bots and the vehicles. The
 // clients check this too; refusing here keeps a modified client from even reaching the others.
 // Invasion co-op: `ia` is the host's alien bundle, `ie` its one-off events; `ih`/`is` are a
 // client's shots and explosions for the host, who owns the aliens' health.
-const HOST_ONLY = new Set(['arena', 'admins', 'bs', 'cfg', 'rules', 'sync', 'restart', 'sc', 'end', 'ml', 'vo', 'vsync', 'vd', 'vx', 'vr', 'ia', 'ie']);
+const HOST_ONLY = new Set(['arena', 'admins', 'bs', 'cfg', 'rules', 'sync', 'restart', 'sc', 'end', 'ml', 'vo', 'vsync', 'vd', 'vx', 'vr', 'ia', 'ie', 'civ']);
 // Per connection: a bucket of messages that refills at RATE a second up to BURST. A full room at the
 // normal rates sends about 20 position updates, 20 for each vehicle it drives and a few shots a second.
 const RATE = 160;

@@ -44,8 +44,19 @@ func run():
 	while g.loading_match: await process_frame
 	while not g.zombie.active or g.zombie.actors.is_empty(): await physics_frame
 	print("PLAY ",mp.me()," ",g.zombie.actors.size())
-	if not mp.authority(): g._player_damage(999)
+	var drone=g.arena_info.district.objects.vice_drone_0
+	if mp.authority():
+		drone.civilian_hurt(999,Vector3.ZERO)
+	else:
+		g._player_damage(999)
 	while not g.zombie.infected.has(2): await physics_frame
-	print("RESULT zombie_room_check ",mp.me()," infected ",g.zombie.infected," local ",g.zombie.local_infected())
-	for i in 60: await physics_frame
-	quit(int(g.zombie.local_infected()!= (mp.me()==2)))
+	while drone.alive: await physics_frame
+	var ok=g.zombie.local_infected()==(mp.me()==2) and mp.hostile(1,2) and drone.collision_layer==0
+	if mp.authority():
+		for i in 100: await physics_frame
+		g.end_match_now()
+	while not mp.match_over: await physics_frame
+	ok=ok and g.game_state=="finished" and not g.zombie.overrun
+	print("RESULT zombie_room_check ",mp.me()," infection, faction, destruction and end ",ok)
+	for i in 20: await physics_frame
+	quit(int(not ok))

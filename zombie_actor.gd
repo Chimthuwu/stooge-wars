@@ -112,13 +112,14 @@ func step(dt):
 				victim=mp.id_of(target) if not target.has_method("civilian_hurt") else -target.number-1
 				state="LUNGE" if number%3==1 else "ATTACK"
 				windup=.36
-		elif memory<=0:
+		elif memory<=0 and not director.entries.is_empty():
 			state="WANDER"
 			goal=director.entries[(number+int(director.elapsed/8))%director.entries.size()].route
 		next=director.hop(position,goal)
 	var dir=next-position
 	dir.y=0
 	var speed=1.45 if state=="WANDER" else [3.6,6.,4.8][number%3]+minf(2.,director.elapsed/100.)
+	speed*=director.rules.get("speed",1.)
 	if windup>0: speed=7. if state=="LUNGE" else 0.
 	if dir.length()>.25:
 		rotation.y=atan2(-dir.x,-dir.z)
@@ -126,5 +127,5 @@ func step(dt):
 	else: dir=Vector3.ZERO
 	velocity=Vector3(dir.x,velocity.y-19*dt,dir.z)
 	move_and_slide()
-	if position.y<director.game.arena_info.void_y: die()
+	if not director.game.sky_world and position.y<director.game.void_y: die()
 	animate(dt)

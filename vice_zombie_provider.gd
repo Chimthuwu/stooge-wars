@@ -5,6 +5,9 @@ const Life = preload("vice_life.gd")
 const Builder = preload("arena_builder.gd")
 var data: Dictionary
 
+func bind(g):
+	data=g.arena_info
+
 static func configure(info, life):
 	info.zombie_life = life
 	info.zombie_spawns = info.spawn_points.duplicate()

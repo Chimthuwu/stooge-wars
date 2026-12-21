@@ -1849,8 +1849,8 @@ func _zombie_page() -> void:
 	_choice("factions","ROSTER","TEAMS" if mp.teams_mode else "FREE FOR ALL",func(_step):
 		mp.configure(not mp.teams_mode,mp.bot_count,mp.skill)
 		open(page),mp.authority())
-	_label(column,"Continuous hordes. Infection overrides team colours. Use FIRE to bite after turning.",17,BONE,true)
-	_primary("ENTER DISTRICT",func(): game.zombie.start(zombie_map_id))
+	_label(column,"Hordes keep coming. Once infected, use FIRE to bite. The round ends when all players and street survivors have fallen.",17,BONE,true)
+	_primary("ENTER DISTRICT",func(): game.zombie.start(zombie_map_id)).name="enter_outbreak"
 	if not mp.connected():
 		_button(column,"MULTIPLAYER",func():
 			mp_kind="zombie"
@@ -2476,7 +2476,7 @@ func _pause_page() -> void:
 		_label(column, "XYZ   X %0.1f   Y %0.1f   Z %0.1f" % [position.x, position.y, position.z], 14, DIM, true)
 	_gap(6)
 	_primary("RESUME", game._overlay_primary).grab_focus()
-	if not world and not game.invasion.active and mp.can_admin():
+	if not world and not game.invasion.active and not game.zombie.active and mp.can_admin():
 		_button(column, "MATCH CONTROLS  •  MAP, BOTS, RULES", func(): open("match")).name = "match_controls"
 	# Only the host (or a player alone) restarts or ends a match; everyone else follows.
 	if mp.can_control_match():

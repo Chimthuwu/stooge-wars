@@ -1192,6 +1192,7 @@ func _physics_process(delta: float) -> void:
 # ---------------------------------------------------------------- vehicles
 
 func _toggle_vehicle() -> void:
+	if zombie.local_infected(): return
 	if driving:
 		_exit_vehicle()
 		return
@@ -4890,9 +4891,11 @@ func _reset_player_jump() -> void:
 # chose END MATCH). Only the host or a player alone decides; everyone else follows the host's "end".
 # With no frag limit, kills never end a match.
 func _check_end(forced: bool = false) -> void:
-	if arena_choice >= SKY or zombie.active or invasion.active or not mp.authority() or mp.match_over:
+	if arena_choice >= SKY or invasion.active or not mp.authority() or mp.match_over:
 		return
-	if mp.surviving():
+	if zombie.active:
+		if not forced and zombie.survivors(): return
+	elif mp.surviving():
 		if not forced and mp.park_losses < mp.ParkRules.LIVES and mp.match_clock < mp.ParkRules.DURATION:
 			return
 	elif not forced:
@@ -4904,6 +4907,7 @@ func _check_end(forced: bool = false) -> void:
 				return
 		elif int(mp.scores.get(_leader(), 0)) < limit:
 			return
+	if zombie.active: zombie.overrun = not zombie.survivors()
 	mp.end_match()
 	_show_result()
 
@@ -4928,7 +4932,11 @@ func _show_result() -> void:
 	var won := false
 	var draw := false
 	var summary := ""
-	if mp.surviving():
+	if zombie.active:
+		draw = not zombie.overrun
+		won = zombie.overrun and zombie.local_infected()
+		summary = "DISTRICT OVERRUN" if zombie.overrun else "OUTBREAK ENDED BY HOST"
+	elif mp.surviving():
 		won = mp.park_losses < mp.ParkRules.LIVES and mp.match_clock >= mp.ParkRules.DURATION
 		summary = "RESCUE ARRIVED" if won else ("ALL LIVES LOST" if mp.park_losses >= mp.ParkRules.LIVES else "RESCUE CANCELLED")
 		summary += "    /    %d / %d DEATHS" % [mp.park_losses, mp.ParkRules.LIVES]

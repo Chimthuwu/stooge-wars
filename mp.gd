@@ -304,6 +304,9 @@ func end_match() -> void:
 	match_over = true
 	if connected():
 		var message := _score_message()
+		if zombie:
+			message.zi = game.zombie.infected.keys()
+			message.overrun = game.zombie.overrun
 		message.t = "end"
 		send(message)
 
@@ -589,15 +592,15 @@ func _react_peer(id: int, event: String) -> void:
 		Fighter.react(peers[id].parts, peers[id].walk, event)
 
 func _record(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF) -> void:
-	if zombie and authority() and game.zombie.active: game.zombie.infect(victim)
 	_react_peer(victim, "defeat")
 	if at != Vector3.INF:
 		_leave_body(victim, by, at, head)
+	if zombie and authority() and game.zombie.active: game.zombie.infect(victim)
 	fallen[victim] = int(fallen.get(victim, 0)) + 1
 	if surviving() and authority() and not match_over and victim < FIRST_BOT:
 		park_losses += 1
 		score_wait = 0.0
-	var scored := by > 0 and hostile(by, victim) and fighters().has(by) and not match_over
+	var scored := not zombie and by > 0 and hostile(by, victim) and fighters().has(by) and not match_over
 	if scored:
 		_react_peer(by, "elimination")
 		scores[by] = int(scores.get(by, 0)) + 1
@@ -1033,6 +1036,9 @@ func _receive(m: Dictionary) -> void:
 			if from != host_id or int(m.get("mid", -1)) != match_id:
 				return
 			_take_scores(m)
+			if zombie and game.zombie.active:
+				for id in m.get("zi",[]): game.zombie.infect(int(id))
+				game.zombie.overrun = bool(m.get("overrun",false))
 			match_over = true
 			if _in_match():
 				game._show_result()

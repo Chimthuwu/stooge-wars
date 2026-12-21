@@ -669,6 +669,8 @@ func _blast(at: Vector3, b: Dictionary) -> void:
 		return
 	if plasma and game.sky_world and is_instance_valid(game.sky_world):
 		game.sky_world.splash(at, radius)   # the open worlds' creatures feel the whole of it
+	if game.zombie.active: game.zombie.splash(at,radius,damage)
+	if game.arena_info.has("traffic"): game.arena_info.traffic.panic(at)
 	game.riding.splash(at, radius, damage, game.mp.me())
 	for crowd in game.get_tree().get_nodes_in_group("civilians"):
 		crowd.splash(at, radius, int(damage))
