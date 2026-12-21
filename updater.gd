@@ -32,6 +32,7 @@ func _ready() -> void:
 	version = current_version()
 	if version <= 0:
 		return
+	_stamp_version()
 	_check = HTTPRequest.new()
 	_check.timeout = 15.0
 	add_child(_check)
@@ -131,6 +132,21 @@ func _fetched(result: int, code: int, _headers: PackedStringArray, _body: Packed
 func _in_menu() -> bool:
 	var scene := get_tree().current_scene
 	return scene != null and str(scene.get("game_state")) == "title"
+
+# The build number, always to hand in the corner: the main menu is where a new player
+# looks first, and support asks "which build?" wherever the trouble happened.
+func _stamp_version() -> void:
+	var tag := Label.new()
+	tag.text = "BUILD %d" % version
+	tag.add_theme_font_size_override("font_size", 15)
+	tag.add_theme_color_override("font_color", Color(0.62, 0.6, 0.52, 0.85))
+	tag.add_theme_color_override("font_outline_color", Color.BLACK)
+	tag.add_theme_constant_override("outline_size", 4)
+	tag.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	tag.offset_left = 14.0
+	tag.offset_top = -30.0
+	tag.offset_bottom = -8.0
+	add_child(tag)
 
 func _exit_tree() -> void:
 	if _ready_file != "":
