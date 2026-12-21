@@ -866,7 +866,7 @@ func _receive(m: Dictionary) -> void:
 			if authority():
 				room_map = wanted_arena if wanted_arena >= 0 else game.arena_choice
 				game.screen.pending_map = room_map
-				send({"t": "arena", "a": room_map, "lobby": true, "cv": MapCatalog.VERSION})
+				send({"t": "arena", "a": room_map, "lobby": true, "cv": MapCatalog.VERSION, "iv": coop, "df": difficulty})
 			changed.emit()
 		"full":
 			problem = "That room is full."

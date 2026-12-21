@@ -4673,6 +4673,13 @@ func _reset_weapons() -> void:
 	ammo.fill(0)
 	ammo[0] = -1
 	ammo[PORTAL_GUN] = -1
+	if invasion.active:
+		# The Invasion arms you for the swarm: the glaive and the laser beside the rifle,
+		# both on the arena's unlimited supply.
+		for kind in ["glaive", "laser"]:
+			var index: int = WEAPON_KINDS[kind]
+			owned[index] = true
+			ammo[index] = -1
 	extras.reset()
 	selected_weapon = 0
 	target_weapon = 0

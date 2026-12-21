@@ -85,6 +85,8 @@ var goal_node := ""
 var field_left := 0.0
 var live_cap := 8
 var no_spot := 0           # spawns that found nowhere to stand (a count for the tests)
+var spawn_sector := 0      # round-robin: successive aliens arrive from different sides
+const SECTORS := 8
 
 # ---- online co-op. The host owns the swarm; clients mirror it.
 # One flow field per targeted player (solo keeps the original single field in dist/parent_of).
@@ -502,7 +504,8 @@ func _start_wave() -> void:
 func _spawn_one() -> void:
 	var kind_name: String = wave_mix[to_spawn - 1]
 	var target := _pick_target()
-	var at := _spawn_spot(KINDS[kind_name], target)
+	var at := _spawn_spot(KINDS[kind_name], target, spawn_sector)
+	spawn_sector = (spawn_sector + 1) % SECTORS
 	if at == Vector3.INF:
 		spawn_left = 1.0
 		no_spot += 1
@@ -541,13 +544,25 @@ func _pick_target() -> int:
 	return best
 
 ## A walkable node well away from the player that the swarm's own paths can reach the player from.
-func _spawn_spot(kind: Dictionary, target_id: int = 0) -> Vector3:
+func _spawn_spot(kind: Dictionary, target_id: int = 0, sector: int = -1) -> Vector3:
 	var player_at: Vector3 = _player_pos(target_id)
 	if player_at == Vector3.INF:
 		player_at = game.player.global_position
 	var field := field_for(target_id)
 	var ids: Array = field.dist.keys()
 	ids.shuffle()
+	if sector >= 0:
+		# The wave pours in from every side: this spawn's eighth of the ring round the
+		# player and its two neighbours first; a side that is all wall or void falls
+		# back to the whole map, so a spawn never fails for lack of a direction.
+		var wanted := {}
+		for near in 3:
+			wanted[posmod(sector + near - 1, SECTORS)] = true
+		var side: Array = ids.filter(func(id):
+			var point: Vector3 = nodes[id]
+			return wanted.has(int(wrapf(atan2(point.z - player_at.z, point.x - player_at.x), 0.0, TAU) / (TAU / SECTORS))))
+		if side.size() >= 3:
+			ids = side
 	var best := Vector3.INF
 	var score := -INF
 	var shape := CapsuleShape3D.new()

@@ -2150,6 +2150,10 @@ func _process(delta: float) -> void:
 func _join(room_name: String) -> void:
 	typed_room = room_name
 	game.mp.join(room_name, password_input.text if is_instance_valid(password_input) else "", new_map)
+	# A room made from the Co-op page plays the Invasion together. The host carries the
+	# flag themselves: it only ever arrives as a message otherwise, so their own room
+	# would start as an Arena.
+	game.mp.coop = mp_kind == "coop"
 	if is_instance_valid(room_input) and game.mp.problem.is_empty():
 		room_input.editable = false
 		room_input.text = "CONNECTING…"

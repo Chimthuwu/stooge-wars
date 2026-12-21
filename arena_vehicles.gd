@@ -51,8 +51,8 @@ const FLY_CLIMB := 8.0
 const GLIDE_FALL := 4.0
 const AIR_STEER := 0.8
 const DRIFT_MIN := 4.0
-const AIR_DRIFT_TURN := 2.4   # how fast the nose whips round with the handbrake held in the air
-const AIR_BRAKE := 0.55       # and how quickly the air takes speed off
+const AIR_DRIFT_TURN := 3.4   # how fast the nose whips round with the handbrake held in the air
+const AIR_BRAKE := 0.28       # and how slowly the air takes speed off a slide
 const ROLL_DECEL := 2.2          # nobody at the wheel: it keeps rolling rather than braking itself
 const WALL_Y := 0.6
 # Taken at speed, ground that falls away steeper than this is a cliff: the vehicle leaves it and
@@ -562,7 +562,9 @@ class HoverVehicle extends CharacterBody3D:
 		# Donuts: handbrake and throttle from a near standstill swing the tail round.
 		if driven and brake and grounded and throttle > 0.4 and absf(steer) > 0.4 and planar < 9.0:
 			turn_to = -steer * float(spec.turn) * 2.1
-		if drifting and not air and absf(sideways) > 5.0 and planar > 10.0:
+		# A slide charges the boost-out in the air as much as on the ground: land a
+		# big sideways drift and it grips and fires where the nose points.
+		if drifting and absf(sideways) > 5.0 and planar > 10.0:
 			drift_charge = minf(2.4, drift_charge + dt)
 		elif was_drifting and not drifting:
 			# Snapping out of a huge slide against the lock trips it over.
@@ -907,9 +909,11 @@ class HoverVehicle extends CharacterBody3D:
 				velocity += flat_n * into * 0.12
 			last_hit = {"square": square, "before": was, "after": Vector2(velocity.x, velocity.z).length(),
 				"frame": Engine.get_physics_frames()}
-			if (into > 19.0 and square < 0.6) or into > 40.0:
+			# A real crash throws the hull, but it takes real speed now: these used to
+			# trip at half of top speed, which made every wall a roll.
+			if (into > 27.0 and square < 0.6) or into > 48.0:
 				velocity += flat_n * into * 0.35
-				toss(flat_n.cross(Vector3.UP) * clampf(into * 0.33, 6.0, 12.0), clampf(into * 0.3, 5.0, 11.0))
+				toss(flat_n.cross(Vector3.UP) * clampf(into * 0.28, 5.0, 9.5), clampf(into * 0.26, 4.0, 8.5))
 				break
 			var flat_v := Vector3(velocity.x, 0.0, velocity.z)
 			if square < 0.8 and before.dot(fwd) > 2.0 and flat_v.length() > 1.0:
@@ -934,10 +938,10 @@ class HoverVehicle extends CharacterBody3D:
 		_bump_wait = 0.25
 		other._bump_wait = 0.25
 		wake()
-		if closing > 20.0:
-			# The lighter one goes over (both, between equals).
+		if closing > 26.0:
+			# The lighter one goes over (both, between equals) — but only a real hit.
 			if m1 <= m2:
-				toss(Vector3.UP.cross(nrm) * closing * 0.3, 7.0)
+				toss(Vector3.UP.cross(nrm) * closing * 0.24, 5.5)
 			if m2 <= m1:
 				other.toss(Vector3.UP.cross(-nrm) * closing * 0.3, 7.0)
 		if closing > BUMP_HARM:
