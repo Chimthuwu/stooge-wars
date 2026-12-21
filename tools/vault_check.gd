@@ -36,8 +36,8 @@ func run():
 		menu.find_child("arena_forward",true,false).pressed.emit()
 		await process_frame
 	check(g.arena_builds==count and g.arena_choice==0,"30 selections leave active world alone")
-	menu.find_child("collection_forward",true,false).pressed.emit()
-	check(menu.selection() in MapCatalog.VAULT and menu._step_map(11,1)==MapCatalog.KICKFLIP_DISTRICT and menu._step_map(11,-1)==MapCatalog.FOGBOUND,"collection wrap")
+	check(menu.find_child("collection_forward",true,false)==null,"no collection filter on the arena page")
+	check(menu._step_map(11,1)==MapCatalog.KICKFLIP_DISTRICT and menu._step_map(MapCatalog.BRIDGEWORKS,-1)==MapCatalog.JURASSIC and menu.maps_of(false).size()==MapCatalog.ARENA_COUNT,"the arena list runs through every map")
 	g._start_match()
 	menu.open("main")
 	await ticks(5)
@@ -108,8 +108,9 @@ func run():
 	g._go_to_menu()
 	check(g.retro_layer == null and is_equal_approx(root.scaling_3d_scale,g.settings.render_scale),"retro restored")
 	g.mp.configure(false,0,1)
-	for old in range(12,18):
+	for old in range(12,16):
 		check(MapCatalog.migrate(old,8)==old-1,"v8 migration "+str(old))
+	check(MapCatalog.migrate(16,8)==MapCatalog.CITY_TO_MOON and MapCatalog.migrate(17,8)==MapCatalog.JOURNEY,"v8 migration worlds")
 	g._choose_arena(MapCatalog.FOGBOUND)
 	await g._start_match()
 	var town = g.arena_root.get_node("Vault/Live")
