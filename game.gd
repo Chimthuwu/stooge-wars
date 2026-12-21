@@ -747,7 +747,8 @@ func _update_energy(delta: float, input_dir: Vector2) -> void:
 		return
 	energy_wait = maxf(0.0, energy_wait - delta)
 	if energy_wait <= 0.0:
-		energy = minf(100.0, energy + ENERGY_REGEN * delta)
+		var recovery: float = arena_info.wildlife.rescue.recovery(mp.me()) if mp.surviving() and arena_info.has("wildlife") else 1.0
+		energy = minf(100.0, energy + ENERGY_REGEN * delta * recovery)
 	if energy >= 30.0:
 		exhausted = false
 
@@ -762,7 +763,6 @@ func _hold_to_fire() -> void:
 	_fire_selected()
 
 func _fire_selected() -> void:
-	if arena_info.has("wildlife"): arena_info.wildlife.noise(player.position)
 	if invasion.active and invasion.down:
 		return
 	if selected_weapon == PORTAL_GUN:
@@ -1351,7 +1351,7 @@ func _toggle_grapple() -> void:
 		return
 	if not grapple_unlocked:
 		grapple_cooldown_left = 0.35
-		_feedback("NO GRAPPLING HOOK YET", 0.8, 2)
+		_feedback("GRAPPLE OFF FOR THIS MATCH" if arena_choice == MapCatalog.JURASSIC else "NO GRAPPLING HOOK YET", 0.8, 2)
 		return
 	_play_cue("grapple_fire")
 	var origin := camera.global_position
@@ -1630,8 +1630,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_dodge_tap(KEY_A)
 		elif event.is_action_pressed("move_right"):
 			_dodge_tap(KEY_D)
+		elif mp.surviving() and event.is_action_pressed("camp"):
+			arena_info.wildlife.rescue.request("camp")
+		elif mp.surviving() and event.is_action_pressed("eat"):
+			arena_info.wildlife.rescue.request("eat")
+		elif mp.surviving() and event.is_action_pressed("drink"):
+			arena_info.wildlife.rescue.request("drink")
 		elif event.is_action_pressed("flashlight"):
-			flashlight.visible = not flashlight.visible
+			if mp.surviving(): arena_info.wildlife.rescue.request("flashlight")
+			else: flashlight.visible = not flashlight.visible
 			_play_cue("switch")
 
 	if event is InputEventKey and event.pressed and not event.echo and game_state == "playing":
@@ -2430,7 +2437,7 @@ func _build_arena() -> void:
 	# Journey has its own watchers; every other map gets these.
 	if offline_map.is_empty() and not MapCatalog.VAULT.has(arena_choice) and not (sky_world and sky_world.has_method("open_the_eye")):
 		Watchers.haunt(self, arena_root, arena_choice, arena_choice >= SKY)
-	grapple_unlocked = bool(arena_info.get("grapple", true))
+	grapple_unlocked = mp.park_grapple if arena_choice == MapCatalog.JURASSIC else bool(arena_info.get("grapple", true))
 	arena_gravity = float(arena_info.get("gravity", GRAVITY))
 	arena_jump = float(arena_info.get("jump", JUMP))
 	arena_air_jump = float(arena_info.get("air_jump", arena_jump))
@@ -3522,7 +3529,15 @@ func _start_match() -> void:
 		mp.respawn_bots.call_deferred()
 		await get_tree().physics_frame
 		await get_tree().process_frame
+	if target == MapCatalog.JURASSIC:
+		grapple_unlocked = mp.park_grapple
+		_release_grapple()
+		mp.refresh()
 	if setup and mp.connected() and mp.authority():
+		if target == MapCatalog.JURASSIC:
+			mp.match_id += 1
+			mp.reset_scores()
+			mp.begin_match()
 		mp.send({"t": "arena", "a": target, "cv": MapCatalog.VERSION, "iv": 1 if mp.coop else 0, "df": mp.difficulty})
 	screen.pending_map = -1
 	flyover.set_active(false)
@@ -3925,6 +3940,7 @@ func _update_landing_marker() -> void:
 	landing_marker.visible = true
 
 func _share_shot(weapon: int) -> void:
+	if arena_info.has("wildlife"): arena_info.wildlife.noise(player.position)
 	if mp.connected():
 		var from := camera.global_position - Vector3.UP * 0.25
 		var forward := -camera.global_transform.basis.z
@@ -3932,6 +3948,7 @@ func _share_shot(weapon: int) -> void:
 
 # Only the look and sound: the player who fired decides what was hit.
 func _remote_shot(weapon: int, from: Vector3, direction: Vector3, sender: int = 0) -> void:
+	if arena_info.has("wildlife"): arena_info.wildlife.noise(from)
 	if game_state != "playing" or direction.length_squared() < 0.01:
 		return
 	var forward := direction.normalized()
@@ -4772,7 +4789,10 @@ func _reset_player_jump() -> void:
 func _check_end(forced: bool = false) -> void:
 	if arena_choice >= SKY or invasion.active or not mp.authority() or mp.match_over:
 		return
-	if not forced:
+	if mp.surviving():
+		if not forced and mp.park_losses < mp.ParkRules.LIVES and mp.match_clock < mp.ParkRules.DURATION:
+			return
+	elif not forced:
 		var limit: int = mp.frag_limit()
 		if limit <= 0:
 			return
@@ -4804,7 +4824,11 @@ func _show_result() -> void:
 	var won := false
 	var draw := false
 	var summary := ""
-	if mp.teams_mode:
+	if mp.surviving():
+		won = mp.park_losses < mp.ParkRules.LIVES and mp.match_clock >= mp.ParkRules.DURATION
+		summary = "RESCUE ARRIVED" if won else ("ALL LIVES LOST" if mp.park_losses >= mp.ParkRules.LIVES else "RESCUE CANCELLED")
+		summary += "    /    %d / %d DEATHS" % [mp.park_losses, mp.ParkRules.LIVES]
+	elif mp.teams_mode:
 		draw = mp.team_scores[0] == mp.team_scores[1]
 		won = not draw and mp.team_scores[mp.my_team] > mp.team_scores[1 - mp.my_team]
 		summary = "NEON GREEN  %d   —   %d  NEON PURPLE" % [mp.team_scores[0], mp.team_scores[1]]

@@ -1092,3 +1092,73 @@ Verify — how to actually see the result:
 2. Manual: Launch `IonCircuit.exe` → Invasion mode → any arena → damage raptor health until stun threshold → press F → observe mount control → lean left/right → raptor bites at aim point → after duration, dismount → raptor resumes swarm behavior
 3. Visual: In-editor 3D view shows raptor mount (player on raptor's back), lean steering direction indicator, bite effect at aim point position, buck-off animation when stun expires; compare normal invasion swarm behavior vs mount-enabled state
 ```
+
+## Handoff — 2026-12-21 14:00 · status: pending
+**The First Night — zombie survival mode MVP in Vice District**
+
+- `main` @ 7ee0ecc — `FRIEND_IDEAS.md` now holds 3 ideas from chimi420's friend (Hellman), including Idea 3 "Zombie": full Vice District re-skin, flickering lights, co-op survival
+- 6e6674a — `updater.gd` stamps `BUILD <n>` bottom-left in Windows builds (bug-report affordance)
+- Invasion co-op template (1-6 players) landed this morning provides proven survival-wave framework
+
+```text
+# THE FIRST NIGHT — zombie survival mode MVP in Vice District
+
+## Vision
+In Vice District after dark, every NPC has been re-skinned as a shambling zombie. Street lights flicker and break. Players must survive wave after wave in co-op. The key memorable moment: you and your co-op partner hold position in a market stall as flickering emergency lights sweep past, zombie NPCs bang against the glass, and you hear the distant groaning of the horde.
+
+## Concrete requirements
+1. **Re-skin civilians.gd NPCs as zombie variants** — alter animation to shambling gait, change detection radius to aggressive melee range, add zombie sound effects on sight; verified via civilians.gd animation tree and navigation agent.
+2. **Implement street light failure in vice_life.gd** — 20% of vice_district_lights group lose power sequentially, flicker at 0.5Hz, then emit emergency red Color.RED; verified via existing light group logic.
+3. **Survival waves using invasion.gd co-op template** — host-run wave(spawn_count, zombie_type) spawning from vice_district.gd marker positions, max 6 players, each wave increases zombie speed and health multiplier; verified via invasion.gd wave function signature.
+4. **Co-op host-run wiring** — player join/leave, health sync, and respawn logic copied from invasion.gd patterns at lines 420-440; verified via invasion.gd _process(cooldown) and player connection flow.
+
+## Grounded file references (verified on disk this run)
+- `civilians.gd` — NPC population and navigation (repo root, confirmed exist)
+- `vice_life.gd` — street lights and environmental life (confirmed exist)
+- `vice_district.gd` — Vice District layout and building positions (confirmed exist)
+- `invasion.gd` — host-run co-op template with waves (confirmed exist, landed this morning)
+- `mp.gd` — multiplayer setup framework (confirmed exist)
+- `hud.gd` — heads-up display for survival scoring (confirmed exist)
+- `updater.gd` — build number stamp bottom-left (confirmed exist)
+- `FRIEND_IDEAS.md` — the friend's zombie survival spec (confirmed, 28 lines, repo root)
+
+## Preserve (existing features/behaviour that must not break)
+- All existing invasion mode flow field (`invasion.gd` `_field()`)
+- Existing alien chase/attack modes (`invasion_alien.gd`)
+- Existing four invasion arena architectures (Fogbound, Yard, Foundry, Dustbowl)
+- Existing creature roster and wave spawn mechanics (before the new zombie mutator)
+- Existing Vice District architecture and venue placements
+- Existing `mp.gd` multiplayer replication pattern
+- Existing `hud.gd` health and score display
+- Existing `updater.gd` build number stamp (keep exact format)
+
+## Non-goals (explicitly out of scope)
+- New game mode / match type / round structure (this is a Vice District mutator, not a full game mode)
+- New enemy types beyond zombie re-skin of existing `civilians.gd` NPC population
+- New arena geometry beyond the existing Vice District
+- Persistent progression / save data for zombie survival state (match-scoped only)
+- New art assets beyond animation re-skin and particle effects for zombie movement
+- Multiplayer sync of zombie infection state (single-player/headless first; MP can follow later)
+- Full physics simulation overhaul — only zombie animation, detection, and health states
+- Changing the invasion mode rules or existing wave spawn mechanics
+- Weapon economy or loadout systems
+
+## Done when (observable completion criteria)
+- Player can enter Vice District after dark → NPCs re-skinned as shambling zombies → zombies aggressively pursue players → survival waves begin (host runs `wave()` from `invasion.gd` pattern) → co-op partner can join and participate → player survives multiple waves
+- Street lights in Vice District flicker and break (20% sequentially, then emergency red), verified by looking at `vice_life.gd` light nodes
+- Host-run co-op works: 1-6 players can join, see each other's characters, share survival progress — verified by launching `IonCircuit.exe` → Vice District → multiplayer check
+- No regression in existing invasion mode: swarms still spawn, flow field still operates, existing arenas unaffected
+- Headless test passes: `godot --headless --path . --script res://tools/invasion_check.gd --zombie-test` exits 0 with log confirming all criteria
+
+## Verify (how to actually see the result)
+1. Headless: `godot --headless --path . --script res://tools/invasion_check.gd --zombie-test` — automated check of all done-when criteria (zombie re-skin ✓, lights flicker ✓, waves spawn ✓, co-op join ✓, no regression ✓)
+2. Manual: Launch `IonCircuit.exe` → navigate to Vice District → observe zombie NPCs shambling through streets → watch street lights flicker and turn emergency red → start a survival wave → play with a co-op partner → observe wave progression and zombie difficulty scaling
+3. Visual: In-editor 3D view of Vice District at night — shambling zombie NPCs, flickering emergency lights on signage, red glow on market stalls; compare normal Vice District night vs zombie-survival state; survival wave counter increasing in HUD
+```
+## Handoff — 2026-12-21 19:52 · status: pending
+**Paddock Break — the hunters get out**
+- Verified: New destructible paddock fences in `jurassic/park.gd` (fence():216, paddock builds :35-36); breach triggers apex predator emergence
+- Verified: `jurassic/animal.gd` anger/target/hunt/sense machinery activates when fences break (TYPES: 8 species, hunt/graze/guard/fly temperaments)
+- Verified: `jurassic/director.gd` gate-state relay sync (`:232` network message) ensures park state consistency after breach
+- Verified: `lava.gd` volcanic park element (touched by ee437fb) integrates with new arena terrain
+- Verified: `announcer.gd` kill-event plumbing re-used for breach roar call; `gore.gd` kill pipeline supports predator kill credits

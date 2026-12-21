@@ -7,9 +7,9 @@ var candidates=[]
 var time=0.
 var send_wait=0.
 var sounds={}
-var rain
-var last_flash=-1
-var last_bird=-1
+var climate = preload("climate.gd").new()
+var herds = preload("herds.gd").new()
+var rescue = preload("survival.gd").new()
 var storm=0.
 var barrier
 var sealed=false
@@ -50,16 +50,15 @@ func setup(g,t):
 		sounds[key]=voice(key)
 	for p in [Vector3(-778,60,234),Vector3(1250,4,211),Vector3(638,6,68)]: sound("falls",p,100)
 	for p in [Vector3(500,52,530),Vector3(440,36,46),Vector3(-298,36,31)]: sound("hum",p,35)
-	rain=CPUParticles3D.new()
-	rain.emitting=false
-	rain.amount=1300
-	rain.lifetime=1.
-	rain.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
-	rain.emission_box_extents=Vector3(21,10,21)
-	rain.gravity=Vector3(4,-42,0)
-	rain.mesh=BoxMesh.new()
-	rain.mesh.size=Vector3(.015,.65,.015)
-	add_child(rain)
+	add_child(climate)
+	climate.build(sounds.falls)
+	add_child(rescue)
+	rescue.build(t)
+	herds.reset(self)
+	# The island takes the music over with the film's own score (jurassic/ost.gd).
+	var score=preload("ost.gd").new()
+	add_child(score)
+	score.setup(self)
 
 func reset():
 	time=0.
@@ -72,17 +71,19 @@ func reset():
 			paint.albedo_color=Color("ffb02e") if vehicle.kind=="car" else Color("6ab969")
 			vehicle.skin.set_surface_override_material(slot,paint)
 	for a in animals: a.reset()
-
-func clear(at):
-	for id in game.mp.fighters():
-		var b=game.mp.body_of(id)
-		if b and at.distance_to(b.global_position)<82: return false
-	return true
+	herds.reset(self)
+	rescue.reset(game.mp.surviving())
+	climate.last_bird=-1
+	climate.last_flash=-1
+	weather()
 
 func _physics_process(dt):
 	if not is_instance_valid(game) or game.warming: return
 	if game.game_state!="playing" and not (game.mp.connected() and game.game_state=="paused"): return
 	time+=dt
+	if game.mp.authority(): herds.tick()
+	rescue.tick(self,dt)
+	if game.mp.match_over: return
 	barrier.position.y=move_toward(barrier.position.y,34 if sealed else 29,dt*3)
 	candidates=animals.duplicate()
 	for id in game.mp.fighters():
@@ -100,33 +101,17 @@ func _physics_process(dt):
 		weather()
 
 func weather():
-	var phase=fmod(time,540.)
-	storm=smoothstep(250,285,phase)*(1-smoothstep(370,396,phase))
-	var night=smoothstep(300,390,phase)*(1-smoothstep(472,536,phase))
-	var env=game.world_environment.environment
-	var light=game.arena_key_light
-	var dim=maxf(storm*.67,night)
-	light.light_energy=lerpf(1.83,.16,dim)
-	light.light_color=Color("ffebbf").lerp(Color("ffa354"),smoothstep(165,230,phase)*(1-smoothstep(235,276,phase))).lerp(Color("8da9eb"),dim)
-	env.ambient_light_energy=lerpf(.98,.29,dim)
-	env.fog_light_color=Color("afcfd3").lerp(Color("183053"),dim)
-	env.fog_density=.00155+storm*.005
-	game.arena_sky_material.energy_multiplier=lerpf(.78,.045,dim)
-	rain.position=game.player.position+Vector3.UP*10
-	rain.emitting=storm>.28 and not (abs(game.player.position.x)<44 and abs(game.player.position.z)<18)
-	if storm>.5 and fmod(phase,17)<.2:
-		light.light_energy=4.
-		if last_flash!=floori(time/17):
-			last_flash=floori(time/17)
-			sound("thunder",game.player.position+Vector3.UP*30,250)
-	if last_bird!=floori(time/9):
-		last_bird=floori(time/9)
-		sound("birds",game.player.position+Vector3(16*sin(time),9,16*cos(time)),55)
+	climate.update(self)
+	storm=climate.storm
 
 func noise(at):
-	for a in animals: a.notice(at)
+	if not game.mp.authority(): return
+	for a in animals:
+		if a.alive: a.notice(at)
+	for h in herds.groups: herds.trigger(h,at)
 
 func splash(p,r,damage,direct=null):
+	noise(p)
 	for a in animals:
 		if not a.alive: continue
 		var d=0. if a==direct else a.civil_distance(p)
@@ -140,12 +125,15 @@ func snapshot():
 		var p=a.position
 		rows.append([a.number,a.kind,roundi(p.x*100),roundi(p.y*100),roundi(p.z*100),
 			roundi(a.rotation.y*1000),ceili(a.health),a.state,roundi(a.swing*100),roundi(a.respawn*10)])
-	return {"t":"ia","park":rows,"sealed":sealed,"mid":game.mp.match_id,"clock":snappedf(time,.01)}
+	return {"t":"ia","park":rows,"field":rescue.pack(),"herds":herds.events(),"sealed":sealed,"mid":game.mp.match_id,"clock":snappedf(time,.01)}
 
 func receive(m,from):
 	if int(m.get("mid",-1))!=game.mp.match_id: return
 	if game.mp.authority():
 		if m.t!="ih" or from==game.mp.me(): return
+		if m.has("field"):
+			rescue.act(from,m.field)
+			return
 		if m.get("gate",false):
 			var b=game.mp.body_of(from)
 			if b: use_panel(b.global_position)
@@ -157,13 +145,19 @@ func receive(m,from):
 	if from!=game.mp.host_id or m.t!="ia" or not m.park is Array: return
 	sealed=bool(m.get("sealed",false))
 	time=float(m.clock)
+	herds.mirror(m.get("herds",[]))
+	if game.mp.surviving(): rescue.mirror(m.get("field",[]))
 	for row in m.park:
 		if not row is Array or row.size()!=10 or int(row[0])<0 or int(row[0])>=animals.size(): continue
 		var a=animals[int(row[0])]
 		if a.kind!=int(row[1]): continue
-		if row[6]>0 and not a.alive: a.reset()
+		var restored=row[6]>0 and not a.alive
+		if restored: a.reset()
 		a.net_pos=Vector3(row[2],row[3],row[4])*.01
 		a.net_yaw=row[5]*.001
+		if restored or a.position.distance_to(a.net_pos)>40:
+			a.position=a.net_pos
+			a.rotation.y=a.net_yaw
 		a.health=row[6]
 		if a.health<=0 and a.alive: a.die()
 		a.respawn=row[9]*.1

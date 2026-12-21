@@ -1062,6 +1062,7 @@ func _choose_gun(distance: float) -> void:
 # The grapple: when its target is well above, it hooks something overhead and is pulled up,
 # as a player does (same pull, top speed and range).
 func _try_hook() -> void:
+	if game.arena_choice == MapCatalog.JURASSIC and not game.grapple_unlocked: return
 	if hook_cooldown > 0.0 or not bot.is_on_floor() or not is_instance_valid(player) or player == bot:
 		return
 	var up: float = player.global_position.y - bot.global_position.y

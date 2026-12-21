@@ -49,6 +49,27 @@ var wanted_arena := -1  # what to play if the room we join turns out to be ours 
 
 var teams_mode := false
 var my_team := 0
+const ParkRules = preload("res://jurassic/rules.gd")
+var park_grapple := false
+var park_survival := false
+var park_losses := 0
+
+func surviving() -> bool:
+	return park_survival and game.arena_choice == MapCatalog.JURASSIC
+
+func set_park_rules(survival: bool, grapple: bool) -> void:
+	if not authority() or _in_match(): return
+	park_survival = survival
+	park_grapple = grapple
+	if connected():
+		send({"t":"rules", "fl":frag_cap, "tl":time_cap, "vh":vehicles_on})
+	changed.emit()
+
+func _take_park_rules(m: Dictionary) -> void:
+	if m.has("js") and m.has("jg"):
+		park_survival = bool(m.js)
+		park_grapple = bool(m.jg)
+
 var bot_count := 1
 var skill := 1
 var bot_teams: Array = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0]
@@ -113,6 +134,7 @@ func time_left() -> float:
 	return maxf(0.0, time_cap * 60.0 - match_clock)
 
 func rules_text() -> String:
+	if surviving(): return "SURVIVAL   /   3 MIN   /   3 SHARED LIVES"
 	var frags := "NO FRAG LIMIT" if frag_cap <= 0 else "FIRST TO %d" % frag_cap
 	var time := "NO TIME LIMIT" if time_cap <= 0 else "%d MIN" % time_cap
 	return frags + "  •  " + time
@@ -142,6 +164,7 @@ func admin(op: String, value = null) -> void:
 		send({"t": "adm", "to": host_id, "op": op, "v": value})
 
 func _do_admin(op: String, value) -> void:
+	if surviving() and op not in ["restart", "end"]: return
 	var number := int(value) if (value is int or value is float or value is bool) else 0
 	# An invasion runs as it runs: no map, bot or rule change under it, only restart and end.
 	var invading: bool = coop or (game.invasion != null and game.invasion.active)
@@ -211,6 +234,7 @@ func set_rules(frags: int, minutes: int, vehicles: bool, share: bool = true) -> 
 	changed.emit()
 
 func _take_rules(m: Dictionary) -> void:
+	_take_park_rules(m)
 	set_rules(int(m.get("fl", 0)), int(m.get("tl", 0)), bool(m.get("vh", true)), false)
 
 # The host's account of the match, for anyone who missed a message or joined late.
@@ -218,9 +242,10 @@ func _score_message() -> Dictionary:
 	var list := []
 	for id in scores:
 		list.append([id, scores[id]])
-	return {"t": "sc", "scores": list, "ts": team_scores, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over}
+	return {"t": "sc", "jl": park_losses, "scores": list, "ts": team_scores, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over}
 
 func _take_scores(m: Dictionary) -> void:
+	park_losses = clampi(int(m.get("jl", park_losses)), 0, ParkRules.LIVES)
 	var list = m.get("scores", [])
 	if list is Array:
 		scores.clear()
@@ -245,11 +270,15 @@ func tick_match(delta: float) -> void:
 		if score_wait <= 0.0:
 			score_wait = SCORE_EVERY
 			send(_score_message())
+	if surviving():
+		if match_clock >= ParkRules.DURATION: game._check_end()
+		return
 	if time_cap > 0 and match_clock >= time_cap * 60.0:
 		game._check_end(true)
 
 # A new match: the clock and the death numbers start again.
 func begin_match() -> void:
+	park_losses = 0
 	match_clock = 0.0
 	match_over = false
 	score_wait = 0.0
@@ -289,6 +318,7 @@ func team_of(id: int) -> int:
 	return int(peers[id].team) if peers.has(id) else -1
 
 func hostile(a: int, b: int) -> bool:
+	if surviving() and a > 0 and b > 0: return false
 	return a != b and (not teams_mode or team_of(a) != team_of(b))
 
 func name_of(id: int) -> String:
@@ -306,7 +336,7 @@ func color_of(id: int) -> Color:
 		return TEAM_COLORS[clampi(team_of(id), 0, 1)]
 	# In a free for all a person wears the glow they picked; a bot keeps its own place's colour.
 	if id == me():
-		return Fighter.glow_of(game.settings.look)
+		return Fighter.glow_of(game.settings.match_look())
 	if peers.has(id) and not peers[id].bot:
 		return Fighter.glow_of(peers[id].look)
 	var index := id - FIRST_BOT if id >= FIRST_BOT else 0
@@ -387,7 +417,7 @@ func refresh() -> void:
 	materials.clear()
 	# Invasion co-op plays people only: the mode has no bots, wherever it is armed.
 	var invading: bool = coop or (game.invasion != null and (game.invasion.armed or game.invasion.active))
-	if authority() and not invading:
+	if authority() and not invading and not surviving():
 		for id in peers.keys():
 			if peers[id].bot:
 				_remove_peer(id)
@@ -438,6 +468,7 @@ func after_start() -> void:
 
 # The spot farthest from enemies, leaning towards your team's end.
 func spawn_point(id: int) -> Vector3:
+	if surviving(): return ParkRules.spawn(my_slot if id == me() else int(peers.get(id, {}).get("slot", 0)))
 	if game.arena_info.has("arrival") and not connected() and id == me() and bot_count == 0:
 		return game.arena_info.arrival
 	if game.arena_info.has("hell_start") and not connected() and id == me():
@@ -496,6 +527,7 @@ func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool =
 	var victim := id_of(body)
 	if victim == 0:
 		return
+	if surviving() and attacker > 0 and attacker != victim: return
 	# The skull sharpens the holder's aim: headshots bite half again as hard.
 	if head and skull_holder == attacker and hostile(attacker, victim):
 		amount = ceili(amount * 1.5)
@@ -550,6 +582,9 @@ func _record(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF
 	if head and at != Vector3.INF:
 		_leave_headless(victim, by, at)
 	fallen[victim] = int(fallen.get(victim, 0)) + 1
+	if surviving() and authority() and not match_over and victim < FIRST_BOT:
+		park_losses += 1
+		score_wait = 0.0
 	var scored := by > 0 and hostile(by, victim) and fighters().has(by) and not match_over
 	if scored:
 		_react_peer(by, "elimination")
@@ -631,6 +666,9 @@ func join(room_name: String, password: String = "", arena: int = -1) -> void:
 	changed.emit()
 
 func leave() -> void:
+	if connected():
+		park_grapple = game.settings.park_grapple
+		park_survival = game.settings.park_survival
 	catalog_mismatch = false
 	room_map = -1
 	coop = false
@@ -669,6 +707,12 @@ func rooms_url() -> String:
 	return base.replace("wss://", "https://").replace("ws://", "http://").trim_suffix("/ws") + "/rooms"
 
 func send(message: Dictionary) -> void:
+	if authority() and message.t in ["arena", "sync", "cfg", "rules", "restart"]:
+		message.js = park_survival
+		message.jg = park_grapple
+		message.jl = park_losses
+		if message.t == "arena" and int(message.get("a", -1)) == MapCatalog.JURASSIC:
+			message.mid = match_id
 	if socket and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		socket.send_text(JSON.stringify(message))
 
@@ -734,12 +778,13 @@ func _process(delta: float) -> void:
 	var inv_state = null
 	if invasion != null and invasion.active:
 		inv_state = [int(invasion.down), snappedf(invasion.grace, 0.1)]
+	var outfit: Array = game.settings.match_look()
 	send({"t": "s", "p": _packed(at), "y": snappedf(game.player.rotation.y, 0.001),
 		"c": game.crouching, "i": _in_match(), "tm": my_team, "ms": stamp, "a": game.arena_choice,
 		"cv": MapCatalog.VERSION, "nm": game.settings.player_name,
 		"iv": inv_state,
 		"fate": game.sky_world.biome if game.sky_world else 0, "depth": game.sky_world.depths.unlocked if game.sky_world else 0,
-		"lk": game.settings.look.slice(0, 6), "lf": game.settings.look[6], "lx": game.settings.look.slice(7)})
+		"lk": outfit.slice(0, 6), "lf": outfit[6], "lx": outfit.slice(7)})
 	if authority():
 		var list := []
 		if _in_match():
@@ -949,6 +994,7 @@ func _receive(m: Dictionary) -> void:
 			difficulty = clampi(int(m.get("df", 0)), 0, 2)
 			if coop and game.invasion and not _in_match():
 				game.invasion.net_room(int(m.get("iw", 0)), int(m.get("ik", 0)))
+			park_losses = clampi(int(m.get("jl", 0)), 0, ParkRules.LIVES)
 			match_id = int(m.get("mid", match_id))
 			match_clock = maxf(0.0, float(m.get("clk", 0.0)))
 			match_over = bool(m.get("over", false))
@@ -989,6 +1035,11 @@ func _receive(m: Dictionary) -> void:
 				changed.emit()
 		"arena":
 			if from == host_id and _accept_map(m):
+				_take_park_rules(m)
+				if int(m.a) == MapCatalog.JURASSIC and not m.get("lobby", false) and int(m.get("mid", match_id)) > match_id:
+					match_id = int(m.mid)
+					reset_scores()
+					begin_match()
 				var was_coop := coop
 				coop = bool(m.get("iv", false))
 				difficulty = clampi(int(m.get("df", 0)), 0, 2)
@@ -1112,6 +1163,7 @@ func _receive(m: Dictionary) -> void:
 				return
 			var victim := int(m.get("v", 0))
 			var by := int(m.get("by", 0))
+			if surviving() and by > 0 and by != victim: return
 			# Only the host may speak for a bot; the hogs speak with by 0 from the host.
 			if by != from and not (from == host_id and (by >= FIRST_BOT or by == 0)):
 				return
@@ -1167,6 +1219,7 @@ func _receive(m: Dictionary) -> void:
 			# Only the host decides when a match starts over.
 			if from != host_id or not _accept_map(m) or (game.game_state != "title" and int(m.a) != game.arena_choice):
 				return
+			_take_park_rules(m)
 			match_id = int(m.get("mid", match_id + 1))
 			reset_scores()
 			begin_match()

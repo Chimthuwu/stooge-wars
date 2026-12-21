@@ -336,7 +336,7 @@ func _make_rig() -> void:
 	game.add_child(rig)
 	var figure := Node3D.new()
 	rig.add_child(figure)
-	rig_parts = Fighter.build(figure, game.settings.look, mp.material(mp.color_of(mp.me()), Fighter.emission_of(game.settings.look)), game.settings.adult_detail)
+	rig_parts = Fighter.build(figure, game.settings.match_look(), mp.material(mp.color_of(mp.me()), Fighter.emission_of(game.settings.match_look())), game.settings.adult_detail)
 
 func _key(action: String) -> String:
 	var events := InputMap.action_get_events(action) if InputMap.has_action(action) else []

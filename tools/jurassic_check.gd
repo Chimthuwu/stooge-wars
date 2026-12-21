@@ -34,6 +34,7 @@ func run():
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
 	g.screen.open("main")
+	g.mp.park_survival=false
 	g.mp.bot_count=0
 	g.mp.vehicles_on=true
 	var before=Time.get_ticks_msec()
@@ -190,6 +191,7 @@ func run():
 	rex.swing=.5
 	rex.step(.03)
 	check(bot.get_meta("health")==38,"wildlife damages a team bot")
+	g.mp.park_survival=false
 	g.mp.bot_count=0
 	g._set_arena(MapCatalog.BRIDGEWORKS)
 	await process_frame

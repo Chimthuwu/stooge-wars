@@ -389,6 +389,18 @@ func _draw_invasion() -> void:
 
 func _draw_score() -> void:
 	var mp = game.mp
+	if mp.surviving():
+		var remaining: int = ceili(maxf(0.0, mp.ParkRules.DURATION - mp.match_clock))
+		var centre_x := size.x * 0.5
+		_text(Vector2(centre_x, 34), "RESCUE  %s     /     %d LIVES" % [game._clock_text(remaining), maxi(0, mp.ParkRules.LIVES - mp.park_losses)], 22, BONE, 1)
+		if game.arena_info.has("wildlife"):
+			var camp = game.arena_info.wildlife.rescue
+			var k = camp.kit(mp.me())
+			var state := "FOOD %d   WATER %d   BATTERY %d%%   ENERGY REGEN %d%%" % [k.food,k.water,k.battery,roundi(100*camp.recovery(mp.me()))]
+			_text(Vector2(centre_x,56),state,15,HURT if minf(k.food,k.water)<25 else ACID,1)
+			var hint := "[%s] FIRE %d    [%s] %s %d    [%s] DRINK %d" % [game.settings.key_name("camp"),k.wood,game.settings.key_name("eat"),"COOK + EAT" if camp.near_fire(game.player.position) else "EAT RAW",k.meals,game.settings.key_name("drink"),k.drinks]
+			_text(Vector2(centre_x,76),hint,14,BONE,1)
+		return
 	# Alone in an open world there is no match to keep score of.
 	if mp.fighters().size() < 2:
 		return

@@ -17,6 +17,9 @@ const ACTIONS := [
 	["alt_fire", "ALT FIRE", "m", MOUSE_BUTTON_RIGHT],
 	["aim", "AIM (TOGGLE)", "m", MOUSE_BUTTON_MIDDLE],
 	["flashlight", "FLASHLIGHT", "k", KEY_F],
+	["camp", "SURVIVAL / BUILD FIRE", "k", KEY_H],
+	["eat", "SURVIVAL / EAT OR COOK", "k", KEY_J],
+	["drink", "SURVIVAL / DRINK", "k", KEY_K],
 	["retro_cycle", "CYCLE RETRO PROFILE", "k", KEY_F8],
 	["use", "ENTER / LEAVE VEHICLE", "k", KEY_E],
 	["seat", "CHANGE SEAT", "k", KEY_R],
@@ -407,11 +410,25 @@ func load_file() -> void:
 				pad[id] = [str(saved[0]), int(saved[1]), int(saved[2])]
 	apply_keys()
 
+var park_grapple := false
+var park_survival := false
+var park_role := 0
+
+func match_look() -> Array:
+	if game.arena_choice == MapCatalog.JURASSIC:
+		return preload("res://jurassic/rules.gd").look(look, park_role)
+	return look
+
 func load_match() -> void:
 	var file := ConfigFile.new()
 	if file.load(PATH) != OK:
 		return
 	var mp = game.mp
+	park_grapple = bool(file.get_value("jurassic", "grapple", false))
+	park_survival = bool(file.get_value("jurassic", "survival", false))
+	park_role = clampi(int(file.get_value("jurassic", "role", 0)), 0, 3)
+	mp.park_grapple = park_grapple
+	mp.park_survival = park_survival
 	mp.teams_mode = bool(file.get_value("match", "teams", mp.teams_mode))
 	mp.my_team = clampi(int(file.get_value("match", "my_team", mp.my_team)), 0, 1)
 	mp.bot_count = clampi(int(file.get_value("match", "bots", mp.bot_count)), 0, mp.MAX_BOTS)
@@ -505,8 +522,13 @@ func save() -> void:
 	file.set_value("presentation","hell_distortion",hell_distortion)
 	file.set_value("mouse", "sensitivity", game.mouse_sensitivity)
 	var mp = game.mp
+	file.set_value("jurassic", "role", park_role)
 	# A room's settings belong to its host, not to your own saved match.
 	if mp and not mp.connected():
+		park_grapple = mp.park_grapple
+		park_survival = mp.park_survival
+		file.set_value("jurassic", "grapple", park_grapple)
+		file.set_value("jurassic", "survival", park_survival)
 		file.set_value("match", "teams", mp.teams_mode)
 		file.set_value("match", "my_team", mp.my_team)
 		file.set_value("match", "bots", mp.bot_count)

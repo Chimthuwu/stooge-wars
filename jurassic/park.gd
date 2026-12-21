@@ -96,7 +96,7 @@ func gates():
 			box(c+Vector3(side*(12+j),2.8,0),Vector3(.95,6+sin(j),.6),wood,true)
 	box(c+Vector3.UP*13,Vector3(18,2.8,2),red,true)
 	sign_at(c+Vector3(0,13,1.14),"JURASSIC ISLAND",1.68)
-	sign_at(c+Vector3(0,13,-1.14),"SOUTH GATE",1.4,PI)
+	sign_at(c+Vector3(0,13,-1.14),"LIFE FINDS A WAY",1.4,PI)
 	sign_at(Vector3(-10,35,77),"WEST FALLS   /   EAST DOCK",.79)
 
 func roof(p,radius,height):
@@ -249,7 +249,7 @@ func fence(x,z,radius,h,title):
 			for i in 6:
 				box(p+Vector3(i*1.5-4,2.6,4.2),Vector3(.31,5,.4),ink)
 			rod(p+Vector3(0,8,0),c+Vector3(0,9,4),.28,ink)
-			sign_at(p+Vector3(0,3.2,4.5),"HOLDING   /   0"+str(d+2),.62)
+			sign_at(p+Vector3(0,3.2,4.5),"CLEVER GIRL" if d>0 else "HOLDING   /   01",.62)
 	for i in [-1,1]:
 		var p=c+Vector3(-16+i*5,0,radius+9) if h>8 else c+Vector3(18+i*5,0,radius+9)
 		box(p+Vector3.UP,Vector3(2.6,1.1,5),gold,true)
@@ -348,7 +348,7 @@ func coast():
 func passages():
 	box(Vector3(-6,33,171),Vector3(.6,2,.6),ink,true)
 	box(Vector3(-6,33.5,171.34),Vector3(.47,.56,.16),aqua)
-	sign_at(Vector3(-6,34.6,171),"USE   /   GATE",.32)
+	sign_at(Vector3(-6,34.6,171),"USE   /   MAGIC WORD",.32)
 	# A rock gallery over the service road between the paddock and the estuary.
 	var cliff=StandardMaterial3D.new()
 	cliff.albedo_color=Color("536452")
@@ -377,7 +377,7 @@ func passages():
 			rod(Vector3(526+side*3.5,51,z-2),Vector3(526+side*3.5,51,z+2),.33,gold)
 		tube(Vector3(526,54,z),3,6,4,cliff)
 		if i%3==0: box(Vector3(526,51.37,z),Vector3(2,.2,.4),lamp)
-	sign_at(Vector3(526,51,550.4),"PUMP   /   3B",.58)
+	sign_at(Vector3(526,51,550.4),"NO EXPENSE SPARED",.58)
 	for i in 8:
 		var p=Vector3(481,48,518+i*8)
 		tube(p+Vector3.UP*5,.2,.36,10,wood)

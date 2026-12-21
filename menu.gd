@@ -1365,7 +1365,8 @@ func _refresh_preview() -> void:
 	for child in turntable.get_children():
 		turntable.remove_child(child)
 		child.queue_free()
-	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look), Fighter.emission_of(game.settings.look)), game.settings.adult_detail)
+	var shown_look := _shown_look()
+	preview_parts = Fighter.build(turntable, shown_look, game.mp.material(Fighter.glow_of(shown_look), Fighter.emission_of(shown_look)), game.settings.adult_detail)
 	_measure_preview()
 	_place_preview_camera()
 
@@ -1438,7 +1439,8 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 	turntable.rotation.y = preview_yaw
 	if not interactive:
 		preview_walk = {}
-	preview_parts = Fighter.build(turntable, game.settings.look, game.mp.material(Fighter.glow_of(game.settings.look), Fighter.emission_of(game.settings.look)), game.settings.adult_detail)
+	var shown_look := _shown_look()
+	preview_parts = Fighter.build(turntable, shown_look, game.mp.material(Fighter.glow_of(shown_look), Fighter.emission_of(shown_look)), game.settings.adult_detail)
 	# Measure the finished fighter once. It is rebuilt whenever the look changes (the page reopens), so
 	# the camera can frame the real model rather than the standing default.
 	_measure_preview()
@@ -1702,11 +1704,14 @@ func _fighter_panel(with_actions: bool = true, interactive_preview: bool = false
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	holder.custom_minimum_size = Vector2(0, 200 if with_actions else 280)
-	var look: Array = game.settings.look
+	var look: Array = _shown_look()
 	_label(panel, "%s  •  %s" % [Fighter.option_name(0, look[0]), Fighter.option_name(1, look[1])], 14, DIM.lightened(0.2), true)
 	panel.add_child(holder)
 	_mount_preview(holder, interactive_preview)
 	if not with_actions:
+		return
+	if page == "play" and selection() == MapCatalog.JURASSIC and game.settings.park_role != 0:
+		_label(panel, "ISLAND KIT    /    Select MY FIGHTER to customize", 14, DIM, true)
 		return
 	var customize := _button(panel, "CUSTOMIZE CHARACTER", func():
 		creator_from = page
@@ -1811,6 +1816,28 @@ func _singleplayer_arena() -> void:
 		game.mp.configure(game.mp.teams_mode, 3, game.mp.skill)
 	game._choose_arena(_remembered(false))
 
+const ParkRules = preload("res://jurassic/rules.gd")
+
+func _shown_look() -> Array:
+	if page == "play" and selection() == MapCatalog.JURASSIC:
+		return ParkRules.look(game.settings.look, game.settings.park_role)
+	return game.settings.look
+
+func _park_options(host: bool) -> void:
+	var mp = game.mp
+	_choice("park_mode", "ISLAND RULES", "SURVIVAL" if mp.park_survival else "ARENA", func(_step):
+		mp.set_park_rules(not mp.park_survival, mp.park_grapple)
+		game.settings.save()
+		open("play"), host, ACID)
+	_choice("park_hook", "GRAPPLE", "ON" if mp.park_grapple else "OFF", func(_step):
+		mp.set_park_rules(mp.park_survival, not mp.park_grapple)
+		game.settings.save()
+		open("play"), host)
+	_choice("park_role", "YOUR ROLE", ParkRules.ROLES[game.settings.park_role], func(step):
+		game.settings.park_role = posmod(game.settings.park_role + step, ParkRules.ROLES.size())
+		game.settings.save()
+		open("play"))
+
 func _play_page() -> void:
 	var mp = game.mp
 	# An Invasion co-op room has its own setup: the swarm's maps and a difficulty, people only.
@@ -1826,7 +1853,7 @@ func _play_page() -> void:
 		_label(column, "%s  •  UP TO %d PLAYERS" % ["FREE ROAM" if world else "MULTIPLAYER ARENA", 6], 15, accent.lightened(0.2), true)
 	else:
 		_title("OPEN WORLD" if world else "ARENA", 40,
-			"No finish line. Climb, grapple, glide and see how far it goes." if world else "SINGLEPLAYER  •  You against bots, for as long as you like or to the limits you set.", accent)
+			"No finish line. Climb, grapple, glide and see how far it goes." if world else ("Choose a park role and match rules." if index == MapCatalog.JURASSIC else "SINGLEPLAYER  •  You against bots, for as long as you like or to the limits you set."), accent)
 	if not note.is_empty(): _label(column, note, 16, ARENA)
 	var apply := func(teams: bool, count: int, level: int):
 		mp.configure(teams, count, level)
@@ -1841,7 +1868,9 @@ func _play_page() -> void:
 	_choice("arena", "WORLD" if world else "ARENA", "%d OF %d" % [_collection(world).find(index) + 1, _collection(world).size()], func(step):
 		game._choose_arena(_step_map(index, step)), host)
 	# Alone in an open world there is nobody to take sides with.
-	var teams_matter: bool = not world or mp.connected()
+	var survival: bool = index == MapCatalog.JURASSIC and mp.park_survival
+	if index == MapCatalog.JURASSIC: _park_options(host)
+	var teams_matter: bool = (not world or mp.connected()) and not survival
 	if teams_matter:
 		_choice("mode", "MODE", "TEAMS" if mp.teams_mode else "FREE FOR ALL", func(_step):
 			apply.call(not mp.teams_mode, mp.bot_count, mp.skill), host)
@@ -1852,6 +1881,9 @@ func _play_page() -> void:
 				open("play"), true, mp.TEAM_COLORS[mp.my_team])
 	if world:
 		_label(column, "OPEN-WORLD CREATURES.%s" % ("" if mp.connected() else "  Bring friends through Multiplayer."), 14, DIM)
+	elif survival:
+		_label(column, ParkRules.objective(), 17, BONE, true)
+		_label(column, "COOPERATIVE    /    NO BOTS    /    VEHICLES " + ("ON" if mp.vehicles_on else "OFF"), 14, DIM, true)
 	else:
 		_choice("bots", "BOTS", str(mp.bot_count), func(step):
 			# The park stays populated even on a solo drive.
@@ -1871,7 +1903,7 @@ func _play_page() -> void:
 		if game.map_has_vehicles(index):
 			_choice("vehicles", "VEHICLES", "ON" if mp.vehicles_on else "OFF", func(_step):
 				rules.call(mp.frag_cap, mp.time_cap, not mp.vehicles_on), host)
-	if not world and mp.teams_mode and mp.bot_count > 0:
+	if not world and not survival and mp.teams_mode and mp.bot_count > 0:
 		_label(column, "CLICK A BOT TO SWAP ITS TEAM", 13, DIM, true)
 		var grid := GridContainer.new()
 		grid.columns = 5
@@ -1905,7 +1937,7 @@ func _play_page() -> void:
 					box.set_border_width_all(2)
 				button.add_theme_stylebox_override(state, box)
 	_gap(2)
-	var go := _primary(("ENTER WORLD" if world else "START MATCH"), game._start_match, accent)
+	var go := _primary("START SURVIVAL" if survival else ("ENTER WORLD" if world else "START MATCH"), game._start_match, accent)
 	go.name = "start"
 	go.disabled = not mp.can_start()
 	if go.disabled:

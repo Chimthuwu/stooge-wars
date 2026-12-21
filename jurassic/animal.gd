@@ -11,6 +11,7 @@ const TYPES=[
 	["ankylosaurus",1.25,1.25,1.,4.,1.2,20.,4.,610,42,"guard"],
 	["pteranodon",1.6,2.,.4,15.,.57,0.,0.,80,0,"fly"]]
 var director
+var herd = {}
 var kind
 var spec
 var number
@@ -178,7 +179,11 @@ func select_target():
 			target=null
 		else: goal=target.global_position
 		memory=4.
-	if position.distance_to(home)>165:
+	if herd.centre.distance_to(position)>herd.radius*.89:
+		goal=herd.centre
+		target=null
+		memory=6.
+	elif position.distance_to(home)>165:
 		goal=home
 		target=null
 		memory=9.
@@ -204,11 +209,20 @@ func step(dt):
 		model.position.y=smoothstep(0,1.3,65-respawn)*spec[3]*spec[1]*.6
 		if kind==7: position.y=move_toward(position.y,home.y-38,dt*19)
 		visible=respawn>50
-		if respawn<=0 and director.game.mp.authority() and director.clear(home): reset()
+		if respawn<=0: director.herds.restore(self)
 		return
 	if not director.game.mp.authority():
 		position=position.lerp(net_pos,minf(1,dt*14))
 		rotation.y=lerp_angle(rotation.y,net_yaw,minf(1,dt*14))
+		pose()
+		return
+	if not position.is_finite() or position.y < -3 or position.distance_to(home)>320:
+		position=home
+		die()
+		respawn=50.
+		visible=false
+		return
+	if director.herds.drive(self,dt):
 		pose()
 		return
 	if kind==7:
@@ -244,6 +258,7 @@ func step(dt):
 		swing-=dt
 		clip="Roar"
 		if old>.49 and swing<=.49 and target and position.distance_to(target.global_position)<spec[7]+.8:
+			if target.is_in_group("dinosaurs"): director.herds.trigger(target.herd,position)
 			director.game.mp.hurt(0,target,spec[9],global_position,true,false)
 	elif target and not aggressive:
 		clip="Roar"
@@ -288,6 +303,7 @@ func advance_ground(speed,dt):
 	var width=spec[1]*spec[3]
 	var forward=basis.z
 	var next=position+forward*speed*dt
+	if not director.herds.can_move(self,next): return false
 	var query=PhysicsRayQueryParameters3D.create(next+Vector3.UP*.68,next-Vector3.UP*1.6,1,[get_rid()])
 	var ground=space.intersect_ray(query)
 	velocity=Vector3.ZERO

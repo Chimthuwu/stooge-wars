@@ -51,7 +51,7 @@ func run():
 		["combat",414,34,58,414,35,45]]:
 		env.fog_density=.00004 if view[0]=="island" else .00155
 		if view[0]=="night":
-			director.time=425
+			director.time=director.climate.DAY_SECONDS*.5
 			director.weather()
 		cam.position=Vector3(view[1],view[2],view[3])
 		cam.look_at(Vector3(view[4],view[5],view[6]))
