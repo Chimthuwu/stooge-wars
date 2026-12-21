@@ -200,6 +200,7 @@ class Life extends Node3D:
 	var door_fraction := -1.0
 	var departures: Label3D
 	var departure_message := ""
+	var shops: Array = []
 	var drones: Array = []
 	var beams: Array = []
 	var pulses: Array = []
@@ -309,7 +310,12 @@ static func _shop(s, rng: RandomNumberGenerator, centre: Vector2, facing: Vector
 	var color: Color = NEONS[rng.randi() % NEONS.size()]
 	var height := rng.randf_range(10.0, 24.0)
 	var wall: StandardMaterial3D = s.m([Color(0.12, 0.11, 0.15), Color(0.16, 0.12, 0.14), Color(0.09, 0.12, 0.16)][rng.randi() % 3], 0.2, 0.7)
-	_part(s, centre, facing, -7, 7, -5, 5, 0, height, wall)
+	if s.root.has_meta("key"):
+		var size=_foot(centre,facing,14,10).size
+		s.root.setup(s.root.get_meta("key"),Vector3(centre.x,height*.5,centre.y),Vector3(size.x,height,size.y),true)
+		_part(s,centre,facing,-7,7,-5,5,0,height,wall,false)
+	else:
+		_part(s, centre, facing, -7, 7, -5, 5, 0, height, wall)
 	# Lit window, door, awning and sign.
 	_part(s, centre, facing, -5.8, 1.8, 5.0, 5.08, 0.8, 3.2, _glow(s, color, 0.55), false)
 	for x in [-3.6, -0.8]:
@@ -492,7 +498,8 @@ static func _canal(s) -> void:
 static func _watch(s, life: Life, rng: RandomNumberGenerator) -> void:
 	var shell: StandardMaterial3D = s.m(Color(0.06, 0.06, 0.08), 0.7, 0.3)
 	for i in 9:
-		var drone := Node3D.new()
+		var drone := preload("district_damage.gd").Breakable.new()
+		drone.setup("vice_drone_%d"%i,Vector3.ZERO,Vector3(2.15,.85,2.4),false)
 		life.add_child(drone)
 		Builder.add_detail(drone, "Hull", Vector3.ZERO, Vector3(1.6, 0.5, 2.4), shell)
 		Builder.add_detail(drone, "Red", Vector3(-0.9, 0, 0), Vector3(0.3, 0.3, 0.6), _glow(s, RED, 4.0))
@@ -1158,7 +1165,18 @@ static func build(s) -> Life:
 			var facing := _to_road(plan, at)
 			var lot := _foot(at, facing, 15.0, 11.0)
 			if rng.randf() < 0.85 and plan.clear_for(lot):
-				_shop(s, rng, at, facing)
+				if life.shops.size()<3:
+					# Keep the first three existing corner shops out of static batching.
+					var parent=s.root
+					var shop=preload("district_damage.gd").Breakable.new()
+					parent.add_child(shop)
+					life.shops.append(shop)
+					s.root=shop
+					shop.set_meta("key","kiosk_%d"%(life.shops.size()-1))
+					_shop(s,rng,at,facing)
+					s.root=parent
+				else:
+					_shop(s, rng, at, facing)
 				plan.blocked.append(lot.grow(4.0))
 			x += 26.0
 		z += 24.0

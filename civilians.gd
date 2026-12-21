@@ -17,6 +17,8 @@ const HEALTH := 40
 const CORPSES := 6
 const BODY_TIME := 12.0         # seconds a body stays
 
+var persistent := true
+var converted := {}
 var people: Array = []
 var fallen: Array = []
 var transit = null              # transit.gd, for commuters
@@ -25,6 +27,7 @@ var _own_clock := 0.0
 
 # A new match on the same map: everyone is back where they belong.
 func reset() -> void:
+	converted.clear()
 	fallen.clear()
 	for p: Person in people:
 		p.alive = true
@@ -43,7 +46,7 @@ func reset() -> void:
 func dead_numbers() -> Array:
 	var out: Array = []
 	for p: Person in people:
-		if not p.alive:
+		if not p.alive and not converted.has(p.number):
 			out.append(p.number)
 	return out
 
@@ -264,6 +267,13 @@ func hurt(p: Person, amount: int, origin: Vector3, head := false) -> void:
 	if game != null and game.mp.connected():
 		game.mp.send({"t": "civ", "i": p.number, "h": head})
 
+func infect(p: Person) -> void:
+	if not p.alive: return
+	converted[p.number] = true
+	p.alive = false
+	p.visible = false
+	p.collision_layer = 0
+
 func kill(number: int, head := false, origin := Vector3.ZERO) -> void:
 	if number < 0 or number >= people.size() or not people[number].alive:
 		return
@@ -275,7 +285,7 @@ func kill(number: int, head := false, origin := Vector3.ZERO) -> void:
 		_behead(p, origin)
 	fallen.append(p)
 	# Never a growing pile: the oldest goes first.
-	while fallen.size() > CORPSES:
+	while not persistent and fallen.size() > CORPSES:
 		var old: Person = fallen.pop_front()
 		old.visible = false
 
@@ -330,7 +340,7 @@ func _physics_process(delta: float) -> void:
 		game.mp.civ_headless.clear()
 	for p: Person in people:
 		if not p.alive:
-			_lie(p, delta)
+			if not converted.has(p.number): _lie(p, delta)
 			continue
 		var near := p.global_position.distance_to(eye)
 		var show := near < SHOW
@@ -462,7 +472,7 @@ func _lie(p: Person, delta: float) -> void:
 	var fall := clampf(p.down / 0.5, 0.0, 1.0)
 	p.rotation.x = -PI * 0.5 * fall * fall
 	p.position.y = p.home.y + p.strayed.y + 0.2 * fall
-	if p.down > BODY_TIME:
+	if not persistent and p.down > BODY_TIME:
 		p.visible = false
 		fallen.erase(p)
 

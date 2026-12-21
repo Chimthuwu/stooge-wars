@@ -13,6 +13,8 @@ const SERVER := "wss://stooge-wars-rooms.chimske.workers.dev/ws"
 var catalog_mismatch := false
 var room_map := -1
 # Invasion co-op: the room plays the survival mode together (host-run aliens, see invasion.gd).
+var zombie := false
+var zombie_id := "vice_district"
 var coop := false
 # The host's difficulty for co-op (0 STANDARD, 1 HARD, 2 BRUTAL). Part of the room's rules.
 var difficulty := 0
@@ -66,6 +68,9 @@ func set_park_rules(survival: bool, grapple: bool) -> void:
 	changed.emit()
 
 func _take_park_rules(m: Dictionary) -> void:
+	if m.has("zm"):
+		zombie = preload("zombie_maps.gd").ENTRIES.has(str(m.zm))
+		if zombie: zombie_id = str(m.zm)
 	if m.has("js") and m.has("jg"):
 		park_survival = bool(m.js)
 		park_grapple = bool(m.jg)
@@ -164,7 +169,7 @@ func admin(op: String, value = null) -> void:
 		send({"t": "adm", "to": host_id, "op": op, "v": value})
 
 func _do_admin(op: String, value) -> void:
-	if surviving() and op not in ["restart", "end"]: return
+	if (zombie or surviving()) and op not in ["restart", "end"]: return
 	var number := int(value) if (value is int or value is float or value is bool) else 0
 	# An invasion runs as it runs: no map, bot or rule change under it, only restart and end.
 	var invading: bool = coop or (game.invasion != null and game.invasion.active)
@@ -273,11 +278,13 @@ func tick_match(delta: float) -> void:
 	if surviving():
 		if match_clock >= ParkRules.DURATION: game._check_end()
 		return
+	if zombie: return
 	if time_cap > 0 and match_clock >= time_cap * 60.0:
 		game._check_end(true)
 
 # A new match: the clock and the death numbers start again.
 func begin_match() -> void:
+	if zombie and game.zombie: game.zombie.stop()
 	park_losses = 0
 	match_clock = 0.0
 	match_over = false
@@ -318,6 +325,7 @@ func team_of(id: int) -> int:
 	return int(peers[id].team) if peers.has(id) else -1
 
 func hostile(a: int, b: int) -> bool:
+	if zombie and game.zombie.active: return game.zombie.infected.has(a) != game.zombie.infected.has(b)
 	if surviving() and a > 0 and b > 0: return false
 	return a != b and (not teams_mode or team_of(a) != team_of(b))
 
@@ -417,7 +425,7 @@ func refresh() -> void:
 	materials.clear()
 	# Invasion co-op plays people only: the mode has no bots, wherever it is armed.
 	var invading: bool = coop or (game.invasion != null and (game.invasion.armed or game.invasion.active))
-	if authority() and not invading and not surviving():
+	if authority() and not zombie and not invading and not surviving():
 		for id in peers.keys():
 			if peers[id].bot:
 				_remove_peer(id)
@@ -527,6 +535,7 @@ func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool =
 	var victim := id_of(body)
 	if victim == 0:
 		return
+	if zombie and attacker > 0 and not hostile(attacker, victim): return
 	if surviving() and attacker > 0 and attacker != victim: return
 	# The skull sharpens the holder's aim: headshots bite half again as hard.
 	if head and skull_holder == attacker and hostile(attacker, victim):
@@ -554,11 +563,13 @@ func died(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF) -
 	_record(victim, by, head, at)
 
 # A killing shot to the head: the body stays behind without it. Your own you never see.
-func _leave_headless(victim: int, by: int, at: Vector3) -> void:
-	if victim == me() or game.riding == null or game.riding.gore == null or not game.riding.gore.is_inside_tree():
+func _leave_body(victim: int, by: int, at: Vector3, head: bool) -> void:
+	if game.riding == null or game.riding.gore == null or not game.riding.gore.is_inside_tree():
 		return
 	var look: Array
-	if bots.has(victim) or (victim >= FIRST_BOT and victim < FIRST_BOT + MAX_BOTS):
+	if victim == me():
+		look = game.settings.match_look()
+	elif bots.has(victim) or (victim >= FIRST_BOT and victim < FIRST_BOT + MAX_BOTS):
 		look = Fighter.bot_look(victim - FIRST_BOT)
 	elif peers.has(victim) and not peers[victim].look.is_empty():
 		look = peers[victim].look
@@ -571,16 +582,17 @@ func _leave_headless(victim: int, by: int, at: Vector3) -> void:
 		line.y = 0.0
 		if line.length() > 0.2:
 			away = line.normalized()
-	game.riding.gore.headless(at, look, material(color_of(victim), Fighter.emission_of(look)), away)
+	game.riding.gore.fallen(at, look, material(color_of(victim), Fighter.emission_of(look)), away, head)
 
 func _react_peer(id: int, event: String) -> void:
 	if peers.has(id) and peers[id].has("parts") and peers[id].has("walk"):
 		Fighter.react(peers[id].parts, peers[id].walk, event)
 
 func _record(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF) -> void:
+	if zombie and authority() and game.zombie.active: game.zombie.infect(victim)
 	_react_peer(victim, "defeat")
-	if head and at != Vector3.INF:
-		_leave_headless(victim, by, at)
+	if at != Vector3.INF:
+		_leave_body(victim, by, at, head)
 	fallen[victim] = int(fallen.get(victim, 0)) + 1
 	if surviving() and authority() and not match_over and victim < FIRST_BOT:
 		park_losses += 1
@@ -666,6 +678,7 @@ func join(room_name: String, password: String = "", arena: int = -1) -> void:
 	changed.emit()
 
 func leave() -> void:
+	zombie = false
 	if connected():
 		park_grapple = game.settings.park_grapple
 		park_survival = game.settings.park_survival
@@ -707,7 +720,8 @@ func rooms_url() -> String:
 	return base.replace("wss://", "https://").replace("ws://", "http://").trim_suffix("/ws") + "/rooms"
 
 func send(message: Dictionary) -> void:
-	if authority() and message.t in ["arena", "sync", "cfg", "rules", "restart"]:
+	if authority() and message.get("t","") in ["arena", "sync", "cfg", "rules", "restart"]:
+		message.zm = zombie_id if zombie else ""
 		message.js = park_survival
 		message.jg = park_grapple
 		message.jl = park_losses
@@ -1163,9 +1177,10 @@ func _receive(m: Dictionary) -> void:
 				return
 			var victim := int(m.get("v", 0))
 			var by := int(m.get("by", 0))
+			if zombie and (from != host_id or (by > 0 and not hostile(by,victim))): return
 			if surviving() and by > 0 and by != victim: return
 			# Only the host may speak for a bot; the hogs speak with by 0 from the host.
-			if by != from and not (from == host_id and (by >= FIRST_BOT or by == 0)):
+			if by != from and not (from == host_id and (by >= FIRST_BOT or by == 0 or zombie)):
 				return
 			var amount := clampi(int(m.get("d", 0)), 0, 100)
 			var head := bool(m.get("h", false))
@@ -1197,6 +1212,14 @@ func _receive(m: Dictionary) -> void:
 				if m.has("x"):
 					at = _vector(m.get("x"))
 				_record(victim, int(m.get("by", 0)), bool(m.get("hs", false)), at)
+		"ia", "ih" when m.has("scrap"):
+			if game.arena_info.has("wrecks"): game.arena_info.wrecks.receive(m,from)
+		"ia" when m.has("zt"):
+			if game.arena_info.has("traffic"): game.arena_info.traffic.receive(m,from)
+		"ia", "ih" when m.has("zd"):
+			if game.arena_info.has("district"): game.arena_info.district.receive(m,from)
+		"ia", "ih" when m.has("za"):
+			if zombie: game.zombie.receive(m,from)
 		"ia", "ih" when m.has("park"):
 			if game.arena_info.has("wildlife"):
 				game.arena_info.wildlife.receive(m, from)
@@ -1234,6 +1257,7 @@ func _remove_peer(id: int) -> void:
 
 # Puts a body of this look on someone, in place of whatever they wore.
 func _dress_peer(id: int, look: Array) -> void:
+	if zombie and game.zombie.active and game.zombie.infected.has(id): look = game.zombie.rules.looks[0]
 	var p: Dictionary = peers[id]
 	if p.look == look and p.get("adult_detail", false) == game.settings.adult_detail:
 		return
@@ -1243,6 +1267,7 @@ func _dress_peer(id: int, look: Array) -> void:
 		child.queue_free()
 	p.adult_detail = game.settings.adult_detail
 	p.parts = Fighter.build(p.rig, look, material(color_of(id), Fighter.emission_of(look)), p.adult_detail)
+	if zombie and game.zombie.active and game.zombie.infected.has(id): p.parts.gun.visible=false
 	p.height = Fighter.height_of(look)
 	p.walk = {}
 	_paint_peer(id)

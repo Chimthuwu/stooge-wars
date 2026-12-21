@@ -30,13 +30,45 @@ func build(s,t):
 	gold=s.m(Color("edaa31"))
 	aqua=s.m(Color("2fd7c0"),.3,.4,1.3)
 	lamp=s.m(Color("ff9e30"),.1,.5,3.)
+	landmark("MainGate")
 	gates()
+	landmark("VisitorCenter")
 	centre()
+	landmark("TyrannosaurPaddock")
 	fence(420,-65,111,10,"01   /   TYRANNOSAUR")
+	landmark("RaptorPen")
 	fence(-320,0,31,7,"04   /   RAPTORS")
+	landmark("EastDock")
 	coast()
+	landmark("MaintenanceTunnel")
 	passages()
+	landmark("TourStation")
+	var p=Vector3(-29,32,42)
+	roof(p+Vector3.UP*5,11,5)
+	for i in 8:
+		var q=p+Vector3.RIGHT.rotated(Vector3.UP,i*PI/4)*9
+		box(q+Vector3.UP*2.5,Vector3(.4,5,.4),wood,true)
+	sign_at(p+Vector3(0,4,9),"ISLAND TOURS",.95)
+	for d in [-1,1]:
+		box(p+Vector3(d*4,.45,0),Vector3(4,.9,1),wood,true)
+	landmark("EmergencyBunker")
+	p=Vector3(-56,32,29)
+	for d in [-1,1]:
+		box(p+Vector3(5*d,2,0),Vector3(.6,5,13),stone,true)
+	box(p+Vector3.UP*4.6,Vector3(11,.7,14),stone,true)
+	box(p+Vector3.UP*4.2,Vector3(4,.1,9),lamp)
+	sign_at(p+Vector3(0,3.7,7),"SHELTER   02",.55)
+	var containment=preload("containment.gd").new()
+	s.root.add_child(containment)
+	containment.build(self,t)
 	Site.join_static(r)
+	return containment
+
+func landmark(label):
+	Site.join_static(r)
+	r=Node3D.new()
+	r.name=label
+	site.root.add_child(r)
 
 func skin(hex,_t):
 	var m=StandardMaterial3D.new()

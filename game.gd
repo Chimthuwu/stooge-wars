@@ -234,6 +234,8 @@ var hud_ui
 var announcer  # the arena announcer (announcer.gd)
 var skull      # THE SKULL (skull.gd)
 var hellhogs   # the feral hogs a long streak earns (hellhogs.gd)
+const Outbreak = preload("res://zombie_director.gd")
+var zombie: Outbreak
 var invasion: InvasionDirector   # ALIEN INVASION (invasion.gd); idle unless the menu armed it
 var crosshair: Control
 var selected_weapon := 0
@@ -383,6 +385,7 @@ func portal_ready() -> bool:
 	return has_portal and owned[PORTAL_GUN] and selected_weapon == PORTAL_GUN and switch_state == SwitchState.NONE
 
 func _shoot_portal(slot: int) -> void:
+	if zombie.local_infected(): return
 	portals.shoot(slot)
 	if is_instance_valid(portal_tip):
 		portal_tip.material_override = Portals._paint(portals.next, true)
@@ -449,6 +452,9 @@ func _ready() -> void:
 	invasion = InvasionDirector.new()
 	invasion.game = self
 	add_child(invasion)
+	zombie = preload("res://zombie_director.gd").new()
+	zombie.game = self
+	add_child(zombie)
 	riding = Riding.new(self)
 	add_child(riding)
 	settings.load_match()
@@ -761,6 +767,9 @@ func _update_energy(delta: float, input_dir: Vector2) -> void:
 		exhausted = false
 
 func _hold_to_fire() -> void:
+	if zombie.local_infected():
+		if Input.is_action_pressed("fire"): zombie.melee(mp.me())
+		return
 	if riding.driver_controls():
 		riding.fire_cannon(get_process_delta_time())
 		return
@@ -771,6 +780,9 @@ func _hold_to_fire() -> void:
 	_fire_selected()
 
 func _fire_selected() -> void:
+	if zombie.local_infected():
+		zombie.melee(mp.me())
+		return
 	if invasion.active and invasion.down:
 		return
 	if selected_weapon == PORTAL_GUN:
@@ -782,6 +794,7 @@ func _fire_selected() -> void:
 	[_fire, _fire_rocket, _fire_flak, _fire_sniper, _fire_laser][selected_weapon].call()
 
 func _fire_alt_selected() -> void:
+	if zombie.local_infected(): return
 	if invasion.active and invasion.down:
 		return
 	if selected_weapon == PORTAL_GUN:
@@ -805,6 +818,7 @@ func _fire_alt_selected() -> void:
 # Held alternate fire: automatic alt modes repeat through their waits, semi-auto
 # ones (rifle burst) start only on a fresh press, the laser charges while held.
 func _update_alt_fire(delta: float) -> void:
+	if zombie.local_infected(): return
 	if rifle_burst_left > 0:
 		rifle_burst_t -= delta
 		if rifle_burst_t <= 0.0:
@@ -1183,6 +1197,7 @@ func _toggle_vehicle() -> void:
 		return
 	if arena_info.has("wildlife") and not riding.riding() and arena_info.wildlife.use_panel(player.position):
 		return
+	if not riding.riding() and arena_info.has("wrecks") and arena_info.wrecks.use(): return
 	if riding.active():
 		riding.use()
 		return
@@ -1257,6 +1272,9 @@ func map_has_vehicles(index: int) -> bool:
 	return MapCatalog.has_vehicles(index)
 
 func _reset_vehicles() -> void:
+	if arena_info.has("district"): arena_info.district.begin()
+	if arena_info.has("traffic"): arena_info.traffic.reset()
+	if arena_info.has("wrecks"): arena_info.wrecks.reset()
 	riding.reset()
 	if arena_info.has("wildlife"): arena_info.wildlife.reset()
 
@@ -1408,6 +1426,7 @@ func _update_mantle(delta: float) -> void:
 	player.velocity = Vector3.ZERO
 
 func _toggle_grapple() -> void:
+	if zombie.local_infected(): return
 	if grapple_attached or grapple_cooldown_left > 0.0:
 		return
 	if not grapple_unlocked:
@@ -2501,6 +2520,11 @@ func _build_arena() -> void:
 	# Journey has its own watchers; every other map gets these.
 	if offline_map.is_empty() and not MapCatalog.VAULT.has(arena_choice) and not (sky_world and sky_world.has_method("open_the_eye")):
 		Watchers.haunt(self, arena_root, arena_choice, arena_choice >= SKY)
+	if arena_choice in [MapCatalog.QUARRY,MapCatalog.LOWLINE,MapCatalog.BLACKWATER_LOCK] and mp.authority():
+		var surface = preload("walk_surface.gd").new()
+		arena_root.add_child(surface)
+		surface.build(arena_root)
+		arena_info.walk_surface=surface
 	grapple_unlocked = mp.park_grapple if arena_choice == MapCatalog.JURASSIC else bool(arena_info.get("grapple", true))
 	arena_gravity = float(arena_info.get("gravity", GRAVITY))
 	arena_jump = float(arena_info.get("jump", JUMP))
@@ -3399,6 +3423,9 @@ func _show_menu(page: String, note: String = "", title: String = "") -> void:
 	screen.open(page, note, title)
 
 func _go_to_menu() -> void:
+	if riding.gore: riding.gore.clear()
+	zombie.stop()
+	if not mp.connected(): mp.zombie = false
 	invasion.restore_bots()
 	invasion.stop()
 	_clear_retro()
@@ -3563,8 +3590,11 @@ func _start_match() -> void:
 	var invading: bool = invasion.armed or (mp.connected() and mp.coop)
 	invasion.armed = false
 	invasion.stop()
+	zombie.stop()
 	var setup: bool = game_state == "title" and screen.page == "play"
 	var target: int = screen.selection() if setup else arena_choice
+	if mp.zombie:
+		target = zombie.Maps.provider_for(mp.zombie_id).catalog_index
 	if invading and invasion.selection >= 0:
 		target = invasion.selection
 		invasion.selection = -1
@@ -3575,7 +3605,7 @@ func _start_match() -> void:
 		screen.open("loading", "", MapCatalog.name_of(target))
 		await get_tree().process_frame
 		await get_tree().process_frame
-		if screen.page != "loading" or (setup and screen.selection() != target) or vehicles != mp.vehicles_on or room_id != mp.my_id or not mp.can_start():
+		if screen.page != "loading" or (setup and not mp.zombie and screen.selection() != target) or vehicles != mp.vehicles_on or room_id != mp.my_id or not mp.can_start():
 			if invading: invasion.restore_bots()
 			loading_match = false
 			if screen.page == "loading": screen.open("play")
@@ -3593,6 +3623,7 @@ func _start_match() -> void:
 		mp.respawn_bots.call_deferred()
 		await get_tree().physics_frame
 		await get_tree().process_frame
+	if mp.zombie: mp.refresh()
 	if target == MapCatalog.JURASSIC:
 		grapple_unlocked = mp.park_grapple
 		_release_grapple()
@@ -3688,6 +3719,8 @@ func _start_match() -> void:
 	if invading:
 		invasion.difficulty = mp.difficulty if mp.connected() else 0
 		invasion.begin()
+	elif mp.zombie:
+		zombie.begin()
 	_update_hud()
 
 func _fire() -> void:
@@ -4004,6 +4037,8 @@ func _update_landing_marker() -> void:
 	landing_marker.visible = true
 
 func _share_shot(weapon: int) -> void:
+	zombie.report_noise(player.position,90.)
+	if arena_info.has("traffic"): arena_info.traffic.panic(player.position)
 	if arena_info.has("wildlife"): arena_info.wildlife.noise(player.position)
 	if mp.connected():
 		var from := camera.global_position - Vector3.UP * 0.25
@@ -4012,6 +4047,8 @@ func _share_shot(weapon: int) -> void:
 
 # Only the look and sound: the player who fired decides what was hit.
 func _remote_shot(weapon: int, from: Vector3, direction: Vector3, sender: int = 0) -> void:
+	zombie.report_noise(from,90.)
+	if arena_info.has("traffic"): arena_info.traffic.panic(from)
 	if arena_info.has("wildlife"): arena_info.wildlife.noise(from)
 	if game_state != "playing" or direction.length_squared() < 0.01:
 		return
@@ -4388,6 +4425,8 @@ func _update_projectiles(delta: float) -> void:
 			projectiles[i] = data
 
 func _resolve_rocket_impact(impact: Vector3, hit: Dictionary, projectile: Node3D, radius: float = ROCKET_RADIUS, damage: int = ROCKET_DAMAGE) -> void:
+	if zombie.active: zombie.splash(impact,radius,damage)
+	if arena_info.has("traffic"): arena_info.traffic.panic(impact)
 	var normal: Vector3 = hit.get("normal", Vector3.UP)
 	_impact_effect(impact, true, normal)
 	_place_impact_mark(hit, true)
@@ -4851,7 +4890,7 @@ func _reset_player_jump() -> void:
 # chose END MATCH). Only the host or a player alone decides; everyone else follows the host's "end".
 # With no frag limit, kills never end a match.
 func _check_end(forced: bool = false) -> void:
-	if arena_choice >= SKY or invasion.active or not mp.authority() or mp.match_over:
+	if arena_choice >= SKY or zombie.active or invasion.active or not mp.authority() or mp.match_over:
 		return
 	if mp.surviving():
 		if not forced and mp.park_losses < mp.ParkRules.LIVES and mp.match_clock < mp.ParkRules.DURATION:
@@ -4882,6 +4921,7 @@ func _leader() -> int:
 
 # The result screen, from the scores as they stand (the host's, on a client).
 func _show_result() -> void:
+	if riding.gore: riding.gore.clear()
 	if arena_choice >= SKY:
 		return
 	_leave_vehicle_now()
@@ -4992,6 +5032,9 @@ func _take_pickup(i: int) -> void:
 
 # A bot standing on a gun takes it. 0 when there is none.
 func bot_take_weapon(at: Vector3, owned: Array = []) -> int:
+	if arena_info.has("wrecks"):
+		var gun: int = arena_info.wrecks.bot_loot(at,owned,true)
+		if gun: return gun
 	for i in range(pickups.size()):
 		if pickups[i].timer <= 0.0 and WEAPON_KINDS.has(pickups[i].kind) and not owned.has(WEAPON_KINDS[pickups[i].kind]) and at.distance_to(pickups[i].origin - Vector3.UP * 0.7) < 1.7:
 			var kind: int = WEAPON_KINDS[pickups[i].kind]
@@ -5001,6 +5044,9 @@ func bot_take_weapon(at: Vector3, owned: Array = []) -> int:
 
 # The nearest gun a bot can walk straight to, or Vector3.INF.
 func weapon_in_sight(from: Vector3, owned: Array = []) -> Vector3:
+	if arena_info.has("wrecks"):
+		var wreck: Vector3 = arena_info.wrecks.bot_loot(from,owned,false)
+		if wreck.is_finite(): return wreck
 	var best := Vector3.INF
 	var nearest := 70.0
 	var space := get_world_3d().direct_space_state

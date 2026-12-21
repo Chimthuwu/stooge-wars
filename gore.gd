@@ -5,9 +5,10 @@ extends Node3D
 
 const Riding := preload("res://arena_riding.gd")
 
-const MAX_STAINS := 2400
+var persistent := true
+const MAX_STAINS := 9600
 const MAX_DROPS := 420
-const MAX_CHUNKS := 90
+const MAX_CHUNKS := 540
 const MAX_CORPSES := 6
 const CORPSE_TIME := 12.0
 const Fighter := preload("res://fighter.gd")
@@ -213,9 +214,9 @@ func burst_head(body: Node3D, away: Vector3) -> void:
 	_necks.append({"body": body, "left": 1.8})
 
 # Fighters respawn at once, so the headless body that topples is a stand-in left where they fell.
-func headless(at: Vector3, look: Array, paint: Material, away: Vector3) -> void:
+func fallen(at: Vector3, look: Array, paint: Material, away: Vector3, head: bool) -> void:
 	var body := Node3D.new()
-	body.name = "HeadlessBody"
+	body.name = "HeadlessBody" if head else "FallenFighter"
 	add_child(body)
 	body.global_position = at
 	body.rotation.y = atan2(away.x, away.z)   # its back is +z, so it goes over away from the shot
@@ -223,15 +224,16 @@ func headless(at: Vector3, look: Array, paint: Material, away: Vector3) -> void:
 	body.add_child(rig)
 	var parts := Fighter.build(rig, look, paint, game.settings.adult_detail)
 	parts.gun.visible = false
-	take_head(parts)
+	if head: take_head(parts)
 	corpses.append({"body": body, "age": 0.0, "floor": at.y})
-	while corpses.size() > MAX_CORPSES:
+	while not persistent and corpses.size() > MAX_CORPSES:
 		corpses.pop_front().body.queue_free()
-	burst_head(body, away)
+	if head: burst_head(body, away)
 
 func _bleed_and_fall(delta: float) -> void:
 	for i in range(corpses.size() - 1, -1, -1):
 		var c: Dictionary = corpses[i]
+		if persistent and c.age >= 0.8: continue
 		var was: float = c.age
 		c.age += delta
 		var fall := clampf((c.age - 0.25) / 0.55, 0.0, 1.0)
@@ -239,7 +241,7 @@ func _bleed_and_fall(delta: float) -> void:
 		c.body.position.y = float(c.floor) + 0.2 * fall
 		if was < 0.8 and c.age >= 0.8:
 			_floor_splat(c.body.global_position + c.body.global_basis.y * 1.6 + Vector3.UP, 2.6)
-		if c.age > CORPSE_TIME:
+		if not persistent and c.age > CORPSE_TIME:
 			c.body.queue_free()
 			corpses.remove_at(i)
 	for i in range(_necks.size() - 1, -1, -1):
@@ -279,7 +281,7 @@ func _spray(at: Vector3, direction: Vector3, amount: int, slow: float, fast: flo
 func _gibs(at: Vector3, push: Vector3, amount: int) -> void:
 	for i in amount:
 		if _free_chunks.is_empty():
-			if _resting.is_empty():
+			if persistent or _resting.is_empty():
 				break
 			_free_chunks.append(_resting.pop_front())
 		var slot: int = _free_chunks.pop_back()
@@ -309,6 +311,7 @@ func _solid(from: Vector3, to: Vector3) -> Dictionary:
 	return {}
 
 func stain(at: Vector3, normal: Vector3, size: float) -> void:
+	if persistent and _next_stain >= MAX_STAINS: return
 	var n := normal.normalized()
 	var ref := Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT
 	var x := ref.cross(n).normalized().rotated(n, _rng.randf() * TAU)
@@ -319,7 +322,7 @@ func stain(at: Vector3, normal: Vector3, size: float) -> void:
 	multi.set_instance_transform(_next_stain, Transform3D(basis, at + n * _rng.randf_range(0.012, 0.03)))
 	var shade := _rng.randf_range(0.6, 1.15)
 	multi.set_instance_color(_next_stain, Color(shade, shade, shade, 1.0))
-	_next_stain = (_next_stain + 1) % MAX_STAINS
+	_next_stain = _next_stain + 1 if persistent else (_next_stain + 1) % MAX_STAINS
 	stain_count += 1
 
 # ---------------------------------------------------------------- watching

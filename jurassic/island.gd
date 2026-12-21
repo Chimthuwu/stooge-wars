@@ -56,9 +56,11 @@ static func build(root):
 		s.node(str(z),Vector3(0,32 if z==36 else 33.2,z))
 	s.chain([str(Vector2i(0,64)),"36","20","0","-22"])
 	s.spots.append(Vector3(0,34,0))
-	Park.new().build(s,t)
+	var containment=Park.new().build(s,t)
 	Forest.new().build(root,t)
 	var director=preload("director.gd").new()
 	root.add_child(director)
+	director.containment=containment
+	containment.director=director
 	director.setup(root.get_parent(),t)
 	return s.info(-2,{"arrival":s.spawns[0],"wildlife":director,"road_only":false,"terrain":t})

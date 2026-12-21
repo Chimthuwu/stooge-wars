@@ -132,7 +132,16 @@ func build(info: Dictionary) -> void:
 	manager = load(VEHICLES_PATH).new()
 	manager.name = "Vehicles"
 	game.arena_root.add_child(manager)
-	manager.setup(game, info)
+	var traffic=preload("traffic_director.gd").new()
+	game.arena_root.add_child(traffic)
+	traffic.process_physics_priority=-2
+	manager.setup(game, traffic.prepare(game,info))
+	traffic.attach(manager)
+	info.traffic=traffic
+	var wrecks=preload("wrecks.gd").new()
+	game.arena_root.add_child(wrecks)
+	wrecks.game=game
+	info.wrecks=wrecks
 	manager.destroyed.connect(_destroyed)
 	manager.respawned.connect(_respawned)
 	var look: String = {MapCatalog.DUSTBOWL: "dustbowl", MapCatalog.LOWLINE: "lowline", MapCatalog.BLACKWATER_LOCK: "blackwater", MapCatalog.VICE_DISTRICT: "vice"}.get(game.arena_choice, "")
@@ -183,6 +192,7 @@ static func is_vehicle(body) -> bool:
 
 # The use key: get in the nearest free seat, or get out.
 func use() -> void:
+	if game.zombie.local_infected(): return
 	if not active():
 		return
 	if riding():
@@ -266,6 +276,7 @@ func _seat_for(fighter: int, vid: int, wanted_seat: int) -> bool:
 	var was: Array = manager.seat_of(fighter)
 	manager.vacate(fighter)
 	if manager.occupy(vid, wanted_seat, fighter):
+		if wanted_seat==0 and game.arena_info.has("traffic"): game.arena_info.traffic.abandon(vid)
 		return true
 	if not was.is_empty():
 		manager.occupy(was[0], was[1], fighter)
@@ -513,6 +524,7 @@ func _destroyed(vid: int, by: int, occupants: Array) -> void:
 	var where: Vector3 = vehicle.global_position if vehicle else game.player.global_position
 	if vehicle and where.y > manager.void_y + 2.0:
 		game._play_cue_3d("blast", where)
+		if game.arena_info.has("wrecks"): game.arena_info.wrecks.add(where,vehicle.rotation.y)
 		_blast.call_deferred(where, by, occupants)
 	# Whoever was inside dies with it, credited to whoever wrecked it. Each machine kills its own.
 	for fighter in occupants:
@@ -661,6 +673,8 @@ func _net_tick(delta: float) -> void:
 func share(to: int) -> void:
 	if not active() or not mp.authority():
 		return
+	if game.arena_info.has("wrecks"):
+		for id in game.arena_info.wrecks.bodies: game.arena_info.wrecks.share_one(id,to)
 	var health := []
 	for vehicle in manager.all():
 		health.append([vehicle.vid, snappedf(vehicle.health, 0.1), vehicle.alive])
@@ -790,11 +804,15 @@ func _bot_on_foot(bot, plan: Dictionary) -> void:
 		bot.set("errand", Vector3.INF)
 		return
 	var far: float = bot.bot.global_position.distance_to(target.global_position)
+	# Choose foot access for a roof that has no road at its elevation.
+	if game.arena_info.has("walk_surface") and target.position.y-bot.bot.position.y>3.:
+		bot.errand=Vector3.INF
+		return
 	# A free driver's seat close by: take it. One further off becomes the bot's errand.
 	var best = null
 	var best_d := INF
 	for vehicle in manager.all():
-		if not vehicle.alive or int(vehicle.seats[0].occupant) != 0:
+		if vehicle.has_meta("civilian_car") or not vehicle.alive or int(vehicle.seats[0].occupant) != 0:
 			continue
 		var d: float = bot.bot.global_position.distance_to(vehicle.global_position)
 		if d < best_d:

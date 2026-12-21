@@ -2,6 +2,7 @@ extends Node3D
 
 const Animal=preload("animal.gd")
 var game
+var containment
 var animals=[]
 var candidates=[]
 var time=0.
@@ -50,6 +51,13 @@ func setup(g,t):
 		add_child(a)
 		a.setup(self,animals.size(),row[0],Vector3(row[1],t.y(row[1],row[2])+(.18 if row[0]!=7 else 48.),row[2]))
 		animals.append(a)
+	for pack in containment.PACKS:
+		for point in pack:
+			var a=Animal.new()
+			add_child(a)
+			if point.y==32 or point.x>500: point.y=t.y(point.x,point.z)+.2
+			a.setup(self,animals.size(),1,point)
+			animals.append(a)
 	for key in ["bellow","chirp","step","birds","falls","hum","thunder"]:
 		sounds[key]=voice(key)
 	for p in [Vector3(-778,60,234),Vector3(1250,4,211),Vector3(638,6,68)]: sound("falls",p,100)
@@ -65,6 +73,7 @@ func setup(g,t):
 	score.setup(self)
 
 func reset():
+	containment.reset()
 	time=0.
 	sealed=false
 	if game.riding.active():
@@ -85,7 +94,9 @@ func _physics_process(dt):
 	if not is_instance_valid(game) or game.warming: return
 	if game.game_state!="playing" and not (game.mp.connected() and game.game_state=="paused"): return
 	time+=dt
-	if game.mp.authority(): herds.tick()
+	if game.mp.authority():
+		herds.tick()
+		containment.tick()
 	rescue.tick(self,dt)
 	if game.mp.match_over: return
 	barrier.position.y=move_toward(barrier.position.y,34 if sealed else 29,dt*3)
@@ -101,7 +112,13 @@ func _physics_process(dt):
 	if send_wait<=0:
 		send_wait=.1
 		if game.mp.connected() and game.mp.authority():
-			game.mp.send(snapshot())
+			var packet=snapshot()
+			if JSON.stringify(packet).length()>3900:
+				var other=packet.duplicate()
+				other.park=packet.park.slice(30)
+				packet.park=packet.park.slice(0,30)
+				game.mp.send(other)
+			game.mp.send(packet)
 		weather()
 
 func weather():
@@ -129,7 +146,7 @@ func snapshot():
 		var p=a.position
 		rows.append([a.number,a.kind,roundi(p.x*100),roundi(p.y*100),roundi(p.z*100),
 			roundi(a.rotation.y*1000),ceili(a.health),a.state,roundi(a.swing*100),roundi(a.respawn*10)])
-	return {"t":"ia","park":rows,"field":rescue.pack(),"herds":herds.events(),"sealed":sealed,"mid":game.mp.match_id,"clock":snappedf(time,.01)}
+	return {"t":"ia","park":rows,"breach":containment.states.values(),"field":rescue.pack(),"herds":herds.events(),"sealed":sealed,"mid":game.mp.match_id,"clock":snappedf(time,.01)}
 
 func receive(m,from):
 	if int(m.get("mid",-1))!=game.mp.match_id: return
@@ -149,6 +166,8 @@ func receive(m,from):
 	if from!=game.mp.host_id or m.t!="ia" or not m.park is Array: return
 	sealed=bool(m.get("sealed",false))
 	time=float(m.clock)
+	if m.get("breach",[]).size()==containment.SITES.size():
+		for i in m.breach.size(): containment.apply(i,m.breach[i])
 	herds.mirror(m.get("herds",[]))
 	if game.mp.surviving(): rescue.mirror(m.get("field",[]))
 	for row in m.park:

@@ -75,6 +75,8 @@ var hook_time := 0.0       # seconds left on a grapple swing
 var hook_anchor := Vector3.ZERO
 var hook_cooldown := 3.0
 var hook_line: Node3D
+var detour := PackedVector3Array()
+var detour_wait := 0.
 var errand := Vector3.INF   # a vehicle it is walking to (arena_riding.gd sets and clears it)
 var seat_aim := 0.0          # seconds until a seated bot looks for a shot again
 
@@ -295,6 +297,8 @@ func _make_bot() -> void:
 	bot_carbine_muzzle = parts.muzzle
 
 func _reset_bot_navigation() -> void:
+	detour_wait=0.
+	detour.clear()
 	bot_route_mode = "direct"
 	bot_route_active = false
 	bot_bridge_route_active = false
@@ -659,7 +663,7 @@ func _update_bot(delta: float) -> void:
 		# A gun does not outrank a climb: on the Yard flights the visible guns sit on container
 		# roofs beside the lane, and chasing one mid-climb strands the bot on the roof under
 		# the deck it was climbing to. On level routes the detour stays (it breadcrumbs the map).
-		if prize != Vector3.INF and bot.global_position.distance_to(prize) < 30.0 and not (nav_route_ok and (pursuit_target.y - bot.global_position.y > 2.0 or py > 6.5)):
+		if prize != Vector3.INF and bot.global_position.distance_to(prize) < 30.0 and not (nav_route_ok and (pursuit_target.y - bot.global_position.y > 2.0 or py > 6.5 or (game.arena_info.has("walk_surface") and py-by>3.))):
 			pursuit_target = prize
 			seeking = true
 
@@ -671,12 +675,38 @@ func _update_bot(delta: float) -> void:
 			pursuit_target = errand
 			seeking = true
 
+	var following := false
+	if game.arena_info.has("walk_surface") and not seeking and distance>5.:
+		detour_wait-=delta
+		if detour_wait<=0:
+			detour_wait=.85
+			var surface = game.arena_info.walk_surface
+			detour=surface.route(bot.position,player.position)
+			if detour.is_empty():
+				for i in range(mini(5,route_cache.size()-1),0,-1):
+					var point: Vector3=nodes[route_cache[i]]
+					detour=surface.route(bot.position,point)
+					if not detour.is_empty(): break
+		while not detour.is_empty() and Vector2(bot.position.x-detour[0].x,bot.position.z-detour[0].z).length()<.52:
+			detour.remove_at(0)
+		if not detour.is_empty():
+			pursuit_target=detour[0]
+			following=true
 	# Steering towards pursuit target
 	to_player = pursuit_target - bot.global_position
 	var eye := bot.global_position + Vector3.UP * 0.9
 	var sight_probe := PhysicsRayQueryParameters3D.create(eye, player.global_position + Vector3.UP * 0.9, NOT_CIVILIANS)
 	sight_probe.exclude = [bot.get_rid(), player.get_rid()]
 	var sight_blocked = not game.get_world_3d().direct_space_state.intersect_ray(sight_probe).is_empty()
+	# Directly above a hidden target, search along the deck for a firing angle.
+	if sight_blocked and by-py>1.8 and Vector2(to_player.x,to_player.z).length()<1.5 and game.arena_info.has("walk_surface"):
+		for side in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+			var edge=eye+side*2.5
+			var floor_ray=PhysicsRayQueryParameters3D.create(edge,edge-Vector3.UP*1.6,1)
+			if not game.get_world_3d().direct_space_state.intersect_ray(floor_ray).is_empty():
+				pursuit_target=bot.position+side*2.5
+				to_player=side*2.5
+				break
 
 	if distance > 6.0 or sight_blocked or bot_route_active or seeking:
 		var to_target := pursuit_target - bot.global_position
@@ -685,7 +715,7 @@ func _update_bot(delta: float) -> void:
 		probe.exclude = [bot.get_rid(), player.get_rid()]
 		var obstruction = game.get_world_3d().direct_space_state.intersect_ray(probe)
 
-		if not obstruction.is_empty():
+		if not following and not obstruction.is_empty():
 			var normal: Vector3 = obstruction.normal
 			normal.y = 0.0
 			if normal.length_squared() > 0.01:
@@ -758,7 +788,7 @@ func _update_bot(delta: float) -> void:
 			probe.exclude = [bot.get_rid(), player.get_rid()]
 			var obstruction = game.get_world_3d().direct_space_state.intersect_ray(probe)
 
-			if not obstruction.is_empty():
+			if not following and not obstruction.is_empty():
 				var normal: Vector3 = obstruction.normal
 				normal.y = 0.0
 				if normal.length_squared() > 0.01:
@@ -816,9 +846,11 @@ func _update_bot(delta: float) -> void:
 		bot.velocity.y -= game.arena_gravity * game.gravity_scale(bot.global_position) * delta
 	else:
 		bot.velocity.y = 0.0
-		if (strict_graph or nav_route_ok) and not lift_wait and pursuit_target.y - by > 0.35 and pursuit_target.y - by < 2.3 and bot.global_position.distance_to(pursuit_target) < 4.5:
+		if following and (stuck_time>0.5 or (pursuit_target.y-by>1.0 and pursuit_target.distance_to(bot.position)<2.4)):
+			bot.velocity.y=game.arena_jump
+		elif not following and (strict_graph or nav_route_ok) and not lift_wait and pursuit_target.y - by > 0.35 and pursuit_target.y - by < 2.3 and bot.global_position.distance_to(pursuit_target) < 4.5:
 			bot.velocity.y = game.arena_jump
-		elif distance > 4.0 and (randf() < 0.008 or (bot.get_slide_collision_count() > 0 and randf() < 0.025)):
+		elif not following and distance > 4.0 and (randf() < 0.008 or (bot.get_slide_collision_count() > 0 and randf() < 0.025)):
 			bot.velocity.y = game.arena_jump * 0.85
 
 	bot.move_and_slide()

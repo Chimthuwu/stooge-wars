@@ -68,6 +68,7 @@ export class Room {
         arena: (await this.ctx.storage.get('arena')) ?? -1,
         // 1 when the room plays Invasion co-op.
         iv: (await this.ctx.storage.get('iv')) ?? 0,
+        zm: (await this.ctx.storage.get('zm')) ?? '',
       });
     }
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
@@ -80,7 +81,7 @@ export class Room {
       if (given) await this.ctx.storage.put('lock', given);
       else await this.ctx.storage.delete('lock');
       // Last time's map is not this room's map.
-      await this.ctx.storage.delete(['arena', 'cv']);
+      await this.ctx.storage.delete(['arena', 'cv', 'zm', 'iv']);
     }
     const lock = await this.ctx.storage.get('lock');
     const [client, server] = Object.values(new WebSocketPair());
@@ -127,7 +128,7 @@ export class Room {
     if (HOST_ONLY.has(m.t) && id !== host) return;
     m.from = id; // stamped here, so nobody can speak as somebody else
     // Only the host's choice counts, as it does for the other players.
-    if (m.t === 'arena' && id === host) await this.ctx.storage.put({arena: m.a | 0, cv: m.cv | 0, iv: (m.iv | 0) || 0});
+    if (m.t === 'arena' && id === host) await this.ctx.storage.put({arena: m.a | 0, cv: m.cv | 0, iv: (m.iv | 0) || 0, zm: typeof m.zm === 'string' ? m.zm.slice(0, 48) : ''});
     if (m.to) {
       const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === (m.to | 0));
       try { target?.send(JSON.stringify(m)); } catch { /* gone */ }
@@ -165,7 +166,7 @@ export class Lobby {
       const room = this.env.ROOMS.get(this.env.ROOMS.idFromName(name));
       const info = await (await room.fetch('https://room/info')).json();
       if (!info.n) await this.ctx.storage.delete(key);
-      return { name, n: info.n, max: MAX_ROOM, locked: info.locked, arena: info.arena, cv: info.cv, iv: info.iv };
+      return { name, n: info.n, max: MAX_ROOM, locked: info.locked, arena: info.arena, cv: info.cv, iv: info.iv, zm: info.zm };
     }));
     return Response.json(
       { rooms: rooms.filter((r) => r.n).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)) },

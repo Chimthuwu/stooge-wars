@@ -43,6 +43,7 @@ var list_wait := 0.0
 var typed_room := ""
 var typed_password := ""
 var new_map := -1         # what a room you make from the multiplayer page will play
+var zombie_map_id := "vice_district"
 var mp_kind := "arena"    # "arena" or "roam": which of the two multiplayer entries is open
 var controls_tab := "keys"   # "keys" or "pad"
 var capturing_pad := ""
@@ -127,6 +128,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		"main":
 			_main_page()
 			_watching_eye()
+		"zombie": _zombie_page()
 		"invasion": _invasion_page()
 		"play": _play_page()
 		"multiplayer": _multiplayer_page()
@@ -644,6 +646,7 @@ func _main_page() -> void:
 	var arena_single := _entry("ARENA", "AGAINST BOTS", _singleplayer_arena, ACID)
 	var invasion := _entry("INVASION", "SOLO SURVIVAL   /   CHOOSE MAP", func(): open("invasion"), ACID)
 	invasion.name = "INVASION"
+	_entry("ZOMBIE APOCALYPSE", "SOLO OR ONLINE", func(): open("zombie"), ACID)
 	_section("MULTIPLAYER", ARENA)
 	_entry("ARENA", "FRIENDS AND BOTS  •  TEAMS", func():
 		mp_kind = "arena"
@@ -1838,7 +1841,33 @@ func _park_options(host: bool) -> void:
 		game.settings.save()
 		open("play"))
 
+func _zombie_page() -> void:
+	var maps = preload("zombie_maps.gd")
+	var ids = maps.enabled_ids()
+	var mp = game.mp
+	if mp.connected(): zombie_map_id = mp.zombie_id
+	var provider = maps.provider_for(zombie_map_id)
+	_title("ZOMBIE APOCALYPSE", 38, "Hold out. On death, hunt the living.", ACID)
+	_choice("outbreak","DISTRICT",MapCatalog.NAMES[provider.catalog_index],func(step):
+		zombie_map_id = ids[posmod(ids.find(zombie_map_id)+step,ids.size())]
+		open(page),ids.size()>1 and not mp.connected())
+	_choice("factions","ROSTER","TEAMS" if mp.teams_mode else "FREE FOR ALL",func(_step):
+		mp.configure(not mp.teams_mode,mp.bot_count,mp.skill)
+		open(page),mp.authority())
+	_label(column,"Continuous hordes. Infection overrides team colours. Use FIRE to bite after turning.",17,BONE,true)
+	_primary("ENTER DISTRICT",func(): game.zombie.start(zombie_map_id))
+	if not mp.connected():
+		_button(column,"MULTIPLAYER",func():
+			mp_kind="zombie"
+			open("multiplayer"),38,18)
+	_button(column,"BACK",func():
+		mp.leave()
+		open("main"),36,17)
+
 func _play_page() -> void:
+	if game.mp.connected() and game.mp.zombie:
+		_zombie_page()
+		return
 	var mp = game.mp
 	# An Invasion co-op room has its own setup: the swarm's maps and a difficulty, people only.
 	if mp.connected() and mp.coop:
@@ -1989,7 +2018,7 @@ func _coop_play_page() -> void:
 func _multiplayer_page() -> void:
 	var roam: bool = mp_kind == "roam"
 	var cooping: bool = mp_kind == "coop"
-	_title("ALIEN INVASION" if cooping else ("FREE ROAM" if roam else "MULTIPLAYER ARENA"), 40,
+	_title("ZOMBIE APOCALYPSE" if mp_kind=="zombie" else "ALIEN INVASION" if cooping else ("FREE ROAM" if roam else "MULTIPLAYER ARENA"), 40,
 		"Survive the waves together. Up to 6 players." if cooping else ("The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players."),
 		ACID if cooping else kind_color(roam))
 	if not game.mp.problem.is_empty():
@@ -2028,7 +2057,10 @@ func _multiplayer_page() -> void:
 			new_map = _remembered(roam)
 	var world := roam
 	_label(column, "IF YOU ARE MAKING IT, IT PLAYS", 13, DIM, true)
-	if cooping:
+	if mp_kind=="zombie":
+		new_map=preload("zombie_maps.gd").provider_for(zombie_map_id).catalog_index
+		_label(column,MapCatalog.NAMES[new_map],17,ACID)
+	elif cooping:
 		_choice("new_map", "MAP", map_info(new_map).name, func(step):
 			new_map = _step_inv_map(new_map, step)
 			open("multiplayer"), true, ACID.lightened(0.3))
@@ -2098,6 +2130,7 @@ func show_rooms(rooms) -> void:
 			if kind >= 0 and (is_world(kind) != (mp_kind == "roam") or kind >= JOURNEY):
 				continue
 			# Invasion co-op rooms are their own list, and stay out of the arena and roam lists.
+			if (str(entry.get("zm",""))!="") != (mp_kind=="zombie"): continue
 			var room_coop := int(entry.get("iv", 0)) == 1
 			if room_coop != (mp_kind == "coop"):
 				continue
@@ -2186,6 +2219,8 @@ func _join(room_name: String) -> void:
 	# flag themselves: it only ever arrives as a message otherwise, so their own room
 	# would start as an Arena.
 	game.mp.coop = mp_kind == "coop"
+	game.mp.zombie = mp_kind == "zombie"
+	game.mp.zombie_id = zombie_map_id
 	if is_instance_valid(room_input) and game.mp.problem.is_empty():
 		room_input.editable = false
 		room_input.text = "CONNECTING…"

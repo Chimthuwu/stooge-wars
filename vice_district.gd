@@ -144,6 +144,11 @@ static func build(root: Node3D) -> Dictionary:
 	_strip_turns(s)
 	info["vehicle_ai_nodes"] = s.vnodes
 	info["vehicle_ai_edges"] = s.vedges
+	preload("vice_zombie_provider.gd").configure(info,life)
+	var district=preload("district_damage.gd").new()
+	root.add_child(district)
+	district.setup(root.get_parent(),life)
+	info.district=district
 	return info
 
 # Keep the painted and reserved road unchanged. AI needs a rounded line

@@ -3,7 +3,7 @@ extends RefCounted
 # the meadow, and the satellite prey groups never share a destination.
 const GROUPS = [[0], [1], [2,3,4,43], [5,6], [7,8,9,25,26,42], [10,11,12,27,28,44],
 	[13,14,29], [15,16,30], [17,46], [18,19,31,32], [20,21,33], [22,23,41], [24],
-	[34,35], [36], [37,38], [39,40], [45]]
+	[34,35], [36], [37,38], [39,40], [45], [47,48,49], [50,51,52], [53,54,55], [56,57,58]]
 const WARN := 2.5
 const RUN := 5.5
 const REST := 38.0
@@ -124,8 +124,9 @@ func can_move(a, point):
 	var h = a.herd
 	var gap = point.distance_to(h.centre)
 	if gap>h.radius and gap>=a.position.distance_to(h.centre): return false
-	# Keep roaming animals out of public and service interiors.
+	# Street packs can follow people inside. Large animals stay clear of interiors.
 	for site in [Vector3(0,32,0), Vector3(-369,32,5), Vector3(500,48,528)]:
+		if a.kind==1 and a.number>=47: break
 		var p = point-site
 		if absf(p.x)<(46 if site.x==0 else 14) and absf(p.z)<(25 if site.x==0 else 12): return false
 	for id in h.members:

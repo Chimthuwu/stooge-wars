@@ -107,6 +107,8 @@ func build(root,t):
 		var idx=t.index(x,z)
 		if t.heights[idx]<2 or t.road[idx]<10: continue
 		var p=Vector2(x,z)
+		if abs(x-561)<25 and abs(z+124)<32 or abs(x+310)<23 and abs(z+100)<26: continue
+		if abs(x+56)<11 and abs(z-29)<13: continue
 		if p.distance_to(Vector2(-60,-542))<244 and rng.randf()>.026: continue
 		if abs(x)<56 and abs(z)<57 or abs(x-1180)<76 and abs(z-200)<75: continue
 		if abs(x+780)<46 and abs(z-280)<60 or abs(x-500)<42 and abs(z-528)<37: continue
