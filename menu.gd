@@ -11,14 +11,10 @@ const ARENA := Color(1.0, 0.16, 0.38)   # arenas and their pages
 const INK := Color(0.018, 0.012, 0.024)
 const WORLD := Color(0.72, 0.28, 1.0)   # open worlds
 var pending_map := -1
-var vault_only := false
 var pictures := {}
 
 func selection() -> int:
 	return pending_map if MapCatalog.valid(pending_map) else game.arena_choice
-
-func _collection(world: bool) -> Array:
-	return MapCatalog.VAULT.keys() if vault_only and not world else maps_of(world)
 
 func _picture(index: int) -> Texture2D:
 	if not pictures.has(index):
@@ -104,7 +100,6 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		keep_rooms = false
 	if next_page == "main":
 		pending_map = -1
-		vault_only = false
 	# Return to the live city only when the player enabled it.
 	if next_page == "main" and game.menu_city and game.arena_choice != game.CITY and not game.mp.connected():
 		game._set_arena(game.CITY)
@@ -426,7 +421,7 @@ func map_label(index: int) -> String:
 
 # The next or previous map of the same kind.
 func _step_map(index: int, step: int) -> int:
-	var list := _collection(is_world(index))
+	var list := maps_of(is_world(index))
 	return list[posmod(list.find(index) + step, list.size())]
 
 # The next or previous arena the swarm knows, for co-op rooms.
@@ -1859,13 +1854,9 @@ func _play_page() -> void:
 		mp.configure(teams, count, level)
 		game.settings.save()
 		open("play")
-	if not world and host:
-		_choice("collection", "COLLECTION", "NOSTALGIA VAULT" if vault_only else "ALL", func(_step):
-			vault_only = not vault_only
-			game._choose_arena(MapCatalog.ORBITAL_SIEGE if vault_only and not MapCatalog.VAULT.has(index) else index))
 	_card(column, "map_card", index, kind_name(world), map_info(index).name, map_info(index).about, func():
 		game._choose_arena(_step_map(index, 1)), 92).disabled = not host
-	_choice("arena", "WORLD" if world else "ARENA", "%d OF %d" % [_collection(world).find(index) + 1, _collection(world).size()], func(step):
+	_choice("arena", "WORLD" if world else "ARENA", "%d OF %d" % [maps_of(world).find(index) + 1, maps_of(world).size()], func(step):
 		game._choose_arena(_step_map(index, step)), host)
 	# Alone in an open world there is nobody to take sides with.
 	var survival: bool = index == MapCatalog.JURASSIC and mp.park_survival
