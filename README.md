@@ -2,7 +2,7 @@
 
 A Quake / Unreal Tournament style arena shooter and open-world grappling game made with Godot 4.7.
 
-Play in a browser: https://stooge-wars.pages.dev (add `?room=name` to share a room). The published browser build can lag behind the source in this repository.
+Windows download: https://stooge-wars.pages.dev or https://stooj-wars.pages.dev — both serve the same download page, whose button fetches the latest release (https://github.com/Chimthuwu/stooge-wars/releases/latest). There is no browser build; the desktop game updates itself.
 
 ## Playing
 
