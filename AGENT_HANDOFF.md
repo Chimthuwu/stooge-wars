@@ -1162,3 +1162,61 @@ In Vice District after dark, every NPC has been re-skinned as a shambling zombie
 - Verified: `jurassic/director.gd` gate-state relay sync (`:232` network message) ensures park state consistency after breach
 - Verified: `lava.gd` volcanic park element (touched by ee437fb) integrates with new arena terrain
 - Verified: `announcer.gd` kill-event plumbing re-used for breach roar call; `gore.gd` kill pipeline supports predator kill credits
+
+## Handoff — 2026-12-22 09:00 · status: pending
+**Dead Weight — the horde holds on**
+- Full zombie-outbreak system MP-synced: `zombie_director.gd` inverts players into zombies (`infect()` :99); `zombie_actor.gd` shambler states WANDER/INVESTIGATE/CHASE/LUNGE/ATTACK; `vice_zombie_provider.gd` road-edge horde with 4 sectors; `zombie_maps.gd` registry one entry `vice_district`
+- KEY GAP identified: horde is entirely foot-bound; `zombie_director.prey()` targets fighters/civilians only; `zombie_actor.gd` never touches vehicles; director forces infected player OUT of car (`game._leave_vehicle_now()` :103)
+- Concept "Dead Weight — the horde holds on" fuses outbreak lane with vehicular identity: zombies LATCH ON to moving vehicles, adding drag + bite ticks, cracks glass, must be shed by hard driving (wall scrapes, spin-outs) or shot off by passenger
+
+```
+text
+## Vision
+Every drive through the zombie horde becomes a decision — plow through and accumulate clingers, or weave and lose time. Zombies in grab-range of a moving vehicle LATCH ON instead of gibbing: each clinger adds drag + bite ticks, cracks glass, and must be shed by hard driving (wall scrapes, spin-outs) or shot off by a passenger. The car goes sluggish, the rear-view mirror fills with reaching hands, a wall-scrape shears them off in a gore spray. This fuses the new outbreak lane with the game's core vehicular identity, making speed a trade, not immunity. Memorable moment: the rear-view mirror full of reaching hands, the car going sluggish, the wall-scrape that shears them off in a gore spray. One system, contained file set, headless-verifiable via the existing tools/zombie_vice_check.gd harness pattern.
+
+## Concrete requirements
+1. **Zombie latch mechanic** — Zombies within grab-range of a moving vehicle LATCH ON instead of gibbing. Each clinger adds drag + bite ticks, cracks the vehicle's glass, and persists until shed. Visual: hands gripping the vehicle from outside.
+2. **Drag physics** — Total vehicle clutch drag scales with the number of clingers (up to the 46-horde cap). More clingers = more drag = slower acceleration and top speed. Verified: acceleration tapers smoothly from 0 to N clingers.
+3. **Shed mechanics** — Wall scrapes and spin-outs physically shed all clingers with a gore effect. A passenger gunner can shoot clingers off individually. Each shot removes one clinger with a visible hit effect and glass-shatter debris.
+4. **Headless verification** — Extend `tools/zombie_vice_check.gd` with a `--latch-test` flag: spawn a vehicle and N zombies, drive through the horde, assert speed reduction scales with clinger count, assert wall-scrape shears all clingers, assert gunfire removes individual clingers.
+
+## Grounded file references (all verified on disk this run)
+- `zombie_actor.gd` — attach state goes here (states :9, step() :86, speed :121, die() :64)
+- `zombie_director.gd` — prey() :178, splash() :244, snapshot() :290 (MP rows need a cling count)
+- `vice_zombie_provider.gd` — horde entries/sectors :20-26, dress() wreck/flare language :62-144
+- `zombie_maps.gd` — provider registry :2 (single entry)
+- `arena_vehicles.gd` / `arena_riding.gd` / `game.gd` — vehicle speed/mass + `_leave_vehicle_now()` hook
+- `gore.gd` — persistent corpses already receive zombie rigs (zombie_actor.die() :64-74)
+- `hud.gd` / `announcer.gd` — clinger counter + shed announcements
+- `tools/zombie_vice_check.gd` — existing verification harness to extend
+
+## Preserve
+- All existing zombie system: `zombie_director.gd` infection logic (`infect()` :99), `zombie_actor.gd` shambler states, `vice_zombie_provider.gd` provider entries and quarantine dress
+- Existing vehicle controls in `arena_riding.gd` and `arena_vehicles.gd`
+- Existing gore pipeline in `gore.gd` and persistent corpse behavior
+- Existing HUD and announcer systems and UI
+- Multiplayer synchronization infrastructure for the horde
+
+## Non-goals
+- Map expansion or Phase 3 work (TASK_REGISTER.md marks "Phase 3 remains outstanding — likely map expansion"; avoid map-scale proposals)
+- New zombie types or expanding beyond the existing 46-cap horde
+- Full vehicle physics overhaul — only clamp drag and shed behavior added on top
+- Bot AI rewrite — only add zombie-vehicle interaction layer using existing AI states
+- New art assets beyond modifying existing zombie and vehicle visual parameters
+- Persistent progression or save-data for clinger state
+
+## Done when
+- Zombie latch: within grab-range of a moving vehicle, zombies LATCH ON (not gib); visual of hands gripping vehicle from outside
+- Drag: vehicle speed decreases proportionally to number of clingers (0→N), capped at 46-horse limit; acceleration tapers smoothly
+- Shed: wall scrape/spin-out shears all clingers with gore effect; gunner shoots them off with visible hit
+- Headless test: `godot --headless --path . --script res://tools/zombie_vice_check.gd --latch-test` exits 0 with all checks passing
+- Manual: Launch IonCircuit.exe → Free Roam → Vice District → drive into zombie horde → observe rear-view mirror filling with reaching hands → car becomes sluggish → perform wall scrape → clingers shed → shoot with passenger gun → hands fly off
+
+## Verify
+1. Headless: `godot --headless --path . --script res://tools/zombie_vice_check.gd --latch-test` (automated)
+2. Manual: Launch IonCircuit.exe → Free Roam → Vice District → drive into zombie horde → observe rear-view mirror filling with reaching hands → car becomes sluggish → perform wall scrape → clingers shed → shoot with passenger gun → hands fly off
+3. Visual: compare normal vehicle movement through horde vs latch-affected movement — the anti-mow behavior; screenshots show hands on rear window, glass cracks, blood spray on shed
+
+STAGE: ideated
+```
+
