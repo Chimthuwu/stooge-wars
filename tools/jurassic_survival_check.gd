@@ -87,7 +87,7 @@ func run():
 	var a=d.animals[7]
 	var h=a.herd
 	var herds=d.herds
-	check(h.members==[7,8,9] and d.animals[8].herd==h and h!=d.animals[10].herd,"distinct valley herds")
+	check(h.members==[7,8,9,25,26,42] and d.animals[8].herd==h and h!=d.animals[10].herd,"distinct valley herds")
 	check(not herds.can_move(a,h.centre+Vector3.RIGHT*200) and not herds.can_move(d.animals[2],Vector3(-369,32,5)),"habitat and building exclusions")
 	check(not herds.trigger(h,Vector3.ZERO) and herds.trigger(h,h.centre-Vector3.BACK*8),"nearby disturbance only")
 	var start=a.position
@@ -123,7 +123,7 @@ func run():
 	msg.from=3
 	mp._receive(msg)
 	mp._receive(msg)
-	check(d.animals.size()==25 and d.animals[8].alive and camp.fires.size()==1,"duplicate frames preserve slots and fires")
+	check(d.animals.size()==47 and d.animals[8].alive and camp.fires.size()==1,"duplicate frames preserve slots and fires")
 	mp.my_id=0
 	mp.host_id=0
 	mp.match_clock=179.

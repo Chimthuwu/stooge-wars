@@ -1,8 +1,9 @@
 extends RefCounted
 # Indices are the stable animal IDs in the director. The two predator ranges,
 # the meadow, and the satellite prey groups never share a destination.
-const GROUPS = [[0], [1], [2,3,4], [5,6], [7,8,9], [10,11,12],
-	[13,14], [15,16], [17], [18,19], [20,21], [22,23], [24]]
+const GROUPS = [[0], [1], [2,3,4,43], [5,6], [7,8,9,25,26,42], [10,11,12,27,28,44],
+	[13,14,29], [15,16,30], [17,46], [18,19,31,32], [20,21,33], [22,23,41], [24],
+	[34,35], [36], [37,38], [39,40], [45]]
 const WARN := 2.5
 const RUN := 5.5
 const REST := 38.0

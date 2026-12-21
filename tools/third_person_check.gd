@@ -55,10 +55,10 @@ func run():
 	await process_frame
 	g.player.position=Vector3(0,g.arena_info.terrain.y(0,0)+2.0,0)
 	var day=g.arena_info.wildlife.climate.DAY_SECONDS
-	check(day>=600.0,"the island day lasts ten minutes")
+	check(day>=900.0,"the island day lasts fifteen minutes")
 	var rain=0
 	for i in 200:
 		rain+=1 if g.arena_info.wildlife.climate.sample(day*i/200.0).z>0.5 else 0
-	check(rain>15,"rain holds for over a minute of the day")
+	check(rain>15,"rain holds for minutes of the day")
 	print("RESULT third_person_check passed=",passed," failed=",failed)
 	quit(1 if failed else 0)

@@ -54,7 +54,7 @@ The [original brochure](https://propstoreauction.com/lot-details/index/catalog/4
 
 ## Owner screenshots and planned expansion
 
-Owner captures from build 311: the [visitor centre at night](owner/visitor-centre-night.jpg) and the [rotunda interior with the fossil mount](owner/rotunda-interior.jpg) in survival. The owner's direction for a later pass: **much more** — more dinosaur enclosures, more buildings and more dinosaurs across the island. Not yet built; more captures to come.
+Owner captures from build 311: the [visitor centre at night](owner/visitor-centre-night.jpg) and the [rotunda interior with the fossil mount](owner/rotunda-interior.jpg) in survival. The owner's direction for a later pass: **much more** — more dinosaur enclosures, more buildings and more dinosaurs across the island. The dinosaurs came first (47 animals now, up from 25: bigger lake and valley herds, a third rex in the east, a wild raptor pack by the falls, more pteranodons); the enclosures and buildings are still to come, and more captures will follow.
 
 ## The score
 
@@ -62,4 +62,4 @@ The island has the original 1993 Jurassic Park soundtrack to itself (`music/jura
 
 ## Limits
 
-This is a stylized arena. The fossil is a partial mount. The supply and service buildings have simpler interiors than the visitor hub. The aviary is an open frame. No power-grid or electric fence simulation, extensive natural cave network, hidden research campaign, or custom drivable jeep chassis is included. Flight follows circles. Ground animals steer locally and can get caught at obstacles. Herd movement, drinking, foot contact, tail strikes and anatomical hit regions are approximate. Weather uses a repeating ten-minute day clock, so nightfall and each rain window last a minute or more. The sky panorama is static and rain shelter is limited. The wildlife controller has no dependency on Invasion wave logic.
+This is a stylized arena. The fossil is a partial mount. The supply and service buildings have simpler interiors than the visitor hub. The aviary is an open frame. No power-grid or electric fence simulation, extensive natural cave network, hidden research campaign, or custom drivable jeep chassis is included. Flight follows circles. Ground animals steer locally and can get caught at obstacles. Herd movement, drinking, foot contact, tail strikes and anatomical hit regions are approximate. Weather uses a repeating fifteen-minute day clock, so nightfall and each rain window last minutes. The sky panorama is static and rain shelter is limited. The wildlife controller has no dependency on Invasion wave logic.
