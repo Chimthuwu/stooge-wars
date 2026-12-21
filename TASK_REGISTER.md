@@ -16,4 +16,4 @@ Baseline `7565d11` was synced from main before this work. Work branch `gameplay-
 | Jurassic overhaul | Complete locally for standard Arena | `jurassic/park.gd`, `jurassic/containment.gd`, `jurassic/director.gd`, `jurassic/herds.gd` | Dinosaur gate 44 checks, survival gate 35 checks, 59 animals and eight physical shutters. Local room confirms breach and death replication |
 | Arena and Invasion regression | Passed on test revision | Core arena and Invasion code | `arena_play` 56/56, `invasion_check` 22/22, `invasion_net_check` 22/22, `menu_check` 131/131. Some Godot harnesses emit shutdown resource warnings |
 
-The additional providers have individual files, but they do not appear in the playable registry. Their single-player selection path and open world support need more verification. This keeps Phase 3 incomplete in the register.
+The source tree does not retain the experimental map probes. The validated multiplayer implementation is limited to Vice District. Phase 3 remains outstanding.
