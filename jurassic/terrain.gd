@@ -9,9 +9,14 @@ func index(x,z):
 	return clampi(roundi(x/4.0)+400,0,800)+SIZE*clampi(roundi(z/4.0)+400,0,800)
 
 func y(x,z):
-	var i = index(floor(x/4)*4,floor(z/4)*4)
-	var u = fposmod(x/4.0,1)
-	var v = fposmod(z/4.0,1)
+	# Force float division: the spawn tables pass ints, and GDScript's int/int
+	# division truncates toward zero, which used to sample the cell one step
+	# north-east of the real one for every negative, off-grid coordinate.
+	var fx = floorf(x / 4.0)
+	var fz = floorf(z / 4.0)
+	var i = index(fx * 4.0, fz * 4.0)
+	var u = x / 4.0 - fx
+	var v = z / 4.0 - fz
 	return lerpf(lerpf(heights[i],heights[i+1],u),lerpf(heights[i+SIZE],heights[i+SIZE+1],u),v)
 
 func build(root):
