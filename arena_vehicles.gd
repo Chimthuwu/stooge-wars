@@ -52,7 +52,7 @@ const GLIDE_FALL := 4.0
 const AIR_STEER := 0.8
 const DRIFT_MIN := 4.0
 const AIR_DRIFT_TURN := 3.4   # how fast the nose whips round with the handbrake held in the air
-const AIR_BRAKE := 0.28       # and how slowly the air takes speed off a slide
+const AIR_BRAKE := 0.65       # how fast holding the handbrake in the air scrubs speed off
 const ROLL_DECEL := 2.2          # nobody at the wheel: it keeps rolling rather than braking itself
 const WALL_Y := 0.6
 # Taken at speed, ground that falls away steeper than this is a cliff: the vehicle leaves it and
@@ -627,12 +627,12 @@ class HoverVehicle extends CharacterBody3D:
 			var powered := flying or gliding
 			# A launch keeps its ballistic path unless the pilot commands
 			# thrust or drift. Boost uses the same tank and kick in either medium.
-			if powered or _slide > 0.0 or burst:
+			if powered or _slide > 0.0 or burst or drifting:
 				var motion := _traction(v.dot(level), v.dot(cross_axis), true, dt)
-				var f := _drive_speed(motion.x, throttle, burst, false, dt, driven)
+				var f := _drive_speed(motion.x, throttle, burst, brake and driven, dt, driven)
 				v = level * f + cross_axis * motion.y + Vector3.UP * v.y
 				if drifting:
-					var shed := exp(-AIR_BRAKE * dt)
+					var shed := exp(-AIR_BRAKE * _slide * dt)
 					v.x *= shed
 					v.z *= shed
 			else:
@@ -827,7 +827,12 @@ class HoverVehicle extends CharacterBody3D:
 				decel += 4.0   # holds it still when parked, on a slope too
 			f = move_toward(f, 0.0, decel * dt)
 		if brake:
-			f = move_toward(f, 0.0, (float(spec.handbrake) if drifting else 8.0) * dt)
+			# On the ground the handbrake only scrubs a little (the slide is the point);
+			# in the air there are no tyres to hold you back, so it brakes the hull properly.
+			var rate := 8.0
+			if drifting:
+				rate = 12.0 if not grounded else float(spec.handbrake)
+			f = move_toward(f, 0.0, rate * dt)
 		return f
 
 	# Casts the probes down from the hull. Sets grounded, ground_distance (from the hull floor, the

@@ -24,6 +24,7 @@ const ACTIONS := [
 	["use", "ENTER / LEAVE VEHICLE", "k", KEY_E],
 	["seat", "CHANGE SEAT", "k", KEY_R],
 	["camera", "VEHICLE CAMERA", "k", KEY_T],
+	["third_person", "THIRD PERSON CAMERA", "k", KEY_F5],
 	["weapon_1", "RIFLE", "k", KEY_1],
 	["weapon_2", "LAUNCHER", "k", KEY_2],
 	["weapon_3", "FLAK", "k", KEY_3],
@@ -72,6 +73,7 @@ const PAD_DEFAULTS := {
 	"grapple": ["jb", JOY_BUTTON_LEFT_SHOULDER, 0], "fire": ["ja", JOY_AXIS_TRIGGER_RIGHT, 1], "aim": ["ja", JOY_AXIS_TRIGGER_LEFT, 1], "alt_fire": ["jb", JOY_BUTTON_RIGHT_STICK, 0],
 	"flashlight": ["jb", JOY_BUTTON_X, 0], "weapon_next": ["jb", JOY_BUTTON_RIGHT_SHOULDER, 0], "weapon_prev": ["jb", JOY_BUTTON_Y, 0],
 	"use": ["jb", JOY_BUTTON_DPAD_UP, 0], "seat": ["jb", JOY_BUTTON_DPAD_RIGHT, 0], "camera": ["jb", JOY_BUTTON_DPAD_DOWN, 0],
+	"third_person": ["jb", JOY_BUTTON_DPAD_LEFT, 0],
 }
 # Right stick look: its own actions, so the game reads one input system for everything.
 const LOOK := {"look_left": [JOY_AXIS_RIGHT_X, -1], "look_right": [JOY_AXIS_RIGHT_X, 1], "look_up": [JOY_AXIS_RIGHT_Y, -1], "look_down": [JOY_AXIS_RIGHT_Y, 1]}

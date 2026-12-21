@@ -36,6 +36,7 @@ const Music := preload("res://music.gd")
 const Portals := preload("res://portals.gd")
 const GunKit := preload("res://gun_kit.gd")
 const Riding := preload("res://arena_riding.gd")
+const Fighter := preload("res://fighter.gd")
 const PORTAL_RESPAWN := 45.0
 
 const VIEWMODEL_LAYER := 2
@@ -154,6 +155,12 @@ const BOT_SPAWN := Vector3(38, 1, 0)
 
 var player: CharacterBody3D
 var camera: Camera3D
+# On-foot third-person camera (F5): pulled back behind you, your own fighter shown.
+var third_person := false
+var tp_body: Node3D
+var tp_parts := {}
+var tp_walk := {}
+const TP_DISTANCE := 3.4
 
 # Overhauled Articulated Cybernetic Rival Rig
 
@@ -572,6 +579,7 @@ func _process(delta: float) -> void:
 	_update_laser(delta)
 	_update_landing_marker()
 	riding.frame(delta)
+	_third_person_frame(delta)
 
 	notice_time = maxf(0.0, notice_time - delta)
 	damage_notice_left = maxf(0.0, damage_notice_left - delta)
@@ -934,7 +942,9 @@ func _update_stance(delta: float) -> void:
 	var wide := HIP_FOV + (6.0 if running and player.is_on_floor() else 0.0)
 	var zoom := SNIPER_FOV if selected_weapon == 3 and switch_state == SwitchState.NONE else AIM_FOV
 	camera.fov = lerpf(camera.fov, lerpf(wide, zoom, aim_blend), minf(1.0, delta * 14.0))
-	camera.position.y = move_toward(camera.position.y, CROUCH_EYE if crouching else STAND_EYE, delta * 4.5)
+	# In third person the camera is placed behind you each frame instead (below).
+	if not (third_person and not riding.riding()):
+		camera.position.y = move_toward(camera.position.y, CROUCH_EYE if crouching else STAND_EYE, delta * 4.5)
 
 # The right stick turns the view like the mouse does. Radians a second at full tilt = sensitivity.
 func _look_with_stick(delta: float) -> void:
@@ -1184,6 +1194,57 @@ func _toggle_vehicle() -> void:
 		var found = sky_world.nearest_vehicle(player.global_position)
 		if found:
 			_enter_vehicle(found)
+
+# F5: in a vehicle it is the same chase/first-person toggle as the vehicle camera key;
+# on foot it pulls the camera back behind you and shows your own fighter.
+func _toggle_third_person() -> void:
+	if riding.riding():
+		riding.toggle_camera()
+		return
+	if driving:
+		return
+	third_person = not third_person
+	if third_person:
+		_ensure_tp_body()
+		_feedback("THIRD PERSON", 1.2, 2)
+	else:
+		camera.position = Vector3(0, CROUCH_EYE if crouching else STAND_EYE, 0)
+		if is_instance_valid(viewmodel_container):
+			viewmodel_container.visible = game_state == "playing"
+		_feedback("FIRST PERSON", 1.2, 2)
+
+func _ensure_tp_body() -> void:
+	if is_instance_valid(tp_body):
+		return
+	tp_body = Node3D.new()
+	tp_body.name = "ThirdPersonSelf"
+	add_child(tp_body)
+	var figure := Node3D.new()
+	tp_body.add_child(figure)
+	tp_parts = Fighter.build(figure, settings.match_look(), mp.material(mp.color_of(mp.me()), Fighter.emission_of(settings.match_look())), settings.adult_detail)
+
+func _third_person_frame(delta: float) -> void:
+	var shown: bool = third_person and not riding.riding() and not driving and not invasion.down
+	if is_instance_valid(tp_body):
+		tp_body.visible = shown and game_state == "playing"
+	if not shown or game_state != "playing":
+		return
+	if is_instance_valid(viewmodel_container):
+		viewmodel_container.visible = false
+	if is_instance_valid(tp_body):
+		tp_body.global_transform = player.global_transform
+		Fighter.animate(tp_parts, tp_walk, player.velocity, delta)
+	var pivot := Vector3(0, STAND_EYE, 0)
+	var wanted: Vector3 = pivot + Basis(Vector3.RIGHT, camera.rotation.x) * Vector3(0, 0.55, TP_DISTANCE)
+	# Keep the camera out of walls: pull it in along the line from your head.
+	var from: Vector3 = player.to_global(pivot)
+	var to: Vector3 = player.to_global(wanted)
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.exclude = own_rids()
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		wanted = pivot + (wanted - pivot) * maxf(0.18, from.distance_to(hit.position) / maxf(from.distance_to(to), 0.001) - 0.06)
+	camera.position = camera.position.lerp(wanted, minf(1.0, delta * 16.0)) if camera.position.distance_to(wanted) < 4.0 else wanted
 
 # What your own shots and rays pass through: you, and the vehicle you sit in.
 func own_rids() -> Array:
@@ -1587,6 +1648,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.is_action_pressed("camera"):
 			riding.toggle_camera()
+			return
+		if event.is_action_pressed("third_person"):
+			_toggle_third_person()
 			return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if game_state == "playing":

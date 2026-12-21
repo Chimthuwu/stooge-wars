@@ -1,7 +1,9 @@
 extends Node3D
 
-# One complete revolution from midday to midday. Rain windows are in fractions of a day.
-const DAY_SECONDS := 180.0
+# One complete revolution from midday to midday: ten minutes, so nightfall is
+# an event and a rain window lasts a minute or more instead of seconds.
+# Rain windows are in fractions of a day.
+const DAY_SECONDS := 600.0
 const Routes = preload("routes.gd")
 var lamps: Array[OmniLight3D] = []
 var downpour: CPUParticles3D

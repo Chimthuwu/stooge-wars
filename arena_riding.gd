@@ -298,7 +298,7 @@ func _board(vehicle, wanted_seat: int) -> void:
 	var role := "DRIVING" if seat == 0 else ("GUNNER" if seat == 2 else "PASSENGER")
 	var keys := "%s GET OUT  •  %s SEAT  •  %s CAMERA" % [_key("use"), _key("seat"), _key("camera")]
 	if seat == 0:
-		var fly := "  •  %s DRIFT  •  RIGHT CLICK FLY (%s DOWN)  •  IN AIR %s + W A S D FLIP" % [_key("jump"), _key("crouch"), _key("crouch")]
+		var fly := "  •  %s DRIFT (EVEN IN THE AIR)  •  RIGHT CLICK FLY (%s DOWN)  •  IN AIR %s + W A S D FLIP" % [_key("jump"), _key("crouch"), _key("crouch")]
 		game._feedback("%s  •  W/S GO AND BRAKE  •  A/D STEER  •  %s BOOST%s  •  FIRE CANNON  •  %s" % [role, _key("sprint"), fly, keys], 4.0, 2)
 	else:
 		game._feedback("%s  •  YOUR GUNS WORK FROM HERE  •  %s" % [role, keys], 3.0, 2)
