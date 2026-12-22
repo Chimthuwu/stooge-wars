@@ -14,7 +14,25 @@ var rescue = preload("survival.gd").new()
 var storm=0.
 var barrier
 var sealed=false
+var herd_tags={}
+var send_slice=0
 const PANEL=Vector3(-6,33,171)
+# Extra roamers, appended after the original roster and the raptor packs so every
+# existing animal ID (herds.GROUPS, containment's quarantine set) stays stable.
+# kind, x, z, herd tag. Spread across the whole island, not just the valley.
+const ROAMERS=[
+	[0,610,-740,"rex_east"],[0,-640,430,"rex_west"],[0,-180,920,"rex_south"],
+	[1,-750,-262,"raptor_aviary"],[1,-742,-305,"raptor_aviary"],
+	[1,500,580,"raptor_substation"],[1,488,560,"raptor_substation"],
+	[2,-80,-665,"lake"],[4,-96,-676,"lake"],[7,-60,-648,"lake"],
+	[3,-40,-470,"valley"],[4,-110,-480,"valley"],
+	[5,-189,-540,"west"],[6,-210,-520,"west"],
+	[2,-780,300,"falls"],[7,-770,240,"falls"],
+	[4,300,315,"east_road"],[3,330,285,"east_road"],
+	[5,500,560,"substation"],[6,1200,180,"dock"],[7,1150,240,"dock"],
+	[2,850,-460,"east_wild"],[4,800,-400,"east_wild"],[3,520,-675,"east_wild"],
+	[5,-400,540,"west_road"],[6,-450,520,"west_road"],
+	[4,-180,920,"south"],[3,270,800,"south"]]
 
 func setup(g,t):
 	game=g
@@ -58,8 +76,15 @@ func setup(g,t):
 			if point.y==32 or point.x>500: point.y=t.y(point.x,point.z)+.2
 			a.setup(self,animals.size(),1,point)
 			animals.append(a)
+	for row in ROAMERS:
+		var a=Animal.new()
+		add_child(a)
+		a.setup(self,animals.size(),row[0],Vector3(row[1],t.y(row[1],row[2])+(.18 if row[0]!=7 else 48.),row[2]))
+		herd_tags[a.number]=row[3]
+		animals.append(a)
 	for key in ["bellow","chirp","step","birds","falls","hum","thunder"]:
 		sounds[key]=voice(key)
+	if containment: containment.attach_audio(self)
 	for p in [Vector3(-778,60,234),Vector3(1250,4,211),Vector3(638,6,68)]: sound("falls",p,100)
 	for p in [Vector3(500,52,530),Vector3(440,36,46),Vector3(-298,36,31)]: sound("hum",p,35)
 	add_child(climate)
@@ -76,6 +101,7 @@ func reset():
 	containment.reset()
 	time=0.
 	sealed=false
+	send_slice=0
 	if game.riding.active():
 		for vehicle in game.riding.manager.all():
 			if not vehicle.surfaces.has("body"): continue
@@ -112,13 +138,12 @@ func _physics_process(dt):
 	if send_wait<=0:
 		send_wait=.1
 		if game.mp.connected() and game.mp.authority():
-			var packet=snapshot()
-			if JSON.stringify(packet).length()>3900:
-				var other=packet.duplicate()
-				other.park=packet.park.slice(30)
-				packet.park=packet.park.slice(0,30)
-				game.mp.send(other)
-			game.mp.send(packet)
+			# The relay carries small messages: send one bounded slice per tick and
+			# let the client merge them, instead of a snapshot that outgrows it.
+			var slices=packets()
+			if not slices.is_empty():
+				game.mp.send(slices[send_slice % slices.size()])
+				send_slice+=1
 		weather()
 
 func weather():
@@ -140,13 +165,30 @@ func splash(p,r,damage,direct=null):
 
 # Use the relay's host creature bundle and client hit envelopes. Island packets
 # are explicitly marked and dispatched separately from an invasion.
-func snapshot():
+const MAX_ROWS=24
+func _rows():
 	var rows=[]
 	for a in animals:
 		var p=a.position
 		rows.append([a.number,a.kind,roundi(p.x*100),roundi(p.y*100),roundi(p.z*100),
 			roundi(a.rotation.y*1000),ceili(a.health),a.state,roundi(a.swing*100),roundi(a.respawn*10)])
+	return rows
+
+func _envelope(rows):
 	return {"t":"ia","park":rows,"breach":containment.states.values(),"field":rescue.pack(),"herds":herds.events(),"sealed":sealed,"mid":game.mp.match_id,"clock":snappedf(time,.01)}
+
+func snapshot():
+	return _envelope(_rows())
+
+# Bounded slices of the same bundle, each under the relay's message budget.
+func packets() -> Array:
+	var rows=_rows()
+	var out=[]
+	for i in range(0,rows.size(),MAX_ROWS):
+		var packet=_envelope(rows.slice(i,i+MAX_ROWS))
+		packet.part=out.size()
+		out.append(packet)
+	return out
 
 func receive(m,from):
 	if int(m.get("mid",-1))!=game.mp.match_id: return
@@ -156,6 +198,10 @@ func receive(m,from):
 			rescue.act(from,m.field)
 			return
 		if m.get("gate",false):
+			var b=game.mp.body_of(from)
+			if b: use_panel(b.global_position)
+			return
+		if m.has("power"):
 			var b=game.mp.body_of(from)
 			if b: use_panel(b.global_position)
 			return
@@ -241,6 +287,15 @@ func voice(key):
 	return stream
 
 func use_panel(p):
+	# A breaker box beside a powered gate: cut the power, then raise the dead shutter.
+	for panel in containment.panels:
+		if p.distance_to(panel.at)>3.4: continue
+		if game.mp.authority():
+			containment.power(panel.site)
+			sound("hum",panel.at,26)
+		else:
+			game.mp.send({"t":"ih","park":true,"power":panel.site,"mid":game.mp.match_id,"to":game.mp.host_id})
+		return true
 	if p.distance_to(PANEL)>3.4: return false
 	if game.mp.authority():
 		sealed=not sealed

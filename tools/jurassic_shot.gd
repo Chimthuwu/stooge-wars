@@ -47,11 +47,14 @@ func run():
 		["dock",1335,46,261,1210,10,195],
 		["falls",-767,64,331,-780,71,231],
 		["road",513,34,64,586,33,64],
+		["aviary",-750,116,-196,-750,96,-280],
+		["fossil",0,41.5,18.4,0,42.8,0],
 		["night",0,34,207,0,39,180],
+		["storm",0,34,206,0,39,180],
 		["combat",414,34,58,414,35,45]]:
 		env.fog_density=.00004 if view[0]=="island" else .00155
-		if view[0]=="night":
-			director.time=director.climate.DAY_SECONDS*.5
+		if view[0] in ["night","storm"]:
+			director.time=director.climate.DAY_SECONDS*(.5 if view[0]=="night" else .17)
 			director.weather()
 		cam.position=Vector3(view[1],view[2],view[3])
 		cam.look_at(Vector3(view[4],view[5],view[6]))

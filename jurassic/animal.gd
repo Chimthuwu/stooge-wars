@@ -143,7 +143,7 @@ func notice(p):
 	if position.distance_to(p)>spec[6]*1.3: return
 	if spec[10]=="hunt":
 		goal=p
-		memory=5.
+		memory=9. if kind==0 else 5.
 	elif spec[10]=="graze":
 		goal=position+(position-p).normalized()*34
 		memory=5.
@@ -178,7 +178,7 @@ func select_target():
 			anger=4.
 			target=null
 		else: goal=target.global_position
-		memory=4.
+		memory=8. if kind==0 else 4.
 	if herd.centre.distance_to(position)>herd.radius*.89:
 		goal=herd.centre
 		target=null
@@ -189,8 +189,13 @@ func select_target():
 		memory=9.
 	elif memory<=0 and (goal.distance_to(position)<3 or rng.randf()<.053):
 		var dir=Vector3.RIGHT.rotated(Vector3.UP,rng.randf()*TAU)
-		goal=home+dir*rng.randf_range(6,42)
+		# A rex patrols a wide territory; grazers browse close and drift to water.
+		goal=home+dir*rng.randf_range(24,95) if kind==0 else home+dir*rng.randf_range(6,42)
 		memory=rng.randf_range(2,7)
+		if spec[10]=="graze":
+			var lake=Vector3(-80,30,-665)
+			if rng.randf()<.14 and position.distance_to(lake)>90 and position.distance_to(lake)<430:
+				goal=position.move_toward(lake,55)
 		if spec[10]!="hunt":
 			# Stragglers rejoin their nearest herd before taking another browse break.
 			for peer in director.animals:

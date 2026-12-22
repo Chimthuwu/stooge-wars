@@ -1,6 +1,6 @@
 # Jurassic Island
 
-Choose **Singleplayer → Arena → Jurassic Island**, enable vehicles and set bots to zero for a quiet start facing the south gate. Use the normal vehicle key to board. The illuminated post just inside the left gate pier raises or lowers the security barrier with the same key. For an open-ended drive, turn off the timer. Arena weapons retain their unlimited supply.
+Choose **Singleplayer → Arena → Jurassic Island**, enable vehicles and set bots to zero for a quiet start facing the south gate. Use the normal vehicle key to board. The illuminated post just inside the left gate pier raises or lowers the security barrier with the same key. A breaker box beside each powered containment gate cuts its power; use it again to winch the dead shutter up, and once more to restore power. For an open-ended drive, turn off the timer. Arena weapons retain their unlimited supply.
 
 ## Field guide
 
@@ -11,7 +11,7 @@ Choose **Singleplayer → Arena → Jurassic Island**, enable vehicles and set b
 | [Visitor centre](centre.jpg) | [Road gallery](road.jpg) | [Helipad and falls](falls.jpg) | [After dark](night.jpg) |
 | [Rotunda](rotunda.jpg) | [East Dock](dock.jpg) | [Cold store](lab.jpg) | [Rifle encounter](combat.jpg) |
 
-These are in-engine captures from tools/jurassic_shot.gd. The location views use a free camera with the director paused to hold subjects in frame. The overview reduces haze. The night view advances the weather clock. The final view moves the player into a live encounter, resumes simulation and fires the rifle.
+These are in-engine captures from tools/jurassic_shot.gd. The location views use a free camera with the director paused to hold subjects in frame. The overview reduces haze. The night view advances the weather clock. The final view moves the player into a live encounter, resumes simulation and fires the rifle. The newer captures are [the aviary](aviary.jpg), [the fossil mount](fossil.jpg) and [the island in a storm](storm.jpg).
 
 ## Layout and maintenance
 
@@ -46,7 +46,7 @@ The host runs the animal controller. The existing relay accepts host-only ia bun
 - Charlotte Baglioni — [grass](https://polyhaven.com/a/leafy_grass)
 - Rob Tuytel and Rico Cilliers — [forest floor](https://polyhaven.com/a/forest_ground_04)
 
-The travel poster was generated for this map with OpenAI image generation. The wildlife and local ambient sounds are original synthesized signals. No film recordings or franchise game assets are included.
+The travel poster was generated for this map with OpenAI image generation. The visitor centre's suspended T-rex mount is procedural in-engine geometry (no licensed skeleton was available locally). The wildlife and local ambient sounds are original synthesized signals. No film recordings or franchise game assets are included.
 
 ## Design references
 
@@ -54,7 +54,7 @@ The [original brochure](https://propstoreauction.com/lot-details/index/catalog/4
 
 ## Owner screenshots and planned expansion
 
-Owner captures from build 311: the [visitor centre at night](owner/visitor-centre-night.jpg) and the [rotunda interior with the fossil mount](owner/rotunda-interior.jpg) in survival. The owner's direction for a later pass: **much more** — more dinosaur enclosures, more buildings and more dinosaurs across the island. The dinosaurs came first (47 animals now, up from 25: bigger lake and valley herds, a third rex in the east, a wild raptor pack by the falls, more pteranodons); the enclosures and buildings are still to come, and more captures will follow.
+Owner captures from build 311: the [visitor centre at night](owner/visitor-centre-night.jpg) and the [rotunda interior with the fossil mount](owner/rotunda-interior.jpg) in survival. The owner's direction for a later pass: **much more** — more dinosaur enclosures, more buildings and more dinosaurs across the island. The dinosaurs came first (47 animals then, up from 25: bigger lake and valley herds, a third rex in the east, a wild raptor pack by the falls, more pteranodons). The island now carries 87 animals across every region, with six rexes holding separate territories, and the herbivore reserves are open range. More captures follow.
 
 ## The score
 
@@ -62,4 +62,4 @@ The island has the original 1993 Jurassic Park soundtrack to itself (`music/jura
 
 ## Limits
 
-This is a stylized arena. The fossil is a partial mount. The supply and service buildings have simpler interiors than the visitor hub. The aviary is an open frame. No power-grid or electric fence simulation, extensive natural cave network, hidden research campaign, or custom drivable jeep chassis is included. Flight follows circles. Ground animals steer locally and can get caught at obstacles. Herd movement, drinking, foot contact, tail strikes and anatomical hit regions are approximate. Weather uses a repeating fifteen-minute day clock, so nightfall and each rain window last minutes. The sky panorama is static and rain shelter is limited. The wildlife controller has no dependency on Invasion wave logic.
+This is a stylized arena and an homage, not a replica. The visitor centre has a rotunda, a gallery, twin stairs and a complete suspended T-rex mount; the wings hold a lab, a control desk, the cafe and the kitchen. The three herbivore reserves are open range with no perimeter, while the predator pens, quarantine and aviary keep powered shutters: a breaker box at each gate cuts the power and then winches the dead shutter open. It is not a full power grid, and there is no extensive natural cave network, hidden research campaign or custom drivable jeep chassis. Flight follows circles. Ground animals steer locally and can get caught at obstacles. Herd movement, drinking, foot contact, tail strikes and anatomical hit regions are approximate. Weather uses a repeating fifteen-minute day clock, so nightfall and each rain window last minutes. The sky panorama is static and rain shelter is limited. The wildlife controller has no dependency on Invasion wave logic.

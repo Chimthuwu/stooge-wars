@@ -24,16 +24,35 @@ func reset(director):
 	next_spawn = 0
 	last_notice.clear()
 	for ids in GROUPS:
-		var centre = Vector3.ZERO
-		for id in ids: centre += owner.animals[id].home
-		centre /= ids.size()
-		var first = owner.animals[ids[0]]
-		var radius = 165.0 if first.kind < 2 else 82.0
-		var h = {"id":groups.size(), "members":ids, "centre":centre, "radius":radius,
-			"destination":centre, "change":0., "charge":-100., "ready":0.,
-			"direction":Vector3.ZERO, "hits":{}, "return_at":0.}
-		for id in ids: owner.animals[id].herd = h
-		groups.append(h)
+		_make_group(ids)
+	# Roamers added after the packs carry an explicit herd tag on the director.
+	# They get groups of their own, so GROUPS' historical indices and memberships
+	# never shift and every appended animal still has a herd.
+	var in_group := {}
+	for h in groups:
+		for id in h.members: in_group[id] = true
+	var tagged := {}
+	for a in owner.animals:
+		if in_group.has(a.number): continue
+		var tag = str(owner.herd_tags.get(a.number, "solo%d" % a.number))
+		if not tagged.has(tag): tagged[tag] = []
+		tagged[tag].append(a.number)
+	for tag in tagged:
+		_make_group(tagged[tag])
+
+func _make_group(ids):
+	var centre = Vector3.ZERO
+	for id in ids: centre += owner.animals[id].home
+	centre /= ids.size()
+	var first = owner.animals[ids[0]]
+	var radius = 165.0 if first.kind < 2 else 82.0
+	# Tagged roamers on the open ranges graze wider than the penned herds.
+	if first.kind >= 2 and not str(owner.herd_tags.get(ids[0], "")).is_empty(): radius = 150.0
+	var h = {"id":groups.size(), "members":ids, "centre":centre, "radius":radius,
+		"destination":centre, "change":0., "charge":-100., "ready":0.,
+		"direction":Vector3.ZERO, "hits":{}, "return_at":0.}
+	for id in ids: owner.animals[id].herd = h
+	groups.append(h)
 
 func active(h):
 	return owner.time < h.charge + WARN + RUN

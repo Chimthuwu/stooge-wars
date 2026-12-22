@@ -46,6 +46,14 @@ func plant(kind):
 				tri(v,w,(v+w)/2+a*1.15-Vector3.UP*rng.randf()*2,green)
 			if j%3==0:
 				stem(center-Vector3.UP*6,center,.065,Color("374620"))
+		# Hanging vines and epiphytes under the crown.
+		for j in 7:
+			var start=top+Vector3(rng.randf_range(-4,4),rng.randf_range(-1,1),rng.randf_range(-4,4))
+			var end=start-Vector3(0,rng.randf_range(3,9),0)
+			stem(start,end,.05,Color("2f5423"))
+			for k in 3:
+				var q=start.lerp(end,(k+1)/4.)
+				tri(q,q+Vector3(rng.randf_range(-.4,.4),.2,rng.randf_range(-.4,.4)),q-Vector3(0,.4,0),Color("3f7a32"))
 	else:
 		var origin = Vector3.ZERO if bush else top
 		for j in 17:

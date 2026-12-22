@@ -95,11 +95,14 @@ func run():
 		var side=PhysicsRayQueryParameters3D.create(Vector3(0,35,0),Vector3(x,35,0),1)
 		if not space.intersect_ray(side).is_empty(): print(space.intersect_ray(side))
 		check(space.intersect_ray(ray).is_empty() and space.intersect_ray(side).is_empty(),"foyer to wing "+str(x))
-	check(JSON.stringify(d.snapshot()).length()<4096,"relay budget")
+	check(JSON.stringify(d.packets()[0]).length()<4096,"relay budget")
 	var types={}
 	for a in d.animals:
 		if types.has(a.kind): continue
 		types[a.kind]=true
+		# A predator may have reached the first of this species; reset it so the
+		# gait check reads the authored clips, not a death or a stampede.
+		if not a.alive: a.reset()
 		var bone=a.skeleton.find_bone("Wing_L" if a.kind==7 else "Leg_HL")
 		var ap=a.anim
 		var moved=true

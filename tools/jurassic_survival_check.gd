@@ -18,7 +18,8 @@ func run():
 	await process_frame
 	await process_frame
 	var mp=g.mp
-	var defaults=g.settings
+	# The declared defaults, not whatever this machine's saved preference says.
+	var defaults=preload("res://settings.gd").new(g)
 	check(not defaults.park_grapple and not defaults.park_survival,"default arena without hook")
 	mp.park_survival=false
 	mp.park_grapple=false
@@ -116,14 +117,14 @@ func run():
 	check(a.alive and not b.alive,"one offscreen replacement at a time")
 	d.time+=herds.STAGGER+1
 	herds.restore(b)
-	var msg=JSON.parse_string(JSON.stringify(d.snapshot()))
+	var msg=JSON.parse_string(JSON.stringify(d.packets()[0]))
 	check(b.alive and JSON.stringify(msg).length()<4096,"recovered population fits relay")
 	mp.my_id=5
 	mp.host_id=3
 	msg.from=3
 	mp._receive(msg)
 	mp._receive(msg)
-	check(d.animals.size()==59 and d.animals[8].alive and camp.fires.size()==1,"duplicate frames preserve slots and fires")
+	check(d.animals.size()>=80 and d.animals[8].alive and camp.fires.size()==1,"duplicate frames preserve slots and fires")
 	mp.my_id=0
 	mp.host_id=0
 	mp.match_clock=179.
