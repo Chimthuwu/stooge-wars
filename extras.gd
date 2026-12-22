@@ -491,13 +491,22 @@ func _bolt_mesh(kind: String) -> Mesh:
 		var mesh: Mesh
 		match kind:
 			"saw", "saw_denial":
-				var disc := CylinderMesh.new()
-				disc.top_radius = 0.3
-				disc.bottom_radius = 0.3
-				disc.height = 0.05
-				disc.radial_segments = 10
-				disc.rings = 1
-				mesh = disc
+				# A real saw blade, not a plain disc: hub plus teeth.
+				var hub := CylinderMesh.new()
+				hub.top_radius = 0.14
+				hub.bottom_radius = 0.14
+				hub.height = 0.05
+				hub.radial_segments = 10
+				hub.rings = 1
+				var tooth := BoxMesh.new()
+				tooth.size = Vector3(0.24, 0.05, 0.11)
+				var tool := ArrayMesh.new()
+				tool.append_from(hub, 0, Transform3D.IDENTITY)
+				for i in range(8):
+					var spin := Basis(Vector3.UP, TAU * float(i) / 8.0)
+					# Slight cant gives each tooth a cutting edge instead of a flat paddle.
+					tool.append_from(tooth, 0, Transform3D(spin * Basis(Vector3.UP, 0.22), spin * Vector3(0.24, 0.0, 0.0)))
+				mesh = tool
 			"glaive":
 				var blade := BoxMesh.new()
 				blade.size = Vector3(1.0, 0.05, 0.16)
