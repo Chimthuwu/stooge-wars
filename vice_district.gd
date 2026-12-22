@@ -546,13 +546,15 @@ static func _loot(s) -> void:
 		["grenade", Vector3(-180, 0.8, -65)], ["grenade", Vector3(180, 0.8, 65)],
 		["saw", Vector3(-78, TUN + 0.8, 86)], ["glaive", Vector3(78, TUN + 0.8, 86)],
 		["laser", Vector3(-59, 0.8, -45)], ["sticky", Vector3(86, 0.8, 50)],
-		["thump", Vector3(0, MEZ + 0.8, 0)], ["rail", Vector3(-130, 0.8, 0)]]:
+		["thump", Vector3(0, MEZ + 0.8, 0)], ["rail", Vector3(-130, 0.8, 0)],
+		["arc", Vector3(-90, 0.8, -66)], ["plasma", Vector3(95, 0.8, 66)],
+		["shotgun", Vector3(-30, MEZ + 0.8, -30)], ["rail", Vector3(0, TUN + 0.8, 85)],
+		["laser", Vector3(130, 0.8, 0)], ["nailer", Vector3(-45, 0.8, -110)],
+		["grenade", Vector3(45, 0.8, 110)], ["sniper", Vector3(0, MEZ + 0.8, 33)],
+		["thump", Vector3(0, MEZ + 0.8, -20)], ["saw", Vector3(-160, 0.8, -145)],
+		["sticky", Vector3(160, 0.8, 145)], ["glaive", Vector3(112, 0.8, -62)]]:
 		s.pickups.append({"pos": pair[1], "kind": pair[0]})
-	for p in [Vector3(-90, 0.8, -66), Vector3(95, 0.8, 66), Vector3(-30, MEZ + 0.8, -30),
-			Vector3(0, TUN + 0.8, 85), Vector3(130, 0.8, 0), Vector3(-45, 0.8, -110),
-			Vector3(45, 0.8, 110), Vector3(0, MEZ + 0.8, 33), Vector3(0, MEZ + 0.8, -20),
-			Vector3(-160, 0.8, -145), Vector3(160, 0.8, 145), Vector3(112, 0.8, -62),
-			Vector3(-20, 0.8, -42), Vector3(60, 0.8, 90), Vector3(112, 0.8, 48),
+	for p in [Vector3(-20, 0.8, -42), Vector3(60, 0.8, 90), Vector3(112, 0.8, 48),
 			Vector3(-60, 0.8, 60), Vector3(-20, 0.8, -30), Vector3(20, 0.8, 15),
 			Vector3(-50, TUN + 0.8, 86), Vector3(50, TUN + 0.8, 86), Vector3(12, 0.8, 70),
 			Vector3(-90, 0.8, 0), Vector3(90, 0.8, 0), Vector3(40, MEZ + 0.8, 68)]:

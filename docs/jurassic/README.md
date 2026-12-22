@@ -54,7 +54,7 @@ The [original brochure](https://propstoreauction.com/lot-details/index/catalog/4
 
 ## Owner screenshots and planned expansion
 
-Owner captures from build 311: the [visitor centre at night](owner/visitor-centre-night.jpg) and the [rotunda interior with the fossil mount](owner/rotunda-interior.jpg) in survival. The owner's direction for a later pass: **much more** — more dinosaur enclosures, more buildings and more dinosaurs across the island. The dinosaurs came first (47 animals then, up from 25: bigger lake and valley herds, a third rex in the east, a wild raptor pack by the falls, more pteranodons). The island now carries 87 animals across every region, with six rexes holding separate territories, and the herbivore reserves are open range. More captures follow.
+Owner captures from build 311: the [visitor centre at night](owner/visitor-centre-night.jpg) and the [rotunda interior with the fossil mount](owner/rotunda-interior.jpg) in survival. The owner's direction for a later pass: **much more** — more dinosaur enclosures, more buildings and more dinosaurs across the island. The dinosaurs came first (47 animals then, up from 25: bigger lake and valley herds, a third rex in the east, a wild raptor pack by the falls, more pteranodons). The island now carries 118 animals across every region, with sixteen rexes holding separate territories, raptor packs along the roads and in the wild, and the herbivore reserves open range. More captures follow.
 
 ## The score
 

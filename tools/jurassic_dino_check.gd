@@ -56,13 +56,13 @@ func run():
 		if ground.is_empty() or ground.normal.y<.77 or absf(ground.position.y-base.y)>=.65: print("ground ",a.number,ground)
 		check(a.alive and clear and not ground.is_empty() and ground.normal.y>=.77 and absf(ground.position.y-base.y)<.65,"footing "+str(a.number)+" "+str(a.home)+" clear "+str(clear))
 	check(counts==[3,8,6,8,10,4,3,5],"base species counts "+str(counts))
-	check(packs.size()==4 and d.animals.size()>=80 and d.animals.size()<=100,"pack and population "+str(d.animals.size()))
+	check(packs.size()==4 and d.animals.size()>=110 and d.animals.size()<=140,"pack and population "+str(d.animals.size()))
 	var rexes=0
 	var quadrants={}
 	for a in d.animals:
 		if a.kind==0: rexes+=1
 		quadrants[("%s%s" % ["E" if a.home.x>150 else "W" if a.home.x<-150 else "C", "S" if a.home.z>150 else "N" if a.home.z<-150 else "M"])]=true
-	check(rexes>=5 and rexes<=6,"rex territories "+str(rexes))
+	check(rexes>=12 and rexes<=20,"rex territories "+str(rexes))
 	check(quadrants.size()>=7,"animals span the island "+str(quadrants.keys()))
 	check(d.herds.can_move(d.animals[49],Vector3(0,33,9)) and d.herds.can_move(d.animals[50],Vector3(526,48,518)) and d.herds.can_move(d.animals[47],Vector3(-56,32,29)),"rotunda, service tunnel and shelter routing")
 	for i in 150: await physics_frame
@@ -95,7 +95,7 @@ func run():
 	c.reset()
 	snap.from=1
 	game.mp._receive(snap)
-	check(c.states.NorthHolding=="breached" and c.gates[6].collision_layer==0 and d.animals.size()>=80,"client breach and population")
+	check(c.states.NorthHolding=="breached" and c.gates[6].collision_layer==0 and d.animals.size()>=110,"client breach and population")
 	game.mp.my_id=0
 	game.mp.host_id=0
 	game._set_arena(MapCatalog.BRIDGEWORKS)

@@ -32,7 +32,22 @@ const ROAMERS=[
 	[5,500,560,"substation"],[6,1200,180,"dock"],[7,1150,240,"dock"],
 	[2,850,-460,"east_wild"],[4,800,-400,"east_wild"],[3,520,-675,"east_wild"],
 	[5,-400,540,"west_road"],[6,-450,520,"west_road"],
-	[4,-180,920,"south"],[3,270,800,"south"]]
+	[4,-180,920,"south"],[3,270,800,"south"],
+	# More predators across the whole island: rexes hold separate territories,
+	# raptors run in packs along the roads and in the wild.
+	[0,0,300,"rex_south_road"],[0,-420,560,"rex_west_road"],[0,-755,-255,"rex_aviary"],
+	[0,-320,-400,"rex_northwest"],[0,360,-510,"rex_east_road"],[0,840,-470,"rex_far_east"],
+	[0,750,-140,"rex_northeast"],[0,-560,-460,"rex_west_valley"],[0,1190,220,"rex_dock"],
+	[0,-360,720,"rex_south_coast"],
+	[1,0,320,"raptor_south"],[1,-8,312,"raptor_south"],
+	[1,-180,500,"raptor_west"],[1,-188,492,"raptor_west"],
+	[1,-630,430,"raptor_west2"],[1,-620,422,"raptor_west2"],[1,-640,440,"raptor_west2"],
+	[1,-320,-400,"raptor_northwest"],[1,-312,-410,"raptor_northwest"],[1,-330,-392,"raptor_northwest"],
+	[1,360,-510,"raptor_east"],[1,352,-502,"raptor_east"],[1,368,-518,"raptor_east"],
+	[1,750,-140,"raptor_northeast"],[1,742,-132,"raptor_northeast"],
+	[1,1180,200,"raptor_dock"],[1,1172,208,"raptor_dock"],
+	[1,-320,64,"raptor_compound2"],[1,-312,56,"raptor_compound2"],
+	[1,-758,-272,"raptor_aviary"],[1,-744,-292,"raptor_aviary"]]
 
 func setup(g,t):
 	game=g

@@ -124,7 +124,7 @@ func run():
 	msg.from=3
 	mp._receive(msg)
 	mp._receive(msg)
-	check(d.animals.size()>=80 and d.animals[8].alive and camp.fires.size()==1,"duplicate frames preserve slots and fires")
+	check(d.animals.size()>=110 and d.animals[8].alive and camp.fires.size()==1,"duplicate frames preserve slots and fires")
 	mp.my_id=0
 	mp.host_id=0
 	mp.match_clock=179.

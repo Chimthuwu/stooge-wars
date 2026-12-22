@@ -41,7 +41,7 @@ func build(park,t):
 		if i>=2:
 			park.landmark(site[0])
 			if i in OPEN:
-				_open_range(park,t,at,radius,i)
+				_open_range(park,at,i)
 				gates.append(null)
 				wreckage.append(null)
 				flash.append([null,park.aqua,park.lamp,park.ink])
@@ -104,23 +104,9 @@ func build(park,t):
 		park.sign_at(at+Vector3(half+1.35,2.5,0),"POWER",.22)
 	reset()
 
-# The grazing reserves keep a ranger sign and natural rock boundaries instead of
-# a perimeter fence, a powered shutter and gateposts. Nothing here collides.
-func _open_range(park,t,at,radius,i):
+# The grazing reserves keep a ranger sign and nothing else: open country, no perimeter.
+func _open_range(park,at,i):
 	park.sign_at(at+Vector3(0,3.2,.3),"OPEN RANGE   /   %02d  /  "%(i+1)+LABELS[i],.58)
-	var rock=StandardMaterial3D.new()
-	rock.albedo_color=Color("536452")
-	rock.albedo_texture=load("res://jurassic/rock_pitted_mossy.jpg")
-	rock.uv1_world_triplanar=true
-	rock.uv1_triplanar=true
-	rock.uv1_scale=Vector3.ONE*.1
-	var rng=RandomNumberGenerator.new()
-	rng.seed=4400+i*31
-	for j in 9:
-		var yaw=j*TAU/9+rng.randf()*.5
-		var p=at+Vector3(sin(yaw),0,cos(yaw))*radius*rng.randf_range(.92,1.32)
-		p.y=t.y(p.x,p.z)
-		park.crag(p+Vector3.UP*1.1,Vector3(rng.randf_range(2.4,5.2),rng.randf_range(1.6,3.4),rng.randf_range(2.4,5.2)),rock,int(rng.randi()))
 
 func apply(i,state):
 	if state not in ["open","breached","intact","unpowered"]: return
