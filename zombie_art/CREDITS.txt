@@ -1,0 +1,16 @@
+Zombie models and animations
+============================
+
+"3D Zombies Pack" by Polyy.AI — https://polyy.ai
+
+Licence: CC0 1.0 Universal (public domain dedication).
+Use commercially, modify and remix freely; no attribution required.
+
+Source: Z:\github\_ASSETS\invasion_originals\_extracted\polyyai_zombies\3D_Zombies_Pack
+(16 rigged GLB zombies, 5 Mixamo-skeleton clips each: Zombie Idle, Zombie Shamble,
+Zombie Drag, Zombie Reach, Zombie Attack.)
+
+The scenes in this folder are re-baked by tools/bake_zombies.gd: each GLB is
+normalised to 1.75 m, turned to face -Z, stripped to the five gameplay clips
+(loop modes set on the four walks), and its textures are capped at 512 px.
+See tools/bake_zombies.gd to rebuild them.

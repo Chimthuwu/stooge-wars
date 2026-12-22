@@ -297,7 +297,6 @@ func _draw_vehicle() -> void:
 
 # Only the gun in your hands; the others are specks.
 func _draw_weapon() -> void:
-	if game.zombie.local_infected(): return
 	var gun := clampi(held, 0, GUN_COLORS.size() - 1)
 	var color: Color = GUN_COLORS[gun]
 	var at := Vector2(size.x - 22 - 168, size.y - 92)
@@ -392,7 +391,7 @@ func _draw_score() -> void:
 	var mp = game.mp
 	if game.zombie.active:
 		var z=game.zombie
-		var label="INFECTED   /   FIRE TO BITE" if z.local_infected() else ("SURGE" if z.surge_left>0 else "SURVIVOR")
+		var label="SURGE" if z.surge_left>0 else "SURVIVOR"
 		_text(Vector2(size.x*.5,34),"%s    %s    %d ROAMING" % [label,game._clock_text(int(z.elapsed)),z.actors.size()],18,ACID,1)
 		return
 	if mp.surviving():

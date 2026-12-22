@@ -12,7 +12,6 @@ var rules={}
 var actors={}
 var entries=[]
 var used={}
-var infected={}
 var conversions=[]
 var civilians=[]
 var elapsed=0.
@@ -20,9 +19,10 @@ var surge_left=0.
 var spawn_wait=0.
 var send_wait=0.
 var serial=0
-var cooldown={}
 var scene
 var groan
+var scream
+var ambient_wait=0.
 var nav={}
 var graph={}
 var routes={}
@@ -37,16 +37,16 @@ func start(id):
 
 func stop():
 	active=false
+	if provider and provider.has_method("cleanup"): provider.cleanup()
 	if is_instance_valid(scene):
 		scene.visible=false
 		scene.queue_free()
 	scene=null
 	groan=null
+	scream=null
 	entries=[]
 	nav={}
 	actors.clear()
-	infected.clear()
-	cooldown.clear()
 	used.clear()
 	conversions.clear()
 	graph.clear()
@@ -72,16 +72,23 @@ func begin():
 	groan.unit_size=11.
 	groan.stream=voice()
 	scene.add_child(groan)
+	scream=AudioStreamPlayer3D.new()
+	scream.bus="Ambient"
+	scream.max_distance=160.
+	scream.unit_size=16.
+	scream.stream=shriek()
+	scene.add_child(scream)
 	overrun=false
 	serial=0
 	elapsed=0.
 	surge_left=0.
 	send_wait=0.
 	spawn_wait=0.
+	ambient_wait=3.
 	active=true
 	if game.mp.authority(): build_graph()
 	else: return
-	for i in mini(4,civilians.size()): turn_civilian(i)
+	for i in mini(2,civilians.size()): turn_civilian(i)
 	for i in rules.initial: spawn()
 
 func build_graph():
@@ -92,20 +99,6 @@ func build_graph():
 	for e in nav.edges:
 		graph[e[0]].append(e[1])
 		graph[e[1]].append(e[0])
-
-func local_infected():
-	return active and infected.has(game.mp.me())
-
-func infect(id):
-	if infected.has(id): return
-	infected[id]=true
-	if id==game.mp.me():
-		game._leave_vehicle_now()
-		game._release_grapple()
-		game.viewmodel_container.visible=false
-		game._feedback("INFECTED   /   FIRE TO BITE SURVIVORS",4.,3)
-	elif game.mp.peers.has(id):
-		game.mp._dress_peer(id,rules.looks[0])
 
 func turn_civilian(i):
 	if i<0 or i>=civilians.size() or i in conversions: return
@@ -123,20 +116,23 @@ func create(id,p):
 	serial=maxi(serial,id)
 	return a
 
+# Spawn picks an entry far from the players and out of anyone's view, then biases
+# toward a rotating focus so the horde comes from all sides without stacking up.
 func spawn():
 	if entries.is_empty(): return
 	var players=[]
 	for id in game.mp.fighters():
 		var b=game.mp.body_of(id)
-		if b and not infected.has(id): players.append(b.position)
-	var focus=players[serial%players.size()] if not players.is_empty() else game.player.position
+		if b: players.append(b)
+	var focus=players[serial%players.size()] if not players.is_empty() else game.player
 	var best=null
 	var cost=INF
 	for e in entries:
-		if e.position.distance_to(game.player.position)<12: continue
-		if players.any(func(p):return p.distance_to(e.position)<12): continue
+		if e.position.distance_to(game.player.position)<14: continue
+		if players.any(func(p):return p.position.distance_to(e.position)<14): continue
+		if _seen_from_player(e.position): continue
 		if actors.values().any(func(a):return a.position.distance_to(e.position)<1.4): continue
-		var score=absf(e.position.distance_to(focus)-32)+randf()*20
+		var score=absf(e.position.distance_to(focus.position)-32)+randf()*20
 		if e.sector!=serial%4: score+=200
 		if score<cost:
 			best=e
@@ -144,12 +140,37 @@ func spawn():
 	if not best: return
 	var a=create(serial+1,best.position+Vector3.UP*.3)
 	used[best.sector]=true
-	if not players.is_empty(): a.hear(focus,INF)
+	if not players.is_empty(): a.hear(focus.position,INF)
+
+# A spawn that would pop into sight breaks the illusion: skip entries in front of a player.
+func _seen_from_player(at: Vector3) -> bool:
+	for id in game.mp.fighters():
+		var body=game.mp.body_of(id)
+		if body==null: continue
+		var cam=game.camera if id==game.mp.me() else null
+		var forward: Vector3
+		if cam: forward=-cam.global_transform.basis.z
+		else: forward=-body.global_transform.basis.z
+		forward.y=0
+		if forward.length_squared()<0.01: continue
+		forward=forward.normalized()
+		var to=at-body.global_position
+		to.y=0
+		var gap=to.length()
+		if gap<46. and forward.dot(to.normalized())>0.55:
+			return true
+	return false
 
 func survivors():
 	for id in game.mp.fighters():
-		if not infected.has(id): return true
+		if not _fighter_dead(id): return true
 	return civilians.any(func(c):return c.person.alive)
+
+func _fighter_dead(id: int) -> bool:
+	var body=game.mp.body_of(id)
+	if body==null: return true
+	if id==game.mp.me(): return game.health<=0
+	return body.get_meta("health",100)<=0
 
 func line(a,b):
 	var ray=PhysicsRayQueryParameters3D.create(a+Vector3.UP,b+Vector3.UP,1,game.mp.bodies().map(func(body):return body.get_rid()))
@@ -179,7 +200,7 @@ func prey(p):
 	var target=null
 	var gap=minf(120,54+elapsed*.3)
 	for id in game.mp.fighters():
-		if infected.has(id): continue
+		if _fighter_dead(id): continue
 		var b=game.mp.body_of(id)
 		if b and p.distance_to(b.position)<gap:
 			gap=p.distance_to(b.position)
@@ -197,27 +218,10 @@ func bite(a,id):
 			if p.number==-id-1 and p.position.distance_to(a.position)<2.6 and line(a.position,p.position):
 				turn_civilian(i)
 				return
-	elif not infected.has(id):
+	elif id>=0 and not _fighter_dead(id):
 		var b=game.mp.body_of(id)
 		if b and b.position.distance_to(a.position)<2.7 and line(a.position,b.position):
 			game.mp.hurt(0,b,24,a.position,true,false)
-
-func melee(id):
-	if not infected.has(id) or elapsed<cooldown.get(id,0.): return
-	if not game.mp.authority():
-		request(-1,0,false)
-		cooldown[id]=elapsed+.5
-		return
-	cooldown[id]=elapsed+.65
-	var b=game.mp.body_of(id)
-	if not b: return
-	game._play_cue_3d(cues[1].cue,b.position)
-	var target=prey(b.position)
-	if target and b.position.distance_to(target.position)<2.8 and line(b.position,target.position):
-		if target.has_method("civilian_hurt"):
-			bite(b,-target.number-1)
-		else:
-			game.mp.hurt(id,target,45,b.position,true)
 
 func voice():
 	var clip=AudioStreamWAV.new()
@@ -237,6 +241,27 @@ func voice():
 	clip.data=data
 	return clip
 
+# A distant human scream: a rising, breaking wail on top of breathy noise.
+func shriek():
+	var clip=AudioStreamWAV.new()
+	clip.format=AudioStreamWAV.FORMAT_16_BITS
+	clip.mix_rate=16000
+	var data=PackedByteArray()
+	data.resize(48000)
+	var rng=RandomNumberGenerator.new()
+	rng.seed=211
+	var pressure=0.
+	for i in 24000:
+		var t=i/16000.
+		var rise=1.+t*1.4
+		var pitch=340.*rise+60.*sin(t*22)
+		pressure=.9*pressure+.1*rng.randf_range(-1,1)
+		var voice=sin(t*pitch*TAU)+.4*sin(t*pitch*2.02*TAU)
+		var env=sin(PI*minf(1.,t/1.5))*pow(1.-minf(1.,t/1.5),1.5)
+		data.encode_s16(i*2,int(6500*env*(voice*.6+pressure*.5)))
+	clip.data=data
+	return clip
+
 func report_noise(p,r):
 	if active and game.mp.authority():
 		for a in actors.values(): a.hear(p,r)
@@ -253,6 +278,15 @@ func _physics_process(dt):
 
 func tick(dt):
 	elapsed+=dt
+	if not game.mp.authority():
+		# A client only animates what the host already sent; no thinking.
+		for id in actors.keys():
+			var a=actors[id]
+			a.step(dt)
+			if not a.alive:
+				actors.erase(id)
+				a.queue_free()
+		return
 	if int(elapsed/4.)!=int((elapsed-dt)/4.) and not actors.is_empty():
 		var nearest=actors.values()[0]
 		for a in actors.values():
@@ -260,30 +294,36 @@ func tick(dt):
 		groan.position=nearest.position+Vector3.UP
 		groan.pitch_scale=.8+.15*(nearest.number%4)
 		groan.play()
-	if local_infected(): game.viewmodel_container.visible=false
-	if game.mp.authority():
-		if graph.is_empty(): build_graph()
-		if int(elapsed/rules.interval)>int((elapsed-dt)/rules.interval):
-			surge_left=12.
-			game._feedback("HORDE INBOUND",3.,3)
-			if not entries.is_empty(): game._play_cue_3d(cues[0].cue,entries.front().position)
-		surge_left=maxf(0,surge_left-dt)
-		spawn_wait-=dt
-		var cap=mini(rules.cap,rules.initial+4+int(elapsed/8)+(16 if surge_left>0 else 0))
-		if actors.size()<cap and spawn_wait<=0:
-			spawn_wait=.13 if surge_left>0 else .7
-			spawn()
+	ambient_wait-=dt
+	if ambient_wait<=0.:
+		ambient_wait=6.+randf()*7.
+		if not entries.is_empty():
+			var spot=entries[randi()%entries.size()].position
+			scream.position=spot+Vector3.UP*1.6
+			scream.pitch_scale=.7+randf()*.7
+			scream.play()
+	if graph.is_empty(): build_graph()
+	if int(elapsed/rules.interval)>int((elapsed-dt)/rules.interval):
+		surge_left=12.
+		game._feedback("HORDE INBOUND",3.,3)
+		if not entries.is_empty(): game._play_cue_3d(cues[0].cue,entries.front().position)
+	surge_left=maxf(0,surge_left-dt)
+	spawn_wait-=dt
+	var cap=mini(rules.cap,rules.initial+4+int(elapsed/8)+(16 if surge_left>0 else 0))
+	if actors.size()<cap and spawn_wait<=0:
+		spawn_wait=.13 if surge_left>0 else .7
+		spawn()
 	for id in actors.keys():
 		var a=actors[id]
 		a.step(dt)
 		if not a.alive:
 			actors.erase(id)
 			a.queue_free()
-	if game.mp.authority() and not survivors():
+	if not survivors():
 		game._check_end()
 		return
 	send_wait-=dt
-	if game.mp.connected() and game.mp.authority() and send_wait<=0:
+	if game.mp.connected() and send_wait<=0:
 		send_wait=.05
 		game.mp.send(snapshot())
 
@@ -292,7 +332,7 @@ func snapshot():
 	for a in actors.values():
 		var p=a.position
 		rows.append([a.number,roundi(p.x*100),roundi(p.y*100),roundi(p.z*100),roundi(a.rotation.y*100),a.health,a.state])
-	return {"t":"ia","za":rows,"mid":game.mp.match_id,"zi":infected.keys(),"zc":conversions,"clock":elapsed,"surge":surge_left}
+	return {"t":"ia","za":rows,"mid":game.mp.match_id,"zc":conversions,"clock":elapsed,"surge":surge_left}
 
 func request(id,damage,head):
 	game.mp.send({"t":"ih","za":id,"d":damage,"h":head,"to":game.mp.host_id,"mid":game.mp.match_id})
@@ -302,14 +342,12 @@ func receive(m,from):
 	if game.mp.authority():
 		if m.t!="ih" or not game.mp.peers.has(from) or not game.mp.peers[from].playing: return
 		var id=int(m.za)
-		if id==-1: melee(from)
-		elif actors.has(id) and not infected.has(from) and m.has("d") and m.has("h"):
+		if actors.has(id) and m.has("d") and m.has("h"):
 			actors[id].civilian_hurt(clampi(int(m.d),0,300),game.mp.body_of(from).position,bool(m.h))
 		return
 	if from!=game.mp.host_id or m.t!="ia": return
 	elapsed=m.clock
 	surge_left=m.surge
-	for id in m.zi: infect(int(id))
 	for i in m.zc: turn_civilian(int(i))
 	var seen={}
 	for row in m.za:

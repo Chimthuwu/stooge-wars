@@ -196,7 +196,6 @@ static func is_vehicle(body) -> bool:
 
 # The use key: get in the nearest free seat, or get out.
 func use() -> void:
-	if game.zombie.local_infected(): return
 	if not active():
 		return
 	if riding():

@@ -49,14 +49,14 @@ func run():
 		drone.civilian_hurt(999,Vector3.ZERO)
 	else:
 		g._player_damage(999)
-	while not g.zombie.infected.has(2): await physics_frame
 	while drone.alive: await physics_frame
-	var ok=g.zombie.local_infected()==(mp.me()==2) and mp.hostile(1,2) and drone.collision_layer==0
+	# Survivors stay human on both ends; the horde is a third faction of its own.
+	var ok=g.health>0 and g.viewmodel_container.visible and mp.hostile(1,2) and drone.collision_layer==0
 	if mp.authority():
 		for i in 100: await physics_frame
 		g.end_match_now()
 	while not mp.match_over: await physics_frame
 	ok=ok and g.game_state=="finished" and not g.zombie.overrun
-	print("RESULT zombie_room_check ",mp.me()," infection, faction, destruction and end ",ok)
+	print("RESULT zombie_room_check ",mp.me()," survivors, faction, destruction and end ",ok)
 	for i in 20: await physics_frame
 	quit(int(not ok))

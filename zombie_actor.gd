@@ -1,7 +1,10 @@
 extends CharacterBody3D
 
-const Fighter=preload("fighter.gd")
-const Builder=preload("arena_builder.gd")
+# One zombie of the Apocalypse. A capsule drives movement, hits and bites; an imported,
+# rigged and textured model supplies the look and the five Polyy.AI clips. Guns find it
+# through `civilian_hurt` and `alive`, so every weapon, blast and vehicle already works.
+# The model root is kept explicit so `die()` can hand a persistent corpse to the gore layer.
+
 var director
 var number: int
 var health=85
@@ -13,10 +16,12 @@ var memory=0.
 var think=0.
 var windup=0.
 var victim=0
-var parts={}
-var pose={}
 var net=Vector3.ZERO
 var next=Vector3.ZERO
+var model: Node3D
+var anim: AnimationPlayer
+var clips: Dictionary = {}
+var clip: String = ""
 
 func setup(d,id,point):
 	director=d
@@ -33,16 +38,29 @@ func setup(d,id,point):
 	shape.shape.height=1.8
 	shape.position.y=.9
 	add_child(shape)
-	var rig=Node3D.new()
-	add_child(rig)
-	rig.rotation.x=-.22
-	var look=d.rules.looks[id%d.rules.looks.size()]
-	parts=Fighter.build(rig,look,Builder.create_material(Color("842015"),.1,.6,Color("e94215"),1.3))
-	parts.gun.visible=false
-	for mesh in rig.find_children("*","MeshInstance3D",true,false):
+	var conf: Dictionary = d.rules.models[id % d.rules.models.size()]
+	model=(load(conf.scene) as PackedScene).instantiate()
+	model.scale=Vector3.ONE*float(conf.get("scale",1.0))
+	add_child(model)
+	if model.has_meta("motion"):
+		var motion: Dictionary = model.get_meta("motion")
+		clips=motion.get("clips",{})
+		for key in ["idle","walk","drag","reach"]:
+			var name: String = clips.get(key,"")
+			if anim_has(name): anim_get(name).loop_mode=Animation.LOOP_LINEAR
+	var players=model.find_children("*","AnimationPlayer",true,false)
+	anim=players.front() if not players.is_empty() else null
+	for mesh in model.find_children("*","MeshInstance3D",true,false):
 		mesh.visibility_range_end=135
 		mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if id%3==0: health=140
+	_play("idle")
+
+func anim_has(name: String) -> bool:
+	return anim!=null and not name.is_empty() and anim.has_animation(name)
+
+func anim_get(name: String) -> Animation:
+	return anim.get_animation(name)
 
 func hear(at,radius):
 	if alive and windup<=0 and position.distance_to(at)<radius:
@@ -62,26 +80,38 @@ func civilian_hurt(amount,origin,head=false):
 	if health<=0: die()
 
 func die():
+	if not alive: return
 	state="DEAD"
 	alive=false
 	collision_layer=0
 	director.game.riding.gore.death(position+Vector3.UP,Vector3.UP)
 	var gore=director.game.riding.gore
-	if gore.persistent and position.y>director.game.void_y:
-		var rig=parts.gun
-		while rig.get_parent()!=self: rig=rig.get_parent()
-		rig.reparent(gore)
-		gore.corpses.append({"body":rig,"age":0.,"floor":position.y})
+	if gore.persistent and position.y>director.game.void_y and is_instance_valid(model):
+		model.reparent(gore)
+		gore.corpses.append({"body":model,"age":0.,"floor":position.y})
+
+func _play(key,rate=1.0):
+	if anim==null: return
+	var name: String = clips.get(key,"")
+	if name.is_empty() or not anim.has_animation(name): return
+	if clip!=name:
+		clip=name
+		anim.play(name,0.15)
+	anim.speed_scale=rate
 
 func animate(dt):
-	if position.distance_squared_to(director.game.player.position)<11000:
-		Fighter.animate(parts,pose,velocity,dt,0.)
-		var swing=sin(director.elapsed*5+number)
-		var reach=1.55 if state in ["ATTACK","LUNGE"] else .98
-		parts.l_shoulder.rotation.x=reach+swing*.18
-		parts.r_shoulder.rotation.x=reach-.32-swing*.21
-		parts.head.rotation.z=.19*sin(number*1.8)+swing*.07
-		parts.gun.visible=false
+	if not alive or anim==null: return
+	if windup>0 and state in ["ATTACK","LUNGE"]:
+		_play("attack",1.4)
+		return
+	var flat=Vector3(velocity.x,0,velocity.z)
+	if flat.length()>.3:
+		if number%3==0 and not clips.get("drag","").is_empty():
+			_play("drag",clampf(flat.length()/1.1,0.5,3.0))
+		else:
+			_play("walk",clampf(flat.length()/1.5,0.6,4.0))
+	else:
+		_play("idle")
 
 func step(dt):
 	if not alive: return

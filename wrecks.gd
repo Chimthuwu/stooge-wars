@@ -67,7 +67,7 @@ func receive(m,from):
 		body.set_meta("age",float(m.age))
 
 func claim(id,player,gun):
-	if not bodies[id].get_meta("salvage") or game.zombie.infected.has(player): return false
+	if not bodies[id].get_meta("salvage"): return false
 	if not game.mp.authority():
 		game.mp.send({"t":"ih","scrap":id,"mid":game.mp.match_id,"gun":gun,"to":game.mp.host_id})
 		return true

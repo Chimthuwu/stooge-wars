@@ -305,7 +305,6 @@ func end_match() -> void:
 	if connected():
 		var message := _score_message()
 		if zombie:
-			message.zi = game.zombie.infected.keys()
 			message.overrun = game.zombie.overrun
 		message.t = "end"
 		send(message)
@@ -328,7 +327,6 @@ func team_of(id: int) -> int:
 	return int(peers[id].team) if peers.has(id) else -1
 
 func hostile(a: int, b: int) -> bool:
-	if zombie and game.zombie.active: return game.zombie.infected.has(a) != game.zombie.infected.has(b)
 	if surviving() and a > 0 and b > 0: return false
 	return a != b and (not teams_mode or team_of(a) != team_of(b))
 
@@ -595,7 +593,6 @@ func _record(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF
 	_react_peer(victim, "defeat")
 	if at != Vector3.INF:
 		_leave_body(victim, by, at, head)
-	if zombie and authority() and game.zombie.active: game.zombie.infect(victim)
 	fallen[victim] = int(fallen.get(victim, 0)) + 1
 	if surviving() and authority() and not match_over and victim < FIRST_BOT:
 		park_losses += 1
@@ -1037,7 +1034,6 @@ func _receive(m: Dictionary) -> void:
 				return
 			_take_scores(m)
 			if zombie and game.zombie.active:
-				for id in m.get("zi",[]): game.zombie.infect(int(id))
 				game.zombie.overrun = bool(m.get("overrun",false))
 			match_over = true
 			if _in_match():
@@ -1263,7 +1259,6 @@ func _remove_peer(id: int) -> void:
 
 # Puts a body of this look on someone, in place of whatever they wore.
 func _dress_peer(id: int, look: Array) -> void:
-	if zombie and game.zombie.active and game.zombie.infected.has(id): look = game.zombie.rules.looks[0]
 	var p: Dictionary = peers[id]
 	if p.look == look and p.get("adult_detail", false) == game.settings.adult_detail:
 		return
@@ -1273,7 +1268,6 @@ func _dress_peer(id: int, look: Array) -> void:
 		child.queue_free()
 	p.adult_detail = game.settings.adult_detail
 	p.parts = Fighter.build(p.rig, look, material(color_of(id), Fighter.emission_of(look)), p.adult_detail)
-	if zombie and game.zombie.active and game.zombie.infected.has(id): p.parts.gun.visible=false
 	p.height = Fighter.height_of(look)
 	p.walk = {}
 	_paint_peer(id)

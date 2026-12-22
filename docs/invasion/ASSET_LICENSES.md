@@ -25,3 +25,9 @@ restricts redistribution stays git-ignored in `art/invasion/placeholders`.
 
 Licence files travel with the copies in `art/invasion` where the download had one; every folder has `SOURCE.txt`.
 Franchise fan models (Xenomorph, Facehugger, Predator) were not downloaded.
+
+### Zombie Apocalypse
+
+The 16 rigged zombies in `zombie_art/` are the Polyy.AI "3D Zombies Pack" (CC0 1.0),
+re-baked by `tools/bake_zombies.gd` from the local source under `Z:\github\_ASSETS\invasion_originals`.
+See `zombie_art/CREDITS.txt`.

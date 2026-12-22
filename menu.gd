@@ -1842,14 +1842,14 @@ func _zombie_page() -> void:
 	var mp = game.mp
 	if mp.connected(): zombie_map_id = mp.zombie_id
 	var provider = maps.provider_for(zombie_map_id)
-	_title("ZOMBIE APOCALYPSE", 38, "Hold out. On death, hunt the living.", ACID)
+	_title("ZOMBIE APOCALYPSE", 38, "Hold out. Survive the horde.", ACID)
 	_choice("outbreak","DISTRICT",MapCatalog.NAMES[provider.catalog_index],func(step):
 		zombie_map_id = ids[posmod(ids.find(zombie_map_id)+step,ids.size())]
 		open(page),ids.size()>1 and not mp.connected())
 	_choice("factions","ROSTER","TEAMS" if mp.teams_mode else "FREE FOR ALL",func(_step):
 		mp.configure(not mp.teams_mode,mp.bot_count,mp.skill)
 		open(page),mp.authority())
-	_label(column,"Hordes keep coming. Once infected, use FIRE to bite. The round ends when all players and street survivors have fallen.",17,BONE,true)
+	_label(column,"The horde keeps coming. Survive as long as you can; every player and street survivor who falls is gone. The round ends when no survivors remain.",17,BONE,true)
 	_primary("ENTER DISTRICT",func(): game.zombie.start(zombie_map_id)).name="enter_outbreak"
 	if not mp.connected():
 		_button(column,"MULTIPLAYER",func():

@@ -385,7 +385,6 @@ func portal_ready() -> bool:
 	return has_portal and owned[PORTAL_GUN] and selected_weapon == PORTAL_GUN and switch_state == SwitchState.NONE
 
 func _shoot_portal(slot: int) -> void:
-	if zombie.local_infected(): return
 	portals.shoot(slot)
 	if is_instance_valid(portal_tip):
 		portal_tip.material_override = Portals._paint(portals.next, true)
@@ -767,9 +766,6 @@ func _update_energy(delta: float, input_dir: Vector2) -> void:
 		exhausted = false
 
 func _hold_to_fire() -> void:
-	if zombie.local_infected():
-		if Input.is_action_pressed("fire"): zombie.melee(mp.me())
-		return
 	if riding.driver_controls():
 		riding.fire_cannon(get_process_delta_time())
 		return
@@ -780,9 +776,6 @@ func _hold_to_fire() -> void:
 	_fire_selected()
 
 func _fire_selected() -> void:
-	if zombie.local_infected():
-		zombie.melee(mp.me())
-		return
 	if invasion.active and invasion.down:
 		return
 	if selected_weapon == PORTAL_GUN:
@@ -794,7 +787,6 @@ func _fire_selected() -> void:
 	[_fire, _fire_rocket, _fire_flak, _fire_sniper, _fire_laser][selected_weapon].call()
 
 func _fire_alt_selected() -> void:
-	if zombie.local_infected(): return
 	if invasion.active and invasion.down:
 		return
 	if selected_weapon == PORTAL_GUN:
@@ -818,7 +810,6 @@ func _fire_alt_selected() -> void:
 # Held alternate fire: automatic alt modes repeat through their waits, semi-auto
 # ones (rifle burst) start only on a fresh press, the laser charges while held.
 func _update_alt_fire(delta: float) -> void:
-	if zombie.local_infected(): return
 	if rifle_burst_left > 0:
 		rifle_burst_t -= delta
 		if rifle_burst_t <= 0.0:
@@ -1192,7 +1183,6 @@ func _physics_process(delta: float) -> void:
 # ---------------------------------------------------------------- vehicles
 
 func _toggle_vehicle() -> void:
-	if zombie.local_infected(): return
 	if driving:
 		_exit_vehicle()
 		return
@@ -1427,7 +1417,6 @@ func _update_mantle(delta: float) -> void:
 	player.velocity = Vector3.ZERO
 
 func _toggle_grapple() -> void:
-	if zombie.local_infected(): return
 	if grapple_attached or grapple_cooldown_left > 0.0:
 		return
 	if not grapple_unlocked:
@@ -4934,7 +4923,7 @@ func _show_result() -> void:
 	var summary := ""
 	if zombie.active:
 		draw = not zombie.overrun
-		won = zombie.overrun and zombie.local_infected()
+		won = false
 		summary = "DISTRICT OVERRUN" if zombie.overrun else "OUTBREAK ENDED BY HOST"
 	elif mp.surviving():
 		won = mp.park_losses < mp.ParkRules.LIVES and mp.match_clock >= mp.ParkRules.DURATION
