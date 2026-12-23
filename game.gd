@@ -91,6 +91,9 @@ const WEAPON_RESPAWN := 7.0
 # LMB fire, RMB alt fire, MMB aim/scope, wheel cycles (settings.gd defaults).
 const ALT_HINTS := ["3-ROUND BURST", "AIRBURST ROCKET / DETONATE", "CONCENTRATED SLUG", "HOLD TO AIM / SCOPE", "CHARGED DISCHARGE (HOLD)", "OVERCHARGE PIERCE x5", "FOCUSED STREAM", "DOUBLE CHAIN", "SHORT-FUSE GRENADE", "RAPID PLASMA BOLTS", "AREA-DENIAL DISC", "DETONATE MINES", "RECALL ALL BLADES", "RADIAL PULSE", "PLACE PORTAL B", "3-NAIL SUPER BURST", "NONE", "NONE", "NONE", "NONE", "NONE"]
 const RIFLE_DAMAGE := 22    # 5 shots, 0.88 s: the baseline every pickup should beat somehow
+# The starter gun is the original ion rifle. The short ion pistol (gun_kit.pistol, green tracer, its own
+# muzzle) is kept for later: set this to true to make it the starter sidearm again. Nothing else changes.
+const STARTER_PISTOL := false
 const SNIPER_DAMAGE := 100  # health never goes over 100, so this is always a one-shot kill
 const SNIPER_WAIT := 1.4
 const SNIPER_FOV := 20.0
@@ -2324,7 +2327,7 @@ func _spawn_elimination_burst(pos: Vector3, is_bot: bool) -> void:
 		rise.tween_property(smoke.material_override, "albedo_color:a", 0.0, 0.9)
 		rise.chain().tween_callback(smoke.queue_free)
 	
-# The ion tracer. The default pistol fires green (acid), the other ion weapons cyan.
+# The ion tracer. The starter rifle fires cyan; the optional pistol (STARTER_PISTOL) fires green (acid).
 func _spawn_tracer_beam(from: Vector3, to: Vector3, green := false) -> void:
 	var dist := from.distance_to(to)
 	if dist < 0.15:
@@ -3016,23 +3019,29 @@ func _build_viewmodels() -> void:
 	# The guns themselves are modelled in gun_kit.gd; the barrels here can glow hot.
 	var kit := GunKit.new()
 	rifle_barrel_heat_mat = GunKit.heat()
-	# The default gun is the ion pistol: a short sidearm, so its muzzle sits well forward of the old rifle's.
-	kit.pistol(viewmodel_rifle, rifle_barrel_heat_mat)
-	# Brought in from the rifle's rest corner so the whole sidearm reads on screen.
-	viewmodel_rifle.position = Vector3(-0.045, 0.085, -0.055)
-	# Toed in, so the barrel points at the crosshair and not past it.
-	viewmodel_rifle.rotation = Vector3(0.045, 0.085, 0.0)
+	var muzzle_at := Vector3(0, 0.02, -0.52)
+	var flash_at := Vector3(0, 0.02, -0.53)
+	if STARTER_PISTOL:
+		# The short sidearm, brought in from the rifle's rest corner and toed in at the crosshair.
+		kit.pistol(viewmodel_rifle, rifle_barrel_heat_mat)
+		viewmodel_rifle.position = Vector3(-0.045, 0.085, -0.055)
+		viewmodel_rifle.rotation = Vector3(0.045, 0.085, 0.0)
+		muzzle_at = Vector3(0, 0.032, -0.345)
+		flash_at = Vector3(0, 0.032, -0.355)
+	else:
+		# The original starter: the ion rifle, built at the rest pose with its muzzle at z -0.52.
+		kit.rifle(viewmodel_rifle, rifle_barrel_heat_mat)
 	kit.build(viewmodel_rifle)
 
 	var rifle_muzzle_marker := Marker3D.new()
 	rifle_muzzle_marker.name = "RifleMuzzleMarker"
-	rifle_muzzle_marker.position = Vector3(0, 0.032, -0.345)
+	rifle_muzzle_marker.position = muzzle_at
 	viewmodel_rifle.add_child(rifle_muzzle_marker)
 
 	# Multi-axis 3D muzzle flash geometry for rifle
 	rifle_muzzle_flash_geo = Node3D.new()
 	rifle_muzzle_flash_geo.name = "RifleMuzzleFlashGeo"
-	rifle_muzzle_flash_geo.position = Vector3(0, 0.032, -0.355)
+	rifle_muzzle_flash_geo.position = flash_at
 	rifle_muzzle_flash_geo.visible = false
 	viewmodel_rifle.add_child(rifle_muzzle_flash_geo)
 	_sprite_quad(rifle_muzzle_flash_geo, "cyan_flash", Vector2.ONE * 0.36)
@@ -3739,7 +3748,7 @@ func _rifle_shot() -> void:
 	if not hit.is_empty():
 		var hit_pos: Vector3 = hit.position
 		var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
-		_spawn_tracer_beam(muzzle_pos, hit_pos, true)
+		_spawn_tracer_beam(muzzle_pos, hit_pos, STARTER_PISTOL)
 		# A creature bleeds (sky/critters.gd); sparks and bullet holes are for hard things.
 		if arena_choice >= SKY and hit.collider is CharacterBody3D and hit.collider.collision_layer == 8 and is_instance_valid(sky_world):
 			sky_world.splash(hit_pos, 1.0)
@@ -3755,7 +3764,7 @@ func _rifle_shot() -> void:
 			_play_cue_3d("impact", hit_pos)
 	else:
 		var end_pos := from + -camera.global_transform.basis.z * 120.0
-		_spawn_tracer_beam(muzzle_pos, end_pos, true)
+		_spawn_tracer_beam(muzzle_pos, end_pos, STARTER_PISTOL)
 		
 	_update_hud()
 
