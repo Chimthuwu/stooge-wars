@@ -208,6 +208,84 @@ func accretions(b: Array, style: int, extensions := true) -> void:
 				_trim(Vector3((lo.x + hi.x) * 0.5, y - 0.1, (lo.z + hi.z) * 0.5), Vector3(hi.x - lo.x + 0.2, 0.2, hi.z - lo.z + 0.2), _flat(Color("34383a")))
 			t += rng.randf_range(5.0, 9.0)
 
+# ---------------------------------------------------------------- furniture and food
+# Kenney CC0 models. They face -Z as made, so a yaw of 0 here faces +Z (back to a wall on the -z side).
+const FURNITURE := "res://art/lowline/furniture/%s.obj"
+const FOOD := "res://art/lowline/food/%s.glb"
+const FURNITURE_SCALE := 0.22
+var _props := {}
+
+func _parts(path: String) -> Array:
+	if not _props.has(path):
+		var parts: Array = []
+		var res: Resource = load(path)
+		if res is Mesh:
+			parts.append([res, Transform3D.IDENTITY])
+		else:
+			var scene: Node = (res as PackedScene).instantiate()
+			for found: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+				var xf := found.transform
+				var up := found.get_parent()
+				while up != null and up != scene and up is Node3D:
+					xf = (up as Node3D).transform * xf
+					up = up.get_parent()
+				parts.append([found.mesh, xf])
+			scene.free()
+		var bounds := AABB()
+		for i in parts.size():
+			var box: AABB = parts[i][1] * (parts[i][0] as Mesh).get_aabb()
+			bounds = box if i == 0 else bounds.merge(box)
+		var pivot := Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z)
+		for part: Array in parts:
+			part[1] = Transform3D(Basis.IDENTITY, -pivot) * (part[1] as Transform3D)
+		_props[path] = parts
+	return _props[path]
+
+func _paint(source: BaseMaterial3D) -> StandardMaterial3D:
+	var c := source.albedo_color
+	var key := ["prop", source.albedo_texture, c]
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = source.albedo_texture
+		m.albedo_color = Color(c.r * 0.66, c.g * 0.64, c.b * 0.62)
+		m.roughness = 0.8
+		_mats[key] = m
+	return _mats[key]
+
+func _place(path: String, at: Vector3, yaw: float, size: float) -> void:
+	var base := Transform3D(Basis(Vector3.UP, yaw + PI).scaled(Vector3.ONE * size), at)
+	var cell := Vector2i(floori(at.x / CELL), floori(at.z / CELL))
+	for part: Array in _parts(path):
+		var mesh: Mesh = part[0]
+		for s in mesh.get_surface_count():
+			var mat := _paint(mesh.surface_get_material(s) as BaseMaterial3D)
+			var uv := mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_format(s) & Mesh.ARRAY_FORMAT_TEX_UV != 0
+			var key := [mat, cell, uv]
+			if not _tools.has(key):
+				var st := SurfaceTool.new()
+				st.set_material(mat)
+				_tools[key] = st
+			(_tools[key] as SurfaceTool).append_from(mesh, s, base * (part[1] as Transform3D))
+
+func prop(piece: String, at: Vector3, yaw: float = 0.0, size: float = 1.0) -> void:
+	_place(FURNITURE % piece, at, yaw, FURNITURE_SCALE * size)
+
+func food(piece: String, at: Vector3, yaw: float = 0.0, size: float = 0.55) -> void:
+	_place(FOOD % piece, at, yaw, size)
+
+# Something to bump into, with nothing drawn: the model is its own picture.
+func solid(at: Vector3, size: Vector3) -> void:
+	_n += 1
+	var body := StaticBody3D.new()
+	body.name = "KitSolid%d" % _n
+	body.position = at
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	root.add_child(body)
+
 func commit() -> void:
 	for key in _tools:
 		var mi := MeshInstance3D.new()

@@ -21,6 +21,8 @@ extends RefCounted
 const Builder := preload("res://arena_builder.gd")
 const Kit := preload("res://lowline_kit.gd")
 const Works := preload("res://lowline_works.gd")
+const Market := preload("res://lowline_market.gd")
+const Tenement := preload("res://lowline_tenement.gd")
 const Navigation := preload("res://arena_navigation.gd")
 const Layout := preload("res://arena_site.gd")
 const Art := preload("res://arena_art.gd")
@@ -128,9 +130,6 @@ static func build(root: Node3D) -> Dictionary:
 	_home_residents(site)
 	LowlineTransit.build(site, root.get_node("LowlineCivilians"))
 	_depot(site)
-	_market(site)
-	_market_dress(site)
-	_market_infill(site)
 	_court(site)
 	_court_dress(site)
 	_radio(site)
@@ -144,12 +143,13 @@ static func build(root: Node3D) -> Dictionary:
 	Works.viaduct(site)
 	Works.under_viaduct(site)
 	Works.roof_links(site)
-	Works.interiors(site, BLOCKS)
-	Works.market_cover(site)
+	var kit := Kit.new(site.root)
+	Works.interiors(site, kit, BLOCKS)
+	Tenement.build(site, kit, BLOCKS[Works.TENEMENT])
+	Market.build(site, kit)
 	Works.street_works(site, BLOCKS)
 	Works.ambience(site)
 	_loot(site)
-	var kit := Kit.new(site.root)
 	Works.ground_fronts(site, kit, BLOCKS)
 	Works.infill(site, kit, BLOCKS)
 	kit.commit()
@@ -279,16 +279,6 @@ static func _street_life(root: Node3D) -> void:
 				wall.panel(-13 + col * 2, 0.5 + h * 0.5, 0.23, 1.96, h, 0.08, iron)
 			wall.panel(0, 7.7, 0.25, 33, 0.38, 0.62, enamel)
 			wall.panel(0, 7.47, 0.43, 9, 0.13, 0.18, tube)
-		for i in 7:
-			var stall := Layout.Facade.new(root, Vector3(-78 if side > 0 else -26, 0, 8 + i * 6), side * PI / 2)
-			var paint := _m(MURAL[(i + side) % 4])
-			stall.panel(0, 1.46, 0.035, 3.8, 1.8, 0.12, iron)
-			stall.panel(0, 0.85, 0.16, 3.9, 0.16, 0.39, enamel)
-			for j in 8:
-				stall.panel(j * 0.44 - 1.54, 1.16, 0.15, 0.29, 0.42, 0.12, paint if j % 3 else cream)
-				stall.panel(j * 0.62 - 2.17, 2.48, 2, 0.61, 0.51, 0.09, paint if j % 2 else cream)
-			stall.panel(0, 2.26, 0.17, 3.65, 0.1, 0.22, bulb)
-			stall.sign_text(["NOODLES", "REPAIRS", "TEA", "RADIO"][i % 4], Vector3(0, 1.84, 0.12), 0.46, AMBER)
 	var court := Layout.Facade.new(root, Vector3(54, 0.06, 42))
 	court.panel(0, 0, 0, 0.15, 0.018, 19, cream)
 	for sign_x in [-1, 1]:
@@ -305,6 +295,8 @@ static func _blocks(site: Site) -> void:
 			# A public house in place of the solid block; its cellar is below the street.
 			_room(site, b[0], b[1], b[2], b[3], 5.0, "s", 0.0, 5.0, mat)
 			_box(site, b[0], b[1], b[2], b[3], 5.4, b[4], mat)
+		elif i == Works.TENEMENT:
+			pass
 		elif i == 0:
 			_box(site, b[0], b[1], b[2], b[3], 0, b[4], mat)
 		else:
@@ -414,7 +406,7 @@ static func _home_residents(site: Site) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4721
 	for i in BLOCKS.size():
-		if i == 0 or i == 16:
+		if i == 0 or i == 16 or i == Works.TENEMENT:
 			continue
 		var b: Array = BLOCKS[i]
 		crowd.add("idle", Life._look(rng, i % 2 == 0, false), Vector3(b[1] - 4.5, 0, b[2] + 4), 0)
@@ -424,34 +416,13 @@ static func _depot(site: Site) -> void:
 	var mat := _m(CONCRETE)
 	# Two long walls with a door each, a roof 6 m up, open at both ends to the boulevard.
 	Builder.add_wall(site.root, "DepotN", "z", -55.5, -54.5, -40, 40, 0.0, 6.0, [{"lo": -30.0, "hi": -26.0, "top": 3.2}], mat)
-	Builder.add_wall(site.root, "DepotS", "z", -41.5, -40.5, -40, 40, 0.0, 6.0, [{"lo": 28.0, "hi": 32.0, "top": 3.2}], mat)
+	Builder.add_wall(site.root, "DepotS", "z", -41.5, -40.5, -40, 40, 0.0, 6.0, [{"lo": -5.0, "hi": 5.0, "top": 4.6}, {"lo": 28.0, "hi": 32.0, "top": 3.2}], mat)
 	_box(site, -40, 40, -55.5, -40.5, 6.0, 6.6, mat)
 	# Offices behind the doors.
 	_room(site, -38, -22, -66, -55.5, 4.0, "s", -28.0, 4.0, mat)
 	_room(site, 22, 38, -40.5, -30, 4.0, "n", 30.0, 4.0, mat)
 	for x in [-30.0, -10.0, 10.0, 30.0]:
 		_trim(site, x - 1.5, x + 1.5, -47.2, -46.8, 5.6, 5.8, _m(Color(0.75, 0.82, 0.9), 0.0, 0.4, 1.8))
-
-static func _market(site: Site) -> void:
-	var stall := _m(Color(0.30, 0.22, 0.18))
-	var awn := _m(Color(0.55, 0.22, 0.30), 0.0, 0.9)
-	# Stalls down the west and east edges and along the south, with a 5 m lane through the middle.
-	for k in 7:
-		var z := 6.0 + k * 6.0
-		_box(site, -82, -79.5, z, z + 4, 0, 1.05, stall)
-		_trim(site, -83, -76, z - 0.5, z + 4.5, 2.4, 2.7, awn)
-		_box(site, -24.5, -22, z, z + 4, 0, 1.05, stall)
-		_trim(site, -28, -21, z - 0.5, z + 4.5, 2.4, 2.7, awn)
-		for j in 5:
-			var produce := _m([Color("c66b43"), Color("82a15c"), Color("d5ad58")][(j + k) % 3])
-			_trim(site, -81.5, -80.5, z + 0.3 + j * 0.7, z + 0.8 + j * 0.7, 1.05, 1.35, produce)
-			_trim(site, -23.5, -22.5, z + 0.3 + j * 0.7, z + 0.8 + j * 0.7, 1.05, 1.35, produce)
-	# Crates in the middle, offset so the lane bends: a chicane for a bike.
-	_box(site, -62, -57, 14, 18, 0, 1.4, stall)
-	_box(site, -47, -42, 22, 26, 0, 1.4, stall)
-	_box(site, -62, -57, 30, 34, 0, 1.4, stall)
-	_box(site, -47, -42, 38, 42, 0, 1.4, stall)
-	_box(site, -60, -56, 4, 6, 0, 2.0, stall)
 
 static func _court(site: Site) -> void:
 	var cover := _m(Color(0.26, 0.28, 0.30))
@@ -764,7 +735,7 @@ static func _fronts(site: Site) -> void:
 		var style := (i * 2 + i / 5) % Kit.STYLES.size()
 		# The radio block keeps its east balcony route and roof clear.
 		kit.shell(b[0], b[1], b[2], b[3], 4.8 if i != 16 else 5.5, 3, style, "e" if i == 0 else "")
-		if i != 0 and i != 1:
+		if i != 0 and i != 1 and i != Works.TENEMENT:
 			kit.accretions(b, style, i != 16)
 	var names := ["Building_Small_1", "Building_Medium_2_001", "Building_Large_2"]
 	var n := 0
@@ -785,8 +756,8 @@ static func _neighbours(site: Site) -> void:
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 6021
-	for entry in [[Vector3(-68.0, 0, 19.0), 0.2], [Vector3(-38.0, 0, 28.5), 2.8], [Vector3(46.0, 0, 36.0), -0.6], [Vector3(64.5, 0, 46.5), 2.4],
-			[Vector3(-146.0, 0, 62.0), PI], [Vector3(146.0, 0, -76.0), 0.4], [Vector3(-10.0, 0, 32.0), 0.0], [Vector3(84.0, 0, 10.0), -1.2]]:
+	for entry in [[Vector3(46.0, 0, 36.0), -0.6], [Vector3(64.5, 0, 46.5), 2.4],
+			[Vector3(-146.0, 0, 62.0), PI], [Vector3(146.0, 0, -76.0), 0.4], [Vector3(-12.5, 0, 33.0), PI * 0.5], [Vector3(84.0, 0, 10.0), -1.2]]:
 		crowd.add("idle", Life._look(rng, rng.randf() < 0.5, false), entry[0], entry[1])
 
 # The district ends at its wall; the city does not. A ring of dark towers stands beyond the
@@ -876,172 +847,8 @@ static func _chainlink() -> StandardMaterial3D:
 		_mesh_mat.uv1_scale = Vector3(42.0, 42.0, 42.0)
 	return _mesh_mat
 
-# Brings the market inside the surrounding architecture: a three-storey shop row closes the east side,
-# the west block gets a shop arcade over the stalls, and steel trusses carry cloth and lanterns.
-static func _market_dress(site: Site) -> void:
-	var iron := _m(STEELC, 0.52, 0.52)
-	var conc := _m(CONCRETE)
-	var dark := _m(Color("141517"), 0.3, 0.65)
-	var wood := _m(Color("654631"))
-	var cream := _m(Color("d5bd8c"))
-	var enamel := _m(Color("698c87"), 0.36, 0.56)
-	var wall := _m(BRICK.lerp(CONCRETE, 0.35))
-	var glass := _m(Color("1a2328"), 0.3, 0.2)
-	var bulb := _m(AMBER, 0.0, 0.45, 1.4)
-	var tube := _m(CYAN, 0.0, 0.45, 1.15)
-	var cloths := [_m(MURAL[0]), _m(MURAL[1]), _m(MURAL[2]), _m(MURAL[3]), _m(Color("c9b89c"))]
-	var shops := ["SEAFOOD", "NOODLES", "TEA HOUSE", "TEXTILES", "REPAIR", "SPICES", "DUMPLINGS", "FRUIT"]
-	# Three-storey infill row closing the east side, with a 7 m pedestrian gap left open at z 8..18.
-	_box(site, -22.0, -16.5, 18.0, 46.0, 0.0, 9.5, wall)
-	_trim(site, -22.2, -16.3, 17.8, 46.2, 9.5, 10.1, conc)
-	_trim(site, -16.7, -16.3, 18.0, 46.0, 0.0, 8.9, conc)
-	# West arcade: a deep canopy and shop backs over the row of stalls.
-	_trim(site, -84.0, -78.2, 4.0, 47.0, 3.35, 3.55, conc)
-	_trim(site, -78.35, -78.1, 4.0, 47.0, 3.1, 3.8, enamel)
-	for z in range(5, 47, 4):
-		_trim(site, -84.0, -78.4, z - 0.09, z + 0.09, 2.95, 3.36, iron)
-	for k in 3:
-		var z0 := 5.0 + k * 14.0
-		_trim(site, -84.0, -83.84, z0, z0 + 12.0, 0.0, 3.1, glass if k == 1 else iron)
-		for slat in 6:
-			_trim(site, -83.84, -83.78, z0 + 0.2, z0 + 11.8, 0.55 + slat * 0.4, 0.63 + slat * 0.4, iron)
-		var sign := Label3D.new()
-		sign.text = shops[(k + 1) % shops.size()]
-		sign.font_size = 48
-		sign.pixel_size = 0.011
-		sign.modulate = AMBER
-		sign.outline_size = 0
-		sign.double_sided = false
-		sign.position = Vector3(-83.65, 3.7, z0 + 6.0)
-		sign.rotation.y = PI * 0.5
-		sign.visibility_range_end = 110.0
-		site.root.add_child(sign)
-	# East row ground-floor shopfronts, facing into the market lane.
-	for k in 4:
-		var z0 := 19.0 + k * 6.6
-		_trim(site, -22.06, -21.9, z0, z0 + 5.6, 0.0, 3.1, glass if k % 2 == 0 else iron)
-		for slat in 6:
-			_trim(site, -21.9, -21.84, z0 + 0.2, z0 + 5.4, 0.55 + slat * 0.4, 0.63 + slat * 0.4, iron if k % 2 == 1 else conc)
-		var awn: StandardMaterial3D = cloths[k % 4]
-		_trim(site, -23.0, -22.0, z0 - 0.2, z0 + 5.8, 3.05, 3.18, awn)
-		_trim(site, -21.96, -21.78, z0 + 0.3, z0 + 5.3, 3.3, 3.85, conc)
-		var sign2 := Label3D.new()
-		sign2.text = shops[(k + 3) % shops.size()]
-		sign2.font_size = 40
-		sign2.pixel_size = 0.009
-		sign2.modulate = AMBER if k % 2 == 0 else CYAN
-		sign2.outline_size = 0
-		sign2.double_sided = false
-		sign2.position = Vector3(-21.74, 3.58, z0 + 2.8)
-		sign2.rotation.y = -PI * 0.5
-		sign2.visibility_range_end = 90.0
-		site.root.add_child(sign2)
-		_trim(site, -21.8, -21.68, z0 + 2.2, z0 + 3.4, 2.92, 3.02, bulb)
-	# Upper balconies and windows on the shop row.
-	for k in 3:
-		var bz := 22.0 + k * 8.0
-		_trim(site, -22.95, -22.0, bz - 1.6, bz + 1.6, 5.5, 5.66, conc)
-		_trim(site, -22.92, -22.84, bz - 1.6, bz + 1.6, 6.46, 6.6, iron)
-		for j in 6:
-			_trim(site, -22.9, -22.84, bz - 1.35 + j * 0.54, bz - 1.28 + j * 0.54, 5.66, 6.5, iron)
-		var cl: StandardMaterial3D = cloths[(k + 2) % 4]
-		_trim(site, -22.82, -22.78, bz - 0.5, bz + 0.6, 5.85, 6.48, cl)
-		_trim(site, -21.98, -21.86, bz - 1.0, bz + 1.0, 6.9, 8.3, glass)
-	# Steel trusses and cloth canopies spanning the lane, with hanging lanterns.
-	for z in [14.0, 24.0, 34.0]:
-		_trim(site, -84.0, -22.0, z - 0.16, z + 0.16, 5.5, 5.95, iron)
-		_trim(site, -84.0, -22.0, z - 0.09, z + 0.09, 5.95, 6.25, iron)
-		for x in range(-80, -23, 6):
-			_trim(site, x - 0.07, x + 0.07, z - 0.07, z + 0.07, 5.95, 6.65, iron)
-		_trim(site, -84.0, -22.0, z - 0.08, z + 0.08, 6.62, 6.72, enamel)
-		for k in 4:
-			var cloth: StandardMaterial3D = cloths[(int(z) / 2 + k) % 5]
-			var c0: float = -80.0 + k * 14.0
-			_trim(site, c0, c0 + 11.0, z - 0.03, z + 0.03, 4.85, 5.5, cloth)
-			_trim(site, c0 + 0.2, c0 + 0.28, z - 0.05, z + 0.05, 4.85, 5.5, iron)
-			_trim(site, c0 + 10.72, c0 + 10.8, z - 0.05, z + 0.05, 4.85, 5.5, iron)
-		for x in range(-78, -23, 5):
-			_trim(site, x - 0.03, x + 0.03, z - 0.03, z + 0.03, 4.55, 4.9, dark)
-			_trim(site, x - 0.16, x + 0.16, z - 0.16, z + 0.16, 4.32, 4.56, bulb)
-	# North gateway arch with the market name.
-	for x: float in [-81.0, -23.0]:
-		_trim(site, x - 0.35, x + 0.35, 3.2, 4.1, 0.0, 6.3, iron)
-		_trim(site, x - 0.5, x + 0.5, 3.05, 4.25, 0.0, 0.6, conc)
-	_trim(site, -81.5, -22.5, 3.35, 4.25, 5.6, 6.5, dark)
-	_trim(site, -81.5, -22.5, 3.29, 3.35, 5.9, 6.15, tube)
-	var gate := Label3D.new()
-	gate.text = "LOWLINE  NIGHT  MARKET"
-	gate.font_size = 64
-	gate.pixel_size = 0.014
-	gate.modulate = Color(1.0, 0.78, 0.42)
-	gate.outline_size = 0
-	gate.double_sided = false
-	gate.position = Vector3(-52.0, 5.98, 3.18)
-	gate.rotation.y = PI
-	gate.visibility_range_end = 140.0
-	site.root.add_child(gate)
-	# Grounded clutter and drainage under the arcade and along the lane.
-	for z in range(7, 45, 6):
-		_trim(site, -82.6, -81.9, z - 0.35, z + 0.35, 0.0, 0.85, wood)
-		_trim(site, -82.7, -81.8, z - 0.45, z + 0.45, 0.85, 0.95, iron)
-		_trim(site, -22.1, -21.5, z - 0.4, z + 0.4, 0.0, 1.1 if z % 12 == 0 else 0.6, conc if z % 12 == 0 else wood)
-	_trim(site, -52.6, -51.4, 4.0, 46.0, 0.0, 0.03, dark)
-	for z in [12.0, 24.0, 36.0]:
-		_trim(site, -78.0, -22.0, z - 0.45, z + 0.45, 0.032, 0.05, _m(PATCH, 0.4, 0.3))
-	for p in [Vector3(-52, 4.5, 24), Vector3(-66, 4.5, 14), Vector3(-38, 4.5, 34)]:
-		Builder.add_arena_fill(site.root, p, Color(1.0, 0.62, 0.30), 15.0)
-
 # The court reads as a neighbourhood gathering place: fenced enclosure, painted keys and arcs,
 # proper backboards and rims, bleachers, murals on the three enclosing walls and corner floodlights.
-# Inner market rows: four more stalls each side of the centre lane, with cloth overheads and
-# lantern strings. Side lanes stay 8-9 m clear and the middle chicane lane stays open.
-static func _market_infill(site: Site) -> void:
-	var stall := _m(Color(0.30, 0.22, 0.18))
-	var iron := _m(STEELC, 0.52, 0.52)
-	var conc := _m(CONCRETE)
-	var wood := _m(Color("654631"))
-	var cloth_mats := [_m(MURAL[0]), _m(MURAL[1]), _m(MURAL[2]), _m(MURAL[3]), _m(Color("c9b89c")), _m(Color("2f6f6a"))]
-	var bulb := _m(AMBER, 0.0, 0.45, 1.5)
-	var rows := [[-70.6, -67.4, true], [-35.6, -32.4, false]]
-	var bays := [19.0, 27.0, 35.0, 43.0]
-	for r in rows:
-		var x0: float = r[0]
-		var x1: float = r[1]
-		var west: bool = r[2]
-		for k in bays.size():
-			var z0: float = bays[k]
-			_box(site, x0, x1, z0, z0 + 4.0, 0.0, 1.05, stall)
-			_trim(site, x0 - 0.3, x1 + 0.3, z0 - 0.4, z0 + 4.4, 1.05, 1.16, wood)
-			for j in 4:
-				var produce := _m([Color("c66b43"), Color("82a15c"), Color("d5ad58")][(j + k) % 3])
-				_trim(site, x0 + 0.35, x1 - 0.35, z0 + 0.4 + j * 0.82, z0 + 1.0 + j * 0.82, 1.16, 1.44, produce)
-			# Back partition and a cloth awning on the side facing away from the centre lane.
-			if west:
-				_trim(site, x0, x0 + 0.12, z0, z0 + 4.0, 1.1, 2.5, wood)
-			else:
-				_trim(site, x1 - 0.12, x1, z0, z0 + 4.0, 1.1, 2.5, wood)
-			_trim(site, x0 - 0.4, x1 + 0.4, z0 - 0.5, z0 + 4.5, 2.45, 2.6, cloth_mats[(k + (2 if west else 0)) % cloth_mats.size()])
-			_trim(site, x0 + 0.2, x0 + 0.32, z0 + 0.2, z0 + 3.8, 2.6, 2.85, iron)
-			_trim(site, x1 - 0.32, x1 - 0.2, z0 + 0.2, z0 + 3.8, 2.6, 2.85, iron)
-			_trim(site, (x0 + x1) * 0.5 - 0.5, (x0 + x1) * 0.5 + 0.5, z0 + 1.7, z0 + 2.3, 2.12, 2.22, bulb)
-		# Cloth overheads joining the inner row to the outer shop backs.
-		for k in bays.size():
-			var cz: float = float(bays[k]) + 2.0
-			var cloth: StandardMaterial3D = cloth_mats[(k + (1 if west else 3)) % cloth_mats.size()]
-			if west:
-				_trim(site, -78.0, -70.4, cz - 2.3, cz + 2.3, 3.55, 3.66, cloth)
-				_trim(site, -74.4, -74.28, cz - 2.4, cz + 2.4, 3.44, 3.68, iron)
-			else:
-				_trim(site, -32.6, -24.4, cz - 2.3, cz + 2.3, 3.62, 3.73, cloth)
-				_trim(site, -28.4, -28.28, cz - 2.4, cz + 2.4, 3.5, 3.75, iron)
-	# Lantern strings across the central lane between the two inner rows (clear of vehicles).
-	for z in [6.0, 14.0, 22.0, 30.0, 38.0, 46.0]:
-		_trim(site, -68.0, -33.0, z - 0.035, z + 0.035, 4.9, 4.98, iron)
-		for k in 9:
-			var lx: float = -65.5 + k * 3.7
-			_trim(site, lx - 0.03, lx + 0.03, z - 0.03, z + 0.03, 4.55, 4.9, iron)
-			_trim(site, lx - 0.2, lx + 0.2, z - 0.2, z + 0.2, 4.36, 4.58, bulb if k % 3 != 1 else cloth_mats[(k + int(z)) % cloth_mats.size()])
-
 static func _court_dress(site: Site) -> void:
 	var iron := _m(STEELC, 0.52, 0.52)
 	var conc := _m(CONCRETE)
@@ -1378,6 +1185,10 @@ static func _graphs(site: Site) -> void:
 	for p in [["d_w2", -100, -48], ["d_w1", -45, -48], ["d_m", 0, -48], ["d_e1", 45, -48], ["d_e2", 100, -48]]:
 		site.vnode(p[0], Vector3(p[1], 0.3, p[2]))
 	site.vchain(["w_dep", "d_w2", "d_w1", "d_m", "d_e1", "d_e2", "e_dep"])
+	# Cannery Cut: a tight second way north, from the south straight through the depot wall.
+	for p in [["cc_1", -4, 104], ["cc_2", -4, 52], ["cc_3", -7, 20], ["cc_4", -7, -20], ["cc_5", 0, -34]]:
+		site.vnode(p[0], Vector3(p[1], 0.3, p[2]))
+	site.vchain(["s_m", "cc_1", "cc_2", "cc_3", "cc_4", "cc_5", "d_m"])
 	# The pool spurs: out of the yard, a turnaround at the junction.
 	site.vnode("pw_in", Vector3(-124, 0.3, 95))
 	site.vnode("pw_out", Vector3(-142, 0.3, 95))

@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cci8de674gef6"
+path="res://.godot/imported/toilet.obj-73b8546f2a379ab3815e646982b1328d.mesh"
+
+[deps]
+
+files=["res://.godot/imported/toilet.obj-73b8546f2a379ab3815e646982b1328d.mesh"]
+
+source_file="res://art/lowline/furniture/toilet.obj"
+dest_files=["res://.godot/imported/toilet.obj-73b8546f2a379ab3815e646982b1328d.mesh", "res://.godot/imported/toilet.obj-73b8546f2a379ab3815e646982b1328d.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

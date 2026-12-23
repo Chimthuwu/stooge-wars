@@ -4,8 +4,11 @@ extends RefCounted
 # fill the open ground. `site` is lowline.gd's Site.
 const Builder := preload("res://arena_builder.gd")
 const Kit := preload("res://lowline_kit.gd")
+const Rooms := preload("res://lowline_rooms.gd")
 const Civilians := preload("res://civilians.gd")
 const Life := preload("res://vice_life.gd")
+
+const TENEMENT := 8          # the block with floors above the ground (lowline_tenement.gd)
 
 const DECK_Y := 10.0
 const DECK_Z := -58.0
@@ -306,23 +309,17 @@ static func ground_fronts(site, kit, blocks: Array) -> void:
 			put.call(f[3] * 0.5, 3.75, 0.12, Vector3(f[3] - 0.4, 0.07, 0.07), iron)
 			put.call(f[3] * 0.5, 4.1, 0.16, Vector3(f[3] - 0.4, 0.14, 0.14), shutter[1])
 
-# Each ground floor is a corridor from the south door with separate rooms off it; a narrow block is one
-# room. Furniture keeps to the north wall and the far side, leaving the doorway clear.
-static func interiors(site, blocks: Array) -> void:
-	var wood := _m(Color("654631"))
-	var metal := _m(Color("7d868a"), 0.55, 0.45)
+# Each ground floor is a corridor from the south door with separate rooms off it; a narrow block is a
+# run of rooms front to back. The walk-up block (TENEMENT) lays itself out in lowline_tenement.gd.
+static func interiors(site, kit, blocks: Array) -> void:
 	var dark := _m(Color("1b1e20"), 0.3, 0.6)
-	var white := _m(Color("b9b8ae"))
-	var bulb := _m(Color(1.0, 0.78, 0.5), 0.0, 0.4, 2.0)
-	var glass := _m(Color("22343a"), 0.5, 0.15)
 	var wall := _m(Color("625c50"))
 	var dado := _m(Color("46655c"))
-	var floors := [_m(Color("6b5844")), _m(Color("56605f")), _m(Color("74706a")), _m(Color("704a3c"))]
-	var crowd = site.root.get_node("LowlineCivilians")
+	var metal := _m(Color("7d868a"), 0.55, 0.45)
+	var bulb := _m(Color(1.0, 0.78, 0.5), 0.0, 0.4, 2.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 60606
 	var kinds := ["shop", "kitchen", "laundry", "flats", "repair", "hall"]
-	var names := {"shop": "CORNER STORE", "repair": "MENDING SHOP", "laundry": "WASH HOUSE", "kitchen": "SHARED KITCHEN", "flats": "ROOMS TO LET", "hall": "RESIDENTS' HALL"}
 	var cells: Array = []
 	var indoors: Array = []
 	# The art pass nearly puts out the baked street light inside these.
@@ -330,7 +327,7 @@ static func interiors(site, blocks: Array) -> void:
 		indoors.append(Rect2(b[0], b[2], b[1] - b[0], b[3] - b[2]))
 	site.root.set_meta("indoors", indoors)
 	for i in range(1, blocks.size()):
-		if i == 16:
+		if i == 16 or i == TENEMENT:
 			continue
 		var b: Array = blocks[i]
 		var x0: float = b[0] + 0.6
@@ -343,11 +340,12 @@ static func interiors(site, blocks: Array) -> void:
 		while x < x1 - 2.0:
 			_trim(site, x - 0.06, x + 0.06, 4.2, 4.32, z0, z1, dark)
 			x += 7.0
-		if x1 - x0 < 12.0:
-			cells.append([x0, x1, z0, z1])
-			continue
 		var rows := clampi(int((z1 - z0) / 9.0), 1, 4)
 		var depth := (z1 - z0) / rows
+		if x1 - x0 < 12.0:
+			for r in rows:
+				cells.append([x0, x1, z0 + depth * r, z0 + depth * (r + 1)])
+			continue
 		for side in [-1.0, 1.0]:
 			var at: float = cx + side * 2.4
 			var openings: Array = []
@@ -368,7 +366,7 @@ static func interiors(site, blocks: Array) -> void:
 				var mid2 := z0 + depth * (r + 0.5)
 				_trim(site, face - 0.02, face + 0.02, 0.0, 1.1, z0 + depth * r, mid2 - 1.2, dado)
 				_trim(site, face - 0.02, face + 0.02, 0.0, 1.1, mid2 + 1.2, z0 + depth * (r + 1), dado)
-				_trim(site, face - 0.06, face + 0.06, 1.3, 2.1, mid2 + 1.8, mid2 + 2.5, metal if r % 2 == 0 else white)
+				_trim(site, face - 0.06, face + 0.06, 1.3, 2.1, mid2 + 1.8, mid2 + 2.5, metal)
 		var zl := z0 + 4.0
 		while zl < z1:
 			_trim(site, cx - 0.6, cx + 0.6, 4.3, 4.38, zl - 0.12, zl + 0.12, bulb)
@@ -376,190 +374,8 @@ static func interiors(site, blocks: Array) -> void:
 		Builder.add_arena_fill(site.root, Vector3(cx, 3.6, z1 - 5.0), Color(1.0, 0.74, 0.46), 9.0)
 	var n := 0
 	for cell: Array in cells:
-		var x0: float = cell[0]
-		var x1: float = cell[1]
-		var z0: float = cell[2] + 0.15
-		var z1: float = cell[3] - 0.15
-		var cx := (x0 + x1) * 0.5
-		var cz := (z0 + z1) * 0.5
-		var kind: String = kinds[n % kinds.size()]
+		Rooms.furnish(site, kit, rng, cell[0], cell[1], cell[2] + 0.15, cell[3] - 0.15, 0.0, kinds[n % kinds.size()])
 		n += 1
-		_say(site, names[kind], Vector3(cx, 3.55, z0 + 0.04), 0.0, 0.42, Color("e6dcc6"))
-		_trim(site, x0, x1, 0.0, 0.015, z0, z1, floors[n % floors.size()])
-		_trim(site, x0, x1, 0.0, 1.1, z0, z0 + 0.04, dado)
-		_trim(site, cx - 0.8, cx + 0.8, 4.3, 4.38, cz - 0.12, cz + 0.12, bulb)
-		Builder.add_arena_fill(site.root, Vector3(cx, 3.5, cz), Color(1.0, 0.72, 0.44), 5.5)
-		match kind:
-			"shop":
-				# Aisles of shelving and a counter by the door.
-				for off in [-0.3, -0.15, 0.15, 0.3]:
-					var sx: float = cx + (x1 - x0) * off
-					var lo := z0 + 2.2
-					var hi := z1 - 2.4
-					if hi - lo < 2.0 or x1 - x0 < 7.0:
-						continue
-					_box(site, sx - 0.35, sx + 0.35, 0, 0.35, lo, hi, dark)
-					_box(site, sx - 0.05, sx + 0.05, 0.35, 2.1, lo, hi, metal)
-					for level in 3:
-						_trim(site, sx - 0.4, sx + 0.4, 0.75 + level * 0.55, 0.8 + level * 0.55, lo, hi, metal)
-						var z := lo + 0.2
-						while z < hi - 0.3:
-							_trim(site, sx - 0.34, sx + 0.34, 0.8 + level * 0.55, 0.8 + level * 0.55 + rng.randf_range(0.2, 0.42), z, z + 0.28, _m(CLOTH[rng.randi() % CLOTH.size()]))
-							z += rng.randf_range(0.4, 0.75)
-				_box(site, cx - 1.5, cx + 1.5, 0, 1.05, z1 - 1.9, z1 - 1.2, wood)
-				_trim(site, cx - 1.1, cx - 0.5, 1.05, 1.45, z1 - 1.7, z1 - 1.3, dark)
-				for f in (3 if z1 - z0 > 7.5 else 1):
-					_box(site, x0 + 0.1, x0 + 0.9, 0, 2.2, z0 + 3.0 + f * 1.3, z0 + 4.1 + f * 1.3, white)
-					_trim(site, x0 + 0.9, x0 + 0.93, 0.3, 2.0, z0 + 3.1 + f * 1.3, z0 + 4.0 + f * 1.3, glass)
-				crowd.add("work", Life._look(rng, rng.randf() < 0.5, false), Vector3(cx + 0.6, 0, z1 - 0.7), PI)
-			"repair":
-				for k in 3:
-					var bx: float = x0 + 2.0 + k * 4.0
-					if bx + 2.6 > x1:
-						break
-					_box(site, bx, bx + 2.6, 0, 0.95, z0 + 0.1, z0 + 1.1, wood)
-					_trim(site, bx, bx + 2.6, 1.4, 2.8, z0 + 0.02, z0 + 0.08, dark)
-					for t in 9:
-						var tx: float = bx + 0.2 + t * 0.26
-						_trim(site, tx, tx + 0.08, 1.7 + (t % 3) * 0.15, 2.4 + (t % 2) * 0.2, z0 + 0.08, z0 + 0.14, metal)
-				for s in 2:
-					for t in 3:
-						_can(site, Vector3(x1 - 1.0, 0.18 + t * 0.32, z0 + 2.5 + s * 1.2), 0.5, 0.28, dark)
-				# A stripped runabout up on stands.
-				var carx: float = cx
-				var carz: float = cz + 0.8
-				_box(site, carx - 1.1, carx + 1.1, 0.55, 1.15, carz - 2.0, carz + 2.0, _m(Color("8a4a32"), 0.5, 0.5))
-				_trim(site, carx - 0.95, carx + 0.95, 1.15, 1.65, carz - 0.6, carz + 1.2, glass)
-				for s in [-1.0, 1.0]:
-					_box(site, carx + s * 0.8 - 0.15, carx + s * 0.8 + 0.15, 0, 0.55, carz - 1.5, carz - 1.1, metal)
-					_box(site, carx + s * 0.8 - 0.15, carx + s * 0.8 + 0.15, 0, 0.55, carz + 1.1, carz + 1.5, metal)
-				crowd.add("work", Life._look(rng, false, false), Vector3(carx - 2.0, 0, carz), PI * 0.5)
-			"laundry":
-				var m := 0
-				var wx := x0 + 1.0
-				while wx < x1 - 2.0:
-					_box(site, wx, wx + 1.1, 0, 1.25, z0 + 0.1, z0 + 1.1, white)
-					_can(site, Vector3(wx + 0.55, 0.65, z0 + 1.12), 0.34, 0.06, glass if m % 3 else bulb, Vector3(PI * 0.5, 0, 0))
-					_trim(site, wx + 0.1, wx + 1.0, 1.0, 1.18, z0 + 1.1, z0 + 1.13, dark)
-					wx += 1.4
-					m += 1
-				_box(site, cx - 1.7, cx + 1.7, 0, 0.9, cz - 0.6, cz + 0.6, wood)
-				for line in 3:
-					var lz: float = z0 + 2.4 + line * 1.5
-					_trim(site, x0, x1, 2.75, 2.78, lz, lz + 0.03, dark)
-					var cl := x0 + 0.6
-					while cl < x1 - 0.8:
-						if rng.randf() < 0.7:
-							_trim(site, cl, cl + 0.6, 2.75 - rng.randf_range(0.5, 0.95), 2.75, lz, lz + 0.025, _m(CLOTH[rng.randi() % CLOTH.size()]))
-						cl += 0.75
-				crowd.add("work", Life._look(rng, true, false), Vector3(x0 + 3.0, 0, z0 + 1.9), PI)
-			"kitchen":
-				var rx := x0 + 0.5
-				while rx < x1 - 1.4:
-					_box(site, rx, rx + 1.3, 0, 0.95, z0 + 0.1, z0 + 1.0, metal)
-					_can(site, Vector3(rx + 0.4, 1.1, z0 + 0.5), 0.24, 0.3, dark)
-					_can(site, Vector3(rx + 0.95, 1.02, z0 + 0.6), 0.2, 0.12, dark)
-					_trim(site, rx + 0.1, rx + 1.2, 2.2, 2.9, z0 + 0.02, z0 + 0.6, wood)
-					rx += 1.5
-				for t in (2 if z1 - z0 > 9.0 else 1):
-					var tz: float = cz + t * 2.6
-					var tx: float = cx
-					_box(site, tx - 2.0, tx + 2.0, 0.72, 0.84, tz - 0.6, tz + 0.6, wood)
-					for leg in [-1.8, 1.8]:
-						_box(site, tx + leg - 0.1, tx + leg + 0.1, 0, 0.72, tz - 0.5, tz + 0.5, wood)
-					for s in [-1.15, 1.15]:
-						_box(site, tx - 1.8, tx + 1.8, 0, 0.45, tz + s - 0.2, tz + s + 0.2, wood)
-					for bowl in 4:
-						_can(site, Vector3(tx - 1.5 + bowl * 1.0, 0.9, tz + (0.25 if bowl % 2 else -0.25)), 0.18, 0.12, white)
-					crowd.sit(Life._look(rng, rng.randf() < 0.5, false), Vector3(tx - 1.0 + t, 0.45, tz + 1.15), PI, false, 0.45)
-				crowd.add("work", Life._look(rng, true, false), Vector3(x0 + 2.0, 0, z0 + 1.8), PI)
-			"flats":
-				# Curtained cubicles along the back wall, one bed and one shelf each.
-				var fx := x0 + 0.1
-				var k := 0
-				while fx + 3.4 < x1:
-					_box(site, fx, fx + 0.15, 0, 2.6, z0, z0 + 3.4, wood)
-					_box(site, fx + 0.4, fx + 1.6, 0, 0.55, z0 + 0.2, z0 + 2.4, wood)
-					_trim(site, fx + 0.45, fx + 1.55, 0.55, 0.72, z0 + 0.25, z0 + 2.35, _m(CLOTH[k % CLOTH.size()]))
-					_trim(site, fx + 0.55, fx + 1.45, 0.72, 0.85, z0 + 0.3, z0 + 0.75, white)
-					_trim(site, fx + 2.0, fx + 3.2, 1.5, 1.56, z0, z0 + 0.45, wood)
-					_trim(site, fx + 2.3, fx + 2.8, 1.56, 2.0, z0 + 0.05, z0 + 0.35, dark if k % 3 else glass)
-					_trim(site, fx + 0.15, fx + 3.4, 2.55, 2.6, z0 + 3.35, z0 + 3.4, metal)
-					_trim(site, fx + 0.15, fx + 1.1 + (k % 3) * 0.6, 0.15, 2.55, z0 + 3.36, z0 + 3.39, _m(CLOTH[(k + 2) % CLOTH.size()]))
-					if k % 3 == 1:
-						crowd.add("idle", Life._look(rng, k % 2 == 0, false), Vector3(fx + 2.5, 0, z0 + 1.8), 0)
-					fx += 3.5
-					k += 1
-			"hall":
-				_box(site, cx - 2.2, cx + 2.2, 0, 0.35, z0, z0 + 1.4, wood)
-				_trim(site, cx - 1.6, cx + 1.6, 1.4, 3.2, z0 + 0.1, z0 + 0.2, dark)
-				_trim(site, cx - 1.4, cx + 1.4, 1.55, 3.05, z0 + 0.2, z0 + 0.22, _m(Color("5a7f96"), 0.0, 0.4, 0.7))
-				for row in 4:
-					for seat in 6:
-						var sx: float = cx + (seat - 2.5) * 1.1
-						var sz: float = z0 + 3.0 + row * 1.5
-						if sx < x0 + 1.0 or sx > x1 - 1.0 or sz > z1 - 1.2 or rng.randf() < 0.12:
-							continue
-						_box(site, sx - 0.3, sx + 0.3, 0.4, 0.5, sz - 0.3, sz + 0.3, _m(CLOTH[(row + 1) % CLOTH.size()]))
-						_trim(site, sx - 0.3, sx + 0.3, 0.5, 1.1, sz + 0.24, sz + 0.3, metal)
-				_trim(site, x0 + 0.02, x0 + 0.08, 1.0, 2.8, z0 + 2.0, z0 + 7.0, wood)
-				for k in 12:
-					var pz: float = z0 + 2.2 + (k % 6) * 0.78
-					_trim(site, x0 + 0.08, x0 + 0.1, 1.15 + (k / 6) * 0.8, 1.7 + (k / 6) * 0.8, pz, pz + 0.5, white if k % 3 else _m(CLOTH[k % 4]))
-				crowd.add("idle", Life._look(rng, true, false), Vector3(x0 + 1.0, 0, z0 + 4.0), PI * 0.5)
-
-# ---------------------------------------------------------------- the covered market
-
-static func market_cover(site) -> void:
-	var rust := _m(Color("7a5138"), 0.4, 0.7)
-	var tin := _m(Color("5d696c"), 0.55, 0.5)
-	var iron := _m(Color("3c4245"), 0.6, 0.45)
-	var cable := _m(Color("101112"))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1901
-	# Patched sheeting over the lanes, gaps left between runs.
-	var z := 3.0
-	while z < 47.0:
-		var x := -70.0
-		while x < -33.0:
-			var w := rng.randf_range(3.0, 6.5)
-			if rng.randf() < 0.78:
-				var y := rng.randf_range(5.15, 5.45)
-				_trim(site, x, minf(x + w, -33.0), y, y + 0.08, z, z + rng.randf_range(2.4, 3.4), rust if rng.randf() < 0.4 else tin, Vector3(rng.randf_range(-0.07, 0.07), 0, 0))
-			x += w + 0.15
-		_trim(site, -70.2, -32.8, 5.0, 5.12, z - 0.06, z + 0.06, iron)
-		for px in [-70.2, -32.8]:
-			_trim(site, px - 0.1, px + 0.1, 0.0, 5.1, z - 0.1, z + 0.1, iron)
-		z += 4.4
-	# Loose cables looping between the two sides.
-	for k in 9:
-		var a := Vector3(-70.0, rng.randf_range(3.8, 5.0), rng.randf_range(3.0, 46.0))
-		var b := Vector3(-33.0, rng.randf_range(3.8, 5.0), a.z + rng.randf_range(-6.0, 6.0))
-		var sag := (a + b) * 0.5 - Vector3(0, rng.randf_range(0.3, 0.8), 0)
-		for seg in [[a, sag], [sag, b]]:
-			var d: Vector3 = seg[1] - seg[0]
-			_n += 1
-			var piece := Builder.add_detail(site.root, "Cable%d" % _n, (seg[0] + seg[1]) * 0.5, Vector3(d.length(), 0.02, 0.02), cable)
-			var right := d.normalized()
-			var back := right.cross(Vector3.UP).normalized()
-			piece.basis = Basis(right, back.cross(right), back)
-	for spot in [Vector3(-60, 4.4, 12), Vector3(-44, 4.4, 26), Vector3(-60, 4.4, 40)]:
-		Builder.add_arena_fill(site.root, spot, Color(1.0, 0.62, 0.3), 12.0)
-	var n := 0
-	for x0 in [-82.0, -74.0, -66.0, -46.0, -38.0, -30.0]:
-		_stall(site, Rect2(x0, 0.2, 6.0, 2.8), rng, n)
-		if x0 < -70.0 or x0 > -44.0:
-			_stall(site, Rect2(x0, 47.6, 6.0, 2.8), rng, n + 3)
-		n += 1
-	for c in [[-62.0, -57.0, 14.0, 18.0, 1.4], [-47.0, -42.0, 22.0, 26.0, 1.4], [-62.0, -57.0, 30.0, 34.0, 1.4], [-47.0, -42.0, 38.0, 42.0, 1.4], [-60.0, -56.0, 4.0, 6.0, 2.0]]:
-		for k in 5:
-			var y: float = 0.1 + k * c[4] / 5.0
-			_trim(site, c[0] - 0.03, c[1] + 0.03, y, y + 0.07, c[2] - 0.03, c[3] + 0.03, rust)
-		for k in 6:
-			var sx := rng.randf_range(c[0] + 0.5, c[1] - 0.5)
-			var sz := rng.randf_range(c[2] + 0.4, c[3] - 0.4)
-			_trim(site, sx - 0.45, sx + 0.45, c[4], c[4] + rng.randf_range(0.2, 0.55), sz - 0.35, sz + 0.35, _m(CLOTH[rng.randi() % CLOTH.size()]))
-	_say(site, "LOWLINE NIGHT MARKET", Vector3(-51.5, 4.4, 47.6), 0.0, 0.9, Color("ffc46b"))
 
 # ---------------------------------------------------------------- filling the open ground
 

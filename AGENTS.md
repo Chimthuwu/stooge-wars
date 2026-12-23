@@ -91,10 +91,10 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - Nothing is left of the removed maps: `deadhall_level.gd`, `ut_levels.gd`, `moon_arena.gd`, `UT_MAPS.md`, `build_orbital_scaffold`, `build_sky_rig` and the Deadhall/Deck 16 lava branches are gone. `lava.gd` is Reactor Foundry only.
 
 **Lowline** (map 8) is a working-class housing district, not an entertainment strip (no decorative neon).
-- `lowline.gd` owns the plan (blocks, boulevard, depot, market, court, radio roof, motor pools, graphs). `lowline_kit.gd` puts real window, brick and door modules on every block, with added rooftop and jutting rooms. `lowline_works.gd` builds the drivable viaduct along z -58 (ramps at x ±110..±144), the units under it, the roof bridges and switchback stairs, the ground-floor corridors and rooms, the covered market, the bus stops, the ambient loops and the infill huts.
+- `lowline.gd` owns the plan (blocks, boulevard, depot, court, radio roof, motor pools, graphs). `lowline_kit.gd` puts real window, brick and door modules on every block and places the furniture and food models. `lowline_works.gd` builds the drivable viaduct along z -58 (ramps at x ±110..±144), the units under it, the roof bridges and switchback stairs, the ground-floor corridors, the bus stops, the ambient loops and the infill huts. `lowline_rooms.gd` furnishes rooms, `lowline_market.gd` is the lane market (keep x -72, -52, -30 and z 24 clear: the foot graph walks them), and `lowline_tenement.gd` is block 8, climbable from the street to a roof garden.
 - The modules are CC0 (`art/lowline/CREDITS.txt`). `arena_art.gd` brightens every box by 1.7, so colours in these files are written darker on purpose.
 - Infill places itself from what is already solid and from the nav, vehicle, stair and pickup positions, so add new structures before `Works.infill`.
-- The roads are meant to carry a later street-racing / vehicle-combat mode (not built): the boulevard loop, the depot cut and the viaduct are the three routes.
+- The roads are meant to carry a later street-racing / vehicle-combat mode (not built): the boulevard loop, the depot cut, the viaduct and Cannery Cut (the winding north-south way through the depot wall). Keep a long foot-graph edge split into steps of about 20 m, or bots ping-pong between its ends.
 - Checks: `tools/lowline_walk_check.gd`, `tools/lowline_transit_check.gd`, plus `ramp_check`, `arena_check` and `arena_play`.
 
 ### Open worlds: City to Moon and Crawling Out of Hell (first slice)

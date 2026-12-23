@@ -1,3 +1,6 @@
 Modular pieces and buildings from the Downtown City MegaKit [Standard] by Quaternius
 (https://quaternius.com), CC0 1.0. Textures downscaled to 512 px (ORM maps 256 px).
 See License_Standard.txt.
+
+furniture/  Kenney "Furniture Pack" (kenney.nl), CC0, via opengameart.org/content/furniture-kit. See furniture/License.txt.
+food/       Kenney "Food Kit" (kenney.nl), CC0, via opengameart.org/content/food-kit. See food/License.txt.

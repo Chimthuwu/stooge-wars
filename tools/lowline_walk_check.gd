@@ -48,6 +48,9 @@ func _walk(points: Array, seconds: float = 20.0) -> bool:
 			ticks += 1
 			await physics_frame
 		Input.action_release("move_forward")
+		# Come to rest before turning, as anyone would on a landing.
+		for i in 12:
+			await physics_frame
 		if ticks >= int(seconds * 60.0):
 			print("  stopped at ", game.player.global_position, " short of ", goal)
 			return false
@@ -85,6 +88,20 @@ func _run() -> void:
 	_check(await _walk([Vector3(18, 0.2, -67), Vector3(46, 10.2, -67), Vector3(46, 10.2, -60)]), "climbs the viaduct stair onto the deck")
 	_check(await _walk([Vector3(-4, 10.2, -60), Vector3(-4, 10.2, -65), Vector3(-4, 14.2, -78)]), "goes on from the deck to the north roof")
 
+	# The walk-up: street door, three flights, the roof garden, and back down.
+	var up := [Vector3(-27, 0.2, 92), Vector3(-27, 0.2, 63.5), Vector3(-33.5, 0.2, 63.5), Vector3(-33.4, 0.2, 58.2),
+		Vector3(-19.8, 4.9, 58.2), Vector3(-19.8, 4.9, 60.7), Vector3(-33.2, 9.5, 60.7), Vector3(-33.2, 9.5, 58.2),
+		Vector3(-19.8, 14.2, 58.2), Vector3(-19.8, 14.2, 64), Vector3(-27, 14.2, 76)]
+	_check(await _walk(up), "climbs the walk-up from the street to the roof garden")
+	var down := up.duplicate()
+	down.reverse()
+	_check(await _walk(down), "and walks all the way back down")
+	_check(await _walk([Vector3(-27, 4.9, 63.5), Vector3(-27, 4.9, 68.7), Vector3(-30, 4.9, 68.7), Vector3(-34, 4.9, 68.7)]), "goes from the first-floor stair into a flat")
+
+	# The market: every lane the foot graph uses.
+	_check(await _walk([Vector3(-72, 0.2, 52), Vector3(-72, 0.2, 24), Vector3(-52, 0.2, 24), Vector3(-30, 0.2, 24), Vector3(-30, 0.2, 14)]), "walks the market from the south-west to the east lane")
+	_check(await _walk([Vector3(-52, 0.2, -2), Vector3(-52, 0.2, 24)]), "walks in from the north alley")
+
 	var manager = game.arena_root.find_child("Vehicles", true, false)
 	if manager == null:
 		manager = game.find_child("Vehicles", true, false)
@@ -96,21 +113,34 @@ func _run() -> void:
 				car = v
 				break
 		game.player.global_position = Vector3(0, 0.2, 100)
-		car.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-154, 1.0, Works.DECK_Z))
+		car.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-147, 1.0, Works.DECK_Z))
 		car.velocity = Vector3.ZERO
 		var driver := Driver.new()
 		root.add_child(driver)
 		driver.target = car
 		var top := 0.0
 		var ticks := 0
-		while ticks < 1200 and car.global_position.x < 152.0:
+		while ticks < 1200 and car.global_position.x < 147.0:
 			top = maxf(top, car.global_position.y)
 			ticks += 1
 			await physics_frame
 		driver.target = null
 		_check(top > Works.DECK_Y, "a car climbs the west ramp onto the viaduct (reached %.1f m)" % top)
-		_check(car.global_position.x > 150.0 and car.global_position.y < 3.0 and car.alive,
+		_check(car.global_position.x > 145.0 and car.global_position.y < 3.0 and car.alive,
 			"and comes down the east ramp in one piece (%s after %.1f s)" % [car.global_position, ticks / 60.0])
+		# Cannery Cut: the line the vehicle graph takes, clear for a car's width from the south road into the depot.
+		var line := [Vector3(0, 1.0, 120), Vector3(-4, 1.0, 104), Vector3(-4, 1.0, 52), Vector3(-7, 1.0, 20), Vector3(-7, 1.0, -20), Vector3(0, 1.0, -34), Vector3(0, 1.0, -48)]
+		var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+		var blocked: Array = []
+		for k in line.size() - 1:
+			var ahead: Vector3 = (line[k + 1] - line[k]).normalized()
+			for side in [-1.8, 0.0, 1.8]:
+				var off: Vector3 = ahead.cross(Vector3.UP) * side
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(line[k] + off, line[k + 1] + off, 1))
+				# Only what is built counts: cars and people move out of the way.
+				if not hit.is_empty() and hit.collider is StaticBody3D:
+					blocked.append([hit.position.snappedf(0.1), hit.collider.name, hit.collider.position.snappedf(0.1)])
+		_check(blocked.is_empty(), "Cannery Cut is clear from the south road to the depot (%s)" % str(blocked))
 
 	print("RESULT lowline_walk passed=", passed, " failed=", failed)
 	quit(1 if failed else 0)
