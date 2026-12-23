@@ -728,21 +728,7 @@ func _character_page() -> void:
 		"wardrobe": _creator_wardrobe(look)
 		"saved": _creator_saved(look)
 	_gap(6)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	column.add_child(row)
-	var surprise := _button(row, "SURPRISE ME", func():
-		_push_undo()
-		var rng := RandomNumberGenerator.new()
-		rng.randomize()
-		var made: Array = Fighter.random_look(rng)
-		made = Fighter.with_gender(made, Fighter.is_female(game.settings.look))
-		game.settings.look = made
-		game.settings.save()
-		open("character"), 42, 17)
-	surprise.name = "RANDOM"
-	surprise.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	surprise.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# SURPRISE ME sits under the fighter on the right, the same button the arena and lobby pages show.
 	var done := _primary("DONE", func(): open(creator_from))
 	done.name = "DONE"
 	var first: Button = find_child("body_forward", true, false)
@@ -1371,7 +1357,7 @@ func _refresh_preview() -> void:
 
 # The turning fighter, mounted into whatever holder a page gives it. One builder for both the creator and
 # the panels on the match pages, so nobody is ever shown a second, different version of themselves.
-func _mount_preview(holder: Control, interactive: bool = false) -> void:
+func _mount_preview(holder: Control, interactive: bool = false, poses: bool = false) -> void:
 	# A plain control with a screen on it, not a SubViewportContainer: that one reports its viewport's size
 	# as its own minimum, so in a column that expands it grows a little every layout pass and pushes the
 	# last row of the panel out of the window.
@@ -1405,7 +1391,8 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 	view.add_child(holder_world)
 	# A neutral studio backdrop, so a dark outfit and a pale skin tone both read against the page.
 	var back_mesh := QuadMesh.new()
-	back_mesh.size = Vector2(4.4, 4.4)
+	# Large enough to fill the view at every zoom on every page; a small one showed as a card on the match pages.
+	back_mesh.size = Vector2(14.0, 14.0)
 	var back_material := StandardMaterial3D.new()
 	back_material.albedo_color = Color(0.115, 0.12, 0.145)
 	back_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1445,7 +1432,8 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 	_place_preview_camera()
 	if not interactive:
 		return
-	# A showroom: drag to turn it, wheel to zoom, and buttons for the three views that matter.
+	# The same showroom on every page: drag to turn it, wheel to zoom, and the hint line. Only the creator
+	# adds its poses and camera views below (poses), since those belong to customizing.
 	holder.mouse_filter = Control.MOUSE_FILTER_STOP
 	holder.gui_input.connect(_preview_input)
 	var hint := _label(holder, "DRAG TO TURN   •   WHEEL TO ZOOM", 11, Color(BONE, 0.72), true)
@@ -1453,6 +1441,8 @@ func _mount_preview(holder: Control, interactive: bool = false) -> void:
 	hint.offset_top = 6
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not poses:
+		return
 	var mode_bar := HBoxContainer.new()
 	mode_bar.add_theme_constant_override("separation", 3)
 	mode_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -1653,7 +1643,7 @@ func _preview_input(event: InputEvent) -> void:
 
 
 # The right-hand column of the arena and multiplayer pages: the player's own fighter, and the way in.
-func _fighter_panel(with_actions: bool = true, interactive_preview: bool = false) -> void:
+func _fighter_panel(with_actions: bool = true, interactive_preview: bool = true) -> void:
 	var accent := ARENA if not is_world(selection()) else WORLD
 	# A plate of shade behind it, fading out at the bottom, so the fighter reads against the lit city
 	# instead of into it.
@@ -1705,33 +1695,44 @@ func _fighter_panel(with_actions: bool = true, interactive_preview: bool = false
 	var look: Array = _shown_look()
 	_label(panel, "%s  •  %s" % [Fighter.option_name(0, look[0]), Fighter.option_name(1, look[1])], 14, DIM.lightened(0.2), true)
 	panel.add_child(holder)
-	_mount_preview(holder, interactive_preview)
-	if not with_actions:
-		return
-	if page == "play" and selection() == MapCatalog.JURASSIC and game.settings.park_role != 0:
+	# The creator passes with_actions false: its poses and camera views are added, and no CUSTOMIZE button.
+	_mount_preview(holder, interactive_preview, not with_actions)
+	if with_actions and page == "play" and selection() == MapCatalog.JURASSIC and game.settings.park_role != 0:
 		_label(panel, "ISLAND KIT    /    Select MY FIGHTER to customize", 14, DIM, true)
 		return
-	var customize := _button(panel, "CUSTOMIZE CHARACTER", func():
-		creator_from = page
-		keep_rooms = true
-		open("character"), 48, 18)
-	customize.name = "CUSTOMIZE"
-	customize.add_theme_font_override("font", slanted)
-	customize.add_theme_stylebox_override("normal", _style(Color(accent, 0.3), accent, 8))
-	customize.add_theme_stylebox_override("hover", _lit(Color(accent, 0.55), Color.WHITE))
-	customize.add_theme_stylebox_override("focus", _lit(Color(accent, 0.45), Color.WHITE))
-	customize.add_theme_stylebox_override("pressed", _lit(Color(accent, 0.65), Color.WHITE))
-	var surprise := _button(panel, "SURPRISE ME", func():
-		var rng := RandomNumberGenerator.new()
-		rng.randomize()
-		game.settings.look = Fighter.random_look(rng)
-		game.settings.save()
-		keep_rooms = true
-		open(page), 36, 16)
+	if with_actions:
+		var customize := _button(panel, "CUSTOMIZE CHARACTER", func():
+			creator_from = page
+			keep_rooms = true
+			open("character"), 48, 18)
+		customize.name = "CUSTOMIZE"
+		customize.add_theme_font_override("font", slanted)
+		customize.add_theme_stylebox_override("normal", _style(Color(accent, 0.3), accent, 8))
+		customize.add_theme_stylebox_override("hover", _lit(Color(accent, 0.55), Color.WHITE))
+		customize.add_theme_stylebox_override("focus", _lit(Color(accent, 0.45), Color.WHITE))
+		customize.add_theme_stylebox_override("pressed", _lit(Color(accent, 0.65), Color.WHITE))
+	var surprise := _button(panel, "SURPRISE ME", func(): _surprise_me(not with_actions), 36, 16)
 	surprise.name = "SURPRISE"
 	surprise.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	surprise.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.05), Color(DIM, 0.5), 6))
-	_label(panel, "Make them yours. Nothing about it changes how they play.", 12, DIM)
+	if with_actions:
+		_label(panel, "Make them yours. Nothing about it changes how they play.", 12, DIM)
+
+# SURPRISE ME: a random look, kept on the same gender. In the creator it can be undone, and it keeps the
+# player's place in the creator; on the match pages it is a plain re-roll, as before.
+func _surprise_me(creator: bool) -> void:
+	if creator:
+		_push_undo()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var made: Array = Fighter.random_look(rng)
+	if creator:
+		made = Fighter.with_gender(made, Fighter.is_female(game.settings.look))
+	game.settings.look = made
+	game.settings.save()
+	if not creator:
+		keep_rooms = true
+	open(page)
 
 # The name over your head, typed above your fighter and kept with the settings.
 func _name_box(panel: Control, accent: Color) -> void:
@@ -2182,16 +2183,15 @@ func _process(delta: float) -> void:
 	# The fighter turns on every page that shows one. In the creator it can be dragged, and it breathes
 	# and runs the selected movement through the gameplay rig.
 	if page in ["character", "play", "multiplayer"] and visible and is_instance_valid(turntable):
-		if page == "character":
-			if not preview_drag and not preview_manual:
-				preview_yaw += delta * 0.35
-			if not (preview_mode == "ANIMATION" and preview_action == "TURN"):
-				turntable.rotation.y = preview_yaw
-			_place_preview_camera()
-			if not preview_parts.is_empty():
-				_animate_preview(delta)
-		else:
-			turntable.rotation.y += delta * 0.7
+		# One turn for every page: dragging or the creator's camera views set preview_yaw, which the
+		# other pages keep, so the fighter keeps its angle and zoom when you move between screens.
+		if not preview_drag and not preview_manual:
+			preview_yaw += delta * 0.35
+		if not (preview_mode == "ANIMATION" and preview_action == "TURN"):
+			turntable.rotation.y = preview_yaw
+		_place_preview_camera()
+		if page == "character" and not preview_parts.is_empty():
+			_animate_preview(delta)
 	# The right-hand panel is laid out from the window's width; a resized window gets the page rebuilt.
 	if not last_view.is_equal_approx(size) and size.x > 1.0:
 		var reflow: bool = last_view != Vector2.ZERO and absf(size.x - last_view.x) > 24.0 and page in ["character", "play", "multiplayer"]
