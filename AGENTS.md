@@ -102,6 +102,13 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - The through routes (ring road, strip, canal bed, indoor park, music hall, garage and roof jumps) are kept clear for later racing modes (not built). Ambient traffic is held to the ring road by `vehicle_ai_nodes`; don't let it back onto the interior routes.
 - Check it with `tools/kickflip_walk_check.gd` (every bowl, stair, roof and shop on foot, then a car down the through routes).
 
+**Neon Shores** (map 13) is a coastal resort at dusk, built as it loads (`vault/neon_shores.gd`, `RUNTIME := true`; `bake_vault` skips it). The sea is to the south.
+- `neon_blocks.gd` fills the city blocks (streets, four hotels and their terraces, multistorey, quarantine, club, restaurant lane, aquarium, pool park, north frontage); `neon_waterfront.gd` the boardwalk, beach, marina and ferry. `neon_kit.gd` is the Lowline kit with the nature pack's colours corrected. Pictures are original (`tools/make_neon_art.py`); palms and boats are Kenney CC0 (`art/neon/CREDITS.txt`).
+- The ring road, Flamingo Way, the three cross streets, the roof jumps and the roof route over the hotels are kept clear for later racing modes (not built). Ambient traffic is held to the ring road by `vehicle_ai_nodes`.
+- Weather and day/night are not built here. Lamps, neon and lit windows are separate emissive materials, and `grade()` in `neon_shores_live.gd` is the one place the air is set.
+- The beach dips under the sea; wading is allowed and below y -2 puts you back on the boardwalk.
+- Check it with `tools/neon_walk_check.gd` (every interior, stair, roof and dock on foot, then a car down the through routes).
+
 ### Open worlds: City to Moon and Crawling Out of Hell (first slice)
 
 **One world, two entries (owner, 2026-12-16).** City to Moon (map index 6) and Journey (map index 7) are the *same* open world (`sky/base.gd`, seed 7123): the same streamed city and sky, the same home roof/platform 0, the same Depths below and the same moon climb. They differ only in entry point and mode rules. City to Moon starts at home on platform 0, with the grapple and the full Tower City generator (`sky/tower_city.gd` via `sky/city_world.gd`), and is the world rooms may play. Journey starts at the bottom (the Depths throne/crypt around -1000 m, `sky/hell_level.gd`) and works its authored campaign (crypt, Hollow March, 20 landings) up to platform 0: Depths pre-opened, grapple locked until the hook on landing 17, hostile encounters, city giants hidden, the moon held at 1480 m, single-player only (`MapCatalog.room_worlds()` offers City to Moon alone). Journey is a different entry and rule set for the same map, never a second world; do not write or design as if it were one.

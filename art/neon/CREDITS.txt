@@ -1,0 +1,4 @@
+sky.jpg, sand.jpg and board_*.png are original, painted by tools/make_neon_art.py
+(fonts: Bangers OFL, Permanent Marker Apache 2.0).
+nature/  Kenney "Nature Kit" (kenney.nl), CC0, via opengameart.org/content/nature-kit.
+boats/   Kenney "Watercraft Kit" (kenney.nl), CC0, via opengameart.org/content/watercraft-pack.
