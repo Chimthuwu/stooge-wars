@@ -5,10 +5,12 @@ uniform vec3 glimmer : source_color;
 uniform vec3 beacon;
 uniform float clock;
 uniform float strength;
+uniform float surge = 0.0;
 varying vec3 p;
 void vertex(){
 	p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	VERTEX.y+=sin(p.x*.6+clock)*.04+cos(p.z*.89+clock)*.05;
+	VERTEX.y+=surge*(sin(p.x*.17+p.z*.06+clock*1.7)*.3+cos(p.z*.21+clock*1.3)*.24);
 }
 void fragment(){
 	float waves=sin(p.z*6.2+clock*2.+sin(p.x*.92+p.z*1.7))*0.55+sin(p.x*.32+p.z*12.-clock*1.7)*.32+cos(p.z*2.+p.x*.9+clock)*.27;

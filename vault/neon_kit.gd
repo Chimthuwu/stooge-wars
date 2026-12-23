@@ -12,5 +12,7 @@ func _paint(source: BaseMaterial3D) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Color(COLOURS[source.resource_name])
 		m.roughness = 0.85
+		if source.resource_name.begins_with("leafs"):
+			m.set_meta("sway", true)
 		_mats[key] = m
 	return _mats[key]

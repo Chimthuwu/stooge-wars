@@ -11,6 +11,7 @@ uniform vec3 tint;
 uniform bool tint_vertex = false; // the skin is batched: its tint arrives in UV/UV2 as floats
 uniform int mode = 2; // 0 ground, 1 building front, 2 concrete, 3 steel
 uniform int variant = 0;
+uniform float lamp_level = 1.0; // the districts with weather turn this down by day
 uniform int theme_id = 0; // 0 lowline, 1 blackwater, 2 vice
 uniform vec3 win_a;
 uniform vec3 win_b;
@@ -183,7 +184,7 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	METALLIC = metal;
-	EMISSION = glow;
+	EMISSION = glow * lamp_level;
 }
 """
 

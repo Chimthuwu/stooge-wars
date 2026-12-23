@@ -3,6 +3,7 @@ extends Control
 # put the player's own fighter down the right, with the way into the creator under it.
 
 const Fighter := preload("res://fighter.gd")
+const Forecast := preload("res://weather/forecast.gd")
 const Watchers := preload("res://watchers.gd")
 const BONE := Color(0.9, 0.93, 0.88)
 const DIM := Color(0.56, 0.56, 0.6)
@@ -1924,6 +1925,15 @@ func _play_page() -> void:
 		if game.map_has_vehicles(index):
 			_choice("vehicles", "VEHICLES", "ON" if mp.vehicles_on else "OFF", func(_step):
 				rules.call(mp.frag_cap, mp.time_cap, not mp.vehicles_on), host)
+	if Forecast.has(index):
+		var air := func(time_choice: int, weather_choice: int):
+			mp.set_air(time_choice, weather_choice)
+			game.settings.save()
+			open("play")
+		_choice("time_of_day", "TIME OF DAY", Forecast.TIMES[mp.env_time], func(step):
+			air.call(posmod(mp.env_time + step, Forecast.TIMES.size()), mp.env_weather), host)
+		_choice("weather", "WEATHER", Forecast.WEATHERS[mp.env_weather], func(step):
+			air.call(mp.env_time, posmod(mp.env_weather + step, Forecast.WEATHERS.size())), host)
 	if not world and not survival and mp.teams_mode and mp.bot_count > 0:
 		_label(column, "CLICK A BOT TO SWAP ITS TEAM", 13, DIM, true)
 		var grid := GridContainer.new()

@@ -9,6 +9,7 @@ func setup():
 	for x in [-100,-90,-80]:
 		eye(Vector3(x,4.2,-19.65),5,Color("b8ef48"))
 		vents.append(light_pool(Vector3(x,1,-16),Color("93f83d"),14,1.6))
+		vents.back().set_meta("animated",true)
 	for x in [70,87,103]:
 		light_pool(Vector3(x,-1.6,0),Color("ffc98a"),14,1.8)
 	sound(Vector3(107,4,44),[82,0,164,110,0,98,164,82],0.24)

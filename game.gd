@@ -1,6 +1,7 @@
 extends Node3D
 
 const ArenaBuilder := preload("res://arena_builder.gd")
+const DistrictWeather := preload("res://weather/district_weather.gd")
 const TextureFactory := preload("res://texture_factory.gd")
 const ExtraLevels := preload("res://extra_levels.gd")
 const PsychosisBasin := preload("res://psychosis_basin.gd")
@@ -2510,6 +2511,8 @@ func _build_arena() -> void:
 		ArenaBuilder.add_landmarks(arena_root, arena_choice)
 	Lava.dress(arena_root, arena_choice, ArenaBuilder.quake_material("lava"))
 	
+	if offline_map.is_empty() and DistrictWeather.Forecast.has(arena_choice):
+		DistrictWeather.attach(self, arena_root, arena_choice)
 	# Journey has its own watchers; every other map gets these.
 	if offline_map.is_empty() and not MapCatalog.VAULT.has(arena_choice) and not (sky_world and sky_world.has_method("open_the_eye")):
 		Watchers.haunt(self, arena_root, arena_choice, arena_choice >= SKY)

@@ -12,5 +12,5 @@ if not exist "%GAME_EXE%" (
     pause
     exit /b 1
 )
-start "" /D "%GAME_DIR%" "%GAME_EXE%"
+start "" /D "%GAME_DIR%" "%GAME_EXE%" %*
 exit /b 0

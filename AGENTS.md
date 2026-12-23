@@ -105,9 +105,17 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 **Neon Shores** (map 13) is a coastal resort at dusk, built as it loads (`vault/neon_shores.gd`, `RUNTIME := true`; `bake_vault` skips it). The sea is to the south.
 - `neon_blocks.gd` fills the city blocks (streets, four hotels and their terraces, multistorey, quarantine, club, restaurant lane, aquarium, pool park, north frontage); `neon_waterfront.gd` the boardwalk, beach, marina and ferry. `neon_kit.gd` is the Lowline kit with the nature pack's colours corrected. Pictures are original (`tools/make_neon_art.py`); palms and boats are Kenney CC0 (`art/neon/CREDITS.txt`).
 - The ring road, Flamingo Way, the three cross streets, the roof jumps and the roof route over the hotels are kept clear for later racing modes (not built). Ambient traffic is held to the ring road by `vehicle_ai_nodes`.
-- Weather and day/night are not built here. Lamps, neon and lit windows are separate emissive materials, and `grade()` in `neon_shores_live.gd` is the one place the air is set.
+- Lamps, neon and lit windows are separate emissive materials. `grade()` in `neon_shores_live.gd` only sets the air before the weather takes over (see Weather and day/night).
 - The beach dips under the sea; wading is allowed and below y -2 puts you back on the boardwalk.
 - Check it with `tools/neon_walk_check.gd` (every interior, stair, roof and dock on foot, then a car down the through routes).
+
+**Weather and day/night** (Lowline, Kickflip District, Neon Shores) is one module in `weather/`.
+- `forecast.gd` holds each map's profile (opening hour, weather odds, haze, floodlights) and is a pure function of the room's TIME OF DAY and WEATHER settings, the match clock and the match number, so rooms stay in step with nothing extra sent. A full day takes 16 minutes and a spell of weather 90 s.
+- `district_weather.gd` draws it: sky, sun, fog, lamps and signs, rain, splashes, drips, lightning, sound, sea and palms. Wetness is a `material_overlay`, so no map material is changed.
+- It raycasts a roof-height map from the level's collision; rain and wetness stop under anything solid. A new roof needs collision or rain falls through it.
+- Cosmetic only: keep it away from movement, vehicles and weapons.
+- The maps already have more lamps than the renderer shows at once, so add map lighting as spot lights.
+- Check with `tools/weather_check.gd`; look with `tools/weather_shot.gd` (always with `--screen 1`).
 
 ### Open worlds: City to Moon and Crawling Out of Hell (first slice)
 
@@ -264,6 +272,7 @@ Run them all with `bash tools/run_tests.sh`: it exits 1 if any strict test fails
 | `tools/arena_play.gd` | bots in arenas | One bot and a parked player on each of the five maps for 60 s of game time at 4x: the bot spawns, closes on the far corner, gets off the ground (the Helix pit floor, the Yard's deck over the lanes, the Basin's outer platform), uses no jump pads but walks every ramp, is never stuck, and never falls below the map. Measured, not inferred from the graph. |
 | `tools/deck16_play.gd` | bots in arenas | Deck16 only: graph checks that every spawn has a directed route to the sniper ledge, teleporter inlet/outlet, lift top and arena centre, then four gameplay scenarios (45 s at 4x each) from the southern high spawn, the drop-only PlayerStart5 ledge, PlayerStart17 and the west spawn. Measured from the body, like `arena_play`. |
 | `tools/commute_check.gd` | civilians | Sweeps 130 s of the train schedule with no scene: commuters board while the doors are open, ride with the carriage, alight on a later visit, never teleport while visible, never reappear through closed doors and are never seen vanishing from an open carriage. Both stations, board and alight both proven. |
+| `tools/weather_check.gd` | logic + physics | The three districts' weather: deterministic and smooth schedule, day cycle, drying, roofed spots stay dry, night brightens signs, a map without weather gets its sky back, room settings. Headless: says nothing about how it looks. |
 | `tools/deck16_lift_check.gd` | gameplay | Deck16 only: the player rides a twin lift to the top (peak gain, grounded at top, no launch), teleports inlet→outlet, and takes slime damage standing in a hazard box. |
 
 
@@ -298,6 +307,7 @@ The owner plays the Windows build from the persistent desktop shortcut `C:\Users
   `godot_console --headless --path "Z:\GITHUB\Stooge Wars" --export-release "Windows Desktop" "Z:\GITHUB\Arena PewPew builds\IonCircuit.exe"`
 - Before overwriting, keep the previous working executable as `Z:\GITHUB\Arena PewPew builds\IonCircuit-previous.exe`.
 - Ensure the 18 local soundtrack files are present in `music/` when building a release.
+- **Never open the game on the owner's main monitor.** Pass `--screen 1` to every windowed run (or use `--headless`). To verify a build, read the shortcut's target, then run `tools\launch-stooge-wars.cmd --screen 1` (the launcher passes arguments through) instead of double-clicking the shortcut.
 - Maintain `C:\Users\Serge\Desktop\Stooge Wars.lnk` in place (do not delete, rename, or duplicate it, and never point it at a temporary worktree or disposable directory):
   - `TargetPath`: `C:\Windows\System32\cmd.exe`
   - `Arguments`: `/c "Z:\github\Stooge Wars\tools\launch-stooge-wars.cmd"`

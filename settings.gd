@@ -439,6 +439,7 @@ func load_match() -> void:
 	# Unlimited unless you chose otherwise: a value no longer offered falls back to no limit.
 	mp.set_rules(int(file.get_value("match", "frag_limit", 0)), int(file.get_value("match", "time_limit", 0)),
 		bool(file.get_value("match", "vehicles", true)), false)
+	mp.set_air(int(file.get_value("match", "env_time", mp.env_time)), int(file.get_value("match", "env_weather", mp.env_weather)), false)
 	# A saved index is only meaningful with the map list it was written against. A file from before
 	# the catalog (or from any older numbering) is migrated by name, never clamped into whatever
 	# now sits at that number: the arenas that were removed fall back to Bridgeworks.
@@ -539,6 +540,8 @@ func save() -> void:
 		file.set_value("match", "frag_limit", mp.frag_cap)
 		file.set_value("match", "time_limit", mp.time_cap)
 		file.set_value("match", "vehicles", mp.vehicles_on)
+		file.set_value("match", "env_time", mp.env_time)
+		file.set_value("match", "env_weather", mp.env_weather)
 		file.set_value("match", "arena", _preferred_map())
 		_note_arena()
 		file.set_value("match", "last_arena", last_arena)

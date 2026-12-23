@@ -5,6 +5,7 @@ extends "res://vault/live.gd"
 const SEA := -1.2
 
 var train: Node3D
+var surge := 0.0
 var pupil: MeshInstance3D
 var halo := Node3D.new()
 var foam: Array[MeshInstance3D] = []
@@ -118,7 +119,9 @@ func _club(builder):
 		builder.add_detail_cylinder(rig, "Beam", Vector3(0, -3.8, 0), 0.08, 1.3, 7.6, beam)
 		add_child(rig)
 		spinners.append(rig)
-		club_lamps.append(light_pool(rig.position + Vector3.DOWN * 4.0, colour, 15, 2.0))
+		var lamp = light_pool(rig.position + Vector3.DOWN * 4.0, colour, 15, 2.0)
+		lamp.set_meta("animated", true)
+		club_lamps.append(lamp)
 
 func _process(delta):
 	super(delta)
@@ -133,10 +136,10 @@ func _process(delta):
 	for i in foam.size():
 		var wave := fposmod(t * 0.16 + i / 3.0, 1.0)
 		var line: Node3D = foam[i].get_meta("line")
-		line.position.z = 134.0 - SEA / 0.06 + 2.6 - wave * 4.6
-		line.position.y = SEA + 0.07 + wave * 0.12
+		line.position.z = 134.0 - SEA / 0.06 + 2.6 - wave * 4.6 * (1.0 + surge * 0.9)
+		line.position.y = SEA + 0.07 + wave * (0.12 + surge * 0.18)
 		var mat: StandardMaterial3D = foam[i].material_override
-		mat.albedo_color.a = sin(wave * PI) * 0.6
+		mat.albedo_color.a = sin(wave * PI) * (0.6 + surge * 0.3)
 	for f: Array in fish:
 		var body: Node3D = f[0]
 		var tank: Array = f[1]

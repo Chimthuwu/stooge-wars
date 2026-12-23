@@ -63,7 +63,7 @@ static func art(s, name: String, at: Vector3, yaw: float, width: float) -> void:
 		m.emission = Color.BLACK
 		m.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
 		m.emission_energy_multiplier = 0.22
-		if name.begins_with("tag") or name.begins_with("stickers"):
+		if not name.begins_with("poster"):
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			m.alpha_scissor_threshold = 0.5
 		s.mats[key] = m

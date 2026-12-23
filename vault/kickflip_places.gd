@@ -54,8 +54,6 @@ static func painted(s, from: Vector3, to: Vector3, yaw: float, first: int, width
 	for i in count:
 		var at := from.lerp(to, (i + 0.5) / count) + out * 0.04
 		D().art(s, "mural_%d" % ((first + i * 3) % 8), at, yaw, width)
-		if i % 2 == 0:
-			D().art(s, "stickers_%d" % (i % 3), at + out * 0.02 + Vector3(0, -width * 0.2, 0), yaw, 2.4)
 
 static func poster_run(s, from: Vector3, to: Vector3, yaw: float, count: int, first: int) -> void:
 	var out := Vector3(sin(yaw), 0, cos(yaw))

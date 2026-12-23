@@ -86,23 +86,21 @@ def drips(draw, rng, mask, colour, count):
             break
 
 
-def piece(word, tag, palette, seed, with_eye):
-    """A wildstyle wall: clouds behind, chunky outlined letters with a 3D drop, sparks and a tag."""
+def piece(word, palette, seed, with_eye, burst):
+    """Wildstyle letters sprayed straight on the wall: nothing behind them but the brick."""
     rng = random.Random(seed)
     W, H = 1024, 512
-    fill, second, back = palette
-    img = Image.new("RGBA", (W, H), back + (255,))
+    fill, second, _back = palette
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    for _ in range(46):
-        x, y = rng.randrange(-60, W + 60), rng.randrange(-40, H + 40)
-        r = rng.randrange(30, 120)
-        c = rng.choice([fill, second, back, back])
-        c = tuple(int(v * rng.uniform(0.35, 0.65)) for v in c)
-        d.ellipse([x - r, y - r, x + r, y + r], fill=c + (255,))
-    for _ in range(14):
-        a = rng.uniform(0, math.tau)
-        d.polygon([(W / 2, H / 2), (W / 2 + math.cos(a) * 700, H / 2 + math.sin(a) * 700),
-                   (W / 2 + math.cos(a + 0.07) * 700, H / 2 + math.sin(a + 0.07) * 700)], fill=second + (40,))
+    if burst:
+        # A few quick strokes of the can fanning out from behind the word.
+        for i in range(22):
+            a = math.tau * i / 22 + rng.uniform(-0.1, 0.1)
+            near, far = rng.uniform(0.62, 0.78), rng.uniform(0.88, 1.0)
+            d.line([(W / 2 + math.cos(a) * W * 0.46 * near, H / 2 + math.sin(a) * H * 0.48 * near),
+                    (W / 2 + math.cos(a) * W * 0.49 * far, H / 2 + math.sin(a) * H * 0.49 * far)],
+                   fill=rng.choice([fill, second]) + (255,), width=rng.randrange(8, 17))
     f = fitted(word, "Bangers-Regular", W - (330 if with_eye else 120), 330)
     widths = [f.getlength(ch) for ch in word]
     total = sum(widths) + 4 * (len(word) - 1)
@@ -132,14 +130,7 @@ def piece(word, tag, palette, seed, with_eye):
     drips(d, rng, letters, fill, 7)
     if with_eye:
         eye(d, W - 150, H * 0.42, 120, second)
-    for _ in range(9):
-        sx, sy, r = rng.randrange(40, W - 40), rng.randrange(30, H - 30), rng.randrange(10, 30)
-        d.polygon([(sx - r, sy), (sx - r / 6, sy - r / 6), (sx, sy - r), (sx + r / 6, sy - r / 6), (sx + r, sy),
-                   (sx + r / 6, sy + r / 6), (sx, sy + r), (sx - r / 6, sy + r / 6)], fill=(255, 255, 255))
-    d.text((W - 40, H - 30), tag, font=font("PermanentMarker-Regular", 46), fill=(255, 255, 255), anchor="rs",
-           stroke_width=3, stroke_fill=INK)
-    speckle(img, rng, fill + (255,), 220, 150, (rng.randrange(150, W - 150), H - 90))
-    return img.convert("RGB")
+    return img
 
 
 def throwup(word, palette, seed, spray="RubikSprayPaint-Regular"):
@@ -243,16 +234,16 @@ def sky():
     return img.filter(ImageFilter.GaussianBlur(1.5))
 
 
-PIECES = [("KICKFLIP", "est. whenever", 0, False), ("SHRED", "by the pool crew", 1, True), ("NYUK", "moe was here", 3, False),
-          ("GRIND", "outfall boys", 2, True), ("DEEP END", "no lifeguard", 4, False), ("BAIL", "get up again", 5, True),
-          ("STOOGE", "wars w/ love", 1, False), ("LOUD", "B-side club", 2, False)]
+# word, palette, eye, burst
+PIECES = [("KICKFLIP", 0, False, False), ("SHRED", 1, True, False), ("NYUK", 3, False, False), ("GRIND", 2, True, False),
+          ("DEEP END", 4, False, False), ("BAIL", 5, True, False), ("STOOGE", 1, False, False), ("LOUD", 2, False, True)]
 THROWS = ["SNOUT", "VOLT", "KRUMB", "ZAP!", "OOF", "DRIFT"]
 POSTERS = [("SLAB JAM", "bring your own board", "SATURDAY NOON"), ("THE BAILS", "live in the basin", "DOORS 9PM"),
            ("WAX ATTACK", "record fair", "SUN 11-6"), ("NIGHT LAPS", "illegal. obviously.", "CANAL 1AM"),
            ("GRIP CO.", "decks trucks wheels", "THE STRIP"), ("NOODLES", "after the session", "OPEN LATE")]
 
-for i, (word, tag, pal, has_eye) in enumerate(PIECES):
-    piece(word, tag, PALETTES[pal], 40 + i, has_eye).save("%s/mural_%d.png" % (OUT, i), optimize=True)
+for i, (word, pal, has_eye, burst) in enumerate(PIECES):
+    piece(word, PALETTES[pal], 40 + i, has_eye, burst).save("%s/mural_%d.png" % (OUT, i), optimize=True)
 for i, word in enumerate(THROWS):
     throwup(word, PALETTES[i % len(PALETTES)], 70 + i,
             "RubikWetPaint-Regular" if i % 2 else "RubikSprayPaint-Regular").save("%s/tag_%d.png" % (OUT, i), optimize=True)

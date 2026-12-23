@@ -64,7 +64,7 @@ func set_park_rules(survival: bool, grapple: bool) -> void:
 	park_survival = survival
 	park_grapple = grapple
 	if connected():
-		send({"t":"rules", "fl":frag_cap, "tl":time_cap, "vh":vehicles_on})
+		send({"t":"rules", "fl":frag_cap, "tl":time_cap, "vh":vehicles_on, "et":env_time, "ew":env_weather})
 	changed.emit()
 
 func _take_park_rules(m: Dictionary) -> void:
@@ -90,6 +90,8 @@ const SCORE_EVERY := 2.0    # how often the host restates scores and the clock
 var frag_cap := 0
 var time_cap := 0           # minutes
 var vehicles_on := true
+var env_time := 0           # DYNAMIC, MORNING, MIDDAY, SUNSET, NIGHT (weather/forecast.gd)
+var env_weather := 0        # DYNAMIC, CLEAR, OVERCAST, RAIN, THUNDERSTORM, FOG
 var admins: Array = []      # people the host has let change the map, the bots and the rules
 var cheats_on := false      # whether the console's cheats work for everyone in the room
 var match_clock := 0.0      # seconds played in this match; the host's is the truth
@@ -210,7 +212,15 @@ func _do_admin(op: String, value) -> void:
 func set_difficulty(level: int, share: bool = true) -> void:
 	difficulty = clampi(level, 0, 2)
 	if share and connected() and authority():
-		send({"t": "cfg", "tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams, "fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "df": difficulty})
+		send({"t": "cfg", "tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams, "fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "df": difficulty, "et": env_time, "ew": env_weather})
+	changed.emit()
+
+# The hour and weather of the districts that have them. The host chooses for the room.
+func set_air(time_choice: int, weather_choice: int, share: bool = true) -> void:
+	env_time = clampi(time_choice, 0, 4)
+	env_weather = clampi(weather_choice, 0, 5)
+	if share and connected() and authority():
+		send({"t": "rules", "fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "et": env_time, "ew": env_weather})
 	changed.emit()
 
 func set_admin(id: int, allowed: bool) -> void:
@@ -235,11 +245,13 @@ func set_rules(frags: int, minutes: int, vehicles: bool, share: bool = true) -> 
 	time_cap = minutes if minutes in TIME_LIMITS else 0
 	vehicles_on = vehicles
 	if share and connected() and authority():
-		send({"t": "rules", "fl": frag_cap, "tl": time_cap, "vh": vehicles_on})
+		send({"t": "rules", "fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "et": env_time, "ew": env_weather})
 	changed.emit()
 
 func _take_rules(m: Dictionary) -> void:
 	_take_park_rules(m)
+	if m.has("et"):
+		set_air(int(m.et), int(m.get("ew", 0)), false)
 	set_rules(int(m.get("fl", 0)), int(m.get("tl", 0)), bool(m.get("vh", true)), false)
 
 # The host's account of the match, for anyone who missed a message or joined late.
@@ -404,7 +416,7 @@ func configure(teams: bool, count: int, level: int, share: bool = true) -> void:
 	bot_count = clampi(count, 0, MAX_BOTS)
 	skill = clampi(level, 0, Bot.SKILLS.size() - 1)
 	if share and connected() and authority():
-		send({"t": "cfg", "tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams, "fl": frag_cap, "tl": time_cap, "vh": vehicles_on})
+		send({"t": "cfg", "tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams, "fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "et": env_time, "ew": env_weather})
 	refresh()
 
 func set_bot_team(index: int, team: int) -> void:
@@ -927,7 +939,7 @@ func _receive(m: Dictionary) -> void:
 			if authority():
 				room_map = wanted_arena if wanted_arena >= 0 else game.arena_choice
 				game.screen.pending_map = room_map
-				send({"t": "arena", "a": room_map, "lobby": true, "cv": MapCatalog.VERSION, "iv": coop, "df": difficulty})
+				send({"t": "arena", "a": room_map, "lobby": true, "cv": MapCatalog.VERSION, "iv": coop, "df": difficulty, "et": env_time, "ew": env_weather})
 			changed.emit()
 		"full":
 			problem = "That room is full."
@@ -948,7 +960,7 @@ func _receive(m: Dictionary) -> void:
 				var cooping: bool = coop or (invasion != null and invasion.active)
 				var sync := {"t": "sync", "to": int(m.id), "scores": list, "fd": fallen.keys().map(func(id): return [id, fallen[id]]), "ts": team_scores, "a": game.screen.selection() if not _in_match() else game.arena_choice, "lobby": not _in_match(), "cv": MapCatalog.VERSION,
 					"tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams,
-					"fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over,
+					"fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "et": env_time, "ew": env_weather, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over,
 					"iv": cooping, "df": difficulty}
 				if cooping and invasion and invasion.active:
 					sync.iw = invasion.wave
@@ -1052,6 +1064,8 @@ func _receive(m: Dictionary) -> void:
 		"arena":
 			if from == host_id and _accept_map(m):
 				_take_park_rules(m)
+				if m.has("et"):
+					set_air(int(m.et), int(m.get("ew", 0)), false)
 				if int(m.a) == MapCatalog.JURASSIC and not m.get("lobby", false) and int(m.get("mid", match_id)) > match_id:
 					match_id = int(m.mid)
 					reset_scores()
