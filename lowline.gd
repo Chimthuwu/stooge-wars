@@ -19,6 +19,8 @@ extends RefCounted
 # Everything here is plain boxes with box collision, laid out deterministically.
 
 const Builder := preload("res://arena_builder.gd")
+const Kit := preload("res://lowline_kit.gd")
+const Works := preload("res://lowline_works.gd")
 const Navigation := preload("res://arena_navigation.gd")
 const Layout := preload("res://arena_site.gd")
 const Art := preload("res://arena_art.gd")
@@ -121,6 +123,7 @@ static func build(root: Node3D) -> Dictionary:
 	_blocks(site)
 	_architecture(site)
 	_occupation(site)
+	_fronts(site)
 	_living(site)
 	_home_residents(site)
 	LowlineTransit.build(site, root.get_node("LowlineCivilians"))
@@ -138,7 +141,18 @@ static func build(root: Node3D) -> Dictionary:
 	_expressway_dress(site)
 	_neighbours(site)
 	_graphs(site)
+	Works.viaduct(site)
+	Works.under_viaduct(site)
+	Works.roof_links(site)
+	Works.interiors(site, BLOCKS)
+	Works.market_cover(site)
+	Works.street_works(site, BLOCKS)
+	Works.ambience(site)
 	_loot(site)
+	var kit := Kit.new(site.root)
+	Works.ground_fronts(site, kit, BLOCKS)
+	Works.infill(site, kit, BLOCKS)
+	kit.commit()
 	_lamps(site)
 	_skyline(site)
 	_water_tower(site)
@@ -296,7 +310,6 @@ static func _blocks(site: Site) -> void:
 		else:
 			_home(site, b, mat, i)
 		# Lit windows are drawn by the facade surface (arena_art.gd); here only the sign.
-		_trim(site, (b[0] + b[1]) * 0.5 - 2, (b[0] + b[1]) * 0.5 + 2, b[3], b[3] + 0.1, 8.5, 9.1, _m(CYAN, 0.0, 0.4, 1.6))
 		i += 1
 
 
@@ -317,12 +330,6 @@ static func _home(site: Site, b: Array, wall: StandardMaterial3D, index: int) ->
 	_box(site, x1 - 3.2, x1 - 1.0, z0 + 1.0, z0 + 2.2, 0, 1.0, wood)
 	_box(site, x1 - 3.5, x1 - 1.5, z0 + 4.0, z0 + 5.5, 0, 0.75, wood)
 	_trim(site, x0 + 1, x0 + 4, z0 + 0.65, z0 + 0.8, 2.4, 2.55, _m(AMBER, 0, 0.5, 1.3))
-	if x1 - x0 > 18.0 and z1 - z0 > 18.0:
-		# Divide larger ground floors into two rooms, with a clear doorway.
-		var middle := (z0 + z1) * 0.5
-		_box(site, cx - 0.18, cx + 0.18, z0 + 0.5, middle - 1.6, 0, 3.5, wall)
-		_box(site, cx - 0.18, cx + 0.18, middle + 1.6, z1 - 0.5, 0, 3.5, wall)
-		_trim(site, cx - 0.24, cx + 0.24, middle - 1.6, middle + 1.6, 3.0, 3.5, wood)
 	if index % 3 == 0:
 		_box(site, x1 - 4.5, x1 - 1.2, z1 - 3.0, z1 - 1.0, 0, 0.9, wood)
 		_trim(site, x1 - 4.2, x1 - 1.5, z1 - 3.1, z1 - 2.95, 1.2, 2.6, cloth)
@@ -684,10 +691,8 @@ static func _architecture(site: Site) -> void:
 				_trim(site, cx - 0.8, cx + 0.8, z0 + 2.02, z0 + 2.12, 16.8, 16.88, iron)
 				_trim(site, cx - 0.55, cx + 0.55, z0 + 2.02, z0 + 2.12, 17.2, 17.28, iron)
 
-# The occupied side of the blocks, added over the bare massing: a stepped upper storey on some roofs,
-# fire escapes down the side faces, and washing strung across the narrow gaps. Setbacks are solid
-# (they stand on roofs nobody walks); fire escapes and washing are visual only, so none of it can trap
-# or launch anyone.
+# Fire escapes down the side faces and washing strung across the narrow gaps. Visual only, so none
+# of it can trap or launch anyone.
 static func _occupation(site: Site) -> void:
 	var iron := _m(STEELC, 0.52, 0.52)
 	var conc := _m(CONCRETE)
@@ -703,19 +708,6 @@ static func _occupation(site: Site) -> void:
 		var w := x1 - x0
 		var d := z1 - z0
 		var wall: StandardMaterial3D = _m(_block_paint(i))
-		# A stepped upper storey on every third block, on the east half, clear of the water tank.
-		if i % 3 == 1 and w >= 20.0 and d >= 20.0:
-			var sx0 := cx + 1.0
-			var sx1: float = x1 - 1.4
-			var sz0 := z0 + 5.8
-			var sz1: float = z1 - 1.4
-			_box(site, sx0, sx1, sz0, sz1, 14.0, 17.2, wall)
-			_trim(site, sx0 - 0.12, sx1 + 0.12, sz0 - 0.12, sz1 + 0.12, 17.2, 17.5, conc)
-			_trim(site, sx0 - 0.04, sx1 + 0.04, sz0 - 0.04, sz1 + 0.04, 15.5, 15.85, conc)
-			# Two windows and an air-conditioning box on the setback's south face.
-			for wx in [sx0 + 1.6, sx1 - 2.6]:
-				_trim(site, wx, wx + 1.0, sz1, sz1 + 0.05, 14.8, 15.8, _m(Color("1a2328"), 0.3, 0.2))
-			_trim(site, sx1 - 4.4, sx1 - 2.4, sz1 + 0.05, sz1 + 0.75, 14.2, 15.1, iron)
 		# Fire escape down the east or west face, at the corner, clear of the balconies.
 		if i % 2 == 0 or i != 0:
 			var sx: float = 1.0 if i % 2 == 0 else -1.0
@@ -762,6 +754,29 @@ static func _occupation(site: Site) -> void:
 			var cloth: StandardMaterial3D = cloths[rng.randi() % cloths.size()]
 			var drop := rng.randf_range(0.55, 0.85)
 			_trim(site, px - 0.32, px + 0.32, z - 0.012, z + 0.012, 8.0 - drop, 8.0, cloth)
+
+# Window, brick and door fronts on every block, rooms stacked and jutting where people have added
+# them, and whole buildings beyond the wall in place of blank towers.
+static func _fronts(site: Site) -> void:
+	var kit := Kit.new(site.root)
+	for i in BLOCKS.size():
+		var b: Array = BLOCKS[i]
+		var style := (i * 2 + i / 5) % Kit.STYLES.size()
+		# The radio block keeps its east balcony route and roof clear.
+		kit.shell(b[0], b[1], b[2], b[3], 4.8 if i != 16 else 5.5, 3, style, "e" if i == 0 else "")
+		if i != 0 and i != 1:
+			kit.accretions(b, style, i != 16)
+	var names := ["Building_Small_1", "Building_Medium_2_001", "Building_Large_2"]
+	var n := 0
+	for k in 9:
+		kit.put(names[n % 3], Transform3D(Basis(Vector3.UP, PI), Vector3(-152 + k * 38, 0, 162)), -1, 1)
+		kit.put(names[(n + 1) % 3], Transform3D(Basis.IDENTITY, Vector3(-150 + k * 38, 0, -178)), -1, 2)
+		n += 1
+	for k in 6:
+		kit.put(names[n % 3], Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(192, 0, -100 + k * 40)), -1, 3)
+		kit.put(names[(n + 1) % 3], Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-192, 0, -100 + k * 40)), -1, 1)
+		n += 1
+	kit.commit()
 
 # A few more neighbours in the market, the court and on the footpaths, away from the lanes.
 static func _neighbours(site: Site) -> void:

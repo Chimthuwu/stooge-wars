@@ -17,6 +17,7 @@ const SECONDS := 60.0
 
 var game: Node
 var frame := 0
+var began := 0            # physics tick the current run started on
 var index := 0
 var state := "build"
 var start_at := Vector3.ZERO
@@ -76,6 +77,7 @@ func _process(_delta: float) -> bool:
 		still = 0
 		last_pos = Vector3.INF
 		frame = 0
+		began = Engine.get_physics_frames()
 		state = "run"
 		return false
 	# Hold the player still where the test put them; a bot that kills them is not the subject.
@@ -103,7 +105,7 @@ func _process(_delta: float) -> bool:
 	best_gap = minf(best_gap, maxf(0.0, gap))
 	if here.y < game.void_y + 0.5:
 		notes.append("fell below the map")
-	if frame >= int(SECONDS * 60.0):
+	if Engine.get_physics_frames() - began >= int(SECONDS * 60.0):
 		_judge(body)
 		index += 1
 		state = "build"
