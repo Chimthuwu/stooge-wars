@@ -120,6 +120,7 @@ static func build(root: Node3D) -> Dictionary:
 	_ground(site)
 	_blocks(site)
 	_architecture(site)
+	_occupation(site)
 	_living(site)
 	_home_residents(site)
 	LowlineTransit.build(site, root.get_node("LowlineCivilians"))
@@ -682,6 +683,85 @@ static func _architecture(site: Site) -> void:
 				_trim(site, cx - 0.07, cx + 0.07, z0 + 2.0, z0 + 2.14, 14.0, 17.4, iron)
 				_trim(site, cx - 0.8, cx + 0.8, z0 + 2.02, z0 + 2.12, 16.8, 16.88, iron)
 				_trim(site, cx - 0.55, cx + 0.55, z0 + 2.02, z0 + 2.12, 17.2, 17.28, iron)
+
+# The occupied side of the blocks, added over the bare massing: a stepped upper storey on some roofs,
+# fire escapes down the side faces, and washing strung across the narrow gaps. Setbacks are solid
+# (they stand on roofs nobody walks); fire escapes and washing are visual only, so none of it can trap
+# or launch anyone.
+static func _occupation(site: Site) -> void:
+	var iron := _m(STEELC, 0.52, 0.52)
+	var conc := _m(CONCRETE)
+	var rust := _m(Color("6b4a32"), 0.3, 0.8)
+	var cloths := [_m(MURAL[0]), _m(MURAL[1]), _m(MURAL[2]), _m(MURAL[3]), _m(Color("c9c2b3")), _m(Color("8fa3a0"))]
+	for i in range(1, BLOCKS.size()):
+		var b: Array = BLOCKS[i]
+		var x0: float = b[0]
+		var x1: float = b[1]
+		var z0: float = b[2]
+		var z1: float = b[3]
+		var cx := (x0 + x1) * 0.5
+		var w := x1 - x0
+		var d := z1 - z0
+		var wall: StandardMaterial3D = _m(_block_paint(i))
+		# A stepped upper storey on every third block, on the east half, clear of the water tank.
+		if i % 3 == 1 and w >= 20.0 and d >= 20.0:
+			var sx0 := cx + 1.0
+			var sx1: float = x1 - 1.4
+			var sz0 := z0 + 5.8
+			var sz1: float = z1 - 1.4
+			_box(site, sx0, sx1, sz0, sz1, 14.0, 17.2, wall)
+			_trim(site, sx0 - 0.12, sx1 + 0.12, sz0 - 0.12, sz1 + 0.12, 17.2, 17.5, conc)
+			_trim(site, sx0 - 0.04, sx1 + 0.04, sz0 - 0.04, sz1 + 0.04, 15.5, 15.85, conc)
+			# Two windows and an air-conditioning box on the setback's south face.
+			for wx in [sx0 + 1.6, sx1 - 2.6]:
+				_trim(site, wx, wx + 1.0, sz1, sz1 + 0.05, 14.8, 15.8, _m(Color("1a2328"), 0.3, 0.2))
+			_trim(site, sx1 - 4.4, sx1 - 2.4, sz1 + 0.05, sz1 + 0.75, 14.2, 15.1, iron)
+		# Fire escape down the east or west face, at the corner, clear of the balconies.
+		if i % 2 == 0 or i != 0:
+			var sx: float = 1.0 if i % 2 == 0 else -1.0
+			var xf: float = x1 if sx > 0.0 else x0
+			var fz0 := z0 + 0.5
+			var fz1 := z0 + 1.7
+			var out := xf + sx * 1.1
+			var near := minf(xf, out)
+			var far := maxf(xf, out)
+			for L: float in [4.2, 7.8, 11.4]:
+				_trim(site, near, far, fz0, fz1, L, L + 0.12, iron)
+				for t in 7:
+					var ty: float = L + 0.47 * float(t + 1)
+					var tx: float = xf + sx * (1.0 - 0.12 * float(t))
+					_trim(site, minf(xf, tx), maxf(xf, tx), fz0, fz1, ty, ty + 0.07, iron)
+				_trim(site, out - 0.04, out + 0.04, fz0, fz0 + 0.06, L, L + 1.0, iron)
+				_trim(site, out - 0.04, out + 0.04, fz1 - 0.06, fz1, L, L + 1.0, iron)
+			# The bottom flight ends above the street on a dropped ladder.
+			_trim(site, out - 0.03, out + 0.03, fz0 + 0.3, fz0 + 0.36, 1.2, 4.2, rust)
+			_trim(site, out - 0.03, out + 0.03, fz1 - 0.36, fz1 - 0.3, 1.2, 4.2, rust)
+			for rung in 8:
+				var ry: float = 1.3 + 0.36 * float(rung)
+				_trim(site, out - 0.03, out + 0.03, fz0 + 0.3, fz1 - 0.3, ry, ry + 0.03, rust)
+	# Washing strung across the narrow gaps between blocks: a line at eight metres, cloths pegged to it.
+	var lines := [
+		[-56.0, -48.0, -20.0],
+		[30.0, 38.0, 60.0],
+		[100.0, 104.0, 44.0],
+		[-60.0, -44.0, 72.0],
+		[30.0, 50.0, -94.0],
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7741
+	for line: Array in lines:
+		var xa: float = line[0]
+		var xb: float = line[1]
+		var z: float = line[2]
+		_trim(site, xa, xb, z - 0.03, z + 0.03, 8.0, 8.05, _m(STEELC, 0.5, 0.5))
+		var pegs := maxi(2, int((xb - xa) / 3.0))
+		for k in pegs:
+			var px := xa + (xb - xa) * (float(k) + 0.5) / float(pegs)
+			if rng.randf() < 0.25:
+				continue
+			var cloth: StandardMaterial3D = cloths[rng.randi() % cloths.size()]
+			var drop := rng.randf_range(0.55, 0.85)
+			_trim(site, px - 0.32, px + 0.32, z - 0.012, z + 0.012, 8.0 - drop, 8.0, cloth)
 
 # A few more neighbours in the market, the court and on the footpaths, away from the lanes.
 static func _neighbours(site: Site) -> void:
