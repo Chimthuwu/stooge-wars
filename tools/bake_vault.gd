@@ -7,6 +7,8 @@ func _initialize():
 	for id in MapCatalog.VAULT.values() + ["template"]:
 		if not OS.get_cmdline_user_args().is_empty() and not id in OS.get_cmdline_user_args(): continue
 		var path := "res://vault/%s" % id
+		if id != "template" and load(path + ".gd").get_script_constant_map().get("RUNTIME", false):
+			continue
 		var site := Site.new()
 		site.root = Node3D.new()
 		site.root.name = id

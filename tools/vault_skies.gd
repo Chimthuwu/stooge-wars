@@ -2,7 +2,7 @@ extends SceneTree
 # Offline equirectangular skies. Sample a sphere to give the seam and poles
 # the same density and noise coordinates as the rest of the sky.
 func _initialize():
-	for id in ["fogbound","neon_shores","kickflip_district"]:
+	for id in ["fogbound","neon_shores"]:
 		var grade: Dictionary = load("res://vault/"+id+"_live.gd").grade()
 		var cloud := FastNoiseLite.new()
 		cloud.seed = id.hash()

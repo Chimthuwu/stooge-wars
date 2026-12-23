@@ -19,6 +19,9 @@ const STYLES := [
 ]
 
 var root: Node3D
+# How much colours are written down for the map's art pass; a map without that pass sets these to 1.
+var shade := 0.62
+var prop_shade := Vector3(0.66, 0.64, 0.62)
 var rng := RandomNumberGenerator.new()
 var _meshes := {}
 var _mats := {}
@@ -139,7 +142,7 @@ func shell(x0: float, x1: float, z0: float, z1: float, y0: float, storeys: int, 
 func _flat(c: Color) -> StandardMaterial3D:
 	if not _mats.has(c):
 		# The map's art pass brightens every box, so the colour is written darker.
-		_mats[c] = Builder.create_material(Color(c.r * 0.62, c.g * 0.62, c.b * 0.62), 0.15, 0.85)
+		_mats[c] = Builder.create_material(Color(c.r * shade, c.g * shade, c.b * shade), 0.15, 0.85)
 	return _mats[c]
 
 func _box(at: Vector3, size: Vector3, mat: StandardMaterial3D) -> void:
@@ -247,7 +250,7 @@ func _paint(source: BaseMaterial3D) -> StandardMaterial3D:
 	if not _mats.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = source.albedo_texture
-		m.albedo_color = Color(c.r * 0.66, c.g * 0.64, c.b * 0.62)
+		m.albedo_color = Color(c.r * prop_shade.x, c.g * prop_shade.y, c.b * prop_shade.z)
 		m.roughness = 0.8
 		_mats[key] = m
 	return _mats[key]

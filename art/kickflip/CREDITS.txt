@@ -1,0 +1,2 @@
+mural_*, tag_*, poster_*, stickers_*: original, painted by tools/make_kickflip_art.py.
+Lettering set in Bangers, Rubik Spray Paint, Rubik Wet Paint (OFL) and Permanent Marker (Apache 2.0), from github.com/google/fonts; only rendered images are shipped.

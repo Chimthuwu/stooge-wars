@@ -22,6 +22,8 @@ static func connected(nodes: Dictionary, edges: Array) -> bool:
 
 static func prepare(index: int):
 	var path := "res://vault/" + str(MapCatalog.VAULT[index])
+	if load(path + ".gd").get_script_constant_map().get("RUNTIME", false):
+		return _raise(index, path)
 	for ext in [".tscn",".glb"]:
 		if not ResourceLoader.exists(path + ext): return null
 	var scene := load(path + ".tscn") as PackedScene
@@ -39,6 +41,30 @@ static func prepare(index: int):
 	effects.name = "Live"
 	vault.add_child(effects)
 	return vault
+
+# A map too detailed to bake is built as it loads, then held to the same rules as a baked one.
+static func _raise(index: int, path: String):
+	var vault = new()
+	vault.name = "Vault"
+	var site := Site.new()
+	site.root = Node3D.new()
+	site.root.name = str(MapCatalog.VAULT[index])
+	vault.add_child(site.root)
+	var extra: Dictionary = load(path + ".gd").build(site)
+	if not vault.accept(site, index, extra):
+		vault.free()
+		return null
+	var effects = load(path + "_live.gd").new()
+	effects.name = "Live"
+	vault.add_child(effects)
+	return vault
+
+func accept(s, index: int, extra: Dictionary) -> bool:
+	if s.spawns.size() < 2 or s.spots.size() < 13: return false
+	if not connected(s.nav,s.edges): return false
+	if MapCatalog.has_vehicles(index) and (s.vspawns.is_empty() or not connected(s.vnodes,s.vedges)): return false
+	info = s.info(-15, extra)
+	return true
 
 func read_markers(level: Node, index: int) -> bool:
 	var s := Site.new()
@@ -67,10 +93,7 @@ func read_markers(level: Node, index: int) -> bool:
 	s.edges = routes.get("edges",[])
 	s.vedges = routes.get("vedges",[])
 	s.ramps = routes.get("ramps",[])
-	if not connected(s.nav,s.edges): return false
-	if MapCatalog.has_vehicles(index) and (s.vspawns.is_empty() or not connected(s.vnodes,s.vedges)): return false
-	info = s.info(-15, routes.get("extra",{}))
-	return true
+	return accept(s, index, routes.get("extra",{}))
 
 static func grade(index: int) -> Dictionary:
 	return load("res://vault/%s_live.gd" % MapCatalog.VAULT[index]).grade()

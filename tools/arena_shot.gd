@@ -7,10 +7,20 @@ extends SceneTree
 
 const SHOTS := {
 	MapCatalog.KICKFLIP_DISTRICT: [
-		["stage",Vector3(18, 6, 87),Vector3(79, 9, 48),"stage"],
-		["pool",Vector3(-68, 2, 30),Vector3(-28, 4, -31),"pool"],
-		["kickroad",Vector3(-109,2,116),Vector3(28,9,61),"south road"],
-		["garage",Vector3(-5, 18, -22),Vector3(-71, 6, -73),"garage"],
+		["kf_overview", Vector3(-150, 70, 150), Vector3(0, 0, 0), "overview"],
+		["kf_park", Vector3(-128, 9, -30), Vector3(-90, -2, -72), "skate park"],
+		["kf_bowl", Vector3(-112, 0.0, -74), Vector3(-84, 0, -68), "in the bowl"],
+		["kf_canal", Vector3(-104, -3.4, 6), Vector3(0, -4, 0), "canal bed"],
+		["kf_strip", Vector3(-3, 1.8, -96), Vector3(2, 3, 0), "the strip"],
+		["kf_shop", Vector3(12.6, 2.0, -92), Vector3(22, 1.4, -78), "inside a shop"],
+		["kf_roofs", Vector3(-14, 7, -90), Vector3(10, 5, 0), "rooftops"],
+		["kf_garage", Vector3(20, 11, -20), Vector3(75, 7, -70), "multistorey"],
+		["kf_garage_roof", Vector3(116, 19, -40), Vector3(40, 15, -72), "top deck"],
+		["kf_warehouse", Vector3(-31, 6, 96), Vector3(-104, 2, 48), "warehouse park"],
+		["kf_halfpipe", Vector3(-97, 7, 62), Vector3(-118, 0, 40), "indoor half pipe"],
+		["kf_plaza", Vector3(31, 7, 30), Vector3(62, 1, 72), "plaza"],
+		["kf_hall", Vector3(94, 6, 92), Vector3(110, 2, 44), "music hall"],
+		["kf_road", Vector3(-110, 2, 118), Vector3(20, 8, 105), "south straight"],
 	],
 	MapCatalog.NEON_SHORES: [
 		["marina",Vector3(-57, 13, 186),Vector3(8, 20, 0),"marina"],
@@ -241,7 +251,7 @@ const GROUND_VIEWS := ["dustbowl_town_day", "dustbowl_town_night", "dustbowl_tow
 # The one view each map shows while it is only being browsed in the menu (PREVIEWS in
 # map_catalog.gd). Captured with: godot --path . --script res://tools/arena_shot.gd -- previews
 const PREVIEW_VIEWS := {
-	MapCatalog.KICKFLIP_DISTRICT: "pool",
+	MapCatalog.KICKFLIP_DISTRICT: "kf_park",
 	MapCatalog.NEON_SHORES: "marina",
 	MapCatalog.FOGBOUND: "arcade",
 	MapCatalog.DECK16: "deck_overview",

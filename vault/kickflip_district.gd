@@ -1,216 +1,332 @@
 extends "res://vault/night_city.gd"
-static func build(s) -> Dictionary:
-	var tile = surface("Concrete_Floor_Texture","518587",4.0)
-	var faded = surface("Concrete_Barricade_Texture","a89f8b",4)
-	var asphalt = surface("Concrete_Floor_Texture","585863",6)
-	var plum = surface("Shed_Corrugated_Texture","854034",3)
-	var lime = s.m(Color("dcb652"),0.1,0.8,0.18)
-	var flame = surface("Shed_Plate_Texture","9b5439",4)
-	# The basin and the open drain share a floor. Both lips are continuous slopes.
-	s.box(-195,195,-160,-35,-11,0,asphalt)
-	s.box(-195,195,35,160,-11,0,asphalt)
-	s.box(-195,-105,-35,35,-11,0,asphalt)
-	s.box(40,195,-35,35,-11,0,asphalt)
-	s.box(-105,40,-35,35,-11,-8,tile)
-	for d in [-1,1]:
-		var lip := -105 if d<0 else 40
-		var base: float = lip-d*26
-		s.ramp_x("Pool access",Vector3(base,-8,-23),Vector3(lip,0,-23),20,faded)
-		for i in 12:
-			var u := i/12.0
-			var v := (i+1)/12.0
-			var p := Vector3(lerpf(base,lip,u),-8+8*u*u,11)
-			var q := Vector3(lerpf(base,lip,v),-8+8*v*v,11)
-			var angle := atan((q.y-p.y)/(q.x-p.x))
-			var n := Vector3(-sin(angle),cos(angle),0)
-			B.add_box(s.root,"Transition",(p+q)*0.5-n*0.25,Vector3(p.distance_to(q)+0.04,0.5,48),faded if i==11 else tile,Vector3(0,0,angle))
-		for z in [-28,-17,-6,5,16,27]:
-			s.trim(-79,14,z,z+0.45,-8,-7.95,faded)
-	for j in 5:
-		drum(s,Vector3(-56+j*12,-5,-34),4.5,4.5,2,asphalt,Vector3(PI/2,0,0))
-		for i in range(-4,5,2):
-			s.trim(-56+j*12+i,-55.8+j*12+i,-33,-32.8,-8,-1,faded)
-	# Decks above the parking lanes.
-	for floor in [8,16]:
-		s.box(-108,-34,-94,-51,floor-1,floor,faded) if floor==8 else s.box(-108,-58,-94,-51,floor-1,floor,faded)
-		for x in [-105,-74,-37]:
-			for z in [-90,-54]:
-				s.box(x-1,x+1,z-1,z+1,floor-8,floor,faded)
-				s.trim(x-1.1,x+1.1,z-1.1,z+1.1,floor-5,floor-4,flame)
-		s.trim(-108,-34,-51,-50.7,floor-0.9,floor-0.15,lime)
-	s.ramp_x("Garage",Vector3(-10,0,-63),Vector3(-34,8,-63),13,plum)
-	s.ramp_x("Upper deck",Vector3(-37,8,-81),Vector3(-58,16,-81),10,plum)
+# Kickflip District: an urban skate quarter round a drainage canal. North west the skate park, north
+# east the multistorey, south west the warehouse park, south east the plaza and the music hall, and the
+# strip of shops down the middle. The ring road, the strip, the canal bed and the two halls are all
+# through routes, with roofs and kickers over them, for the racing modes that come later.
+# Built as the map loads (not baked): RUNTIME tells vault_builder so.
 
-	s.room(-99,-43,49,89,7,"s",-70,14,tile)
+const RUNTIME := true
+
+const Skate := preload("res://vault/kickflip_skate.gd")
+const Places := preload("res://vault/kickflip_places.gd")
+const Kit := preload("res://lowline_kit.gd")
+
+const ART := "res://art/kickflip/"
+const LANE := 63.0              # the west-east line through the warehouse, the plaza and the hall
+
+# ---------------------------------------------------------------- materials and paint
+static func tex(s, path: String, tint: Color, metres: float, glow := 0.0) -> StandardMaterial3D:
+	var key := ["tex", path, tint, metres, glow]
+	if not s.mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load(path)
+		m.albedo_color = tint
+		m.roughness = 0.86
+		if glow > 0.0:
+			m.emission_enabled = true
+			m.emission_texture = m.albedo_texture
+			m.emission = Color.BLACK
+			m.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
+			m.emission_energy_multiplier = glow
+		m.set_meta("tile", metres)
+		s.mats[key] = m
+	return s.mats[key]
+
+static func concrete(s, tint := Color("b9b0a4")) -> StandardMaterial3D:
+	return tex(s, "res://art/tex/concrete.jpg", tint, 5.0)
+
+static func paving(s, tint := Color("c2b7a8")) -> StandardMaterial3D:
+	return tex(s, "res://art/tex/walk.jpg", tint, 4.0)
+
+static func tarmac(s) -> StandardMaterial3D:
+	return tex(s, "res://art/tex/road.jpg", Color("8c8792"), 7.0)
+
+static func brick(s, tint := Color("d29a86")) -> StandardMaterial3D:
+	return tex(s, "res://vault/sources/brick_modern_04.jpg", tint, 3.0)
+
+static func iron(s, tint := Color("3d4249")) -> StandardMaterial3D:
+	return s.m(tint, 0.65, 0.45)
+
+static func corrugated(s, tint: Color) -> StandardMaterial3D:
+	return tex(s, "res://vault/sources/Shed_Corrugated_Texture.png", tint, 3.0)
+
+# A painting on a flat quad. `at` is its middle, `yaw` the way it faces (0 = towards +Z).
+static func art(s, name: String, at: Vector3, yaw: float, width: float) -> void:
+	var key := ["art", name]
+	if not s.mats.has(key):
+		var texture: Texture2D = load(ART + name + ".png")
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = texture
+		m.roughness = 0.95
+		m.emission_enabled = true
+		m.emission_texture = texture
+		m.emission = Color.BLACK
+		m.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
+		m.emission_energy_multiplier = 0.22
+		if name.begins_with("tag") or name.begins_with("stickers"):
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			m.alpha_scissor_threshold = 0.5
+		s.mats[key] = m
+	var quad := QuadMesh.new()
+	var painting: Texture2D = s.mats[key].albedo_texture
+	quad.size = Vector2(width, width * painting.get_height() / painting.get_width())
+	var node := MeshInstance3D.new()
+	node.name = "Art"
+	node.mesh = quad
+	node.material_override = s.mats[key]
+	node.position = at
+	node.rotation.y = yaw
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	s.root.add_child(node)
+
+# A thin solid bar between two points: rails to grind the look of, and handrails.
+static func rail(s, a: Vector3, b: Vector3, mat: StandardMaterial3D, legs := 3, base_a := -1000.0, base_b := -1000.0) -> void:
+	var mid := (a + b) * 0.5
+	var bar := B.add_box(s.root, "Rail", mid, Vector3(0.14, 0.14, a.distance_to(b)), mat)
+	bar.basis = Basis.looking_at(b - a, Vector3.RIGHT if absf((b - a).normalized().y) > 0.98 else Vector3.UP)
+	for i in legs:
+		var t := (i + 0.5) / legs
+		var p := a.lerp(b, t)
+		var floor_y := lerpf(base_a, base_b, t) if base_a > -999.0 else p.y - 0.55
+		if p.y - floor_y > 0.05:
+			B.add_detail(s.root, "Leg", Vector3(p.x, (p.y + floor_y) * 0.5, p.z), Vector3(0.09, p.y - floor_y, 0.09), mat)
+
+# ---------------------------------------------------------------- graphs
+static func nid(s, at: Vector3, roads: bool) -> String:
+	# Routes meet where their points do: reuse a node within a stride.
+	var key := ""
+	for other: String in s.nav:
+		var p: Vector3 = s.nav[other]
+		if absf(p.y - at.y) < 0.8 and Vector2(p.x - at.x, p.z - at.z).length() < 1.5:
+			key = other
+			at = p
+			break
+	if key == "":
+		key = "k%d_%d_%d" % [roundi(at.x), roundi(at.y), roundi(at.z)]
+	if not s.nav.has(key):
+		s.node(key, at)
+	if roads and not s.vnodes.has(key):
+		s.vnode(key, at)
+	return key
+
+# A chain through these points, cut into steps the bots can follow.
+static func path(s, points: Array, roads := false) -> void:
+	for i in points.size() - 1:
+		var a: Vector3 = points[i]
+		var b: Vector3 = points[i + 1]
+		var steps := maxi(1, ceili(a.distance_to(b) / 18.0))
+		var last := nid(s, a, roads)
+		for k in range(1, steps + 1):
+			var next := nid(s, a.lerp(b, float(k) / steps), roads)
+			if next != last:
+				s.chain([last, next])
+				if roads:
+					s.vchain([last, next])
+			last = next
+
+# Join a point to the ring road's nearest node.
+static func to_ring(s, at: Vector3) -> void:
+	var best := ""
+	var far := INF
+	for key: String in s.nav:
+		var p: Vector3 = s.nav[key]
+		if (absf(p.x) > 149.0 or absf(p.z) > 115.0) and at.distance_to(p) < far:
+			far = at.distance_to(p)
+			best = key
+	path(s, [at, s.nav[best]], true)
+
+# ---------------------------------------------------------------- the ground
+static func canal_height(x: float, z: float) -> float:
+	var bank := -6.0 + clampf(absf(z) - 9.0, 0.0, 11.0) * 6.0 / 11.0
+	var end := -6.0 + clampf(absf(x) - 116.0, 0.0, 22.0) * 6.0 / 22.0
+	return maxf(bank, end)
+
+static func _ground(s) -> void:
+	var soil := paving(s, Color("8a827c"))
+	# Holes: the canal, the park's poured floor.
+	Skate.slab(s, [-195.0, 195.0, -160.0, 160.0], [[-138.0, 138.0, -20.0, 20.0], [-134.0, -28.0, -100.0, -28.0]], -7.0, 0.0, soil)
+
+static func _canal(s) -> void:
+	var bed := concrete(s, Color("a9a39b"))
+	Skate.field(s, -138.0, 138.0, -20.0, 20.0, 1.0, canal_height, bed)
+	var stone := concrete(s, Color("8f877f"))
+	var warn: StandardMaterial3D = s.m(Color("f2c14e"), 0.0, 0.7, 0.25)
+	var bars := iron(s)
+	# The low flow channel, lane stripes and the lip.
+	s.trim(-116, 116, -0.9, 0.9, -5.99, -5.97, s.m(Color("2f5c63"), 0.3, 0.2))
+	for x in range(-108, 109, 12):
+		for z in [-4.5, 4.5]:
+			s.trim(x, x + 5, z - 0.12, z + 0.12, -5.99, -5.96, warn)
+	for side in [-1.0, 1.0]:
+		s.trim(-138, 138, side * 20.0 - 0.35, side * 20.0 + 0.35, 0.0, 0.06, warn)
+	# Kickers in the bed.
+	for side in [-1.0, 1.0]:
+		s.ramp_x("Spillway kicker", Vector3(side * 58.0, -6, side * 5.5), Vector3(side * 50.0, -4.3, side * 5.5), 5.0, concrete(s, Color("d0b48a")))
+	# The road bridge of the strip, and two footbridges.
+	s.box(-8, 8, -20, 20, -0.7, 0, stone)
+	for side in [-1.0, 1.0]:
+		s.box(side * 7.6, side * 8.0, -20, 20, 0, 1.0, stone)
+		art(s, "mural_0" if side < 0 else "mural_3", Vector3(side * 8.02, -0.05, 0), side * PI * 0.5, 2.2)
+	for bx in [-66.0, 58.0]:
+		s.box(bx - 2, bx + 2, -20, 20, -0.4, 0, corrugated(s, Color("8f6a52")))
+		for side in [-1.8, 1.8]:
+			rail(s, Vector3(bx + side, 1.0, -19.8), Vector3(bx + side, 1.0, 19.8), bars, 9, 0.0, 0.0)
+		path(s, [Vector3(bx, 0.2, -24), Vector3(bx, 0.2, 24)])
+	# The culvert: a long covered stretch under the plaza's side.
+	s.box(70, 104, -20, 20, -0.6, 0.05, stone)
+	for x in [70.0, 104.0]:
+		s.box(x - 0.4, x + 0.4, -20, 20, -1.3, -0.6, stone)
+		var face := -PI * 0.5 if x < 80.0 else PI * 0.5
+		Places.say(s, "FLOOD TUNNEL 02", Vector3(x + signf(x - 87.0) * 0.45, -0.95, 0), face, 0.45, Color("f2c14e"))
+	for x in [78.0, 87.0, 96.0]:
+		s.trim(x - 1.5, x + 1.5, -0.25, 0.25, -0.68, -0.6, s.m(Color("ffd9a0"), 0.0, 0.4, 2.2))
+	s.box(70, 104, -20, -19.6, 0.05, 1.1, stone)
+	s.box(70, 104, 19.6, 20, 0.05, 1.1, stone)
+	# The pump station on the north bank, its three outfalls watching the water.
+	var walls := brick(s, Color("c98d78"))
+	s.box(-106, -74, -27.6, -20.2, 0, 7, walls)
+	s.box(-107, -73, -27.9, -19.8, 7, 7.5, corrugated(s, Color("7b8f8a")))
+	for i in 3:
+		var x := -100.0 + i * 10.0
+		drum(s, Vector3(x, 4.2, -20.1), 3.2, 3.2, 0.8, bars, Vector3(PI / 2, 0, 0))
+		drum(s, Vector3(x, 9.5, -24), 1.2, 1.5, 5.0, corrugated(s, Color("a0604a")))
+		Places.say(s, "OUTFALL 0%d" % (i + 1), Vector3(x, 0.6, -20.15), 0.0, 0.5, Color("f2c14e"))
+	Places.say(s, "PUMP HOUSE", Vector3(-90, 6.4, -20.15), 0.0, 0.9, Color("f4ead2"))
+	# Pipes, drains and paint down the banks.
+	for side in [-1.0, 1.0]:
+		for x in range(-108, 110, 24):
+			if x > 60 and x < 108:
+				continue
+			drum(s, Vector3(x, -3.4, side * 14.6), 0.9, 0.9, 1.6, bars, Vector3(PI / 2 - side * 0.5, 0, 0))
+		drum(s, Vector3(-40, -0.9, side * 19.2), 0.3, 0.3, 46.0, corrugated(s, Color("a0604a")), Vector3(0, 0, PI / 2))
 	for i in 10:
-		var x := -95+5*i
-		s.trim(x,x+4.5,50,53,0,6,plum if i%2 else flame)
-		s.trim(x+1,x+3,53,53.1,4,4.5,faded)
-	s.box(55,110,36,70,0,3,plum)
-	s.ramp_x("Stage",Vector3(43,0,53),Vector3(55,3,53),12,flame)
-	for x in [57,108]:
-		s.box(x-1,x+1,37,40,3,14,asphalt)
-		for j in 3:
-			s.box(x-3,x+3,63,68,3+j*3,6+j*3,asphalt)
-			drum(s,Vector3(x,4.5+j*3,68.3),1.35,1.35,0.5,plum,Vector3(PI/2,0,0))
-	s.box(52,113,34,71,13,14,flame)
-	s.box(58,106,38,39,3,13,asphalt)
-	for i in 20:
-		s.trim(60+i*2.2,61+i*2.2,39,39.2,3,5+sin(i*2.3)*3+3,lime)
-	signboard(s,"DEEP END",Vector3(79,12.2,42),2.6,Color.WHITE)
-	s.ramp_x("Launch",Vector3(0,0,55),Vector3(34,12,55),12,faded)
-	s.box(34,37,49,61,11,12,plum)
-	for j in 6:
-		s.box(58+j*9,65+j*9,79,80,0,1.2,faded)
-	s.room(50,108,-89,-52,9,"s",76,14,plum)
-	s.box(51,102,-51,-43,6,7,flame)
-	s.ramp_x("Screen walk",Vector3(123,0,-47),Vector3(102,7,-47),7,faded)
-	for i in 9:
-		var x := 51+i*6
-		s.trim(x,x+5,-52,-51.8,1,6,faded if i%2 else flame)
-		signboard(s,["X","03","BASS"][i%3],Vector3(x+2,4,-51.5),1.6,Color("342363"))
-	signboard(s,"SHRED // REPEAT",Vector3(82,8,-51.5),3.5,Color("baed00"))
-	for x in [-65,-38,-11]:
-		s.box(x-1,x+1,36,39,0,10,plum)
-		s.box(x-2,x+2,24,39,9,10,lime)
-	# Highlight skating lines with worn stripes, repeated advert panels and a crowd rail.
-	for j in 12:
-		var x := -97+j*12
-		s.trim(x,x+0.21,-117,-100,0.04,0.08,faded)
-		s.trim(x,x+0.21,92,104,0.04,0.08,faded)
-		s.trim(x,x+0.25,-35,35,-7.99,-7.94,faded)
-	for j in 8:
-		var x := -105+j*14
-		s.box(x,x+0.4,-40,-39,0,7,asphalt)
-		s.trim(x,x+12,-40,-39.6,2,7,faded if j%2 else plum)
-		signboard(s,["LATE PASS","98.2 FM","NO DIVING","REPLAY"][j%4],Vector3(x+6,4.4,-39.4),1.8,Color("ec4849") if j%2 else Color.WHITE)
-		for k in 4:
-			B.add_detail(s.root,"Tag",Vector3(x+1+k,2.9,-39.3),Vector3(0.4,2,0.1),lime,Vector3(0,0,0.45 if k%2 else -0.45))
-	for side in [-1,1]:
-		for x in [-134,135]:
-			drum(s,Vector3(x,12,side*95),0.28,0.5,24,asphalt)
-			for j in 5: s.trim(x-5+j*2,x-3.2+j*2,side*95-1,side*95+1,22,24,lime)
-	circuit(s,150,116,asphalt,lime)
-	bounds(s,195,160,plum)
-	_dress(s,faded,tile,plum,lime,flame)
-	_spillway(s,faded,plum,lime)
-	s.spots.append_array([Vector3(-76,16.8,-66),Vector3(-35,-7.2,0),Vector3(77,3.8,59),Vector3(-66,0.8,68),Vector3(80,7.8,-46)])
-	route(s,{"rim":Vector3(-105,0,-23),"west":Vector3(-79,-8,-23),"deep":Vector3(14,-8,-23),"exit":Vector3(40,0,-23),"end":Vector3(144,0,-23)})
-	s.chain(["-1E","rim"])
-	s.chain(["end","1E"])
-	return {"portal_spot":Vector3(-4,-7.2,10)}
+		var x := -112.0 + i * 24.0
+		if x > 60 and x < 108 or absf(x) < 12:
+			continue
+		var side := -1.0 if i % 2 else 1.0
+		# Painted flat on the bank.
+		var z := side * 14.5
+		var lean := atan(6.0 / 11.0)
+		var node_count: int = s.root.get_child_count()
+		art(s, "mural_%d" % (i % 8), Vector3(x, canal_height(x, z) + 0.06, z), 0.0, 11.0)
+		var painted: Node3D = s.root.get_child(node_count)
+		painted.basis = Basis(Vector3.UP, 0.0 if side < 0 else PI) * Basis(Vector3.RIGHT, -PI * 0.5 + lean)
+	var puddle: StandardMaterial3D = s.m(Color("2f4a57"), 0.6, 0.06)
+	var rubber: StandardMaterial3D = s.m(Color("23242a"), 0.0, 0.9)
+	for i in 14:
+		var x := -104.0 + i * 16.0
+		var z := -6.5 if i % 2 else 7.2
+		drum(s, Vector3(x, -5.985, z), 1.2 + (i % 3) * 0.6, 1.2 + (i % 3) * 0.6, 0.02, puddle)
+		if i % 3 == 0:
+			for k in 3:
+				drum(s, Vector3(x + 2.0 + k * 0.25, -5.85 + k * 0.26, -z), 0.55, 0.55, 0.26, rubber)
+		art(s, "tag_%d" % (i % 6), Vector3(x + 5.0, -5.97, -z * 0.8), 0.0, 5.0)
+		var sprayed: Node3D = s.root.get_child(s.root.get_child_count() - 1)
+		sprayed.rotation.x = -PI * 0.5
+	for x in [-84.0, -28.0, 24.0, 112.0]:
+		for side in [-1.0, 1.0]:
+			for dx in [-0.35, 0.35]:
+				rail(s, Vector3(x + dx, -5.6, side * 9.9), Vector3(x + dx, 0.5, side * 21.0), bars, 0)
+			for k in 10:
+				var t := (k + 0.5) / 10.0
+				B.add_detail(s.root, "Rung", Vector3(x, lerpf(-5.6, 0.5, t), side * lerpf(9.9, 21.0, t)), Vector3(0.7, 0.07, 0.07), bars)
+	# Ways in and out: the two ends, along the bed.
+	path(s, [Vector3(150, 0.2, 0), Vector3(138, 0.2, 0), Vector3(116, -5.8, 0), Vector3(0, -5.8, 0), Vector3(-116, -5.8, 0), Vector3(-138, 0.2, 0), Vector3(-150, 0.2, 0)], true)
+	s.pickups.append({"kind": "launcher", "pos": Vector3(87, -5.2, 0), "fixed": true})
+	s.spots.append_array([Vector3(-30, -5.2, 0), Vector3(36, -5.2, 6), Vector3(100, -5.2, -6), Vector3(-90, -5.2, -6)])
 
-static func _dress(s,faded,tile,plum,lime,flame):
-	var iron = s.m(Color("242737"))
-	var white = s.m(Color("f3eddc"))
-	# The outer circuit reads as a real municipal street before the player reaches the pool.
-	road_paint(s,150,116,faded,lime)
-	var palette := [Color("ef596f"),Color("42c9bc"),Color("f0b94a"),Color("9463b5"),Color("e7dfcf")]
-	shop_row(s,Vector3(-166,0,96),PI/2,11,["GRIND SUPPLY","VHS REPLAY","TATTOO","SODA STOP","SKATE REPAIR","LATE PASS"],palette,0)
-	shop_row(s,Vector3(166,0,-96),-PI/2,11,["LOCALS ONLY","BASS 03","NO DIVING","VIDEO CLUB","POOL CAFE","98.2 FM"],palette,3)
-	shop_row(s,Vector3(-2,0,-47),0,4,["GRIND SUPPLY","VHS REPLAY","SODA STOP","SKATE REPAIR"],palette,2)
-	shop_row(s,Vector3(-128,0,-18),PI/2,4,["LATE PASS","TATTOO","VIDEO CLUB","POOL CAFE"],palette,1)
-	for d in [-1,1]:
-		for z in [-82,-34,14,62]: street_light(s,d*135,z,Color("dafa35"))
-		for x in [-112,-56,0,56,112]: street_light(s,x,d*101,Color("f54931"))
-	# Garage: stall paint, parked cars, level markers and a roof sign visible over the pool.
-	for level in [8,16]:
-		for x in range(-101,-37,13):
-			for z in [-88,-68]:
-				s.trim(x-5,x+5,z,z+0.16,level+0.035,level+0.055,faded)
-		signboard(s,"P / 0"+str(level/8)+"  /  ROOF",Vector3(-72,level+2.2,-50.4),2.4,Color("dafa35"))
-	vehicle(s,"Car_1_R",Vector3(-91,8,-77),0.12)
-	vehicle(s,"Van_1",Vector3(-67,8,-66),-0.08)
-	vehicle(s,"Pick_Up_1",Vector3(-83,16,-75),0.1)
-	vehicle(s,"Car_1_R",Vector3(128,0,86),1.4)
-	vehicle(s,"Van_1",Vector3(-128,0,-86),1.7)
-	# Pool hardware and readable depth notices; all sit clear of the two rideable transitions.
-	signboard(s,"DEEP END / 3.8 M",Vector3(-31,-2.8,-34.2),1.8,Color("f3eddc"))
-	signboard(s,"NO RUNNING",Vector3(-31,-2.4,34.2),1.5,Color("dafa35"),PI)
-	for x in [-99,34]:
-		for dx in [-0.45,0.45]:
-			drum(s,Vector3(x+dx,-4.2,25),0.075,0.075,7.6,iron)
-		s.trim(x-0.55,x+0.55,24.6,25.4,-0.55,-0.42,iron)
-		s.trim(x-0.55,x+0.55,25,29,-7.6,-7.48,iron)
-	drum(s,Vector3(-34,-7.93,10),2.1,2.1,0.06,iron)
-	for i in 8:
-		s.trim(-35.4+i*0.4,-35.2+i*0.4,8.4,11.6,-7.88,-7.84,faded)
-	for z in [-24,24]:
-		s.trim(-119,-111,z-1.2,z+1.2,0.75,0.95,faded)
-		for x in [-118,-112]: s.trim(x,x+0.35,z-1,z+1,0,0.75,iron)
-	# A side rail and bench make the basin read as a skate place, not a swimming pool.
-	s.trim(-48,-18,19.7,20.3,-6.55,-6.4,iron)
-	for x in [-46,-32,-20]: s.trim(x,x+0.25,19.8,20.2,-8,-6.55,iron)
+static func _roads(s) -> void:
+	var tar := tarmac(s)
+	var kerb := concrete(s, Color("d8cfbf"))
+	var yellow: StandardMaterial3D = s.m(Color("f2c14e"), 0.0, 0.7, 0.2)
+	var white: StandardMaterial3D = s.m(Color("eee8da"), 0.0, 0.7, 0.15)
+	road_paint(s, 150, 116, kerb, yellow)
+	# The strip.
+	for side in [[-106.0, -20.0], [20.0, 106.0]]:
+		s.trim(-8, 8, side[0], side[1], 0.02, 0.05, tar)
+		for z in range(int(side[0]) + 4, int(side[1]) - 4, 10):
+			s.trim(-0.15, 0.15, z, z + 5, 0.055, 0.07, yellow)
+		for edge in [-9.4, 8.6]:
+			s.trim(edge, edge + 0.8, side[0], side[1], 0.02, 0.09, kerb)
+	s.trim(-8, 8, -20, 20, 0.02, 0.05, tar)
+	# Crossings on the strip, and the start line of the someday circuit.
+	for z in [-31.0, 31.0, -88.0, 88.0]:
+		for i in 8:
+			s.trim(-7.4 + i * 2.0, -6.4 + i * 2.0, z - 1.4, z + 1.4, 0.06, 0.08, white)
+	for i in 11:
+		for j in 2:
+			s.trim(-25.0 + j, -24.0 + j, 105.0 + (i * 2 + j % 2), 106.0 + (i * 2 + j % 2), 0.07, 0.09, white)
+	for z in [105.0, 127.0]:
+		s.box(-25, -24, z - 0.4, z + 0.4, 0, 7.5, iron(s))
+	s.trim(-24.8, -24.2, 105, 127, 6.4, 7.6, s.m(Color("2b2540")))
+	Places.say(s, "KICKFLIP CIRCUIT", Vector3(-24.85, 7.0, 116), -PI * 0.5, 0.95, Color("c8f050"))
+	# Two kickers on the outer straights, set to one side so the lane beside them stays flat.
+	s.ramp_x("South kicker", Vector3(56, 0, 122), Vector3(66, 1.9, 122), 6.0, corrugated(s, Color("d0793f")))
+	s.ramp_x("North kicker", Vector3(-56, 0, -122), Vector3(-66, 1.9, -122), 6.0, corrugated(s, Color("4f9e98")))
 
-static func _spillway(s,concrete,rust,ochre):
-	var light = s.m(Color("ff7125"),0,0.8,1.3)
-	var warning = s.m(Color("dcee72"),0,1,0.9)
-	var iron = s.m(Color("212529"))
-	var skin = surface("Shed_Plate_Texture","76554c",2.5)
-	skyline(s,200,168,false)
-	viaduct(s,92,23,182,[-126,-81,-19,27,72,119],light)
-	# Pump station above the drain. Keep the bowl and the stage jump open.
-	for x in [-61,-37,-13]:
-		s.box(x-7,x+7,-36,-34,0,8,concrete)
-		drum(s,Vector3(x,5,-33.75),5.2,5.2,1.1,iron,Vector3(PI/2,0,0))
-		for j in 16:
-			var a := TAU*j/16
-			B.add_detail(s.root,"Flange",Vector3(x+5.4*sin(a),5+5.4*cos(a),-33),Vector3(1.96,0.76,0.9),rust,Vector3(0,0,-a))
-		for j in range(-4,5):
-			s.trim(x+j,x+j+0.13,-32.9,-32.65,1,9,iron)
-		for dx in [-6,6]: s.trim(x+dx-0.15,x+dx+0.15,-33.6,-33.3,1,8,light)
-		drum(s,Vector3(x,15,-35),2.3,2.7,15,skin)
-		for y in [10,18,21]: drum(s,Vector3(x,y,-35),2.9,2.9,0.47,ochre)
-		s.trim(x-4,x+4,-35,-31,11,13,iron)
-		signboard(s,"OUTFALL  0"+str(1+(x+61)/24),Vector3(x,12,-30.9),1.03,Color("ffbb63"))
-	# Service pipes follow the old spillway. The line down the centre remains free.
-	for z in [-31.2,32.7]:
-		for y in [-6.7,-5.5]:
-			drum(s,Vector3(-32,y,z),0.48,0.48,90,rust,Vector3(0,0,PI/2))
-			for x in range(-74,12,7): drum(s,Vector3(x,y,z),0.62,0.62,0.35,iron,Vector3(0,0,PI/2))
-	for x in [-62,-37,-13]:
-		for d in [-1,1]:
-			wire(s,Vector3(x,20,-35),Vector3(x+d*10,3,-34),iron,2)
-	for d in [-1,1]:
-		for x in range(-120,115,26):
-			s.box(x,x+1.3,d*146,d*146+1.3,0,12,iron)
-			s.trim(x-1,x+2,d*146-0.1,d*146+1.4,9,10,light)
-			wire(s,Vector3(x,11,d*146),Vector3(x+26,11,d*146),iron,1.7)
-	for x in [56,108]:
-		for dx in [-1.2,1.2]: s.trim(x+dx,x+dx+0.3,69,69.35,3,18,iron)
-		for i in 7:
-			truss(s,Vector3(x-1,3+i*2,69),Vector3(x+1,5+i*2,69),0.22,iron)
-			truss(s,Vector3(x+1,3+i*2,69),Vector3(x-1,5+i*2,69),0.22,iron)
-		for y in [6,10,14,17]: drum(s,Vector3(x, y,69.5),0.58,0.58,0.3,light,Vector3(PI/2,0,0))
-	s.trim(54,110,69,70,13,14.4,iron)
-	for x in range(58,107,3): s.trim(x,x+1.9,70,70.1,13.4,13.7,warning)
-	for x in [48,112]:
-		for z in [79,85]: cargo(s,x,z,rust,iron,warning)
-	for x in [-107,-34,22,87]:
-		cargo(s,x,-139,skin,iron,light)
-		cargo(s,x+7,141,rust,iron,light)
-		vehicle(s,"Van_1",Vector3(x-6,0,135),0.26)
-	for x in [-101,-73,-45]:
-		frame_window(s,x+3,1.2,89,5,3,iron,warning)
-		s.trim(x,x+18,89,92,5,5.35,iron)
-	signboard(s,"LOCKERS    /    03",Vector3(-70,5.9,89.5),1.25,Color("ffe583"))
-	for x in range(-118,119,39):
-		s.box(x-1,x+1,97,99,0,1.5,concrete)
-	# Access from the changing rooms to a spectator walk above the basin.
-	s.ramp_x("Bleachers",Vector3(-36,0,82),Vector3(-12,7,82),6,concrete)
-	s.box(-12,-4,39,85,6.4,7,concrete)
-	s.box(-40,-4,38,44,6.4,7,concrete)
-	for x in [-39,-18,-6]: s.box(x,x+0.8,40,41,0,6.4,iron)
-	s.spots.append(Vector3(-28,7.8,41))
-	for x in [-98,-80,-62,-44]:
-		s.trim(x,x+10,48,48.5,0.8,4.45,skin)
-		signboard(s,"DEEP  END" if x==-80 else "S W I M",Vector3(x+5,2.4,47.8),1.1,Color("eff1cb"),PI)
-	for z in [97,-99]:
-		for x in [-93,-62,30,98]:
-			s.box(x,x+6,z,z+2,0,1.25,concrete)
-			for j in 4:
-				s.trim(x+j*1.5,x+0.8+j*1.5,z-0.07,z+2.07,0.82,1.1,ochre)
-	# The closed pool becomes a second infantry line into the garages.
-	s.ramp_x("Upper concourse",Vector3(-5,0,-93),Vector3(-31,8,-93),6,concrete)
-	s.box(-37,-31,-96,-89,7,8,concrete)
-	s.pickups.append({"kind":"health","pos":Vector3(-89,8.8,-63)})
+static func _lamps(s) -> void:
+	for z in [-102.0, -76.0, -50.0, -30.0, 30.0, 50.0, 76.0, 102.0]:
+		Places.lamp(s, Vector3(-9.0, 0, z), 1.0)
+		Places.lamp(s, Vector3(9.0, 0, z), -1.0)
+	for x in range(-128, 129, 32):
+		if absf(x + 24.0) > 6.0:
+			Places.lamp(s, Vector3(x, 0, 103.6), 1.0, true)
+		Places.lamp(s, Vector3(x, 0, -103.6), -1.0, true)
+
+# ---------------------------------------------------------------- the build
+# Each neighbourhood is joined into its own few meshes, so lamps only have to light their own.
+static func _zone(s, whole: Node3D, name: String) -> Node3D:
+	var zone := Node3D.new()
+	zone.name = name
+	whole.add_child(zone)
+	s.root = zone
+	return zone
+
+static func _close(s) -> void:
+	tile_boxes(s.root)
+	s.join_static(s.root)
+
+static func build(s) -> Dictionary:
+	var whole: Node3D = s.root
+	var crowd = preload("res://civilians.gd").new()
+	crowd.name = "KickflipCivilians"
+	whole.add_child(crowd)
+
+	_zone(s, whole, "Streets")
+	_ground(s)
+	_roads(s)
+	circuit(s, 150, 116, tarmac(s), s.m(Color("f2c14e"), 0.0, 0.7, 0.2))
+	bounds(s, 195, 160, brick(s, Color("8a6a66")))
+	path(s, [Vector3(0, 0.2, -116), Vector3(0, 0.2, -66), Vector3(0, 0.2, -63), Vector3(0, 0.2, -39), Vector3(0, 0.2, -24), Vector3(0, 0.2, 24), Vector3(0, 0.2, LANE), Vector3(0, 0.2, 116)], true)
+	path(s, [Vector3(-66, 0.2, -24), Vector3(-55, 0.2, -31), Vector3(-55, 0.2, -63)])
+	path(s, [Vector3(58, 0.2, -24), Vector3(58, 0.2, -39)])
+	_lamps(s)
+	_close(s)
+
+	_zone(s, whole, "Canal")
+	_canal(s)
+	_close(s)
+
+	for part in ["park", "garage", "strip", "warehouse", "plaza", "hall", "frontage"]:
+		var zone := _zone(s, whole, part.capitalize())
+		var kit = Kit.new(zone)
+		kit.shade = 1.0
+		kit.prop_shade = Vector3(0.9, 0.88, 0.86)
+		var places: GDScript = Places
+		places.call(part, s, kit, crowd)
+		tile_boxes(zone)
+		kit.commit()
+		s.join_static(zone)
+
+	_zone(s, whole, "Skyline")
+	skyline(s, 205, 172, false)
+	_close(s)
+	s.root = whole
+	# Ambient traffic keeps to the ring road: the through routes inside are for players.
+	var ring := {}
+	for key: String in s.vnodes:
+		var p: Vector3 = s.vnodes[key]
+		if absf(p.y) < 0.5 and (absf(p.x) > 149.0 or absf(p.z) > 115.0):
+			ring[key] = p
+	var loop: Array = s.vedges.filter(func(e): return ring.has(e[0]) and ring.has(e[1]))
+	return {"portal_spot": Vector3(-12, -5.6, 7), "vehicle_ai_nodes": ring, "vehicle_ai_edges": loop}
