@@ -374,8 +374,8 @@ func physics(delta: float) -> bool:
 		var lift: bool = Input.is_action_pressed("alt_fire")
 		var down: bool = Input.is_action_pressed("crouch")
 		# Off the ground, crouch is the trick key instead: W and S flip, A and D roll.
-		var trick: bool = down and not lift and not ride.grounded
-		var brake: bool = Input.is_action_pressed("jump") or (down and not lift and not trick)
+		var trick: bool = down and not lift   # the vehicle flips only on a fresh press in mid-air
+		var brake: bool = Input.is_action_pressed("jump") or (down and not lift and ride.grounded)
 		ride.drive(delta, input, Input.is_action_pressed("sprint"), brake, lift, -1.0 if down else 1.0, trick)
 	var player: CharacterBody3D = game.player
 	var at: Transform3D = ride.seat_transform(seat)

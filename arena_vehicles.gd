@@ -35,7 +35,6 @@ const MAX_VY := 16.0            # world vertical speed cap: no ramp lip throws i
 const MIN_CLEAR := 0.3          # the hull floor is never let closer to the ground than this
 const AIR_ALIGN := 1.2
 const AIR_TURN := 0.3
-const STEER_RESPONSE := 10.0
 const OVERTURNED := 0.3
 const FLIP_WAIT := 2.0
 const STUCK_WAIT := 3.0
@@ -51,8 +50,6 @@ const FLY_CLIMB := 8.0
 const GLIDE_FALL := 4.0
 const AIR_STEER := 0.8
 const DRIFT_MIN := 4.0
-const AIR_DRIFT_TURN := 3.4   # how fast the nose whips round with the handbrake held in the air
-const AIR_BRAKE := 0.65       # how fast holding the handbrake in the air scrubs speed off
 const ROLL_DECEL := 2.2          # nobody at the wheel: it keeps rolling rather than braking itself
 const WALL_Y := 0.6
 # Taken at speed, ground that falls away steeper than this is a cliff: the vehicle leaves it and
@@ -69,12 +66,29 @@ const TELEPORT := 20.0
 const SNAP_KEEP := 32
 const SLEEP_AFTER := 1.0
 
+# Every handling number is here, per hull, so a new vehicle is a new entry and not a new controller.
+#   steer_response  how quickly the hull takes up the steering
+#   turn, top_loss  turning rate, and the share of it given up by top speed
+#   grip / drift_grip / air_grip / air_drift   sideways grip: driving, handbrake, in flight, in an air drift
+#   drift_assist    extra steering for countersteer on the ground
+#   roll_follow     share of a sideways ground tilt the hull takes (a narrow hull must not follow kerbs)
+#   flight_level    how fast it rights itself in flight
+#   slip_max        widest drift angle full stick asks for in the air (radians)
+#   slip_yaw        fastest the nose may swing to get there (rad/s)
+#   slip_curve      how fast the flight path bends round after the nose in a drift (rad/s)
+#   slip_scrub      share of speed an air drift bleeds per second at a full angle
+#   landing_slide   sideways speed at touchdown that lands fully loose (it then grips up gradually)
+#   crash_glance / crash_head / bump_toss   speed into a wall or another hull that throws it over
+#   drift_trip      sideways speed past which letting go against the lock still trips it
 const SPECS := {
 	"car": {
 		"name": "INTERCEPTOR", "health": 450.0, "mass": 1.0, "ride": 0.7,
 		"top": 44.0, "boost_top": 80.0, "reverse": 12.0, "accel": 23.0, "brake": 30.0, "handbrake": 1.6,
 		"coast": 3.0, "drag": 0.012, "turn": 1.9, "turn_full": 9.0, "top_loss": 0.25,
 		"grip": 7.5, "drift_grip": 0.34, "air_grip": 2.6, "air_drift": 0.18,
+		"steer_response": 10.0, "drift_assist": 0.72, "roll_follow": 0.8, "flight_level": 3.2,
+		"slip_max": 0.95, "slip_yaw": 2.4, "slip_curve": 1.15, "slip_scrub": 0.10, "landing_slide": 12.0,
+		"crash_glance": 34.0, "crash_head": 55.0, "bump_toss": 33.0, "drift_trip": 42.0,
 		"recovery": 1.65, "air_recovery": 1.25, "air_bank": 0.22, "lift_accel": 21.0, "k": 36.0, "c": 6.6, "align": 8.0, "lean": 0.07,
 		"probes": [Vector3(-0.82, 0, -1.6), Vector3(0.82, 0, -1.6), Vector3(-0.82, 0, 1.6), Vector3(0.82, 0, 1.6)],
 		"box": Vector3(2.0, 1.12, 4.5), "box_at": Vector3(0, 0.80, 0),
@@ -85,8 +99,11 @@ const SPECS := {
 	"bike": {
 		"name": "WRAITH", "health": 200.0, "mass": 0.45, "ride": 0.55,
 		"top": 50.0, "boost_top": 90.0, "reverse": 8.0, "accel": 28.0, "brake": 32.0, "handbrake": 2.0,
-		"coast": 3.0, "drag": 0.01, "turn": 3.2, "turn_full": 6.0, "top_loss": 0.2,
+		"coast": 3.0, "drag": 0.01, "turn": 3.0, "turn_full": 6.0, "top_loss": 0.48,
 		"grip": 12.0, "drift_grip": 0.52, "air_grip": 3.8, "air_drift": 0.27,
+		"steer_response": 8.0, "drift_assist": 0.55, "roll_follow": 0.2, "flight_level": 4.5,
+		"slip_max": 0.80, "slip_yaw": 2.8, "slip_curve": 1.5, "slip_scrub": 0.12, "landing_slide": 9.0,
+		"crash_glance": 38.0, "crash_head": 58.0, "bump_toss": 37.0, "drift_trip": 46.0,
 		"recovery": 2.6, "air_recovery": 1.95, "air_bank": 0.68, "lift_accel": 30.0, "k": 49.0, "c": 8.4, "align": 10.0, "lean": 0.8,
 		"probes": [Vector3(0, 0, -1.05), Vector3(-0.26, 0, 0.9), Vector3(0.26, 0, 0.9)],
 		"box": Vector3(0.64, 0.66, 2.9), "box_at": Vector3(0, 0.55, -0.15),
@@ -161,7 +178,7 @@ func setup(game_ref, info: Dictionary) -> void:
 	for i in list.size():
 		var entry: Dictionary = list[i]
 		var kind := String(entry.get("kind", CAR))
-		if kind != CAR and kind != BIKE:
+		if not SPECS.has(kind):
 			kind = CAR
 		var ride: float = SPECS[kind]["ride"]
 		var pos: Vector3 = entry.get("pos", Vector3.ZERO)
@@ -369,6 +386,9 @@ class HoverVehicle extends CharacterBody3D:
 	var flips_landed := 0
 	var _righting := false
 	var _tumble_time := 0.0
+	var _air_time := 0.0             # seconds clear of the ground
+	var _trick_ready := false        # the trick key has been let go since it was last used on the ground
+	var _was_air := false
 	var _roof_time := 0.0
 	var _turned := 0.0
 	var _trick := false
@@ -518,10 +538,17 @@ class HoverVehicle extends CharacterBody3D:
 		var up := b.y
 		var upright := up.dot(Vector3.UP)
 		_probe(b, upright)
-		# A flip trick: off the ground, the trick key and a direction throw it over.
-		if driven and _trick and not tumbling and not grounded and (absf(throttle) > 0.3 or absf(steer) > 0.3):
+		# A flip trick: well off the ground, a fresh press of the trick key with a direction throws it
+		# over. The same key is the ground handbrake, so holding it across a bump must not.
+		_air_time = 0.0 if grounded else _air_time + dt
+		if not driven or not _trick:
+			_trick_ready = true
+		elif grounded:
+			_trick_ready = false
+		if driven and _trick and _trick_ready and not tumbling and _air_time > 0.2 and (absf(throttle) > 0.3 or absf(steer) > 0.3):
 			toss(Vector3.ZERO, velocity.y)
 			_tricking = true
+			_trick_ready = false
 		if tumbling:
 			_tumble(dt, throttle, steer, brake and driven, driven)
 			return
@@ -534,8 +561,14 @@ class HoverVehicle extends CharacterBody3D:
 		var new_up := up
 		if upright > OVERTURNED:
 			var target := ground_normal if grounded and not flying else Vector3.UP
+			if grounded and not flying:
+				# Keep the slope fore and aft, take only part of a sideways tilt.
+				var side := b.x - Vector3.UP * b.x.y
+				if side.length_squared() > 0.01:
+					side = side.normalized()
+					target = (target - side * target.dot(side) * (1.0 - float(spec.roll_follow))).normalized()
 			# Faster at speed: at 34 m/s the foot of a 20 degree ramp is behind you in a tenth of a second.
-			var rate: float = float(spec["align"]) + 0.6 * absf(velocity.dot(-b.z)) if grounded else AIR_ALIGN
+			var rate: float = float(spec["align"]) + 0.6 * absf(velocity.dot(-b.z)) if grounded else (float(spec.flight_level) if flying or gliding else AIR_ALIGN)
 			new_up = up.lerp(target, 1.0 - exp(-rate * dt)).normalized()
 		var along := velocity.dot(-b.z)
 		var air := flying or not grounded
@@ -555,10 +588,12 @@ class HoverVehicle extends CharacterBody3D:
 		# nose back towards the velocity vector faster than adding more slip.
 		var reverse := along < -0.1 and _slide < 0.05
 		var counter := steer * sideways > 0.0 and absf(sideways) > 1.0
-		reach *= 1.0 + (0.95 if counter else 0.72) * _slide
+		reach *= 1.0 + float(spec.drift_assist) * (1.3 if counter else 1.0) * _slide
 		if air:
-			reach = lerpf(reach * (AIR_STEER if flying or gliding else AIR_TURN), AIR_DRIFT_TURN, _slide)
+			reach = minf(reach, 1.0) * (AIR_STEER if flying or gliding else AIR_TURN)
 		var turn_to := -steer * float(spec.turn) * reach * (-1.0 if reverse else 1.0)
+		if drifting and air:
+			turn_to = _air_drift_turn(b, steer)
 		# Donuts: handbrake and throttle from a near standstill swing the tail round.
 		if driven and brake and grounded and throttle > 0.4 and absf(steer) > 0.4 and planar < 9.0:
 			turn_to = -steer * float(spec.turn) * 2.1
@@ -568,7 +603,7 @@ class HoverVehicle extends CharacterBody3D:
 			drift_charge = minf(2.4, drift_charge + dt)
 		elif was_drifting and not drifting:
 			# Snapping out of a huge slide against the lock trips it over.
-			if not air and absf(sideways) > 27.0 and steer * sideways > 0.3 * absf(sideways):
+			if not air and absf(sideways) > float(spec.drift_trip) and steer * sideways > 0.3 * absf(sideways):
 				toss(fwd_of(b) * signf(sideways) * 8.5, 6.0)
 			elif not air and drift_charge > 0.6:
 				# It grips and fires off where the nose points, faster than it came in.
@@ -583,7 +618,7 @@ class HoverVehicle extends CharacterBody3D:
 		_kick = maxf(0.0, _kick - dt)
 		if upright <= OVERTURNED:
 			turn_to = 0.0
-		var response := STEER_RESPONSE + (6.0 * _slide if counter else 0.0)
+		var response: float = float(spec.steer_response) + (6.0 * _slide if counter else 0.0)
 		yaw_rate = lerpf(yaw_rate, turn_to, 1.0 - exp(-response * dt))
 		var fwd := -b.z
 		fwd -= new_up * fwd.dot(new_up)
@@ -596,6 +631,14 @@ class HoverVehicle extends CharacterBody3D:
 		var v := velocity
 		var g := Vector3.DOWN * GRAVITY
 		if grounded and not flying:
+			# Coming down sideways lands loose and grips up over a moment, keeping the speed,
+			# instead of the tyres biting at once.
+			if _was_air:
+				var side_speed := absf(v.dot(right))
+				if side_speed > 3.0:
+					_slide = maxf(_slide, minf(1.0, side_speed / float(spec.landing_slide)))
+				yaw_rate = clampf(yaw_rate, -1.5, 1.5)
+			_was_air = false
 			if on_cushion and not lift:
 				fly_meter = minf(fly_max, fly_meter + FLY_REFILL * dt)
 			# In the hull's frame: forward, sideways and along its up. The velocity turns with the
@@ -625,16 +668,15 @@ class HoverVehicle extends CharacterBody3D:
 			var level := Vector3(fwd.x, 0, fwd.z).normalized()
 			var cross_axis := level.cross(Vector3.UP)
 			var powered := flying or gliding
+			_was_air = true
 			# A launch keeps its ballistic path unless the pilot commands
 			# thrust or drift. Boost uses the same tank and kick in either medium.
-			if powered or _slide > 0.0 or burst or drifting:
+			if drifting:
+				v = _air_drift_velocity(v, level, throttle, burst, dt, driven)
+			elif powered or _slide > 0.0 or burst:
 				var motion := _traction(v.dot(level), v.dot(cross_axis), true, dt)
-				var f := _drive_speed(motion.x, throttle, burst, brake and driven, dt, driven)
+				var f := _drive_speed(motion.x, throttle, burst, false, dt, driven)
 				v = level * f + cross_axis * motion.y + Vector3.UP * v.y
-				if drifting:
-					var shed := exp(-AIR_BRAKE * _slide * dt)
-					v.x *= shed
-					v.z *= shed
 			else:
 				_was_boosting = false
 				boosting = false
@@ -669,6 +711,41 @@ class HoverVehicle extends CharacterBody3D:
 		_prev_forward = nf
 		_watch(dt, throttle)
 		_contain()
+
+	# The angle from the way it is going round to the way it points, about the world's up.
+	func _slip_of(v: Vector3, nose: Vector3) -> float:
+		var way := Vector3(v.x, 0.0, v.z)
+		var flat := Vector3(nose.x, 0.0, nose.z)
+		if way.length() < 4.0 or flat.length_squared() < 0.01:
+			return 0.0
+		return way.signed_angle_to(flat, Vector3.UP)
+
+	# An air drift is flown by its angle: the stick asks for one, the nose swings there at a limited
+	# rate and then turns with the flight path. Stick centred holds what you have.
+	func _air_drift_turn(b: Basis, steer: float) -> float:
+		var most: float = spec.slip_max
+		var limit_rate: float = spec.slip_yaw
+		if Vector2(velocity.x, velocity.z).length() < 6.0:
+			return -steer * limit_rate
+		var slip := _slip_of(velocity, -b.z)
+		var want := clampf(slip, -most, most)
+		if absf(steer) > 0.1:
+			want = -steer * most
+		var path := float(spec.slip_curve) * clampf(slip / most, -1.0, 1.0)
+		return path + clampf((want - slip) * 4.0, -limit_rate, limit_rate)
+
+	# The flight path bends after the nose and the speed stays, bar a little scrub. The handbrake
+	# itself takes nothing off up here; throttle, boost and reverse still work along the path.
+	func _air_drift_velocity(v: Vector3, nose: Vector3, throttle: float, burst: bool, dt: float, driven: bool) -> Vector3:
+		var way := Vector3(v.x, 0.0, v.z)
+		var speed_now := way.length()
+		if speed_now < 2.0:
+			way = nose
+		var slip := _slip_of(v, nose)
+		way = way.normalized().rotated(Vector3.UP, clampf(slip / float(spec.slip_max), -1.0, 1.0) * float(spec.slip_curve) * dt)
+		var next := maxf(0.0, _drive_speed(speed_now, throttle, burst, false, dt, driven))
+		next *= exp(-float(spec.slip_scrub) * absf(sin(slip)) * dt)
+		return way * next + Vector3.UP * v.y
 
 	# Apply grip to the lateral component only. While the grip comes back
 	# transfer part of the lost lateral energy into roll in the new heading.
@@ -916,7 +993,7 @@ class HoverVehicle extends CharacterBody3D:
 				"frame": Engine.get_physics_frames()}
 			# A real crash throws the hull, but it takes real speed now: these used to
 			# trip at half of top speed, which made every wall a roll.
-			if (into > 27.0 and square < 0.6) or into > 48.0:
+			if (into > float(spec.crash_glance) and square < 0.6) or into > float(spec.crash_head):
 				velocity += flat_n * into * 0.35
 				toss(flat_n.cross(Vector3.UP) * clampf(into * 0.28, 5.0, 9.5), clampf(into * 0.26, 4.0, 8.5))
 				break
@@ -943,7 +1020,7 @@ class HoverVehicle extends CharacterBody3D:
 		_bump_wait = 0.25
 		other._bump_wait = 0.25
 		wake()
-		if closing > 26.0:
+		if closing > maxf(float(spec.bump_toss), float(other.spec.bump_toss)):
 			# The lighter one goes over (both, between equals) — but only a real hit.
 			if m1 <= m2:
 				toss(Vector3.UP.cross(nrm) * closing * 0.24, 5.5)

@@ -229,6 +229,12 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
   - `energy` is its own pickup kind.
   - An unknown kind logs a warning and isn't taken.
 
+## Vehicles
+
+- Handling numbers are all in `SPECS` (`arena_vehicles.gd`); [docs/vehicles/HANDLING.md](docs/vehicles/HANDLING.md) says what each does and how to add a hull.
+- An air drift (Space in flight) is flown by its angle: the stick asks for one, the flight path bends after the nose, speed is kept. A flip needs a fresh press of crouch well off the ground, because crouch is also the ground handbrake.
+- `tools/handling_check.gd` is strict (drift angle, momentum, no snap on release, stunts, kerbs, landings). `tools/handling_shot.gd` captures the flight-drift sequence (`--screen 1`). Neither says whether it feels good.
+
 ## Rules
 
 - World generation stays deterministic: seed every random number generator from position or IDs.
@@ -272,6 +278,7 @@ Run them all with `bash tools/run_tests.sh`: it exits 1 if any strict test fails
 | `tools/arena_play.gd` | bots in arenas | One bot and a parked player on each of the five maps for 60 s of game time at 4x: the bot spawns, closes on the far corner, gets off the ground (the Helix pit floor, the Yard's deck over the lanes, the Basin's outer platform), uses no jump pads but walks every ramp, is never stuck, and never falls below the map. Measured, not inferred from the graph. |
 | `tools/deck16_play.gd` | bots in arenas | Deck16 only: graph checks that every spawn has a directed route to the sniper ledge, teleporter inlet/outlet, lift top and arena centre, then four gameplay scenarios (45 s at 4x each) from the southern high spawn, the drop-only PlayerStart5 ledge, PlayerStart17 and the west spawn. Measured from the body, like `arena_play`. |
 | `tools/commute_check.gd` | civilians | Sweeps 130 s of the train schedule with no scene: commuters board while the doors are open, ride with the carriage, alight on a later visit, never teleport while visible, never reappear through closed doors and are never seen vanishing from an open carriage. Both stations, board and alight both proven. |
+| `tools/handling_check.gd` | physics + logic | Car and bike on a flat test floor through `drive()`: flight, air drift angle and momentum, no snap on release, barrel roll and front flip, ground drift onset and recovery, full lock, kerb, landing out of a drift, no accidental flip from a held crouch. Headless: says nothing about how it feels. |
 | `tools/weather_check.gd` | logic + physics | The three districts' weather: deterministic and smooth schedule, day cycle, drying, roofed spots stay dry, night brightens signs, a map without weather gets its sky back, room settings. Headless: says nothing about how it looks. |
 | `tools/deck16_lift_check.gd` | gameplay | Deck16 only: the player rides a twin lift to the top (peak gain, grounded at top, no launch), teleports inlet→outlet, and takes slime damage standing in a hazard box. |
 

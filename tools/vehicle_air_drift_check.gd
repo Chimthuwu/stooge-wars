@@ -1,7 +1,7 @@
 extends SceneTree
 
 # The handbrake (Space) held mid-air: the hull should break into a slide, swing
-# its nose round and scrub speed, exactly as it does on the ground — driven
+# its nose off the line of travel and carry its speed (tools/handling_check.gd has the rest) — driven
 # through the car's own drive() while ballistic (no lift, no boost).
 const MapCatalog := preload("res://map_catalog.gd")
 
@@ -72,11 +72,13 @@ func _physics_process(_delta: float) -> bool:
 			if frame == 60:
 				_check("still sliding mid-air a second later", car.drifting and not car.grounded)
 				var speed := Vector2(car.velocity.x, car.velocity.z).length()
-				_check("the air handbrake scrubs speed (%.1f -> %.1f m/s)" % [start_speed, speed], speed < start_speed - 4.0)
+				_check("the drift keeps its momentum (%.1f -> %.1f m/s)" % [start_speed, speed], speed > start_speed * 0.85)
 				var fwd: Vector3 = -car.global_transform.basis.z
 				fwd.y = 0.0
 				var turned := rad_to_deg(acos(clampf(fwd.normalized().dot(start_fwd), -1.0, 1.0)))
-				_check("and whips the nose round (%.0f degrees)" % turned, turned > 45.0)
+				_check("and swings the nose round without spinning (%.0f degrees)" % turned, turned > 45.0 and turned < 130.0)
+				var off := rad_to_deg(acos(clampf(fwd.normalized().dot(Vector3(car.velocity.x, 0, car.velocity.z).normalized()), -1.0, 1.0)))
+				_check("the nose stays off the line of travel (%.0f degrees of drift)" % off, off > 20.0 and off < 70.0)
 				phase = 3
 				frame = 0
 		3:

@@ -140,7 +140,9 @@ func _physics_process(_delta: float) -> bool:
 		3:
 			_check("the HUD offers the car to a player beside it", riding.hint.contains("INTERCEPTOR"))
 			_press_use()
-			wait = 3
+			# Long enough for a rendered frame too: the camera moves in _process, and one slow frame
+			# can swallow several physics ticks.
+			wait = 12
 			phase = 4
 		4:
 			_check("the use key puts you in the driver's seat", riding.riding() and riding.ride == car and riding.seat == 0)
@@ -255,14 +257,17 @@ func _physics_process(_delta: float) -> bool:
 			# A bot takes a vehicle when its target is far, and drives it.
 			if bot:
 				# You stand at the spawn farthest from the car: well worth a drive.
-				var far_spot: Vector3 = game.arena_info.spawn_points[0]
+				# A bot walks, rather than drives, to a target on a level no road reaches (over 3 m up),
+				# so the spot has to be one a car can actually head for.
+				var far_spot: Vector3 = car.global_position
 				for point in game.arena_info.spawn_points:
-					if point.distance_to(car.global_position) > far_spot.distance_to(car.global_position):
+					if point.y - car.global_position.y <= 2.0 and point.distance_to(car.global_position) > far_spot.distance_to(car.global_position):
 						far_spot = point
 				game.player.global_position = far_spot
 				bot.player = game.player
 				bot.bot.global_position = car.safe_exit(0) if car.safe_exit(0) != Vector3.INF else car.global_position + Vector3(3, 0, 0)
-				riding.bot_plans.erase(bot.id)
+				# Looking for a ride now, before it has walked away from the car we stood it beside.
+				riding.bot_plans[bot.id] = {"wait": 0.0, "route": [], "route_wait": 0.0, "stuck": 0.0, "last": Vector3.ZERO}
 				set_meta("starts", riding.manager.all().map(func(v): return v.global_position))
 			wait = 60 * 25
 			phase = 18
