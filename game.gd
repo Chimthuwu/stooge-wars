@@ -79,18 +79,23 @@ const STOP_FRICTION := [30.0, 55.0]
 const LAND_KEEP := [0.55, 0.2]      # share of speed kept on touchdown with no keys held
 const LAND_COAST := [6.0, 3.0]      # and never more than this
 
-# Weapons: 0 rifle, 1 launcher, 2 flak cannon, 3 sniper, 4 laser.
-const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "LASER", "NAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN", "SUPER NAILGUN", "PUMP SHOTGUN", "FLAMETHROWER", "LIGHTNING GUN", "SHRINKER", "FREEZER"]
+# Weapons: 0 rifle, 1 launcher, 2 flak cannon, 3 sniper, 4 pulse rifle (kind "laser") ... 21 beam cannon.
+const Energy := preload("res://energy.gd")
+const Shrinking := preload("res://shrinking.gd")
+const Guns := preload("res://gun_kit.gd")
+const ShotArt := preload("res://shot_art.gd")
+const Burning := preload("res://burning.gd")
+const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "PULSE RIFLE", "NAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN", "SUPER NAILGUN", "PUMP SHOTGUN", "FLAMETHROWER", "LIGHTNING GUN", "SHRINKER", "FREEZER", "HELLION BEAM CANNON"]
 const PORTAL_GUN := 14   # its own gun: LMB places portal A, RMB (alt fire) portal B
 const DEV_SECRET_CODE := "#STOOGEDEVuwu"
 const WEAPON_KINDS := {"launcher": 1, "shotgun": 2, "sniper": 3, "laser": 4, "rail": 5, "nailer": 6, "arc": 7, "grenade": 8, "plasma": 9, "saw": 10, "sticky": 11, "glaive": 12, "thump": 13, "supernail": 15,
-	"pump": 16, "flame": 17, "lightning": 18, "shrink": 19, "freeze": 20}
-const WEAPON_AMMO := [-1, 8, 12, 6, 70, 6, 60, 14, 8, 3, 10, 6, 12, 8, -1, 40, 8, 240, 12, 6, 6]   # open worlds: what one pickup gives
-const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210, 18, 180, 42, 24, 9, 30, 18, 36, 24, -1, 120, 24, 480, 36, 18, 18]
+	"pump": 16, "flame": 17, "lightning": 18, "shrink": 19, "freeze": 20, "beam": 21}
+const WEAPON_AMMO := [-1, 8, 12, 6, 70, 6, 60, 14, 8, 3, 10, 6, 12, 8, -1, 40, 8, 240, 12, 6, 6, 100]   # open worlds: what one pickup gives
+const WEAPON_AMMO_MAX := [-1, 24, 36, 18, 210, 18, 180, 42, 24, 9, 30, 18, 36, 24, -1, 120, 24, 480, 36, 18, 18, 300]
 const WEAPON_RESPAWN := 7.0
 # Right-click alternate fire, one line per gun (shown in the HUD on weapon switch).
 # LMB fire, RMB alt fire, MMB aim/scope, wheel cycles (settings.gd defaults).
-const ALT_HINTS := ["3-ROUND BURST", "AIRBURST ROCKET / DETONATE", "CONCENTRATED SLUG", "HOLD TO AIM / SCOPE", "CHARGED DISCHARGE (HOLD)", "OVERCHARGE PIERCE x5", "FOCUSED STREAM", "DOUBLE CHAIN", "SHORT-FUSE GRENADE", "RAPID PLASMA BOLTS", "AREA-DENIAL DISC", "DETONATE MINES", "RECALL ALL BLADES", "RADIAL PULSE", "PLACE PORTAL B", "3-NAIL SUPER BURST", "NONE", "NONE", "NONE", "NONE", "NONE"]
+const ALT_HINTS := ["3-ROUND BURST", "AIRBURST ROCKET / DETONATE", "CONCENTRATED SLUG", "HOLD TO AIM / SCOPE", "CHARGED PULSE (HOLD)", "OVERCHARGE PIERCE x5", "FOCUSED STREAM", "DOUBLE CHAIN", "SHORT-FUSE GRENADE", "RAPID PLASMA BOLTS", "AREA-DENIAL DISC", "DETONATE MINES", "RECALL ALL BLADES", "RADIAL PULSE", "PLACE PORTAL B", "3-NAIL SUPER BURST", "NONE", "NONE", "NONE", "NONE", "NONE", "OVERLOAD BURST"]
 const RIFLE_DAMAGE := 22    # 5 shots, 0.88 s: the baseline every pickup should beat somehow
 # The starter gun is the original ion rifle. The short ion pistol (gun_kit.pistol, green tracer, its own
 # muzzle) is kept for later: set this to true to make it the starter sidearm again. Nothing else changes.
@@ -99,14 +104,11 @@ const SNIPER_DAMAGE := 100  # health never goes over 100, so this is always a on
 const SNIPER_WAIT := 1.4
 const SNIPER_FOV := 20.0
 const SNIPER_RANGE := 600.0
-# The laser is a held beam. It bites (and spends one round) every LASER_TICK, which is
-# also how often the others are told about it.
 const ROCKET_DAMAGE := 85
 const ROCKET_RADIUS := 4.0
-const LASER_TICK := 0.15
-const LASER_DAMAGE := 15
+# The pulse rifle's charged alternate fire: a hitscan lance of the same amber energy.
 const LASER_RANGE := 55.0
-const LASER_COLOR := Color(0.1, 0.75, 1.0)
+const LASER_COLOR := Color(1.0, 0.6, 0.1)
 const COYOTE_TIME := 0.10
 const JUMP_BUFFER_TIME := 0.12
 # Preview regression checklist for every milestone: coyote 0.10s, jump buffer
@@ -259,9 +261,12 @@ var charge_orb: Node3D
 var remote_rockets: Array = []
 var viewmodel_laser: Node3D
 var laser_glow_mat: StandardMaterial3D
-var laser_beam: Node3D           # your own beam, shown while fire is held
-var laser_hum: AudioStreamPlayer
-var remote_beams: Dictionary = {}  # sender id -> {node, from, dir, left}
+var viewmodel_cannon: Node3D
+var arms := Energy.new()       # pulse rifle and beam cannon (energy.gd)
+var shrinking := Shrinking.new() # who is small, and stepping on them (shrinking.gd)
+var remote_bolt_gun := 0         # which gun the last bot shot from another machine came from
+var burning := Burning.new()     # who is on fire (burning.gd)
+var shot_art := ShotArt.new()    # flames, tracers, blades and the rest in flight (shot_art.gd)
 var scoped := false
 var scope_overlay: Control
 var viewmodel_sniper: Node3D
@@ -416,6 +421,10 @@ func _set_portal_module(on: bool) -> void:
 		_switch_weapon_model(0)
 
 func _ready() -> void:
+	arms.setup(self)
+	shrinking.setup(self)
+	shot_art.setup(self)
+	burning.setup(self)
 	_prepare_effects()
 	# Arena checks can place the expanded Vault pickups before the first spawn refill.
 	owned.resize(WEAPON_NAMES.size())
@@ -585,7 +594,8 @@ func _process(delta: float) -> void:
 			glide_audio.stop()
 	
 	_update_scope()
-	_update_laser(delta)
+	arms.update(delta)
+	shot_art.update(delta)
 	_update_landing_marker()
 	riding.frame(delta)
 	_third_person_frame(delta)
@@ -709,8 +719,24 @@ func _set_crouch(wanted: bool) -> void:
 		return
 	crouching = wanted
 	var capsule: CapsuleShape3D = player_shape.shape
-	capsule.height = CROUCH_HEIGHT if crouching else STAND_HEIGHT
+	capsule.height = (CROUCH_HEIGHT if crouching else STAND_HEIGHT) * _size()
 	player_shape.position.y = capsule.height * 0.5
+
+func _size() -> float:
+	return Shrinking.SCALE if shrinking.is_small(mp.me()) else 1.0
+
+# shrinking.gd: your own body gets small or comes back. Under a low ceiling you come back crouched.
+func set_small(small: bool) -> void:
+	if not is_instance_valid(player_shape):
+		return
+	var capsule: CapsuleShape3D = player_shape.shape
+	if not small and not crouching and player.test_move(player.global_transform, Vector3.UP * (STAND_HEIGHT * (1.0 - Shrinking.SCALE))):
+		crouching = true
+	capsule.radius = 0.38 * (Shrinking.SCALE if small else 1.0)
+	capsule.height = (CROUCH_HEIGHT if crouching else STAND_HEIGHT) * (Shrinking.SCALE if small else 1.0)
+	player_shape.position.y = capsule.height * 0.5
+	if small:
+		_feedback("SHRUNK - DON'T GET STEPPED ON", 2.5, 3)
 
 func _start_slide() -> void:
 	slide_direction = Vector3(player.velocity.x, 0, player.velocity.z).normalized()
@@ -785,16 +811,21 @@ func _fire_selected() -> void:
 	if selected_weapon == PORTAL_GUN:
 		_shoot_portal(0)
 		return
+	if selected_weapon == Energy.CANNON:
+		return   # the beam runs on the trigger itself, in energy.gd
 	if selected_weapon >= Extras.FIRST:
 		extras.fire(selected_weapon)
 		return
-	[_fire, _fire_rocket, _fire_flak, _fire_sniper, _fire_laser][selected_weapon].call()
+	[_fire, _fire_rocket, _fire_flak, _fire_sniper, arms.fire_pulse][selected_weapon].call()
 
 func _fire_alt_selected() -> void:
 	if invasion.active and invasion.down:
 		return
 	if selected_weapon == PORTAL_GUN:
 		_shoot_portal(1)
+		return
+	if selected_weapon == Energy.CANNON:
+		arms.overload()
 		return
 	if selected_weapon >= Extras.FIRST:
 		extras.alt_fire(selected_weapon)
@@ -881,7 +912,7 @@ func _laser_alt_release() -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var end: Vector3 = from + forward * LASER_RANGE * 1.35 if hit.is_empty() else hit.position
 	var muzzle := from + basis * Vector3(0.2 * (1.0 - aim_blend), -0.19, -0.75)
-	_spawn_tracer_beam(muzzle, end)
+	_spawn_tracer_beam(muzzle, end, false, Energy.AMBER)
 	if not hit.is_empty():
 		_spawn_impact_sparks(end, hit.get("normal", Vector3.UP), false)
 		if sky_world and is_instance_valid(sky_world):
@@ -907,8 +938,11 @@ func _fire_flak_alt() -> void:
 	for index in range(flak_pellets.size() - 1, -1, -1):
 		if flak_pellets[index].node == pellet:
 			flak_pellets.remove_at(index)
-	pellet.global_position = origin
+	pellet.global_position = origin + direction * 0.8
+	pellet.scale = Vector3.ONE * 2.6
+	pellet.look_at(origin + direction * 2.0, Vector3.UP if absf(direction.y) < 0.98 else Vector3.RIGHT)
 	pellet.visible = true
+	shot_art.blast(_viewmodel_muzzle(viewmodel_flak, 2), direction, true)
 	flak_pellets.append({"node": pellet, "velocity": direction * 65.0, "life": 1.4, "bounces": 0, "origin": origin, "distance": 0.0, "burst": {"hitmarker": false}, "slug": true})
 	_update_hud()
 
@@ -953,7 +987,7 @@ func _update_stance(delta: float) -> void:
 	camera.fov = lerpf(camera.fov, lerpf(wide, zoom, aim_blend), minf(1.0, delta * 14.0))
 	# In third person the camera is placed behind you each frame instead (below).
 	if not (third_person and not riding.riding()):
-		camera.position.y = move_toward(camera.position.y, CROUCH_EYE if crouching else STAND_EYE, delta * 4.5)
+		camera.position.y = move_toward(camera.position.y, (CROUCH_EYE if crouching else STAND_EYE) * _size(), delta * 4.5)
 
 # The right stick turns the view like the mouse does. Radians a second at full tilt = sensitivity.
 func _look_with_stick(delta: float) -> void:
@@ -976,6 +1010,8 @@ func _physics_process(delta: float) -> void:
 			_place_pickups()
 	if game_state != "playing":
 		return
+	shrinking.update(delta)
+	burning.update(delta)
 	if invasion.active:
 		invasion.tick(delta)
 		if invasion.down:
@@ -1244,6 +1280,8 @@ func _third_person_frame(delta: float) -> void:
 	if is_instance_valid(tp_body):
 		tp_body.global_transform = player.global_transform
 		Fighter.animate(tp_parts, tp_walk, player.velocity, delta)
+		Guns.hold(tp_parts.get("gun"), selected_weapon)
+	tp_body.scale = Vector3.ONE * _size()
 	var pivot := Vector3(0, STAND_EYE, 0)
 	var wanted: Vector3 = pivot + Basis(Vector3.RIGHT, camera.rotation.x) * Vector3(0, 0.55, TP_DISTANCE)
 	# Keep the camera out of walls: pull it in along the line from your head.
@@ -1939,6 +1977,13 @@ func _cue_params(kind: String) -> Dictionary:
 		"rocket": freq = 85.0; duration = 0.48; grit = 0.48; drop = 80.0; gain = 0.62
 		"sniper": freq = 150.0; duration = 0.75; grit = 0.5; drop = 150.0; gain = 0.80
 		"laser": freq = 440.0; duration = 0.2; grit = 0.2; drop = -200.0; gain = 0.30
+		"pulse": freq = 760.0; duration = 0.11; grit = 0.12; drop = 3600.0; gain = 0.36
+		"beam": freq = 210.0; duration = 0.14; grit = 0.6; drop = -100.0; gain = 0.3
+		"overload": freq = 120.0; duration = 0.55; grit = 0.35; drop = -700.0; gain = 0.6
+		"overheat": freq = 620.0; duration = 0.5; grit = 0.85; drop = 700.0; gain = 0.4
+		"shrink": freq = 1300.0; duration = 0.42; grit = 0.08; drop = 2600.0; gain = 0.5
+		"ignite": freq = 160.0; duration = 0.5; grit = 0.95; drop = -240.0; gain = 0.45
+		"squash": freq = 95.0; duration = 0.3; grit = 0.85; drop = 190.0; gain = 0.85
 		"sniper_bolt": freq = 900.0; duration = 0.09; grit = 0.7; drop = 2500.0; gain = 0.30
 		"flak": freq = 65.0; duration = 0.52; grit = 0.55; drop = 60.0; gain = 0.70
 		"pellet_bounce": freq = 1550.0; duration = 0.09; grit = 0.48; drop = 900.0; gain = 0.25
@@ -1999,7 +2044,7 @@ func _rifle_sound() -> AudioStreamWAV:
 		phase += TAU * (55.0 + 150.0 * exp(-t * 38.0)) / RATE
 		var noise := randf_range(-1.0, 1.0)
 		tail = lerpf(tail, noise, 0.18)
-		var sample := noise * exp(-t * 90.0) * 0.9 + sin(phase) * exp(-t * 20.0) * 1.1 + tail * exp(-t * 17.0) * 0.8
+		var sample := noise * exp(-t * 90.0) * 0.9 + sin(phase) * exp(-t * 20.0) * 1.1 + tail * exp(-t * 17.0) * 0.8 + sin(TAU * (900.0 * t + 420.0 * (1.0 - exp(-t * 30.0)) / 30.0)) * exp(-t * 34.0) * 0.55
 		# Driven into a soft limit, which is what makes it punch.
 		data.encode_s16(i * 2, int(tanh(sample * 1.8) * 22000.0 * minf(1.0, (0.24 - t) * 25.0)))
 	var stream := AudioStreamWAV.new()
@@ -2012,7 +2057,7 @@ func _rifle_sound() -> AudioStreamWAV:
 func _prepare_effects() -> void:
 	for kind in ["hook","scorch","hole","fireball","cyan_flash","smoke","amber_flash","drum","shard","spark","glow"]:
 		TextureFactory.sprite(kind)
-	for kind in ["laser","sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield","portal_fire","portal_open","portal_through","portal_fail","boing1","boing2","boing3","trap_warn","growl","gore","announce","announce_big","skull_take","skull_drop"]:
+	for kind in ["laser","sniper","sniper_bolt","rifle","rocket","flak","pellet_bounce","impact","blast","damage","pickup","elimination","victory","defeat","jump_pad","double_jump","dodge","grapple_fire","grapple_attach","grapple_release","glide","mantle","switch","bot_plasma","hitmarker","shield","portal_fire","portal_open","portal_through","portal_fail","boing1","boing2","boing3","trap_warn","growl","gore","announce","announce_big","skull_take","skull_drop","pulse","beam","overload","overheat","shrink","squash","ignite"]:
 		_cue_sound(kind)
 
 func _play_cue(kind: String) -> void:
@@ -2329,7 +2374,7 @@ func _spawn_elimination_burst(pos: Vector3, is_bot: bool) -> void:
 		rise.chain().tween_callback(smoke.queue_free)
 	
 # The ion tracer. The starter rifle fires cyan; the optional pistol (STARTER_PISTOL) fires green (acid).
-func _spawn_tracer_beam(from: Vector3, to: Vector3, green := false) -> void:
+func _spawn_tracer_beam(from: Vector3, to: Vector3, green := false, tint := Color(0, 0, 0, 0)) -> void:
 	var dist := from.distance_to(to)
 	if dist < 0.15:
 		return
@@ -2344,6 +2389,10 @@ func _spawn_tracer_beam(from: Vector3, to: Vector3, green := false) -> void:
 	beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	beam_mat.albedo_color.a = 0.92
+	if tint.a > 0.0:
+		beam_mat = beam_mat.duplicate()
+		beam_mat.albedo_color = tint.lightened(0.45)
+		beam_mat.emission = tint
 	beam.material_override = beam_mat
 	
 	add_child(beam)
@@ -2359,7 +2408,7 @@ func _spawn_tracer_beam(from: Vector3, to: Vector3, green := false) -> void:
 	sheath_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sheath_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sheath_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	sheath_mat.albedo_color = Color(0.3, 0.9, 0.2, 0.26) if green else Color(0.68, 0.2, 0.09, 0.28)
+	sheath_mat.albedo_color = Color(0.3, 0.9, 0.2, 0.26) if green else (Color(tint, 0.3) if tint.a > 0.0 else Color(0.05, 0.42, 0.95, 0.26))
 	sheath.material_override = sheath_mat
 	beam.add_child(sheath)
 	
@@ -2634,11 +2683,89 @@ func _with_weapons(specs: Array, fighters: int) -> Array:
 		list.append({"pos": spots[best], "kind": kind})
 		spots.remove_at(best)
 		have[kind] = int(have.get(kind, 0)) + 1
+	_spread_guns(list, sequence, need)
 	var module := _portal_spot()
 	if module != Vector3.INF:
 		list.append({"pos": module, "kind": "portal"})
 	_add_bonus_thumper(list)
 	return list
+
+# Big maps: no walkable neighbourhood is left without a gun, and every arena gets a beam cannon
+# somewhere worth going to. Candidates are the map's own nav points and weapon spots, so each one
+# can be walked to; the choice depends only on the map, so every machine agrees.
+const GUN_GAP := 55.0      # fill until no candidate is farther than this from a gun
+const GUN_FILL_MAX := 30
+func _spread_guns(list: Array, sequence: Array, given: int) -> void:
+	if arena_choice >= SKY or list.is_empty():
+		return
+	# One pulse rifle stays a pulse rifle whatever extras.swap() does with the others.
+	var pulses := list.filter(func(spec): return spec.kind == "laser")
+	if pulses.is_empty():
+		for spec in list:
+			if WEAPON_KINDS.has(spec.kind) and not spec.get("fixed", false) and spec.kind != "sniper":
+				spec.kind = "laser"
+				spec.fixed = true
+				break
+	else:
+		pulses[0].fixed = true
+	var guns: Array = list.filter(func(spec): return WEAPON_KINDS.has(spec.kind)).map(func(spec): return spec.pos)
+	var space := get_world_3d().direct_space_state
+	var candidates: Array = []
+	var raw: Array = arena_info.get("weapon_spots", []).duplicate()
+	raw.append_array(arena_info.get("nav_nodes", {}).values())
+	for point in raw:
+		var floor_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.6, point + Vector3.DOWN * 2.0, 1))
+		if floor_hit.is_empty() or not (floor_hit.collider is StaticBody3D) or floor_hit.normal.y < 0.9:
+			continue
+		var at: Vector3 = floor_hit.position + Vector3.UP * 0.7
+		if at.y < void_y + 1.0 or jump_pads.any(func(pad): return pad.pos.distance_to(at) < 2.8) \
+				or Lava.contains(arena_choice, floor_hit.position) or not Ut99Arena.hazard_at(arena_info, floor_hit.position).is_empty():
+			continue
+		var roofed := not space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.UP * 14.0, 1)).is_empty()
+		candidates.append({"pos": at, "roofed": roofed})
+	var nearest := func(p: Vector3, others: Array) -> float:
+		var best := 100000.0
+		for q in others:
+			best = minf(best, p.distance_to(q))
+		return best
+	# The beam first: far from where anyone starts, indoors or high up, never beside another gun.
+	var spawns: Array = arena_info.get("spawns", [])
+	var beams: Array = []
+	var span := 0.0
+	for c in candidates:
+		for q in guns:
+			span = maxf(span, c.pos.distance_to(q))
+	for i in (2 if span > 220.0 else 1):
+		var found := Vector3.INF
+		var score := -100000.0
+		for c in candidates:
+			if nearest.call(c.pos, guns) < 4.0:
+				continue
+			var value: float = minf(nearest.call(c.pos, spawns), 60.0) + minf(nearest.call(c.pos, beams), 200.0) * 0.5 \
+				+ (14.0 if c.roofed else 0.0) + clampf(c.pos.y, 0.0, 20.0) * 1.5
+			if value > score:
+				score = value
+				found = c.pos
+		if found == Vector3.INF:
+			break
+		list.append({"pos": found, "kind": "beam", "fixed": true})
+		guns.append(found)
+		beams.append(found)
+	for i in GUN_FILL_MAX:
+		var found := Vector3.INF
+		var score := 0.0
+		for c in candidates:
+			var gap: float = nearest.call(c.pos, guns)
+			if gap <= GUN_GAP:
+				continue
+			var value: float = gap * (1.35 if c.roofed or c.pos.y > 4.0 else 1.0)
+			if value > score:
+				score = value
+				found = c.pos
+		if found == Vector3.INF:
+			break
+		list.append({"pos": found, "kind": sequence[(given + i) % sequence.size()]})
+		guns.append(found)
 
 # The Thumper is guaranteed one home in the big arenas (pickups spread over
 # BONUS_SPAN metres or more), beside the pickup nearest the middle of the map.
@@ -2883,7 +3010,19 @@ func _portal_art(item: Node3D) -> void:
 	tag.pixel_size = 0.006
 	item.add_child(tag)
 
+# Where a first-person gun's barrel ends, in the world.
+func _viewmodel_muzzle(model: Node3D, kind: int) -> Vector3:
+	return model.to_global(Guns.MUZZLES[kind]) if is_instance_valid(model) else camera.global_position
+
+func _energy_muzzle(model: Node3D, at: Vector3) -> void:
+	var marker := Marker3D.new()
+	marker.name = "EnergyMuzzle"
+	marker.position = at
+	model.add_child(marker)
+
 func _weapon_glow(kind: int) -> StandardMaterial3D:
+	if kind == Energy.CANNON:
+		return arms.material(Energy.CANNON)
 	if kind >= Extras.FIRST:
 		return extras.glow(kind)
 	if kind == 3:
@@ -2894,38 +3033,20 @@ func _weapon_glow(kind: int) -> StandardMaterial3D:
 
 # A gun floating over its plate, in a handful of boxes so many cost little.
 func _weapon_art(item: Node3D, kind: int) -> void:
-	if kind >= Extras.FIRST:
+	if kind >= Extras.FIRST and kind != Energy.CANNON:
 		extras.art(item, kind)
 		return
+	# The floating gun is the same model the holder carries.
 	var art := Node3D.new()
 	item.add_child(art)
-	var dark := ArenaBuilder.palette_material("carbon")
-	var steel := ArenaBuilder.palette_material("light_steel")
-	var length: float = [0.0, 0.8, 0.7, 1.35, 0.9][kind]
-	var thick: float = [0.0, 0.24, 0.2, 0.09, 0.15][kind]
-	_pickup_part(art, Vector3(0, 0.05, -0.05), Vector3(thick, thick, length), steel)
-	_pickup_part(art, Vector3(0, -0.02, length * 0.4), Vector3(0.14, 0.2, 0.35), dark)
-	_pickup_part(art, Vector3(0, 0.05 + thick * 0.55, 0.05), Vector3(0.07, 0.07, 0.4 if kind == 3 else 0.2), _weapon_glow(kind))
-	_pickup_part(art, Vector3(0, -0.18, 0.12), Vector3(0.08, 0.2, 0.1), dark)
-	# Muzzle, side plates and what marks each gun out: drum, twin pipes or scope.
-	_pickup_part(art, Vector3(0, 0.05, -0.05 - length * 0.5), Vector3(thick + 0.07, thick + 0.07, 0.09), dark)
-	for x in [-1.0, 1.0]:
-		_pickup_part(art, Vector3(x * (thick * 0.5 + 0.02), 0.03, 0.1), Vector3(0.035, 0.08, length * 0.4), ArenaBuilder.dress_material("olive"))
-	if kind == 1:
-		_pickup_part(art, Vector3(0, -0.12, -0.08), Vector3(0.28, 0.14, 0.18), dark)
-	elif kind == 2:
-		for x in [-0.09, 0.09]:
-			_pickup_part(art, Vector3(x, 0.14, -0.2), Vector3(0.06, 0.06, 0.5), dark)
-	elif kind == 4:
-		# Focusing rings down the barrel.
-		for z in [-0.4, -0.25, -0.1]:
-			_pickup_part(art, Vector3(0, 0.05, z), Vector3(0.25, 0.25, 0.035), laser_glow_mat)
-	else:
-		_pickup_part(art, Vector3(0, 0.18, 0.12), Vector3(0.1, 0.1, 0.34), dark)
-	_merge_parts(art)
+	Guns.build_world(art, kind)
+	art.scale = Vector3.ONE * (1.35 if kind == Energy.CANNON else 1.6)
+	_weapon_name_tag(item, kind)
+
+func _weapon_name_tag(item: Node3D, kind: int) -> void:
 	var tag := Label3D.new()
 	tag.text = WEAPON_NAMES[kind]
-	tag.modulate = Color(0.85, 0.35, 1.0) if kind == 3 else (LASER_COLOR if kind == 4 else Color(0.95, 0.72, 0.3))
+	tag.modulate = Color(0.85, 0.35, 1.0) if kind == 3 else (LASER_COLOR if kind == 4 else (Energy.CRIMSON if kind == Energy.CANNON else Color(0.95, 0.72, 0.3)))
 	tag.position = Vector3(0, 0.85, 0)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.font_size = 40
@@ -3114,8 +3235,17 @@ func _build_viewmodels() -> void:
 	viewmodel_laser.name = "ViewmodelLaser"
 	viewmodel_laser.visible = false
 	viewmodel_container.add_child(viewmodel_laser)
-	kit.laser(viewmodel_laser)
+	kit.laser(viewmodel_laser, arms.material(Energy.PULSE))
 	kit.build(viewmodel_laser)
+	_energy_muzzle(viewmodel_laser, Guns.MUZZLES[Energy.PULSE] + Vector3(0, 0, -0.06))
+	viewmodel_cannon = Node3D.new()
+	viewmodel_cannon.name = "ViewmodelCannon"
+	viewmodel_cannon.visible = false
+	viewmodel_container.add_child(viewmodel_cannon)
+	kit.cannon(viewmodel_cannon, arms.material(Energy.CANNON))
+	kit.build(viewmodel_cannon)
+	viewmodel_cannon.position = Vector3(0.035, -0.035, -0.02)
+	_energy_muzzle(viewmodel_cannon, Guns.MUZZLES[Energy.CANNON])
 	extras.setup(self)
 
 	for spec in [[rifle_muzzle_flash_geo, "cyan_flash", 0.34], [launcher_muzzle_flash_geo, "amber_flash", 0.5], [flak_muzzle_flash_geo, "fireball", 0.56]]:
@@ -3246,6 +3376,8 @@ func _switch_weapon_model(kind: int) -> void:
 		viewmodel_sniper.visible = (kind == 3)
 	if is_instance_valid(viewmodel_laser):
 		viewmodel_laser.visible = (kind == 4)
+	if is_instance_valid(viewmodel_cannon):
+		viewmodel_cannon.visible = (kind == Energy.CANNON)
 	if is_instance_valid(viewmodel_portal):
 		viewmodel_portal.visible = (kind == PORTAL_GUN)
 	if extras:
@@ -3425,6 +3557,10 @@ func _show_menu(page: String, note: String = "", title: String = "") -> void:
 	screen.open(page, note, title)
 
 func _go_to_menu() -> void:
+	shrinking.reset()
+	burning.reset()
+	shot_art.reset()
+	arms.reset()
 	if riding.gore: riding.gore.clear()
 	zombie.stop()
 	if not mp.connected(): mp.zombie = false
@@ -3752,6 +3888,8 @@ func _rifle_shot() -> void:
 		var hit_pos: Vector3 = hit.position
 		var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
 		_spawn_tracer_beam(muzzle_pos, hit_pos, STARTER_PISTOL)
+		if not STARTER_PISTOL:
+			arms.flash(hit_pos, (muzzle_pos - hit_pos).normalized(), Guns.ION * 0.8)
 		# A creature bleeds (sky/critters.gd); sparks and bullet holes are for hard things.
 		if arena_choice >= SKY and hit.collider is CharacterBody3D and hit.collider.collision_layer == 8 and is_instance_valid(sky_world):
 			sky_world.splash(hit_pos, 1.0)
@@ -3806,137 +3944,6 @@ func _fire_sniper() -> void:
 	_update_hud()
 
 # ---------------------------------------------------------------- the laser
-
-# One bite of the held beam. _update_laser draws it.
-func _fire_laser() -> void:
-	if switch_state != SwitchState.NONE or laser_wait > 0.0 or not (owned[4] or warming):
-		return
-	laser_wait = LASER_TICK * _fire_rate()
-	_share_shot(5)
-	viewmodel_recoil_pos = Vector3(randf_range(-0.003, 0.003), randf_range(-0.003, 0.003), 0.015)
-	var from := camera.global_position
-	var query := PhysicsRayQueryParameters3D.create(from, from - camera.global_transform.basis.z * LASER_RANGE)
-	query.exclude = own_rids()
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	_spend(4)
-	if not hit.is_empty():
-		var at: Vector3 = hit.position
-		_spawn_impact_sparks(at, hit.normal, false)
-		# What _impact_effect does for the other guns, without a flash per bite.
-		if sky_world and is_instance_valid(sky_world):
-			sky_world.splash(at, 1.0)
-		if _is_enemy(hit.collider):
-			_damage_enemy(hit.collider, LASER_DAMAGE, at, true)
-			_trigger_hitmarker()
-	_update_hud()
-
-# A white-hot core inside a coloured sleeve, one metre long and stretched to fit.
-func _make_beam() -> Node3D:
-	var beam := Node3D.new()
-	beam.name = "LaserBeam"
-	for spec in [[0.028, Color(0.85, 1.0, 1.0, 1.0)], [0.1, Color(LASER_COLOR, 0.45)]]:
-		var material := StandardMaterial3D.new()
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		material.albedo_color = spec[1]
-		var box := BoxMesh.new()
-		box.size = Vector3(spec[0], spec[0], 1.0)
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = box
-		mesh.material_override = material
-		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		beam.add_child(mesh)
-	var glow := _sprite_quad(beam, "glow", Vector2.ONE * 0.7)
-	glow.name = "End"
-	(glow.material_override as StandardMaterial3D).albedo_color = Color(LASER_COLOR, 0.9)
-	add_child(beam)
-	return beam
-
-func _stretch_beam(beam: Node3D, from: Vector3, to: Vector3) -> void:
-	var length := maxf(0.1, from.distance_to(to))
-	var along := (to - from).normalized()
-	beam.global_position = from
-	beam.look_at(from + along, Vector3.UP if absf(along.y) < 0.98 else Vector3.RIGHT)
-	var throb := 1.0 + 0.18 * sin(Time.get_ticks_msec() * 0.045)
-	for i in 2:
-		var mesh: Node3D = beam.get_child(i)
-		mesh.position = Vector3(0, 0, -length * 0.5)
-		mesh.scale = Vector3(throb, throb, length)
-	var end: Node3D = beam.get_node("End")
-	end.position = Vector3(0, 0, -length + 0.12)
-	end.scale = Vector3.ONE * throb
-
-func _beam_end(from: Vector3, forward: Vector3, skip: Array) -> Vector3:
-	var query := PhysicsRayQueryParameters3D.create(from, from + forward * LASER_RANGE)
-	query.exclude = skip
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	return from + forward * LASER_RANGE if hit.is_empty() else hit.position
-
-func _update_laser(delta: float) -> void:
-	var on := game_state == "playing" and selected_weapon == 4 and owned[4] and switch_state == SwitchState.NONE \
-			and Input.is_action_pressed("fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if on and not is_instance_valid(laser_beam):
-		laser_beam = _make_beam()
-	if is_instance_valid(laser_beam):
-		laser_beam.visible = on
-	if on:
-		var eye := camera.global_transform
-		var muzzle := eye.origin + eye.basis * Vector3(0.2 * (1.0 - aim_blend), -0.19, -0.75)
-		_stretch_beam(laser_beam, muzzle, _beam_end(eye.origin, -eye.basis.z, [player.get_rid()]))
-	if not laser_hum:
-		laser_hum = AudioStreamPlayer.new()
-		laser_hum.stream = _hum_sound()
-		laser_hum.volume_db = linear_to_db(0.28)
-		add_child(laser_hum)
-	if on != laser_hum.playing:
-		if on:
-			laser_hum.play()
-		else:
-			laser_hum.stop()
-	for id in remote_beams.keys():
-		var data: Dictionary = remote_beams[id]
-		data.left -= delta
-		if data.left <= 0.0 or game_state == "title":
-			data.node.queue_free()
-			remote_beams.erase(id)
-			continue
-		# Swing smoothly between the updates.
-		data.at = data.at.lerp(data.from, minf(1.0, delta * 18.0))
-		data.way = data.way.lerp(data.dir, minf(1.0, delta * 18.0)).normalized()
-		var start: Vector3 = data.at + data.way * 0.8
-		_stretch_beam(data.node, start, _beam_end(start, data.way, []))
-
-# Half a second that loops without a click: every partial fits it a whole number of times.
-func _hum_sound() -> AudioStreamWAV:
-	const RATE := 22050
-	var count := RATE / 2
-	var data := PackedByteArray()
-	data.resize(count * 2)
-	for i in count:
-		var t := float(i) / RATE
-		var sample := sin(TAU * 110.0 * t) * 0.45 + sin(TAU * 442.0 * t) * 0.3 + sin(TAU * 1324.0 * t) * 0.18 * (0.6 + 0.4 * sin(TAU * 28.0 * t))
-		data.encode_s16(i * 2, int(sample * 15000.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = RATE
-	stream.data = data
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_end = count
-	return stream
-
-# Someone else's beam stays up while their updates keep coming.
-func _remote_beam(sender: int, from: Vector3, forward: Vector3) -> void:
-	if not remote_beams.has(sender):
-		remote_beams[sender] = {"node": _make_beam(), "at": from, "way": forward}
-		_play_cue_3d("laser", from)
-	var data: Dictionary = remote_beams[sender]
-	if randf() < 0.35:
-		_play_cue_3d("laser", from)
-	data.from = from
-	data.dir = forward
-	data.left = LASER_TICK * 2.0
-	_stretch_beam(data.node, from + forward * 0.8, _beam_end(from + forward * 0.8, forward, []))
 
 # A violet line that hangs in the air, so others can see where you are.
 func _spawn_sniper_trail(from: Vector3, to: Vector3) -> void:
@@ -4058,11 +4065,17 @@ func _remote_shot(weapon: int, from: Vector3, direction: Vector3, sender: int = 
 	if weapon >= Extras.ALT_REMOTE:
 		_remote_alt_shot(weapon - Extras.ALT_REMOTE, from, forward, sender)
 		return
+	if weapon == 27:   # a bot's flame
+		shot_art.flame("bot%d" % sender, from, forward)
+		return
 	if weapon >= Extras.REMOTE:
 		extras.remote(weapon, from, forward)
 		return
-	if weapon == 5:
-		_remote_beam(sender, from, forward)
+	if weapon == Energy.WIRE_PULSE:
+		arms.remote_pulse(from, forward)
+		return
+	if weapon == Energy.WIRE_BEAM or weapon == Energy.WIRE_OVERLOAD:
+		arms.remote_beam(sender, from, forward, weapon == Energy.WIRE_OVERLOAD)
 		return
 	if weapon == 3:
 		_remote_bolt(from, forward)
@@ -4082,10 +4095,10 @@ func _remote_shot(weapon: int, from: Vector3, direction: Vector3, sender: int = 
 	var end: Vector3 = from + forward * reach if hit.is_empty() else hit.position
 	_play_cue_3d(["rifle", "rocket", "flak"][clampi(weapon, 0, 2)], from)
 	if weapon == 1:
-		var rocket := Node3D.new()
+		var rocket: Node3D = shot_art.rocket(false)
 		add_child(rocket)
 		rocket.position = from + forward * 0.9
-		ArenaBuilder.add_detail(rocket, "Warhead", Vector3.ZERO, Vector3(0.3, 0.3, 0.3), ArenaBuilder.palette_material("amber"))
+		rocket.look_at(rocket.position + forward, Vector3.UP if absf(forward.y) < 0.98 else Vector3.RIGHT)
 		var flight := create_tween().bind_node(rocket)
 		remote_rockets.append({"node": rocket, "tween": flight, "owner": sender})
 		flight.tween_property(rocket, "position", end, from.distance_to(end) / 24.0)
@@ -4124,9 +4137,9 @@ func _remote_alt_shot(ak: int, from: Vector3, forward: Vector3, sender: int) -> 
 		var struck := get_world_3d().direct_space_state.intersect_ray(shot)
 		var far: Vector3 = from + forward * LASER_RANGE * 1.35 if struck.is_empty() else struck.position
 		_play_cue_3d("laser", from)
-		_spawn_tracer_beam(from + forward * 0.8, far)
+		_spawn_tracer_beam(from + forward * 0.8, far, false, Energy.AMBER)
 		if not struck.is_empty():
-			_spawn_impact_sparks(far, struck.get("normal", Vector3.UP), false)
+			arms.flash(far, struck.get("normal", Vector3.UP), Energy.AMBER)
 		return
 	# Rifle burst and flak slug: a tracer picture.
 	var reach := 120.0
@@ -4163,16 +4176,10 @@ func _fire_rocket(alt: bool = false) -> void:
 		_update_hud()
 		return
 
-	var body := Node3D.new()
-	var mesh := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.32 if alt else 0.22
-	sphere.height = 0.64 if alt else 0.44
-	mesh.mesh = sphere
-	mesh.material_override = ArenaBuilder.create_material(Color(1.0, 0.25, 0.55), 0.7, 0.3, Color(1.0, 0.25, 0.55), 2.0) if alt else ArenaBuilder.palette_material("amber")
-	body.add_child(mesh)
+	var body: Node3D = shot_art.rocket(alt)
 	body.position = spawn_pos
 	add_child(body)
+	body.look_at(spawn_pos + forward, Vector3.UP if absf(forward.y) < 0.98 else Vector3.RIGHT)
 
 	projectiles.append({
 		"node": body,
@@ -4187,14 +4194,6 @@ func _fire_rocket(alt: bool = false) -> void:
 	_update_hud()
 
 func _build_flak_pool() -> void:
-	var shard_mesh := QuadMesh.new()
-	shard_mesh.size = Vector2(0.18, 0.24)
-	var shard_material := StandardMaterial3D.new()
-	shard_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	shard_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	shard_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	shard_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	shard_material.albedo_texture = TextureFactory.sprite("shard")
 	var spark_mesh := QuadMesh.new()
 	spark_mesh.size = Vector2(0.12, 0.20)
 	var spark_material := StandardMaterial3D.new()
@@ -4205,10 +4204,8 @@ func _build_flak_pool() -> void:
 	spark_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	spark_material.albedo_texture = TextureFactory.sprite("spark")
 	for i in range(FLAK_POOL_SIZE):
-		var shard := MeshInstance3D.new()
+		var shard: Node3D = shot_art.shard()
 		shard.name = "PooledFlakShard"
-		shard.mesh = shard_mesh
-		shard.material_override = shard_material
 		shard.visible = false
 		add_child(shard)
 		flak_shards.append(shard)
@@ -4250,6 +4247,7 @@ func _fire_flak() -> void:
 	_spend(2)
 	var origin := camera.global_position
 	var basis := camera.global_transform.basis
+	shot_art.blast(_viewmodel_muzzle(viewmodel_flak, 2), -basis.z, true)
 	# All pellets in a shot share the hitmarker latch.
 	var burst := {"hitmarker": false}
 	for i in range(9):
@@ -4262,7 +4260,9 @@ func _fire_flak() -> void:
 		for index in range(flak_pellets.size() - 1, -1, -1):
 			if flak_pellets[index].node == pellet:
 				flak_pellets.remove_at(index)
-		pellet.global_position = origin
+		pellet.global_position = origin + direction * 0.8
+		pellet.scale = Vector3.ONE * randf_range(0.8, 1.35)
+		pellet.look_at(origin + direction * 2.0, Vector3.UP if absf(direction.y) < 0.98 else Vector3.RIGHT)
 		pellet.visible = true
 		flak_pellets.append({"node": pellet, "velocity": direction * 34.0, "life": 1.8, "bounces": 0, "origin": origin, "distance": 0.0, "burst": burst})
 	_update_hud()
@@ -4322,6 +4322,10 @@ func _update_flak_pellets(delta: float) -> void:
 				remove = true
 		else:
 			pellet.global_position = finish
+		var heading: Vector3 = data.velocity.normalized()
+		if heading != Vector3.ZERO and not remove:
+			pellet.look_at(pellet.global_position + heading, Vector3.UP if absf(heading.y) < 0.98 else Vector3.RIGHT)
+			pellet.get_node("Chip").rotate_z(delta * 23.0)
 		if data.life <= 0.0:
 			remove = true
 		if remove:
@@ -4336,6 +4340,7 @@ func _trigger_weapon_recoil(kind: int) -> void:
 	if kind == 0:
 		viewmodel_recoil_pos = Vector3(randf_range(-0.012, 0.016), 0.024, 0.1)
 		viewmodel_recoil_rot = 0.14
+		Guns.cycle(viewmodel_rifle, false)
 		if is_instance_valid(viewmodel_flash_light):
 			viewmodel_flash_light.light_color = ArenaBuilder.CYAN
 			viewmodel_flash_light.light_energy = 2.8
@@ -4343,6 +4348,17 @@ func _trigger_weapon_recoil(kind: int) -> void:
 			rifle_muzzle_flash_geo.visible = true
 			rifle_muzzle_flash_geo.rotation.z = randf() * TAU
 			rifle_muzzle_flash_geo.scale = Vector3.ONE * randf_range(0.9, 1.25)
+		if is_instance_valid(launcher_muzzle_flash_geo):
+			launcher_muzzle_flash_geo.visible = false
+	elif kind == 4:
+		viewmodel_recoil_pos = Vector3(randf_range(-0.008, 0.008), 0.012, 0.07)
+		viewmodel_recoil_rot = 0.08
+		Guns.cycle(viewmodel_laser, false)
+		if is_instance_valid(viewmodel_flash_light):
+			viewmodel_flash_light.light_color = Energy.AMBER
+			viewmodel_flash_light.light_energy = 2.4
+		if is_instance_valid(rifle_muzzle_flash_geo):
+			rifle_muzzle_flash_geo.visible = false
 		if is_instance_valid(launcher_muzzle_flash_geo):
 			launcher_muzzle_flash_geo.visible = false
 	elif kind == 1:
@@ -4507,6 +4523,8 @@ func _update_bot_projectiles(delta: float) -> void:
 				var impact: Vector3 = hit.position
 				var normal: Vector3 = hit.get("normal", Vector3.UP)
 				_spawn_impact_sparks(impact, normal, false)
+				if data.get("shrink", false) and not data.get("visual", false):
+					shrinking.hit(shooter, hit.collider)
 				if not data.get("visual", false) and (mp.id_of(hit.collider) != 0 or Riding.is_vehicle(hit.collider) or hit.collider.has_method("civilian_hurt")):
 					mp.hurt(shooter, hit.collider, int(data.get("damage", 14)), impact, true, true, _is_headshot(hit.collider, impact))
 				else:
@@ -4522,7 +4540,8 @@ func _update_bot_projectiles(delta: float) -> void:
 func _remote_bolt(from: Vector3, forward: Vector3) -> void:
 	var bolt := Node3D.new()
 	bolt.name = "BotPlasmaBolt"
-	ArenaBuilder.add_detail(bolt, "Bolt", Vector3.ZERO, Vector3(0.1, 0.1, 0.42), ArenaBuilder.palette_material("amber"))
+	if not shot_art.dress_bot_shot(bolt, remote_bolt_gun):
+		ArenaBuilder.add_detail(bolt, "Bolt", Vector3.ZERO, Vector3(0.1, 0.1, 0.42), ArenaBuilder.palette_material("amber"))
 	add_child(bolt)
 	bolt.global_position = from
 	bolt.look_at(from + forward, Vector3.UP if absf(forward.y) < 0.95 else Vector3.RIGHT)
@@ -4554,7 +4573,7 @@ func head_line(body: Node3D) -> float:
 			var capsule: CapsuleShape3D = child.shape
 			top = child.position.y + capsule.height * 0.5
 			break
-	return top - 0.38
+	return top - minf(0.38, (top) * 0.25)
 
 # A shot that struck a fighter's head zone. `point` is where the shot landed.
 func _is_headshot(body, point: Vector3) -> bool:
@@ -4622,6 +4641,8 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 	# Spawn protection is the player's own, wherever the bite came from (aliens hit as attacker 0).
 	if invasion.active and invasion.grace > 0.0 and attacker == 0:
 		return
+	if amount > 0 and shrinking.is_small(mp.me()):
+		amount = ceili(amount * 1.5)
 	health -= amount
 	if amount > 0:
 		settings.rumble(0.3, clampf(amount / 40.0, 0.2, 1.0), 0.25)
@@ -4663,6 +4684,8 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 
 func _restore_player_spawn() -> void:
 	riding.leave_now()
+	shrinking.clear(mp.me())
+	burning.clear(mp.me())
 	player.position = mp.spawn_point(mp.me())
 	if invasion.active:
 		player.position = invasion.safer_spawn(player.position)
@@ -4792,6 +4815,8 @@ func _refill() -> void:
 
 # You come back with the rifle and nothing else.
 func _reset_weapons() -> void:
+	arms.reset()
+	shot_art.reset()
 	_set_portal_module(false)
 	if mp:
 		portals.drop_mine()

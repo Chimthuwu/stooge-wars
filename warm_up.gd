@@ -42,7 +42,7 @@ static func run(game) -> void:
 	var eye: Transform3D = game.camera.global_transform
 	var forward := -eye.basis.z
 	var near := eye.origin + forward * 4.0
-	for gun in [game.viewmodel_rifle, game.viewmodel_launcher, game.viewmodel_flak, game.viewmodel_sniper, game.viewmodel_laser]:
+	for gun in [game.viewmodel_rifle, game.viewmodel_launcher, game.viewmodel_flak, game.viewmodel_sniper, game.viewmodel_laser, game.viewmodel_cannon]:
 		gun.visible = true
 	game.viewmodel_container.visible = true
 	game.flashlight.visible = true
@@ -61,8 +61,7 @@ static func run(game) -> void:
 	game._fire_rocket()
 	game._fire_flak()
 	game._spawn_sniper_trail(near - eye.basis.x * 0.5, near)
-	var beam: Node3D = game._make_beam()
-	game._stretch_beam(beam, near + eye.basis.x * 0.5, near)
+	game.arms.warm(near + eye.basis.x * 0.5, near)
 	game.landing_marker.global_position = near - Vector3.UP * 0.6
 	game.landing_marker.visible = true
 	wall.collider.free()
@@ -93,7 +92,6 @@ static func run(game) -> void:
 	game.viewmodel_flak.visible = false
 	game.viewmodel_sniper.visible = false
 	game.viewmodel_laser.visible = false
-	beam.queue_free()
 	game.landing_marker.visible = false
 	game.viewmodel_container.visible = false
 	sky.queue_free()

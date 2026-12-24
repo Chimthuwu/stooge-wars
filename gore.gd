@@ -366,7 +366,7 @@ func _note(key: int, hp: int, deaths: int, pos: Vector3) -> void:
 			_bloody[car] = {"left": 3.0, "last": car.global_position}
 		else:
 			death(was.pos, away)
-	elif hp < int(was.hp):
+	elif hp < int(was.hp) and not (int(was.hp) - hp <= game.burning.BITE and game.burning.alight(key)):
 		hit(pos + Vector3.UP * 1.1, away, float(int(was.hp) - hp))
 
 func _vehicle_near(pos: Vector3):

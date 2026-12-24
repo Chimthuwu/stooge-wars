@@ -11,9 +11,9 @@ const ACID := Color(0.72, 1.0, 0.25)
 const ENERGY := Color(0.88, 1.0, 0.36)   # game.gd tints pickup labels with these two
 const MAYHEM := Color(1.0, 0.15, 0.55)
 # Rifle, launcher, flak, sniper, laser.
-const GUN_COLORS := [Color(0.72, 1.0, 0.25), Color(1.0, 0.24, 0.42), Color(1.0, 0.86, 0.3), Color(0.76, 0.36, 1.0), Color(0.1, 0.75, 1.0), Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2),
+const GUN_COLORS := [Color(0.72, 1.0, 0.25), Color(1.0, 0.24, 0.42), Color(1.0, 0.86, 0.3), Color(0.76, 0.36, 1.0), Color(1.0, 0.6, 0.1), Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.72, 0.35, 1.0), Color(0.45, 0.95, 0.3), Color(0.6, 1.0, 0.2),
 	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.95, 0.55, 0.2), Color(0.75, 1.0, 0.55),
-	Color(0.9, 0.62, 0.3), Color(1.0, 0.5, 0.1), Color(0.7, 1.0, 1.0), Color(0.5, 1.0, 0.75), Color(0.6, 0.85, 1.0)]
+	Color(0.9, 0.62, 0.3), Color(1.0, 0.5, 0.1), Color(0.7, 1.0, 1.0), Color(0.5, 1.0, 0.75), Color(0.6, 0.85, 1.0), Color(1.0, 0.16, 0.45)]
 const NAME_FLASH := 1.6
 
 var game
@@ -57,6 +57,7 @@ func _process(delta: float) -> void:
 	clock += delta
 	var was_visible := visible
 	visible = game.game_state == "playing" or game.game_state == "paused"
+	_show_alight()
 	if game.crosshair:
 		game.crosshair.visible = game.game_state == "playing" and not game.scoped
 	if not visible:
@@ -339,6 +340,55 @@ func _draw_weapon() -> void:
 	if gun == 4 and game.laser_charge > 0.01:
 		draw_rect(Rect2(at + Vector2(14, -8), Vector2(120, 4)), Color(color, 0.25))
 		draw_rect(Rect2(at + Vector2(14, -8), Vector2(120 * game.laser_charge, 4)), color)
+	if gun == 21:
+		# The cannon's heat: full is an overheat.
+		var hot: Color = BLOOD.lightened(0.25) if game.arms.overheated else color.lerp(Color(1.0, 0.7, 0.2), game.arms.heat)
+		draw_rect(Rect2(at + Vector2(14, -10), Vector2(140, 6)), Color(color, 0.22))
+		draw_rect(Rect2(at + Vector2(14, -10), Vector2(140 * game.arms.heat, 6)), hot)
+		if game.arms.overheated:
+			_text(at + Vector2(84, -16), "OVERHEATED", 14, hot, 1)
+	if game.burning.is_burning(game.mp.me()):
+		_text(Vector2(size.x * 0.5, size.y - 150), "ON FIRE", 24, Color(1.0, 0.62, 0.15), 1)
+
+# Your own body burning: fire licking in from the bottom and sides, clear of the sights.
+const ALIGHT_CODE := """
+shader_type canvas_item;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) { return noise(p) * 0.55 + noise(p * 2.1) * 0.3 + noise(p * 4.3) * 0.15; }
+void fragment() {
+	vec2 uv = UV;
+	float side = pow(abs(uv.x - 0.5) * 2.0, 3.0);
+	float reach = 0.2 + 0.42 * side;
+	float rise = 1.0 - (1.0 - uv.y) / reach;
+	vec2 p = vec2(uv.x * 11.0, uv.y * 5.0 + TIME * 3.2);
+	float warp = fbm(p * 0.7 + vec2(TIME * 0.4, TIME));
+	float heat = clamp(rise + (fbm(p + warp * 2.0) - 0.55) * 1.3, 0.0, 1.0);
+	vec3 col = mix(vec3(0.5, 0.02, 0.0), vec3(1.0, 0.36, 0.02), smoothstep(0.2, 0.6, heat));
+	col = mix(col, vec3(1.0, 0.82, 0.36), smoothstep(0.65, 1.0, heat));
+	COLOR = vec4(col, smoothstep(0.05, 0.7, heat) * 0.8);
+}
+"""
+var alight: ColorRect
+
+func _show_alight() -> void:
+	var on: bool = visible and game.burning.is_burning(game.mp.me())
+	if alight == null:
+		if not on:
+			return
+		var shader := Shader.new()
+		shader.code = ALIGHT_CODE
+		alight = ColorRect.new()
+		alight.material = ShaderMaterial.new()
+		alight.material.shader = shader
+		alight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		alight.show_behind_parent = true
+		add_child(alight)
+		alight.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	alight.visible = on
 
 # The module's two portals: solid when open, a white mark on the one you shoot next.
 func _draw_portals(at: Vector2, in_hand: bool) -> void:

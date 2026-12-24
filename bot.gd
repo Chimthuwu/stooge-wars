@@ -9,8 +9,9 @@ const Navigation = preload("res://arena_navigation.gd")
 const Fighter = preload("res://fighter.gd")
 const Ut99Arena = preload("res://ut99_arena.gd")
 
-# The shrink and freeze rays (extras.gd). Shrunk: the body is drawn at SHRINK_SCALE and takes
-# SHRINK_TAKEN times the damage. Frozen: it moves at FREEZE_SPEED. The collision never changes.
+# The shrink and freeze rays (extras.gd). Shrunk: body and capsule are SHRINK_SCALE and it takes
+# SHRINK_TAKEN times the damage. Frozen: it moves at FREEZE_SPEED.
+const GunKit := preload("res://gun_kit.gd")
 const SHRINK_SCALE := 0.4
 const SHRINK_TAKEN := 1.5
 const FREEZE_SPEED := 0.35
@@ -83,7 +84,7 @@ var seat_aim := 0.0          # seconds until a seated bot looks for a shot again
 # Which guns suit which range, best first. A bot swaps to the best one it owns.
 const FAR_GUNS := [3, 5, 4, 9]
 const NEAR_GUNS := [2, 10, 7, 6, 12]
-const MID_GUNS := [1, 5, 8, 6, 7, 9, 11, 12, 13, 4]
+const MID_GUNS := [21, 1, 5, 8, 6, 7, 9, 11, 12, 13, 4]
 var lava_timer := 0.0
 var bot_route_mode := "direct"
 var bot_route_active := false
@@ -141,10 +142,10 @@ func respawn(at: Vector3) -> void:
 	bot.position = at
 	bot.velocity = Vector3.ZERO
 	bot.set_meta("health", 100)
-	shrink_left = 0.0
+	game.shrinking.clear(id)
+	game.burning.clear(id)
 	freeze_left = 0.0
-	if bot_rig:
-		bot_rig.scale = Vector3.ONE
+	_hold(0)
 	if frost:
 		frost.visible = false
 	bot_fire_wait = randf_range(0.6, 1.4)
@@ -158,19 +159,22 @@ func respawn(at: Vector3) -> void:
 
 func _hold(kind: int) -> void:
 	gun = kind
-	var carbine = bot.find_child("BotIonCarbine", true, false)
-	if carbine:
-		# One silhouette per weapon kind: fourteen guns, so fourteen shapes and a clamp for safety.
-		var shapes := [Vector3.ONE, Vector3(2.0, 1.9, 1.1), Vector3(2.2, 1.4, 0.85), Vector3(0.9, 0.9, 1.9), Vector3(1.4, 1.4, 1.3),
-			Vector3(0.8, 0.8, 2.4), Vector3(2.3, 1.7, 1.0), Vector3(1.2, 2.1, 1.2), Vector3(1.9, 1.8, 1.5), Vector3(1.6, 1.2, 1.6),
-			Vector3(1.8, 0.9, 1.4), Vector3(1.3, 1.6, 1.3), Vector3(2.4, 0.6, 1.0), Vector3(1.7, 1.7, 0.9)]
-		carbine.scale = shapes[clampi(kind, 0, shapes.size() - 1)]
+	GunKit.hold(bot_parts.get("gun"), kind)
 
+# The shrink ray. shrinking.gd keeps the clock; set_small only resizes what this machine draws and hits.
 func shrink(seconds: float) -> void:
-	# A second ray refreshes the timer; the scale is only set once.
-	if shrink_left <= 0.0 and bot_rig:
-		bot_rig.scale = Vector3.ONE * SHRINK_SCALE
-	shrink_left = maxf(shrink_left, seconds)
+	game.shrinking.apply(id, seconds)
+
+func set_small(small: bool) -> void:
+	shrink_left = 1.0 if small else 0.0
+	var size := SHRINK_SCALE if small else 1.0
+	if bot_rig:
+		bot_rig.scale = Vector3.ONE * size
+	for child in bot.get_children():
+		if child is CollisionShape3D and child.shape is CapsuleShape3D:
+			child.shape.radius = 0.45 * size
+			child.shape.height = 1.8 * size
+			child.position.y = 0.9 * size
 
 func freeze(seconds: float) -> void:
 	if not frost:
@@ -197,10 +201,6 @@ func speed_factor() -> float:
 
 # Runs the shrink and freeze timers down and puts the body back when they end.
 func effects_tick(delta: float) -> void:
-	if shrink_left > 0.0:
-		shrink_left -= delta
-		if shrink_left <= 0.0 and bot_rig:
-			bot_rig.scale = Vector3.ONE
 	if freeze_left > 0.0:
 		freeze_left -= delta
 		if freeze_left <= 0.0 and frost:
@@ -295,6 +295,7 @@ func _make_bot() -> void:
 	bot_right_knee_pivot = parts.r_knee
 	bot_right_foot_pivot = parts.r_foot
 	bot_carbine_muzzle = parts.muzzle
+	_hold(gun)
 
 func _reset_bot_navigation() -> void:
 	detour_wait=0.
@@ -692,6 +693,18 @@ func _update_bot(delta: float) -> void:
 		if not detour.is_empty():
 			pursuit_target=detour[0]
 			following=true
+	# Someone small is something to tread on; being small is a reason to run.
+	var them: int = game.mp.id_of(player)
+	var am_small: bool = game.shrinking.is_small(id)
+	var gap := Vector2(player.global_position.x - bot.global_position.x, player.global_position.z - bot.global_position.z)
+	var treading: bool = not am_small and game.shrinking.is_small(them) and gap.length() < 18.0 and absf(player.global_position.y - bot.global_position.y) < 2.5
+	if treading:
+		pursuit_target = player.global_position
+		seeking = true
+	elif am_small and not game.shrinking.is_small(them) and gap.length() < 10.0:
+		pursuit_target = bot.global_position - Vector3(gap.x, 0, gap.y).normalized() * 6.0
+		seeking = true
+		following = true
 	# Steering towards pursuit target
 	to_player = pursuit_target - bot.global_position
 	var eye := bot.global_position + Vector3.UP * 0.9
@@ -1007,10 +1020,23 @@ func _bot_fire(distance: float) -> void:
 	Fighter.react(bot_parts, bot_jiggle, "fire")
 	var hit: int = skill.damage
 	var fast: float = skill.bolt
+	if gun == 21:
+		_bot_beam(distance, hit)
+		return
+	if gun == 17 and distance < 9.0:
+		_bot_flame(hit)
+		return
 	# Alt fire, used on purpose: pattern of bolts and pauses changes, never at random range.
 	match gun:
+		19:
+			_bot_fire_plasma_bolt(2, fast * 1.1, skill.spread * 0.6, 1.2)
+			game.bot_projectiles.back().shrink = true
 		1:
 			_bot_fire_plasma_bolt(mini(45, hit * 2), fast * 0.85, skill.spread, 2.4)
+		16:
+			game.shot_art.blast(bot_carbine_muzzle.global_position, -bot.global_transform.basis.z)
+			for i in 6:
+				_bot_fire_plasma_bolt(maxi(3, roundi(hit * 0.4)), fast * 2.0, skill.spread + distance * 0.06, 0.8)
 		2:
 			if distance > 20.0:
 				_bot_fire_plasma_bolt(hit, fast, skill.spread, 1.0)
@@ -1076,6 +1102,51 @@ func _bot_fire(distance: float) -> void:
 					_bot_fire_plasma_bolt(hit, fast, skill.spread * 0.7, 0.9)
 			else:
 				_bot_fire_plasma_bolt(hit, fast, skill.spread, 1.0)
+
+# The beam: short held bursts that wander with the bot's aim and then let the cannon cool.
+var bot_beam_ticks := 0
+
+func _bot_beam(distance: float, hit: int) -> void:
+	var from: Vector3 = bot_carbine_muzzle.global_position if is_instance_valid(bot_carbine_muzzle) else bot.global_position + Vector3.UP * 1.2
+	var wild: float = float(skill.spread) * 0.45 + distance * 0.012
+	var target: Vector3 = player.global_position + Vector3.UP * 0.9 * (0.4 if game.shrinking.is_small(game.mp.id_of(player)) else 1.0) \
+		+ Vector3(randf_range(-wild, wild), randf_range(-wild, wild), randf_range(-wild, wild))
+	var dir := from.direction_to(target)
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * 48.0)
+	query.exclude = [bot.get_rid()]
+	var struck: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
+	if not struck.is_empty() and game.mp.hostile(id, game.mp.id_of(struck.collider)):
+		game.mp.hurt(id, struck.collider, maxi(2, roundi(hit * 0.4)), struck.position, true, true)
+	game.arms.remote_beam(id, from - dir * 0.8, dir, false)
+	if game.mp.connected():
+		game.mp.send({"t": "fx", "w": 8, "o": [from.x, from.y, from.z], "d": [dir.x, dir.y, dir.z]})
+	bot_beam_ticks += 1
+	bot_fire_wait = 0.1
+	if bot_beam_ticks >= 14:
+		bot_beam_ticks = 0
+		bot_fire_wait = float(skill.rate) * 1.6
+
+# The flamethrower at arm's length: a short jet that bites several times while it lasts.
+var bot_flame_ticks := 0
+
+func _bot_flame(hit: int) -> void:
+	var from: Vector3 = bot_carbine_muzzle.global_position
+	var chest: Vector3 = player.global_position + Vector3.UP * 0.9
+	var dir := from.direction_to(chest)
+	game.shot_art.flame(id, from, dir)
+	var query := PhysicsRayQueryParameters3D.create(from, chest)
+	query.exclude = [bot.get_rid()]
+	var struck: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
+	if not struck.is_empty() and game.mp.hostile(id, game.mp.id_of(struck.collider)):
+		game.mp.hurt(id, struck.collider, maxi(2, roundi(hit * 0.35)), struck.position, true, false)
+		game.burning.ignite(struck.collider, id)
+	if game.mp.connected():
+		game.mp.send({"t": "fx", "w": 27, "o": [from.x, from.y, from.z], "d": [dir.x, dir.y, dir.z]})
+	bot_flame_ticks += 1
+	bot_fire_wait = 0.1
+	if bot_flame_ticks >= 12:
+		bot_flame_ticks = 0
+		bot_fire_wait = float(skill.rate) * 1.4
 
 # Swap to the best gun it owns for the range, with a short delay for the swap.
 func _choose_gun(distance: float) -> void:
@@ -1185,38 +1256,39 @@ func _bot_fire_plasma_bolt(amount: int, speed: float, wild: float, bulk: float) 
 	var bolt := Node3D.new()
 	bolt.name = "BotPlasmaBolt"
 
-	var mesh_inst := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.045
-	cyl.bottom_radius = 0.055
-	cyl.height = 0.42
-	mesh_inst.mesh = cyl
-	mesh_inst.rotation.x = PI * 0.5
-	var bolt_mat := ArenaBuilder.palette_material("amber")
-	mesh_inst.material_override = bolt_mat
-	bolt.add_child(mesh_inst)
+	if not game.shot_art.dress_bot_shot(bolt, gun):
+		var mesh_inst := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.045
+		cyl.bottom_radius = 0.055
+		cyl.height = 0.42
+		mesh_inst.mesh = cyl
+		mesh_inst.rotation.x = PI * 0.5
+		var bolt_mat := ArenaBuilder.palette_material("amber")
+		mesh_inst.material_override = bolt_mat
+		bolt.add_child(mesh_inst)
 
-	var core_mesh := MeshInstance3D.new()
-	var core_sph := SphereMesh.new()
-	core_sph.radius = 0.08
-	core_sph.height = 0.16
-	core_mesh.mesh = core_sph
-	var core_mat := ArenaBuilder.create_material(Color(1.0, 0.85, 0.35), 0.1, 0.1, Color(1.0, 0.90, 0.45), 5.5)
-	core_mesh.material_override = core_mat
-	bolt.add_child(core_mesh)
-	var halo = game._sprite_quad(bolt, "glow", Vector2.ONE * 0.65)
-	var halo_mat: StandardMaterial3D = halo.material_override
-	halo_mat.albedo_color = Color(1.0, 0.36, 0.08, 0.85)
+		var core_mesh := MeshInstance3D.new()
+		var core_sph := SphereMesh.new()
+		core_sph.radius = 0.08
+		core_sph.height = 0.16
+		core_mesh.mesh = core_sph
+		var core_mat := ArenaBuilder.create_material(Color(1.0, 0.85, 0.35), 0.1, 0.1, Color(1.0, 0.90, 0.45), 5.5)
+		core_mesh.material_override = core_mat
+		bolt.add_child(core_mesh)
+		var halo = game._sprite_quad(bolt, "glow", Vector2.ONE * 0.65)
+		var halo_mat: StandardMaterial3D = halo.material_override
+		halo_mat.albedo_color = Color(1.0, 0.36, 0.08, 0.85)
 
-	var bolt_light := OmniLight3D.new()
-	bolt_light.light_color = ArenaBuilder.AMBER
-	bolt_light.light_energy = 1.6
-	bolt_light.omni_range = 3.5
-	# A burst of shards lights the room once, not five times.
-	if bulk >= 1.0:
-		bolt.add_child(bolt_light)
-	else:
-		bolt_light.free()
+		var bolt_light := OmniLight3D.new()
+		bolt_light.light_color = ArenaBuilder.AMBER
+		bolt_light.light_energy = 1.6
+		bolt_light.omni_range = 3.5
+		# A burst of shards lights the room once, not five times.
+		if bulk >= 1.0:
+			bolt.add_child(bolt_light)
+		else:
+			bolt_light.free()
 
 	game.add_child(bolt)
 	bolt.global_position = muzzle_pos
@@ -1235,7 +1307,7 @@ func _bot_fire_plasma_bolt(amount: int, speed: float, wild: float, bulk: float) 
 	})
 	game._play_cue_3d("bot_plasma", muzzle_pos)
 	if game.mp.connected():
-		game.mp.send({"t": "fx", "w": 4 if gun == 3 else 3, "o": [muzzle_pos.x, muzzle_pos.y, muzzle_pos.z], "d": [dir.x, dir.y, dir.z]})
+		game.mp.send({"t": "fx", "w": 4 if gun == 3 else 3, "g": gun, "o": [muzzle_pos.x, muzzle_pos.y, muzzle_pos.z], "d": [dir.x, dir.y, dir.z]})
 
 func _clear_bot_route() -> void:
 	bot_route_active = false

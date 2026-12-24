@@ -601,7 +601,15 @@ func _react_peer(id: int, event: String) -> void:
 	if peers.has(id) and peers[id].has("parts") and peers[id].has("walk"):
 		Fighter.react(peers[id].parts, peers[id].walk, event)
 
+# The gun someone is seen holding follows what they shoot.
+func _hold_peer(id: int, wire: int) -> void:
+	var held: int = {0: 0, 1: 1, 2: 2, 4: 3, 5: 4, 8: 21, 9: 21}.get(wire, wire - 5 if wire >= 10 and wire <= 25 else -1)
+	if held >= 0 and not peers[id].bot and not peers[id].parts.is_empty():
+		game.Guns.hold(peers[id].parts.get("gun"), held)
+
 func _record(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF) -> void:
+	game.shrinking.clear(victim)
+	game.burning.clear(victim)
 	_react_peer(victim, "defeat")
 	if at != Vector3.INF:
 		_leave_body(victim, by, at, head)
@@ -784,7 +792,8 @@ func _process(delta: float) -> void:
 				Fighter.animate(p.parts, p.walk, moved / delta, delta, detail)
 			p.was = body.position
 			var stand: float = p.get("height", 1.0)
-			p.rig.scale.y = move_toward(p.rig.scale.y, stand * (0.64 if p.crouch else 1.0), delta * 4.0)
+			var size: float = game.Shrinking.SCALE if game.shrinking.is_small(id) else 1.0
+			p.rig.scale = Vector3(size, move_toward(p.rig.scale.y, stand * size * (0.64 if p.crouch else 1.0), delta * 4.0), size)
 		else:
 			body.position = GONE
 	if not connected():
@@ -1177,7 +1186,26 @@ func _receive(m: Dictionary) -> void:
 		"portal_clear":
 			game.portals.drop(from)
 		"fx":
+			# Shrinking and stepping on travel with the shots (shrinking.gd).
+			if m.has("small"):
+				var shooter := int(m.get("by", 0))
+				var who := int(m.get("small", 0))
+				if _in_match() and (shooter == from or (from == host_id and shooter >= FIRST_BOT)) and hostile(shooter, who):
+					game.shrinking.apply(who, game.shrinking.TIME)
+				return
+			if m.has("burn"):
+				var lit_by := int(m.get("by", 0))
+				if _in_match() and (lit_by == from or from == host_id):
+					game.burning.shown(int(m.get("burn", 0)), lit_by, float(m.get("s", 0.0)))
+				return
+			if m.has("squash"):
+				if _in_match():
+					game.shrinking.squash(_vector(m.get("squash")))
+				return
 			_react_peer(from, "fire")
+			game.remote_bolt_gun = clampi(int(m.get("g", 0)), 0, game.WEAPON_NAMES.size() - 1)
+			if not bots.has(from) and peers.has(from):
+				_hold_peer(from, int(m.get("w", 0)))
 			game._remote_shot(int(m.get("w", 0)), _vector(m.get("o")), _vector(m.get("d")), from)
 		"civ":
 			if m.get("h", false) and _in_match():

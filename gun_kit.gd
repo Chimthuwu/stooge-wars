@@ -25,14 +25,16 @@ const EXTRA_COLOURS := [Color(0.55, 0.95, 1.0), Color(1.0, 0.6, 0.15), Color(0.7
 
 # Local to each viewmodel. Used only for drawing, never for queries or projectiles.
 const MUZZLES := [
-	Vector3(0, 0.032, -0.345), Vector3(0, 0.005, -0.52), Vector3(0, 0.022, -0.54),
+	Vector3(0, 0.02, -0.52), Vector3(0, 0.005, -0.52), Vector3(0, 0.022, -0.54),
 	Vector3(0, 0.015, -0.82), Vector3(0, 0.012, -0.52), Vector3(0, 0.008, -0.52),
 	Vector3(0, 0, -0.48), Vector3(0, 0.02, -0.58), Vector3(0, 0.02, -0.52),
 	Vector3(0, 0.02, -0.55), Vector3(0, 0.03, -0.4), Vector3(0, 0.02, -0.42),
 	Vector3(0, 0.03, -0.37), Vector3(0, 0.02, -0.32), Vector3(0, 0, -0.322),
 	Vector3(0, 0.02, -0.62), Vector3(0, 0.03, -0.6), Vector3(0, 0.02, -0.575),
 	Vector3(0, 0.02, -0.52), Vector3(0, 0.02, -0.24), Vector3(0, 0, -0.42),
+	Vector3(0, 0.015, -0.67),
 ]
+const CANNON_KIND := 21
 
 static var surfaces: Dictionary = {}
 
@@ -353,55 +355,64 @@ func build(parent: Node3D) -> void:
 
 # ---------------------------------------------------------------- the five
 
+# The starter: the ion combat rifle. A deep stepped receiver under a spine that bridges out over an
+# accelerator barrel (two rails with copper coils round the core), a slanted power cell, a skeleton
+# stock and a charging shuttle that snaps back with every shot. Cyan is the only light on it.
+const ION := Color(0.16, 0.85, 1.0)
+
 func rifle(parent: Node3D, hot: Material) -> void:
 	var metal := surface("metal")
 	var steel := surface("steel")
-	var wood := surface("wood")
 	var rubber := surface("grip")
-	# Upper receiver and the lower with the magazine well.
-	plate(metal, [Vector2(0.19, -0.012), Vector2(0.19, 0.04), Vector2(0.155, 0.058), Vector2(-0.13, 0.058), Vector2(-0.17, 0.04), Vector2(-0.17, -0.012)], 0.078, PARKER)
-	plate(metal, [Vector2(0.17, -0.01), Vector2(-0.12, -0.01), Vector2(-0.12, -0.062), Vector2(-0.04, -0.066), Vector2(0.03, -0.052), Vector2(0.17, -0.048)], 0.064, BLUED)
-	plate(metal, [Vector2(-0.105, -0.05), Vector2(-0.048, -0.05), Vector2(-0.062, -0.13), Vector2(-0.082, -0.178), Vector2(-0.142, -0.165), Vector2(-0.12, -0.11)], 0.044, SOOT.lightened(0.15))
-	for y in [-0.09, -0.115, -0.14]:
-		block(metal, Vector3(0, y, -0.093 + (y + 0.09) * 0.4), Vector3(0.049, 0.006, 0.04), SOOT, 0.002)
-	grip(-0.05, 0.095, rubber, RUBBER)
-	# Stock.
-	tube(metal, 0.012, 0.19, 0.25, 0.022, SOOT)
-	plate(wood, [Vector2(0.215, 0.04), Vector2(0.33, 0.034), Vector2(0.345, -0.095), Vector2(0.3, -0.095), Vector2(0.215, -0.022)], 0.05, WALNUT, 0.0, 0.014)
-	# Wooden handguard with vents, over the barrel.
-	plate(wood, [Vector2(-0.17, 0.036), Vector2(-0.36, 0.036), Vector2(-0.375, 0.018), Vector2(-0.36, -0.032), Vector2(-0.17, -0.04)], 0.066, WALNUT, 0.0, 0.016)
-	for z in [-0.21, -0.255, -0.3]:
-		for x in [-0.0335, 0.0335]:
-			block(rubber, Vector3(x, 0.008, z), Vector3(0.003, 0.014, 0.028), SOOT, 0.001)
-	lathe(metal, Vector3(0, 0.014, -0.168), [Vector2(0, 0.04), Vector2(0.004, 0.044), Vector2(0.016, 0.044), Vector2(0.02, 0.04)], BLUED)
-	lathe(metal, Vector3(0, 0.012, -0.355), [Vector2(0, 0.034), Vector2(0.004, 0.039), Vector2(0.018, 0.039), Vector2(0.022, 0.032)], BLUED)
-	# Barrel, gas tube, front sight and brake.
-	tube(hot, 0.02, -0.37, -0.47, 0.017, BLUED)
-	tube(steel, 0.05, -0.17, -0.44, 0.009, PARKER)
-	block(metal, Vector3(0, 0.038, -0.43), Vector3(0.026, 0.044, 0.03), BLUED)
-	plate(metal, [Vector2(-0.418, 0.055), Vector2(-0.442, 0.055), Vector2(-0.438, 0.106), Vector2(-0.43, 0.106)], 0.008, BLUED)
-	for x in [-0.014, 0.014]:
-		block(metal, Vector3(x, 0.078, -0.43), Vector3(0.005, 0.046, 0.016), BLUED, 0.0015)
-	muzzle(0.02, -0.465, -0.52, 0.027, 0.011)
-	for z in [-0.482, -0.498]:
-		block(rubber, Vector3(0, 0.02, z), Vector3(0.056, 0.012, 0.006), SOOT, 0.001)
-	# Rail and a low rear aperture.
-	rail(0.062, 0.16, -0.15)
-	block(metal, Vector3(0, 0.08, 0.12), Vector3(0.036, 0.014, 0.034), BLUED)
-	for x in [-0.014, 0.014]:
-		block(metal, Vector3(x, 0.096, 0.12), Vector3(0.008, 0.024, 0.014), BLUED, 0.002)
-	# Ejection port, charging handle, selector, screws and one small charge lamp.
-	block(rubber, Vector3(0.039, 0.02, -0.02), Vector3(0.003, 0.028, 0.09), SOOT, 0.001)
-	block(steel, Vector3(0.0405, 0.018, -0.02), Vector3(0.003, 0.016, 0.07), BARE, 0.001)
-	block(metal, Vector3(-0.041, 0.018, 0.04), Vector3(0.006, 0.03, 0.15), BLUED, 0.002)
-	rod(steel, Vector3(-0.04, 0.035, 0.12), Vector3(-0.07, 0.035, 0.12), 0.007, BARE)
-	rod(steel, Vector3(-0.032, -0.028, 0.09), Vector3(-0.04, -0.028, 0.09), 0.012, PARKER)
-	block(metal, Vector3(-0.042, -0.03, 0.074), Vector3(0.004, 0.008, 0.03), BARE, 0.0015)
-	for z in [-0.105, 0.0, 0.15]:
-		screw(Vector3(-0.033, -0.03, z), 0.0065)
-	for z in [-0.13, 0.16]:
-		screw(Vector3(-0.04, 0.028, z))
-	lamp(Vector3(-0.027, 0.06, 0.172), Vector3(0.008, 0.007, 0.008), Color(0.22, 0.5, 0.48))
+	var light := surface("lamp")
+	var frame := Color(0.17, 0.19, 0.22)
+	var armour := Color(0.30, 0.33, 0.37)
+	# The moving part is built first: the shuttle on the left flank and over the top.
+	block(steel, Vector3(-0.047, 0.03, 0.012), Vector3(0.012, 0.022, 0.07), BARE, 0.003)
+	rod(steel, Vector3(-0.05, 0.03, 0.03), Vector3(-0.078, 0.036, 0.034), 0.007, BARE)
+	block(steel, Vector3(0, 0.07, 0.045), Vector3(0.022, 0.012, 0.05), BARE, 0.002)
+	_action(parent, Vector3(0, 0, 0.042), 0.12)
+	# Receiver: a dark core with armour bolted proud of each flank.
+	plate(metal, [Vector2(0.2, -0.05), Vector2(0.2, 0.038), Vector2(0.15, 0.062), Vector2(-0.12, 0.062), Vector2(-0.185, 0.032), Vector2(-0.185, -0.038), Vector2(-0.12, -0.058)], 0.072, frame)
+	for side in [-1.0, 1.0]:
+		var x: float = side * 0.04
+		plate(steel, [Vector2(0.182, -0.036), Vector2(0.182, 0.012), Vector2(0.13, 0.012), Vector2(0.108, -0.008), Vector2(-0.02, -0.008), Vector2(-0.05, 0.022), Vector2(-0.165, 0.022), Vector2(-0.165, -0.026), Vector2(-0.11, -0.046), Vector2(0.14, -0.046)], 0.01, armour, x, 0.003)
+		block(light, Vector3(side * 0.047, -0.022, 0.045), Vector3(0.003, 0.006, 0.1), ION, 0.001)
+		if not world:
+			for j in 4:
+				block(rubber, Vector3(side * 0.046, 0.001, -0.075 - j * 0.02), Vector3(0.003, 0.02, 0.008), SOOT, 0.001)
+			for z in [-0.14, 0.08, 0.16]:
+				screw(Vector3(side * 0.045, -0.03, z), 0.006)
+	# Spine: from the stock over the receiver and out above the barrel, then down to the muzzle.
+	plate(metal, [Vector2(0.19, 0.052), Vector2(0.15, 0.092), Vector2(0.09, 0.092), Vector2(0.075, 0.076), Vector2(-0.3, 0.076), Vector2(-0.43, 0.052), Vector2(-0.43, 0.038), Vector2(-0.3, 0.056), Vector2(-0.12, 0.056), Vector2(0.15, 0.056)], 0.028, armour)
+	rail(0.082, 0.07, -0.2)
+	# Accelerator: the core barrel between two rails, ringed with coils that glow with heat.
+	tube(hot, 0.02, -0.17, -0.47, 0.014, BLUED)
+	for y in [0.047, -0.012]:
+		block(metal, Vector3(0, y, -0.32), Vector3(0.018, 0.012, 0.3), frame, 0.003)
+	for i in 5:
+		var z := -0.205 - i * 0.05
+		lathe(steel, Vector3(0, 0.02, z), [Vector2(0, 0.026), Vector2(0.004, 0.037), Vector2(0.016, 0.037), Vector2(0.02, 0.026)], COPPER)
+		if i < 4:
+			tube(light, 0.02, z - 0.027, z - 0.033, 0.0185, ION)
+	# Fore grip shroud under the coils.
+	plate(rubber, [Vector2(-0.16, -0.022), Vector2(-0.34, -0.022), Vector2(-0.35, -0.038), Vector2(-0.3, -0.062), Vector2(-0.18, -0.058)], 0.052, RUBBER, 0.0, 0.01)
+	# Forked muzzle.
+	for y in [0.046, -0.006]:
+		plate(metal, [Vector2(-0.452, y - 0.011), Vector2(-0.452, y + 0.011), Vector2(-0.52, y + 0.005), Vector2(-0.52, y - 0.005)], 0.044, armour, 0.0, 0.003)
+	muzzle(0.02, -0.448, -0.505, 0.022, 0.012)
+	# Power cell, slanted into the well, with a window that shows the charge.
+	plate(metal, [Vector2(-0.112, -0.052), Vector2(-0.038, -0.052), Vector2(-0.062, -0.152), Vector2(-0.136, -0.138)], 0.056, armour.darkened(0.15))
+	plate(metal, [Vector2(-0.058, -0.146), Vector2(-0.142, -0.13), Vector2(-0.148, -0.16), Vector2(-0.066, -0.176)], 0.064, frame)
+	for i in 3:
+		var y := -0.072 - i * 0.022
+		block(light, Vector3(-0.029, y, -0.078 + (y + 0.072) * 0.24), Vector3(0.003, 0.012, 0.038), ION, 0.001)
+	grip(-0.052, 0.095, rubber, RUBBER)
+	# Skeleton stock.
+	rod(metal, Vector3(0, 0.03, 0.2), Vector3(0, 0.038, 0.32), 0.012, frame)
+	rod(metal, Vector3(0, -0.04, 0.19), Vector3(0, -0.075, 0.31), 0.009, frame)
+	plate(rubber, [Vector2(0.305, 0.058), Vector2(0.34, 0.052), Vector2(0.346, -0.092), Vector2(0.308, -0.088), Vector2(0.318, -0.02)], 0.052, SOOT, 0.0, 0.012)
+	lamp(Vector3(-0.022, 0.066, 0.17), Vector3(0.008, 0.007, 0.01), ION)
 
 # The default sidearm: a heavy, scavenged ion blaster. A long finned barrel out of a squared
 # receiver, a squat scope offset on top, the ion cell glowing in the left flank, brass fittings and
@@ -650,57 +661,121 @@ func sniper(parent: Node3D) -> void:
 	block(rubber, Vector3(0, 0.026, 0.27), Vector3(0.062, 0.03, 0.1), TAN, 0.012)
 	lamp(Vector3(-0.018, 0.045, 0.14), Vector3(0.008, 0.006, 0.008), Color(0.42, 0.26, 0.55))
 
-func laser(parent: Node3D) -> void:
+# The pulse rifle (the registry still calls the slot "laser"): a squat amber energy gun. Three
+# capacitor cells ride its back, a forked emitter holds the charge rings, and the rings kick back
+# with every pulse. `glow` is the material game.gd brightens as it fires and charges.
+const AMBER_ENERGY := Color(1.0, 0.58, 0.08)
+
+func laser(parent: Node3D, glow: Material = null) -> void:
 	var metal := surface("metal")
 	var steel := surface("steel")
 	var rubber := surface("grip")
-	for z in [-0.305, -0.45]:
-		tube(steel, 0.012, z, z-0.012, 0.065, COPPER)
-	_action(parent, Vector3.BACK * 0.024, 0.16)
-	parent.position.z = -0.066
-	for z in [-0.295, -0.444]:
-		tube(surface("lamp"), 0.012, z, z-0.011, 0.058, Color.LIME_GREEN)
-	for i in 4:
-		var z := 0.042 + i * 0.029
-		rod(steel, Vector3(-0.036, 0.06, z), Vector3(-0.036, 0.073, z), 0.01, BRASS)
-		lamp(Vector3(-0.036, 0.073, z), Vector3(0.011, 0.006, 0.012), Color.LIME_GREEN)
-	# Field-built emitter: a boxy power unit, exposed optics, cooling fins.
-	plate(metal, [Vector2(0.18, -0.065), Vector2(0.18, 0.035), Vector2(0.14, 0.065), Vector2(-0.07, 0.065), Vector2(-0.11, 0.035), Vector2(-0.13, -0.065)], 0.095, TAN.darkened(0.15), 0.0, 0.014)
-	plate(metal, [Vector2(0.15, -0.06), Vector2(-0.12, -0.06), Vector2(-0.12, -0.085), Vector2(0.12, -0.092)], 0.07, SOOT.lightened(0.2))
-	grip(-0.085, 0.1, rubber, RUBBER)
-	for x in [-0.028, 0.028]:
-		rod(steel, Vector3(x, 0.015, 0.17), Vector3(x, -0.01, 0.31), 0.008, PARKER, 10)
-	plate(rubber, [Vector2(0.3, 0.015), Vector2(0.34, 0.012), Vector2(0.345, -0.095), Vector2(0.31, -0.095)], 0.075, SOOT)
-	# Replaceable cell, clamped under the front.
-	rod(metal, Vector3(0, -0.105, -0.005), Vector3(0, -0.105, -0.14), 0.034, OXIDE.darkened(0.15), 16)
-	for z in [-0.03, -0.115]:
-		block(steel, Vector3(0, -0.093, z), Vector3(0.078, 0.07, 0.014), PARKER)
-	# Optic train: core, finned heat sink, three rods and the lens.
-	tube(steel, 0.012, -0.1, -0.5, 0.017, PARKER)
-	for i in 11:
-		lathe(steel, Vector3(0, 0.012, -0.13 - i * 0.015), [Vector2(0, 0.032), Vector2(0.002, 0.045), Vector2(0.006, 0.045), Vector2(0.008, 0.032)], BLUED.lightened(0.15))
-	for angle in [PI * 0.5, PI * 1.17, PI * 1.83]:
-		var off := Vector3(cos(angle), sin(angle), 0) * 0.052
-		rod(steel, Vector3(0, 0.012, -0.095) + off, Vector3(0, 0.012, -0.47) + off, 0.006, BARE, 8)
-	for z in [-0.3, -0.45]:
-		lathe(metal, Vector3(0, 0.012, z), [Vector2(0, 0.054), Vector2(0.005, 0.062), Vector2(0.022, 0.062), Vector2(0.027, 0.054)], BLUED)
-	for z in [-0.34, -0.375, -0.41]:
-		lathe(steel, Vector3(0, 0.012, z), [Vector2(0, 0.019), Vector2(0.003, 0.028), Vector2(0.014, 0.028), Vector2(0.017, 0.019)], COPPER)
-	muzzle(0.012, -0.47, -0.52, 0.042, 0.025, PARKER)
-	tube(steel, 0.012, -0.505, -0.512, 0.022, Color(0.16, 0.34, 0.2))
-	# Cables, side louvres, rail and two small lamps.
-	var cable := [Vector3(-0.045, 0.02, 0.15), Vector3(-0.075, -0.01, 0.07), Vector3(-0.07, -0.065, -0.04), Vector3(-0.025, -0.1, -0.12)]
+	var light := surface("lamp")
+	var hot: Material = glow if glow != null and not world else light
+	var frame := Color(0.19, 0.17, 0.15)
+	var armour := Color(0.42, 0.34, 0.24)
+	for z in [-0.3, -0.36, -0.42]:
+		lathe(steel, Vector3(0, 0.012, z), [Vector2(0, 0.03), Vector2(0.004, 0.044), Vector2(0.018, 0.044), Vector2(0.022, 0.03)], COPPER)
+		tube(hot, 0.012, z - 0.022, z - 0.03, 0.033, AMBER_ENERGY)
+	_action(parent, Vector3(0, 0, 0.035), 0.09)
+	if not world:
+		parent.position.z = -0.066
+	plate(metal, [Vector2(0.21, -0.06), Vector2(0.21, 0.03), Vector2(0.165, 0.055), Vector2(-0.1, 0.055), Vector2(-0.175, 0.02), Vector2(-0.16, -0.06), Vector2(-0.06, -0.08), Vector2(0.14, -0.08)], 0.094, armour, 0.0, 0.016)
+	grip(-0.075, 0.11, rubber, RUBBER)
+	# Capacitor cells across its back, each a window of light in a steel cage.
 	for i in 3:
-		rod(rubber, cable[i], cable[i + 1], 0.0095, SOOT, 8)
-	for i in 4:
-		block(rubber, Vector3(-0.048, 0.008, -0.07 + i * 0.022), Vector3(0.004, 0.05, 0.009), SOOT, 0.0015)
-	block(metal, Vector3(-0.048, 0.01, 0.09), Vector3(0.008, 0.055, 0.075), BLUED, 0.003)
-	for z in [0.062, 0.118]:
-		for y in [-0.01, 0.03]:
-			screw(Vector3(-0.052, y, z), 0.005)
-	rail(0.07, 0.12, -0.06)
-	block(surface("lamp"), Vector3(-0.053, 0.022, 0.09), Vector3(0.001, 0.006, 0.032), Color(0.2, 0.45, 0.22), 0.0003)
-	lamp(Vector3(-0.03, 0.064, 0.155), Vector3(0.009, 0.007, 0.009), Color(0.24, 0.52, 0.24))
+		var z := 0.13 - i * 0.072
+		rod(metal, Vector3(-0.04, 0.072, z), Vector3(0.04, 0.072, z), 0.026, frame, 14)
+		rod(hot, Vector3(-0.047, 0.072, z), Vector3(-0.04, 0.072, z), 0.017, AMBER_ENERGY, 14)
+		rod(hot, Vector3(0.04, 0.072, z), Vector3(0.047, 0.072, z), 0.017, AMBER_ENERGY, 14)
+		lathe(hot, Vector3(-0.012, 0.072, z), [Vector2(0, 0.028), Vector2(0.024, 0.028)], AMBER_ENERGY, Vector3.RIGHT, 14)
+	# Emitter fork: a heavy jaw above and below the core.
+	tube(steel, 0.012, -0.15, -0.49, 0.016, BLUED)
+	for up in [1.0, -1.0]:
+		var y: float = 0.012 + up * 0.055
+		plate(metal, [Vector2(-0.14, y - 0.016), Vector2(-0.14, y + 0.016), Vector2(-0.4, y + 0.014), Vector2(-0.52, y - up * 0.026), Vector2(-0.5, y - up * 0.034), Vector2(-0.39, y - 0.008)], 0.038, frame, 0.0, 0.006)
+		block(light, Vector3(0, y + up * 0.017, -0.27), Vector3(0.01, 0.003, 0.19), AMBER_ENERGY, 0.001)
+	tube(hot, 0.012, -0.47, -0.515, 0.011, AMBER_ENERGY)
+	for side in [-1.0, 1.0]:
+		var x: float = side * 0.052
+		plate(steel, [Vector2(0.17, -0.045), Vector2(0.13, 0.02), Vector2(-0.09, 0.02), Vector2(-0.13, -0.02), Vector2(-0.07, -0.05)], 0.01, frame.lightened(0.25), x, 0.003)
+		block(light, Vector3(side * 0.059, -0.014, 0.03), Vector3(0.003, 0.008, 0.12), AMBER_ENERGY, 0.001)
+		if not world:
+			for j in 5:
+				block(rubber, Vector3(side * 0.049, 0.034, 0.175 - j * 0.014), Vector3(0.005, 0.03, 0.006), SOOT, 0.001)
+			for z in [-0.075, 0.12]:
+				screw(Vector3(side * 0.058, -0.035, z), 0.006)
+	# Short shoulder pad.
+	for x in [-0.026, 0.026]:
+		rod(steel, Vector3(x, -0.01, 0.2), Vector3(x, -0.018, 0.3), 0.008, BARE, 10)
+	plate(rubber, [Vector2(0.29, 0.025), Vector2(0.325, 0.02), Vector2(0.33, -0.08), Vector2(0.295, -0.08)], 0.08, SOOT)
+
+# The Hellion beam cannon: a heavy tube with two containment tanks, a finned throat and three claws
+# that close on the beam. The "Rotor" node inside the claws spins while it fires.
+const HELLION := Color(1.0, 0.08, 0.38)
+
+func cannon(parent: Node3D, glow: Material = null) -> void:
+	var metal := surface("metal")
+	var steel := surface("steel")
+	var rubber := surface("grip")
+	var light := surface("lamp")
+	var hot: Material = glow if glow != null and not world else light
+	var frame := Color(0.15, 0.13, 0.15)
+	var armour := Color(0.36, 0.16, 0.17)
+	var y := 0.015
+	# Rotor: a ring of focusing vanes round the throat of the emitter.
+	for i in 6:
+		var a := TAU * i / 6.0
+		var out := Vector3(cos(a), sin(a), 0)
+		rod(steel, out * 0.036 + Vector3(0, 0, -0.022), out * 0.052 + Vector3(0, 0, 0.022), 0.008, COPPER, 8)
+		rod(hot, out * 0.038 + Vector3(0, 0, -0.026), out * 0.038 + Vector3(0, 0, -0.012), 0.006, HELLION, 8)
+	if world:
+		pass
+	else:
+		var rotor := Node3D.new()
+		rotor.name = "Rotor"
+		parent.add_child(rotor)
+		build(rotor)
+		rotor.position = Vector3(0, y, -0.55)
+	# Main housing.
+	plate(metal, [Vector2(0.23, -0.085), Vector2(0.23, 0.05), Vector2(0.17, 0.092), Vector2(-0.1, 0.092), Vector2(-0.19, 0.06), Vector2(-0.19, -0.06), Vector2(-0.1, -0.095), Vector2(0.15, -0.1)], 0.13, armour, 0.0, 0.022)
+	grip(-0.095, 0.13, rubber, RUBBER)
+	rod(metal, Vector3(0, -0.085, -0.12), Vector3(0, -0.16, -0.13), 0.022, RUBBER, 12)
+	# Containment tanks slung on the flanks, lit from inside.
+	for side in [-1.0, 1.0]:
+		var x: float = side * 0.088
+		rod(steel, Vector3(x, -0.012, 0.14), Vector3(x, -0.012, 0.1), 0.046, frame, 16)
+		rod(hot, Vector3(x, -0.012, 0.1), Vector3(x, -0.012, -0.05), 0.037, HELLION, 16)
+		rod(steel, Vector3(x, -0.012, -0.05), Vector3(x, -0.012, -0.095), 0.046, frame, 16)
+		for z in [0.062, 0.016, -0.028]:
+			rod(steel, Vector3(x, -0.012, z), Vector3(x, -0.012, z - 0.008), 0.042, BARE, 16)
+		rod(rubber, Vector3(x, -0.012, -0.095), Vector3(x * 0.45, y, -0.23), 0.012, SOOT, 8)
+	# Spine handle and vents.
+	rod(steel, Vector3(0, 0.094, 0.1), Vector3(0, 0.135, 0.07), 0.01, BARE)
+	rod(rubber, Vector3(0, 0.135, 0.07), Vector3(0, 0.135, -0.07), 0.013, RUBBER)
+	rod(steel, Vector3(0, 0.135, -0.07), Vector3(0, 0.094, -0.1), 0.01, BARE)
+	if not world:
+		for side in [-1.0, 1.0]:
+			for j in 5:
+				block(rubber, Vector3(side * 0.066, 0.05, 0.14 - j * 0.028), Vector3(0.006, 0.028, 0.012), SOOT, 0.001)
+	# Throat: cooling fins over the core.
+	tube(metal, y, -0.19, -0.5, 0.032, frame)
+	for i in 7:
+		var z := -0.21 - i * 0.034
+		lathe(steel, Vector3(0, y, z), [Vector2(0, 0.04), Vector2(0.003, 0.068), Vector2(0.011, 0.068), Vector2(0.014, 0.04)], Color(0.22, 0.2, 0.22))
+		if i % 2 == 0:
+			tube(hot, y, z - 0.02, z - 0.027, 0.036, HELLION)
+	lathe(metal, Vector3(0, y, -0.46), [Vector2(0, 0.06), Vector2(0.008, 0.082), Vector2(0.04, 0.082), Vector2(0.048, 0.06)], armour)
+	# Three claws.
+	for i in 3:
+		var a := PI * 0.5 + TAU * i / 3.0
+		var out := Vector3(cos(a), sin(a), 0)
+		var root := Vector3(0, y, -0.5) + out * 0.074
+		var knee := Vector3(0, y, -0.6) + out * 0.094
+		rod(metal, root, knee, 0.018, frame, 10)
+		rod(steel, knee, Vector3(0, y, -0.67) + out * 0.034, 0.012, BARE, 10)
+		rod(light, knee + out * 0.016 + Vector3(0, 0, 0.012), knee + out * 0.016 - Vector3(0, 0, 0.012), 0.005, HELLION, 6)
+	tube(hot, y, -0.5, -0.56, 0.02, HELLION)
 
 # Motion lives entirely on the visible hardware. Stop ticking at rest.
 class Action extends Node3D:
@@ -800,6 +875,39 @@ func nailgun(parent: Node3D, light: Color) -> void:
 
 # One immutable two-surface mesh per registry slot. The parent is the hand socket.
 static var world_meshes := {}
+static var disc_meshes := {}
+
+# Puts this gun in a fighter's hand (the node Fighter.build calls "gun"), in place of the carbine.
+static func hold(socket: Node3D, kind: int) -> void:
+	if socket == null or socket.get_meta("holding", -1) == kind or kind < 0 or kind >= MUZZLES.size():
+		return
+	socket.set_meta("holding", kind)
+	for child in socket.get_children():
+		if child.name == "Weapon":
+			socket.remove_child(child)
+			child.queue_free()
+		elif child is GeometryInstance3D:
+			child.visible = false
+	build_world(socket, kind)
+
+# The blade alone, about its own centre: what the disc guns throw.
+static func disc_mesh(kind: int) -> ArrayMesh:
+	if not disc_meshes.has(kind):
+		var kit = new()
+		kit.world = true
+		kit.world_finish = clean(0.22, 0.52)
+		kit._disc(kind, EXTRA_COLOURS[kind - 5], Vector3.ZERO)
+		disc_meshes[kind] = kit._commit()
+	return disc_meshes[kind]
+
+func _commit() -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for material in tools:
+		var tool: SurfaceTool = tools[material]
+		tool.index()
+		tool.set_material(material)
+		tool.commit(mesh)
+	return mesh
 
 static func build_world(parent: Node3D, kind: int) -> Marker3D:
 	assert(kind >= 0 and kind < MUZZLES.size())
@@ -807,21 +915,21 @@ static func build_world(parent: Node3D, kind: int) -> Marker3D:
 		var kit = new()
 		kit.world = true
 		kit.world_finish = clean(0.22, 0.52)
-		if kind < 5 or kind == 14:
+		if kind == 0:
+			kit.rifle(null, surface("steel"))
+		elif kind == 4:
+			kit.laser(null)
+		elif kind == CANNON_KIND:
+			kit.cannon(null)
+		elif kind < 5 or kind == 14:
 			kit._compact(kind)
 		else:
 			kit.extra(null, kind)
-		var mesh := ArrayMesh.new()
-		for material in kit.tools:
-			var tool: SurfaceTool = kit.tools[material]
-			tool.index()
-			tool.set_material(material)
-			tool.commit(mesh)
-		world_meshes[kind] = mesh
+		world_meshes[kind] = kit._commit()
 	var body := MeshInstance3D.new()
 	body.name = "Weapon"
 	body.mesh = world_meshes[kind]
-	body.position = Vector3(0, 0.124, -0.194) if kind != 0 else Vector3(0, 0.075, -0.072)
+	body.position = Vector3(0, 0.124, -0.194)
 	parent.add_child(body)
 	var marker := Marker3D.new()
 	marker.name = "Muzzle"
@@ -834,17 +942,8 @@ func _compact(kind: int) -> void:
 	var metal := surface("metal")
 	var light := surface("lamp")
 	var y: float = MUZZLES[kind].y
-	if kind != 0:
-		grip(-0.058, 0.164, surface("grip"), RUBBER)
+	grip(-0.058, 0.164, surface("grip"), RUBBER)
 	match kind:
-		0:
-			block(metal, Vector3(0, 0.024, -0.012), Vector3(0.052, 0.084, 0.206), BLUED)
-			grip(-0.016, 0.042, metal, OXIDE)
-			tube(steel, y, -0.09, -0.345, 0.019, BARE)
-			for i in 5:
-				tube(metal, y, -0.12-i * 0.035, -0.134-i * 0.035, 0.029, SOOT)
-			tube(metal, 0.091, 0.063, -0.084, 0.026, SOOT)
-			tube(light, 0.025, 0.05, -0.05, 0.02, Color.GREEN_YELLOW, -0.026)
 		1:
 			tube(metal, y, 0.074, -0.51, 0.07, OLIVE)
 			for z in [-0.08, -0.25, -0.47]:
@@ -1058,11 +1157,10 @@ func _ordnance(parent: Node3D, kind: int, light: Color) -> void:
 				tube(metal, 0.045, 0.136, 0.007, 0.022, BLUED, x)
 			rail(0.062, 0.192, -0.017)
 
-func _blade(parent: Node3D, kind: int, light: Color) -> void:
+func _disc(kind: int, light: Color, hub: Vector3) -> void:
 	var steel := surface("steel")
 	var metal := surface("metal")
 	var saw := kind == 10
-	var hub := Vector3(0, 0.03, -0.219)
 	var count := 16 if saw else 4
 	var radius := 0.147 if saw else 0.047
 	rod(metal, hub-Vector3.UP * 0.006, hub+Vector3.UP * 0.006, radius, BLUED, 24)
@@ -1087,6 +1185,13 @@ func _blade(parent: Node3D, kind: int, light: Color) -> void:
 		rod(metal, key, key+Vector3.UP * 0.004, 0.005, SOOT, 6)
 	rod(steel, hub, hub+Vector3.UP * 0.017, 0.037, BRASS)
 	rod(surface("lamp"), hub+Vector3.UP * 0.016, hub+Vector3.UP * 0.02, 0.025, light)
+
+func _blade(parent: Node3D, kind: int, light: Color) -> void:
+	var steel := surface("steel")
+	var metal := surface("metal")
+	var saw := kind == 10
+	var hub := Vector3(0, 0.03, -0.219)
+	_disc(kind, light, hub)
 	_action(parent, Vector3.ZERO, 0.5 if saw else 0.29, Vector3.UP * TAU, hub)
 	_chassis(OXIDE if saw else BLUED, light)
 	plate(metal, [Vector2(-0.045, -0.045), Vector2(-0.32, -0.019), Vector2(-0.32, 0.01),

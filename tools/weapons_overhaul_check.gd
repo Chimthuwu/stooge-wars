@@ -74,7 +74,7 @@ func _own(kind: int) -> void:
 	game.laser_wait = 0.0
 
 func _roster_checks() -> void:
-	_check("21 weapons, Fred removed", game.WEAPON_NAMES.size() == 21 and not game.WEAPON_NAMES.has("FRED'S GRENADE LAUNCHER"))
+	_check("22 weapons, Fred removed", game.WEAPON_NAMES.size() == 22 and not game.WEAPON_NAMES.has("FRED'S GRENADE LAUNCHER"))
 	_check("no fred kind anywhere", not game.WEAPON_KINDS.has("fred"))
 	var extras_names: Array = game.extras.NAMES
 	_check("extras roster has no Fred", extras_names.size() == 16 and not extras_names.has("FRED'S GRENADE LAUNCHER"))

@@ -229,6 +229,10 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
   - `energy` is its own pickup kind.
   - An unknown kind logs a warning and isn't taken.
 
+## Weapons
+
+- [docs/weapons/ARSENAL.md](docs/weapons/ARSENAL.md): the 22 guns, where their code lives, the shrink, beam and fire rules, and the pickup spread. Projectile looks belong in `shot_art.gd`.
+
 ## Vehicles
 
 - Handling numbers are all in `SPECS` (`arena_vehicles.gd`); [docs/vehicles/HANDLING.md](docs/vehicles/HANDLING.md) says what each does and how to add a hull.

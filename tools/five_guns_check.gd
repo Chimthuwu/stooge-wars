@@ -1,7 +1,7 @@
 extends SceneTree
 # The five new guns: pump shotgun (16), flamethrower (17), lightning gun (18), shrinker (19) and
 # freezer (20). Every table carries them; each one fires at a real bot; the pump's fan hits and
-# spends a shell; the lightning chains to a second bot; the shrinker shrinks (and only the look,
+# spends a shell; the lightning chains to a second bot; the shrinker shrinks (and body and capsule,
 # with 1.5x damage taken while small) and restores; the freezer slows and restores.
 #   godot --headless --path . --script res://tools/five_guns_check.gd
 
@@ -120,7 +120,7 @@ func _health(bot_obj) -> int:
 	return int(bot_obj.bot.get_meta("health", 100))
 
 func _roster() -> void:
-	_check("21 weapons in the table", game.WEAPON_NAMES.size() == 21)
+	_check("22 weapons in the table", game.WEAPON_NAMES.size() == 22)
 	_check("extras has 16 slots of names", game.extras.NAMES.size() == 16)
 	for i in NEW_KINDS.size():
 		var kind: int = NEW_KINDS[i]
@@ -131,8 +131,8 @@ func _roster() -> void:
 	for k in kinds:
 		all_kinds = all_kinds and game.WEAPON_KINDS.get(k, -1) == kinds[k]
 	_check("the five pickup kinds are in WEAPON_KINDS", all_kinds)
-	_check("WEAPON_AMMO and WEAPON_AMMO_MAX cover all 21", game.WEAPON_AMMO.size() == 21 and game.WEAPON_AMMO_MAX.size() == 21)
-	_check("ALT_HINTS covers all 21", game.ALT_HINTS.size() == 21)
+	_check("WEAPON_AMMO and WEAPON_AMMO_MAX cover all 22", game.WEAPON_AMMO.size() == 22 and game.WEAPON_AMMO_MAX.size() == 22)
+	_check("ALT_HINTS covers all 22", game.ALT_HINTS.size() == 22)
 	var ex = game.extras
 	_check("extras arrays cover 16 slots", ex.AMMO.size() == 16 and ex.AMMO_MAX.size() == 16 and ex.WAIT.size() == 16 and ex.COLOURS.size() == 16 and ex.CUES.size() == 16 and ex.ALT_WAIT.size() == 16 and ex.ALT_COST.size() == 16)
 	_check("pump, flame and lightning are common pickups", ex.POOL.has("pump") and ex.POOL.has("flame") and ex.POOL.has("lightning"))
@@ -214,20 +214,23 @@ func _shrink_fire() -> void:
 	game.extras.fire(19)
 	var scale: float = bot_a.bot_rig.scale.x
 	_check("the shrinker shrinks the body (scale %.2f)" % scale, absf(scale - 0.4) < 0.01)
-	_check("the shrink lasts about 8 s", bot_a.shrink_left > 7.0 and bot_a.shrink_left <= 8.0)
+	_check("the shrink lasts about 8 s", float(game.shrinking.left.get(bot_a.id, 0.0)) > 7.0 and float(game.shrinking.left.get(bot_a.id, 0.0)) <= 8.0)
 	var cap = bot_a.bot.get_child(0)
-	_check("the collision is untouched by the shrink", cap is CollisionShape3D and absf((cap.shape as CapsuleShape3D).radius - 0.45) < 0.001 and absf((cap.shape as CapsuleShape3D).height - 1.8) < 0.001)
+	_check("the collision shrinks with the body", cap is CollisionShape3D and absf((cap.shape as CapsuleShape3D).radius - 0.18) < 0.001 and absf((cap.shape as CapsuleShape3D).height - 0.72) < 0.001)
 	bot_a.bot.set_meta("health", 100)
 	bot_a.damage(10)
 	_check("a shrunk fighter takes 1.5x damage (took %d)" % (100 - _health(bot_a)), _health(bot_a) == 85)
 	bot_a.bot.set_meta("health", 100)
-	bot_a.effects_tick(5.0)
+	game.shrinking.update(5.0)
+	var level: Basis = game.camera.global_transform.basis
+	game.camera.look_at(bot_a.bot.global_position + Vector3.UP * 0.35)   # it is a small target now
 	game.extras.waits.fill(0.0)
 	game.extras.fire(19)
-	_check("a second shot refreshes the timer", bot_a.shrink_left > 7.0)
+	game.camera.global_transform.basis = level
+	_check("a second shot refreshes the timer", float(game.shrinking.left.get(bot_a.id, 0.0)) > 7.0)
 
 func _shrink_restore() -> void:
-	bot_a.effects_tick(8.5)
+	game.shrinking.update(8.5)
 	_check("the body is back to full size afterwards", absf(bot_a.bot_rig.scale.x - 1.0) < 0.001)
 	_check("no shrink is left running", bot_a.shrink_left <= 0.0)
 

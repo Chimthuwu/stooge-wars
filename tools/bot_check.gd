@@ -149,7 +149,7 @@ func _physics_process(_delta: float) -> bool:
 					_next()
 					return false
 				game._spawn_pickups([{"pos": pad + Vector3(0, 0.7, 0), "kind": "shotgun", "fixed": true}])
-				_check("a gun lying in view is seen by a bot with only the rifle, and not once owned", game.weapon_in_sight(body.global_position, [0]) != Vector3.INF and game.weapon_in_sight(body.global_position, range(1, 16)) == Vector3.INF)
+				_check("a gun lying in view is seen by a bot with only the rifle, and not once owned", game.weapon_in_sight(body.global_position, [0]) != Vector3.INF and game.weapon_in_sight(body.global_position, range(1, game.WEAPON_NAMES.size())) == Vector3.INF)
 				game.player.global_position = body.global_position + Vector3(0, 400, 0)
 			game.player.global_position = Vector3(body.global_position.x, floor_y + 400.0, body.global_position.z)
 			if bot.arsenal.size() > 1 or step_frame > 60 * 35:

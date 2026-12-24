@@ -148,6 +148,8 @@ func swap(kind: String, at: Vector3) -> String:
 		return "plasma"
 	# Rare: the shrinker and the freezer are not in POOL. One swapped pickup in a hundred each,
 	# against roughly four in a hundred for each common gun (about four times rarer).
+	if roll == 6 and game.arena_choice >= game.SKY:
+		return "beam"   # the open worlds; arenas give the cannon its own spot (game._spread_guns)
 	if roll == 4:
 		return "shrink"
 	if roll == 5:
@@ -231,9 +233,10 @@ func fire(kind: int) -> void:
 		11:
 			_pump_shot(from, forward, muzzle)
 		12:
+			game.shot_art.flame(game.mp.me(), muzzle, forward)
 			var aims := _spray_aims(forward, FLAME_LINES, FLAME_SPREAD, true)
 			for i in aims.size():
-				_hitscan(from, aims[i], muzzle, FLAME_DAMAGE, 2, _flame_colour(i), 0.05, 0.12, FLAME_REACH)
+				_hitscan(from, aims[i], muzzle, FLAME_DAMAGE, 2, _flame_colour(i), 0.0, 0.0, FLAME_REACH)
 		13:
 			var zap := _hitscan(from, forward, muzzle, ZAP_DAMAGE, 1, COLOURS[13], 0.02, 0.15, 400.0, true)
 			_arc_on(zap, from, ZAP_CHAIN, ZAP_REACH, ZAP_CHAIN_DAMAGE, COLOURS[13], true)
@@ -272,9 +275,15 @@ func _flame_colour(i: int) -> Color:
 func _new_visual(slot: int, from: Vector3, forward: Vector3) -> void:
 	match slot:
 		11:
-			_spray_visual(from, forward, PUMP_PELLETS, PUMP_SPREAD, PUMP_REACH, 0.012, 0.09, false, [COLOURS[11]])
+			game.shot_art.blast(from + forward * 0.8, forward)
+			for aim in _spray_aims(forward, PUMP_PELLETS, PUMP_SPREAD, false):
+				var query := PhysicsRayQueryParameters3D.create(from + forward * 0.8, from + aim * PUMP_REACH)
+				var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
+				game.shot_art.tracer(from + forward * 0.8, from + aim * PUMP_REACH if hit.is_empty() else hit.position, COLOURS[11])
+				if not hit.is_empty():
+					game._impact_effect(hit.position, false, hit.get("normal", Vector3.UP))
 		12:
-			_spray_visual(from, forward, FLAME_LINES, FLAME_SPREAD, FLAME_REACH, 0.05, 0.12, true, [COLOURS[12], Color(1.0, 0.85, 0.25)])
+			game.shot_art.flame("remote", from + forward * 0.8, forward)
 		13:
 			_ray_effect(from, forward, from + forward * 0.8, COLOURS[13], 0.02, 0.15, "", true)
 		14:
@@ -296,12 +305,13 @@ func _ray_effect(from: Vector3, forward: Vector3, muzzle: Vector3, colour: Color
 	game._impact_effect(end, false, hit.get("normal", Vector3.UP))
 	if effect == "" or not game._is_enemy(hit.collider):
 		return
+	if effect == "shrink":
+		game.shrinking.hit(game.mp.me(), hit.collider)   # bots and players alike
+		return
 	var victim = game.mp.bots.get(game.mp.id_of(hit.collider))
 	if victim == null:
 		return
-	if effect == "shrink":
-		victim.shrink(SHRINK_TIME)
-	elif effect == "freeze":
+	if effect == "freeze":
 		victim.freeze(FREEZE_TIME)
 
 # A spray of lines for the pump and the flame, as the others see them.
@@ -312,8 +322,14 @@ func _spray_visual(from: Vector3, forward: Vector3, count: int, spread: float, r
 
 # The pump's eight pellets. Each is its own line; the first fighter in a line takes the pellet.
 func _pump_shot(from: Vector3, forward: Vector3, muzzle: Vector3) -> void:
+	game.shot_art.blast(muzzle, forward)
 	for aim in _spray_aims(forward, PUMP_PELLETS, PUMP_SPREAD, false):
-		_hitscan(from, aim, muzzle, PUMP_DAMAGE, 1, COLOURS[11], 0.012, 0.09, PUMP_REACH)
+		var struck := _hitscan(from, aim, muzzle, PUMP_DAMAGE, 1, COLOURS[11], 0.0, 0.0, PUMP_REACH)
+		# _hitscan goes quiet at width 0, so the pellet and its strike are drawn here.
+		var end: Vector3 = struck.position if not struck.is_empty() else from + aim * PUMP_REACH
+		game.shot_art.tracer(muzzle, end, COLOURS[11])
+		if not struck.is_empty():
+			game._impact_effect(end, false, struck.get("normal", Vector3.UP))
 
 # Everything that flies, from where and which way it was fired. Shared by your own shots and others'.
 func _throw(slot: int, from: Vector3, forward: Vector3, mine: bool, alt: bool = false, owner: int = -1) -> void:
@@ -386,6 +402,7 @@ func _recoil(slot: int, alt := false) -> void:
 
 # A line that can go through several fighters. Returns where it ended and the last body hit.
 func _hitscan(from: Vector3, forward: Vector3, muzzle: Vector3, damage: int, pierce: int, colour: Color, width: float, life: float, reach: float = 400.0, jag: bool = false) -> Dictionary:
+	var quiet := width <= 0.0
 	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
 	var skip: Array = game.own_rids()
 	var end := from + forward * reach
@@ -404,13 +421,18 @@ func _hitscan(from: Vector3, forward: Vector3, muzzle: Vector3, damage: int, pie
 		if game._is_enemy(hit.collider):
 			game._damage_enemy(hit.collider, damage, end, true)
 			game._trigger_hitmarker()
-			game._impact_effect(end, false, hit.get("normal", Vector3.UP))
+			if quiet and colour != Color(0, 0, 0, 0) and damage == FLAME_DAMAGE:
+				game.burning.ignite(hit.collider, game.mp.me())
+			if not quiet:
+				game._impact_effect(end, false, hit.get("normal", Vector3.UP))
 			hits += 1
 			if hits >= pierce:
 				break
 			skip.append(hit.collider.get_rid())
 			start = end + forward * 0.1
 			continue
+		if quiet:
+			break
 		game._impact_effect(end, false, hit.get("normal", Vector3.UP))
 		if game.mp.id_of(hit.collider) == 0:
 			game._place_impact_mark(hit, damage > 60)
@@ -447,8 +469,18 @@ func _arc_on(struck: Dictionary, from: Vector3, count: int = 1, reach: float = 9
 # A line for a beam or a bolt of lightning: straight, or (jag) broken into short pieces with a
 # little random kink at each joint, so it crackles rather than laser-points.
 func _line(a: Vector3, b: Vector3, colour: Color, width: float, life: float, jag: bool = false) -> void:
+	if width <= 0.0:
+		return
 	if not jag:
-		_beam(a, b, colour, width, life)
+		if width < 0.025 and life < 0.2:
+			game.shot_art.tracer(a, b, colour, width, true)   # nails and pellets travel
+		elif width < 0.04 and life < 0.2:
+			# The arc rifle: a fat crackling bolt, two strands of it.
+			_line(a, b, colour, width * 1.6, 0.24, true)
+			_line(a, b, colour.lightened(0.6), width * 0.5, 0.24, true)
+			game.arms.flash(b, (a - b).normalized(), colour)
+		else:
+			_beam(a, b, colour, width, life)
 		return
 	var along := b - a
 	var side := along.cross(Vector3.UP)
@@ -464,62 +496,11 @@ func _line(a: Vector3, b: Vector3, colour: Color, width: float, life: float, jag
 		_beam(points[i], points[i + 1], colour, width, life)
 
 func _launch(at: Vector3, velocity: Vector3, kind: String, mine: bool = true, life_override: float = 0.0, owner: int = -1) -> void:
-	var node := MeshInstance3D.new()
-	node.mesh = _bolt_mesh(kind)
-	node.material_override = _grenade_steel() if kind == "grenade" else glow(KINDS[kind])
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var node: Node3D = game.shot_art.thrown(kind)
 	node.position = at
 	game.add_child(node)
 	var life: float = life_override if life_override > 0.0 else {"plasma": 4.0, "plasma_bolt": 2.5, "saw": 2.6, "saw_denial": 3.5, "sticky": 25.0, "glaive": 4.0}.get(kind, GRENADE_FUSE)
 	bolts.append({"node": node, "v": velocity, "kind": kind, "life": life, "mine": mine, "bounces": 0, "stuck": false, "arm": STICKY_ARM, "hits": {}, "owner": owner if owner >= 0 else (game.mp.me() if mine else -1)})
-
-# The grenade is a dark steel casing, not a glowing ball: the bang is the colour.
-func _grenade_steel() -> StandardMaterial3D:
-	if not glows.has("grenade_steel"):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color(0.17, 0.18, 0.14)
-		material.metallic = 0.7
-		material.roughness = 0.35
-		material.emission_enabled = true
-		material.emission = Color(0.9, 0.35, 0.05)
-		material.emission_energy_multiplier = 0.25
-		glows["grenade_steel"] = material
-	return glows["grenade_steel"]
-
-func _bolt_mesh(kind: String) -> Mesh:
-	if not ball_meshes.has(kind):
-		var mesh: Mesh
-		match kind:
-			"saw", "saw_denial":
-				# A real saw blade, not a plain disc: hub plus teeth.
-				var hub := CylinderMesh.new()
-				hub.top_radius = 0.14
-				hub.bottom_radius = 0.14
-				hub.height = 0.05
-				hub.radial_segments = 10
-				hub.rings = 1
-				var tooth := BoxMesh.new()
-				tooth.size = Vector3(0.24, 0.05, 0.11)
-				var tool := ArrayMesh.new()
-				tool.append_from(hub, 0, Transform3D.IDENTITY)
-				for i in range(8):
-					var spin := Basis(Vector3.UP, TAU * float(i) / 8.0)
-					# Slight cant gives each tooth a cutting edge instead of a flat paddle.
-					tool.append_from(tooth, 0, Transform3D(spin * Basis(Vector3.UP, 0.22), spin * Vector3(0.24, 0.0, 0.0)))
-				mesh = tool
-			"glaive":
-				var blade := BoxMesh.new()
-				blade.size = Vector3(1.0, 0.05, 0.16)
-				mesh = blade
-			_:
-				var ball := SphereMesh.new()
-				ball.radius = {"plasma": 0.55, "plasma_bolt": 0.22, "sticky": 0.2}.get(kind, 0.16)
-				ball.height = ball.radius * 2.0
-				ball.radial_segments = 12
-				ball.rings = 6
-				mesh = ball
-		ball_meshes[kind] = mesh
-	return ball_meshes[kind]
 
 # One step of anything in flight. False when it is spent.
 func _step(b: Dictionary, delta: float) -> bool:
@@ -575,7 +556,7 @@ func _ray(start: Vector3, finish: Vector3, hits_player: bool = false) -> Diction
 
 # Straight on, off every wall, until it bites someone or runs out of bounces.
 func _step_saw(b: Dictionary, node: Node3D, delta: float) -> bool:
-	node.rotate_object_local(Vector3.UP, delta * 30.0)
+	game.shot_art.aim_disc(node, b.v)
 	var start := node.global_position
 	# Your own blade can come back at you once it has bounced, like flak; never on the way out.
 	var hit := _ray(start, start + b.v * delta, b.bounces > 0 or not b.mine)
@@ -606,7 +587,7 @@ func _step_saw(b: Dictionary, node: Node3D, delta: float) -> bool:
 func _step_mine(b: Dictionary, node: Node3D, delta: float) -> bool:
 	b.arm -= delta
 	var lit: float = 0.6 + 0.4 * sin(b.life * (14.0 if b.arm <= 0.0 else 4.0))
-	node.scale = Vector3.ONE * lit
+	node.scale = Vector3.ONE * (0.9 + 0.2 * lit)   # it breathes while it waits
 	if b.life <= 0.0:
 		_blast(node.global_position, b)
 		return false
@@ -624,7 +605,7 @@ func _step_mine(b: Dictionary, node: Node3D, delta: float) -> bool:
 # Out to its full reach or the first wall, then home again through anything. It cuts each
 # fighter once on the way out and once on the way back.
 func _step_glaive(b: Dictionary, node: Node3D, delta: float) -> bool:
-	node.rotate_y(delta * 22.0)
+	game.shot_art.aim_disc(node, b.v)
 	var at := node.global_position
 	var home: Vector3 = b.start
 	if b.mine:
@@ -826,7 +807,7 @@ func _thump_radial(from: Vector3, mine: bool) -> void:
 # Sawblade alt: a disc that lodges spinning where it lands and cuts whoever comes
 # near it, once each, until it runs down. The owner is not safe either.
 func _step_saw_denial(b: Dictionary, node: Node3D, delta: float) -> bool:
-	node.rotate_object_local(Vector3.UP, delta * 30.0)
+	game.shot_art.aim_disc(node, b.v)
 	var at := node.global_position
 	if not b.stuck:
 		var hit := _ray(at, at + b.v * delta)
@@ -929,6 +910,8 @@ func _beam(a: Vector3, b: Vector3, colour: Color, width: float, life: float) -> 
 	if not beams.has(colour):
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		material.albedo_color = colour
 		beams[colour] = material
 	var node := MeshInstance3D.new()

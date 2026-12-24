@@ -8,7 +8,7 @@ class_name MapCatalog
 
 # Bumped whenever the numbering below changes. Rooms compare it before they trust a map index
 # from the other end of the connection.
-const VERSION := 12  # Jurassic wildlife roster and sliced snapshots require matching peers. Map IDs unchanged from v11.
+const VERSION := 13  # The beam cannon, pulses and shrunk players need matching peers. Map IDs unchanged from v11.
 
 const BRIDGEWORKS := 0
 const FOUNDRY := 1
