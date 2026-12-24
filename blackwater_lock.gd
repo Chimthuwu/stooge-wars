@@ -24,7 +24,7 @@ const GANTRY := 6.0
 static func grade() -> Dictionary:
 	return {
 		"sky_energy": 1.0, "ambient": Color(0.68, 0.80, 0.88), "fog": Color(0.13, 0.22, 0.26), "fog_density": 0.0017,
-		"exposure": 1.34, "glow": 0.6, "light_a": Color(0.82, 0.92, 1.0), "light_energy": 2.0,
+		"exposure": 1.42, "glow": 0.6, "light_a": Color(0.82, 0.92, 1.0), "light_energy": 1.7,
 		"light_rotation": Vector3(-40.0, 140.0, 0.0),
 		# Moonlight over pumped concrete: the cold blue is the whole read.
 		"identity": 0.6, "exposure_mul": 0.94, "key_mul": 0.9, "sky_mul": 0.62,
@@ -43,8 +43,8 @@ static func build(root: Node3D) -> Dictionary:
 	var red := s.m(Color(1.0, 0.12, 0.08), 0.0, 0.4, 2.0)
 	var white := s.m(Color(0.9, 0.92, 0.95), 0.0, 0.4, 1.4)
 	# Banks and the chamber: the banks are thick, the chamber floor is its own slab.
-	s.box(160, 240, -190, 190, -12, 0, wet)
-	s.box(-240, -160, -190, 190, -12, 0, wet)
+	_bank(s, -1.0, wet, conc)
+	_bank(s, 1.0, wet, conc)
 	s.box(-160, 160, -190, -150, -12, 0, conc)
 	s.box(-160, 160, 150, 190, -12, 0, conc)
 	s.box(-160, 160, -150, 150, -14, FLOOR, wet)
@@ -134,6 +134,31 @@ static func build(root: Node3D) -> Dictionary:
 	preload("res://industry_life.gd").build(root, false)
 	preload("res://blackwater_works.gd").build(root, s)
 	return s.info(-24.0)
+
+# A bank with its drainage gallery cut into it: two passages in from the chamber floor, a low hall
+# behind them, and one shaft up to the open. The east bank is the west one turned half round.
+# What is in the halls is in blackwater_works.gd.
+static func _bank(s: Site, side: float, wet: StandardMaterial3D, conc: StandardMaterial3D) -> void:
+	var cut := func(x0: float, x1: float, z0: float, z1: float, y0: float, y1: float, mat: StandardMaterial3D) -> void:
+		if side < 0.0:
+			s.box(x0, x1, z0, z1, y0, y1, mat)
+		else:
+			s.box(-x1, -x0, -z1, -z0, y0, y1, mat)
+	cut.call(-240.0, -160.0, -190.0, -34.0, -12.0, 0.0, wet)
+	cut.call(-240.0, -160.0, 14.0, 190.0, -12.0, 0.0, wet)
+	cut.call(-240.0, -222.0, -34.0, 14.0, -12.0, 0.0, wet)
+	cut.call(-222.0, -160.0, -34.0, 14.0, -12.0, FLOOR, wet)
+	cut.call(-190.0, -160.0, -26.0, 6.0, FLOOR, -5.0, conc)
+	# The roof, in four pieces round the shaft.
+	cut.call(-203.0, -160.0, -34.0, 14.0, -5.0, 0.0, wet)
+	cut.call(-222.0, -209.0, -34.0, 14.0, -5.0, 0.0, wet)
+	cut.call(-209.0, -203.0, -34.0, -13.0, -5.0, 0.0, wet)
+	cut.call(-209.0, -203.0, -7.0, 14.0, -5.0, 0.0, wet)
+
+# Whether a mark on a chamber wall would hang across a gallery mouth.
+static func mouth(side: float, z: float, room := 0.0) -> bool:
+	var at := -z * side
+	return (at > -34.0 - room and at < -26.0 + room) or (at > 6.0 - room and at < 14.0 + room)
 
 # Face plates stay on the existing gate slabs. Put the lifting machinery
 # behind the perimeter so the bank between the gate and wall stays playable.
@@ -280,8 +305,13 @@ static func _superstructure(s: Site) -> void:
 				continue
 			s.trim(minf(wx, wx - side * 1.0), maxf(wx, wx - side * 1.0), z - 0.8, z + 0.8, FLOOR, -0.4, conc)
 			s.trim(minf(wx, wx - side * 1.3), maxf(wx, wx - side * 1.3), z - 1.2, z + 1.2, -1.2, -0.4, dark)
-		for y: float in [-8.0, -5.5, -3.0]:
-			s.trim(minf(wx, wx - side * 0.14), maxf(wx, wx - side * 0.14), -148.0, 148.0, y - 0.09, y + 0.09, dark)
+		s.trim(minf(wx, wx - side * 0.14), maxf(wx, wx - side * 0.14), -148.0, 148.0, -3.09, -2.91, dark)
+		for y: float in [-8.0, -5.5]:
+			var from := -148.0
+			for gap: float in ([-34.0, 6.0] if side < 0.0 else [-14.0, 26.0]):
+				s.trim(minf(wx, wx - side * 0.14), maxf(wx, wx - side * 0.14), from, gap, y - 0.09, y + 0.09, dark)
+				from = gap + 8.0
+			s.trim(minf(wx, wx - side * 0.14), maxf(wx, wx - side * 0.14), from, 148.0, y - 0.09, y + 0.09, dark)
 		for z in range(-145, 146, 10):
 			if absf(z - 65.0) < 11.0:
 				continue
@@ -319,6 +349,8 @@ static func _weather(s: Site) -> void:
 		var xb: float = maxf(wx, wx - side * 0.11)
 		# Between the ribs: a streak laid on a rib line would be buried inside it.
 		for z: float in [-130.0, -90.0, -50.0, -10.0, 10.0, 50.0, 90.0, 130.0]:
+			if mouth(side, z, 1.0):
+				continue
 			var w := 1.2 + fmod(absf(z) * 0.017, 1.6)
 			s.trim(xa, xb, z - w * 0.5, z + w * 0.5, -9.95, -3.1, drip)
 	for side: float in [-1.0, 1.0]:
@@ -397,6 +429,8 @@ static func _lock_marks(s: Site) -> void:
 		var back := face - sx * 0.09
 		var front := face - sx * 0.15
 		for gz: float in [-110.0, -30.0, 30.0, 110.0]:
+			if mouth(sx, gz):
+				continue
 			s.trim(minf(face, back), maxf(face, back), gz - 0.5, gz + 0.5, -9.5, -1.5, board)
 			for k in 8:
 				var y := -9.0 + float(k)
@@ -864,19 +898,20 @@ static func _loot(s) -> void:
 	var west: Array = s.spawns.slice(0, 4)
 	var east: Array = s.spawns.slice(4, 8)
 	s.spawns = [west[0], east[0], west[1], east[1], west[2], east[2], west[3], east[3]] + hubs
-	for p in [Vector3(0, FLOOR + 0.8, -146), Vector3(0, GANTRY + 0.8, 0), Vector3(-85, FLOOR + 0.8, -8), Vector3(85, FLOOR + 0.8, 8),
-			Vector3(-60, FLOOR + 0.8, 30), Vector3(60, FLOOR + 0.8, -30), Vector3(0, FLOOR + 0.8, 42), Vector3(215, 0.8, -10),
+	for p in [Vector3(-85, FLOOR + 0.8, 6), Vector3(85, FLOOR + 0.8, -6), Vector3(-206, FLOOR + 0.8, -30), Vector3(206, FLOOR + 0.8, 30),
+			Vector3(-60, FLOOR + 0.8, 33), Vector3(60, FLOOR + 0.8, -33), Vector3(-40, FLOOR + 0.8, 92), Vector3(215, 0.8, -10),
 			Vector3(-215, 0.8, 10), Vector3(172, 0.8, -90), Vector3(-172, 0.8, 90), Vector3(-212, 0.8, -100), Vector3(212, 0.8, 100),
-			Vector3(-130, GANTRY + 0.8, 0), Vector3(130, GANTRY + 0.8, 0), Vector3(0, FLOOR + 0.8, -120)]:
+			Vector3(-120, GANTRY + 0.8, 0), Vector3(120, GANTRY + 0.8, 0), Vector3(6, FLOOR + 0.8, -120)]:
 		s.spots.append(p)
-	s.pickups.append({"pos": Vector3(0, FLOOR + 0.8, -146), "kind": "launcher"})
-	s.pickups.append({"pos": Vector3(0, GANTRY + 0.8, 0), "kind": "sniper"})
-	s.pickups.append({"pos": Vector3(-85, FLOOR + 0.8, -8), "kind": "health"})
-	s.pickups.append({"pos": Vector3(85, FLOOR + 0.8, 8), "kind": "health"})
-	s.pickups.append({"pos": Vector3(-60, FLOOR + 0.8, 30), "kind": "shotgun"})
-	s.pickups.append({"pos": Vector3(60, FLOOR + 0.8, -30), "kind": "ammo"})
-	s.pickups.append({"pos": Vector3(215, 0.8, -10), "kind": "shotgun"})
-	s.pickups.append({"pos": Vector3(-215, 0.8, 10), "kind": "ammo"})
+	# Placed on purpose, and kept (`fixed`): the long gun out on the bare gantry, the close ones in the
+	# pump houses and galleries, the odd ones where you have to go and look.
+	for p in [["health", -85, FLOOR + 0.8, -6], ["health", 85, FLOOR + 0.8, 6], ["health", -215, 0.8, -8], ["health", 215, 0.8, 8],
+			["health", -216, FLOOR + 0.8, 9], ["health", 216, FLOOR + 0.8, -9],
+			["sniper", 0, GANTRY + 0.8, 0], ["fury", 5, FLOOR + 0.8, -143.5], ["grenade", -5, FLOOR + 0.8, -144], ["flak", 0, FLOOR + 0.8, 43], ["laser", 0, 0.8, -61],
+			["nailer", -212, 0.8, 105], ["nailer", 212, 0.8, -105], ["shotgun", -85, FLOOR + 0.8, 0], ["shotgun", 85, FLOOR + 0.8, 0],
+			["lightning", -198, FLOOR + 0.8, -20], ["plasma", 198, FLOOR + 0.8, 20], ["rail", -172, 0.8, 90], ["rail", 172, 0.8, -90],
+			["launcher", 24, FLOOR + 2.1, 114.6], ["glaive", -116, FLOOR + 3.6, -112.5], ["arc", 84.5, FLOOR + 0.8, -118], ["sticky", 94, FLOOR + 0.8, 120], ["thump", -96, FLOOR + 0.8, 117]]:
+		s.pickups.append({"pos": Vector3(p[1], p[2], p[3]), "kind": p[0], "fixed": true})
 
 static func _graphs(s) -> void:
 	# ---- vehicles: upper crossing, east bank, lower ramp, chamber, west ramp, west bank, and back
@@ -932,4 +967,13 @@ static func _graphs(s) -> void:
 	s.chain(["c_ph_e", "ph_e_in"])
 	s.chain(["wbank", "wcover"])
 	s.chain(["ebank", "ecover"])
+	# ---- the drainage galleries
+	for side: float in [-1.0, 1.0]:
+		var t := "w" if side < 0.0 else "e"
+		var at := {"dg_a": [-152, -30], "dg_b": [-176, -30], "dg_c": [-197, -30], "dg_d": [-197, -10], "dg_e": [-197, 10], "dg_f": [-176, 10], "dg_g": [-152, 10], "dg_h": [-150, -8]}
+		for id in at:
+			s.node(id + t, Vector3(-at[id][0] * side, FLOOR + 0.2, -at[id][1] * side))
+		s.chain(["dg_a" + t, "dg_b" + t, "dg_c" + t, "dg_d" + t, "dg_e" + t, "dg_f" + t, "dg_g" + t, "dg_h" + t, "dg_a" + t])
+	s.chain(["dg_aw", "c_ph_w", "dg_gw", "c_w"])
+	s.chain(["dg_ae", "c_ph_e", "dg_ge", "c_e"])
 

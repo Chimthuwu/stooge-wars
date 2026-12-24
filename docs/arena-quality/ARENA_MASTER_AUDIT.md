@@ -402,3 +402,12 @@ This is the brief's own order with Orbital and Blackwater moved to the front of 
 - **Fogbound** (`vault/fogbound_works.gd`): four timber houses to go into, a boat yard behind the motel, and what people left on the way to the lake.
 - **Deck 16**: layout untouched. The extra guns the game adds now go to the emptiest places instead of on top of the original items; the pickup nobody could take is a Glaive.
 - Checked: `arena_check`, `ramp_check`, `arena_play` (and `deck16_play`), and by eye.
+
+### Batch 3: Blackwater Lock, Stone Quarry, Dustbowl Divide, Lowline (2026-12-25)
+
+- **Blackwater Lock** (`blackwater_lock._bank`, `blackwater_works.gd`): a drainage gallery cut into each bank, two ways in and a shaft to the sky. Number 1 is working (pumps, a watch desk, the river's level on the wall); number 2 was flooded and left. The north gate leaks. Walls are wet concrete instead of white, and the party lights and searchlights are gone.
+- **Stone Quarry** (`quarry_old.gd`): a dragline to climb into on the south rim, its bucket big enough to stand in; the Old Cut, the ruined hamlet of the first quarrymen, in the empty north-east. Guns on the pit floor.
+- **Dustbowl Divide** (`dustbowl_bases.gd`): the two identical forts are now two sides, the Basin Water Company (west) and the Saltmen (east), with their halls and armouries furnished and a gun list each.
+- **Lowline** (`lowline_more._lift`): a lift bay in each motor pool; one gun to a street and something at the end of every climb.
+- `lowline_walk_check` keeps its walker alive: the sparring bot found the new guns and shot it on the stairs.
+- Checked: `arena_check`, `arena_play`, `arena_life_check` and `ramp_check` on the four, the two Lowline walks, and by eye.

@@ -14,7 +14,8 @@ const LOOKS := {
 	# light colours, then whether searchlight beams sweep the sky
 	"dustbowl": [[Color(1.0, 0.62, 0.2), Color(1.0, 0.85, 0.55)], false],
 	"lowline": [[Color(1.0, 0.5, 0.25), Color(0.3, 0.9, 0.8), Color(1.0, 0.8, 0.4)], false],
-	"blackwater": [[Color(0.3, 0.75, 1.0), Color(1.0, 0.35, 0.2), Color(0.55, 1.0, 0.7)], true],
+	# A flood lock with the river held back: work lamps, nobody has hung a party over it.
+	"blackwater": [[Color(1.0, 0.72, 0.38)], false, false],
 	"vice": [[Color(1.0, 0.2, 0.75), Color(0.2, 0.85, 1.0), Color(0.65, 0.3, 1.0)], true],
 }
 
@@ -386,6 +387,9 @@ func _barrels(at: Vector3, way: Vector3) -> bool:
 
 # Lamps strung over the routes, high above any car without wings.
 func _strings(routes: Array) -> void:
+	var plan: Array = LOOKS.get(look, [])
+	if plan.size() > 2 and not plan[2]:
+		return
 	var done := 0
 	var step := maxi(1, routes.size() / int(WANT.strings))
 	for i in range(0, routes.size(), step):

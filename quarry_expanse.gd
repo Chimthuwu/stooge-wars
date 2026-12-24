@@ -147,8 +147,27 @@ static func build(root: Node3D) -> Dictionary:
 	root.add_child(fence)
 	preload("res://industry_life.gd").build(root, true)
 	preload("res://quarry_works.gd").build(root)
+	_places(preload("res://quarry_old.gd").build(root))
 	root.set_meta("quarry_shapes", _shape_count)
 	return _info()
+
+# Walk-in places built in their own file: their way in joins the graph at the nearest node.
+static func _places(made: Dictionary) -> void:
+	_ramps.append_array(made.ramps)
+	_pickups.append_array(made.pickups)
+	for path: Array in made.paths:
+		var last := ""
+		var best := 1.0e9
+		for id in _nodes:
+			var d: float = _nodes[id].distance_to(path[0])
+			if d < best:
+				best = d
+				last = id
+		for i in path.size():
+			var id := "pl_%d_%d" % [made.paths.find(path), i]
+			_ns(id, path[i])
+			_edges.append([last, id])
+			last = id
 
 # The air the quarry is meant to be seen in: a low sodium dusk. game.gd owns the environment; this is
 # what the lead can hand to `_apply_arena_grade` for this map.
@@ -303,7 +322,8 @@ static func _spot(x: float, y: float, z: float) -> void:
 	_spots.append(_p(x, y, z))
 
 static func _pick(kind: String, x: float, y: float, z: float) -> void:
-	_pickups.append({"pos": _p(x, y, z), "kind": kind})
+	# Placed on purpose: kept as they are, not dealt out again.
+	_pickups.append({"pos": _p(x, y, z), "kind": kind, "fixed": kind != "ammo"})
 
 # ------------------------------------------------------------------ materials
 
@@ -1424,7 +1444,7 @@ static func _plateau() -> void:
 
 	_pick("health", -150, TOP + 0.8, -138)
 	_pick("shotgun", -150, 0.8, -100)
-	_spot(-124, TOP + 0.7, -132)
+	_pick("laser", -124, TOP + 0.8, -136)
 	_spot(-160, 0.7, -104)
 
 # Graph nodes for a gated flight: outside the gate, its two openings, the foot, then the landing node
@@ -2115,7 +2135,8 @@ static func _floor_half() -> void:
 	_boulders(g, Vector2(40, 16), Vector2(4, 4), 5, 81)
 	_lamp_mast(54, FLOOR, -30, 12.0, 3, true)
 	_spot(48, FLOOR + 0.7, -10)
-	_spot(-20, FLOOR + 0.7, 26)
+	_pick("nailer", -20, FLOOR + 0.8, 25)
+	_pick("shotgun", 26, FLOOR + 0.8, -14)
 	_pick("health", 46, FLOOR + 0.8, -30)
 	_spawn(false, 50, FLOOR + 1.0, -16)
 

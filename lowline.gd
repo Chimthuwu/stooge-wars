@@ -1155,22 +1155,25 @@ static func _loot(site: Site) -> void:
 	var hubs: Array = site.spawns.slice(8, 12)
 	site.spawns = [west[0], east[0], west[1], east[1], west[2], east[2], west[3], east[3]] + hubs
 	var spots := [
-		Vector3(-30, 0.8, -62), Vector3(30, 0.8, -35), Vector3(-70, 0.8, 24), Vector3(-30, 0.8, 24),
-		Vector3(46, 0.8, 36), Vector3(54, 0.8, 36), Vector3(8, 0.8, 8), Vector3(8, 0.8, 34),
+		Vector3(-44, 0.8, -49), Vector3(30, 0.8, -35), Vector3(-52, 0.8, 8), Vector3(-30, 0.8, 24),
+		Vector3(46, 0.8, 36), Vector3(66, 0.8, 41), Vector3(8, 0.8, 8), Vector3(8, 0.8, 34),
 		Vector3(77, ROOF + 0.8, -13), Vector3(62, WALK + 0.8, -12), Vector3(30, WALK + 0.8, -12),
-		Vector3(-54, 0.8, -20), Vector3(100, 0.8, 8), Vector3(-90, 0.8, 100), Vector3(84, 0.8, -60), Vector3(0, 0.8, 100),
+		Vector3(-52, 0.8, -20), Vector3(100, 0.8, 8), Vector3(-90, 0.8, 100), Vector3(84, 0.8, -60), Vector3(0, 0.8, 100),
 	]
 	for i in spots.size():
 		site.spots.append(spots[i])
-	site.pickups.append({"pos": Vector3(77, ROOF + 0.8, -10), "kind": "sniper"})
+	# One gun to a street, and it says whose street it is: the long one on the radio roof, a scatter in
+	# the lane market, power tools in the depot, and something good at the end of every climb.
+	for p in [["sniper", 77, ROOF + 0.8, -10], ["shotgun", -30, 0.8, 30], ["launcher", 54, 0.8, 38], ["rail", -36, ROOF + 0.8, 65], ["supernail", -70, 0.8, 24],
+			["plasma", -4, 11.0, -60], ["lightning", 98, 7.8, -9], ["thump", 50, -5.2, -97], ["nailer", -48, 0.8, 64], ["saw", 30, 0.8, -40],
+			["laser", -119, 0.8, 89], ["laser", 119, 0.8, -89], ["grenade", 104, 0.8, -68], ["arc", -72, 0.8, 95], ["glaive", -8, 0.8, 73], ["sticky", -52, 0.8, -42]]:
+		site.pickups.append({"pos": Vector3(p[1], p[2], p[3]), "kind": p[0], "fixed": true})
 	site.pickups.append({"pos": Vector3(50, 0.8, 48), "kind": "health"})
 	site.pickups.append({"pos": Vector3(-30, 0.8, -63), "kind": "health"})
 	site.pickups.append({"pos": Vector3(-118, 0.8, 85), "kind": "health"})
 	site.pickups.append({"pos": Vector3(118, 0.8, -85), "kind": "health"})
 	site.pickups.append({"pos": Vector3(30, 0.8, -35), "kind": "ammo"})
 	site.pickups.append({"pos": Vector3(-72, 0.8, 8), "kind": "ammo"})
-	site.pickups.append({"pos": Vector3(-30, 0.8, 30), "kind": "shotgun"})
-	site.pickups.append({"pos": Vector3(54, 0.8, 38), "kind": "launcher"})
 
 static func _graphs(site: Site) -> void:
 	# ---------------- vehicles: the boulevard loop with its corners cut, the depot cut, two pool spurs

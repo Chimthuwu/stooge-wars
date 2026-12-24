@@ -195,7 +195,7 @@ const THEMES := {
 	"lowline": {"street": Color(0.20, 0.21, 0.24), "win_a": Color(1.0, 0.68, 0.30), "win_b": Color(0.45, 0.85, 1.0), "pool": Color(1.0, 0.62, 0.28), "facades": true, "id": 0,
 		"zenith": Color(0.05, 0.07, 0.17), "horizon": Color(0.55, 0.28, 0.22), "city": Color(0.09, 0.07, 0.11), "lift": 1.7},
 	"blackwater": {"street": Color(0.30, 0.34, 0.36), "win_a": Color(1.0, 0.45, 0.30), "win_b": Color(0.80, 0.92, 1.0), "pool": Color(0.75, 0.88, 1.0), "facades": false, "id": 1,
-		"zenith": Color(0.05, 0.11, 0.16), "horizon": Color(0.30, 0.48, 0.52), "city": Color(0.07, 0.11, 0.14), "lift": 2.2},
+		"zenith": Color(0.05, 0.11, 0.16), "horizon": Color(0.30, 0.48, 0.52), "city": Color(0.07, 0.11, 0.14), "lift": 1.15},
 	"vice": {"street": Color(0.17, 0.14, 0.24), "win_a": Color(1.0, 0.25, 0.70), "win_b": Color(0.30, 0.55, 1.0), "pool": Color(0.75, 0.30, 1.0), "facades": true, "id": 2,
 		"zenith": Color(0.07, 0.03, 0.18), "horizon": Color(0.55, 0.14, 0.52), "city": Color(0.08, 0.03, 0.14), "lift": 3.2},
 }

@@ -789,6 +789,7 @@ static func build(root: Node3D) -> Dictionary:
 	_town(site)
 	load("res://dustbowl_folk.gd").build(root, on_ground, root.get_node("PortCivilians"))
 	load("res://dustbowl_works.gd").build(root)
+	load("res://dustbowl_bases.gd").build(root, site)
 	site.geo.commit(root, mats, ["lamp", "blink", "neon_cyan", "neon_magenta"])
 	var day: Node = load("res://dustbowl_sky.gd").new()
 	day.name = "DustbowlSky"
@@ -1134,8 +1135,11 @@ static func _base(site: Site, k: int) -> void:
 	var gy := 0.6
 	site.spawns.append(_w(k, -38.0, -13.0, gy))
 	site.pickups.append({"pos": _w(k, -18.0, -32.0, 0.8), "kind": "health"})
-	site.pickups.append({"pos": _w(k, 11.0, -37.0, 15.8), "kind": "sniper"})
-	site.pickups.append({"pos": _w(k, -5.0, 36.0, 0.8), "kind": "shotgun"})
+	site.pickups.append({"pos": _w(k, 11.0, -37.0, 15.8), "kind": "sniper", "fixed": true})
+	site.pickups.append({"pos": _w(k, -5.0, 36.0, 0.8), "kind": "shotgun", "fixed": true})
+	# Each side keeps what suits it: the Company has the clean guns, the Saltmen the loud ones.
+	site.pickups.append({"pos": _w(k, -28.0, -31.5, 0.8), "kind": ["laser", "nailer"][k], "fixed": true})
+	site.pickups.append({"pos": _w(k, -12.0, 37.5, 0.8), "kind": ["lightning", "grenade"][k], "fixed": true})
 	site.pickups.append({"pos": _w(k, -30.0, -12.0, 0.8), "kind": "health"})
 	site.pickups.append({"pos": _w(k, 0.0, -26.0, 7.9), "kind": "ammo"})
 	site.spots.append(_w(k, 11.0, -35.0, 15.7))
@@ -1247,7 +1251,7 @@ static func _dam(site: Site) -> void:
 	label.visibility_range_end = 140.0
 	site.root.add_child(label)
 	site.jumps.append(["dam_wl", "dam_el"])
-	site.pickups.append({"pos": Vector3(-24.0, top + 0.8, -3.0), "kind": "launcher"})
+	site.pickups.append({"pos": Vector3(-24.0, top + 0.8, -3.0), "kind": "launcher", "fixed": true})
 	site.pickups.append({"pos": Vector3(30.0, top + 0.8, 3.0), "kind": "health"})
 	site.spots.append(Vector3(-16.0, top + 0.7, 3.0))
 	site.spots.append(Vector3(34.0, top + 0.7, -3.0))
@@ -1290,7 +1294,7 @@ static func _mesa(site: Site) -> void:
 		site.grapple(mast + Vector3(0, 16.0, 0), Vector3(2.4, 0.5, 2.4), RUST)
 		site.geo.box("blink", mast + Vector3(0, 18.2, 0), Vector3(0.4, 0.4, 0.4), Color.WHITE)
 		site.solid(mast + Vector3(0, 8.0, 0), Vector3(0.4, 16.0, 0.4))
-		site.pickups.append({"pos": c + Vector3(0, 0.8, 0), "kind": "sniper"})
+		site.pickups.append({"pos": c + Vector3(0, 0.8, 0), "kind": "sniper", "fixed": true})
 		site.spots.append(c + Vector3(sx * 3.0, 0.7, -1.5))
 		# Boulders and slabs on the mesa top for cover along the road.
 		var stones := [Vector2(72, -204), Vector2(112, -158), Vector2(114, -201), Vector2(140, -196), Vector2(176, -146), Vector2(182, -204)]
@@ -1375,7 +1379,7 @@ static func _arch(site: Site) -> void:
 	for i in 4:
 		var x := lerpf(west + 14.0, east - 14.0, float(i) / 3.0)
 		site.grapple(Vector3(x, top - 8.5 - (i % 2) * 1.5, ARCH_Z + (i % 2) * 3.0 - 1.5), Vector3(2.2, 3.4, 1.8), ROCK.darkened(0.35))
-	site.pickups.append({"pos": Vector3(rx, top + 0.8, ARCH_Z), "kind": "glaive"})
+	site.pickups.append({"pos": Vector3(rx, top + 0.8, ARCH_Z), "kind": "glaive", "fixed": true})
 	site.spots.append(Vector3(rx - 6.0, top + 0.7, ARCH_Z + 3.0))
 	site.set_meta("arch", Vector2(west, east))
 
@@ -1407,7 +1411,7 @@ static func _tunnels(site: Site) -> void:
 		site.light(Vector3(x, 5.0, edge - 10.0), Color(1.0, 0.6, 0.3), 12.0)
 		site.geo.box("lamp", Vector3(x + 1.5, 6.0, edge - 10.0), Vector3(0.1, 0.4, 0.4), Color.WHITE)
 		site.geo.box("lamp", Vector3(x - 1.5, 2.0, edge - 2.0), Vector3(0.1, 0.4, 0.4), Color.WHITE)
-		site.pickups.append({"pos": Vector3(x, 0.85, edge + 9.0), "kind": "shotgun"})
+		site.pickups.append({"pos": Vector3(x, 0.85, edge + 9.0), "kind": "shotgun", "fixed": true})
 		site.spots.append(Vector3(x, MESA_Y + 0.75, -174.0))
 		site.spawns.append(Vector3(x, 0.65, edge + 12.0))
 
@@ -1456,7 +1460,7 @@ static func _riverbed(site: Site) -> void:
 		p.y = ground(p.x, p.z)
 		site.geo.blob("rock", p + Vector3(0, 1.0, 0), Vector3(2.5, 2.0, 2.0), ROCK, 300 + i)
 		site.solid(p + Vector3(0, 1.0, 0), Vector3(3.6, 3.0, 3.0))
-	site.pickups.append({"pos": on_ground(pool.x, pool.z + 6.0, 0.8), "kind": "flak"})
+	site.pickups.append({"pos": on_ground(pool.x, pool.z + 6.0, 0.8), "kind": "flak", "fixed": true})
 	site.spots.append(on_ground(pool.x + 6.0, pool.z + 10.0, 0.7))
 	site.spots.append(on_ground(river_x(-60.0), -60.0, 0.7))
 
@@ -1496,7 +1500,7 @@ static func _head(site: Site) -> void:
 	site.solid(base + Vector3(0, 20.5, 0.3), Vector3(13.4, 4.6, 11.0))
 	for side: float in [-1.0, 1.0]:
 		site.solid(base + Vector3(side * 11.0, 1.0, 3.0), Vector3(10.0, 4.5, 9.0))
-	site.pickups.append({"pos": on_ground(HEAD.x, HEAD.z - 14.0, 0.8), "kind": "flak"})
+	site.pickups.append({"pos": on_ground(HEAD.x, HEAD.z - 14.0, 0.8), "kind": "flak", "fixed": true})
 	site.spots.append(on_ground(HEAD.x - 18.0, HEAD.z - 4.0, 0.7))
 	site.spots.append(on_ground(HEAD.x + 20.0, HEAD.z + 6.0, 0.7))
 
@@ -2013,7 +2017,7 @@ static func _pump_house(site: Site) -> void:
 	site.box("concrete", c + Vector3(-5.0, 0.5, 3.5), Vector3(3.0, 1.0, 1.4), STAIN)
 	site.light(c + Vector3(0, 3.6, 0), Color(1.0, 0.7, 0.45), 11.0)
 	site.spawns.append(c + Vector3(-5.0, 0.65, -2.6))
-	site.pickups.append({"pos": c + Vector3(5.0, 0.8, 2.5), "kind": "shotgun"})
+	site.pickups.append({"pos": c + Vector3(5.0, 0.8, 2.5), "kind": "shotgun", "fixed": true})
 	site.spots.append(c + Vector3(-5.0, 0.7, 0.8))
 	# The water tower: four legs, a tank, a catwalk; hook its frame to get up on the tank.
 	var t := Vector3(PUMP.x - 18.0, 0.0, PUMP.y - 16.0)
@@ -2155,7 +2159,7 @@ static func _rig(site: Site) -> void:
 	site.geo.box("lamp", s + Vector3(0, 4.1, 0), Vector3(3.0, 0.1, 0.3), Color.WHITE)
 	site.light(s + Vector3(0, 3.4, 0), Color(1.0, 0.7, 0.45), 11.0)
 	site.spawns.append(s + Vector3(-4.0, 0.65, 2.0))
-	site.pickups.append({"pos": s + Vector3(5.0, 0.8, 2.6), "kind": "rail"})
+	site.pickups.append({"pos": s + Vector3(5.0, 0.8, 2.6), "kind": "rail", "fixed": true})
 	site.spots.append(s + Vector3(-4.0, 0.7, -2.4))
 	# Mud tanks and a pipe rack.
 	for i in 3:
@@ -2168,7 +2172,7 @@ static func _rig(site: Site) -> void:
 	for i in 9:
 		site.geo.tube("metal", rack + Vector3(-7.0, 0.4 + (i / 3) * 0.5, -1.0 + (i % 3) * 0.6), rack + Vector3(7.0, 0.4 + (i / 3) * 0.5, -1.0 + (i % 3) * 0.6), 0.22, RUST, 6)
 	site.solid(rack + Vector3(0, 0.9, -0.4), Vector3(14.0, 1.8, 2.2))
-	site.pickups.append({"pos": Vector3(c.x + 3.0, deck + 0.8, c.z - 3.0), "kind": "sniper"})
+	site.pickups.append({"pos": Vector3(c.x + 3.0, deck + 0.8, c.z - 3.0), "kind": "sniper", "fixed": true})
 	site.spots.append(Vector3(c.x + 2.0, deck + 0.7, c.z + 3.0))
 
 # ------------------------------------------------------------------ the badlands

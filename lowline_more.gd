@@ -187,10 +187,43 @@ static func _pool(site, y, k: int) -> void:
 		var names: Array = [["piece_greedo", "tag_peta"], ["old_dixon", "tag_slooma"], ["piece_gooch", "tag_chimi"], ["old_hellman", "tag_doz"]][k * 2 + int(side > 0.0)]
 		Graffiti.spray(site.root, names[0], Vector3(cx + out * 0.4, 3.0, face), Vector3(0, 0, into), Vector2(4.6, 2.6))
 		Graffiti.spray(site.root, names[1], Vector3(cx + out * 17.9, 2.5, face), Vector3(0, 0, into), Vector2(3.0, 1.3))
+	_lift(site, y, cx - out * 10.5, cz, k)
 	# Oil on the slab under each stand.
 	for spot in [Vector3(4, 0, 0), Vector3(4, 0, -7), Vector3(4, 0, 7), Vector3(-6, 0, 2)]:
 		Works._trim(site, cx + out * spot.x - 0.9, cx + out * spot.x + 0.9, 0.0, 0.012, cz + spot.z - 0.5, cz + spot.z + 0.6, Works._m(Color("15171a"), 0.2, 0.35))
 	y.light(Vector3(cx + out * 2.0, 6.2, cz), Vector3(cx + out * 2.0, 0, cz + 1.0), 20.0, 5.0)
+
+# In the dead ground between the stands and the back gate: a tin roof on posts with a car up on the
+# lift, its engine out on the hoist, and whoever is under it. The way to the gate stays open round it.
+static func _lift(site, y, x: float, z: float, k: int) -> void:
+	y.at(x, 0, z, 0.0)
+	y.shed(Vector3.ZERO, 8.4, 9.6, 4.9, [Color(0.36, 0.44, 0.42), Color(0.50, 0.30, 0.22)][k], ["LOWLINE MOTOR CO-OP", "NO CREDIT  NO KEYS"][k])
+	for s in [-1.0, 1.0]:
+		y.box("metal", Vector3(s * 1.55, 1.7, 0), Vector3(0.34, 3.4, 0.5), Color(0.74, 0.52, 0.14))
+		y.box("concrete", Vector3(s * 1.55, 0.06, 0), Vector3(0.8, 0.12, 1.1), PALE * 0.7, false)
+		for d in [-1.0, 1.0]:
+			y.box("metal", Vector3(s * 1.1, 1.86, d * 0.9), Vector3(0.14, 0.12, 1.5), Color(0.22, 0.23, 0.25), false, Vector3(0, s * d * 0.5, 0))
+	y.box("metal", Vector3(0, 3.42, 0), Vector3(3.5, 0.14, 0.3), Color(0.74, 0.52, 0.14), false)
+	var c = load("res://vault/city_kit.gd").new(site.root, 881 + k, 0.9)
+	c.setup(null, null, null)
+	c.at(x, 1.94, z, 0.0)
+	c.car(Vector3.ZERO, 0.0, [2, 0][k], [3, 5][k], 0.94)
+	c.commit()
+	y._solid_box(Vector3(0, 2.7, 0), Vector3(1.9, 1.4, 4.2))
+	# The engine, on a chain from an A-frame.
+	for s in [-0.8, 0.8]:
+		for d in [-0.55, 0.55]:
+			y.tube("metal", Vector3(-3.0 + d, 0, 2.9 + s), Vector3(-3.0, 2.3, 2.9 + s), 0.05, Color(0.62, 0.20, 0.12), false, 6)
+	y.tube("metal", Vector3(-3.0, 2.3, 2.0), Vector3(-3.0, 2.3, 3.8), 0.06, Color(0.62, 0.20, 0.12), false, 6)
+	y.tube("metal", Vector3(-3.0, 1.45, 2.9), Vector3(-3.0, 2.3, 2.9), 0.025, Yard.DARK, false, 4)
+	y.box("metal", Vector3(-3.0, 1.1, 2.9), Vector3(0.55, 0.6, 0.75), Color(0.30, 0.31, 0.32))
+	y.box("metal", Vector3(-3.0, 1.45, 2.9), Vector3(0.36, 0.14, 0.7), Color(0.55, 0.16, 0.10), false)
+	y.workbench(Vector3(2.9, 0, -4.1), 0.0)
+	y.tyres(Vector3(-3.3, 0, -3.9), 4)
+	y.drums(Vector3(3.2, 0, 3.7), 3)
+	y.person("work", Vector3(0.0, 0, 0.8), PI)
+	y.person("idle", Vector3(-1.9, 0, 3.4), -PI * 0.5)
+	y.at(0, 0, 0)
 
 # ---------------------------------------------------------------- the viaduct
 

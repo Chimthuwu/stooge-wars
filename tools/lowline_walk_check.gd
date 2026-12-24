@@ -45,6 +45,7 @@ func _walk(points: Array, seconds: float = 20.0) -> bool:
 			if Vector2(to.x, to.z).length() < 1.0 and absf(to.y) < 1.6:
 				break
 			game.player.rotation.y = atan2(-to.x, -to.z)
+			game.health = 100      # the sparring bot shoots; this is about the way, not the fight
 			ticks += 1
 			await physics_frame
 		Input.action_release("move_forward")
