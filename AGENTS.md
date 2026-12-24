@@ -235,15 +235,16 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 
 ## Racing
 
-- **Redline City** (map 16, `vault/redline_city.gd`) is the racing district and also an ordinary arena. Its roads are data in `vault/redline_plan.gd`; change them there and run `tools/redline_check.gd`. `CITY_TO_MOON` is now 17, `JOURNEY` 18, `MapCatalog.VERSION` 14.
+- **Redline City** (map 16, `vault/redline_city.gd`) is the racing district and also an ordinary arena. Its roads are data in `vault/redline_plan.gd`; change them there and run `tools/redline_check.gd`. `CITY_TO_MOON` is now 18, `JOURNEY` 19, `MapCatalog.VERSION` 15 (Midnight Interchange took 17).
+- **Midnight Interchange** (map 17, `vault/midnight_city.gd`, `RUNTIME := true`) is a mountain pass above a stacked night expressway city, an arena and the home of three circuits (WANGAN, TOUGE, MIDNIGHT GRAND). Roads and the ground's height are data in `vault/midnight_plan.gd` (the terrain follows the roads; change a corner there and run `tools/midnight_check.gd`). `midnight_kit.gd` builds the Japanese-style houses, torii, poles and vending machines; the Crayon buildings in `art/interchange/city` are merged per material across the whole district (one mesh per material, not per zone: draw calls). Lowland blocks are four halves for the same reason. Provenance is in `art/interchange/CREDITS.txt`. Tunnels, a village, a shrine, a summit rest area, an underground automotive district and a freight depot are all walkable; the race-only barriers and the flight ban exist only in a race.
 - [docs/racing/RACING.md](docs/racing/RACING.md): the race mode in `racing/`. Flight is switched off only in a race; check it with `tools/race_check.gd` and `python tools/race_room_check.py`.
 
-## Vehicles
 ## Zombie Apocalypse
 
 - [docs/zombie/README.md](docs/zombie/README.md): the wave loop, the five kinds, the supported maps (and why Jurassic, Midnight and the open worlds are left out), the gaits and the assets. The director is `zombie_director.gd`, one zombie `zombie_actor.gd`, the rest is in `zombie/`.
 - The look of an outbreak is `zombie/dressing.gd`, built only by the mode and undone by its `cleanup()`; never change a map's own materials or lamps for it. Checks: `tools/zombie_vice_check.gd`, `tools/zombie_maps_check.gd`, `python tools/local_room_check.py`.
 
+## Vehicles
 
 - Handling numbers are all in `SPECS` (`arena_vehicles.gd`); [docs/vehicles/HANDLING.md](docs/vehicles/HANDLING.md) says what each does and how to add a hull.
 - An air drift (Space in flight) is flown by its angle: the stick asks for one, the flight path bends after the nose, speed is kept. A flip needs a fresh press of crouch well off the ground, because crouch is also the ground handbrake.

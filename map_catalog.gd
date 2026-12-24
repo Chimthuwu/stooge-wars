@@ -8,7 +8,7 @@ class_name MapCatalog
 
 # Bumped whenever the numbering below changes. Rooms compare it before they trust a map index
 # from the other end of the connection.
-const VERSION := 14  # Redline City; the open worlds moved up one.
+const VERSION := 15  # Midnight Interchange; the open worlds moved up one again.
 
 const BRIDGEWORKS := 0
 const FOUNDRY := 1
@@ -26,16 +26,18 @@ const KICKFLIP_DISTRICT := 12
 const NEON_SHORES := 13
 const FOGBOUND := 14
 const REDLINE_CITY := 16
+const MIDNIGHT := 17
 const VAULT := {
 	ORBITAL_SIEGE: "orbital_siege",
 	KICKFLIP_DISTRICT: "kickflip_district",
 	NEON_SHORES: "neon_shores",
 	FOGBOUND: "fogbound",
 	REDLINE_CITY: "redline_city",
+	MIDNIGHT: "midnight_city",
 }
 const JURASSIC := 15
-const CITY_TO_MOON := 17
-const JOURNEY := 18
+const CITY_TO_MOON := 18
+const JOURNEY := 19
 
 const ARENA_COUNT := CITY_TO_MOON
 const SKY := CITY_TO_MOON        # the open worlds start here
@@ -59,6 +61,7 @@ const NAMES := [
 	"FOGBOUND",
 	"JURASSIC ISLAND",
 	"REDLINE CITY",
+	"MIDNIGHT INTERCHANGE",
 	"CITY TO MOON",
 	"JOURNEY",
 ]
@@ -81,6 +84,7 @@ const ABOUT := [
 	"Cut through the motel to the signal room. Watch the last ferry come in.",
 	"Take the jungle loop from the falls to East Dock. Watch the treeline. Vehicles.",
 	"Expressways, a car park, workshops and a club: a district built for racing and for a fight. Vehicles.",
+	"A mountain pass, a shrine village and a stacked night expressway. Drift it or fight through it. Vehicles.",
 	"Tower City's dense core, highways, landmarks and train, with a direct climb to the moon.",
 	"You wake at the bottom. Nothing is explained.",
 ]
@@ -100,12 +104,13 @@ const LEGACY_MAPS_V5 := [0, 1, 2, 3, 4, DECK16, QUARRY, DUSTBOWL, CITY_TO_MOON, 
 # Reserved arena slots with no world behind them yet.
 const UPCOMING_ARENAS := []
 # The large arenas, built for the hover car and bike as well as on foot.
-const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE, BLACKWATER_LOCK, VICE_DISTRICT, KICKFLIP_DISTRICT, NEON_SHORES, JURASSIC, REDLINE_CITY]
+const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE, BLACKWATER_LOCK, VICE_DISTRICT, KICKFLIP_DISTRICT, NEON_SHORES, JURASSIC, REDLINE_CITY, MIDNIGHT]
 
 # Static captures from tools/arena_shot.gd. Missing art never triggers a build.
 const PREVIEWS := {
 	JURASSIC: "res://art/maps/jurassic.jpg",
 	REDLINE_CITY: "res://art/maps/redline.jpg",
+	MIDNIGHT: "res://art/maps/midnight.jpg",
 	KICKFLIP_DISTRICT: "res://art/maps/kickflip_district.jpg",
 	NEON_SHORES: "res://art/maps/neon_shores.jpg",
 	FOGBOUND: "res://art/maps/fogbound.jpg",
@@ -215,6 +220,11 @@ static func migrate(old_index: int, from_version: int = 1) -> int:
 		if old_index == 16: return CITY_TO_MOON
 		if old_index == 17: return JOURNEY
 		if old_index > 17: return BRIDGEWORKS
+	# v14 had them at 17 and 18.
+	if from_version == 14:
+		if old_index == 17: return CITY_TO_MOON
+		if old_index == 18: return JOURNEY
+		if old_index > 18: return BRIDGEWORKS
 	if valid(old_index):
 		return old_index
 	return BRIDGEWORKS

@@ -5,6 +5,7 @@ const MapCatalog := preload("res://map_catalog.gd")
 const Park := preload("res://racing/jurassic_circuit.gd")
 const Track := preload("res://racing/track.gd")
 const Plan := preload("res://vault/redline_plan.gd")
+const Midnight := preload("res://vault/midnight_plan.gd")
 const Routes := preload("res://jurassic/routes.gd")
 
 const LIST := [
@@ -12,6 +13,9 @@ const LIST := [
 	{"id": "expressway", "name": "EXPRESSWAY", "map": MapCatalog.REDLINE_CITY, "about": "Redline City: up on the elevated road, round three sides and down through the tunnel. Flat out."},
 	{"id": "technical", "name": "TECHNICAL", "map": MapCatalog.REDLINE_CITY, "about": "Redline City: hairpins, a chicane and the overpass. Drift it."},
 	{"id": "park", "name": "PARK LOOP", "map": MapCatalog.JURASSIC, "about": "Jurassic Island: main straight, rock gallery, tidal bridge, East Dock, power station, Main Gate."},
+	{"id": "wangan", "name": "WANGAN", "map": MapCatalog.MIDNIGHT, "about": "Midnight Interchange: the night expressway. Two long straights, the eastern S and the Kaze tunnel."},
+	{"id": "touge", "name": "TOUGE", "map": MapCatalog.MIDNIGHT, "about": "Midnight Interchange: up the pass by hairpins, through the summit tunnel and down. Drift it."},
+	{"id": "grand", "name": "MIDNIGHT GRAND", "map": MapCatalog.MIDNIGHT, "about": "Midnight Interchange: the whole thing. Mountain, depot, ramp, expressway and tunnel."},
 ]
 
 static func entry(i: int) -> Dictionary:
@@ -22,9 +26,10 @@ static func make(i: int, info: Dictionary) -> Track:
 	var chosen := entry(i)
 	if chosen.id == "park":
 		return Park.make(info.terrain)
-	var layout: Dictionary = Plan.CIRCUITS[chosen.id]
+	var plan = Midnight if chosen.map == MapCatalog.MIDNIGHT else Plan
+	var layout: Dictionary = plan.CIRCUITS[chosen.id]
 	var track := Track.new()
-	track.build_path(Plan.line(layout.corners), layout.start)
+	track.build_path(plan.line(layout.corners), layout.start)
 	return track
 
 # The map's other roads, as lists of points: a race closes their mouths.
@@ -32,7 +37,7 @@ static func branches(i: int) -> Array:
 	if entry(i).id == "park":
 		return Routes.ROADS
 	var list: Array = []
-	for road in Plan.roads():
+	for road in (Midnight if entry(i).map == MapCatalog.MIDNIGHT else Plan).roads():
 		if road.cut or road.name == entry(i).id:
 			continue
 		var points: Array = Array(road.points)

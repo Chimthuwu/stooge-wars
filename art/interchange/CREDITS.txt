@@ -1,0 +1,7 @@
+nature/  Kenney "Nature Kit" 2.1 (kenney.nl), CC0 1.0, from opengameart.org/content/nature-kit.
+         Redistribution unrestricted. See nature/License.txt.
+city/    "Crayon City Architecture" by Crayon, Crayon City Architecture Asset License v1.1:
+         use and modification allowed, attribution not required, source assets may be redistributed
+         free of charge, not sold. See city/LICENSE.txt.
+Everything else in the district (terrain, roads, roofs, shop fronts, shrine, lanterns, vending
+machines) is built in code by vault/midnight_*.gd.

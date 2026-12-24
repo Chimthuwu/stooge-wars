@@ -8,6 +8,11 @@ A circuit race in the arena vehicles, alone against computer drivers or in a roo
 | EXPRESSWAY | Redline City | 2.8 km | Elevated road round three sides, down through the tunnel |
 | TECHNICAL | Redline City | 1.6 km | Hairpins, chicane, overpass |
 | PARK LOOP | Jurassic Island | 2.9 km | Main straight, rock gallery, bridge, dock, power station |
+| WANGAN | Midnight Interchange | 2.3 km | Night expressway: two long straights, the east S, the Kaze tunnel |
+| TOUGE | Midnight Interchange | 2.6 km | Hairpins up the pass, the Yama summit tunnel, down past the village |
+| MIDNIGHT GRAND | Midnight Interchange | 3.6 km | Mountain, depot, ramp, expressway and tunnel in one lap |
+
+`tools/midnight_check.gd` covers the Midnight Interchange circuits; the map's plan is `vault/midnight_plan.gd` (see AGENTS.md).
 
 ## Where it lives
 

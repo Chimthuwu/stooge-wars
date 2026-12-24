@@ -648,7 +648,7 @@ func _main_page() -> void:
 	var invasion := _entry("INVASION", "SOLO SURVIVAL   /   CHOOSE MAP", func(): open("invasion"), ACID)
 	invasion.name = "INVASION"
 	_entry("ZOMBIE APOCALYPSE", "SOLO OR ONLINE", func(): open("zombie"), ACID)
-	var racing := _entry("RACING", "FOUR TRACKS", func():
+	var racing := _entry("RACING", "SEVEN TRACKS", func():
 		if game.mp.connected():
 			game.mp.leave()
 		open("racing"), ACID)
@@ -2153,7 +2153,7 @@ func _multiplayer_page() -> void:
 	_label(column, "IF YOU ARE MAKING IT, IT PLAYS", 13, DIM, true)
 	if racing:
 		new_map = RaceTracks.entry(int(game.race.config.track)).map
-		_label(column, "REDLINE CITY  +  JURASSIC ISLAND  •  THE HOST PICKS THE TRACK", 15, ACID)
+		_label(column, "REDLINE CITY  +  MIDNIGHT INTERCHANGE  +  JURASSIC ISLAND  •  THE HOST PICKS THE TRACK", 15, ACID)
 	elif mp_kind=="zombie":
 		new_map=preload("zombie_maps.gd").provider_for(zombie_map_id).catalog_index
 		_label(column,MapCatalog.NAMES[new_map],17,ACID)
