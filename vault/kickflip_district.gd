@@ -302,6 +302,44 @@ static func _zone(s, whole: Node3D, name: String) -> Node3D:
 	s.root = zone
 	return zone
 
+# The commuter line's station: a long flight up from the south pavement to the viaduct's platform. The
+# train (rail/lines.gd, "kickflip") stops beside the platform; the flight is the way up, 24 degrees all the
+# way, wide enough to be a street. A landing at the top, a parapet down the open side, a gun on the platform.
+const STATION_X := 20.0                      # where the train stops
+const STAIR_TOP := -6.0                      # x of the top of the flight (the platform starts here)
+const STAIR_FOOT := 46.0                     # x of the foot of the flight
+const STAIR_Z := 141.2                       # the flight's centre line, between the viaduct and the frontage
+
+static func _station(s) -> void:
+	var stone := concrete(s, Color("a39a8e"))
+	var iron: StandardMaterial3D = s.m(Color("232831"))
+	var paint: StandardMaterial3D = s.m(Color("ff9a3c"), 0.0, 0.5, 0.7)
+	s.flight("Station stairs", Vector3(STAIR_FOOT, 0.0, STAIR_Z), Vector3(STAIR_TOP, RAIL_Y, STAIR_Z), 4.4, stone)
+	# The top landing, level with the platform, closed at its west end and along the south side.
+	s.box(STAIR_TOP - 4.0, STAIR_TOP, RAIL_Z + 5.0, STAIR_Z + 2.2, 0.0, RAIL_Y, stone)
+	var slope := atan2(RAIL_Y, STAIR_FOOT - STAIR_TOP)
+	var mid_x := (STAIR_FOOT + STAIR_TOP) * 0.5
+	var run := sqrt(pow(STAIR_FOOT - STAIR_TOP, 2.0) + RAIL_Y * RAIL_Y)
+	# A solid parapet along the open south edge of the flight, tilted to the stair.
+	var rail: StaticBody3D = B.add_box(s.root, "Station parapet", Vector3(mid_x, RAIL_Y * 0.5 + 0.7, STAIR_Z + 2.28), Vector3(run, 1.4, 0.14), iron, Vector3(0, 0, slope))
+	rail.get_child(0).visible = true
+	for end_x in [STAIR_TOP - 4.0, STAIR_TOP - 3.9]:
+		B.add_box(s.root, "Landing parapet W", Vector3(end_x, RAIL_Y + 0.7, RAIL_Z + 5.0 + (STAIR_Z + 2.2 - RAIL_Z - 5.0) * 0.5), Vector3(0.14, 1.4, STAIR_Z + 2.2 - RAIL_Z - 5.0), iron)
+	B.add_box(s.root, "Landing parapet S", Vector3(STAIR_TOP - 2.0, RAIL_Y + 0.7, STAIR_Z + 2.28), Vector3(4.0, 1.4, 0.14), iron)
+	for k in 6:
+		var x := lerpf(STAIR_TOP, STAIR_FOOT, (k + 0.5) / 6.0)
+		s.trim(x - 0.6, x + 0.6, STAIR_Z - 2.1, STAIR_Z - 2.0, RAIL_Y * (1.0 - (x - STAIR_TOP) / (STAIR_FOOT - STAIR_TOP)) + 2.0, RAIL_Y * (1.0 - (x - STAIR_TOP) / (STAIR_FOOT - STAIR_TOP)) + 2.9, paint)
+	# The platform's open south side is a 23 m drop onto the flight: a solid wall, the one the station's back wall is drawn on.
+	var back_wall: StaticBody3D = B.add_box(s.root, "Platform back wall", Vector3((STAIR_TOP + STAIR_FOOT) * 0.5, RAIL_Y + 1.4, RAIL_Z + 4.9), Vector3(STAIR_FOOT - STAIR_TOP, 2.8, 0.2), iron)
+	back_wall.get_child(0).visible = false
+	# Walking: from the ring road down the pavement, up the flight, along the platform.
+	path(s, [Vector3(39.0, 0.0, 116.0), Vector3(STAIR_FOOT, 0.2, 128.0), Vector3(STAIR_FOOT, 0.2, STAIR_Z)])
+	path(s, [Vector3(STAIR_FOOT, 0.2, STAIR_Z), Vector3(mid_x, RAIL_Y * 0.5, STAIR_Z), Vector3(STAIR_TOP + 0.4, RAIL_Y + 0.2, STAIR_Z)])
+	path(s, [Vector3(STAIR_TOP + 0.4, RAIL_Y + 0.2, STAIR_Z), Vector3(STAIR_TOP + 0.4, RAIL_Y + 0.2, RAIL_Z + 2.7), Vector3(STATION_X + 22.0, RAIL_Y + 0.2, RAIL_Z + 2.7)])
+	s.pickups.append({"kind": "shotgun", "pos": Vector3(STATION_X - 14.0, RAIL_Y + 0.8, RAIL_Z + 2.7), "fixed": true})
+	s.pickups.append({"kind": "health", "pos": Vector3(STATION_X + 16.0, RAIL_Y + 0.8, RAIL_Z + 2.7), "fixed": true})
+	s.spots.append_array([Vector3(STATION_X - 14.0, RAIL_Y + 0.8, RAIL_Z + 2.7), Vector3(STAIR_FOOT + 2.0, 0.8, STAIR_Z - 4.0)])
+
 static func _close(s) -> void:
 	tile_boxes(s.root)
 	s.join_static(s.root)
@@ -344,6 +382,7 @@ static func build(s) -> Dictionary:
 	viaduct(s, RAIL_Z, RAIL_Y, 198, [-184, -148, -112, -76, -40, -4, 32, 68, 104, 140, 176], s.m(Color("ff9a3c"), 0.0, 0.5, 0.7))
 	for side in [-1.0, 1.0]:
 		portal(s, side, 196.0, RAIL_Z, RAIL_Y, brick(s, Color("8a5f58")), concrete(s, Color("938c86")))
+	_station(s)
 	_close(s)
 	s.root = whole
 	# Ambient traffic keeps to the ring road: the through routes inside are for players.

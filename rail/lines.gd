@@ -22,7 +22,25 @@ const NEON := {
 		"wall": false, "room": false, "machines_x": -99.0, "access_x": -38.0, "accent": Color("1fbfd6"), "sign": Color("5fe8ff"), "line": "BAYSIDE"},
 }
 
-const LINES := {"neon": NEON}
+# Kickflip District: the commuter line over the south pavement, from one tower portal to the other. One
+# stop, KICKFLIP, at the top of the long station stairs (vault/kickflip_district.gd _station). The train
+# runs out into each portal and back.
+const KICKFLIP := {
+	"name": "kickflip",
+	"y": 23.0, "z": 134.0, "turn": [-203.0, 203.0], "track": [-229.0, 229.0], "cars": 3, "vmax": 26.0, "accel": 2.4, "dwell": 24.0, "hold": 6.0,
+	"ends": ["WEST TOWER", "EAST TOWER"],
+	"stops": [{"x": 20.0, "name": "KICKFLIP", "side": 1}],
+	"style": {
+		"shell": Color("e8e1d4"), "stripe": Color("ff7a1c"), "roof": Color("7d7468"), "inside": Color("e4dccb"), "floor": Color("4b4a4c"),
+		"seat": Color("d9622b"), "seat2": Color("2f4858"), "door": Color("b9b0a0"), "light": Color("ffe9c4"), "sign": Color("ffb648"),
+		"number": "KD-12", "line": "CANAL LINE", "wear": 0.35,
+		"ads": [["DECK & DEMOLISH", Color("c8f050")], ["PUMPHOUSE PIZZA", Color("ff8a3c")], ["GRIND SUPPLY CO", Color("5fe8ff")]],
+	},
+	"station": {"x0": -6.0, "x1": 46.0, "edge": 135.82, "back": 139.0, "side": 1, "canopy": true, "benches": true,
+		"wall": true, "room": false, "machines_x": 36.0, "accent": Color("ff7a1c"), "sign": Color("ffb648"), "line": "CANAL LINE"},
+}
+
+const LINES := {"neon": NEON, "kickflip": KICKFLIP}
 
 static func install(parent: Node3D, game, key: String) -> Node3D:
 	var cfg: Dictionary = LINES[key]
@@ -30,8 +48,9 @@ static func install(parent: Node3D, game, key: String) -> Node3D:
 	train.name = "Railway_" + key
 	parent.add_child(train)
 	train.setup(game, cfg)
-	var lo: float = float(cfg.turn[0]) - 32.0
-	var hi: float = float(cfg.turn[1]) + 32.0
+	var track: Array = cfg.get("track", [float(cfg.turn[0]) - 32.0, float(cfg.turn[1]) + 32.0])
+	var lo: float = float(track[0])
+	var hi: float = float(track[1])
 	Station.lay_track(train, lo, hi, float(cfg.y), float(cfg.z), float(cfg.style.get("wear", 0.0)))
 	Station.buffer(train, lo + 4.0, -1.0, float(cfg.y), float(cfg.z))
 	Station.buffer(train, hi - 4.0, 1.0, float(cfg.y), float(cfg.z))

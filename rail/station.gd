@@ -106,16 +106,21 @@ static func fit(parent: Node3D, train, spec: Dictionary) -> Dictionary:
 		var roof_z := (near + side * 0.5 + back) * 0.5
 		Builder.add_box(node, "Canopy", Vector3(mid, roof_y, roof_z), Vector3(L, 0.22, absf(back - near) - 0.5), white)
 		Builder.add_detail(node, "CanopyEdge", Vector3(mid, roof_y - 0.1, near + side * 0.55), Vector3(L, 0.3, 0.14), paint)
-		var posts := maxi(2, int(L / 10.0) + 1)
-		for i in posts:
-			var px: float = x0 + 1.5 + (L - 3.0) * i / (posts - 1)
+		# Posts stand between the doors, never in front of one: a car's doors are at +-4.8 and the outer pairs
+		# +-11.2 and +-20.8 of its middle, so the gaps are at 0, +-16 and past the last door.
+		var stop_x: float = float(train.stops[int(spec.stop)].x)
+		var post_xs: Array = []
+		for off in [-26.0, -16.0, 0.0, 16.0, 26.0]:
+			if stop_x + off > x0 + 0.5 and stop_x + off < x1 - 0.5:
+				post_xs.append(stop_x + off)
+		for px in post_xs:
 			Builder.add_box(node, "Post", Vector3(px, y + 1.95, near + side * 0.95), Vector3(0.22, 3.9, 0.22), steel)
 			var board := Builder.add_detail(node, "NameBoard", Vector3(px, y + 3.35, near + side * 0.95 - side * 0.14), Vector3(2.6, 0.55, 0.06), dark)
 			for facing in [-1.0, 1.0]:
 				_label(node, str(spec.name), Vector3(px, y + 3.35, near + side * 0.95 - side * 0.14 + facing * 0.04), 0.0 if facing > 0 else PI, 0.0046, Color.WHITE, 60)
 			board.name = "NameBoard"
 			Builder.add_detail(node, "Strip", Vector3(px, y + 3.76, row), Vector3(3.0, 0.05, 0.3), light)
-			if i % 2 == 0:
+			if post_xs.find(px) % 2 == 0:
 				var lamp := OmniLight3D.new()
 				lamp.position = Vector3(px, y + 3.4, row)
 				lamp.omni_range = 11.0

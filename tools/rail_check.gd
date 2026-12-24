@@ -5,9 +5,17 @@ extends SceneTree
 #   - you walk in through an open door, ride with it without sliding, sit, stand, and step out again;
 #   - a closed door stops you, the far side's doors stay shut, a death while aboard puts everything right;
 #   - the train is freed with its map.
-#   godot --headless --path . --script res://tools/rail_check.gd
+#   godot --headless --path . --script res://tools/rail_check.gd           (Neon Shores, the Bayside line)
+#   LINE=kickflip godot --headless --path . --script res://tools/rail_check.gd
 
+# One entry per line: the map, the train node's key, and where its platform is relative to the track.
+const LINES := {
+	"neon": {"map": 13, "name": "Railway_neon", "side": -1.0, "offset": 5.1},
+	"kickflip": {"map": 12, "name": "Railway_kickflip", "side": 1.0, "offset": 3.4},
+}
+var line: Dictionary
 var game: Node
+var side := -1.0
 var fail := 0
 var checks := 0
 
@@ -35,14 +43,16 @@ func place(p: Vector3, yaw: float) -> void:
 func run() -> void:
 	while game.warming or game.game_state != "title":
 		await process_frame
-	game.arena_choice = MapCatalog.NEON_SHORES
+	line = LINES[OS.get_environment("LINE") if OS.get_environment("LINE") != "" else "neon"]
+	side = line.side
+	game.arena_choice = line.map
 	game.mp.bot_count = 0
 	game._build_arena()
 	game._start_match()
 	game.game_state = "playing"
 	await frames(3)
-	var train = game.arena_root.find_child("Railway_neon", true, false)
-	check(train != null, "the Bayside train is built")
+	var train = game.arena_root.find_child(line.name, true, false)
+	check(train != null, "the train is built")
 	if train == null:
 		print("RESULT rail_check passed=", checks - fail, " failed=", fail)
 		quit(1)
@@ -95,7 +105,8 @@ func timetable(train) -> void:
 	var b: Dictionary = train.state(37.3 + train.period)
 	check(is_equal_approx(a.x, b.x) and is_equal_approx(a.v, b.v) and a.open == b.open, "the timetable repeats every %.1f s" % train.period)
 	var reach: float = train.length * 0.5 + 1.8
-	check(min_x - reach > -272.0 and max_x + reach < 272.0, "it never leaves the viaduct (%.0f to %.0f, nose to %.0f)" % [min_x, max_x, max_x + reach])
+	var limit: float = float(train.cfg.get("track", [-272.0, 272.0])[1]) + 4.0
+	check(min_x - reach > -limit and max_x + reach < limit, "it never leaves its track (%.0f to %.0f, nose to %.0f)" % [min_x, max_x, max_x + reach])
 	var top := 0.0
 	for seg in train.segments:
 		if seg.kind == "leg":
@@ -126,10 +137,12 @@ func ride(train) -> void:
 	game.mp.match_clock = 30.0                       # at Bayside, doors open
 	await frames(4)
 	var now: Dictionary = train.state(game.mp.match_clock)
-	check(now.stop == 0 and now.open > 0.9, "at Bayside with the doors open (open %.2f)" % now.open)
+	check(now.stop == 0 and now.open > 0.9, "at the station with the doors open (open %.2f)" % now.open)
 	# Walk in through the middle carriage's door on the platform side.
 	var door_x := stop_x + 4.8
-	place(Vector3(door_x, 25.05, -162.4), PI)         # facing south, towards the train
+	var floor_y: float = train.floor_y
+	var plat_z: float = train.track_z + side * float(line.offset)
+	place(Vector3(door_x, floor_y + 0.05, plat_z), 0.0 if side > 0.0 else PI)     # facing the train
 	await frames(12)
 	Input.action_press("move_forward")
 	await frames(70)
@@ -140,6 +153,8 @@ func ride(train) -> void:
 	# Stand still in the aisle and let it carry you a whole journey out and back.
 	game.player.rotation.y = 0.0
 	var start_local: Vector3 = game.player.global_position - train.body.global_position
+	var visits: Array = train.segments.filter(func(seg): return seg.kind == "rest" and seg.stop == 0)
+	var back_at: float = float(visits[1].t0) + 2.5          # back at the station for the second time, doors opening
 	var worst_slide := 0.0
 	var moving_frames := 0
 	var top_speed := 0.0
@@ -189,7 +204,7 @@ func ride(train) -> void:
 			check(train.is_aboard(game.player.global_position), "you stand in the aisle, still aboard")
 			start_local = game.player.global_position - train.body.global_position
 			worst_slide = 0.0
-		if game.mp.match_clock > 93.0:
+		if game.mp.match_clock > back_at:
 			break
 	check(moving_frames > 1500, "the train completed a full out-and-back run (%d moving ticks)" % moving_frames)
 	check(top_speed > 20.0, "it reached cruising speed (%.1f m/s)" % top_speed)
@@ -197,15 +212,15 @@ func ride(train) -> void:
 	check(seated_checked, "the sitting test ran")
 	# Back at Bayside: the doors open again and you walk out onto the platform.
 	var s2: Dictionary = train.state(game.mp.match_clock)
-	check(s2.stop == 0, "it is back at Bayside (stop %d)" % s2.stop)
+	check(s2.stop == 0, "it is back at the station (stop %d)" % s2.stop)
 	await frames(100)
 	var out: Vector3 = game.player.global_position - train.body.global_position
-	place(train.body.to_global(Vector3(4.8, 0.05, 0.9)), 0.0)    # facing the platform side, at the door
+	place(train.body.to_global(Vector3(4.8, 0.05, -side * 0.9)), 0.0 if side < 0.0 else PI)    # at the door, facing the platform
 	await frames(6)
 	Input.action_press("move_forward")
 	await frames(90)
 	Input.action_release("move_forward")
-	check(game.player.global_position.z < -159.6 and game.player.global_position.y > 24.9, "you step out onto the platform (%s)" % game.player.global_position)
+	check((game.player.global_position.z - train.track_z) * side > 2.3 and game.player.global_position.y > floor_y - 0.1, "you step out onto the platform (%s)" % game.player.global_position)
 
 func _seat_near(train, point: Vector3) -> int:
 	var best := 0
@@ -232,26 +247,26 @@ func doors_and_death(train) -> void:
 	await frames(10)
 	var s: Dictionary = train.state(game.mp.match_clock)
 	check(s.stop == 0 and s.open == 0.0, "the doors are shut before departure (open %.2f)" % s.open)
-	place(Vector3(stop_x + 4.8, 25.05, -161.0), PI)
+	place(Vector3(stop_x + 4.8, float(train.floor_y) + 0.05, train.track_z + side * 3.0), 0.0 if side > 0.0 else PI)
 	await frames(10)
 	Input.action_press("move_forward")
 	await frames(30)
 	Input.action_release("move_forward")
 	var local: Vector3 = game.player.global_position - train.body.global_position
-	check(local.z < -1.7, "a closed door keeps you out (%.2f)" % local.z)
+	check(local.z * side > 1.7, "a closed door keeps you out (%.2f)" % local.z)
 	# The doors on the far side stay shut even while the platform side is open.
 	game.mp.match_clock = base + train.period * 3.0 + 10.0
 	await frames(4)
 	var far_open := false
 	for door in train.doors:
-		if door.side == 1:
+		if door.side == -int(side):
 			for leaf in door.leaves:
 				if leaf.shape.disabled:
 					far_open = true
 	check(not far_open, "the far side's doors stay shut at the platform")
 	var near_open := true
 	for door in train.doors:
-		if door.side == -1:
+		if door.side == int(side):
 			for leaf in door.leaves:
 				if not leaf.shape.disabled:
 					near_open = false
