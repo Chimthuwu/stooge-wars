@@ -25,10 +25,33 @@ static func nearest_node(nodes: Dictionary, pos: Vector3) -> String:
 			best_distance = distance
 	return best
 
+# Who is joined to whom, in the order of the edges. A big map has hundreds of edges, and walking them all
+# for every node of every search was a 40 ms hitch with a few bots about. The last few lists are kept:
+# foot and vehicle graphs of one map take turns.
+static var _known: Array = []
+static func _links(edges: Array) -> Dictionary:
+	for entry: Array in _known:
+		if is_same(entry[0], edges) and entry[1] == edges.size():
+			return entry[2]
+	var links := {}
+	for edge in edges:
+		var a := str(edge[0])
+		var b := str(edge[1])
+		if not links.has(a): links[a] = []
+		links[a].append(b)
+		if a != b:
+			if not links.has(b): links[b] = []
+			links[b].append(a)
+	_known.push_front([edges, edges.size(), links])
+	if _known.size() > 4:
+		_known.pop_back()
+	return links
+
 # Dijkstra over the map's edges. Returns the node ids from `from_id` to `to_id`, inclusive.
 static func route(nodes: Dictionary, edges: Array, from_id: String, to_id: String, blocked: Array = []) -> Array:
 	if not nodes.has(from_id) or not nodes.has(to_id):
 		return []
+	var links := _links(edges)
 	var costs := {from_id: 0.0}
 	var previous := {}
 	var pending: Array = [from_id]
@@ -40,10 +63,7 @@ static func route(nodes: Dictionary, edges: Array, from_id: String, to_id: Strin
 		var current: String = pending.pop_at(best_index)
 		if current == to_id:
 			break
-		for edge in edges:
-			var next := ""
-			if edge[0] == current: next = edge[1]
-			elif edge[1] == current: next = edge[0]
+		for next: String in links.get(current, []):
 			if next.is_empty() or (blocked.has(next) and next != to_id):
 				continue
 			var current_pos: Vector3 = nodes[current]
