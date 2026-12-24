@@ -2689,6 +2689,7 @@ func _with_weapons(specs: Array, fighters: int) -> Array:
 		spots.remove_at(best)
 		have[kind] = int(have.get(kind, 0)) + 1
 	_spread_guns(list, sequence, need)
+	_spread_supplies(list)
 	var module := _portal_spot()
 	if module != Vector3.INF:
 		list.append({"pos": module, "kind": "portal"})
@@ -2699,21 +2700,10 @@ func _with_weapons(specs: Array, fighters: int) -> Array:
 # somewhere worth going to. Candidates are the map's own nav points and weapon spots, so each one
 # can be walked to; the choice depends only on the map, so every machine agrees.
 const GUN_GAP := 55.0      # fill until no candidate is farther than this from a gun
-const GUN_FILL_MAX := 30
-func _spread_guns(list: Array, sequence: Array, given: int) -> void:
-	if arena_choice >= SKY or list.is_empty():
-		return
-	# One pulse rifle stays a pulse rifle whatever extras.swap() does with the others.
-	var pulses := list.filter(func(spec): return spec.kind == "laser")
-	if pulses.is_empty():
-		for spec in list:
-			if WEAPON_KINDS.has(spec.kind) and not spec.get("fixed", false) and spec.kind != "sniper":
-				spec.kind = "laser"
-				spec.fixed = true
-				break
-	else:
-		pulses[0].fixed = true
-	var guns: Array = list.filter(func(spec): return WEAPON_KINDS.has(spec.kind)).map(func(spec): return spec.pos)
+const GUN_FILL_MAX := 56
+# Floor a pickup can stand on: the map's own weapon spots and nav points, checked for a flat solid floor,
+# clear of pads, lava and hazards. {pos, roofed}. Only the map decides it, so every machine agrees.
+func _pickup_candidates() -> Array:
 	var space := get_world_3d().direct_space_state
 	var candidates: Array = []
 	var raw: Array = arena_info.get("weapon_spots", []).duplicate()
@@ -2728,6 +2718,23 @@ func _spread_guns(list: Array, sequence: Array, given: int) -> void:
 			continue
 		var roofed := not space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.UP * 14.0, 1)).is_empty()
 		candidates.append({"pos": at, "roofed": roofed})
+	return candidates
+
+func _spread_guns(list: Array, sequence: Array, given: int) -> void:
+	if arena_choice >= SKY or list.is_empty():
+		return
+	# One pulse rifle stays a pulse rifle whatever extras.swap() does with the others.
+	var pulses := list.filter(func(spec): return spec.kind == "laser")
+	if pulses.is_empty():
+		for spec in list:
+			if WEAPON_KINDS.has(spec.kind) and not spec.get("fixed", false) and spec.kind != "sniper":
+				spec.kind = "laser"
+				spec.fixed = true
+				break
+	else:
+		pulses[0].fixed = true
+	var guns: Array = list.filter(func(spec): return WEAPON_KINDS.has(spec.kind)).map(func(spec): return spec.pos)
+	var candidates: Array = _pickup_candidates()
 	var nearest := func(p: Vector3, others: Array) -> float:
 		var best := 100000.0
 		for q in others:
@@ -2771,6 +2778,90 @@ func _spread_guns(list: Array, sequence: Array, given: int) -> void:
 			break
 		list.append({"pos": found, "kind": sequence[(given + i) % sequence.size()]})
 		guns.append(found)
+
+# Health and power, spread the way guns are. A big map used to have two or three health packs for a
+# quarter of a kilometre (Blackwater: 175 m to the nearest), so a hurt player had nowhere to go. Health
+# fills until no walkable point is farther than HEALTH_GAP from a pack; the biggest maps also get one or two
+# Mayhem packs and a Fury far from the spawns, and a pack where a dead-end path ends with nothing near it.
+const HEALTH_GAP := 70.0
+const HEALTH_FILL_MAX := 26
+func _spread_supplies(list: Array) -> void:
+	if arena_choice >= SKY:
+		return
+	var candidates: Array = _pickup_candidates()
+	if candidates.is_empty():
+		return
+	var nearest := func(p: Vector3, others: Array) -> float:
+		var best := 100000.0
+		for q in others:
+			best = minf(best, p.distance_to(q))
+		return best
+	var taken: Array = list.map(func(spec): return spec.pos)
+	var health: Array = list.filter(func(spec): return spec.kind == "health").map(func(spec): return spec.pos)
+	for i in HEALTH_FILL_MAX:
+		var found := Vector3.INF
+		var score := 0.0
+		for c in candidates:
+			var gap: float = nearest.call(c.pos, health)
+			if gap <= HEALTH_GAP or nearest.call(c.pos, taken) < 3.0:
+				continue
+			if gap > score:
+				score = gap
+				found = c.pos
+		if found == Vector3.INF:
+			break
+		list.append({"pos": found, "kind": "health"})
+		health.append(found)
+		taken.append(found)
+	var span := 0.0
+	for c in candidates:
+		for q in taken:
+			span = maxf(span, Vector2(c.pos.x, c.pos.z).distance_to(Vector2(q.x, q.z)))
+	var spawns: Array = arena_info.get("spawns", [])
+	var power: Array = list.filter(func(spec): return spec.kind == "flak" or spec.kind == "fury").map(func(spec): return spec.pos)
+	var wanted: Array = []
+	if span >= 160.0:
+		wanted.append("flak")
+	if span >= 220.0:
+		wanted.append("fury")
+	if span >= 420.0:
+		wanted.append("flak")
+	for kind in wanted:
+		var found := Vector3.INF
+		var score := -100000.0
+		for c in candidates:
+			if nearest.call(c.pos, taken) < 6.0:
+				continue
+			var value: float = minf(nearest.call(c.pos, spawns), 80.0) + minf(nearest.call(c.pos, power), 260.0) * 0.5 \
+				+ (10.0 if c.roofed else 0.0) + clampf(c.pos.y, 0.0, 16.0)
+			if value > score:
+				score = value
+				found = c.pos
+		if found == Vector3.INF:
+			break
+		list.append({"pos": found, "kind": kind, "fixed": true})
+		power.append(found)
+		taken.append(found)
+	# A dead end nobody has a reason to walk to: a health pack at the end of it, a few per map.
+	var degree := {}
+	for e in arena_info.get("nav_edges", []):
+		degree[e[0]] = int(degree.get(e[0], 0)) + 1
+		degree[e[1]] = int(degree.get(e[1], 0)) + 1
+	var nodes: Dictionary = arena_info.get("nav_nodes", {})
+	var stashes := 0
+	for key in nodes:
+		if stashes >= 5 or int(degree.get(key, 0)) != 1:
+			continue
+		var at: Vector3 = nodes[key]
+		if at.y < void_y + 1.0 or nearest.call(at, taken) <= 25.0:
+			continue
+		for c in candidates:
+			if c.pos.distance_to(at) < 2.5 and nearest.call(c.pos, health) > 35.0:
+				list.append({"pos": c.pos, "kind": "health"})
+				health.append(c.pos)
+				taken.append(c.pos)
+				stashes += 1
+				break
 
 # The Thumper is guaranteed one home in the big arenas (pickups spread over
 # BONUS_SPAN metres or more), beside the pickup nearest the middle of the map.

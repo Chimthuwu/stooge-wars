@@ -29,7 +29,9 @@ A new projectile belongs in `shot_art.gd`, built from the same parts as the gun 
 
 ## Pickup spread
 
-`game._spread_guns` adds guns to large maps (at least 55 m apart, at most 30 extra, one or two Beam Cannons).
+`game._spread_guns` adds guns to large maps (at least 55 m apart, at most 56 extra, one or two Beam Cannons).
+
+`game._spread_supplies` does the same for health and power (2026-12-25 sweep, measured with `tools/pickup_audit.gd`). Health fills until no walkable point is farther than 70 m from a pack (cap 26 extra). Maps spanning 160 m or more get a Mayhem pack, 220 m a Fury, 420 m a second Mayhem, each far from the spawns, indoors or high. A dead-end path with nothing within 25 m gets a health pack (at most five). Before the sweep Blackwater Lock had two health packs and 175 m to the nearest, Fogbound one, Vice 252 m, Redline 414 m; now the worst is 70 to 110 m on every map (Jurassic's 2 km island still reaches 155 m). Both rules read only the map, so every machine agrees. `tools/pickup_audit.gd` also lists pickups no bot can walk to (high perches the pads and grapple serve) and bare dead ends.
 Before and after, as guns placed / different kinds / share of the walkable area with a gun nearby:
 
 | Map | Before | After |
