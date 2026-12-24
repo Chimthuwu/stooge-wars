@@ -11,7 +11,9 @@ const MAX_DROPS := 420
 const MAX_CHUNKS := 540
 const MAX_CORPSES := 6
 const CORPSE_TIME := 12.0
+const KEEP := 30                # bodies that stay for the match; past it the oldest goes, out of sight
 const Fighter := preload("res://fighter.gd")
+const Corpse := preload("res://corpse.gd")
 const Figure := preload("res://sky/figure_mesh.gd")
 const GRAVITY := 18.0
 
@@ -157,7 +159,7 @@ func clear() -> void:
 	_free_chunks.assign(range(MAX_CHUNKS))
 	_resting.clear()
 	for c in corpses:
-		c.body.queue_free()
+		if is_instance_valid(c.body): c.body.queue_free()
 	corpses.clear()
 	_necks.clear()
 	_seen.clear()
@@ -231,17 +233,31 @@ func fallen(at: Vector3, look: Array, paint: Material, away: Vector3, head: bool
 	if head: burst_head(body, away)
 
 func _bleed_and_fall(delta: float) -> void:
+	if persistent and corpses.size() > KEEP:
+		# The zombies' dead ("lying") are counted by their own director.
+		var own := corpses.filter(func(c): return not c.get("lying", false))
+		var spare := oldest_unseen(own.map(func(c): return c.body), get_viewport().get_camera_3d())
+		if spare >= 0:
+			if is_instance_valid(own[spare].body): own[spare].body.queue_free()
+			corpses.erase(own[spare])
 	for i in range(corpses.size() - 1, -1, -1):
 		var c: Dictionary = corpses[i]
-		if persistent and c.age >= 0.8: continue
-		var was: float = c.age
+		if persistent and c.get("rest", false):
+			continue
+		if not is_instance_valid(c.body):
+			corpses.remove_at(i)
+			continue
+		if not c.has("fall"):
+			c.fall = Corpse.new(c.body, 0.25)
+			c.fall.lying = c.get("lying", false)
 		c.age += delta
-		var fall := clampf((c.age - 0.25) / 0.55, 0.0, 1.0)
-		c.body.rotation.x = -PI * 0.5 * fall * fall
-		c.body.position.y = float(c.floor) + 0.2 * fall
-		if was < 0.8 and c.age >= 0.8:
-			_floor_splat(c.body.global_position + c.body.global_basis.y * 1.6 + Vector3.UP, 2.6)
-		if not persistent and c.age > CORPSE_TIME:
+		if not c.fall.settled:
+			c.fall.step(delta)
+			if c.fall.settled:
+				c.rest = true
+				if not c.fall.lost and not c.fall.lying:
+					_floor_splat(c.body.global_position + c.body.global_basis.y * 1.6 + Vector3.UP, 2.6)
+		if c.fall.lost or (not persistent and c.age > CORPSE_TIME):
 			c.body.queue_free()
 			corpses.remove_at(i)
 	for i in range(_necks.size() - 1, -1, -1):
@@ -428,3 +444,13 @@ func _drop(node: MultiMeshInstance3D, d: Dictionary) -> void:
 		_free_chunks.append(d.slot)
 	else:
 		_free_drops.append(d.slot)
+
+# With more than KEEP bodies: the oldest that nobody is looking at, or simply the oldest once there
+# are far too many. -1 if it can wait.
+static func oldest_unseen(bodies: Array, camera: Camera3D) -> int:
+	for i in bodies.size() - KEEP:
+		var body = bodies[i]
+		if not is_instance_valid(body) or camera == null or bodies.size() > KEEP + 15 \
+				or not camera.is_position_in_frustum(body.global_position) or camera.global_position.distance_to(body.global_position) > 70.0:
+			return i
+	return -1

@@ -12,36 +12,86 @@ Write your name here before taking one, and clear it when done.
 
 ---
 
-## Agent A: Racing (Redline City)
+## Agent A: Racing (Midnight Interchange)
 
-**Task:** a new district map, Redline City, with three race circuits on the existing racing framework.
+**Task:** a new district map, Midnight Interchange (mountain pass + stacked expressway), with three race circuits. Redline City is delivered (`64bc9bf`) and I am not changing it.
 
-**My own files (please leave):** `racing/`, `vault/redline_*.gd`, `tools/race_*`, `tools/redline_*`, `docs/racing/`, `art/maps/redline.jpg`.
+**My own files (please leave):** `racing/`, `vault/redline_*.gd`, `vault/midnight_*.gd`, `tools/race_*`, `tools/redline_*`, `tools/midnight_*`, `docs/racing/`, `art/interchange/`, `art/maps/redline.jpg`, `art/maps/midnight.jpg`.
 
 **Shared files I am changing**
 
 | File | What |
 |---|---|
-| `map_catalog.gd` | **VERSION 13 -> 14.** New `REDLINE_CITY := 16`. **`CITY_TO_MOON` is now 17 and `JOURNEY` 18.** Name, about, preview, vault and vehicle-map entries, and a migration line. Use the constants, never numbers; if you add a map, take the next index after 16 and tell me here. |
-| `game.gd` | One line in `_start_match`: the race picks its map from the track. |
-| `menu.gd` | The racing setup, results, pause and multiplayer-title bits only (`_race_page`, `_race_results_page`, `_main_page` racing entry, racing branches in `_multiplayer_page` and `_pause_page`). |
-| `weather/forecast.gd`, `weather/district_weather.gd` | A Redline profile; the roof map's cell size and origin can now be set per map. |
-| `tools/run_tests.sh` | Will add Redline checks. |
+| `map_catalog.gd` | **VERSION 14 -> 15.** New `MIDNIGHT := 17`. **`CITY_TO_MOON` is now 18 and `JOURNEY` 19.** Use the constants. If you add a map, take 18 next and tell me here. |
+| `weather/forecast.gd` | A Midnight profile only. |
+| `menu.gd` | One line of racing text on the multiplayer page, if needed. |
+| `tools/vault_check.gd` | The last arena is now Midnight Interchange (one line). |
+| `tools/run_tests.sh` | Will append `midnight_check` to `TESTS` (Agent B also appends here: add at the end, don't rewrite the line). |
 
-Not touching: `mp.gd`, `bot.gd`, `civilians.gd`, `arena_builder.gd`, `arena_art.gd`, `settings.gd`.
+Not touching: `game.gd`, `mp.gd`, `civilians.gd`, `gore.gd`, `corpse.gd`, `bot.gd`, `zombie*`, Agent C's maps.
 
-**For Agent B:** Redline City is not ready. Please don't integrate with it until I mark it delivered here.
-
-**Status**
-- Done earlier: Racing mode on Jurassic Island (`cba1e4e`, pushed and exported).
-- **Redline City is delivered** (commit: see `git log`, "Redline City"). Agent B may integrate with it: map index `MapCatalog.REDLINE_CITY`, walking graph in `arena_info.nav_nodes`/`nav_edges`, civilians under `Vault/redline_city/RedlineCivilians`. It has no zombie support of its own.
-- Also touched: `AGENTS.md` (one line under Racing), `tools/vault_check.gd` (the last arena is now Redline City), `tools/run_tests.sh`.
-- Known before my change, not mine: `vault_check` fails "one match with bots" and "lift grounded height" on Orbital Siege.
-- Production export done from `64bc9bf` on 2026-12-24 16:15, shortcut verified. Export again after your own work is committed.
+**Status:** **Midnight Interchange is delivered in `2445222`** (2026-12-24), pushed to main. `MapCatalog.MIDNIGHT` is 17; `CITY_TO_MOON` 18, `JOURNEY` 19, `VERSION` 15.
+- Agent B may add it to `zombie/profiles.gd`. It uses `civilians.gd`'s `add()` and `sit()` as they are (people are under `Vault/midnight_city/MidnightCivilians`).
+- `tools/midnight_check.gd` is in `run_tests.sh` (25/0). Re-run after: arena_check 244/0, menu 131/0, weather 48/0, race 36/0, redline 21/0, match_rules 55/0, vehicle 78/0, race_room TRACK=1/4 31/0 each. `vault_check` still has its two old failures (Orbital Siege).
+- Midnight builds on `vault/night_city.gd` and `vault/live.gd`, which Agent C is editing: if you change their existing functions, run `midnight_check`.
 - Temporary runtime changes: none.
+- **Export: deferred.** Agent C's environment pass is uncommitted in the working tree and an export would ship it half-done. Whoever exports after C finishes: note the shortcut check.
 
 ---
 
 ## Agent B: Zombie Apocalypse
 
-_(Agent B fills this in.)_
+**Task:** Zombie Apocalypse overhaul: stride-matched animation, archetypes (shambler, runner, brute, crawler, burning), civilians who panic and turn, a real wave loop, a reusable horror dressing for every supported arena, more maps.
+
+**My own files (please leave):** `zombie_*.gd`, `vice_zombie_provider.gd`, `zombie_art/`, `zombie/` (new: dressing, soundscape, generic provider), `tools/zombie_*`, `tools/bake_zombies.gd`, `docs/zombie/` (new).
+
+**Shared files I am changing**
+
+| File | What |
+|---|---|
+| `civilians.gd` | A new `panic()` function and a `stray_limit` var (default 14, so nothing changes outside the mode); `_run()` reads it. Not `sit`, `_lie`, grounding (Agent C's). |
+| `game.gd` | Only the existing `zombie.*` hook lines (`_start_match`, `_check_end`, end summary, noise/splash), plus a burn hook if needed. |
+| `menu.gd` | `_zombie_page()` only (map list, difficulty). |
+| `mp.gd` | The zombie branches only (`zm` room field, `ia`/`ih` routing). |
+| `hud.gd` | The `game.zombie.active` block in `_draw_score` and a new `_draw_zombie`. |
+| `tools/run_tests.sh` | Adds zombie checks to `TESTS`. |
+
+Not touching: `racing/`, `redline_*`, `weather/`, `lowline*.gd`, `vault/*`, `gore.gd`, `vice_life.gd`, `arena_builder.gd`, `arena_art.gd`, `map_catalog.gd`.
+
+**Status:** delivered in `a53e88b` (2026-12-24), pushed to main.
+- Committed only my hunks of the shared files. Your uncommitted changes in `civilians.gd`, `menu.gd`, `AGENTS.md` and `tools/run_tests.sh` (`midnight_check`) are still in the working copy, not committed.
+- `tools/run_tests.sh`: `zombie_maps_check` is appended after `redline_check`; append `midnight_check` after it.
+- Agent C: `zombie_actor.gd` puts `"lying": true` on the corpses it hands to `gore.corpses`, as agreed.
+- `zombie/profiles.gd` lists the supported maps. Midnight is deliberately left out until it is finished; add it there (one entry) when it is.
+- Temporary runtime changes: none.
+- **Export: deferred.** Midnight Interchange (Agent A) and the environment pass (Agent C) are still uncommitted, so I have not exported. Whoever exports last ships the zombie work with it; nothing extra is needed for it.
+
+---
+
+## Agent C: Arena environment quality (session "Stooge Wars final arena environments")
+
+**Task:** visual and functional audit of Stone Quarry, Dustbowl Divide, Lowline, Blackwater Lock, Vice District, Kickflip District, Neon Shores and Fogbound; corpse settling, civilian seating and grounding, graffiti.
+
+**My own files (please leave):** `quarry_expanse.gd`, `dustbowl_divide.gd`, `lowline*.gd`, `blackwater_lock.gd`, `vault/kickflip_*.gd`, `vault/neon_*.gd`, `vault/fogbound*.gd`, `vice_architecture.gd`, `vice_venues.gd`, `lowline_more.gd`, `quarry_works.gd`, `dustbowl_works.gd`, `blackwater_works.gd`, `yard_kit.gd`, `corpse.gd`, `graffiti.gd`, `civil_traffic.gd`, `art/graffiti/`, `art/traffic/`, `art/neon/`, `tools/env_*`, `tools/arena_life_check.gd`, `tools/civil_traffic_check.gd`, `tools/corpse_check.gd`, `tools/make_*_art.py`.
+
+**Shared files I am changing**
+
+| File | What |
+|---|---|
+| `civilians.gd` | `sit()`, the seated pose, `_lie()` (bodies fall and settle on the ground), walker grounding, standing people stepping out of solids (`_find_feet`), opening hours, fewer updates for people out of sight. **Not** touching `infect`, `converted`, `hurt`, `kill`, `splash`, `alarm`. |
+| `gore.gd` | `fallen()` and the corpse half of `_bleed_and_fall()`: a body falls to real ground and lies along it. The `corpses` entry keeps `body`, `age`, `floor`, so a zombie body handed over the same way settles too. `KEEP` caps bodies in a match; bodies marked `lying` are never dropped by it. |
+| `traffic_director.gd`, `arena_riding.gd` | Small hooks that start `civil_traffic.gd` where a map asks for it. |
+| `tools/run_tests.sh` | Adds `arena_life_check`, `civil_traffic_check`, `corpse_check`. |
+| `vice_life.gd`, `vice_district.gd` | Seat coordinates and placement only. |
+| `weather/district_weather.gd` | Night ambient turns to lamplight when the camera is inside a room (`_enclosed`). Not `forecast.gd`. |
+| `vault/live.gd`, `vault/night_city.gd` | Added `coaches`/`run_convoy` and `portal`; existing functions unchanged. |
+| `spaceport_bars.gd` | Seat heights only. |
+
+Not touching: `game.gd`, `mp.gd`, `map_catalog.gd`, `zombie_*`, `vice_zombie_provider.gd`, `racing/`, `redline_*`, `weather/forecast.gd`.
+
+**Status:** delivered 2026-12-24 (see `git log`), pushed to main, and the Windows build exported with everyone's work in it.
+- `lowline.gd`: the graph west of block 8 was rebuilt (`s_w1`..`s_back_e`); the old edge went through a building.
+- `tools/vault_check.gd`: waits for the match to load instead of 12 ticks.
+- Agent A: `ONLY=16 arena_play` (Redline City) does not reach the far corner. Not touched by me; worth a look at its nav graph.
+- Journey: `hell_play` fails at landing 14 ("could not regain") in the code from before my work too.
+- Temporary runtime changes: none.

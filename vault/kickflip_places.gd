@@ -9,8 +9,8 @@ const Site := preload("res://arena_site.gd")
 const Life := preload("res://vice_life.gd")
 const Streets := preload("res://vault/streets.gd")
 
+const Graffiti := preload("res://graffiti.gd")
 const POSTERS := 6
-const TAGS := 6
 const GOODS := ["soda-can", "soda-bottle", "bottle-ketchup", "loaf", "bowl-broth", "orange", "apple"]
 
 # The district module holds the materials and paint; loaded late, as it loads this one.
@@ -48,12 +48,13 @@ static func person(s, crowd, rng: RandomNumberGenerator, role: String, at: Vecto
 	crowd.add(role, face(rng, rng.randf() < 0.5, role == "dance"), at, yaw, extra)
 
 # A roll of paintings along a wall: `from`/`to` at mid height, `yaw` out of the wall.
-static func painted(s, from: Vector3, to: Vector3, yaw: float, first: int, width := 8.0) -> void:
+static func painted(s, from: Vector3, to: Vector3, yaw: float, first: int, width := 8.0, tall := INF) -> void:
 	var count := maxi(1, int(from.distance_to(to) / (width + 1.0)))
+	width = minf(width, from.distance_to(to) / count - 0.4)
 	var out := Vector3(sin(yaw), 0, cos(yaw))
 	for i in count:
 		var at := from.lerp(to, (i + 0.5) / count) + out * 0.04
-		D().art(s, "mural_%d" % ((first + i * 3) % 8), at, yaw, width)
+		D().art(s, Graffiti.piece(first * 5 + i), at, yaw, width, tall)
 
 static func poster_run(s, from: Vector3, to: Vector3, yaw: float, count: int, first: int) -> void:
 	var out := Vector3(sin(yaw), 0, cos(yaw))
@@ -182,8 +183,8 @@ static func park(s, kit, crowd) -> void:
 		s.trim(block[0] - 0.05, block[1] + 0.05, block[2] - 0.05, block[2] + 0.12, block[4], block[4] + 0.04, edge)
 		s.trim(block[0] - 0.05, block[1] + 0.05, block[3] - 0.12, block[3] + 0.05, block[4], block[4] + 0.04, edge)
 	# A kicker onto the long ledge, and one out of the park over the road.
-	s.ramp_x("Ledge kicker", Vector3(-78, 0, -64.75), Vector3(-72, 0.5, -64.75), 2.5, ply)
-	s.ramp_x("Park exit", Vector3(-118, 0, -97), Vector3(-128, 2.2, -97), 5.0, frame)
+	d.kicker(s, "Ledge kicker", Vector3(-78, 0, -64.75), Vector3(-72, 0.5, -64.75), 2.5, ply)
+	d.kicker(s, "Park exit", Vector3(-118, 0, -97), Vector3(-128, 2.2, -97), 5.0, frame)
 	# Quarter pipes down the south side, a spine, and a stair set with a rail and ledges.
 	for spec in [[-112.0, 16.0, 1.8], [-82.0, 18.0, 2.4]]:
 		Skate.quarter(s, Vector3(spec[0], 0.02, -28.3 - Skate.run_of(spec[2], 46.0)), PI, spec[1], spec[2], 46.0, ply, coping)
@@ -195,18 +196,16 @@ static func park(s, kit, crowd) -> void:
 	s.flight("Park stairs", Vector3(-77, 0, -86.5), Vector3(-77, 1.2, -91), 4.0, poured)
 	d.rail(s, Vector3(-75.2, 0.75, -86.5), Vector3(-75.2, 2.0, -91), steel, 3, 0.0, 1.2)
 	for x in [-81.0, -73.0]:
-		s.ramp_x("Stair bank", Vector3(x + (-4.0 if x < -77.0 else 4.0), 0, -94), Vector3(x + (-1.0 if x < -77.0 else 1.0), 1.2, -94), 6.0, ply)
+		d.kicker(s, "Stair bank", Vector3(x + (-4.0 if x < -77.0 else 4.0), 0, -94), Vector3(x + (-1.0 if x < -77.0 else 1.0), 1.2, -94), 6.0, ply)
 	for spot in [[-78.0, -42.0, 13.0, 0], [-121.0, -92.0, 11.0, 6], [-66.0, -86.0, 7.0, 3]]:
-		d.art(s, "mural_%d" % spot[3], Vector3(spot[0], 0.025, spot[1]), 0.0, spot[2])
-		var painted_flat: Node3D = s.root.get_child(s.root.get_child_count() - 1)
-		painted_flat.rotation.x = -PI * 0.5
+		d.floor_art(s, "mural_%d" % spot[3], Vector3(spot[0], 0.0, spot[1]), spot[2])
 	# Stands along the north edge, and the judges' tower.
 	var seat: StandardMaterial3D = d.corrugated(s, Color("c25a48"))
 	for tier in 4:
 		s.box(-112, -78, -104.6 + (3 - tier) * 1.1, -103.5 + (3 - tier) * 1.1, 0, 0.45 * (tier + 1), poured if tier % 2 else seat)
 	for i in 9:
 		var row := i % 3
-		crowd.sit(face(rng, i % 2 == 0, false), Vector3(-108.0 + i * 3.4, 0.45 * (row + 2), -104.05 + (2 - row) * 1.1), PI)
+		crowd.sit(face(rng, i % 2 == 0, false), Vector3(-108.0 + i * 3.4, 0.45 * (row + 2), -104.05 + (2 - row) * 1.1), PI, false, 0.45, 0.55)
 	for x in [-76.0, -72.0]:
 		for z in [-104.0, -101.0]:
 			s.box(x - 0.15, x + 0.15, z - 0.15, z + 0.15, 0, 4, steel)
@@ -227,15 +226,13 @@ static func park(s, kit, crowd) -> void:
 	painted(s, Vector3(-136, 2.1, -98), Vector3(-136, 2.1, -74), PI * 0.5, 0, 7.0)
 	painted(s, Vector3(-136, 2.1, -56), Vector3(-136, 2.1, -30), PI * 0.5, 4, 7.0)
 	for i in 6:
-		d.art(s, "tag_%d" % i, Vector3(-130.0 + i * 18.0 + rng.randf() * 6.0, 0.03, -33.0), 0.0, 4.0)
-		var flat: Node3D = s.root.get_child(s.root.get_child_count() - 1)
-		flat.rotation.x = -PI * 0.5
+		d.floor_art(s, Graffiti.tag(i + 3), Vector3(-130.0 + i * 18.0 + rng.randf() * 6.0, 0.0, -33.0), 4.0)
 	for at in [Vector3(-54, 0, -101), Vector3(-62, 0, -101)]:
 		bench(s, kit, at, 0.0)
 	# Skaters and watchers.
 	for spot in [Vector3(-92, 0, -86), Vector3(-66, 0, -72), Vector3(-90, 0, -44), Vector3(-34, 0, -70)]:
 		person(s, crowd, rng, "idle", spot, rng.randf() * TAU)
-	for walk in [[Vector3(-130, 0, -94), Vector3(-130, 0, -36)], [Vector3(-55, 0, -88), Vector3(-55, 0, -34)], [Vector3(-90, 0, -34), Vector3(-60, 0, -34)]]:
+	for walk in [[Vector3(-130, 0, -94), Vector3(-130, 0, -36)], [Vector3(-62.5, 0, -88), Vector3(-62.5, 0, -58)], [Vector3(-82.5, 0, -44), Vector3(-66, 0, -41)]]:
 		person(s, crowd, rng, "walk", walk[0], 0.0, {"b": walk[1], "speed": 1.1})
 	# Foot routes: round the park, through the big bowl, over the pyramid.
 	d.path(s, [Vector3(0, 0.2, -63), Vector3(-28, 0.2, -63), Vector3(-55, 0.2, -63), Vector3(-55, 0.2, -82), Vector3(-45, 1.8, -82), Vector3(-37, 0.2, -82), Vector3(-37, 0.2, -63), Vector3(-28, 0.2, -63)])
@@ -246,6 +243,43 @@ static func park(s, kit, crowd) -> void:
 	s.spots.append_array([Vector3(-86, -1.4, -70), Vector3(-106, -1.6, -48), Vector3(-45, 3.4, -46), Vector3(-74, 5.1, -102), Vector3(-126, 0.8, -40)])
 
 # ---------------------------------------------------------------- the multistorey
+# The top deck is a car park and a lookout. The jump lane across it (z -71..-61) and the ramp's mouth
+# stay bare; cars and lamps keep to the bays.
+static func _garage_roof(s, paint: StandardMaterial3D, lit: StandardMaterial3D) -> void:
+	var d := D()
+	var y := 15.0
+	var tar: StandardMaterial3D = d.tarmac(s)
+	var joint: StandardMaterial3D = s.m(Color("5d5852"), 0.0, 1.0)
+	var post: StandardMaterial3D = d.iron(s, Color("6b7788"))
+	var yellow: StandardMaterial3D = s.m(Color("f2c14e"), 0.0, 0.7, 0.15)
+	s.trim(34.4, 117.6, -87.5, -50.5, y + 0.004, y + 0.012, tar)
+	for x in [48.0, 62.0, 76.0, 90.0, 104.0]:
+		s.trim(x - 0.06, x + 0.06, -97.6, -44.2, y + 0.012, y + 0.018, joint)
+	for z in [-71.4, -60.6]:
+		var x := 36.0
+		while x < 115.0:
+			s.trim(x, x + 2.0, z - 0.08, z + 0.08, y + 0.014, y + 0.022, yellow)
+			x += 3.4
+	# Which way round, painted on both aisles, and the landing's hatching at the two open edges.
+	for lane: Array in [[-80.0, 1.0], [-55.0, -1.0]]:
+		for x in [44.0, 72.0, 100.0]:
+			var way: float = lane[1]
+			s.trim(x - 1.4, x + 1.4, lane[0] - 0.12, lane[0] + 0.12, y + 0.014, y + 0.022, paint)
+			for side in [-1.0, 1.0]:
+				B.add_detail(s.root, "Arrow", Vector3(x + way * 1.2, y + 0.018, lane[0] + side * 0.36), Vector3(1.1, 0.008, 0.22), paint, Vector3(0, side * way * 0.7, 0))
+	for x in [36.4, 115.6]:
+		for k in 6:
+			B.add_detail(s.root, "Hatch", Vector3(x, y + 0.018, -70.2 + k * 1.68), Vector3(3.0, 0.008, 0.3), yellow, Vector3(0, 0.6, 0))
+	for spot: Array in [["Car_1_R", 41.0, -92.5], ["Van_1", 47.0, -92.0], ["Pick_Up_1", 101.0, -92.5], ["Car_1_R", 113.0, -92.5], ["Pick_Up_1", 41.0, -46.0], ["Van_1", 107.0, -46.5]]:
+		Streets.vehicle(s, spot[0], Vector3(spot[1], y, spot[2]), 0.0 if spot[2] < -60.0 else PI)
+	for x in [54.0, 98.0]:
+		for z in [-88.4, -51.0]:
+			s.box(x - 0.3, x + 0.3, z - 0.3, z + 0.3, y, y + 0.7, yellow)
+			s.trim(x - 0.08, x + 0.08, z - 0.08, z + 0.08, y + 0.7, y + 6.0, post)
+			s.trim(x - 1.3, x + 1.3, z - 0.14, z + 0.14, y + 5.9, y + 6.04, post)
+			for side in [-1.0, 1.0]:
+				s.trim(x + side * 1.1 - 0.3, x + side * 1.1 + 0.3, z - 0.2, z + 0.2, y + 5.78, y + 5.9, lit)
+
 static func garage(s, kit, crowd) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 808
@@ -295,9 +329,15 @@ static func garage(s, kit, crowd) -> void:
 				for z in [-82.0, -52.0]:
 					s.trim(x - 1.4, x + 1.4, z - 0.15, z + 0.15, y + 4.4, y + 4.48, lit)
 			say(s, "LEVEL %d" % level, Vector3(34.5 if level else 46.0, y + 2.8, -66 if level else -81.5), -PI * 0.5 if level else 0.0, 0.8, Color("f4ead2"))
-			d.art(s, "tag_%d" % (level * 2 % 6), Vector3(100, y + 2.2, -97.55), 0.0, 6.0)
-			d.art(s, "mural_%d" % ((level + 2) % 8), Vector3(94, y + 2.2, -34.45), PI, 7.0)
+			# A shear wall fills one bay a floor on the canal side: that is what the big work is on.
+			s.box(88.0, 98.0, -34.4, -34.0, y, y + 4.5, post)
+			d.art(s, ["mural_2", "piece_greedo", "piece_skullfuck"][level], Vector3(93, y + 2.3, -34.43), PI, 8.0, 4.0)
+			d.art(s, ["piece_dixon", "mural_5", "piece_chimi"][level], Vector3(93, y + 2.3, -33.97), 0.0, 8.0, 3.9)
+			if level > 0:
+				d.art(s, Graffiti.tag(level + 6), Vector3(100, y + 0.5, -97.57), 0.0, 1.8, 0.85)
+				d.art(s, Graffiti.tag(level + 1), Vector3(108, y + 0.5, -34.43), PI, 1.8, 0.85)
 	s.trim(34, 118, -98, -34, 0.012, 0.028, d.tarmac(s))
+	_garage_roof(s, paint, lit)
 	for part: Array in [[34.4, 58.0], [84.0, 117.6]]:
 		s.box(part[0], part[1], -98.4, -98.0, 0, 3.6, d.brick(s, Color("c58d7a")))
 		painted(s, Vector3(part[0], 1.8, -98.0), Vector3(part[1], 1.8, -98.0), 0.0, 3, 6.4)
@@ -308,7 +348,7 @@ static func garage(s, kit, crowd) -> void:
 	for x in [34.8, 117.2]:
 		for z in [-90.0, -54.0]:
 			s.box(x - 0.25, x + 0.25, z - 2, z + 2, 0, 0.9, barrier)
-	for x in [40.0, 52.0, 96.0, 110.0]:
+	for x in [40.0, 52.0, 102.0, 110.0]:
 		crate(s, kit, Vector3(x, 0, -35.5), 1.2)
 	person(s, crowd, rng, "idle", Vector3(92, 0, -56), 1.2)
 	person(s, crowd, rng, "work", Vector3(94, 0, -86), PI)
@@ -320,8 +360,8 @@ static func garage(s, kit, crowd) -> void:
 		Streets.vehicle(s, ["Car_1_R", "Van_1", "Pick_Up_1"][i % 3], Vector3(x, level * 5.0, z), 0.0 if i % 4 else PI)
 	# The roof jumps: west over the strip, east over the ring road.
 	var launch: StandardMaterial3D = d.corrugated(s, Color("d0793f"))
-	s.ramp_x("Roof jump west", Vector3(46, 15, -66), Vector3(35, 17, -66), 8.0, launch)
-	s.ramp_x("Roof jump east", Vector3(106, 15, -66), Vector3(117, 17, -66), 8.0, launch)
+	d.kicker(s, "Roof jump west", Vector3(46, 15, -66), Vector3(35, 17, -66), 8.0, launch)
+	d.kicker(s, "Roof jump east", Vector3(106, 15, -66), Vector3(117, 17, -66), 8.0, launch)
 	# Roof hangout and the sign seen from the park.
 	for at in [Vector3(94, 15, -90), Vector3(98, 15, -90)]:
 		bench(s, kit, at, 0.0)
@@ -329,6 +369,32 @@ static func garage(s, kit, crowd) -> void:
 		crate(s, kit, Vector3(104 + i * 1.4, 15, -94 + (i % 2)))
 	person(s, crowd, rng, "idle", Vector3(96, 15, -86), 0.6)
 	person(s, crowd, rng, "idle", Vector3(98, 15, -87), -1.6)
+	# Up here: bays, a lift house, plant on a frame, lamp masts and scorch marks where people practise.
+	for x in range(38, 116, 6):
+		if x > 56 and x < 84:
+			continue
+		for z in [-52.0, -80.0]:
+			s.trim(x, x + 0.14, z - 4, z + 4, 15.012, 15.025, paint)
+	s.box(100, 106, -58, -53, 15, 18.2, d.brick(s, Color("c58d7a")))
+	s.trim(99.7, 106.3, -58.3, -52.7, 18.2, 18.5, post)
+	s.trim(101.6, 104.4, -58.06, -58.0, 15, 17.4, d.iron(s, Color("8b95a1")))
+	s.trim(102.96, 103.04, -58.09, -58.05, 15, 17.4, s.m(Color("23262c")))
+	say(s, "LIFT - NOT WORKING SINCE 1998", Vector3(103, 17.75, -58.05), PI, 0.24, Color("f2c14e"))
+	d.art(s, "piece_hellman", Vector3(103, 16.6, -52.97), 0.0, 5.4, 2.8)
+	d.art(s, Graffiti.tag(9), Vector3(99.97, 16.4, -55.5), -PI * 0.5, 3.0)
+	for k in 3:
+		s.box(54.0 + k * 5.0, 57.4 + k * 5.0, -78.5, -76, 15.35, 17.0, d.iron(s, Color("8b95a1")))
+		drum(s, Vector3(55.7 + k * 5.0, 17.1, -77.25), 0.85, 0.24)
+		for dx in [0.3, 3.0]:
+			s.trim(54.0 + k * 5.0 + dx, 54.2 + k * 5.0 + dx, -78.3, -76.2, 15, 15.35, post)
+	for x in [58.0, 94.0]:
+		lamp(s, Vector3(x, 15, -60), 1.0)
+		lamp(s, Vector3(x - 0.3, 15, -60), -1.0)
+	for spot in [[74.0, -62.0, 3.6], [68.0, -68.0, 2.8]]:
+		for k in 26:
+			var a := TAU * k / 26.0
+			var mark := B.add_detail(s.root, "Skid", Vector3(spot[0] + sin(a) * spot[2], 15.008, spot[1] + cos(a) * spot[2]), Vector3(0.3, 0.01, spot[2] * 0.26), s.m(Color("4a4643")))
+			mark.rotation.y = a + PI * 0.5
 	s.box(39, 40, -98, -97, 15, 19, post)
 	s.box(63, 64, -98, -97, 15, 19, post)
 	s.trim(38, 65, -97.9, -97.3, 18, 21.4, s.m(Color("2b2540")))
@@ -345,6 +411,26 @@ static func garage(s, kit, crowd) -> void:
 	d.path(s, [Vector3(88, 5.2, -66), Vector3(36, 5.2, -67), Vector3(22, 5.2, -67), Vector3(14, 5.2, -67)])
 	s.pickups.append({"kind": "sniper", "pos": Vector3(92, 15.8, -80), "fixed": true})
 	s.spots.append_array([Vector3(44, 0.8, -56), Vector3(108, 5.8, -66), Vector3(46, 10.8, -92), Vector3(108, 15.8, -42), Vector3(72, 0.8, -66)])
+
+# A skateboard deck hung on a wall: rounded nose and tail, trucks and wheels standing off the back.
+static func board(s, at: Vector3, out: Vector3, long: float, mat: StandardMaterial3D) -> void:
+	var node := MeshInstance3D.new()
+	node.name = "Board"
+	var shape := CapsuleMesh.new()
+	shape.radius = 0.2
+	shape.height = long
+	shape.radial_segments = 12
+	shape.rings = 4
+	node.mesh = shape
+	node.material_override = mat
+	var x := Vector3.UP.cross(out)
+	node.transform = Transform3D(Basis(x, Vector3.UP, out * 0.12), at)
+	s.root.add_child(node)
+	for end in [-1.0, 1.0]:
+		var axle: Vector3 = at + Vector3.UP * end * long * 0.3 + out * 0.07
+		B.add_detail(s.root, "Truck", axle, Vector3(0.24, 0.05, 0.05) if absf(out.z) > 0.5 else Vector3(0.05, 0.05, 0.24), s.m(Color("9aa3ad"), 0.7, 0.35))
+		for d in [-1.0, 1.0]:
+			B.add_detail(s.root, "Wheel", axle + x * d * 0.14, Vector3(0.07, 0.09, 0.09), s.m(Color("f0e6d0"), 0.0, 0.6))
 
 # ---------------------------------------------------------------- the strip
 const SHOPS := [["skate", "GRIP CO."], ["records", "DEAD WAX"], ["clothes", "BAGGY SUPPLY"], ["corner", "CORNER MART"], ["food", "HOT BOX NOODLES"], ["repair", "BENT AXLE REPAIRS"], ["records", "B-SIDE TAPES"], ["clothes", "SECOND SKIN"]]
@@ -381,7 +467,7 @@ static func strip(s, kit, crowd) -> void:
 		d.path(s, [Vector3(side * 15.0, 5.2, -92), Vector3(side * 14.0, 5.2, -67), Vector3(side * 14.0, 5.2, -43.5), Vector3(side * 14.0, 5.2, 43.5), Vector3(side * 14.0, 5.2, 92)])
 		# Pavement people.
 		for z in [-90.0, -46.0, 34.0, 80.0]:
-			person(s, crowd, rng, "walk", Vector3(side * 8.9, 0, z), 0.0, {"b": Vector3(side * 8.9, 0, z + 14.0), "speed": rng.randf_range(0.8, 1.3)})
+			person(s, crowd, rng, "walk", Vector3(side * 10.2, 0, z), 0.0, {"b": Vector3(side * 10.2, 0, z + 14.0), "speed": rng.randf_range(0.8, 1.3)})
 	s.pickups.append({"kind": "shotgun", "pos": Vector3(14, 5.8, 0), "fixed": true})
 	s.spots.append_array([Vector3(-14, 5.8, 0), Vector3(-17, 5.8, -86), Vector3(17, 5.8, 86), Vector3(-17, 0.8, 63)])
 
@@ -418,7 +504,7 @@ static func _shop(s, kit, crowd, rng: RandomNumberGenerator, side: float, z0: fl
 		s.trim(x0 + 3, x1 - 3, z - 0.1, z + 0.1, 4.52, 4.6, s.m(Color("ffe3b0"), 0.0, 0.4, 2.0))
 	B.add_arena_fill(s.root, Vector3((x0 + x1) * 0.5, 3.6, mid), Color(1.0, 0.78, 0.52), 6.0)
 	poster_run(s, Vector3(front - side * 0.02, 1.9, z0 + 0.4), Vector3(front - side * 0.02, 1.9, z0 + 4.0), out, 2, n)
-	d.art(s, "tag_%d" % (n % TAGS), Vector3((x0 + x1) * 0.5, 2.0, z1 + 0.04), 0.0, 5.0)
+	d.art(s, Graffiti.tag(n), Vector3((x0 + x1) * 0.5, 2.0, z1 + 0.04), 0.0, 5.0)
 	# Some have a room on the roof, kept to the back half so the roof walk stays clear.
 	if n % 3 == 0:
 		var rx0 := minf(side * 17.0, side * 23.8)
@@ -441,11 +527,12 @@ static func _shop(s, kit, crowd, rng: RandomNumberGenerator, side: float, z0: fl
 		"skate":
 			for k in 9:
 				var z := z0 + 1.2 + k * (w - 2.4) / 8.0
-				B.add_detail(s.root, "Deck", Vector3(back - side * 0.48, 2.3, z), Vector3(0.08, 1.5, 0.42), s.m(colours[k % colours.size()], 0.1, 0.6, 0.2))
+				if absf(z - mid) > 2.0:
+					board(s, Vector3(back - side * 0.46, 2.3, z), Vector3(-side, 0, 0), 1.3, s.m(colours[k % colours.size()], 0.1, 0.6, 0.12))
 			bench(s, kit, Vector3(side * 17.0, 0, z0 + 3.0), face)
 			for wall_z in [z0 + 0.36, z1 - 0.36]:
 				for k in 7:
-					B.add_detail(s.root, "Deck", Vector3(side * (14.0 + k * 1.2), 1.0, wall_z), Vector3(0.36, 1.3, 0.08), s.m(colours[(k + 2) % colours.size()], 0.1, 0.6, 0.2))
+					board(s, Vector3(side * (14.0 + k * 1.2), 0.95, wall_z), Vector3(0, 0, 1.0 if wall_z < mid else -1.0), 1.2, s.m(colours[(k + 2) % colours.size()], 0.1, 0.6, 0.12))
 			for k in 4:
 				kit.prop("table", Vector3(side * 19.5, 0, mid - 2.4 + k * 1.6), 0.0)
 				for w4 in 5:
@@ -457,8 +544,11 @@ static func _shop(s, kit, crowd, rng: RandomNumberGenerator, side: float, z0: fl
 				for r in 3:
 					kit.prop("books", Vector3(wall_x, 0.45 + r * 0.45, z), face, 0.9)
 			kit.solid(Vector3(wall_x, 1.0, mid), Vector3(0.7, 2.0, w - 3.0))
-			for k in 6:
-				d.art(s, "poster_%d" % ((n + k) % POSTERS), Vector3(side * (14.0 + k * 1.5), 2.4, z0 + 0.34), 0.0, 1.0)
+			# Crates of records down the middle, sleeves up.
+			for row in [mid - 1.6, mid + 1.6]:
+				s.box(minf(side * 15.0, side * 19.4), maxf(side * 15.0, side * 19.4), row - 0.45, row + 0.45, 0, 0.8, d.tex(s, "res://vault/sources/Pallet-Texture.png", Color("b98d63"), 3.0))
+				for k in 20:
+					B.add_detail(s.root, "Sleeve", Vector3(side * (15.2 + k * 0.21), 0.92, row), Vector3(0.05, 0.3, 0.62), s.m(colours[(k * 5 + n) % colours.size()], 0.0, 0.8, 0.08), Vector3(0, 0, side * 0.2))
 		"clothes":
 			for k in 2:
 				var x := side * (15.5 + k * 4.0)
@@ -508,7 +598,7 @@ static func _shop(s, kit, crowd, rng: RandomNumberGenerator, side: float, z0: fl
 		var x := side * (13.5 + k * 2.6)
 		d.art(s, "poster_%d" % ((n + k) % POSTERS), Vector3(x, 2.3, z0 + 0.33), 0.0, 1.4)
 		d.art(s, "poster_%d" % ((n + k + 3) % POSTERS), Vector3(x, 2.3, z1 - 0.33), PI, 1.4)
-	d.art(s, "mural_%d" % (n % 8), Vector3(back - side * 0.43, 3.6, mid), face, 3.6)
+	d.art(s, Graffiti.piece(n + 2), Vector3(back - side * 0.43, 3.55, mid), face, 3.6, 1.7)
 	s.trim(minf(side * 13.0, side * 21.0), maxf(side * 13.0, side * 21.0), mid - 2.5, mid + 2.5, 0.032, 0.045, s.m(colours[n % colours.size()].darkened(0.35), 0.0, 0.95))
 	for k in 2:
 		kit.prop("kitchenBar", Vector3(side * 13.6, 0, z0 + 1.1 + k * 0.95), PI * 0.5 * side)
@@ -518,7 +608,7 @@ static func _shop(s, kit, crowd, rng: RandomNumberGenerator, side: float, z0: fl
 		kit.prop("cardboardBoxClosed", Vector3(side * (19.0 + k * 1.1), 0, z0 + 0.9), rng.randf())
 		kit.prop("cardboardBoxOpen", Vector3(side * (19.0 + k * 1.1), 0, z1 - 0.9), rng.randf())
 	kit.prop("pottedPlant", Vector3(side * 12.0, 0, z1 - 1.0), 0.0, 1.2)
-	person(s, crowd, rng, "work", Vector3(side * 20.6, 0, mid + 0.6), face)
+	person(s, crowd, rng, "work", Vector3(side * 21.5, 0, mid + 0.6), face)
 
 static func drum(s, at: Vector3, radius: float, height: float) -> void:
 	B.add_detail_cylinder(s.root, "Tank", at, radius, radius, height, D().corrugated(s, Color("8d7a6a")))
@@ -544,16 +634,19 @@ static func warehouse(s, kit, crowd) -> void:
 	for x in [-112.0, -82.0, -52.0]:
 		s.trim(x - 2, x + 2, 34, 96, 15.9, 15.98, s.m(Color("f7b27a"), 0.0, 0.3, 1.3))
 	var vent: StandardMaterial3D = d.iron(s, Color("8b95a1"))
-	d.art(s, "mural_6", Vector3(-82, 16.53, 68), 0.0, 40.0)
-	var roof_paint: Node3D = s.root.get_child(s.root.get_child_count() - 1)
-	roof_paint.rotation.x = -PI * 0.5
+	d.floor_art(s, "mural_6", Vector3(-82, 16.5, 68), 30.0)
 	for i in 7:
 		var x := -128.0 + i * 15.0
 		s.box(x, x + 3.0, 33, 36, 16.5, 17.7, vent)
 		B.add_detail_cylinder(s.root, "Vent", Vector3(x + 5.0, 17.0, 96), 0.7, 0.7, 1.0, vent)
 	for x in [-120.0, -44.0]:
-		B.add_detail_cylinder(s.root, "Tank", Vector3(x, 19.2, 90), 2.2, 2.2, 3.6, d.corrugated(s, Color("8d7a6a")))
-		kit.solid(Vector3(x, 18.6, 90), Vector3(3.6, 4.2, 3.6))
+		B.add_detail_cylinder(s.root, "Tank", Vector3(x, 19.6, 90), 2.2, 2.2, 3.6, d.corrugated(s, Color("8d7a6a")))
+		B.add_detail_cylinder(s.root, "Lid", Vector3(x, 21.7, 90), 0.3, 2.35, 0.7, vent)
+		s.trim(x - 1.9, x + 1.9, 88.1, 91.9, 17.6, 17.82, vent)
+		for dx in [-1.6, 1.6]:
+			for dz in [-1.6, 1.6]:
+				s.trim(x + dx - 0.12, x + dx + 0.12, 90 + dz - 0.12, 90 + dz + 0.12, 16.5, 17.6, vent)
+		kit.solid(Vector3(x, 19.0, 90), Vector3(3.8, 5.0, 3.8))
 	for x in [-129.0, -33.0]:
 		for z in range(36, 100, 14):
 			s.box(x, x + 1.0, z, z + 6, 16.5, 17.1, vent)
@@ -669,8 +762,8 @@ static func plaza(s, kit, crowd) -> void:
 	# The raised terrace: stairs on the north, banks to the west and east.
 	s.box(44, 70, 76, 96, 0, 2.0, stone)
 	s.flight("Terrace stairs", Vector3(57, 0, 68), Vector3(57, 2, 76), 10.0, stone)
-	s.ramp_x("West bank", Vector3(36, 0, 86), Vector3(44, 2, 86), 20.0, trim)
-	s.ramp_x("East bank", Vector3(78, 0, 86), Vector3(70, 2, 86), 20.0, trim)
+	d.kicker(s, "West bank", Vector3(36, 0, 86), Vector3(44, 2, 86), 20.0, trim)
+	d.kicker(s, "East bank", Vector3(78, 0, 86), Vector3(70, 2, 86), 20.0, trim)
 	for x in [52.5, 59.5, 61.5]:
 		d.rail(s, Vector3(x, 0.9, 68), Vector3(x, 2.9, 76), steel, 4, 0.0, 2.0)
 	d.rail(s, Vector3(46, 2.6, 80), Vector3(68, 2.6, 80), steel, 6, 2.0, 2.0)
@@ -689,7 +782,7 @@ static func plaza(s, kit, crowd) -> void:
 		kit.prop("tableRound", Vector3(x, 2.0, 89.0), 0.0)
 		for side in [-1.0, 1.0]:
 			kit.prop("chair", Vector3(x + side * 1.1, 2.0, 89.0), side * -PI * 0.5)
-		crowd.sit(face(rng, i % 2 == 0, false), Vector3(x + 1.1, 2.55, 89.0), PI * 0.5, true)
+		crowd.sit(face(rng, i % 2 == 0, false), Vector3(x + 1.1, 2.53, 89.0), PI * 0.5, true, 0.53)
 		kit.food("cup-coffee", Vector3(x - 0.2, 2.72, 89.0), 0.0, 0.5)
 	# The fountain: a ring of stone ledge round water that no longer quite stays in.
 	var centre := Vector3(44, 0, 46)
@@ -734,9 +827,7 @@ static func plaza(s, kit, crowd) -> void:
 		s.trim(block[0], block[1], block[2] - 0.04, block[2] + 0.1, block[4], block[4] + 0.04, edge)
 	# Paint underfoot, a second ledge line, a kiosk and banners.
 	for spot in [[40.0, 62.0, 9.0, 2], [68.0, 32.0, 10.0, 4], [50.0, 98.0, 8.0, 5]]:
-		d.art(s, "mural_%d" % spot[3], Vector3(spot[0], 0.05, spot[1]), 0.0, spot[2])
-		var underfoot: Node3D = s.root.get_child(s.root.get_child_count() - 1)
-		underfoot.rotation.x = -PI * 0.5
+		d.floor_art(s, "mural_%d" % spot[3], Vector3(spot[0], 0.035, spot[1]), spot[2])
 	d.rail(s, Vector3(38.5, 0.6, 67), Vector3(38.5, 0.6, 74), steel, 3, 0.0, 0.0)
 	s.box(38, 42, 30, 33, 0, 3.0, d.concrete(s, Color("4f9e98")))
 	s.box(37.4, 42.6, 29.6, 34.0, 3.0, 3.25, d.corrugated(s, Color("c25a48")))
@@ -748,8 +839,8 @@ static func plaza(s, kit, crowd) -> void:
 		d.art(s, "poster_%d" % (int(x) % POSTERS), Vector3(x + 0.95, 5.4, 28.7), 0.0, 1.8)
 	# A free wall for the painters, with one of them at it.
 	s.box(74, 82, 60, 60.6, 0, 4.2, d.concrete(s, Color("e4dccd")))
-	d.art(s, "mural_6", Vector3(78, 2.2, 60.63), 0.0, 7.6)
-	d.art(s, "mural_1", Vector3(78, 2.2, 59.97), PI, 7.6)
+	d.art(s, "piece_skullfuck", Vector3(78, 2.1, 60.63), 0.0, 7.6, 3.9)
+	d.art(s, "piece_gooch", Vector3(78, 2.1, 59.97), PI, 7.6, 3.9)
 	for k in 6:
 		kit.food("soda-can", Vector3(74.6 + k * 0.3, 0.0, 61.4 + (k % 2) * 0.25), 0.0, 0.7)
 	person(s, crowd, rng, "work", Vector3(76.5, 0, 61.6), PI)
@@ -858,9 +949,7 @@ static func hall(s, kit, crowd) -> void:
 		s.box(98 + k * 9.0, 101 + k * 9.0, 60, 64, 10.5, 11.6, steel)
 	for i in 3:
 		crate(s, kit, Vector3(128, 10.5, 90 - i * 2.0), 1.3)
-	d.art(s, "tag_2", Vector3(111, 10.53, 74), 0.0, 9.0)
-	var flat: Node3D = s.root.get_child(s.root.get_child_count() - 1)
-	flat.rotation.x = -PI * 0.5
+	d.floor_art(s, "tag_2", Vector3(111, 10.5, 74), 9.0)
 	# Routes: through from the plaza to the ring, up to the roof, onto the stage.
 	d.path(s, [Vector3(57, 0.2, 63), Vector3(88, 0.2, 63), Vector3(111, 0.2, 63), Vector3(134, 0.2, 63), Vector3(143, 0.2, 63)], true)
 	d.to_ring(s, Vector3(143, 0.2, 63))
@@ -899,18 +988,21 @@ static func frontage(s, kit, crowd) -> void:
 			s.box(minf(a.x, back_b.x), maxf(a.x, back_b.x), minf(a.z, back_b.z), maxf(a.z, back_b.z), 0, 4.0 + storeys * 3.0, paint)
 			kit.wall(a + Vector3.UP * 4.0 + out * 0.02, b + Vector3.UP * 4.0 + out * 0.02, storeys, n % 5)
 			var mid := (a + b) * 0.5 + out * 0.1
-			var front := B.add_detail(s.root, "Front", mid + Vector3.UP * 1.6, Vector3(w - 4.0, 2.6, 0.1), s.m(Color("ffd9a0") if n % 3 else Color("2a3448"), 0.2, 0.3, 0.9 if n % 3 else 0.0))
+			# One front in three is shut for good behind a roller door, and that is where the paint goes.
+			var shut := n % 3 == 1
+			var glass: StandardMaterial3D = d.corrugated(s, Color("8b949c")) if shut else s.m(Color("ffd9a0") if n % 3 else Color("2a3448"), 0.2, 0.3, 0.9 if n % 3 else 0.0)
+			var front := B.add_detail(s.root, "Front", mid + Vector3.UP * 1.6, Vector3(w - 4.0, 2.6, 0.1), glass)
 			front.rotation.y = yaw
-			for k in int((w - 4.0) / 2.5):
+			for k in 0 if shut else int((w - 4.0) / 2.5):
 				var bar := B.add_detail(s.root, "Mullion", mid + out * 0.1 + along * (k * 2.5 - (w - 4.0) * 0.5 + 1.2) + Vector3.UP * 1.6, Vector3(0.12, 2.6, 0.08), d.iron(s))
 				bar.rotation.y = yaw
 			var awning := B.add_detail(s.root, "Awning", mid + out * 0.8 + Vector3.UP * 3.2, Vector3(w - 3.0, 0.08, 1.7), s.m(tints[(n + 2) % tints.size()], 0.0, 0.8, 0.15))
 			awning.basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, 0.22)
 			say(s, names[n % names.size()], mid + out * 0.08 + Vector3.UP * 3.65, yaw, 0.75, Color("fff2d8"))
-			if n % 3 == 1:
-				d.art(s, "mural_%d" % (n % 8), a + along * 1.0 + out * 0.45 + Vector3.UP * 5.6, yaw, 4.0)
+			if shut:
+				d.art(s, Graffiti.piece(n / 3 + 4), mid + out * 0.08 + Vector3.UP * 1.6, yaw, w - 4.4, 2.4)
 			if n % 2 == 0:
-				d.art(s, "tag_%d" % (n % TAGS), a + along * 2.0 + out * 0.2 + Vector3.UP * 1.3, yaw, 3.0)
+				d.art(s, Graffiti.tag(n / 2), a + along * 0.75 + out * 0.03 + Vector3.UP * 1.5, yaw, 1.3)
 			if n % 4 == 2:
 				person(s, crowd, rng, "idle", mid + out * 2.4, yaw)
 			at += w

@@ -11,6 +11,12 @@ const D := preload("res://vault/kickflip_district.gd")
 const Blocks := preload("res://vault/neon_blocks.gd")
 const Waterfront := preload("res://vault/neon_waterfront.gd")
 const Kit := preload("res://vault/neon_kit.gd")
+const Palm := preload("res://vault/neon_palm.gd")
+const Club := preload("res://vault/neon_club.gd")
+const North := preload("res://vault/neon_north.gd")
+const More := preload("res://vault/neon_more.gd")
+const Traffic := preload("res://civil_traffic.gd")
+const Detail := preload("res://vault/neon_detail.gd")
 
 const ART := "res://art/neon/"
 const RING_X := 230
@@ -54,8 +60,7 @@ static func board(s, i: int, at: Vector3, yaw: float, width: float) -> void:
 
 # A palm of one of six shapes, with a trunk you bump into.
 static func palm(s, kit, at: Vector3, n: int, size := 1.0) -> void:
-	var shape: String = ["tree_palmDetailedTall", "tree_palmTall", "tree_palmBend", "tree_palm", "tree_palmDetailedShort", "tree_palmShort"][n % 6]
-	kit._place(ART + "nature/%s.glb" % shape, at, n * 2.4, 6.0 * size)
+	kit._place(Palm.ready_in(kit, n), at, n * 2.4, size * 1.05)
 	kit.solid(at + Vector3.UP * 2.0 * size, Vector3(0.5, 4.0 * size, 0.5))
 
 static func plant(s, kit, at: Vector3, n: int, size := 1.0) -> void:
@@ -123,8 +128,8 @@ static func _roads(s) -> void:
 	s.trim(-31.8, -31.2, 92.6, 115.4, 6.6, 8.0, s.m(Color("2b1f4a")))
 	for face in [-1, 1]:
 		signboard(s, "NEON SHORES  GP", Vector3(-31.5 + face * 0.35, 7.3, 104), 1.0, Color("8affea"), face * PI / 2)
-	s.ramp_x("Boulevard kicker", Vector3(176, 0, 110), Vector3(188, 2.0, 110), 6.0, D.corrugated(s, Color("e2794a")))
-	s.ramp_x("North kicker", Vector3(-70, 0, -110), Vector3(-82, 2.0, -110), 6.0, D.corrugated(s, Color("3fb6b0")))
+	D.kicker(s, "Boulevard kicker", Vector3(176, 0, 110), Vector3(188, 2.0, 110), 6.0, D.corrugated(s, Color("e2794a")))
+	D.kicker(s, "North kicker", Vector3(-70, 0, -110), Vector3(-82, 2.0, -110), 6.0, D.corrugated(s, Color("3fb6b0")))
 
 static func _graphs(s) -> void:
 	# A point on every street wherever a route turns off it.
@@ -138,7 +143,8 @@ static func _graphs(s) -> void:
 static func _to_ring(s) -> void:
 	var mouths := [Vector3(-174, 0.2, 104), Vector3(-125, 0.2, 104), Vector3(0, 0.2, 104), Vector3(64, 0.2, 104), Vector3(125, 0.2, 104),
 		Vector3(-125, 0.2, -104), Vector3(0, 0.2, -104), Vector3(125, 0.2, -104),
-		Vector3(-230, 0.2, 0), Vector3(-230, 0.2, 51), Vector3(230, 0.2, 0), Vector3(230, 0.2, -52), Vector3(230, 0.2, 68)]
+		Vector3(-230, 0.2, 0), Vector3(-230, 0.2, 51), Vector3(230, 0.2, 0), Vector3(230, 0.2, -52), Vector3(230, 0.2, 68),
+		Vector3(-230, 0.2, 104), Vector3(230, 0.2, 104)]
 	for at: Vector3 in mouths:
 		var best := ""
 		var far := INF
@@ -180,7 +186,9 @@ static func build(s) -> Dictionary:
 
 	var parts := [[Blocks, "streetscape"], [Blocks, "hotels"], [Blocks, "garage"], [Blocks, "quarantine"], [Blocks, "club"],
 		[Blocks, "lane"], [Blocks, "aquarium"], [Blocks, "park"], [Waterfront, "boardwalk"], [Waterfront, "beach"],
-		[Waterfront, "marina"], [Waterfront, "ferry"], [Blocks, "frontage"]]
+		[Waterfront, "marina"], [Waterfront, "ferry"], [Blocks, "frontage"], [Detail, "pavements"], [Detail, "paint"], [Detail, "ends"],
+		[North, "drive"], [North, "gardens"], [North, "interchange"], [North, "court"], [North, "drivein"], [North, "courts"], [North, "roadside"],
+		[More, "upstairs"], [More, "aquarium"], [More, "seaside"]]
 	for part: Array in parts:
 		var zone := _zone(s, whole, String(part[1]).capitalize())
 		var kit = Kit.new(zone)
@@ -191,19 +199,42 @@ static func build(s) -> Dictionary:
 		tile_boxes(zone)
 		kit.commit()
 		s.join_static(zone)
+	More.hours(crowd)
 
 	_to_ring(s)
 	var sky := _zone(s, whole, "Skyline")
 	skyline(s, 300, 225, true)
-	viaduct(s, -156, 24, 284, [-258, -188, -100, -35, 35, 100, 188, 258], glow(s, Color("5fe8ff"), 1.0))
+	viaduct(s, -156, 24, 284, [-258, -213, -158, -100, -35, 35, 100, 188, 258], glow(s, Color("5fe8ff"), 1.0))
+	for side in [-1, 1]:
+		portal(s, side, 280.0, -156, 24, stucco(s, Color("b98a9c")), stucco(s, Color("d9c7c2")))
 	tile_boxes(sky)
 	s.join_static(sky)
 	s.root = whole
-	# Ambient traffic keeps to the ring road: the streets inside are for players.
+	# Where a driver in a playable car would keep to, on a map without civilian traffic: the ring road.
 	var ring := {}
 	for key: String in s.vnodes:
 		var p: Vector3 = s.vnodes[key]
 		if absf(p.y) < 0.5 and (absf(p.x) > RING_X - 1 or absf(p.z) > RING_Z - 1):
 			ring[key] = p
 	var loop: Array = s.vedges.filter(func(e): return ring.has(e[0]) and ring.has(e[1]))
-	return {"portal_spot": Vector3(85, 1.0, 214), "vehicle_ai_nodes": ring, "vehicle_ai_edges": loop}
+	return {"portal_spot": Vector3(85, 1.0, 214), "vehicle_ai_nodes": ring, "vehicle_ai_edges": loop, "civil_traffic": traffic()}
+
+# Everyday cars, keeping right. Every block is driven clockwise, so those loops only ever turn right and
+# never meet; the ring road's outer lane runs the other way, and one long loop takes in Coral Drive.
+static func traffic() -> Dictionary:
+	var routes: Array = []
+	var y := 0.06
+	var streets := [-RING_X, -125.0, 0.0, 125.0, RING_X]
+	var off := [4.5, 3.0, 4.0, 3.0, 4.5]
+	for i in 4:
+		var x0: float = streets[i] + off[i]
+		var x1: float = streets[i + 1] - off[i + 1]
+		for z: Array in [[-RING_Z + 4.5, -4.0], [4.0, RING_Z - 4.5]]:
+			routes.append(Traffic.lane([Vector3(x0, y, z[0]), Vector3(x1, y, z[0]), Vector3(x1, y, z[1]), Vector3(x0, y, z[1])], 7.0))
+	# Close to the middle line, inside the two kickers.
+	routes.append(Traffic.lane([Vector3(234.5, y, -105.7), Vector3(-234.5, y, -105.7), Vector3(-234.5, y, 105.7), Vector3(234.5, y, 105.7)], 9.0))
+	routes.append(Traffic.lane([Vector3(-265, y, -195), Vector3(265, y, -195), Vector3(265, y, 99.5), Vector3(-265, y, 99.5)], 9.0))
+	var crossings: Array = []
+	for x: float in streets:
+		crossings.append([Vector3(x, y, RING_Z), 15.0])
+	return {"routes": routes, "crossings": crossings, "cars": 30, "speed": 9.5, "night": 0.7}

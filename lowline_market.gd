@@ -118,7 +118,7 @@ static func _unit(site, kit, rng: RandomNumberGenerator, front: Vector3, out: Ve
 			if staffed:
 				crowd.add("work", Life._look(rng, rng.randf() < 0.5, false), at.call(-0.3, 0.0, minf(1.5, depth - 1.8)), yaw)
 			if n % 4 == 0:
-				crowd.sit(Life._look(rng, n % 8 == 0, false), at.call(-half + 0.7, 0.6, -0.05), yaw + PI, false, 0.6)
+				crowd.sit(Life._look(rng, n % 8 == 0, false), at.call(-half + 0.7, 0.72, -0.05), yaw + PI, false, 0.72, 0.2)
 		"grocer":
 			var produce := ["apple", "orange", "cabbage", "pumpkin", "carrot", "watermelon", "pineapple"]
 			for tier in 2:
@@ -148,7 +148,7 @@ static func _unit(site, kit, rng: RandomNumberGenerator, front: Vector3, out: Ve
 			kit.prop("kitchenBar", at.call(half - 0.8, 0.0, back - 0.8), yaw)
 			kit.prop("kitchenMicrowave", at.call(half - 0.8, 0.93, back - 0.8), yaw)
 			if staffed:
-				crowd.sit(Life._look(rng, rng.randf() < 0.5, false), at.call(-half * 0.4 - 0.65, 0.45, 1.3), yaw + PI * 0.5, false, 0.45)
+				crowd.sit(Life._look(rng, rng.randf() < 0.5, false), at.call(-half * 0.4 - 0.65, 0.53, 1.3), yaw + PI * 0.5, false, 0.51)
 				crowd.add("work", Life._look(rng, true, false), at.call(half - 0.9, 0.0, back - 1.4), yaw)
 		"repair":
 			box.call(-0.3, 0.45, 0.5, Vector3(w - 1.7, 0.9, 0.5), wood, true)

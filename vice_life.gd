@@ -289,7 +289,7 @@ static func _club(s, life: Life, rng: RandomNumberGenerator, centre: Vector2, fa
 	for z in [0.8, 2.0, 3.2, 4.4]:
 		_part(s, centre, facing, -7.2, -6.6, z - 0.3, z + 0.3, 0.0, 0.55, bar, false)
 		var seat := _at(centre, facing, -6.9, z)
-		life.crowd.sit(_look(rng, rng.randf() < 0.5, false), Vector3(seat.x, 0.55, seat.y), _yaw(facing) + PI * 0.5, true)
+		life.crowd.sit(_look(rng, rng.randf() < 0.5, false), Vector3(seat.x, 0.55, seat.y), _yaw(facing) + PI * 0.5, true, 0.55, 0.3)
 	for table in [Vector2(6.5, 1.0), Vector2(6.5, 4.8), Vector2(2.6, 5.0)]:
 		_part(s, centre, facing, table.x - 0.7, table.x + 0.7, table.y - 0.7, table.y + 0.7, 0.9, 1.0, bar, false)
 		_part(s, centre, facing, table.x - 0.1, table.x + 0.1, table.y - 0.1, table.y + 0.1, 0, 0.9, bar, false)
@@ -317,7 +317,15 @@ static func _shop(s, rng: RandomNumberGenerator, centre: Vector2, facing: Vector
 	else:
 		_part(s, centre, facing, -7, 7, -5, 5, 0, height, wall)
 	# Lit window, door, awning and sign.
-	_part(s, centre, facing, -5.8, 1.8, 5.0, 5.08, 0.8, 3.2, _glow(s, color, 0.55), false)
+	# The glass shows a lit back wall, dimmer toward the floor, with the stock in front of it.
+	var tone := color.lerp(Color(0.62, 0.5, 0.42), 0.55)
+	for band in 4:
+		_part(s, centre, facing, -5.8, 1.8, 5.0, 5.04 + band * 0.005, 0.8 + band * 0.6, 1.4 + band * 0.6, _glow(s, tone.darkened(0.72 - band * 0.13), 0.32), false)
+	_part(s, centre, facing, -5.6, 1.6, 5.04, 5.12, 2.86, 2.93, _glow(s, color.lightened(0.4), 1.2), false)
+	for item in 9:
+		var gx := -5.55 + item * 0.8 + 0.1 * (item % 3)
+		var tall := 0.34 + 0.1 * float((item * 5) % 4)
+		_part(s, centre, facing, gx, gx + 0.3 + 0.08 * (item % 2), 5.1, 5.34, 2.02, 2.02 + tall, s.m([Color("b86a4a"), Color("6d8f94"), Color("c3a45c"), Color("8a6f9c")][item % 4], 0.1, 0.6), false)
 	for x in [-3.6, -0.8]:
 		_part(s, centre, facing, x, x + 0.14, 5.08, 5.14, 0.8, 3.2, wall, false)
 	_part(s, centre, facing, 2.8, 5.4, 5.0, 5.1, 0.0, 3.0, s.m(Color(0.02, 0.02, 0.03)), false)
@@ -1250,7 +1258,7 @@ static func build(s) -> Life:
 		[Vector3(-14, 0, 12), Vector3(-9, 0, 12), Vector3(-4, 0, 12), Vector3(4, 0, 12)],
 		[Vector3(16, 0, -12), Vector3(11, 0, -12), Vector3(6, 0, -12), Vector3(1, 0, -12)],
 		[Vector3(-29, 0, 15), Vector3(-25, 0, 15), Vector3(28, 0, -15), Vector3(24, 0, -15)],
-		[Vector3(-221, 0, -27), Vector3(-222, 0, -33), Vector3(-223, 0, 27.5), Vector3(-226, 0, 24)],
+		[Vector3(-197.5, 0, -27), Vector3(-197, 0, -33), Vector3(-197.5, 0, 27.5), Vector3(-197, 0, 24)],
 		[Vector3(-94.5, 0, 10.8), Vector3(-97.5, 0, 10.4), Vector3(-96, 0, 7.2)],
 	]
 	for group_index in street_groups.size():

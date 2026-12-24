@@ -63,6 +63,11 @@ var thunder_sound: AudioStreamPlayer
 var sea_node: Node
 var heard := -1
 var flash := 0.0
+var indoors := 0.0          # eased
+var shut_in := 0.0
+var look_round := 0.0
+const LAMPLIT := Color(1.0, 0.86, 0.70)
+const LAMPLIT_FILL := 0.62
 
 static func attach(to_game: Node, to_root: Node3D, map_index: int) -> Node3D:
 	var node: Node3D = load("res://weather/district_weather.gd").new()
@@ -273,6 +278,31 @@ func light_direction(hour: float) -> Vector3:
 	var night := smoothstep(18.9, 20.6, hour) if hour > 12.0 else 1.0 - smoothstep(4.8, 6.4, hour)
 	return sun.slerp(moon, night)
 
+# How shut in the camera is, 0 to 1: a ceiling close overhead and walls most of the way round. A
+# bridge or an awning has the ceiling and not the walls, so a street stays a street.
+func _enclosed(delta: float) -> float:
+	look_round -= delta
+	if look_round > 0.0:
+		return shut_in
+	look_round = 0.15
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return shut_in
+	var space := get_world_3d().direct_space_state
+	var from := camera.global_position
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * 18.0, 1)
+	if space.intersect_ray(query).is_empty():
+		shut_in = 0.0
+		return shut_in
+	var walls := 0
+	for i in 12:
+		var a := TAU * i / 12.0
+		query.to = from + Vector3(sin(a) * 60.0, 6.0, cos(a) * 60.0)
+		if not space.intersect_ray(query).is_empty():
+			walls += 1
+	shut_in = smoothstep(0.5, 0.85, walls / 12.0)
+	return shut_in
+
 func _advance_wetness(clock: float) -> void:
 	var mp = game.mp
 	var second := floori(maxf(clock, 0.0))
@@ -320,7 +350,13 @@ func _process(delta: float) -> void:
 	key.light_energy = day.power * (1.0 - gloom * 0.72) + flash * 1.2
 	environment.ambient_light_color = ambient.lerp(Color(0.8, 0.85, 1.0), flash * 0.6)
 	environment.ambient_light_energy = day.fill * (1.0 - sky.rain * 0.08) * lerpf(1.0, profile.lift, night) + flash * 0.7
-	environment.ambient_light_sky_contribution = 0.16
+	# Rooms are lit by their own lamps, not by the night: inside four walls the blue fill gives way
+	# to lamplight thrown back off the walls.
+	indoors = lerpf(indoors, _enclosed(delta), 1.0 - exp(-delta * 3.0))
+	var room := indoors * smoothstep(0.15, 0.8, dark)
+	environment.ambient_light_color = environment.ambient_light_color.lerp(LAMPLIT, room * 0.85)
+	environment.ambient_light_energy = lerpf(environment.ambient_light_energy, maxf(environment.ambient_light_energy, LAMPLIT_FILL), room)
+	environment.ambient_light_sky_contribution = lerpf(0.16, 0.02, room)
 	environment.fog_light_color = fog
 	environment.fog_density = profile.haze * (1.0 + gloom * 0.8) + sky.fog * 0.012 + sky.rain * 0.0018
 	environment.fog_sky_affect = clampf(0.12 + sky.fog * 0.6 + sky.rain * 0.2, 0.0, 0.85)

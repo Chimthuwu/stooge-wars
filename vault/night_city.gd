@@ -72,3 +72,27 @@ static func cargo(s,x,z,mat,ink,light):
 			s.trim(xx,xx+0.12,z+1.99*d,z+2.1*d,0,3.6,ink)
 		s.trim(x-5,x+5,z+2*d,z+2.15*d,3.45,3.6,ink)
 		s.trim(x-4,x-1,z+2.11*d,z+2.14*d,2.6,2.85,light)
+
+# Where a viaduct along x goes into a building: a tower standing over the end of the track, open to
+# it, dark inside. `side` is which end of the line it is; the coaches are put out inside it.
+static func portal(s,side,x,z,h,wall,stone):
+	var dark = s.m(Color("0b0d12"),0,1)
+	var out: float = side*(x+34)
+	var near: float = side*x
+	s.box(near,out,z-11,z-5.6,0,h+20,wall)
+	s.box(near,out,z+5.6,z+11,0,h+20,wall)
+	s.box(near,out,z-5.6,z+5.6,h+8,h+20,wall)
+	s.box(near,out,z-5.6,z+5.6,0,h-1,wall)
+	s.box(out-side*0.6,out,z-5.6,z+5.6,h-1,h+8,dark)
+	s.trim(near+side*4,out,z-5.6,z-5.5,h-1,h+8,dark)
+	s.trim(near+side*4,out,z+5.5,z+5.6,h-1,h+8,dark)
+	s.trim(near+side*4,out,z-5.5,z+5.5,h+7.9,h+8,dark)
+	for d in [-1,1]:
+		s.trim(near-side*0.5,near+side*0.6,z+5.6*d,z+6.8*d,h-1,h+9.2,stone)
+	s.trim(near-side*0.5,near+side*0.6,z-6.8,z+6.8,h+8,h+9.2,stone)
+	s.trim(near-side*0.3,out+side*0.3,z-11.3,z+11.3,h+20,h+20.9,stone)
+	for d in [-1,1]:
+		for y in range(5,h+18,5):
+			for i in 5:
+				var wx: float = near+side*(4+i*6)
+				s.trim(wx,wx+side*3,z+11*d,z+11.06*d,y,y+2.4,s.m(Color("e9b578") if (y+i*3)%4==0 else Color("202b3d"),0,0.6,0.5 if (y+i*3)%4==0 else 0.0))

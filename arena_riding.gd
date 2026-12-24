@@ -142,6 +142,11 @@ func build(info: Dictionary) -> void:
 	manager.setup(game, traffic.prepare(game,info))
 	traffic.attach(manager)
 	info.traffic=traffic
+	if info.has("civil_traffic"):
+		traffic.civil = preload("civil_traffic.gd").new()
+		traffic.civil.name = "CivilTraffic"
+		game.arena_root.add_child(traffic.civil)
+		traffic.civil.setup(game, info.civil_traffic)
 	var wrecks=preload("wrecks.gd").new()
 	game.arena_root.add_child(wrecks)
 	wrecks.game=game

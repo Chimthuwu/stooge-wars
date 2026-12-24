@@ -151,6 +151,7 @@ static func build(root: Node3D) -> Dictionary:
 	Works.ambience(site)
 	_loot(site)
 	Works.ground_fronts(site, kit, BLOCKS)
+	var more = preload("res://lowline_more.gd").build(site, kit)
 	Works.infill(site, kit, BLOCKS)
 	kit.commit()
 	_lamps(site)
@@ -159,6 +160,7 @@ static func build(root: Node3D) -> Dictionary:
 	Art.dress(root, "lowline", Layout.road_segments(site.vnodes, site.vedges))
 	_street_life(root)
 	Layout.join_static(root, 120.0)
+	more.commit()     # its paint is in its vertices, which the dressing would take off
 	var fence := Builder.Fence.new()
 	fence.name = "Fence"
 	fence.half = EDGE
@@ -386,7 +388,7 @@ static func _living(site: Site) -> void:
 	crowd.add("idle", Life._look(rng, true, false), Vector3(-12, -4, -99), 0)
 	for z in [-96.0, -89.0]:
 		_box(site, 13.4, 14.0, z - 0.3, z + 0.3, 0, 0.5, wood)
-		crowd.sit(Life._look(rng, z < -90, false), Vector3(13.7, 0.5, z), -PI * 0.5, true, 0.5)
+		crowd.sit(Life._look(rng, z < -90, false), Vector3(13.7, 0.5, z), -PI * 0.5, true, 0.5, 0.3)
 	var sign := Label3D.new()
 	sign.text = "LOWLINE COMMONS  •  FOOD & TEA"
 	sign.font_size = 48
@@ -1217,7 +1219,18 @@ static func _graphs(site: Site) -> void:
 	site.node("bal_s", Vector3(95, WALK + 0.2, -4.5))
 	site.node("bal_e", Vector3(98, WALK + 0.2, -10))
 	site.chain(["pw_a", "pw_c", "pw_d", "pw_b", "pw_a"])
-	site.chain(["pw_c", "pw_gate", "s_hub", "alley_w", "mk_w", "mk_c", "mk_e", "stall_s", "alley_a", "alley_b", "ct_w", "ct_c", "ct_e"])
+	# West of block 8 the way north is the lane at x -58; the yards either side of the hut there have a node
+	# each, or a bot in them picks one inside the building and runs at its wall.
+	var lane := {"s_w1": [-58, 90.5], "s_w2": [-58, 80], "s_w3": [-58, 72.5], "s_w4": [-58, 63], "s_w5": [-58, 52], "s_yard": [-49, 81], "s_yard_n": [-48, 63], "s_front": [-45, 90], "s_back": [-42, 52], "s_back_e": [-26, 52]}
+	for id: String in lane:
+		site.node(id, Vector3(lane[id][0], 0.2, lane[id][1]))
+	site.chain(["s_hub", "s_w1", "s_w2", "s_w3", "s_w4", "s_w5", "alley_w"])
+	site.chain(["s_w2", "s_yard"])
+	site.chain(["s_w4", "s_yard_n"])
+	site.chain(["s_w1", "s_front", "t_out"])
+	site.chain(["s_w5", "s_back", "s_back_e", "t_m2"])
+	site.chain(["pw_c", "pw_gate", "s_hub"])
+	site.chain(["alley_w", "mk_w", "mk_c", "mk_e", "stall_s", "alley_a", "alley_b", "ct_w", "ct_c", "ct_e"])
 	site.chain(["ct_c", "ct_n", "ct_w"])
 	site.chain(["mk_c", "ml_n", "n_lane", "dep_we", "dep_n", "dep_m", "dep_s", "off_s"])
 	site.chain(["dep_n", "off_n"])

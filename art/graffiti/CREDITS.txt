@@ -1,0 +1,2 @@
+Everything here is original, painted by tools/make_graffiti_art.py.
+Lettering starts from UnifrakturCook, Pirata One, Chango, Knewave, Bangers, Rubik Wet Paint, Rubik Spray Paint, Bungee, Sedgwick Ave Display, Saira Stencil One and Metal Mania (OFL), and Permanent Marker and Rock Salt (Apache 2.0), from github.com/google/fonts. Only rendered images are shipped.

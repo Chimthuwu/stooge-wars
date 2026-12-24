@@ -132,6 +132,7 @@ static func build(root: Node3D) -> Dictionary:
 	_backdrop(s)
 	Site.join_static(root, 160.0)
 	preload("res://industry_life.gd").build(root, false)
+	preload("res://blackwater_works.gd").build(root, s)
 	return s.info(-24.0)
 
 # Face plates stay on the existing gate slabs. Put the lifting machinery

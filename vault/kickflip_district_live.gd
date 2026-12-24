@@ -1,10 +1,9 @@
 extends "res://vault/live.gd"
 
-var train: Node3D
 var vents := []
 
 func setup():
-	train = carriages(5,Color("ffaa4a"))
+	coaches(5,Color("ffaa4a"))
 	eye(Vector3(67,6.2,43.3),3.4,Color("eaff3d"))
 	for x in [-100,-90,-80]:
 		eye(Vector3(x,4.2,-19.65),5,Color("b8ef48"))
@@ -18,8 +17,8 @@ func setup():
 func _process(delta):
 	super(delta)
 	var t: float = game.mp.match_clock
-	train.position = Vector3(fposmod(t*19+50,550)-265,23,134)
-	train.visible = train.position.x<177 and train.position.x> -245
+	# On the viaduct kickflip_district builds: out of one tower's side and into the other's.
+	run_convoy(t+14.0,19.0,31.0,214.0,23.0,134.0)
 	for i in vents.size():
 		var pulse := smoothstep(0,2,sin(t*0.74-i*1.45)+1)
 		vents[i].light_energy = 1.2+4.8*pulse

@@ -104,3 +104,17 @@ func carriages(count: int,accent: Color):
 	preload("res://arena_site.gd").join_static(train)
 	add_child(train)
 	return train
+
+# A train as separate coaches, so each can be put out as it goes into a building at the end of the line.
+var convoy: Array[Node3D] = []
+
+func coaches(count: int,accent: Color):
+	for i in count: convoy.append(carriages(1,accent))
+
+# Run it along x between -end and end at height y; `lap` is the seconds from one run to the next.
+func run_convoy(t: float,speed: float,lap: float,end: float,y: float,z: float):
+	var head := fposmod(t,lap)*speed-end
+	for i in convoy.size():
+		var x := head-i*17.0
+		convoy[i].position = Vector3(x,y,z)
+		convoy[i].visible = absf(x)<=end

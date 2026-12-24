@@ -317,6 +317,7 @@ static func interiors(site, kit, blocks: Array) -> void:
 	var dado := _m(Color("46655c"))
 	var metal := _m(Color("7d868a"), 0.55, 0.45)
 	var bulb := _m(Color(1.0, 0.78, 0.5), 0.0, 0.4, 2.0)
+	var timber := _m(Color("7a5337"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 60606
 	var kinds := ["shop", "kitchen", "laundry", "flats", "repair", "hall"]
@@ -367,6 +368,24 @@ static func interiors(site, kit, blocks: Array) -> void:
 				_trim(site, face - 0.02, face + 0.02, 0.0, 1.1, z0 + depth * r, mid2 - 1.2, dado)
 				_trim(site, face - 0.02, face + 0.02, 0.0, 1.1, mid2 + 1.2, z0 + depth * (r + 1), dado)
 				_trim(site, face - 0.06, face + 0.06, 1.3, 2.1, mid2 + 1.8, mid2 + 2.5, metal)
+				# Each opening is somebody's front door: a frame, a lamp, a number, a mat, shoes, a plant.
+				for jamb: float in [mid2 - 1.28, mid2 + 1.28]:
+					_trim(site, at - 0.19, at + 0.19, 0.0, 3.08, jamb - 0.08, jamb + 0.08, timber)
+				_trim(site, at - 0.19, at + 0.19, 3.0, 3.12, mid2 - 1.36, mid2 + 1.36, timber)
+				_say(site, "%d%s" % [r + 1, "A" if side < 0.0 else "B"], Vector3(face - side * 0.04, 3.35, mid2), -side * PI * 0.5, 0.26, Color("ffe3ae"))
+				_trim(site, minf(face, face - side * 0.55), maxf(face, face - side * 0.55), 0.0, 0.025, mid2 - 0.55, mid2 + 0.55, _m(CLOTH[(r + i) % CLOTH.size()]))
+				if (r + i) % 2 == 0:
+					kit.prop("pottedPlant", Vector3(face - side * 0.3, 0, mid2 - 1.7), 0.0, 0.7)
+				else:
+					kit.prop("cardboardBoxClosed", Vector3(face - side * 0.3, 0, mid2 - 1.75), 0.3, 0.6)
+				# Letters, a notice or two and a picture somebody hung.
+				for box in 3:
+					_trim(site, face - 0.05, face + 0.05, 1.45, 1.75, mid2 - 2.6 + box * 0.36, mid2 - 2.3 + box * 0.36, dark if (box + r) % 3 else dado)
+				_trim(site, face - 0.025, face + 0.025, 1.5 + 0.1 * (r % 2), 2.2, mid2 + 2.9, mid2 + 3.4, _m(CLOTH[(r * 2 + i) % CLOTH.size()]))
+			_trim(site, face - 0.02, face + 0.02, 2.62, 2.7, z0, z1, dado)
+			# Water and wires, the way they are added here: along the outside.
+			_can(site, Vector3(face - side * 0.12, 3.75, (z0 + z1) * 0.5), 0.07, z1 - z0, metal if side < 0.0 else timber, Vector3(PI * 0.5, 0, 0))
+			_trim(site, face - 0.04, face + 0.04, 3.95, 4.03, z0, z1, dark)
 		var zl := z0 + 4.0
 		while zl < z1:
 			_trim(site, cx - 0.6, cx + 0.6, 4.3, 4.38, zl - 0.12, zl + 0.12, bulb)

@@ -73,7 +73,7 @@ static func furnish(site, kit, rng: RandomNumberGenerator, x0: float, x1: float,
 						kit.prop("chair", Vector3(cx - 0.75 + seat * 0.75, y, tz + s * 0.85), 0.0 if s < 0.0 else PI)
 					kit.food("bowl-soup", Vector3(cx + s * 0.6, y + 0.86, tz + s * 0.2), 0.0, 0.4)
 				if t < 2:
-					crowd.sit(Life._look(rng, rng.randf() < 0.5, false), Vector3(cx - 0.75 + t * 0.75, y + 0.45, tz + 0.85), PI, false, 0.45)
+					crowd.sit(Life._look(rng, rng.randf() < 0.5, false), Vector3(cx - 0.75 + t * 0.75, y + 0.53, tz + 0.85), PI, false, 0.51)
 				tz += 2.8
 				t += 1
 			crowd.add("work", Life._look(rng, true, false), Vector3(x0 + 1.4, y, z0 + 1.6), PI)
@@ -121,7 +121,7 @@ static func furnish(site, kit, rng: RandomNumberGenerator, x0: float, x1: float,
 					var curtain := Works._m(Works.CLOTH[k % Works.CLOTH.size()])
 					Works._trim(site, x + 0.12, x + 0.9 + (k % 3) * 0.5, y + 0.15, y + 2.45, minf(back + into * 2.9, back + into * 2.94), maxf(back + into * 2.9, back + into * 2.94), curtain)
 					if k % 3 == 1:
-						crowd.add("idle", Life._look(rng, k % 2 == 0, false), Vector3(x + 2.6, y, back + into * 2.0), yaw)
+						crowd.add("idle", Life._look(rng, k % 2 == 0, false), Vector3(x + 2.6, y, back + into * minf(3.4, d * 0.5)), yaw)
 					x += 3.4
 					k += 1
 		"repair":

@@ -9,6 +9,7 @@ const Builder := preload("res://arena_builder.gd")
 const Vehicles := preload("res://arena_vehicles.gd")
 const Figure := preload("res://sky/figure_mesh.gd")
 const Gore := preload("res://gore.gd")
+const Corpse := preload("res://corpse.gd")
 
 const LAYER := 1 << 11          # shots find it; players, bots and vehicles walk through
 const SHOW := 60.0              # metres: drawn, and solid to shots
@@ -16,9 +17,14 @@ const ANIMATE := 40.0
 const HEALTH := 40
 const CORPSES := 6
 const BODY_TIME := 12.0         # seconds a body stays
+const STEP := 0.45              # the most a person on foot steps up or down at once
+const HIP := 0.72               # a standing body's hips above its soles
+const SEAT_EDGE := 0.25         # from the middle of an ordinary chair to its front edge
 
 var persistent := true
 var converted := {}
+const STANDING := ["idle", "work", "talk", "phone", "smoke", "dance", "promoter"]
+var _body: PhysicsShapeQueryParameters3D
 var people: Array = []
 var fallen: Array = []
 var transit = null              # transit.gd, for commuters
@@ -34,7 +40,8 @@ func reset() -> void:
 	for p: Person in people:
 		p.alive = true
 		p.health = HEALTH
-		p.rotation.x = 0.0
+		p.basis = Basis(Vector3.UP, p.facing)
+		p.corpse = null
 		p.strayed = Vector3.ZERO
 		p.flee = 0.0
 		p.seated = 1.0
@@ -69,12 +76,20 @@ class Person extends AnimatableBody3D:
 	var speed := 1.4
 	var alive := true
 	var health := HEALTH
+	var hours := Vector2.ZERO   # out from this hour to that one; both the same is always
+	var fair := false           # goes in when it rains
+	var present := true
 	var flee := 0.0
 	var away := Vector3.ZERO
 	var strayed := Vector3.ZERO
 	var down := 0.0
 	var seat_height := 0.0
 	var stool := 0.55           # how far the floor is below the seat
+	var rise := 0.0             # from the seated origin up (or down) to the floor
+	var pitch := 0.0            # how far the thighs slope down to the floor
+	var ground := PackedFloat32Array()   # a walker's floor, metre by metre along the way
+	var stood := false          # the spot has been looked at, see _find_feet
+	var corpse = null
 	var drinking := false
 	var seated := 1.0
 	var cup: MeshInstance3D
@@ -163,11 +178,26 @@ func _pocket_prop(p: Person) -> void:
 		p.add_child(breath)
 		p.breath = breath
 
-# seat_top is the actual top of the stool, in the crowd's local coordinates.
-func sit(look: Array, seat_top: Vector3, yaw: float, drinking := false, stool := 0.55) -> Person:
-	var p := add("sit", look, seat_top - Vector3.UP * 0.72, yaw)
+# seat_top is the middle of the real top of the seat, in the crowd's local coordinates, `stool` how far
+# the floor is below it and `edge` how far the seat reaches in front of that middle. They sit near the
+# front with their weight on the seat, and their thighs slope until the feet find the floor.
+func sit(look: Array, seat_top: Vector3, yaw: float, drinking := false, stool := 0.55, edge := SEAT_EDGE) -> Person:
+	var shape := Fighter.proportions(look)
+	var flesh: float = 0.1 * maxf(shape.thick, shape.thigh)
+	var tall: float = shape.height
+	var ahead := 0.13
+	var pitch := 0.0
+	var lift := flesh
+	for i in 4:
+		# Raised a little as the thighs slope, so they clear the front edge.
+		lift = flesh + ahead * tan(pitch) * 0.6
+		pitch = asin(clampf((stool + lift - 0.4 * tall) / 0.32, 0.0, 0.5))
+	var forward := Vector3(-sin(yaw), 0, -cos(yaw)) * (edge - ahead)
+	var p := add("sit", look, seat_top + forward + Vector3.UP * (lift - HIP), yaw)
 	p.seat_height = seat_top.y
 	p.stool = stool
+	p.rise = HIP - stool - lift
+	p.pitch = pitch
 	p.drinking = drinking
 	if drinking:
 		var cup := MeshInstance3D.new()
@@ -181,9 +211,20 @@ func sit(look: Array, seat_top: Vector3, yaw: float, drinking := false, stool :=
 		cup.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		p.parts.r_elbow.add_child(cup)
 		p.cup = cup
-	Vehicles.pose_seated(p.parts, false)
+	_pose_chair(p)
 	_show_pose(p.parts)
 	return p
+
+# On a seat with the feet on the floor: vehicles keep their own pose, legs out to the pedals.
+static func _pose_chair(p: Person) -> void:
+	var parts := p.parts
+	Vehicles.pose_seated(parts, false)
+	parts.torso.rotation.x = 0.03
+	for side in ["l", "r"]:
+		var out := -1.0 if side == "l" else 1.0
+		parts[side + "_hip"].rotation = Vector3(PI * 0.5 - p.pitch, 0, out * 0.08)
+		parts[side + "_knee"].rotation.x = p.pitch - PI * 0.5
+		parts[side + "_foot"].rotation.x = 0.0
 
 # The one-piece bodies only move when the joints are copied to their skeleton.
 static func _show_pose(parts: Dictionary) -> void:
@@ -257,7 +298,7 @@ static func _commute_pose(train: Dictionary, a: Vector3, b: Vector3, station: in
 # A shot to the head is the end of them, and of the head.
 func hurt(p: Person, amount: int, origin: Vector3, head := false) -> void:
 	alarm(origin if origin != Vector3.ZERO else p.global_position, 30.0)
-	if not p.alive or amount <= 0:
+	if not p.alive or not p.present or amount <= 0:
 		return
 	p.health -= amount
 	if head:
@@ -323,6 +364,7 @@ func alarm(at: Vector3, radius: float) -> void:
 		dir.y = 0.0
 		p.away = dir.normalized() if dir.length() > 0.2 else Vector3(1, 0, 0).rotated(Vector3.UP, p.number)
 
+
 # Something is coming for them (the Zombie Apocalypse): run, for longer than from a shot, and the way
 # that is open: of eight bearings away from the threat, the first with no wall in the next 3 m.
 func panic(p: Person, at: Vector3, seconds := 9.0) -> bool:
@@ -345,6 +387,32 @@ func panic(p: Person, at: Vector3, seconds := 9.0) -> bool:
 
 # ---------------------------------------------------------------- living
 
+var _weather
+
+# Some keep hours, and some go in when it rains. Nobody is seen to appear or vanish: it happens far
+# off, or behind the camera. A map without weather, or one overrun, has everyone out.
+func _come_or_go(p: Person, near: float, camera: Camera3D) -> void:
+	if near < 90.0 and (near < 22.0 or camera == null or camera.is_position_in_frustum(p.global_position + Vector3.UP)):
+		return
+	var game = _game()
+	if game == null:
+		return
+	if not is_instance_valid(_weather):
+		_weather = game.arena_root.get_node_or_null("DistrictWeather") if game.arena_root else null
+	var out := true
+	if _weather != null and not _weather.look.is_empty() and not game.zombie.active:
+		var hour: float = _weather.look.hour
+		if p.hours.x < p.hours.y:
+			out = hour >= p.hours.x and hour < p.hours.y
+		elif p.hours.x > p.hours.y:
+			out = hour >= p.hours.x or hour < p.hours.y
+		if p.fair and float(_weather.look.rain) > 0.25:
+			out = false
+	if out != p.present:
+		p.present = out
+		p.visible = out and near < SHOW
+		p.collision_layer = LAYER if p.visible else 0
+
 func _physics_process(delta: float) -> void:
 	_own_clock += delta
 	var camera := get_viewport().get_camera_3d()
@@ -354,6 +422,10 @@ func _physics_process(delta: float) -> void:
 	if game != null and _shot_heard <= 0.0 and Input.is_action_pressed("fire") and game.game_state == "playing":
 		_shot_heard = 1.0
 		alarm(game.player.global_position, 18.0)
+	if persistent and fallen.size() > Gore.KEEP:
+		var spare := Gore.oldest_unseen(fallen, camera)
+		if spare >= 0:
+			(fallen.pop_at(spare) as Person).visible = false
 	var t := clock()
 	if game != null and not game.mp.civ_dead.is_empty():
 		for number in game.mp.civ_dead:
@@ -364,7 +436,15 @@ func _physics_process(delta: float) -> void:
 		if not p.alive:
 			if not converted.has(p.number): _lie(p, delta)
 			continue
+		var turn := p.number + Engine.get_physics_frames()
+		# Out of sight and at peace: looked at eight times a second is enough.
+		if not p.visible and turn % 8 and p.flee <= 0.0 and p.role != "commute":
+			continue
 		var near := p.global_position.distance_to(eye)
+		if (p.hours.x != p.hours.y or p.fair) and (turn / 8) % 8 == 0 and turn % 8 == 0:
+			_come_or_go(p, near, camera)
+		if not p.present:
+			continue
 		var show := near < SHOW
 		var velocity := Vector3.ZERO
 		if p.flee > 0.0 and p.role == "commute":
@@ -374,15 +454,23 @@ func _physics_process(delta: float) -> void:
 		elif p.flee > 0.0:
 			velocity = _run(p, delta)
 		elif p.strayed.length() > 0.05:
-			var back := -p.strayed.normalized() * minf(p.strayed.length(), 1.6 * delta)
-			p.strayed += back
-			velocity = back / delta
+			velocity = _return(p, delta)
+		if not p.stood and near < SHOW * 1.5 and Engine.get_physics_frames() > 2:
+			p.stood = true
+			if p.role in STANDING:
+				_find_feet(p)
 		var at := p.home
 		var yaw := p.facing
 		if p.role == "walk":
 			var length := p.a.distance_to(p.b)
 			var u := fposmod(p.offset + t * p.speed / maxf(length, 1.0), 2.0)
 			at = p.a.lerp(p.b, u if u < 1.0 else 2.0 - u)
+			if near < SHOW * 1.5 and p.ground.is_empty() and Engine.get_physics_frames() > 2:
+				_survey(p)
+			if not p.ground.is_empty():
+				var along := (u if u < 1.0 else 2.0 - u) * (p.ground.size() - 1)
+				var k := mini(int(along), p.ground.size() - 2)
+				at.y = lerpf(p.ground[k], p.ground[k + 1], along - k)
 			var dir := (p.b - p.a) * (1.0 if u < 1.0 else -1.0)
 			yaw = atan2(-dir.x, -dir.z)
 			if velocity == Vector3.ZERO:
@@ -408,7 +496,7 @@ func _physics_process(delta: float) -> void:
 		if p.role == "sit":
 			var target := 1.0 if p.flee <= 0.0 and p.strayed.length() < 0.05 else 0.0
 			p.seated = move_toward(p.seated, target, delta * 2.5)
-			at.y += (0.72 - p.stool) * (1.0 - p.seated)   # up onto the floor, not onto the stool
+			at.y += p.rise * (1.0 - p.seated)   # onto the floor, not onto the stool
 		var target := at + p.strayed
 		if p.position != target:
 			p.position = target
@@ -417,6 +505,12 @@ func _physics_process(delta: float) -> void:
 		# Anyone on the move is animated as far as they can be seen: a slide is worse than a cost.
 		if not p.visible or (near > ANIMATE and velocity == Vector3.ZERO):
 			continue
+		# Nobody behind the camera is posed, and the further off the fewer poses a second.
+		var every := 1 if near < 14.0 else (2 if near < 28.0 else 3)
+		if turn % every or (near > 4.0 and camera != null and not camera.is_position_in_frustum(p.global_position + Vector3.UP) \
+				and not camera.is_position_in_frustum(p.global_position + Vector3.UP * 0.1)):
+			continue
+		var pace := delta * every
 		if p.parts.is_empty():
 			var moving := velocity != Vector3.ZERO
 			p.position.y += absf(sin(t * (9.0 if moving else 1.6) + p.number)) * (0.08 if moving else 0.015)
@@ -424,7 +518,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(p.cup):
 			p.cup.visible = p.flee <= 0.0 and p.strayed.length() < 0.05
 		if p.role == "sit" and p.seated > 0.0:
-			Vehicles.pose_seated(p.parts, false)
+			_pose_chair(p)
 			if p.drinking:
 				p.parts.r_shoulder.rotation.x = 0.55 + 0.4 * maxf(0.0, sin(t * 0.6 + p.number))
 				p.parts.r_elbow.rotation.x = 1.3
@@ -433,11 +527,11 @@ func _physics_process(delta: float) -> void:
 				p.parts[side + "_hip"].rotation.x *= p.seated
 				p.parts[side + "_knee"].rotation.x *= p.seated
 		elif p.role == "work" and p.flee <= 0.0 and velocity == Vector3.ZERO:
-			_work(p, t, delta)
+			_work(p, t, pace)
 		elif p.role == "dance" and p.flee <= 0.0 and velocity == Vector3.ZERO:
-			_dance(p, t, delta)
+			_dance(p, t, pace)
 		else:
-			Fighter.animate(p.parts, p.state, velocity, delta, 0.0)
+			Fighter.animate(p.parts, p.state, velocity, pace, 0.0)
 			p.parts.r_elbow.rotation.x = p.parts.l_elbow.rotation.x   # no gun to hold up
 		if p.role == "commute" and p.flee > 0.0:
 			var duck := minf(1.0, p.flee * 3.0)
@@ -482,21 +576,136 @@ func _run(p: Person, delta: float) -> Vector3:
 	var space := get_world_3d().direct_space_state
 	var ahead := PhysicsRayQueryParameters3D.create(from, from + p.away * 1.0, 1)
 	var floor_below := PhysicsRayQueryParameters3D.create(from + step, from + step + Vector3.DOWN * 1.4, 1)
-	if p.strayed.length() >= stray_limit or not space.intersect_ray(ahead).is_empty() or space.intersect_ray(floor_below).is_empty():
+	if Vector2(p.strayed.x, p.strayed.z).length() >= stray_limit or not space.intersect_ray(ahead).is_empty() or space.intersect_ray(floor_below).is_empty():
 		return Vector3.ZERO
 	var remaining := maxf(0.0, stray_limit - p.strayed.length())
 	step = step.limit_length(remaining)
 	p.strayed += step
+	# Up and down with the ground under the feet.
+	var under := Corpse.ground(space, p.global_position + step, STEP, 0.6 + STEP)
+	if not under.is_empty():
+		p.strayed.y += clampf(under.position.y - p.global_position.y, -3.0 * delta, 3.0 * delta)
 	return step / delta if delta > 0.0 else Vector3.ZERO
+
+# Back to where they were, over whatever ground lies between.
+func _return(p: Person, delta: float) -> Vector3:
+	var flat := Vector3(p.strayed.x, 0, p.strayed.z)
+	if flat.length() < 0.05:
+		p.strayed = Vector3.ZERO
+		return Vector3.ZERO
+	var back := -flat.normalized() * minf(flat.length(), 1.6 * delta)
+	p.strayed += back
+	if absf(p.strayed.y) > 0.02 or flat.length() > 1.0:
+		var under := Corpse.ground(get_world_3d().direct_space_state, p.global_position + back, STEP, 0.6 + STEP)
+		if not under.is_empty():
+			p.strayed.y += clampf(under.position.y - p.global_position.y, -3.0 * delta, 3.0 * delta)
+	return back / delta
+
+# The floor along a walk, from the solid world, so nobody wades through a slope or walks over a dip.
+# It follows from the end: a table or a crate beside the line is not a step up. Every machine has the
+# same walls, so they all walk alike.
+func _survey(p: Person) -> void:
+	var space := get_world_3d().direct_space_state
+	var count := maxi(2, int(p.a.distance_to(p.b) / 0.5) + 1)
+	var on := p.a.y
+	var levels := PackedFloat32Array()
+	# The longest stretch with nothing solid standing in it is the way they walk.
+	var best := Vector2i(0, 0)
+	var start := -1
+	for i in count:
+		var spot := p.a.lerp(p.b, float(i) / (count - 1))
+		var line := spot.y
+		spot.y = on
+		var under := Corpse.ground(space, to_global(spot), STEP, 1.2)
+		var level: float = to_local(under.position).y if not under.is_empty() else line
+		# Paint, matting and kerbs are drawn a little above the slab they lie on, and have no solid
+		# of their own: a map that says where the feet go knows better than the slab does.
+		on = line if absf(level - line) < 0.12 else level
+		levels.append(on)
+		if not _room(space, Vector3(spot.x, on, spot.z)):
+			start = -1
+			continue
+		if start < 0:
+			start = i
+		if i - start > best.y - best.x:
+			best = Vector2i(start, i)
+	if best.y - best.x < 3:
+		best = Vector2i(0, count - 1)
+	var from := p.a
+	var to := p.b
+	p.a = from.lerp(to, float(best.x) / (count - 1))
+	p.b = from.lerp(to, float(best.y) / (count - 1))
+	p.ground = levels.slice(best.x, best.y + 1)
+
+# Whether a body fits here, above anything low enough to step over.
+func _room(space: PhysicsDirectSpaceState3D, feet: Vector3) -> bool:
+	if _body == null:
+		_body = PhysicsShapeQueryParameters3D.new()
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = 0.2
+		capsule.height = 1.1
+		_body.shape = capsule
+		_body.collision_mask = Corpse.SOLID
+	_body.transform = Transform3D(Basis.IDENTITY, to_global(feet + Vector3.UP * 1.05))
+	for hit in space.intersect_shape(_body, 4):
+		if hit.collider is StaticBody3D and not hit.collider is AnimatableBody3D:
+			return false
+	return true
+
+# A map says about where somebody stands. If that is inside a crate, or under or over the floor,
+# they take the nearest place on the same floor that is not.
+func _find_feet(p: Person) -> void:
+	var space := get_world_3d().direct_space_state
+	for ring in 13:
+		for k in (1 if ring == 0 else 8):
+			# In front of them first: the thing they stand at is usually what they stand in.
+			var way := Vector3.BACK.rotated(Vector3.UP, p.facing + (float(k + 1) / 2.0 if k % 2 else -float(k) / 2.0) * PI / 4.0)
+			var spot := p.home + way * ring * 0.25
+			var under := Corpse.ground(space, to_global(spot), STEP + 0.05, 0.6)
+			if under.is_empty():
+				continue
+			var level := to_local(under.position).y
+			spot.y = p.home.y if absf(level - p.home.y) < 0.12 else level
+			if _room(space, spot):
+				p.home = spot
+				return
 
 func _lie(p: Person, delta: float) -> void:
 	p.down += delta
-	var fall := clampf(p.down / 0.5, 0.0, 1.0)
-	p.rotation.x = -PI * 0.5 * fall * fall
-	p.position.y = p.home.y + p.strayed.y + 0.2 * fall
+	if p.corpse == null:
+		# Out of the chair first, onto the floor in front of it.
+		if p.role == "sit" and p.seated > 0.5:
+			p.position += Vector3(-sin(p.rotation.y), p.rise, -cos(p.rotation.y)) * Vector3(0.3, 1.0, 0.3)
+		p.corpse = Corpse.new(p)
+		if not p.parts.is_empty():
+			_limp(p)
+	if not p.corpse.settled:
+		p.corpse.step(delta)
+	var camera := get_viewport().get_camera_3d()
+	var show: bool = not p.corpse.lost and fallen.has(p) \
+		and (camera == null or camera.global_position.distance_to(p.global_position) < SHOW * 1.5)
 	if not persistent and p.down > BODY_TIME:
-		p.visible = false
+		show = false
 		fallen.erase(p)
+	if p.visible != show:
+		p.visible = show
+
+# No longer sitting, waving or walking: the limbs lie loose.
+func _limp(p: Person) -> void:
+	var parts := p.parts
+	Fighter.animate(parts, {}, Vector3.ZERO, 0.016, 0.0)
+	parts.torso.rotation = Vector3.ZERO
+	for side in ["l", "r"]:
+		var out := -1.0 if side == "l" else 1.0
+		var loose := sin(p.number * 2.1 + out)
+		parts[side + "_hip"].rotation = Vector3(0.12 * loose, 0, out * (0.12 + 0.08 * loose))
+		parts[side + "_knee"].rotation.x = -0.25 - 0.2 * loose
+		parts[side + "_shoulder"].rotation = Vector3(0.5 * loose, 0, out * (0.55 + 0.3 * loose))
+		parts[side + "_elbow"].rotation.x = 0.35
+	for prop in [p.cup, p.pocket_prop, p.breath]:
+		if is_instance_valid(prop):
+			prop.visible = false
+	_show_pose(parts)
 
 func _dance(p: Person, t: float, delta: float) -> void:
 	var parts: Dictionary = p.parts

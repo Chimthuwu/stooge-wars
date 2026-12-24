@@ -49,6 +49,10 @@ func run():
 	check(menu.selection() == MapCatalog.ORBITAL_SIEGE, "character return keeps selection")
 	g._start_match()
 	g._start_match()
+	# The build takes as long as the machine needs; a second start would show up as a second build.
+	for i in 300:
+		if g.game_state=="playing" and not g.loading_match: break
+		await physics_frame
 	await ticks(12)
 	check(g.arena_builds==count+1 and g.game_state=="playing" and g.mp.bots.size()==3,"one match with bots")
 	check(not g.arena_info.portal_spot in g.arena_info.weapon_spots, "portal has its own spot")

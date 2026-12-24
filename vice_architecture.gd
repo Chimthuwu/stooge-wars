@@ -843,6 +843,10 @@ static func spray(parent: Node3D, at: Vector3, yaw: float, size: Vector2, color:
 
 # Layered paint attached in local coordinates, including on moving stock.
 static func throw_up(parent: Node3D, at: Vector3, yaw: float, width: float, index: int) -> void:
+	# Every third is one of the writers whose names turn up all over the city.
+	if index % 3 == 1:
+		preload("res://graffiti.gd").spray(parent, preload("res://graffiti.gd").piece(index), at, Basis(Vector3.UP, yaw).z, Vector2(width, width * (0.5 if width > 5.0 else 0.27)), Vector3.UP, 0.3)
+		return
 	var words := ["RUST","FANG","STATIC","BITE","NITE","GHOST","NOISE","SOUR","RENT","VOID","LOST","RAZE"]
 	var inks := [Color("ff5856"), Color("52e4ca"), Color("ffbb42"), Color("dd61ed"), Color("9cc93f")]
 	var frame := Transform3D(Basis(Vector3.UP,yaw),at)
@@ -882,8 +886,8 @@ static func street_wear(s: Site) -> void:
 	rust_run.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rust_run.albedo_color = Color(0.23, 0.12, 0.07, 0.3)
 	# Rain streaks down the big walls.
-	for wall in [[Vector3(199.28, 12, -30), -PI * 0.5], [Vector3(199.28, 12, 38), -PI * 0.5],
-			[Vector3(-199.28, 10, -34), PI * 0.5], [Vector3(-199.28, 10, 30), PI * 0.5]]:
+	for wall in [[Vector3(199.83, 12, -30), -PI * 0.5], [Vector3(199.83, 12, 38), -PI * 0.5],
+			[Vector3(-199.83, 10, -34), PI * 0.5], [Vector3(-199.83, 10, 30), PI * 0.5]]:
 		for i in 5:
 			var x: float = wall[0].z + i * 5.1
 			var h := rng.randf_range(5.0, 11.0)

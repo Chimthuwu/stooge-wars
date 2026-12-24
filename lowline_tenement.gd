@@ -118,7 +118,7 @@ static func _roof(site, kit, rng: RandomNumberGenerator, x0: float, x1: float, z
 			var at: Vector3 = t + Vector3(sin(a), 0, cos(a)) * 1.05
 			kit.prop("chair", at, a + PI)
 			if s < 2:
-				crowd.sit(Life._look(rng, rng.randf() < 0.5, false), at + Vector3(0, 0.45, 0), a + PI, false, 0.45)
+				crowd.sit(Life._look(rng, rng.randf() < 0.5, false), at + Vector3(0, 0.53, 0), a + PI, false, 0.53)
 	kit.prop("loungeSofa", Vector3(cx + 8, 14, 82), PI)
 	kit.prop("loungeChair", Vector3(cx + 11, 14, 80), -PI * 0.5)
 	kit.prop("tableCoffee", Vector3(cx + 8, 14, 80.4))

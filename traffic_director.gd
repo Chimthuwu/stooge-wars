@@ -6,6 +6,7 @@ var game
 var roads={}
 var links={}
 var wait=0.
+var civil          # civil_traffic.gd, on maps that have it
 
 func prepare(g,info):
 	game=g
@@ -18,7 +19,8 @@ func prepare(g,info):
 		if not links.has(edge[0]) or not links.has(edge[1]): continue
 		links[edge[0]].append(edge[1])
 		links[edge[1]].append(edge[0])
-	for edge in edges:
+	# A map with civilian traffic of its own (civil_traffic.gd) keeps every playable vehicle for players.
+	for edge in edges if not info.has("civil_traffic") else []:
 		if drivers.size()>=2: break
 		if not roads.has(edge[0]) or not roads.has(edge[1]): continue
 		var p=roads[edge[0]]
@@ -45,6 +47,7 @@ func attach(manager):
 	reset()
 
 func reset():
+	if civil: civil.reset()
 	for d in drivers:
 		d.npc=true
 		d.rig.visible=true
@@ -61,11 +64,15 @@ func abandon(id):
 			wait=0.
 
 func panic(at):
+	if civil: civil.panic(at)
 	if not game.mp.authority(): return
 	for d in drivers:
 		if d.vehicle.position.distance_to(at)<24: abandon(d.id)
 
 func receive(m,from):
+	if m.has("tc"):
+		if civil: civil.receive(m,from)
+		return
 	if from!=game.mp.host_id or int(m.mid)!=game.mp.match_id: return
 	for d in drivers:
 		d.npc=d.id in m.zt and d.vehicle.seats[0].occupant==0
@@ -97,6 +104,6 @@ func _physics_process(dt):
 		var throttle=.66 if v.velocity.length()<12 and not blocked else 0.
 		v.drive(dt,Vector2(clampf(-turn*1.5,-1,1),-throttle),false,blocked)
 	wait-=dt
-	if wait<=0 and game.mp.connected():
+	if wait<=0 and game.mp.connected() and not drivers.is_empty():
 		wait=.5
 		game.mp.send({"t":"ia","mid":game.mp.match_id,"zt":drivers.filter(func(d):return d.npc).map(func(d):return d.id)})

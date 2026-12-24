@@ -106,7 +106,7 @@ static func streetscape(s, kit, crowd) -> void:
 		s.trim(x - 0.55, x + 0.55, -10.8, 10.8, 11.0, 11.25, n.glow(s, Color("4ff0dd"), 2.4))
 		say(s, "FLAMINGO WAY", Vector3(x + d * 0.6, 10, 0), d * PI / 2, 1.3, Color("ffd36b"))
 		say(s, "FLAMINGO WAY", Vector3(x - d * 0.6, 10, 0), -d * PI / 2, 1.3, Color("ffd36b"))
-	for walk in [[Vector3(-118, 0, 11.6), Vector3(-20, 0, 11.6)], [Vector3(20, 0, -11.6), Vector3(112, 0, -11.6)], [Vector3(-112, 0, -11.6), Vector3(-30, 0, -11.6)], [Vector3(30, 0, 11.6), Vector3(110, 0, 11.6)], [Vector3(10, 0, 20), Vector3(10, 0, 80)], [Vector3(-10, 0, -80), Vector3(-10, 0, -20)]]:
+	for walk in [[Vector3(-118, 0, 11.6), Vector3(-20, 0, 11.6)], [Vector3(20, 0, -11.6), Vector3(112, 0, -11.6)], [Vector3(-112, 0, -11.6), Vector3(-30, 0, -11.6)], [Vector3(30, 0, 11.6), Vector3(110, 0, 11.6)], [Vector3(11.6, 0, 20), Vector3(11.6, 0, 80)], [Vector3(-11.2, 0, -80), Vector3(-11.2, 0, -48)]]:
 		person(s, crowd, rng, "walk", walk[0], 0.0, {"b": walk[1], "speed": rng.randf_range(0.8, 1.3)})
 
 # ---------------------------------------------------------------- the hotels
@@ -127,12 +127,16 @@ static func hotels(s, kit, crowd) -> void:
 	for tier in 3:
 		var in_by := tier * 5.0
 		var floors: int = [5, 3, 3][tier]
-		s.box(-113 + in_by, -69 - in_by, -82 + tier * 3.0, -60, y, y + floors * 3.2, pink)
-		faces(s, rng, -113 + in_by, -69 - in_by, -82 + tier * 3.0, -60, y, floors, trim)
+		# The lowest floor is left hollow: its rooms are in neon_more.gd.
+		var hollow := 1 if tier == 0 else 0
+		s.box(-113 + in_by, -69 - in_by, -82 + tier * 3.0, -60, y + hollow * 3.2, y + floors * 3.2, pink)
+		faces(s, rng, -113 + in_by, -69 - in_by, -82 + tier * 3.0, -60, y + hollow * 3.2, floors - hollow, trim)
 		y += floors * 3.2
 		s.trim(-113.4 + in_by, -68.6 - in_by, -60.4, -59.6, y, y + 0.35, n.glow(s, Color("ff5fa8"), 2.2))
 	s.box(-92.5, -89.5, -60, -58.6, 5, y + 7, trim)
 	s.trim(-91.25, -90.75, -58.6, -58.5, 8, y + 7, n.glow(s, Color("ff5fa8"), 2.4))
+	s.box(-94, -88, -73, -67, y, y + 7.2, pink)
+	s.trim(-94.3, -87.7, -73.3, -66.7, y + 7.0, y + 7.3, trim)
 	B.add_detail_cylinder(s.root, "Needle", Vector3(-91, y + 14, -70), 0.05, 0.7, 14, trim)
 	say(s, "MIRAGE", Vector3(-91, y - 1.6, -58.45), 0.0, 2.6, Color("fff6d8"))
 	# Flamingo: a tower that bends round the pool in seven panels.
@@ -153,8 +157,8 @@ static func hotels(s, kit, crowd) -> void:
 	# Azure: two slender blades joined high up.
 	var white: StandardMaterial3D = n.stucco(s, Color("e8ecf6"))
 	for pair in [[14.0, 28.0, 14], [44.0, 58.0, 11]]:
-		s.box(pair[0], pair[1], -82, -62, 5, 5 + pair[2] * 3.2, white)
-		faces(s, rng, pair[0], pair[1], -82, -62, 5, pair[2], n.stucco(s, Color("5f9fd8")))
+		s.box(pair[0], pair[1], -82, -62, 8.2, 5 + pair[2] * 3.2, white)
+		faces(s, rng, pair[0], pair[1], -82, -62, 8.2, pair[2] - 1, n.stucco(s, Color("5f9fd8")))
 		var top: float = 5 + pair[2] * 3.2
 		s.trim(pair[0] - 0.3, pair[1] + 0.3, -82.3, -61.7, top, top + 0.4, n.glow(s, Color("5fb8ff"), 2.0))
 		s.box((pair[0] + pair[1]) * 0.5 - 0.5, (pair[0] + pair[1]) * 0.5 + 0.5, -78, -66, top, top + 6, white)
@@ -171,10 +175,11 @@ static func hotels(s, kit, crowd) -> void:
 			var a := TAU * k / 20.0
 			var mat: StandardMaterial3D = s.m(Color("ffcf8a"), 0.0, 0.3, 0.9) if rng.randf() < 0.3 else s.m(Color("1c2a44"), 0.7, 0.15)
 			B.add_detail(s.root, "Pane", Vector3(91 + sin(a) * 12.05, 5 + f * 3.2 - 1.6, -71 + cos(a) * 12.05), Vector3(2.6, 2.0, 0.1), mat, Vector3(0, a, 0))
+	B.add_detail_cylinder(s.root, "Neck", Vector3(91, 41.3, -71), 7.0, 9.0, 2.8, trim)
 	B.add_detail_cylinder(s.root, "Disc", Vector3(91, 43, -71), 15.0, 15.0, 1.0, n.glow(s, Color("ffb648"), 1.2))
 	B.add_detail_cylinder(s.root, "Cap", Vector3(91, 45, -71), 4.0, 9.0, 3.0, sun)
 	say(s, "SOLARIS", Vector3(91, 9, -58.6), 0.0, 2.2, Color("fff6d8"))
-	B.add_grapple_box(s.root, "Sky hook", Vector3(91, 47.5, -71), Vector3(3, 1.5, 3), n.glow(s, Color("4ff0dd"), 2.0))
+	B.add_grapple_box(s.root, "Sky hook", Vector3(91, 47.2, -71), Vector3(3, 1.5, 3), n.glow(s, Color("4ff0dd"), 2.0))
 	# Through every lobby from side street to side street, by the side doors.
 	N().path(s, [-125.0, -91.0, -36.0, 36.0, 91.0, 125.0].map(func(x): return Vector3(x, 0.2, -37)))
 	_roof_route(s, crowd, rng)
@@ -211,13 +216,13 @@ static func _podium(s, kit, crowd, rng: RandomNumberGenerator, i: int, x0: float
 	say(s, "HOTEL " + name, Vector3(mid, 3.95, -14.4), 0.0, 0.9, Color("fff6d8"))
 	# Lobby: a red walk in, the desk, lounge sets and a dining side.
 	s.trim(mid - 3, mid + 3, -60, -20, 0.02, 0.04, s.m(Color("a02c4e"), 0.0, 0.9))
-	s.trim(x0 + 0.6, x1 - 0.6, -83.4, -20.6, 0.008, 0.016, D.tex(s, "res://art/tex/walk.jpg", Color("e8d2c4"), 3.0))
+	s.trim(x0 + 0.6, x1 - 0.6, -83.4, -20.6, 0.008, 0.016, D.tex(s, "res://art/neon/terrazzo.png", Color("f0e2d8"), 3.0))
 	s.box(mid - 6, mid + 6, -72, -70.6, 0, 1.1, D.brick(s, tint))
 	s.trim(mid - 6.2, mid + 6.2, -72.2, -70.4, 1.1, 1.18, trim)
 	for k in 7:
 		kit.prop("bookcaseOpen", Vector3(mid - 3.0 + k * 1.0, 0, -82.6), 0.0)
-	N().board(s, i % 6, Vector3(mid - 12, 2.4, -83.3), 0.0, 6.0)
-	N().board(s, (i + 2) % 6, Vector3(mid + 12, 2.4, -83.3), 0.0, 6.0)
+	N().board(s, i % 6, Vector3(mid - 9.6, 2.6, -83.3), 0.0, 5.0)
+	N().board(s, (i + 2) % 6, Vector3(mid + 9.6, 2.6, -83.3), 0.0, 5.0)
 	person(s, crowd, rng, "work", Vector3(mid - 2, 0, -74), 0.0)
 	for dx in [-7.0, 7.0]:
 		for z in [-66.0, -56.0, -44.0, -32.0]:
@@ -247,6 +252,7 @@ static func _podium(s, kit, crowd, rng: RandomNumberGenerator, i: int, x0: float
 	for z in [-66.0, -34.0]:
 		s.trim(x0 + 4, x1 - 4, z - 0.15, z + 0.15, 4.32, 4.4, n.glow(s, Color("ffe3b0"), 2.0))
 		B.add_arena_fill(s.root, Vector3(mid, 3.4, z), Color(1.0, 0.8, 0.62), 15.0)
+	N().Detail.lobby(s, kit, crowd, rng, i, x0, x1, tint)
 	# Terrace: a pool, loungers, umbrellas, a glass rail along the front.
 	var water: StandardMaterial3D = s.m(Color("2fc4d6"), 0.2, 0.06, 0.45)
 	s.trim(mid - 11, mid + 11, -48, -34, 5.01, 5.06, water)
@@ -255,6 +261,8 @@ static func _podium(s, kit, crowd, rng: RandomNumberGenerator, i: int, x0: float
 	for k in 5:
 		var x := mid - 12.0 + k * 6.0
 		s.trim(x - 0.45, x + 0.45, -30.5, -28.0, 5.25, 5.45, n.stucco(s, Color("ffffff")))
+		for z in [-30.3, -28.3]:
+			s.trim(x - 0.4, x + 0.4, z - 0.05, z + 0.05, 5.0, 5.25, D.iron(s))
 		s.trim(x - 0.45, x + 0.45, -31.0, -30.5, 5.3, 6.0, n.stucco(s, Color("ffffff")))
 		if k % 2 == 0:
 			B.add_detail_cylinder(s.root, "Stem", Vector3(x + 1.4, 6.2, -29.2), 0.05, 0.05, 2.4, D.iron(s))
@@ -340,8 +348,8 @@ static func garage(s, kit, crowd) -> void:
 			B.add_detail(s.root, "Lamp", Vector3(x, 14.6, z), Vector3(0.7, 0.25, 0.7), n.glow(s, Color("ffd9a0"), 2.4))
 	# The roof jumps: west onto the Solaris terrace, east out over the ring road.
 	var launch: StandardMaterial3D = D.corrugated(s, Color("e2794a"))
-	s.ramp_x("Roof jump west", Vector3(147, 10, -42), Vector3(136, 12, -42), 8.0, launch)
-	s.ramp_x("Roof jump east", Vector3(200, 10, -58), Vector3(212, 12, -58), 8.0, launch)
+	D.kicker(s, "Roof jump west", Vector3(147, 10, -42), Vector3(136, 12, -42), 8.0, launch)
+	D.kicker(s, "Roof jump east", Vector3(200, 10, -58), Vector3(212, 12, -58), 8.0, launch)
 	s.box(196, 197, -88, -87, 10, 14, post)
 	s.box(150, 151, -88, -87, 10, 14, post)
 	s.trim(148, 199, -87.8, -87.2, 13, 16.6, s.m(Color("2b1f4a")))
@@ -397,7 +405,7 @@ static func quarantine(s, kit, crowd) -> void:
 	for part: Array in [[x0, -202.0], [-194.0, x1]]:
 		s.box(part[0], part[1], -50.6, -50, 0, 4.4, grey)
 	s.box(x0, x1, -86, -50, 4.4, 5.0, grey)
-	s.box(x0 + 1, x1 - 1, -84, -56, 5.0, 11.0, D.concrete(s, Color("6d726c")))
+	s.box(x0 + 1, x1 - 1, -84, -56, 5.0, 11.4, D.concrete(s, Color("6d726c")))
 	faces(s, rng, x0 + 1, x1 - 1, -84, -56, 5.0, 2, D.concrete(s, Color("55584f")))
 	say(s, "COASTAL CLINIC", Vector3(-198, 4.7, -49.9), 0.0, 1.1, Color("ff6a50"))
 	for k in 5:
@@ -480,56 +488,10 @@ static func club(s, kit, crowd) -> void:
 		for k in 4:
 			s.box(x - 0.1, x + 0.1, 89.5 + k * 0.9 - 0.1, 89.5 + k * 0.9 + 0.1, 0, 1.0, steel)
 	person(s, crowd, rng, "work", Vector3(-163, 0, 90), 0.0)
-	for k in 3:
-		person(s, crowd, rng, "idle", Vector3(-186.0 - k * 1.3, 0, 91), PI / 2)
-	# DJ booth on a stage at the north end, speaker walls either side.
-	s.box(-190, -158, 14.8, 26, 0, 1.2, black)
-	s.trim(-190, -158, 25.9, 26.05, 1.0, 1.2, cyan)
-	s.box(-178, -170, 21, 23, 1.2, 2.3, black)
-	s.trim(-178, -170, 23.0, 23.1, 1.6, 2.0, pink)
-	person(s, crowd, rng, "work", Vector3(-174, 1.2, 19.5), 0.0)
-	s.flight("DJ steps", Vector3(-192.6, 0, 30), Vector3(-191, 1.2, 25), 2.4, black)
-	s.box(-192.2, -190, 20, 25, 0, 1.2, black)
-	for x in [-186.0, -162.0]:
-		for level in 3:
-			s.box(x - 1.6, x + 1.6, 15, 17.2, 1.2 + level * 1.7, 2.8 + level * 1.7, black)
-			for d in [-0.7, 0.7]:
-				B.add_detail_cylinder(s.root, "Cone", Vector3(x + d, 2.0 + level * 1.7, 17.25), 0.55, 0.55, 0.08, steel, Vector3(PI / 2, 0, 0))
-	n.board(s, 2, Vector3(-174, 6.6, 14.9), 0.0, 15.0)
-	# Bars down the east side, a VIP balcony down the west.
-	s.box(-142, -140.6, 62, 82, 0, 1.15, D.brick(s, Color("8c5f90")))
-	s.trim(-142.2, -140.4, 61.8, 82.2, 1.15, 1.22, cyan)
-	for k in 17:
-		kit.food(["soda-bottle", "bottle-ketchup", "soda-can"][k % 3], Vector3(-141.2, 1.22, 63.0 + k * 1.1), 0.0, 0.55)
-		if k % 2 == 0:
-			kit.prop("stoolBar", Vector3(-143.6, 0, 63.0 + k * 1.1), 0.0, 0.8)
-		kit.prop("bookcaseOpen", Vector3(-136.6, 0, 63.0 + k * 1.1), -PI / 2)
-	person(s, crowd, rng, "work", Vector3(-138.6, 0, 70), -PI / 2)
-	s.box(-212.2, -200, 14.8, 72, 4.6, 5.0, black)
-	s.trim(-200.1, -199.9, 14.8, 72, 4.6, 4.8, pink)
-	for z in [20.0, 34.0, 62.0]:
-		s.box(-200.4, -200, z - 0.2, z + 0.2, 0, 4.6, steel)
-	D.rail(s, Vector3(-200.2, 6.0, 14.8), Vector3(-200.2, 6.0, 72), steel, 16, 5.0, 5.0)
-	s.flight("Balcony stairs", Vector3(-206, 0, 85), Vector3(-206, 5, 72), 4.0, black)
-	say(s, "V I P", Vector3(-212.1, 8, 40), PI / 2, 2.0, Color("ffd36b"))
-	for z in [22.0, 36.0, 50.0, 64.0]:
-		kit.prop("loungeSofa", Vector3(-209.5, 5, z), PI / 2, 1.3)
-		kit.prop("tableCoffee", Vector3(-207.2, 5, z), 0.0)
-		kit.solid(Vector3(-209.5, 5.45, z), Vector3(1.0, 0.9, 3.0))
-		person(s, crowd, rng, "idle", Vector3(-204, 5, z + 2), PI / 2)
-	# Ground sofas, the dance crowd, trusses overhead.
-	for k in 3:
-		kit.prop("loungeSofa", Vector3(-150.0, 0, 20.0 + k * 9.0), -PI / 2, 1.3)
-		kit.solid(Vector3(-150, 0.45, 20.0 + k * 9.0), Vector3(1.0, 0.9, 3.0))
-	for i in 16:
-		person(s, crowd, rng, "dance", Vector3(-188.0 + (i % 4) * 7.0 + rng.randf(), 0, 36.0 + (i / 4) * 8.0 + rng.randf()), PI + rng.randf_range(-0.6, 0.6))
-	for z in [30.0, 50.0, 70.0]:
-		s.trim(-212, -136, z - 0.15, z + 0.15, 9.4, 9.7, steel)
-		for x in range(-204, -138, 9):
-			s.trim(x - 0.35, x + 0.35, z - 0.35, z + 0.35, 8.9, 9.4, black)
-			s.trim(x - 0.25, x + 0.25, z - 0.25, z + 0.25, 8.84, 8.9, pink if (x / 9) % 2 else cyan)
-	for z in [30.0, 62.0]:
-		B.add_arena_fill(s.root, Vector3(-174, 6.5, z), Color(1.0, 0.45, 0.8) if z < 40 else Color(0.4, 0.75, 1.0), 26.0)
+	for k in 6:
+		person(s, crowd, rng, ["idle", "phone", "idle"][k % 3], Vector3(-186.0 - k * 1.15, 0, 90.6 + 0.15 * (k % 2)), -PI / 2)
+	n.Detail.club_front(s, kit)
+	n.Club.fit(s, kit, crowd)
 	n.path(s, [Vector3(-125, 0.2, 51), Vector3(-148, 0.2, 51), Vector3(-174, 0.2, 51), Vector3(-200, 0.2, 51), Vector3(-224, 0.2, 51)])
 	n.path(s, [Vector3(-174, 0.2, 51), Vector3(-174, 0.2, 80), Vector3(-174, 0.2, 104)])
 	n.path(s, [Vector3(-200, 0.2, 51), Vector3(-206, 0.2, 86), Vector3(-206, 5.2, 70), Vector3(-204, 5.2, 30)])
@@ -574,7 +536,7 @@ static func lane(s, kit, crowd) -> void:
 			B.add_detail_cylinder(s.root, "Stem", at + Vector3.UP * 1.6, 0.04, 0.04, 2.0, wire)
 			B.add_detail_cylinder(s.root, "Shade", at + Vector3.UP * 2.7, 0.05, 1.6, 0.5, n.stucco(s, Color(tints[k % 6])))
 			if (k + int(d)) % 3 == 0:
-				crowd.sit(Places.face(rng, k % 2 == 0, false), at + Vector3(1.15, 0.55, 0), PI / 2, true)
+				crowd.sit(Places.face(rng, k % 2 == 0, false), at + Vector3(1.15, 0.53, 0), PI / 2, true, 0.5)
 		for j in 14:
 			var t := j / 13.0
 			B.add_detail(s.root, "Bulb", Vector3(x + 3.0, 5.0 - sin(t * PI) * 0.8, 36.0 + t * 30.0), Vector3(0.1, 0.13, 0.1), n.glow(s, Color("ffd9a0"), 2.6))
@@ -627,6 +589,7 @@ static func _shop(s, kit, crowd, rng: RandomNumberGenerator, i: int, x0: float, 
 		s.trim(x - 0.1, x + 0.1, z0 + 3, z1 - 3, 4.32, 4.4, n.glow(s, Color("ffe3b0"), 2.0))
 	B.add_arena_fill(s.root, Vector3(mid, 3.4, (z0 + z1) * 0.5), Color(1.0, 0.8, 0.6), 9.0)
 	var zc := (z0 + z1) * 0.5
+	n.Detail.shop(s, kit, kind, i, x0, x1, z0, z1, tint)
 	var wall_x0 := x0 + 0.75
 	var wall_x1 := x1 - 0.75
 	var colours := [Color("ef596f"), Color("42c9bc"), Color("f0b94a"), Color("9463b5"), Color("e7dfcf"), Color("2f6fb5")]
@@ -704,7 +667,7 @@ static func aquarium(s, kit, crowd) -> void:
 	glass.roughness = 0.05
 	glass.metallic = 0.3
 	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	s.trim(14, 113, 14, 88, 0.01, 0.035, s.m(Color("15304a"), 0.5, 0.25))
+	s.trim(14, 113, 14, 88, 0.01, 0.035, D.tex(s, "res://art/neon/mosaic.png", Color("ffffff"), 5.0))
 	B.add_wall(s.root, "AquaW", "x", 14.0, 14.8, 14.0, 88.0, 0.0, 12.0, [{"lo": 44.0, "hi": 58.0, "top": 4.6}], wall)
 	B.add_wall(s.root, "AquaE", "x", 112.2, 113.0, 14.0, 88.0, 0.0, 12.0, [{"lo": 74.0, "hi": 82.0, "top": 4.0}], wall)
 	B.add_wall(s.root, "AquaN", "z", 14.0, 14.8, 14.8, 112.2, 0.0, 12.0, [], wall)
@@ -779,8 +742,8 @@ static func aquarium(s, kit, crowd) -> void:
 		kit.solid(at + Vector3.UP * 3.0, Vector3(2.6, 4.4, 2.6))
 		say(s, ["MOON JELLIES", "SEAHORSES", "LANTERN FISH", "EELS"][k], at + Vector3(0, 6.1, 0), -PI / 2, 0.5, Color("8affea"))
 	person(s, crowd, rng, "idle", Vector3(99, 0, 46), PI / 2)
-	person(s, crowd, rng, "walk", Vector3(20, 0, 68), 0.0, {"b": Vector3(100, 0, 68), "speed": 0.7})
-	person(s, crowd, rng, "walk", Vector3(84, 0, 52), 0.0, {"b": Vector3(32, 0, 52), "speed": 0.6})
+	person(s, crowd, rng, "walk", Vector3(20, 0, 70.8), 0.0, {"b": Vector3(100, 0, 70.8), "speed": 0.7})
+	person(s, crowd, rng, "walk", Vector3(84, 0, 49.6), 0.0, {"b": Vector3(32, 0, 49.6), "speed": 0.6})
 	person(s, crowd, rng, "walk", Vector3(20, 0, 35), 0.0, {"b": Vector3(86, 0, 35), "speed": 0.7})
 	# Plant room behind the glass, north east.
 	for k in 5:
@@ -904,6 +867,9 @@ static func park(s, kit, crowd) -> void:
 	s.spots.append_array([Vector3(140, 0.8, 22), Vector3(206, 0.8, 78), Vector3(196, 0.8, 22), Vector3(160, -0.4, 50)])
 
 # ---------------------------------------------------------------- beyond the north of the ring road
+static func mid_of(at: float, w: float) -> float:
+	return at + (w - 1.0) * 0.5
+
 static func frontage(s, kit, crowd) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5005
@@ -914,13 +880,33 @@ static func frontage(s, kit, crowd) -> void:
 	var at := -240.0
 	while at < 226.0:
 		var w := float(rng.randi_range(9, 14) * 2)
-		w = minf(w, 240.0 - at)
+		# Coral Drive's three streets come through the row.
+		var gap := 240.0
+		for cx: float in n.STREETS:
+			if at < cx + 9.0:
+				gap = cx - 8.0
+				break
+		if gap - at < 14.0:
+			at = gap + 17.0
+			if at > 226.0:
+				break
+			continue
+		w = minf(w, gap - at)
 		var floors := rng.randi_range(2, 4)
 		var h := 4.6 + floors * 3.2
 		var wall: StandardMaterial3D = n.stucco(s, Color(tints[i % tints.size()]))
 		var trim: StandardMaterial3D = n.stucco(s, Color("fff1e4"))
 		s.box(at, at + w - 1.0, -140, -122, 0, h, wall)
 		face(s, rng, Vector3(at, 4.6, -122), Vector3(at + w - 1.0, 4.6, -122), floors, trim)
+		face(s, rng, Vector3(at + w - 1.0, 4.6, -140), Vector3(at, 4.6, -140), floors, trim)
+		face(s, rng, Vector3(at + w - 1.0, 4.6, -122), Vector3(at + w - 1.0, 4.6, -140), floors, trim)
+		face(s, rng, Vector3(at, 4.6, -140), Vector3(at, 4.6, -122), floors, trim)
+		# The garden side: a shuttered service door, a lit porch, bins and an air unit.
+		s.trim(at + 2.0, at + 5.0, -140.08, -140.0, 0, 2.6, D.corrugated(s, Color(tints[(i + 3) % tints.size()])))
+		s.trim(at + 7.0, at + w - 3.0, -140.08, -139.98, 0.9, 2.9, s.m(Color("ffd9a0"), 0.0, 0.3, 0.8) if i % 2 else s.m(Color("1c2a44"), 0.7, 0.15))
+		s.trim(at + 6.6, at + w - 2.6, -141.4, -140.0, 3.1, 3.2, n.stucco(s, Color(tints[(i + 2) % tints.size()])))
+		s.box(at + 0.5, at + 1.6, -141.1, -140.1, 0, 1.2, n.stucco(s, Color("4f8a7a")))
+		s.trim(mid_of(at, w) - 1.4, mid_of(at, w) + 1.4, -134, -132, h, h + 1.3, D.iron(s, Color("8b95a1")))
 		var mid := at + (w - 1.0) * 0.5
 		var neon: StandardMaterial3D = n.glow(s, [Color("ff5fa8"), Color("4ff0dd"), Color("ffb648")][i % 3], 2.0)
 		s.trim(at, at + w - 1.0, -122.1, -121.9, h, h + 0.3, neon)
@@ -932,10 +918,13 @@ static func frontage(s, kit, crowd) -> void:
 		if i % 3 == 0:
 			n.board(s, i % 6, Vector3(mid, h + 3.4, -130), 0.0, 10.0)
 			for x in [mid - 4.0, mid + 4.0]:
-				s.box(x - 0.15, x + 0.15, -130.4, -130.1, h, h + 1.0, D.iron(s))
+				s.box(x - 0.15, x + 0.15, -130.4, -130.1, h, h + 5.6, D.iron(s))
+			s.trim(mid - 5.0, mid + 5.0, -130.1, -130.03, h + 0.85, h + 5.95, D.iron(s))
 		at += w
 		i += 1
 	for x in range(-232, 236, 18):
+		if absf(x) < 9 or absf(absf(x) - 125.0) < 9:
+			continue
 		n.palm(s, kit, Vector3(x, 0, -118.5), x, 0.9)
 	for x in [-200.0, -90.0, 60.0, 180.0]:
 		person(s, crowd, rng, "walk", Vector3(x, 0, -119.5), 0.0, {"b": Vector3(x + 26, 0, -119.5), "speed": 1.0})

@@ -22,6 +22,15 @@ var car = null
 var passed := 0
 var failed := 0
 
+# `PART=0/4` runs every fourth leg, so four runs side by side cover them all.
+var leg := -1
+func _skip(what: String) -> bool:
+	leg += 1
+	var part := OS.get_environment("PART").split("/", false)
+	if part.size() == 2 and leg % int(part[1]) != int(part[0]):
+		return true
+	return OS.get_environment("LEG") != "" and not what.contains(OS.get_environment("LEG"))
+
 func check(ok: bool, what: String):
 	print(("CHECK PASS " if ok else "CHECK FAIL ") + what)
 	if ok: passed += 1
@@ -33,7 +42,7 @@ func _initialize():
 	call_deferred("_run")
 
 func _walk(what: String, points: Array, seconds := 25.0):
-	if OS.get_environment("LEG") != "" and not what.contains(OS.get_environment("LEG")):
+	if _skip(what):
 		return
 	game.player.global_position = points[0] + Vector3.UP * 0.2
 	game.player.velocity = Vector3.ZERO
@@ -67,9 +76,19 @@ func _walk(what: String, points: Array, seconds := 25.0):
 			return
 	check(true, what)
 
+# The map's own route nodes by name, as somewhere to put a foot.
+func _nodes(names: Array) -> Array:
+	var out: Array = []
+	for id: String in names:
+		if not game.arena_info.nav_nodes.has(id):
+			check(false, "no route node " + id)
+			continue
+		out.append(game.arena_info.nav_nodes[id] - Vector3.UP * 0.2)
+	return out
+
 # Drive through the points after the first. `near` is how close counts as reached.
 func _drive(what: String, points: Array, near := 6.0):
-	if OS.get_environment("LEG") != "" and not what.contains(OS.get_environment("LEG")):
+	if _skip(what):
 		return
 	game.player.global_position = Vector3(0, 0.2, -60)
 	var way: Vector3 = points[1] - points[0]
@@ -108,19 +127,12 @@ func _run():
 	game.game_state = "playing"
 	# No bots: they shoot the walker off the route.
 	game.mp.configure(false, 0, 1)
-	# Ambient traffic keeps to the ring road; it is held aside while the ground is checked.
+	# Civilian traffic has its own check (civil_traffic_check). Here it is there, and then off the road.
 	var traffic = game.arena_info.get("traffic")
-	var stray := 0
-	if traffic != null:
-		for key: String in traffic.roads:
-			var at: Vector3 = traffic.roads[key]
-			if absf(at.x) < 229.0 and absf(at.z) < 103.0:
-				stray += 1
-		for d: Dictionary in traffic.drivers:
-			traffic.abandon(d.id)
-			d.vehicle.global_position = Vector3(-260.0 + 6.0 * traffic.drivers.find(d), 1.0, -180.0)
-			d.vehicle.velocity = Vector3.ZERO
-	check(traffic != null and traffic.drivers.size() == 2 and not traffic.roads.is_empty() and stray == 0, "two ambient drivers, kept to the ring road")
+	check(traffic != null and traffic.drivers.is_empty() and traffic.civil != null and traffic.civil.cars.size() >= 20, "civilian cars, and nobody ambient in the playable ones")
+	if traffic != null and traffic.civil != null:
+		traffic.civil.queue_free()
+		traffic.civil = null
 	for i in 5:
 		await physics_frame
 
@@ -145,12 +157,28 @@ func _run():
 	await _walk("pool park: into the pool and out", [Vector3(125, 0, 68), Vector3(148, 0, 48), Vector3(173, -1.4, 48), Vector3(198, 0, 48), Vector3(206, 0, 68)])
 	for x in [-222.0, -160.0, 14.0, 252.0]:
 		await _walk("lifeguard tower at %d" % x, [Vector3(x, 0, 122), Vector3(x, 0, 131), Vector3(x, 2.9, 139.8)])
-	await _walk("beach: boardwalk into the water and back", [Vector3(-200, 0, 122), Vector3(-204, -0.9, 150), Vector3(-204, -1.6, 160), Vector3(-204, 0, 128)])
+	await _walk("beach: boardwalk into the water and back", [Vector3(-200, 0, 122), Vector3(-204, -0.9, 150), Vector3(-204, -1.6, 160), Vector3(-210, -0.5, 141), Vector3(-210, 0, 128)])
 	await _walk("marina docks", [Vector3(75, 0, 122), Vector3(84, 0, 142), Vector3(84, 0, 211), Vector3(149, 0, 211), Vector3(149, 0, 142), Vector3(212, 0, 142), Vector3(212, 0, 213)])
 	await _walk("harbour restaurant", [Vector3(149, 0, 160), Vector3(159, 0, 159.5), Vector3(179, 0, 159.5), Vector3(179, 0, 180)])
 	await _walk("harbour lookout", [Vector3(134, 0, 136), Vector3(132, 0, 136), Vector3(116, 5.2, 136), Vector3(104, 5.2, 136)])
 	await _walk("ferry: pier to the deck", [Vector3(-102, 0, 122), Vector3(-102, 0, 187), Vector3(-94, 0, 187), Vector3(-72, 2, 187), Vector3(-55, 2, 195)])
 	await _walk("ferry terminal", [Vector3(-102, 0, 156), Vector3(-116, 0, 156), Vector3(-126, 0, 156)])
+	await _walk("club foyer to the wash rooms", [Vector3(-174, 0, 100), Vector3(-174, 0, 80), Vector3(-174, 0, 71.6), Vector3(-159.3, 0, 71.6), Vector3(-159.3, 0, 74.2), Vector3(-159.3, 0, 79), Vector3(-159.3, 0, 74.2), Vector3(-159.3, 0, 71.6), Vector3(-151.3, 0, 71.6), Vector3(-151.3, 0, 74.2), Vector3(-151.3, 0, 79)])
+	await _walk("club backstage: passage, dressing room, store", [Vector3(-146.2, 0, 33), Vector3(-146.2, 0, 24.7), Vector3(-141, 0, 24.2), Vector3(-146.2, 0, 24.2), Vector3(-146.2, 0, 18.8), Vector3(-150, 0, 18.8)])
+	for x in [-104.0, -78.0]:
+		await _walk("Mirage guest corridor from %d" % x, [Vector3(x, 5, -50), Vector3(x, 5, -63), Vector3(-91, 5, -63)])
+	await _walk("Palm Court end to end", _nodes(["k-125_0_-166", "k-139_0_-166", "k-168_0_-166", "k-206_0_-166", "k-240_0_-166"]))
+	await _walk("Palm Court stage", _nodes(["k-206_0_-166", "k-206_0_-155", "k-199_0_-155", "k-187_2_-155", "k-175_0_-155", "k-168_0_-166"]))
+	await _walk("the gardens round the water", _nodes(["k-125_0_-166", "k-111_0_-166", "k-96_0_-171", "k-78_0_-174", "k-60_0_-171", "k-60_0_-165", "k-51_0_-165", "k-30_0_-165", "k-9_0_-166", "k0_0_-166"]))
+	await _walk("the lookout, ground to top", _nodes(["k-37_0_-169", "k-37_3_-178", "k-37_6_-186", "k-34_6_-186", "k-34_13_-170", "k-37_13_-170", "k-37_19_-186", "k-34_19_-186", "k-34_25_-170", "k-34_25_-164", "k-62_25_-164", "k-90_25_-164"]))
+	await _walk("the interchange, stands and platform", _nodes(["k0_0_-166", "k14_0_-165", "k21_0_-172", "k57_0_-172", "k93_0_-172", "k104_0_-174", "k105_0_-175", "k105_5_-189", "k98_5_-184", "k51_5_-183", "k20_5_-183"]))
+	await _walk("the drive-in", _nodes(["k125_0_-166", "k133_0_-161", "k154_0_-160", "k190_0_-148", "k230_0_-148", "k232_0_-160", "k250_0_-160"]))
+	await _walk("the drive-in's back row and booth stairs", _nodes(["k143_0_-174", "k154_0_-178", "k190_0_-184", "k230_0_-181"]))
+	await _walk("projection booth", _nodes(["k150_0_-162", "k150_4_-175", "k145_4_-175"]))
+	await _walk("west side courts", _nodes(["k-252_0_16", "k-252_0_0", "k-255_0_-30", "k-255_0_-52", "k-252_0_-80", "k-259_0_-88", "k-259_0_-104", "k-252_0_-114"]))
+	await _walk("filling station and the wash", _nodes(["k252_0_48"]) + [Vector3(248, 0, 38), Vector3(244.2, 0, 27), Vector3(244.2, 0, 16)] + _nodes(["k252_0_12", "k252_0_0", "k252_0_-40"]))
+	for z in [-66, -90, -114]:
+		await _walk("bungalow at %d" % z, _nodes(["k268_0_%d" % z, "k258_0_%d" % z, "k252_0_%d" % z]))
 
 	var manager = game.arena_root.find_child("Vehicles", true, false)
 	if manager == null:
@@ -167,6 +195,9 @@ func _run():
 	for x in [-125.0, 0.0, 125.0]:
 		await _drive("cross street at %d" % x, [Vector3(x, 0, -96), Vector3(x, 0, 0), Vector3(x, 0, 96)])
 	await _drive("up the multistorey", [Vector3(128, 0, -19), Vector3(158, 0, -19), Vector3(184, 5, -19), Vector3(194, 5, -50), Vector3(188, 5, -83), Vector3(178, 5, -83), Vector3(154, 10, -83), Vector3(150, 10, -60)], 5.0)
+	await _drive("Coral Drive, right round the north", [Vector3(268, 0, 60), Vector3(268, 0, 0), Vector3(268, 0, -185), Vector3(250, 0, -198), Vector3(0, 0, -198), Vector3(-250, 0, -198), Vector3(-268, 0, -182), Vector3(-268, 0, 0), Vector3(-268, 0, 90)], 9.0)
+	for x in [-125.0, 0.0, 125.0]:
+		await _drive("on north from the ring at %d" % x, [Vector3(x, 0, -96), Vector3(x, 0, -150), Vector3(x, 0, -194)])
 	await _drive("ferry ramp aboard", [Vector3(-108, 0, 187), Vector3(-92, 0, 187), Vector3(-66, 2, 187)], 4.0)
 
 	print("RESULT neon_walk passed=%d failed=%d" % [passed, failed])

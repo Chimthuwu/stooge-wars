@@ -83,7 +83,7 @@ static func beach(s, kit, crowd) -> void:
 				s.box(x + dx - 0.12, x + dx + 0.12, 141 + dz - 0.12, 141 + dz + 0.12, -1.0, 2.6, white)
 		s.box(x - 2.2, x + 2.2, 138.8, 143.2, 2.6, 2.9, paint)
 		s.box(x - 1.6, x + 1.6, 141.0, 142.8, 2.9, 4.9, paint)
-		s.trim(x - 2.2, x + 2.2, 140.4, 143.4, 5.0, 5.2, white)
+		s.trim(x - 2.2, x + 2.2, 140.4, 143.4, 4.88, 5.1, white)
 		s.trim(x - 1.2, x + 1.2, 142.8, 142.9, 3.3, 4.5, s.m(Color("1c2a44"), 0.7, 0.15))
 		say(s, "GUARD %d" % (i + 1), Vector3(x, 4.75, 140.95), PI, 0.5, Color("fff6d8"))
 		s.flight("Lifeguard steps", Vector3(x, 0, 132.4), Vector3(x, 2.9, 138.8), 1.6, white)
@@ -118,7 +118,8 @@ static func beach(s, kit, crowd) -> void:
 		var x := -284.0 + k * 12.6
 		if (x > -140 and x < -30) or (x > 62 and x < 226):
 			continue
-		n.plant(s, kit, Vector3(x, 0, 128.8), k, 1.4)
+		if absf(x + 196.0) > 6.0 and absf(x + 10.0) > 6.0:
+			n.plant(s, kit, Vector3(x, 0, 128.8), k, 1.4)
 		kit._place("res://art/neon/nature/rock_largeA.glb", Vector3(x + 5, n.beach_height(x, 146.0) - 0.2, 146.0 + (k % 3) * 2.0), k, 2.6)
 	for k in 30:
 		var x := -240.0 + k * 16.5
@@ -176,7 +177,7 @@ static func marina(s, kit, crowd) -> void:
 				kit.prop("chair", Vector3(x + d * 1.15, 0.05, z), d * -PI / 2)
 			kit.food("bowl-broth", Vector3(x, 0.8, z), 0.0, 0.45)
 			kit.solid(Vector3(x, 0.45, z), Vector3(1.1, 0.8, 1.1))
-		crowd.sit(Places.face(rng, int(x) % 2 == 0, false), Vector3(x + 1.15, 0.6, 155), PI / 2, true)
+		crowd.sit(Places.face(rng, int(x) % 2 == 0, false), Vector3(x + 1.15, 0.58, 155), PI / 2, true, 0.53)
 	person(s, crowd, rng, "work", Vector3(179, 0.05, 152), 0.0)
 	B.add_arena_fill(s.root, Vector3(179, 3.6, 160), Color(1.0, 0.8, 0.6), 18.0)
 	# The harbour office and its lookout: stairs up to a roof by the boardwalk.

@@ -294,7 +294,8 @@ static func _conduits(s, pipe: StandardMaterial3D, amber: StandardMaterial3D, sl
 			face.panel(0,-1.85,0.1,11.92,0.12,0.08,rust)
 			var seed_value := i+int(side>0)*7
 			Paint.throw_up(s.root,face.frame*Vector3(-1.15,0,0.12),yaw,8.63,seed_value)
-			Paint.spray(s.root,face.frame*Vector3(2.59,-0.13,0.22),yaw,Vector2(5.3,3.07),Color("ff69ac") if i%2 else Color("96ffe8"),i+6)
+			if seed_value%3!=1:     # a writer's piece has the panel to itself
+				Paint.spray(s.root,face.frame*Vector3(2.59,-0.13,0.22),yaw,Vector2(5.3,3.07),Color("ff69ac") if i%2 else Color("96ffe8"),i+6)
 	# Bypass gantries span the road while keeping the stair openings free.
 	for x in range(-108,109,12):
 		var f := Site.Facade.new(s.root,Vector3(x,FLOOR,85),-PI/2)

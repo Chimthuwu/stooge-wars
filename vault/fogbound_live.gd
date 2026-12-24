@@ -15,6 +15,7 @@ var headlight: Sprite3D
 var passenger: MeshInstance3D
 
 func setup():
+	preload("res://vault/fogbound_people.gd").new().fill(self)
 	halo = GradientTexture2D.new()
 	halo.fill = GradientTexture2D.FILL_RADIAL
 	halo.fill_from = Vector2(0.5,0.5)

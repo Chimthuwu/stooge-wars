@@ -101,6 +101,36 @@ static func quarter(s, foot: Vector3, yaw: float, width: float, height: float, d
 		Builder.add_detail(s.root, "Coping%d" % _n, at * lip, Vector3(width, 0.1, 0.12), coping, Vector3(0, yaw, 0))
 	return at * lip
 
+# The fill under a ramp that climbs along x from `foot` to `top`: a poured wedge, a hair inside the
+# ramp's own slab, so a launch in the open has sides and a back instead of being a tilted plank.
+static func wedge(s, foot: Vector3, top: Vector3, width: float, mat: StandardMaterial3D) -> void:
+	var tile := float(mat.get_meta("tile", 4.0))
+	var half := width * 0.5 - 0.02
+	var way := signf(top.x - foot.x)
+	var dip := 0.06
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var near := Vector3(foot.x + way * dip * absf(top.x - foot.x) / (top.y - foot.y), foot.y, foot.z)
+	var high := Vector3(top.x - way * 0.02, top.y - dip, top.z)
+	var low := Vector3(high.x, foot.y, high.z)
+	var side := Vector3(0, 0, half)
+	for face in [[near - side, high - side, low - side, Vector3.FORWARD], [near + side, low + side, high + side, Vector3.BACK],
+			[high - side, high + side, low - side, Vector3(way, 0, 0)], [low - side, high + side, low + side, Vector3(way, 0, 0)],
+			[near - side, near + side, high - side, Vector3.UP], [high - side, near + side, high + side, Vector3.UP]]:
+		var normal: Vector3 = face[3]
+		var tri := [face[0], face[1], face[2]]
+		# Godot draws clockwise faces: turn the ones that come out facing inwards.
+		if (tri[1] - tri[0]).cross(tri[2] - tri[0]).dot(normal) > 0.0:
+			tri = [face[0], face[2], face[1]]
+		for p: Vector3 in tri:
+			indices.append(verts.size())
+			verts.append(p)
+			normals.append(normal)
+			uvs.append(Vector2(p.x + p.z * absf(normal.x), p.y if normal.y == 0.0 else p.z) / tile)
+	_body(s, "Wedge", verts, normals, uvs, indices, mat)
+
 # The outward run of a quarter pipe of that height and lip angle.
 static func run_of(height: float, degrees: float) -> float:
 	var top := deg_to_rad(degrees)

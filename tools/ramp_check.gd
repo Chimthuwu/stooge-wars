@@ -31,6 +31,11 @@ var failed := 0
 var climb_time := 0.0
 
 func _initialize() -> void:
+	# ONLY=6,8 limits the sweep to those map indices, for running it in pieces.
+	var only := OS.get_environment("ONLY")
+	if only != "":
+		var ids := only.split(",", false)
+		MAPS = MAPS.filter(func(m): return str(m) in ids)
 	game = load("res://Main.tscn").instantiate()
 	root.add_child(game)
 

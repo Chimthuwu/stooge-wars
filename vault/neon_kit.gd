@@ -2,7 +2,8 @@ extends "res://lowline_kit.gd"
 # The Lowline kit with the nature models' colours put right: the pack's mint leaves and pink bark
 # read as plastic under a warm sky.
 
-const COLOURS := {"leafsGreen": "2c8f52", "leafsDark": "1f6b45", "leafs": "3da055", "woodBark": "8a5c3e", "woodBarkDark": "6b442f", "grass": "4f9e55", "dirt": "a98a78", "stone": "9c98a4"}
+const COLOURS := {"leafsGreen": "2c8f52", "leafsDark": "1f6b45", "leafs": "3da055", "woodBark": "8a5c3e", "woodBarkDark": "6b442f", "grass": "4f9e55", "dirt": "a98a78", "stone": "9c98a4",
+	"palmBark": "8d7763", "palmDead": "8a6a44", "leafsPalm": "3f8a45"}
 
 func _paint(source: BaseMaterial3D) -> StandardMaterial3D:
 	if not COLOURS.has(source.resource_name):

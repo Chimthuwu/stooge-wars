@@ -231,6 +231,6 @@ static func build(site, center: Vector3, index: int, crowd: Node3D) -> void:
  rng.seed = 4250 + index
  crowd.add("work", Life._look(rng, false, false), center + Vector3(-2.15, 0, -0.4), -PI / 2)
  var stool_z := [-1.9, -0.6, 0.7, 1.9]
- crowd.sit(Life._look(rng, index % 2 == 1, false), center + Vector3(-0.3, 0.52, stool_z[0]), PI / 2, true, 0.5)
- crowd.sit(Life._look(rng, index % 2 == 0, false), center + Vector3(-0.3, 0.52, stool_z[2]), PI / 2, true, 0.5)
- crowd.sit(Life._look(rng, true, false), center + Vector3(2.68, 0.54, -1.85 if index != 1 else 1.75), PI / 2, index != 1, 0.5)
+ crowd.sit(Life._look(rng, index % 2 == 1, false), center + Vector3(-0.3, 0.565, stool_z[0]), PI / 2, true, 0.565, 0.28)
+ crowd.sit(Life._look(rng, index % 2 == 0, false), center + Vector3(-0.3, 0.565, stool_z[2]), PI / 2, true, 0.565, 0.28)
+ crowd.sit(Life._look(rng, true, false), center + Vector3(2.68, 0.58, -1.85 if index != 1 else 1.75), PI / 2, index != 1, 0.54, 0.33)

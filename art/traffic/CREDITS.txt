@@ -1,0 +1,2 @@
+Civilian cars, engine loop and horn: PSX Style Cars by GGBotNet (https://ggbot.itch.io/psx-style-cars), CC0 1.0.
+Renamed, material lines dropped from the .obj files.

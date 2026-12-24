@@ -146,6 +146,7 @@ static func build(root: Node3D) -> Dictionary:
 	fence.top = 46.0
 	root.add_child(fence)
 	preload("res://industry_life.gd").build(root, true)
+	preload("res://quarry_works.gd").build(root)
 	root.set_meta("quarry_shapes", _shape_count)
 	return _info()
 

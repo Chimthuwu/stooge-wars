@@ -165,16 +165,21 @@ static func _venue(s, crowd: Node3D, plan, rng: RandomNumberGenerator, index: in
 			p.call(x - 0.7, x + 0.7, z - 0.25, z + 0.25, UP - 0.12, UP - 0.02, Life._glow(s, Color(1.0, 0.82, 0.62), 1.3), false)
 	match kind:
 		"pachinko":
+			var cabinet: StandardMaterial3D = s.m(Color("3a1622"), 0.35, 0.4)
+			var trim_: StandardMaterial3D = s.m(Color("a07a3c"), 0.5, 0.4)
 			for row in 3:
 				var z := -d + 3.0 + row * (d * 2.0 - 6.0) / 2.0
 				var x := -w + 1.2
 				while x < aisle - 3.0:
-					p.call(x, x + 1.1, z - 0.4, z + 0.4, 0.0, 2.1, steel)
+					p.call(x, x + 1.1, z - 0.4, z + 0.4, 0.0, 2.1, cabinet)
+					p.call(x + 0.04, x + 1.06, z - 0.44, z - 0.4, 0.25, 1.95, trim_, false)
+					p.call(x + 0.06, x + 1.04, z + 0.4, z + 0.62, 0.62, 0.86, trim_, false)
+					p.call(x + 0.05, x + 1.05, z + 0.4, z + 0.5, 1.92, 2.08, Life._glow(s, Color(1.0, 0.8, 0.45), 0.9), false)
 					p.call(x + 0.1, x + 1.0, z + 0.4, z + 0.46, 0.9, 1.9, Life._glow(s, Life.NEONS[rng.randi() % Life.NEONS.size()], 1.1), false)
 					p.call(x + 0.35, x + 0.75, z + 0.75, z + 1.15, 0.0, 0.55, dark, false)
 					if rng.randf() < 0.3:
 						var player := Life._at(c, f, x + 0.55, z + 0.95)
-						crowd.sit(Life._look(rng, rng.randf() < 0.4, false), Vector3(player.x, 0.55, player.y), Life._yaw(f))
+						crowd.sit(Life._look(rng, rng.randf() < 0.4, false), Vector3(player.x, 0.55, player.y), Life._yaw(f), false, 0.52, 0.2)
 					x += 1.5
 			p.call(aisle - 3.0, aisle - 2.2, d - 6.0, d - 2.0, 0.0, 1.15, dark)
 			person.call("work", aisle - 3.6, d - 4.0, PI * 0.5, true)
@@ -195,7 +200,7 @@ static func _venue(s, crowd: Node3D, plan, rng: RandomNumberGenerator, index: in
 				p.call(x - 0.4, x + 0.4, 1.2, 2.0, 0.0, 0.55, inner, false)
 				if rng.randf() < 0.75:
 					var seat := Life._at(c, f, x, 1.6)
-					crowd.sit(Life._look(rng, rng.randf() < 0.2, false), Vector3(seat.x, 0.55, seat.y), Life._yaw(f), true)
+					crowd.sit(Life._look(rng, rng.randf() < 0.2, false), Vector3(seat.x, 0.55, seat.y), Life._yaw(f), true, 0.52, 0.4)
 			# Booths down the far wall, the bar, and the dressing corridor behind the stage.
 			for z in [-3.5, 0.5]:
 				p.call(-w + 0.4, -w + 3.0, z - 0.2, z, 0.0, 1.6, inner)
