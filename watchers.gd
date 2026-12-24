@@ -70,7 +70,8 @@ static func haunt(owner_game, parent: Node, map: int, open_world: bool):
 	made.seed_base = map
 	if open_world:
 		made.cell = 34.0
-	made.no_sky = map == MapCatalog.QUARRY or map == MapCatalog.DUSTBOWL
+	# Jurassic Island stays grounded: no great eye over the jungle (its wall eyes are unchanged).
+	made.no_sky = map == MapCatalog.QUARRY or map == MapCatalog.DUSTBOWL or map == MapCatalog.JURASSIC
 	parent.add_child(made)
 	return made
 

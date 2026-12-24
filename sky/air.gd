@@ -1,4 +1,5 @@
 extends RefCounted
+const Horizon := preload("res://horizon/horizon.gd")
 # The air over the sky worlds: a brooding dusk with cloud above and below, which thins
 # into black space and stars only when you climb. Arenas get their own settings back.
 
@@ -247,6 +248,11 @@ static func apply(game, choice: int) -> void:
 	if is_instance_valid(game.camera):
 		game.camera.far = 10000.0 if up_there else 4000.0
 	if not up_there:
+		# The arena's own sky and horizon (horizon/horizon.gd), once its root is built this frame.
+		if Horizon.has_profile(choice) and game.is_inside_tree():
+			game.get_tree().process_frame.connect(func():
+				if is_instance_valid(game) and game.arena_choice == choice and game.offline_map.is_empty():
+					Horizon.attach(game, game.arena_root, choice), CONNECT_ONE_SHOT)
 		return
 	var look: Dictionary = LOOKS[world]
 	environment.ambient_light_color = look.ambient

@@ -14,23 +14,8 @@ const LOOKS := [
 	{"from": Vector3(-38, 40, 0), "sun": Color(0.50, 0.61, 1.0), "power": 0.42, "ambient": Color(0.19, 0.23, 0.43), "fill": 0.72,
 		"fog": Color(0.035, 0.040, 0.090), "haze": 0.0026, "exposure": 1.0, "zenith": Color(0.006, 0.009, 0.028), "horizon": Color(0.055, 0.060, 0.14), "night": 1.0},
 ]
-const SKY_CODE := """
-shader_type sky;
-uniform vec3 zenith; uniform vec3 horizon; uniform vec3 sun_colour; uniform float night;
-float hash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-void sky() {
-	float up = clamp(EYEDIR.y, 0.0, 1.0);
-	vec3 col = mix(horizon, zenith, pow(up, 0.5));
-	col = mix(col, horizon * 0.35, clamp(-EYEDIR.y * 4.0, 0.0, 1.0));
-	if (LIGHT0_ENABLED) {
-		float d = max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0);
-		col += sun_colour * (pow(d, 7.0) * 0.30 * (1.0 - night * 0.75) + smoothstep(0.99935, 0.9997, d) * 2.2);
-	}
-	vec3 cell = floor(EYEDIR * 520.0);
-	float star = step(0.9990, hash(cell)) * smoothstep(0.04, 0.25, EYEDIR.y) * smoothstep(0.55, 1.0, night);
-	COLOR = col + vec3(0.75, 0.8, 1.0) * star * (0.35 + 0.65 * hash(cell + vec3(7.0)));
-}
-"""
+# The sky itself is horizon/sky.gdshader: this clock drives its day uniforms, horizon/profiles.gd the rest.
+const SKY_SHADER := preload("res://horizon/sky.gdshader")
 
 var clock := 0.0
 @export_range(60.0, 7200.0, 1.0) var cycle_seconds := PERIOD
@@ -45,9 +30,7 @@ func _ready() -> void:
 	while at and not ("world_environment" in at):
 		at = at.get_parent()
 	game = at
-	var shader := Shader.new()
-	shader.code = SKY_CODE
-	material.shader = shader
+	material.shader = SKY_SHADER
 
 func look_at_time(seconds: float) -> Dictionary:
 	var t := fposmod(seconds, maxf(cycle_seconds, 1.0)) * LOOK_PERIOD / maxf(cycle_seconds, 1.0)

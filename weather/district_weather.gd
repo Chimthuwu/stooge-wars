@@ -84,7 +84,7 @@ func _ready() -> void:
 	cell = float(profile.get("cell", CELL))
 	origin = profile.get("origin", ORIGIN)
 	process_priority = 50   # after the map's own moving parts
-	sky_material.shader = preload("res://weather/sky.gdshader")
+	sky_material.shader = preload("res://horizon/sky.gdshader")   # the same day uniforms; horizon/ adds the rest
 	sky_material.set_shader_parameter("skyline", {MapCatalog.NEON_SHORES: 2.0, MapCatalog.MIDNIGHT: 0.0}.get(map, 1.0))
 	wet_material.shader = preload("res://weather/wet.gdshader")
 	wet_material.render_priority = 1

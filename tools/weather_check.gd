@@ -120,7 +120,12 @@ func _process(_delta: float) -> bool:
 		step = 3
 		waited = 0
 	elif step == 3 and waited > 3:
-		check(game.arena_root.get_node_or_null("DistrictWeather") == null and game.world_environment.environment.sky.sky_material == game.arena_sky_material, "%s: Bridgeworks has its own sky back and no weather" % name)
+		# Bridgeworks' own sky is its horizon sky (horizon/) when it has one, else the arena panorama.
+		var own_sky = game.arena_sky_material
+		var horizon = game.arena_root.get_node_or_null("Horizon")
+		if horizon and horizon.static_sky:
+			own_sky = horizon.static_sky
+		check(game.arena_root.get_node_or_null("DistrictWeather") == null and game.world_environment.environment.sky.sky_material == own_sky, "%s: Bridgeworks has its own sky back and no weather" % name)
 		check(glows.all(func(g): return not is_instance_valid(g[0]) or is_equal_approx(g[0].emission_energy_multiplier, g[1])), "%s: cached glowing materials are as they were" % name)
 		_next()
 	return false

@@ -46,7 +46,10 @@ Not touching: `game.gd`, `mp.gd`, `civilians.gd`, `gore.gd`, `corpse.gd`, `bot.g
 
 ---
 
-## Agent B: Zombie Apocalypse
+## Agent B: Zombie Apocalypse, then Sky and Horizon
+
+**Sky and horizon delivered (2026-12-25).** No files held. New module `horizon/` (sky shader, far scenery, background life, per-map profiles in `horizon/profiles.gd`), `tools/horizon_check.gd` (added to `run_tests.sh`), `tools/horizon_shot.gd`, `tools/horizon_probe.gd`, `docs/horizon/README.md`. Shared files, minimal: `sky/air.gd` (`apply()` attaches the horizon one frame after an arena is built; no `game.gd` change was needed), `weather/district_weather.gd` and `dustbowl_sky.gd` (their sky material uses `horizon/sky.gdshader`, same uniforms), `watchers.gd` (no great sky eye on Jurassic Island), `tools/weather_check.gd` (Bridgeworks' own sky may now be its horizon sky). No map's own geometry, materials or lamps are touched; the far world measures each arena at load, so Agent C's arena rebuilds need no change here. Windows export left to whoever exports next (see the export lock).
+
 
 **Task:** Zombie Apocalypse overhaul: stride-matched animation, archetypes (shambler, runner, brute, crawler, burning), civilians who panic and turn, a real wave loop, a reusable horror dressing for every supported arena, more maps.
 

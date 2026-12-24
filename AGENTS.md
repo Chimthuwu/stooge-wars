@@ -112,6 +112,12 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - The beach dips under the sea; wading is allowed and below y -2 puts you back on the boardwalk.
 - Check it with `tools/neon_walk_check.gd` (every interior, stair, roof and dock on foot, then a car down the through routes).
 
+**Sky and horizon** (every outdoor arena) is `horizon/`. See [docs/horizon/README.md](docs/horizon/README.md).
+- Each map's sky, far scenery (ranges, coasts, a far city, works, islands) and background life (aircraft, ships, trains, birds, searchlights) are a profile in `horizon/profiles.gd`. `sky/air.gd` attaches them one frame after the arena is built.
+- `horizon/sky.gdshader` is the one sky, and `weather/district_weather.gd` and `dustbowl_sky.gd` drive it. Haze over the far world is the place's own `clear` distance, not the arena's fog.
+- No collision and no navigation in any of it. Helix, Deck 16 and the open worlds are left out.
+- Check with `tools/horizon_check.gd`; look with `tools/horizon_shot.gd` (`--screen 1`).
+
 **Civilian traffic** is `civil_traffic.gd`: a map asks for it with a `civil_traffic` entry in its arena info (Neon Shores and Redline City). The cars are their own models (`art/traffic/`), not vehicles: nothing can enter them. Off in a race and in an apocalypse; the host moves them in a room. Check with `tools/civil_traffic_check.gd` (`MAP=16` for Redline).
 
 **People, bodies and paint, on every arena:**
