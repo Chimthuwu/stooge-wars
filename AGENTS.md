@@ -261,6 +261,7 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - Handling numbers are all in `SPECS` (`arena_vehicles.gd`); [docs/vehicles/HANDLING.md](docs/vehicles/HANDLING.md) says what each does and how to add a hull.
 - An air drift (Space in flight) is flown by its angle: the stick asks for one, the flight path bends after the nose, speed is kept. A flip needs a fresh press of crouch well off the ground, because crouch is also the ground handbrake.
 - `tools/handling_check.gd` is strict (drift angle, momentum, no snap on release, stunts, kerbs, landings). `tools/handling_shot.gd` captures the flight-drift sequence (`--screen 1`). Neither says whether it feels good.
+- **Liveries** (cosmetic paint, graphics, stickers and underglow): `livery/livery.gd` is the catalogue and the validation, `livery/livery.gdshader` the one paint shader, `livery/garage.gd` the race page's controls and turning vehicle. A look is `[livery id, finish, primary, secondary, accent, underglow]`, saved per vehicle in `user://liveries.cfg`, and nothing in handling, collision or weapons ever reads it. Races hand each racer a look (people's choices travel in `ih`/`pick` and the host's `st`; computer racers are worked out on every machine); elsewhere a vehicle's look follows its map and place in `vehicle_spawns`. See [docs/liveries/LIVERIES.md](docs/liveries/LIVERIES.md). Checks: `tools/livery_check.gd`, `tools/livery_menu_check.gd`; look with `tools/livery_shot.gd` and `tools/garage_shot.gd` (`--screen 1`).
 
 ## Rules
 

@@ -1,0 +1,4 @@
+decals.png: original work, drawn by tools/make_livery_art.py (a stroked block alphabet defined in that file).
+No fonts, photographs or third-party artwork are used. The sponsor and team names on the stickers
+(NOVA OIL, VOLT, KAIJU TIRES, ZENITH, APEX 86, KAZE, ZERO-1, RIOT, CAUTION) are invented; the ten Stooge Edition
+names are the game's own community jokes.

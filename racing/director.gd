@@ -13,6 +13,7 @@ const Driver := preload("res://racing/driver.gd")
 const Dressing := preload("res://racing/dressing.gd")
 const MapCatalog := preload("res://map_catalog.gd")
 const Vehicles := preload("res://arena_vehicles.gd")
+const Livery := preload("res://livery/livery.gd")
 
 const MAX_FIELD := 12
 const COUNTDOWN := 5.0            # seconds on the grid; the last three are counted aloud
@@ -36,12 +37,13 @@ var active := false
 var config := {"laps": 3, "bots": 3, "skill": 1, "combat": false, "track": 0}
 var kind := "car"                # what you drive
 var picks := {}                  # peer id -> their choice
+var looks := {}                  # peer id -> the livery they chose for it (cosmetic only)
 var track
 var state
 var phase := "off"               # wait, countdown, racing, over
 var clock := 0.0
 var rid := 0
-var field: Array = []            # [[id, vehicle kind]] in grid order; the place in it is the vehicle id
+var field: Array = []            # [[id, vehicle kind, livery]] in grid order; the place in it is the vehicle id
 var cars := {}                   # id -> what the race knows about them beyond the rules
 var drivers := {}                # id -> Driver (computer racers, and you once you have finished)
 var items: Array = []
@@ -270,7 +272,7 @@ func _make_field(list: Array) -> void:
 	var spawns: Array = []
 	for slot in field.size():
 		var at := _grid_place(slot)
-		spawns.append({"kind": field[slot][1], "pos": at.origin, "yaw": at.basis.get_euler().y})
+		spawns.append({"kind": field[slot][1], "pos": at.origin, "yaw": at.basis.get_euler().y, "look": field[slot][2] if field[slot].size() > 2 else Livery.default_look()})
 	var vehicles = manager()
 	vehicles.setup(game, {"vehicle_spawns": spawns, "void_y": -50.0, "vehicle_respawn": 1000000.0})
 	vehicles.no_flight = true
@@ -307,12 +309,40 @@ func _grid() -> void:
 	for id in people:
 		list.append([id, picks.get(id, "car")])
 	list.append([mp.me(), kind])
+	var human := looks.duplicate()
+	human[mp.me()] = Livery.chosen(kind)
+	list = list.slice(0, MAX_FIELD)
+	_give_looks(list, human)
 	rid += 1
-	_make_field(list.slice(0, MAX_FIELD))
+	_make_field(list)
 	game.riding._occupancy_changed()
 	phase = "countdown"
 	clock = -COUNTDOWN
 	_send_state()
+
+# Paint for the grid, cosmetic only. A person wears what they chose for the vehicle; a computer racer wears
+# the same livery every time, and no two in the field match. Every machine works the computer ones out
+# itself from the field, so only the people's choices travel.
+func _give_looks(list: Array, human: Dictionary) -> void:
+	var ai: Array = []
+	for e in list:
+		if game.mp.bots.has(int(e[0])):
+			ai.append(e)
+	var painted := Livery.for_racers(ai)
+	var n := 0
+	for e in list:
+		if game.mp.bots.has(int(e[0])):
+			e.append(painted[n])
+			n += 1
+		else:
+			e.append(Livery.clean(str(e[1]), human.get(int(e[0]))))
+
+func _looks_list() -> Array:
+	var out: Array = []
+	for e in field:
+		if e.size() > 2 and not game.mp.bots.has(int(e[0])):
+			out.append([int(e[0]), e[2]])
+	return out
 
 # ---------------------------------------------------------------- every step
 
@@ -781,7 +811,7 @@ func _lobby(delta: float) -> void:
 	if authority():
 		mp.send({"t": "ia", "race": "lobby", "cfg": _config_list()})
 	else:
-		mp.send({"t": "ih", "race": "pick", "k": kind})
+		mp.send({"t": "ih", "race": "pick", "k": kind, "lv": Livery.chosen(kind)})
 
 func _send_state() -> void:
 	if not game.mp.connected():
@@ -797,7 +827,7 @@ func _send_state() -> void:
 	for i in items.size():
 		if items[i].off > 0.0:
 			taken.append(i)
-	game.mp.send({"t": "ia", "race": "st", "rid": rid, "ph": phase, "ck": snappedf(clock, 0.01), "cfg": _config_list(), "r": rows, "it": taken})
+	game.mp.send({"t": "ia", "race": "st", "rid": rid, "ph": phase, "ck": snappedf(clock, 0.01), "cfg": _config_list(), "r": rows, "it": taken, "lv": _looks_list()})
 
 # Room messages. The caller has already checked the sender is in the room.
 func receive(m: Dictionary, from: int) -> void:
@@ -809,6 +839,7 @@ func receive(m: Dictionary, from: int) -> void:
 		if what == "pick":
 			var choice := str(m.get("k", "car"))
 			picks[from] = choice if Vehicles.SPECS.has(choice) else "car"
+			looks[from] = Livery.clean(str(picks[from]), m.get("lv"))
 		elif active and int(m.get("rid", -1)) == rid and cars.has(from):
 			if what == "recover":
 				request_recover(from)
@@ -860,6 +891,13 @@ func _take_state(m: Dictionary) -> void:
 			if not (row is Array and row.size() == 15 and Vehicles.SPECS.has(str(row[1]))):
 				return
 			list.append([int(row[0]), str(row[1])])
+		var human := {}
+		var shared = m.get("lv")
+		if shared is Array:
+			for pair in shared:
+				if pair is Array and pair.size() == 2:
+					human[int(pair[0])] = pair[1]
+		_give_looks(list, human)
 		rid = int(m.get("rid", 0))
 		_make_field(list)
 		spectating = not cars.has(me)

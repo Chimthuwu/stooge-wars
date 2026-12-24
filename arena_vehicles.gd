@@ -19,6 +19,7 @@ extends Node3D
 
 const ArenaBuilder := preload("res://arena_builder.gd")
 const Blast := preload("res://vehicle_blast.gd")
+const Livery := preload("res://livery/livery.gd")
 
 const CAR := "car"
 const BIKE := "bike"
@@ -187,9 +188,19 @@ func setup(game_ref, info: Dictionary) -> void:
 		var at := Transform3D(Basis(Vector3.UP, float(entry.get("yaw", 0.0))), pos + Vector3.UP * ride)
 		var v := HoverVehicle.new()
 		v.configure(self, i, kind, at, void_y)
+		# Paint is cosmetic and never touches handling. A race hands each car its own look; anywhere else a
+		# vehicle's livery follows the map and its place in the list, so every machine paints the same.
+		v.set_look(entry["look"] if entry.has("look") else Livery.for_arena(kind, int(game_ref.get("arena_choice")) if game_ref != null else 0, i))
 		add_child(v)
 		v.global_transform = at
 		vehicles.append(v)
+
+# The weather's wetness for the paint (0 where a map has none). Looked up once and kept.
+var _weather = null
+func wetness() -> float:
+	if _weather == null or not is_instance_valid(_weather):
+		_weather = get_parent().get_node_or_null("DistrictWeather") if get_parent() else null
+	return float(_weather.get("wet")) if _weather != null else 0.0
 
 func set_flight_seconds(seconds: float) -> void:
 	flight_seconds = clampf(seconds, 0.0, 60.0)
@@ -342,6 +353,12 @@ class HoverVehicle extends CharacterBody3D:
 	var pad_mat: StandardMaterial3D
 	var glow_light: OmniLight3D
 	var shape_node: CollisionShape3D
+	# Cosmetics only (see livery/livery.gd): none of these is read by the handling.
+	var look: Array = []
+	var paint_mat: ShaderMaterial
+	var pad_colour := Color.WHITE
+	var pad_tinted := false
+	var _wet_wait := 0.0
 
 	# Simulation state, readable for tests and the HUD.
 	var grounded := false
@@ -476,9 +493,10 @@ class HoverVehicle extends CharacterBody3D:
 		visual.add_child(skin)
 		pad_mat = (Looks.material("pad") as StandardMaterial3D).duplicate()
 		skin.set_surface_override_material(surfaces["pad"], pad_mat)
+		pad_colour = spec["pad"]
 		glow_light = OmniLight3D.new()
 		glow_light.name = "PadGlow"
-		glow_light.light_color = spec["pad"]
+		glow_light.light_color = pad_colour
 		glow_light.omni_range = 3.2 if kind == CAR else 2.4
 		glow_light.light_energy = 0.9
 		glow_light.shadow_enabled = false
@@ -489,6 +507,17 @@ class HoverVehicle extends CharacterBody3D:
 		_hit_ok.resize(spec["probes"].size())
 		_hit_at.resize(spec["probes"].size())
 		_refresh_exclude()
+
+	# Paint, graphics and underglow. Each vehicle gets a material of its own, so nothing leaks between them.
+	func set_look(wanted) -> void:
+		look = Livery.clean(kind, wanted)
+		paint_mat = Livery.material(kind, look)
+		pad_colour = Livery.under_colour(kind, look, spec["pad"])
+		pad_tinted = not pad_colour.is_equal_approx(spec["pad"])
+		if glow_light != null:
+			glow_light.light_color = pad_colour
+		if skin != null and alive:
+			skin.set_surface_override_material(surfaces["body"], paint_mat)
 
 	# -------------------------------------------------------------- driving
 
@@ -1421,7 +1450,7 @@ class HoverVehicle extends CharacterBody3D:
 		wake()
 
 	func _char(burnt: bool) -> void:
-		skin.set_surface_override_material(surfaces["body"], Looks.material("char") if burnt else null)
+		skin.set_surface_override_material(surfaces["body"], Looks.material("char") if burnt else paint_mat)
 		skin.set_surface_override_material(surfaces["trim"], Looks.material("char") if burnt else null)
 		skin.set_surface_override_material(surfaces["light"], Looks.material("dead") if burnt else null)
 		skin.set_surface_override_material(surfaces["pad"], Looks.material("dead") if burnt else pad_mat)
@@ -1765,8 +1794,17 @@ class HoverVehicle extends CharacterBody3D:
 		visual.rotation = Vector3(_pitch, 0.0, _lean + (0.1 if not alive else 0.0))
 		if alive:
 			var pulse := 0.78 + 0.06 * sin(_time * 5.0 + float(vid)) + 0.42 * maxf(_throttle, 0.0) + (0.55 if boosting else 0.0)
-			var base: Color = spec["pad"]
-			pad_mat.albedo_color = Color(base.r * pulse * 1.4, base.g * pulse * 1.4, base.b * pulse * 1.4)
+			var base: Color = pad_colour
+			_wet_wait -= dt
+			if _wet_wait <= 0.0:
+				_wet_wait = 0.5
+				Livery.set_wet(paint_mat, manager.wetness())
+			if pad_tinted:
+				# The pad's faces are already coloured (cyan, violet): divide that out so the underglow is the colour asked for.
+				var face: Color = Looks.CYAN if kind == CAR else Looks.VIOLET
+				pad_mat.albedo_color = Color(base.r / face.r * pulse * 1.4, base.g / face.g * pulse * 1.4, base.b / face.b * pulse * 1.4)
+			else:
+				pad_mat.albedo_color = Color(base.r * pulse * 1.4, base.g * pulse * 1.4, base.b * pulse * 1.4)
 			glow_light.light_energy = 0.8 * pulse
 
 # ---------------------------------------------------------------- building meshes

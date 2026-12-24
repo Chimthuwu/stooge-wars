@@ -1827,6 +1827,7 @@ func _start_invasion(id: int) -> void:
 const RaceDriver := preload("res://racing/driver.gd")
 const RaceTracks := preload("res://racing/circuits.gd")
 const RaceVehicles := preload("res://arena_vehicles.gd")
+const Garage := preload("res://livery/garage.gd")
 
 # The race setup, alone or in a room. In a room the host sets the rules and each picks a vehicle.
 func _race_page() -> void:
@@ -1853,6 +1854,8 @@ func _race_page() -> void:
 	_choice("race_car", "YOUR VEHICLE", RaceVehicles.SPECS[race.kind].name + ("  (CAR)" if race.kind == "car" else "  (BIKE)"), func(step):
 		race.kind = kinds[posmod(kinds.find(race.kind) + step, kinds.size())]
 		open(page))
+	# The livery for that vehicle: paint only, saved per vehicle (livery/garage.gd).
+	Garage.rows(self, race.kind, func(): open(page))
 	_choice("race_laps", "LAPS", str(config.laps), func(step):
 		change.call("laps", 1 + posmod(int(config.laps) - 1 + step, 9)), host)
 	var least := 0 if mp.connected() else 1
@@ -1871,7 +1874,7 @@ func _race_page() -> void:
 		go.grab_focus()
 	else:
 		_label(column, "THE HOST STARTS THE RACE", 16, GOLD_WAIT, true)
-	_fighter_panel()
+	Garage.panel(self, race.kind)
 	_button(column, "LEAVE ROOM" if mp.connected() else "BACK", func():
 		if mp.connected():
 			mp.leave()

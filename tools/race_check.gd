@@ -109,6 +109,25 @@ func _run() -> void:
 	var me: int = game.mp.me()
 	_check(race.field.size() == 6 and vehicles.vehicles.size() == 6, "six cars for six racers")
 	_check(game.riding.riding() and game.riding.ride == race.my_car(), "you are in your car")
+	# Paint: cosmetic only. Computer racers are all different, each car wears its field entry's look, and a
+	# machine that only hears the people's choices works out the same field (also through JSON, as it travels).
+	var worn := {}
+	for e in race.field:
+		worn[str(e[2][0])] = true
+	_check(worn.size() >= 5 and race.field.all(func(e): return e.size() > 2), "the grid is painted: %d liveries on six cars" % worn.size())
+	var all_wear := true
+	for slot in race.field.size():
+		all_wear = all_wear and vehicles.by_id(slot).look == race.field[slot][2]
+	_check(all_wear, "every car wears the look its grid slot was given")
+	var human := {}
+	for pair in JSON.parse_string(JSON.stringify(race._looks_list())):
+		human[int(pair[0])] = pair[1]
+	var rebuilt: Array = race.field.map(func(e): return [e[0], e[1]])
+	race._give_looks(rebuilt, human)
+	var same_paint := true
+	for i in rebuilt.size():
+		same_paint = same_paint and rebuilt[i][2] == race.field[i][2]
+	_check(same_paint, "a client rebuilds the same paint from the people's choices alone")
 	var apart := true
 	for a in race.field.size():
 		for b in range(a + 1, race.field.size()):
