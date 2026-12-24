@@ -142,6 +142,7 @@ func _park() -> Vector3:
 		MapCatalog.KICKFLIP_DISTRICT: return Vector3(0,0.2,116)
 		MapCatalog.NEON_SHORES: return Vector3(0,0.2,121)
 		MapCatalog.FOGBOUND: return Vector3(0,0.2,0)
+		MapCatalog.REDLINE_CITY: return Vector3(-30,0.2,-60)     # the origin is inside an office block
 		MapCatalog.BRIDGEWORKS:
 			return Vector3(-30.0, 1.3, -30.0)
 		MapCatalog.FOUNDRY:

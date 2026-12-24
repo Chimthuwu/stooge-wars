@@ -19,7 +19,15 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 # Neon Shores' tar, as built.
+const Plan := preload("res://vault/redline_plan.gd")
+var redline := OS.get_environment("MAP") == "16"
+var plan_index := {}
+
 func on_tar(at: Vector3) -> bool:
+	if redline:
+		if plan_index.is_empty():
+			plan_index = Plan.index(Plan.roads())
+		return Plan.clearance(plan_index, at.x, at.z) < -0.5
 	var x := absf(at.x)
 	var z := absf(at.z)
 	if absf(x - 230.0) < 12.0 and z < 116.0 or absf(z - 104.0) < 12.0 and x < 242.0:
@@ -33,7 +41,7 @@ func on_tar(at: Vector3) -> bool:
 func _run() -> void:
 	while game.warming or game.game_state != "title":
 		await process_frame
-	game.arena_choice = 13
+	game.arena_choice = 16 if redline else 13
 	game.mp.vehicles_on = true
 	game.mp.configure(false, 0, 0, false)
 	game._build_arena()
@@ -41,14 +49,14 @@ func _run() -> void:
 	for i in 30: await physics_frame
 	game.health = 100000
 	var traffic = game.arena_info.traffic.civil
-	check(traffic != null and traffic.cars.size() >= 20, "Neon Shores has civilian traffic")
+	check(traffic != null and traffic.cars.size() >= 20, "%s has civilian traffic" % ("Redline City" if redline else "Neon Shores"))
 	if traffic == null:
 		return _done()
 	check(game.arena_info.traffic.drivers.is_empty(), "and no driver has taken a player's vehicle")
 	var kinds := {}
 	for car in traffic.cars: kinds[car.get_child(1).mesh.resource_path] = true
 	check(kinds.size() >= 5, "%d different bodies" % kinds.size())
-	game.player.global_position = Vector3(-240, 0.3, 122)
+	game.player.global_position = (Vector3(15, 3.2, 100) if redline else Vector3(-240, 0.3, 122))
 	var lane_ok := true
 	for l: Dictionary in traffic.lanes:
 		for p: Vector3 in l.points:
@@ -119,7 +127,7 @@ func _run() -> void:
 		var from_car: Vector3 = car.to_local(ahead)
 		closest = minf(closest, maxf(absf(from_car.x) - 0.95, absf(from_car.z) - car.half))
 	check(closest > 0.6, "it stops for someone in the lane or goes round them (never nearer than %.1f m)" % closest)
-	game.player.global_position = Vector3(-240, 0.3, 122)
+	game.player.global_position = (Vector3(15, 3.2, 100) if redline else Vector3(-240, 0.3, 122))
 	var from: Vector3 = car.global_position
 	for i in 480: await physics_frame
 	check(car.global_position.distance_to(from) > 12.0, "and drives on when they have gone")

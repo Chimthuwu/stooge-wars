@@ -1,0 +1,14 @@
+shader_type spatial;
+render_mode cull_back;
+// Tubes, lamps and signs of every colour in one batch: COLOR.rgb is the colour, COLOR.a how strong.
+// `level` follows the dark (set by the map's live script). `flicker` parts stutter: UV2.x is a seed.
+uniform float level = 1.0;
+varying flat float seed;
+void vertex() { seed = UV2.x; }
+void fragment() {
+	float beat = 1.0;
+	if (seed > 0.5) beat = step(0.12, fract(sin(floor(TIME * 9.0 + seed * 13.0) * 12.9898) * 43758.5453));
+	ALBEDO = COLOR.rgb * 0.32;
+	EMISSION = COLOR.rgb * COLOR.a * 3.2 * level * beat;
+	ROUGHNESS = 0.5;
+}

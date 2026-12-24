@@ -33,7 +33,7 @@ const PROFILES := {
 		"floods": [[Vector3(-104, 13, -74), 34.0, 13.0, Color(1.0, 0.93, 0.82), false], [Vector3(-72, 13, -62), 34.0, 13.0, Color(1.0, 0.93, 0.82), false],
 			[Vector3(-104, 7.5, 46), 30.0, 15.0, Color(1.0, 0.84, 0.62), true], [Vector3(-70, 7.5, 66), 30.0, 15.0, Color(1.0, 0.84, 0.62), true]],
 		"odds": {"clear": 5.0, "partly": 3.0, "overcast": 1.5, "rain": 1.0, "storm": 0.5}},
-	MapCatalog.NEON_SHORES: {"id": "neon", "start": 16.5, "first": "partly", "haze": 0.0008, "ground": -1.2, "lift": 1.1, "warm": Color(0.95, 0.38, 0.75),
+	MapCatalog.NEON_SHORES: {"id": "neon", "day": 0.72, "glow": Color(0.62, 0.46, 0.60), "start": 16.5, "first": "partly", "haze": 0.0008, "ground": -1.2, "lift": 1.1, "warm": Color(0.95, 0.38, 0.75),
 		"odds": {"clear": 5.0, "partly": 3.0, "storm": 1.5, "rain": 1.0, "mist": 0.5, "overcast": 0.5}},
 	# Night by the time you arrive, with mist off the mountain.
 	MapCatalog.MIDNIGHT: {"id": "midnight", "start": 20.4, "first": "partly", "haze": 0.0011, "ground": -0.0, "lift": 1.5, "warm": Color(1.0, 0.55, 0.45),
@@ -50,7 +50,7 @@ const PROFILES := {
 			[Vector3(321, 18.0, 330), 50.0, 11.0, Color(1.0, 0.75, 0.4), false],
 		]},
 	# A bigger district: the roof map is coarser so that it still covers all of it.
-	MapCatalog.REDLINE_CITY: {"id": "redline", "start": 19.2, "first": "partly", "haze": 0.0007, "ground": -0.0, "lift": 1.35, "warm": Color(1.0, 0.50, 0.55),
+	MapCatalog.REDLINE_CITY: {"id": "redline", "day": 0.86, "glow": Color(0.66, 0.46, 0.52), "start": 19.2, "first": "partly", "haze": 0.0007, "ground": -0.0, "lift": 1.35, "warm": Color(1.0, 0.50, 0.55),
 		"cell": 3.4, "origin": Vector2(-544.0, -476.0),
 		"floods": [
 			[Vector3(-398, 8.4, 76), 34.0, 9.0, Color(1.0, 0.25, 0.65), true], [Vector3(-366, 8.4, 160), 30.0, 8.0, Color(0.3, 0.85, 1.0), true],

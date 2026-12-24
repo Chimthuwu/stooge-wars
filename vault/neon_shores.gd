@@ -176,11 +176,24 @@ static func build(s) -> Dictionary:
 	crowd.name = "ShoresCivilians"
 	whole.add_child(crowd)
 
+	# Windows, street lamps and finishes shared with Redline City (city_kit.gd), poured last.
+	var poured := _zone(s, whole, "City")
+	var city = preload("res://vault/city_kit.gd").new(poured, 1313)
+	city.setup(s, Kit.new(poured), crowd)
+	s.set_meta("city", city)
 	var streets := _zone(s, whole, "Streets")
 	_ground(s)
 	_roads(s)
 	circuit(s, RING_X, RING_Z, D.tarmac(s), glow(s, Color("ffd36b"), 0.35))
 	_graphs(s)
+	# The tar is repoured with the district's ground: patches, wear and wet, not one stretched picture.
+	var tar: StandardMaterial3D = D.tarmac(s)
+	for node in streets.find_children("*", "MeshInstance3D", true, false):
+		var skin = node.material_override if node.material_override != null else node.mesh.surface_get_material(0)
+		if skin == tar or (skin is StandardMaterial3D and skin.albedo_texture != null and skin.albedo_texture.resource_path.contains("asphalt")):
+			var box: AABB = node.transform * node.get_aabb()
+			city.floor_(box.position.x, box.end.x, box.position.z, box.end.z, 0, Color(0.30, 0.29, 0.32), box.end.y)
+			node.free()
 	tile_boxes(streets)
 	s.join_static(streets)
 
@@ -199,6 +212,18 @@ static func build(s) -> Dictionary:
 		tile_boxes(zone)
 		kit.commit()
 		s.join_static(zone)
+	s.root = poured
+	preload("res://vault/neon_city.gd").build(city, s)
+	city.commit()
+	poured.set_meta("neon", city.neon)
+	load("res://vault/redline_city.gd")._pools(s, city.pools)
+	# Pale stucco, paving and sand sit near white and burn out in full sun: bring them down a step.
+	for mat in s.mats.values():
+		if mat is StandardMaterial3D and (not mat.emission_enabled or mat.emission_energy_multiplier < 0.1):
+			var light: float = mat.albedo_color.get_luminance()
+			if light > 0.45:
+				var by := lerpf(1.0, 0.62, clampf((light - 0.45) / 0.45, 0.0, 1.0))
+				mat.albedo_color = Color(mat.albedo_color.r * by, mat.albedo_color.g * by, mat.albedo_color.b * by, mat.albedo_color.a)
 	More.hours(crowd)
 
 	_to_ring(s)

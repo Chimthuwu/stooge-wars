@@ -222,9 +222,9 @@ static func ferry(s, kit, crowd) -> void:
 	s.box(-139, -112, 139, 173, 4.4, 5.0, white)
 	# Windows toward the sea, the beach and the west, and a clock sign on the roof.
 	var trim_bar: StandardMaterial3D = n.stucco(s, Color("20345c"))
-	Blocks.face(s, rng, Vector3(-137, 0.4, 172), Vector3(-115, 0.4, 172), 1, trim_bar)
-	Blocks.face(s, rng, Vector3(-115, 0.4, 140), Vector3(-137, 0.4, 140), 1, trim_bar)
-	Blocks.face(s, rng, Vector3(-138, 0.4, 141), Vector3(-138, 0.4, 171), 1, trim_bar)
+	Blocks.face(s, rng, Vector3(-137, 0.4, 172), Vector3(-115, 0.4, 172), 1, trim_bar, 3.2, "ffc27a", 9)
+	Blocks.face(s, rng, Vector3(-115, 0.4, 140), Vector3(-137, 0.4, 140), 1, trim_bar, 3.2, "ffc27a", 9)
+	Blocks.face(s, rng, Vector3(-138, 0.4, 141), Vector3(-138, 0.4, 171), 1, trim_bar, 3.2, "ffc27a", 9)
 	s.trim(-134, -118, 171.6, 172.4, 5.0, 8.2, trim_bar)
 	say(s, "PIER 3", Vector3(-126, 6.6, 172.45), 0.0, 2.2, Color("ffd36b"))
 	for x in [-134.0, -118.0]:

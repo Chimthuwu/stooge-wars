@@ -36,6 +36,8 @@ func _process(_delta: float) -> bool:
 	if at < 0:
 		_next()
 		return false
+	for part in game.viewmodel_container.find_children("*", "VisualInstance3D", true, false):
+		part.layers = 0      # the game shows the gun again every frame
 	if at >= views.size():
 		quit()
 		return true

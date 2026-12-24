@@ -63,6 +63,7 @@ func _ready() -> void:
 	add_to_group("civilians")
 
 class Person extends AnimatableBody3D:
+	var doze := 0      # not looked at before this tick: far off and at peace
 	var crowd
 	var number := 0
 	var role := "idle"          # idle, work, dance, walk, commute
@@ -432,15 +433,20 @@ func _physics_process(delta: float) -> void:
 			kill(number, game.mp.civ_headless.has(number))
 		game.mp.civ_dead.clear()
 		game.mp.civ_headless.clear()
+	var now_tick := Engine.get_physics_frames()
 	for p: Person in people:
 		if not p.alive:
 			if not converted.has(p.number): _lie(p, delta)
 			continue
-		var turn := p.number + Engine.get_physics_frames()
+		if p.doze > now_tick and p.flee <= 0.0:
+			continue
+		var turn := p.number + now_tick
 		# Out of sight and at peace: looked at eight times a second is enough.
 		if not p.visible and turn % 8 and p.flee <= 0.0 and p.role != "commute":
 			continue
 		var near := p.global_position.distance_to(eye)
+		if near > SHOW * 2.0 and not p.visible and p.role != "commute" and p.hours.x == p.hours.y and not p.fair and p.strayed.length() <= 0.05:
+			p.doze = now_tick + 24 + p.number % 8
 		if (p.hours.x != p.hours.y or p.fair) and (turn / 8) % 8 == 0 and turn % 8 == 0:
 			_come_or_go(p, near, camera)
 		if not p.present:

@@ -3,6 +3,8 @@ extends "res://vault/live.gd"
 # the club's beams and the sounds. Cosmetic only; the weather sits on top of this.
 
 var spinners: Array[Node3D] = []
+var neon: ShaderMaterial      # every tube and lamp poured by the city kit
+var weather
 
 func setup():
 	var builder = preload("res://arena_builder.gd")
@@ -30,6 +32,14 @@ func setup():
 
 func _process(delta):
 	super(delta)
+	if neon == null:
+		var blocks = game.arena_root.find_child("Blocks", true, false)
+		if blocks != null and blocks.has_meta("neon"):
+			neon = blocks.get_meta("neon")
+	if not is_instance_valid(weather):
+		weather = game.arena_root.find_child("DistrictWeather", true, false)
+	elif neon != null:
+		neon.set_shader_parameter("level", lerpf(0.28, 1.0, weather.look.get("dark", 1.0)))
 	var t: float = game.mp.match_clock
 	for i in spinners.size():
 		spinners[i].rotation = Vector3(sin(t * 0.9 + i * 1.6) * 0.5, 0, cos(t * 0.7 + i * 2.1) * 0.5)

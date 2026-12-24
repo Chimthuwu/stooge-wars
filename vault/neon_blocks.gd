@@ -8,6 +8,7 @@ const Site := preload("res://arena_site.gd")
 const D := preload("res://vault/kickflip_district.gd")
 const Places := preload("res://vault/kickflip_places.gd")
 const Streets := preload("res://vault/streets.gd")
+const City := preload("res://vault/neon_city.gd")
 
 # The district module holds the materials and helpers; loaded late, as it loads this one.
 static func N() -> GDScript:
@@ -22,34 +23,28 @@ static func person(s, crowd, rng: RandomNumberGenerator, role: String, at: Vecto
 # ---------------------------------------------------------------- facades
 # Deco windows on a wall from `a` to `b` (left to right seen from outside): a ledge at every floor
 # and a band of panes, some lit.
-static func face(s, rng: RandomNumberGenerator, a: Vector3, b: Vector3, floors: int, ledge: StandardMaterial3D, step := 3.2) -> void:
+static func face(s, rng: RandomNumberGenerator, a: Vector3, b: Vector3, floors: int, ledge: StandardMaterial3D, step := 3.2, tint := "e8dccf", style := 6) -> void:
 	var along := b - a
 	var length := along.length()
 	var right := along / length
 	var out := right.cross(Vector3.UP)
 	var yaw := atan2(out.x, out.z)
 	var turn := Vector3(0, yaw, 0)
-	var dark: StandardMaterial3D = s.m(Color("1c2a44"), 0.7, 0.15)
-	var warm: StandardMaterial3D = s.m(Color("ffcf8a"), 0.0, 0.3, 0.9)
-	var cool: StandardMaterial3D = s.m(Color("8fe0ea"), 0.0, 0.3, 0.7)
-	var panes := maxi(1, int((length - 1.0) / 2.6))
-	var wide := (length - 1.0) / panes
+	# Rooms you can see into, from the city kit; the ledges stay solid pieces.
+	var city = s.get_meta("city")
+	city.at(0, 0, 0)
+	var lift := out * 0.05
+	city.front(a + lift, b + lift, floors * step, style, City.soft(tint), -1.0, floors)
 	for f in floors:
 		var y := a.y + f * step
 		B.add_detail(s.root, "Ledge", a + right * length * 0.5 + out * 0.35 + Vector3.UP * (y - a.y + step - 0.15), Vector3(length + 0.3, 0.22, 0.8), ledge, turn)
-		for k in panes:
-			var roll := rng.randf()
-			var mat := warm if roll < 0.2 else (cool if roll < 0.3 else dark)
-			var at := a + right * (0.5 + (k + 0.5) * wide) + out * 0.06
-			at.y = y + 1.5
-			B.add_detail(s.root, "Pane", at, Vector3(wide - 0.35, 1.9, 0.1), mat, turn)
 
 # All four faces of a box tower.
-static func faces(s, rng: RandomNumberGenerator, x0: float, x1: float, z0: float, z1: float, y0: float, floors: int, ledge: StandardMaterial3D) -> void:
-	face(s, rng, Vector3(x0, y0, z1), Vector3(x1, y0, z1), floors, ledge)
-	face(s, rng, Vector3(x1, y0, z0), Vector3(x0, y0, z0), floors, ledge)
-	face(s, rng, Vector3(x1, y0, z1), Vector3(x1, y0, z0), floors, ledge)
-	face(s, rng, Vector3(x0, y0, z0), Vector3(x0, y0, z1), floors, ledge)
+static func faces(s, rng: RandomNumberGenerator, x0: float, x1: float, z0: float, z1: float, y0: float, floors: int, ledge: StandardMaterial3D, tint := "e8dccf", style := 6) -> void:
+	face(s, rng, Vector3(x0, y0, z1), Vector3(x1, y0, z1), floors, ledge, 3.2, tint, style)
+	face(s, rng, Vector3(x1, y0, z0), Vector3(x0, y0, z0), floors, ledge, 3.2, tint, style)
+	face(s, rng, Vector3(x1, y0, z1), Vector3(x1, y0, z0), floors, ledge, 3.2, tint, style)
+	face(s, rng, Vector3(x0, y0, z0), Vector3(x0, y0, z1), floors, ledge, 3.2, tint, style)
 
 # An eight-sided solid drawn as a drum: two boxes turned across each other, nothing sticking out.
 static func round_solid(s, x: float, z: float, r: float, y0: float, y1: float, mat: StandardMaterial3D) -> void:
@@ -130,7 +125,7 @@ static func hotels(s, kit, crowd) -> void:
 		# The lowest floor is left hollow: its rooms are in neon_more.gd.
 		var hollow := 1 if tier == 0 else 0
 		s.box(-113 + in_by, -69 - in_by, -82 + tier * 3.0, -60, y + hollow * 3.2, y + floors * 3.2, pink)
-		faces(s, rng, -113 + in_by, -69 - in_by, -82 + tier * 3.0, -60, y + hollow * 3.2, floors - hollow, trim)
+		faces(s, rng, -113 + in_by, -69 - in_by, -82 + tier * 3.0, -60, y + hollow * 3.2, floors - hollow, trim, "f4a6b0")
 		y += floors * 3.2
 		s.trim(-113.4 + in_by, -68.6 - in_by, -60.4, -59.6, y, y + 0.35, n.glow(s, Color("ff5fa8"), 2.2))
 	s.box(-92.5, -89.5, -60, -58.6, 5, y + 7, trim)
@@ -150,15 +145,15 @@ static func hotels(s, kit, crowd) -> void:
 		body.rotation.y = yaw
 		var basis := Basis(Vector3.UP, yaw)
 		var half := basis.x * 3.6
-		face(s, rng, at + basis.z * 4.5 - half + Vector3.UP * 5, at + basis.z * 4.5 + half + Vector3.UP * 5, tall, trim)
-		face(s, rng, at - basis.z * 4.5 + half + Vector3.UP * 5, at - basis.z * 4.5 - half + Vector3.UP * 5, tall, trim)
+		face(s, rng, at + basis.z * 4.5 - half + Vector3.UP * 5, at + basis.z * 4.5 + half + Vector3.UP * 5, tall, trim, 3.2, "7fd6cc")
+		face(s, rng, at - basis.z * 4.5 + half + Vector3.UP * 5, at - basis.z * 4.5 - half + Vector3.UP * 5, tall, trim, 3.2, "7fd6cc")
 		B.add_detail(s.root, "Crown", at + Vector3.UP * (5.2 + tall * 3.2), Vector3(7.5, 0.3, 9.2), n.glow(s, Color("4ff0dd"), 1.8), Vector3(0, yaw, 0))
 	say(s, "FLAMINGO", Vector3(-36, 42.6, -71.3), 0.0, 2.6, Color("ff7ab0"))
 	# Azure: two slender blades joined high up.
 	var white: StandardMaterial3D = n.stucco(s, Color("e8ecf6"))
 	for pair in [[14.0, 28.0, 14], [44.0, 58.0, 11]]:
 		s.box(pair[0], pair[1], -82, -62, 8.2, 5 + pair[2] * 3.2, white)
-		faces(s, rng, pair[0], pair[1], -82, -62, 8.2, pair[2] - 1, n.stucco(s, Color("5f9fd8")))
+		faces(s, rng, pair[0], pair[1], -82, -62, 8.2, pair[2] - 1, n.stucco(s, Color("5f9fd8")), "e8ecf6", 2)
 		var top: float = 5 + pair[2] * 3.2
 		s.trim(pair[0] - 0.3, pair[1] + 0.3, -82.3, -61.7, top, top + 0.4, n.glow(s, Color("5fb8ff"), 2.0))
 		s.box((pair[0] + pair[1]) * 0.5 - 0.5, (pair[0] + pair[1]) * 0.5 + 0.5, -78, -66, top, top + 6, white)
@@ -171,10 +166,6 @@ static func hotels(s, kit, crowd) -> void:
 	round_solid(s, 91, -71, 12.0, 5, 40, sun)
 	for f in range(1, 11):
 		B.add_detail_cylinder(s.root, "Balcony", Vector3(91, 5 + f * 3.2, -71), 13.2, 13.2, 0.3, trim)
-		for k in 20:
-			var a := TAU * k / 20.0
-			var mat: StandardMaterial3D = s.m(Color("ffcf8a"), 0.0, 0.3, 0.9) if rng.randf() < 0.3 else s.m(Color("1c2a44"), 0.7, 0.15)
-			B.add_detail(s.root, "Pane", Vector3(91 + sin(a) * 12.05, 5 + f * 3.2 - 1.6, -71 + cos(a) * 12.05), Vector3(2.6, 2.0, 0.1), mat, Vector3(0, a, 0))
 	B.add_detail_cylinder(s.root, "Neck", Vector3(91, 41.3, -71), 7.0, 9.0, 2.8, trim)
 	B.add_detail_cylinder(s.root, "Disc", Vector3(91, 43, -71), 15.0, 15.0, 1.0, n.glow(s, Color("ffb648"), 1.2))
 	B.add_detail_cylinder(s.root, "Cap", Vector3(91, 45, -71), 4.0, 9.0, 3.0, sun)
@@ -406,7 +397,7 @@ static func quarantine(s, kit, crowd) -> void:
 		s.box(part[0], part[1], -50.6, -50, 0, 4.4, grey)
 	s.box(x0, x1, -86, -50, 4.4, 5.0, grey)
 	s.box(x0 + 1, x1 - 1, -84, -56, 5.0, 11.4, D.concrete(s, Color("6d726c")))
-	faces(s, rng, x0 + 1, x1 - 1, -84, -56, 5.0, 2, D.concrete(s, Color("55584f")))
+	faces(s, rng, x0 + 1, x1 - 1, -84, -56, 5.0, 2, D.concrete(s, Color("55584f")), "8a8d80", 0)
 	say(s, "COASTAL CLINIC", Vector3(-198, 4.7, -49.9), 0.0, 1.1, Color("ff6a50"))
 	for k in 5:
 		for d in [-1.0, 1.0]:
@@ -897,10 +888,10 @@ static func frontage(s, kit, crowd) -> void:
 		var wall: StandardMaterial3D = n.stucco(s, Color(tints[i % tints.size()]))
 		var trim: StandardMaterial3D = n.stucco(s, Color("fff1e4"))
 		s.box(at, at + w - 1.0, -140, -122, 0, h, wall)
-		face(s, rng, Vector3(at, 4.6, -122), Vector3(at + w - 1.0, 4.6, -122), floors, trim)
-		face(s, rng, Vector3(at + w - 1.0, 4.6, -140), Vector3(at, 4.6, -140), floors, trim)
-		face(s, rng, Vector3(at + w - 1.0, 4.6, -122), Vector3(at + w - 1.0, 4.6, -140), floors, trim)
-		face(s, rng, Vector3(at, 4.6, -140), Vector3(at, 4.6, -122), floors, trim)
+		face(s, rng, Vector3(at, 4.6, -122), Vector3(at + w - 1.0, 4.6, -122), floors, trim, 3.2, tints[i % tints.size()], [6, 0, 1][i % 3])
+		face(s, rng, Vector3(at + w - 1.0, 4.6, -140), Vector3(at, 4.6, -140), floors, trim, 3.2, tints[i % tints.size()], [6, 0, 1][i % 3])
+		face(s, rng, Vector3(at + w - 1.0, 4.6, -122), Vector3(at + w - 1.0, 4.6, -140), floors, trim, 3.2, tints[i % tints.size()], [6, 0, 1][i % 3])
+		face(s, rng, Vector3(at, 4.6, -140), Vector3(at, 4.6, -122), floors, trim, 3.2, tints[i % tints.size()], [6, 0, 1][i % 3])
 		# The garden side: a shuttered service door, a lit porch, bins and an air unit.
 		s.trim(at + 2.0, at + 5.0, -140.08, -140.0, 0, 2.6, D.corrugated(s, Color(tints[(i + 3) % tints.size()])))
 		s.trim(at + 7.0, at + w - 3.0, -140.08, -139.98, 0.9, 2.9, s.m(Color("ffd9a0"), 0.0, 0.3, 0.8) if i % 2 else s.m(Color("1c2a44"), 0.7, 0.15))
@@ -911,7 +902,12 @@ static func frontage(s, kit, crowd) -> void:
 		var neon: StandardMaterial3D = n.glow(s, [Color("ff5fa8"), Color("4ff0dd"), Color("ffb648")][i % 3], 2.0)
 		s.trim(at, at + w - 1.0, -122.1, -121.9, h, h + 0.3, neon)
 		s.trim(mid - 1.5, mid + 1.5, -123, -121.9, h, h + 1.6, wall)
-		s.trim(at + 1.0, at + w - 2.0, -122.0, -121.9, 0.5, 3.0, s.m(Color("ffd9a0"), 0.0, 0.3, 0.8) if i % 3 else s.m(Color("1c2a44"), 0.7, 0.15))
+		var city = s.get_meta("city")
+		city.at(0, 0, 0)
+		city.front(Vector3(at + 0.4, 0, -121.95), Vector3(at + w - 1.4, 0, -121.95), 3.5, 5, City.soft(tints[(i + 3) % tints.size()], 0.6), -1.0, 1)
+		for x in range(int(at) + 1, int(at + w) - 1, 7):
+			city.box("concrete", Vector3(x, 1.75, -121.86), Vector3(0.4, 3.5, 0.3), City.CREAM, false)
+		city.pool(Vector3(mid, 0, -119.6), true, 6.5)
 		var awning := B.add_detail(s.root, "Awning", Vector3(mid, 3.3, -121.1), Vector3(w - 2.0, 0.08, 1.9), n.stucco(s, Color(tints[(i + 2) % tints.size()]).darkened(0.2)))
 		awning.rotation.x = 0.2
 		say(s, names[i % names.size()], Vector3(mid, 4.0, -121.75), 0.0, 0.8, Color("fff6d8"))

@@ -255,7 +255,7 @@ func sign_board(text: String, where: Vector3, yaw := 0.0, height := 0.5, col := 
 	label.shaded = true
 	label.visibility_range_end = 90.0 + 90.0 * height
 	root.add_child(label)
-	label.global_transform = root.global_transform * frame * Transform3D(turn, where + turn.z * 0.012)
+	label.transform = frame * Transform3D(turn, where + turn.z * 0.012)
 
 func person(role: String, where: Vector3, yaw := 0.0, to = null, speed := 1.1) -> void:
 	var facing := frame.basis.get_euler().y + yaw

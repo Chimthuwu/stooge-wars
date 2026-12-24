@@ -179,16 +179,21 @@ func _materials() -> void:
 	head_lit = made.call(Color("fff0cf"), 0.2)
 	tail_dim = made.call(Color("7a1414"), 0.25)
 	tail_lit = made.call(Color("ff2a1c"), 2.4)
-	var fade := GradientTexture2D.new()
-	fade.fill = GradientTexture2D.FILL_RADIAL
-	fade.fill_from = Vector2(0.5, 0.95)
-	fade.fill_to = Vector2(0.5, 0.0)
-	fade.gradient = Gradient.new()
-	fade.gradient.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	# A cone of light that has faded out before every edge of its quad.
+	var picture := Image.create(48, 96, false, Image.FORMAT_RGBA8)
+	for y in 96:
+		var out := 1.0 - (y + 0.5) / 96.0      # 0 at the bumper, 1 at the far end
+		var wide := lerpf(0.55, 0.98, out)
+		for x in 48:
+			var across := absf((x + 0.5) / 24.0 - 1.0) / wide
+			var a := (1.0 - smoothstep(0.15, 1.0, across)) * (1.0 - smoothstep(0.15, 1.0, out)) * smoothstep(0.0, 0.06, out)
+			picture.set_pixel(x, y, Color(1, 1, 1, a))
+	var fade := ImageTexture.create_from_image(picture)
 	beam = StandardMaterial3D.new()
 	beam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	beam.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	beam.disable_fog = true
 	beam.albedo_texture = fade
 	beam.albedo_color = Color(1.0, 0.9, 0.7, 0.0)
 

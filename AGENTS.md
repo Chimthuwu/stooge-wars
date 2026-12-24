@@ -112,7 +112,7 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - The beach dips under the sea; wading is allowed and below y -2 puts you back on the boardwalk.
 - Check it with `tools/neon_walk_check.gd` (every interior, stair, roof and dock on foot, then a car down the through routes).
 
-**Civilian traffic** is `civil_traffic.gd`: a map asks for it with a `civil_traffic` entry in its arena info (Neon Shores only, so far). The cars are their own models (`art/traffic/`), not vehicles: nothing can enter them. Off in a race and in an apocalypse; the host moves them in a room. Check with `tools/civil_traffic_check.gd`.
+**Civilian traffic** is `civil_traffic.gd`: a map asks for it with a `civil_traffic` entry in its arena info (Neon Shores and Redline City). The cars are their own models (`art/traffic/`), not vehicles: nothing can enter them. Off in a race and in an apocalypse; the host moves them in a room. Check with `tools/civil_traffic_check.gd` (`MAP=16` for Redline).
 
 **People, bodies and paint, on every arena:**
 - `civilians.gd` finds the ground itself: standing people step out of anything solid, walkers keep to the clear part of their line. `sit()` takes the height of the seat's top and of the seat over the floor, and fits any body to it; never correct a seat with an offset.
@@ -121,10 +121,11 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - `yard_kit.gd` builds industrial and roadside things (`quarry_works`, `dustbowl_works`, `blackwater_works`, `lowline_more`). Its colour is in the vertices: commit it after `Art.dress`.
 - `tools/arena_life_check.gd` holds all of this against the solid (`MAP=n` for one arena); `tools/corpse_check.gd` kills people everywhere. To look, `tools/env_shot.gd` (`--screen 1`); to find things in the air, `tools/env_dump.gd` then `tools/env_audit.py`.
 
-**Weather and day/night** (Lowline, Kickflip District, Neon Shores) is one module in `weather/`.
+**Weather and day/night** (Lowline, Kickflip District, Neon Shores, Redline City) is one module in `weather/`.
 - `forecast.gd` holds each map's profile (opening hour, weather odds, haze, floodlights) and is a pure function of the room's TIME OF DAY and WEATHER settings, the match clock and the match number, so rooms stay in step with nothing extra sent. A full day takes 16 minutes and a spell of weather 90 s.
 - `district_weather.gd` draws it: sky, sun, fog, lamps and signs, rain, splashes, drips, lightning, sound, sea and palms. Wetness is a `material_overlay`, so no map material is changed.
 - It raycasts a roof-height map from the level's collision; rain and wetness stop under anything solid. A new roof needs collision or rain falls through it.
+- A profile's `glow` is the colour a lit city gives its own night (Redline, Neon Shores); `day` below 1 holds down full sun on pale districts.
 - Cosmetic only: keep it away from movement, vehicles and weapons.
 - The maps already have more lamps than the renderer shows at once, so add map lighting as spot lights.
 - Check with `tools/weather_check.gd`; look with `tools/weather_shot.gd` (always with `--screen 1`).
@@ -247,7 +248,13 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 
 ## Racing
 
-- **Redline City** (map 16, `vault/redline_city.gd`) is the racing district and also an ordinary arena. Its roads are data in `vault/redline_plan.gd`; change them there and run `tools/redline_check.gd`. `CITY_TO_MOON` is now 18, `JOURNEY` 19, `MapCatalog.VERSION` 15 (Midnight Interchange took 17).
+- **Redline City** (map 16, `vault/redline_city.gd`) is the racing district and also an ordinary arena. Its roads are data in `vault/redline_plan.gd`; change them there and run `tools/redline_check.gd` (`PART=roads|race0|race1|race2|walk|bots` runs one part, so parts can go side by side).
+  - What stands beside the roads is packed into lots: `python tools/make_redline_lots.py` writes `vault/redline_lots.gd` from the road plan (`tools/redline_grid.gd` dumps the clearances it needs). After moving a road, run both. `vault/redline_blocks.gd` builds each kind of lot; `vault/redline_venues.gd` the named places (tachometer, car park, charging station, dealership, workshops, AFTERBURN, the meet, the works, the tunnel, the bays under the expressway).
+  - Bots find their way by `vault/redline_walkways.gd`, written by `tools/redline_walkways.gd` (about 80 s): the walk from every spawn, gun and unit to the street, and which neighbouring nodes to join. Run it after moving a building, spawn or gun; it exits 1 if a spot has no way out.
+  - The plain block helpers left in `redline_city.gd` (`_front`, `_bands`, ...) are for Midnight Interchange, which borrows them.
+- **`vault/city_kit.gd`** pours Redline City and the last coat of Neon Shores (`vault/neon_city.gd`): walls, ground, signs, shopfronts, lamps, trees, parked cars, halls. Everything goes into a few coloured batches per patch, so never put its output through `join_static` (that drops vertex colours).
+  - Windows are drawn by `vault/city_wall.gdshader` with rooms behind them; pick a style and a storey count, don't place panes. Ground is `city_ground.gdshader`, tubes and lamps `city_neon.gdshader` (its `level` follows the weather's darkness, set by each map's live script), cars `city_car.gdshader` (repaints the bodywork).
+  - People come from a small shared set of faces (`Places.face`); a body of its own for each one took 40 s to build.
 - **Midnight Interchange** (map 17, `vault/midnight_city.gd`, `RUNTIME := true`) is a mountain pass above a stacked night expressway city, an arena and the home of three circuits (WANGAN, TOUGE, MIDNIGHT GRAND). Roads and the ground's height are data in `vault/midnight_plan.gd` (the terrain follows the roads; change a corner there and run `tools/midnight_check.gd`). `midnight_kit.gd` builds the Japanese-style houses, torii, poles and vending machines; the Crayon buildings in `art/interchange/city` are merged per material across the whole district (one mesh per material, not per zone: draw calls). Lowland blocks are four halves for the same reason. Provenance is in `art/interchange/CREDITS.txt`. Tunnels, a village, a shrine, a summit rest area, an underground automotive district and a freight depot are all walkable; the race-only barriers and the flight ban exist only in a race.
 - [docs/racing/RACING.md](docs/racing/RACING.md): the race mode in `racing/`. Flight is switched off only in a race; check it with `tools/race_check.gd` and `python tools/race_room_check.py`.
 

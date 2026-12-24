@@ -5,6 +5,8 @@ extends "res://vault/live.gd"
 const SEA := -1.2
 
 var surge := 0.0
+var neon: ShaderMaterial      # every tube and lamp poured by the city kit
+var weather
 var pupil: MeshInstance3D
 var halo := Node3D.new()
 var foam: Array[MeshInstance3D] = []
@@ -181,6 +183,14 @@ func _club(builder):
 var haze: Array[Sprite3D] = []
 
 func _process(delta):
+	if neon == null:
+		var poured = game.arena_root.find_child("City", true, false)
+		if poured != null and poured.has_meta("neon"):
+			neon = poured.get_meta("neon")
+	if not is_instance_valid(weather):
+		weather = game.arena_root.find_child("DistrictWeather", true, false)
+	elif neon != null:
+		neon.set_shader_parameter("level", lerpf(0.28, 1.0, weather.look.get("dark", 1.0)))
 	super(delta)
 	var t: float = game.mp.match_clock
 	halo.rotation.z = t * 0.065

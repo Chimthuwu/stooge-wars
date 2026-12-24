@@ -393,6 +393,8 @@ func physics(delta: float) -> bool:
 		var trick: bool = down and not lift   # the vehicle flips only on a fresh press in mid-air
 		var brake: bool = Input.is_action_pressed("jump") or (down and not lift and ride.grounded)
 		ride.drive(delta, input, Input.is_action_pressed("sprint"), brake, lift, -1.0 if down else 1.0, trick)
+		if not riding():      # it was wrecked under you by that very step
+			return false
 	var player: CharacterBody3D = game.player
 	var at: Transform3D = ride.seat_transform(seat)
 	player.global_position = at.origin
@@ -821,13 +823,20 @@ func bot_tick(bot, delta: float) -> bool:
 	# Out when the fight is close, when the vehicle is about to go, or on a small arena's whim.
 	# Out when the road has run out under a target on another level (a roof or a walkway): it is a walk from here.
 	var road_ended: bool = bool(plan.get("arrived", false)) and absf(vehicle.speed()) < 8.0
-	if int(mine[1]) == 0 and (far < 22.0 and absf(vehicle.speed()) < 8.0 or road_ended or vehicle.health < vehicle.max_health * 0.2):
+	# Wedged: rocking to and fro in one spot for six seconds. On from here on foot.
+	if vehicle.global_position.distance_to(plan.get("held_at", Vector3.INF)) > 9.0:
+		plan.held_at = vehicle.global_position
+		plan.held = 0.0
+	plan.held = float(plan.get("held", 0.0)) + delta
+	var wedged: bool = plan.held > 6.0 and absf(vehicle.speed()) < 8.0
+	if int(mine[1]) == 0 and (far < 22.0 and absf(vehicle.speed()) < 8.0 or road_ended or wedged or vehicle.health < vehicle.max_health * 0.2):
 		var spot: Vector3 = vehicle.safe_exit(int(mine[1]))
 		if spot != Vector3.INF:
 			manager.vacate(bot.id)
 			bot.bot.global_position = spot
 			bot.bot.collision_layer = 1
 			plan.wait = randf_range(8.0, 14.0)
+			plan.erase("held_at")
 			_occupancy_changed()
 			return false
 	if int(mine[1]) == 0 and vehicle.local_control:

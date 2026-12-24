@@ -30,6 +30,7 @@ var game: Node
 var root: Node3D
 var map := 0
 var profile: Dictionary
+var movers: Array[RID] = []
 var cell := CELL          # the roof map, coarser on a big district
 var origin := ORIGIN
 
@@ -116,6 +117,11 @@ func _physics_process(_delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.new()
 	query.collision_mask = 1
+	if movers.is_empty():      # a car or a passer-by is no roof
+		for body in game.find_children("*", "PhysicsBody3D", true, false):
+			if body is CharacterBody3D or body.has_method("civilian_hurt"):
+				movers.append(body.get_rid())
+	query.exclude = movers
 	var cast := 0
 	while scan_row < ROWS and cast < RAYS:
 		var z := origin.y + (scan_row + 0.5) * cell
@@ -337,6 +343,14 @@ func _process(delta: float) -> void:
 	var cold := 0.35 if map == MapCatalog.LOWLINE else 0.0
 	var ambient: Color = day.ambient.lerp(Color(0.56, 0.62, 0.72).lerp(Color(0.30, 0.34, 0.56), night), gloom * 0.5 + cold * (1.0 - night) * 0.4)
 
+	# A district with a "glow" lights its own night: the lamps' colour hangs in the air and comes back
+	# off the walls, in place of plain moonlit blue.
+	if profile.has("glow"):
+		var own: Color = profile.glow
+		ambient = ambient.lerp(own, night * 0.72)
+		fog = fog.lerp(own.darkened(0.62), night * 0.7)
+		horizon = horizon.lerp(own.darkened(0.45), night * (0.75 - gloom * 0.25))
+
 	var environment: Environment = game.world_environment.environment
 	var key: DirectionalLight3D = game.arena_key_light
 	if saved.is_empty():
@@ -347,9 +361,10 @@ func _process(delta: float) -> void:
 	var toward := light_direction(hour)
 	key.global_basis = Basis.looking_at(-toward, Vector3.UP if absf(toward.y) < 0.98 else Vector3.FORWARD)
 	key.light_color = day.sun.lerp(Color(0.75, 0.8, 0.9), gloom * 0.7)
-	key.light_energy = day.power * (1.0 - gloom * 0.72) + flash * 1.2
+	var shade_ := lerpf(profile.get("day", 1.0), 1.0, night)      # pale districts burn out in full sun
+	key.light_energy = day.power * shade_ * (1.0 - gloom * 0.72) + flash * 1.2
 	environment.ambient_light_color = ambient.lerp(Color(0.8, 0.85, 1.0), flash * 0.6)
-	environment.ambient_light_energy = day.fill * (1.0 - sky.rain * 0.08) * lerpf(1.0, profile.lift, night) + flash * 0.7
+	environment.ambient_light_energy = day.fill * (1.0 - sky.rain * 0.08) * lerpf(1.0, profile.lift, night) * shade_ + flash * 0.7
 	# Rooms are lit by their own lamps, not by the night: inside four walls the blue fill gives way
 	# to lamplight thrown back off the walls.
 	indoors = lerpf(indoors, _enclosed(delta), 1.0 - exp(-delta * 3.0))
@@ -379,7 +394,7 @@ func _process(delta: float) -> void:
 	# Lamps, signs and windows come on as the daylight goes. Indoors they are always on.
 	var glow := lerpf(0.35, 1.3, dark)
 	for entry: Array in glows:
-		entry[0].emission_energy_multiplier = entry[1] * glow
+		entry[0].emission_energy_multiplier = entry[1] * (1.3 * smoothstep(0.1, 0.75, dark) if entry[0].has_meta("street_light") else glow)
 	for entry: Array in lamps:
 		if is_instance_valid(entry[0]):
 			entry[0].light_energy = entry[1] * (1.0 if entry[2] else lerpf(0.12, 1.35, dark))
