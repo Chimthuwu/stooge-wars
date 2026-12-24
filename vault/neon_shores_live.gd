@@ -3,6 +3,7 @@ extends "res://vault/live.gd"
 # the club lights, the watching eye over the hotels, and the sounds. Cosmetic only.
 
 const SEA := -1.2
+const Rail := preload("res://rail/lines.gd")
 
 var surge := 0.0
 var neon: ShaderMaterial      # every tube and lamp poured by the city kit
@@ -16,7 +17,7 @@ var club_lamps: Array[OmniLight3D] = []
 
 func setup():
 	var builder = preload("res://arena_builder.gd")
-	coaches(7, Color("7cecff"))
+	Rail.install(self, game, "neon")      # the Bayside monorail: a real train, rideable (rail/)
 	water_plane(Vector3(0, SEA, 352), Vector2(1100, 400), Color("17607a"), Color("ffb58c"))
 	_foam(builder)
 	# The eye over the hotels, in its ring.
@@ -195,7 +196,6 @@ func _process(delta):
 	var t: float = game.mp.match_clock
 	halo.rotation.z = t * 0.065
 	pupil.material_override.set_shader_parameter("open", smoothstep(0, 0.5, absf(fposmod(t, 13) - 6.5)))
-	run_convoy(t + 12.0, 29.0, 31.0, 298.0, 24.0, -156.0)
 	water_shader.set_shader_parameter("clock", t)
 	water_shader.set_shader_parameter("beacon", Vector3(0, 14, 520))
 	water_shader.set_shader_parameter("strength", 1.0)
