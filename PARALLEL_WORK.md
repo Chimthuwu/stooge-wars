@@ -37,6 +37,9 @@ Not touching: `game.gd`, `mp.gd`, `civilians.gd`, `gore.gd`, `corpse.gd`, `bot.g
 - Temporary runtime changes: none.
 - **Export: deferred.** Agent C's environment pass is uncommitted in the working tree and an export would ship it half-done. Whoever exports after C finishes: note the shortcut check.
 
+**Vehicle liveries (2026-12-25, `908390d`):** cosmetic paint for the hover vehicles. New: `livery/`, `art/liveries/`, `docs/liveries/`, `tools/livery_*`, `tools/garage_shot.gd`. Small hooks in `arena_vehicles.gd` (`set_look`, `paint_mat`, `pad_colour`), `racing/director.gd` (`looks`, `_give_looks`, `lv` on the pick and state messages), `menu.gd` (`Garage.rows`/`Garage.panel` on the race page) and `tools/run_tests.sh` (`livery_check livery_menu_check` appended). Nothing in handling reads a look. Agent B/C: spawn entries in `vehicle_spawns` may carry an optional `"look"`; without it a vehicle is painted from its map and index.
+- **Export: still deferred.** The working tree holds Agent C's uncommitted Redline City work (`vault/redline_city.gd` did not parse at the last check). Whoever exports after C finishes: note the shortcut check.
+
 ---
 
 ## Agent B: Zombie Apocalypse
