@@ -63,7 +63,7 @@ static func buffer(parent: Node3D, x: float, dir: float, floor_y: float, z: floa
 
 # spec: stop (index in train.stops), x0, x1, y (platform top = train floor), side (+1 platform at +z of the
 # track, -1 at -z), edge (z of the platform's existing edge nearest the track, or == near to add none),
-# back (z of its far edge), canopy, access_x (where people come up), style {accent, sign, ink}, name.
+# back (z of its far edge), canopy, access_x and access_z (where people come up), style {accent, sign, ink}, name.
 # Returns {cache: Vector3 (a spot inside the maintenance room), seats: n}.
 static func fit(parent: Node3D, train, spec: Dictionary) -> Dictionary:
 	var side: float = float(spec.side)
@@ -193,12 +193,14 @@ static func fit(parent: Node3D, train, spec: Dictionary) -> Dictionary:
 		Builder.add_detail(node, "VendingFront", Vector3(vx, y + 1.1, rear - side * 1.0 + side * 0.36), Vector3(0.7, 1.1, 0.03), _mat(Color("fff2d0"), 0.0, 0.5, 1.2))
 	if spec.has("access_x"):
 		var gx: float = float(spec.access_x)
-		for k in 3:
-			var gz: float = row + (k - 1) * 1.3
-			Builder.add_box(node, "GatePost", Vector3(gx, y + 0.5, gz - 0.45), Vector3(0.3, 1.0, 0.1), steel)
-			Builder.add_box(node, "GatePost", Vector3(gx, y + 0.5, gz + 0.45), Vector3(0.3, 1.0, 0.1), steel)
-			Builder.add_detail(node, "GateLight", Vector3(gx, y + 1.05, gz), Vector3(0.12, 0.06, 0.12), _mat(Color("3aff9a"), 0.0, 0.5, 2.0))
-		_label(node, "TICKET GATES  •  TAP IN / TAP OUT", Vector3(gx, y + 2.6, row), -PI * 0.5, 0.0034, Color("8affea"), 48)
+		# Lanes 1.4 m clear: a fighter has to walk through without lining up.
+		var lanes := 3 if depth > 5.5 else 1
+		var gz: float = spec.get("access_z", row)
+		for k in lanes + 1:
+			Builder.add_box(node, "GatePost", Vector3(gx, y + 0.5, gz + (k - lanes * 0.5) * 1.5), Vector3(0.3, 1.0, 0.1), steel)
+		for k in lanes:
+			Builder.add_detail(node, "GateLight", Vector3(gx, y + 1.05, gz + (k + 0.5 - lanes * 0.5) * 1.5), Vector3(0.12, 0.06, 0.12), _mat(Color("3aff9a"), 0.0, 0.5, 2.0))
+		_label(node, "TICKET GATES  •  TAP IN / TAP OUT", Vector3(gx, y + 2.6, gz), -PI * 0.5, 0.0034, Color("8affea"), 48)
 	# Maintenance room against the back, door on the platform end, with a locker and a crate.
 	var rx: float = x1 - 12.0
 	var rw := 4.0

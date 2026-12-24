@@ -47,32 +47,61 @@ static func _links(edges: Array) -> Dictionary:
 		_known.pop_back()
 	return links
 
-# Dijkstra over the map's edges. Returns the node ids from `from_id` to `to_id`, inclusive.
+# The shortest way over the map's edges (A*: the straight line to the goal never overstates what is left, so
+# the way found is as short as any). Returns the node ids from `from_id` to `to_id`, inclusive.
 static func route(nodes: Dictionary, edges: Array, from_id: String, to_id: String, blocked: Array = []) -> Array:
 	if not nodes.has(from_id) or not nodes.has(to_id):
 		return []
 	var links := _links(edges)
+	var goal: Vector3 = nodes[to_id]
 	var costs := {from_id: 0.0}
 	var previous := {}
-	var pending: Array = [from_id]
-	while not pending.is_empty():
-		var best_index := 0
-		for index in range(1, pending.size()):
-			if float(costs[pending[index]]) < float(costs[pending[best_index]]):
-				best_index = index
-		var current: String = pending.pop_at(best_index)
+	var done := {}
+	# A binary heap of [cost so far + straight line, id].
+	var heap: Array = [[(nodes[from_id] as Vector3).distance_to(goal), from_id]]
+	while not heap.is_empty():
+		var top: Array = heap[0]
+		var last: Array = heap.pop_back()
+		var size := heap.size()
+		if size > 0:
+			var at := 0
+			while true:
+				var child := at * 2 + 1
+				if child >= size:
+					break
+				if child + 1 < size and heap[child + 1][0] < heap[child][0]:
+					child += 1
+				if heap[child][0] >= last[0]:
+					break
+				heap[at] = heap[child]
+				at = child
+			heap[at] = last
+		var current: String = top[1]
 		if current == to_id:
 			break
+		if done.has(current):
+			continue
+		done[current] = true
+		var here: Vector3 = nodes[current]
+		var so_far: float = costs[current]
 		for next: String in links.get(current, []):
-			if next.is_empty() or (blocked.has(next) and next != to_id):
+			if next.is_empty() or done.has(next) or (blocked.has(next) and next != to_id):
 				continue
-			var current_pos: Vector3 = nodes[current]
-			var next_pos: Vector3 = nodes[next]
-			var cost: float = float(costs[current]) + current_pos.distance_to(next_pos)
+			var there: Vector3 = nodes[next]
+			var cost: float = so_far + here.distance_to(there)
 			if not costs.has(next) or cost < float(costs[next]):
 				costs[next] = cost
 				previous[next] = current
-				if not pending.has(next): pending.append(next)
+				var item := [cost + there.distance_to(goal), next]
+				var spot := heap.size()
+				heap.append(item)
+				while spot > 0:
+					var parent := (spot - 1) >> 1
+					if heap[parent][0] <= item[0]:
+						break
+					heap[spot] = heap[parent]
+					spot = parent
+				heap[spot] = item
 	if not costs.has(to_id):
 		return []
 	var result: Array = [to_id]

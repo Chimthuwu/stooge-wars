@@ -19,7 +19,7 @@ const NEON := {
 		"ads": [["SEASIDE SPA", Color("ff6fa8")], ["TIDE & TWINE", Color("ffb648")], ["AQUARIUM  OPEN LATE", Color("5fe8ff")]],
 	},
 	"station": {"x0": -104.0, "x1": -30.6, "edge": -161.2, "back": -167.6, "side": -1, "canopy": false, "benches": false,
-		"wall": false, "room": false, "machines_x": -99.0, "vending_x": -46.0, "access_x": -38.0, "accent": Color("1fbfd6"), "sign": Color("5fe8ff"), "line": "BAYSIDE"},
+		"wall": false, "room": false, "machines_x": -99.0, "vending_x": -46.0, "access_x": -38.0, "access_z": -164.4, "accent": Color("1fbfd6"), "sign": Color("5fe8ff"), "line": "BAYSIDE"},
 }
 
 # Kickflip District: the commuter line over the south pavement, from one tower portal to the other. One
