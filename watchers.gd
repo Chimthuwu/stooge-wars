@@ -75,7 +75,7 @@ static func haunt(owner_game, parent: Node, map: int, open_world: bool):
 	return made
 
 func _ready() -> void:
-	sky = Eyes.eye(120.0, Color(0.55, 0.95, 0.8))
+	sky = Eyes.celestial(430.0, Color(0.55, 0.95, 0.8))
 	sky.visible = not no_sky
 	add_child(sky)
 
@@ -127,6 +127,11 @@ func _watch(node: MeshInstance3D, camera: Camera3D, delta: float, range_: float)
 	material.set_shader_parameter("open", now * (1.0 - blink))
 	material.set_shader_parameter("gaze", Vector2(clampf(local.x * 0.3, -0.22, 0.22), clampf(local.y * 0.16, -0.1, 0.1)))
 	material.set_shader_parameter("dilate", clampf(1.0 - far / 30.0, 0.1, 1.0))
+	if material.next_pass != null:             # the sky eye's halo moves with its lids and gaze
+		var halo: ShaderMaterial = material.next_pass
+		halo.set_shader_parameter("open", now * (1.0 - blink))
+		halo.set_shader_parameter("gaze", Vector2(clampf(local.x * 0.3, -0.22, 0.22), clampf(local.y * 0.16, -0.1, 0.1)))
+		halo.set_shader_parameter("dilate", clampf(1.0 - far / 30.0, 0.1, 1.0))
 
 # A flat patch of wall in this cell, if it was chosen to have one.
 func _place(key: Vector3i) -> MeshInstance3D:

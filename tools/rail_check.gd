@@ -43,19 +43,30 @@ func place(p: Vector3, yaw: float) -> void:
 func run() -> void:
 	while game.warming or game.game_state != "title":
 		await process_frame
-	line = LINES[OS.get_environment("LINE") if OS.get_environment("LINE") != "" else "neon"]
+	var only := OS.get_environment("LINE")
+	for key in LINES:
+		if only == "" or only == key:
+			print("--- ", key)
+			await run_line(key)
+	if only == "" or only == "lowline":
+		print("--- lowline (the older shuttle, fitted out)")
+		await lowline()
+	print("RESULT rail_check passed=", checks - fail, " failed=", fail)
+	quit(1 if fail or checks == 0 else 0)
+
+func run_line(key: String) -> void:
+	line = LINES[key]
 	side = line.side
 	game.arena_choice = line.map
 	game.mp.bot_count = 0
 	game._build_arena()
 	game._start_match()
 	game.game_state = "playing"
+	game.health = 100
 	await frames(3)
 	var train = game.arena_root.find_child(line.name, true, false)
-	check(train != null, "the train is built")
+	check(train != null, "%s: the train is built" % key)
 	if train == null:
-		print("RESULT rail_check passed=", checks - fail, " failed=", fail)
-		quit(1)
 		return
 	await timetable(train)
 	await structure(train)
@@ -64,9 +75,7 @@ func run() -> void:
 	game.arena_choice = MapCatalog.BRIDGEWORKS
 	game._build_arena()
 	await frames(2)
-	check(not is_instance_valid(train), "the train is freed when the map changes")
-	print("RESULT rail_check passed=", checks - fail, " failed=", fail)
-	quit(1 if fail else 0)
+	check(not is_instance_valid(train), "%s: the train is freed when the map changes" % key)
 
 # ------------------------------------------------------------------ the timetable
 
@@ -287,3 +296,52 @@ func doors_and_death(train) -> void:
 	for i in 300:
 		await physics_frame
 	check(is_instance_valid(train.body) and train.seated < 0, "the train carries on after a death aboard")
+
+# ------------------------------------------------------------------ Lowline's shuttle
+
+func lowline() -> void:
+	game.arena_choice = MapCatalog.LOWLINE
+	game.mp.bot_count = 0
+	game._build_arena()
+	game._start_match()
+	game.game_state = "playing"
+	game.health = 100
+	await frames(3)
+	var metro = game.arena_root.find_child("LowlineMetro", true, false)
+	check(metro != null and metro.carriage != null, "lowline: the shuttle is built")
+	if metro == null:
+		return
+	var fit = metro.carriage.get_node_or_null("Fitout")
+	check(fit != null and fit.seats.size() == 8, "lowline: the carriage is fitted out with eight seats")
+	if fit == null:
+		return
+	game.mp.match_clock = 5.0                                    # at the first station, doors open
+	await frames(6)
+	var now: Dictionary = metro.state(game.mp.match_clock)
+	check(now.station == 0 and now.open > 0.9, "lowline: doors open at the first station")
+	var seat: Dictionary = fit.seats[3]
+	place(metro.carriage.to_global(seat.pos + Vector3(0, 0.0, -signf(seat.pos.z) * 0.6)), 0.0 if seat.pos.z > 0.0 else PI)
+	await frames(4)
+	Input.action_press("use")
+	await frames(2)
+	Input.action_release("use")
+	await frames(3)
+	check(fit.seating.seated == 3, "lowline: the use key sits you on the bench (%d)" % fit.seating.seated)
+	var worst := 0.0
+	var moved := 0.0
+	var from_x: float = metro.carriage.global_position.x
+	for i in 600:                                                # the clock runs on: doors close, it pulls out
+		await physics_frame
+		if fit.seating.seated >= 0:
+			var off: float = game.player.global_position.distance_to(metro.carriage.to_global(seat.pos + Vector3(0, 0.2, 0)))
+			if off > 0.01 and OS.get_environment("RAIL_DEBUG") != "":
+				print("  off ", snappedf(off, 0.001), " at frame ", i, " clock ", snappedf(game.mp.match_clock, 0.01), " x ", snappedf(metro.carriage.global_position.x, 0.01))
+			worst = maxf(worst, off)
+		moved = maxf(moved, absf(metro.carriage.global_position.x - from_x))
+	check(moved > 4.0, "lowline: the shuttle pulled out with you aboard (%.1f m)" % moved)
+	check(fit.seating.seated == 3 and worst < 0.05, "lowline: you stay on your seat while it runs (%.3f m)" % worst)
+	Input.action_press("jump")
+	await frames(2)
+	Input.action_release("jump")
+	await frames(3)
+	check(fit.seating.seated < 0 and game.player.collision_mask == 1, "lowline: jump stands you up")

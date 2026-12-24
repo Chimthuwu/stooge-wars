@@ -2,6 +2,7 @@ extends RefCounted
 # The cellar opens onto a covered platform below the street. The shuttle never crosses a road.
 const Builder := preload("res://arena_builder.gd")
 const Transit := preload("res://transit.gd")
+const Fitout := preload("res://rail/fitout.gd")
 
 static func build(site, crowd) -> void:
 	var concrete := Builder.create_material(Color(0.2, 0.22, 0.24), 0.1, 0.8)
@@ -35,6 +36,9 @@ static func build(site, crowd) -> void:
 	site.root.add_child(train)
 	train.build(steel, concrete, glow)
 	crowd.transit = train
+	# An old suburban carriage: grab straps, worn paint, adverts, seats you can sit in, and the sound of a train.
+	Fitout.attach(train, null, {"line": "LOWLINE", "ends": ["CANTEEN", "EAST"], "accent": Color("d98a2b"), "wear": 0.7,
+		"ads": [["TYRES • BATTERIES", Color("ffdc3a")], ["CANAL BREW", Color("e8453c")]]})
 	site.node("transit_stair_top", Vector3(19, -3.8, -97))
 	site.node("transit_stair_bottom", Vector3(32, -5.8, -97))
 	site.node("transit_west", Vector3(50, -5.8, -97))
