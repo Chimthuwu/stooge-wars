@@ -30,6 +30,8 @@ var game: Node
 var root: Node3D
 var map := 0
 var profile: Dictionary
+var cell := CELL          # the roof map, coarser on a big district
+var origin := ORIGIN
 
 var look := {}              # this frame's hour, weather and wetness, for tests
 var wet := 0.0
@@ -73,6 +75,8 @@ static func attach(to_game: Node, to_root: Node3D, map_index: int) -> Node3D:
 
 func _ready() -> void:
 	profile = Forecast.PROFILES[map]
+	cell = float(profile.get("cell", CELL))
+	origin = profile.get("origin", ORIGIN)
 	process_priority = 50   # after the map's own moving parts
 	sky_material.shader = preload("res://weather/sky.gdshader")
 	sky_material.set_shader_parameter("skyline", 2.0 if map == MapCatalog.NEON_SHORES else 1.0)
@@ -109,9 +113,9 @@ func _physics_process(_delta: float) -> void:
 	query.collision_mask = 1
 	var cast := 0
 	while scan_row < ROWS and cast < RAYS:
-		var z := ORIGIN.y + (scan_row + 0.5) * CELL
+		var z := origin.y + (scan_row + 0.5) * cell
 		for i in COLUMNS:
-			var x := ORIGIN.x + (i + 0.5) * CELL
+			var x := origin.x + (i + 0.5) * cell
 			query.from = Vector3(x, 120.0, z)
 			query.to = Vector3(x, -30.0, z)
 			var hit := space.intersect_ray(query)
@@ -123,8 +127,8 @@ func _physics_process(_delta: float) -> void:
 		_finish()
 
 func cover_at(at: Vector3) -> float:
-	var i := floori((at.x - ORIGIN.x) / CELL)
-	var j := floori((at.z - ORIGIN.y) / CELL)
+	var i := floori((at.x - origin.x) / cell)
+	var j := floori((at.z - origin.y) / cell)
 	if i < 0 or j < 0 or i >= COLUMNS or j >= ROWS:
 		return float(profile.ground)
 	return cover[j * COLUMNS + i]
@@ -143,8 +147,8 @@ func _finish() -> void:
 	_gather()
 	for material: ShaderMaterial in [wet_material, rain_drops.material_override, splashes.material_override]:
 		material.set_shader_parameter("cover_map", cover_texture)
-		material.set_shader_parameter("cover_origin", ORIGIN)
-		material.set_shader_parameter("cover_span", Vector2(COLUMNS, ROWS) * CELL)
+		material.set_shader_parameter("cover_origin", origin)
+		material.set_shader_parameter("cover_span", Vector2(COLUMNS, ROWS) * cell)
 
 func _quad(size: Vector2) -> QuadMesh:
 	var quad := QuadMesh.new()
@@ -182,7 +186,7 @@ func _drips(count: int) -> void:
 			for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 				var low := cover[(j + step.y) * COLUMNS + i + step.x]
 				if high - low > 2.4:
-					edges.append([Vector3(ORIGIN.x + (i + 0.5 + step.x * 0.52) * CELL, high - 0.15, ORIGIN.y + (j + 0.5 + step.y * 0.52) * CELL), high - 0.15 - low, Vector2(absf(step.y), absf(step.x))])
+					edges.append([Vector3(origin.x + (i + 0.5 + step.x * 0.52) * cell, high - 0.15, origin.y + (j + 0.5 + step.y * 0.52) * cell), high - 0.15 - low, Vector2(absf(step.y), absf(step.x))])
 					break
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77 + map
@@ -194,7 +198,7 @@ func _drips(count: int) -> void:
 	many.instance_count = 0 if edges.is_empty() else count
 	for k in many.instance_count:
 		var edge: Array = edges[rng.randi() % edges.size()]
-		var along: Vector2 = edge[2] * rng.randf_range(-0.5, 0.5) * CELL
+		var along: Vector2 = edge[2] * rng.randf_range(-0.5, 0.5) * cell
 		many.set_instance_transform(k, Transform3D(Basis.IDENTITY, edge[0] + Vector3(along.x, 0, along.y)))
 		many.set_instance_custom_data(k, Color(edge[1], 0, 0, 0))
 	drips.multimesh = many

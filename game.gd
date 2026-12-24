@@ -3747,7 +3747,7 @@ func _start_match() -> void:
 		invasion.selection = -1
 		if target == built_choice: mp.refresh()
 	if racing:
-		target = MapCatalog.JURASSIC
+		target = Racing.Circuits.entry(int(race.config.track)).map
 		mp.vehicles_on = true
 		mp.park_survival = false
 	var vehicles: bool = mp.vehicles_on

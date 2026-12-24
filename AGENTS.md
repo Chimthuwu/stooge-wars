@@ -235,6 +235,7 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 
 ## Racing
 
+- **Redline City** (map 16, `vault/redline_city.gd`) is the racing district and also an ordinary arena. Its roads are data in `vault/redline_plan.gd`; change them there and run `tools/redline_check.gd`. `CITY_TO_MOON` is now 17, `JOURNEY` 18, `MapCatalog.VERSION` 14.
 - [docs/racing/RACING.md](docs/racing/RACING.md): the race mode in `racing/`. Flight is switched off only in a race; check it with `tools/race_check.gd` and `python tools/race_room_check.py`.
 
 ## Vehicles

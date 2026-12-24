@@ -7,7 +7,7 @@ extends Node
 # game, and applies what the host sends back. Room messages ride on the relay's "ia" (host) and "ih"
 # (anyone) envelopes, marked "race", so the server needs no change.
 
-const Circuit := preload("res://racing/jurassic_circuit.gd")
+const Circuits := preload("res://racing/circuits.gd")
 const State := preload("res://racing/state.gd")
 const Driver := preload("res://racing/driver.gd")
 const Dressing := preload("res://racing/dressing.gd")
@@ -33,7 +33,7 @@ const DINO_CLEAR := 20.0          # no animal stands or walks closer to the line
 var game
 var armed := false               # the menu asked for the next start to be a race
 var active := false
-var config := {"laps": 3, "bots": 3, "skill": 1, "combat": false}
+var config := {"laps": 3, "bots": 3, "skill": 1, "combat": false, "track": 0}
 var kind := "car"                # what you drive
 var picks := {}                  # peer id -> their choice
 var track
@@ -92,12 +92,12 @@ func begin() -> void:
 	if not saved.is_empty():
 		_end()
 	var mp = game.mp
-	if manager() == null or not game.arena_info.has("terrain"):
-		push_warning("Racing needs the island and its vehicles")
+	if manager() == null or game.arena_choice != Circuits.entry(int(config.track)).map:
+		push_warning("Racing needs the track's map and its vehicles")
 		return
 	active = true
 	saved = {"bots": mp.bot_count, "teams": mp.teams_mode}
-	track = Circuit.make(game.arena_info.terrain)
+	track = Circuits.make(int(config.track), game.arena_info)
 	state = State.new()
 	state.setup(track, int(config.laps))
 	phase = "wait"
@@ -118,7 +118,7 @@ func begin() -> void:
 	_fill_field()
 	_place_items()
 	dressing = Dressing.new()
-	dressing.build(game.arena_root, track, state.gates, items)
+	dressing.build(game.arena_root, track, state.gates, items, Circuits.branches(int(config.track)), Circuits.entry(int(config.track)).name)
 	_clear_animals()
 	_clear_road()
 	if game.arena_info.has("traffic"):
@@ -400,7 +400,8 @@ func _run(delta: float) -> void:
 			continue
 		if state.racers[id].finish < 0.0 and not state.racers[id].out:
 			state.advance(id, v.global_position, clock)
-			if v.global_position.y < 1.0 or v.global_position.y < track.at(state.racers[id].s).y - 40.0:
+			# Off a deck or through the world: there is no driving back up.
+			if v.global_position.y < -4.0 or v.global_position.y < track.at(state.racers[id].s).y - 7.0:
 				request_recover(id)
 		if bool(config.combat) and phase == "racing":
 			_take_items(id, v, info)
@@ -761,11 +762,12 @@ func _list(v: Vector3) -> Array:
 	return [snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)]
 
 func _config_list() -> Array:
-	return [int(config.laps), int(config.bots), int(config.skill), int(bool(config.combat))]
+	return [int(config.laps), int(config.bots), int(config.skill), int(bool(config.combat)), int(config.track)]
 
 func _take_config(list) -> void:
-	if list is Array and list.size() == 4:
-		config = {"laps": clampi(int(list[0]), 1, 9), "bots": clampi(int(list[1]), 0, 9), "skill": clampi(int(list[2]), 0, 2), "combat": int(list[3]) == 1}
+	if list is Array and list.size() == 5:
+		config = {"laps": clampi(int(list[0]), 1, 9), "bots": clampi(int(list[1]), 0, 9), "skill": clampi(int(list[2]), 0, 2), "combat": int(list[3]) == 1,
+			"track": clampi(int(list[4]), 0, Circuits.LIST.size() - 1)}
 
 # In a racing room before the start: the host shares its rules, everyone else their vehicle.
 func _lobby(delta: float) -> void:

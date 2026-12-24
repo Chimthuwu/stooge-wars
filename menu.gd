@@ -648,7 +648,7 @@ func _main_page() -> void:
 	var invasion := _entry("INVASION", "SOLO SURVIVAL   /   CHOOSE MAP", func(): open("invasion"), ACID)
 	invasion.name = "INVASION"
 	_entry("ZOMBIE APOCALYPSE", "SOLO OR ONLINE", func(): open("zombie"), ACID)
-	var racing := _entry("RACING", "JURASSIC ISLAND", func():
+	var racing := _entry("RACING", "FOUR TRACKS", func():
 		if game.mp.connected():
 			game.mp.leave()
 		open("racing"), ACID)
@@ -1825,6 +1825,7 @@ func _start_invasion(id: int) -> void:
 # ---------------------------------------------------------------- racing
 
 const RaceDriver := preload("res://racing/driver.gd")
+const RaceTracks := preload("res://racing/circuits.gd")
 const RaceVehicles := preload("res://arena_vehicles.gd")
 
 # The race setup, alone or in a room. In a room the host sets the rules and each picks a vehicle.
@@ -1835,14 +1836,17 @@ func _race_page() -> void:
 	if mp.connected():
 		_title("ROOM " + mp.room.to_upper(), 34, "%d %s HERE  •  %s" % [mp.player_count(), "PLAYER" if mp.player_count() == 1 else "PLAYERS", "YOU HOST" if host else "THE HOST SETS THE RACE"], ARENA)
 	else:
-		_title("RACING", 48, "Three kilometres of dinosaur park. Flight is switched off.", ACID)
+		_title("RACING", 48, "Flight is switched off.", ACID)
 	if not note.is_empty():
 		_label(column, note, 16, ARENA)
-	_card(column, "map_card", MapCatalog.JURASSIC, "TRACK", "PARK LOOP", "Jurassic Island: main straight, rock gallery, tidal bridge, East Dock, power station, Main Gate.", func(): pass, 92)
 	var config: Dictionary = race.config
+	var chosen: Dictionary = RaceTracks.entry(int(config.track))
+	_card(column, "map_card", chosen.map, "TRACK", chosen.name, chosen.about, func(): pass, 92)
 	var change := func(key: String, value):
 		race.config[key] = value
 		open(page)
+	_choice("race_track", "TRACK", chosen.name, func(step):
+		change.call("track", posmod(int(config.track) + step, RaceTracks.LIST.size())), host, ARENA)
 	_choice("race_rules", "RULES", "COMBAT RACE" if config.combat else "STREET RACE", func(_step):
 		change.call("combat", not config.combat), host, ARENA if config.combat else ACID)
 	var kinds: Array = RaceVehicles.SPECS.keys()
@@ -1861,7 +1865,7 @@ func _race_page() -> void:
 	if host:
 		var go := _primary("START RACE", func():
 			race.armed = true
-			_launch("PARK LOOP", game._start_match), ARENA)
+			_launch(chosen.name, game._start_match), ARENA)
 		go.name = "start"
 		go.disabled = mp.connected() and not mp.can_start()
 		go.grab_focus()
@@ -1877,7 +1881,7 @@ const GOLD_WAIT := Color(1.0, 0.82, 0.2)
 
 func _race_results_page() -> void:
 	var race = game.race
-	_title("RESULTS", 56, "PARK LOOP  •  %s" % ("COMBAT RACE" if race.config.combat else "STREET RACE"), GOLD_WAIT)
+	_title("RESULTS", 56, RaceTracks.entry(int(race.config.track)).name + "  •  %s" % ("COMBAT RACE" if race.config.combat else "STREET RACE"), GOLD_WAIT)
 	_label(column, "PLACE    RACER    TIME    /    BEST LAP", 13, DIM, true)
 	for row in race.results():
 		_label(column, "%s    %s    %s    /    %s" % [row[0], row[1], row[2], row[3]], 18, GOLD_WAIT if row[4] else BONE, true)
@@ -2105,7 +2109,7 @@ func _multiplayer_page() -> void:
 	var cooping: bool = mp_kind == "coop"
 	var racing: bool = mp_kind == "race"
 	_title("RACING" if racing else "ZOMBIE APOCALYPSE" if mp_kind=="zombie" else "ALIEN INVASION" if cooping else ("FREE ROAM" if roam else "MULTIPLAYER ARENA"), 40,
-		"Race the park with friends. Up to 6 players, plus computer racers." if racing else "Survive the waves together. Up to 6 players." if cooping else ("The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players."),
+		"Race with friends. Up to 6 players, plus computer racers." if racing else "Survive the waves together. Up to 6 players." if cooping else ("The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players."),
 		ACID if cooping else kind_color(roam))
 	if not game.mp.problem.is_empty():
 		_label(column, game.mp.problem, 16, ARENA, true)
@@ -2144,8 +2148,8 @@ func _multiplayer_page() -> void:
 	var world := roam
 	_label(column, "IF YOU ARE MAKING IT, IT PLAYS", 13, DIM, true)
 	if racing:
-		new_map = MapCatalog.JURASSIC
-		_label(column, "PARK LOOP  •  JURASSIC ISLAND", 17, ACID)
+		new_map = RaceTracks.entry(int(game.race.config.track)).map
+		_label(column, "REDLINE CITY  +  JURASSIC ISLAND  •  THE HOST PICKS THE TRACK", 15, ACID)
 	elif mp_kind=="zombie":
 		new_map=preload("zombie_maps.gd").provider_for(zombie_map_id).catalog_index
 		_label(column,MapCatalog.NAMES[new_map],17,ACID)
@@ -2570,7 +2574,7 @@ func _pause_page() -> void:
 	_title("PAUSED", 56, note)
 	_label(column, ("ROOM %s  •  " % mp.room.to_upper() if mp.connected() else "") + map_label(game.arena_choice), 15, kind_color(world).lightened(0.25), true)
 	if game.race.active:
-		_label(column, "%s   /   PARK LOOP   /   %d %s" % ["COMBAT RACE" if game.race.config.combat else "STREET RACE", int(game.race.config.laps), "LAP" if int(game.race.config.laps) == 1 else "LAPS"], 16, ACID, true)
+		_label(column, "%s   /   %s   /   %d %s" % ["COMBAT RACE" if game.race.config.combat else "STREET RACE", RaceTracks.entry(int(game.race.config.track)).name, int(game.race.config.laps), "LAP" if int(game.race.config.laps) == 1 else "LAPS"], 16, ACID, true)
 	elif game.invasion.active:
 		_label(column, "INVASION   /   WAVE %d   /   %d KILLS" % [maxi(1, game.invasion.wave), game.invasion.kills], 16, ACID, true)
 	elif not world:

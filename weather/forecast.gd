@@ -35,6 +35,18 @@ const PROFILES := {
 		"odds": {"clear": 5.0, "partly": 3.0, "overcast": 1.5, "rain": 1.0, "storm": 0.5}},
 	MapCatalog.NEON_SHORES: {"id": "neon", "start": 16.5, "first": "partly", "haze": 0.0008, "ground": -1.2, "lift": 1.1, "warm": Color(0.95, 0.38, 0.75),
 		"odds": {"clear": 5.0, "partly": 3.0, "storm": 1.5, "rain": 1.0, "mist": 0.5, "overcast": 0.5}},
+	# A bigger district: the roof map is coarser so that it still covers all of it.
+	MapCatalog.REDLINE_CITY: {"id": "redline", "start": 19.2, "first": "partly", "haze": 0.0007, "ground": -0.0, "lift": 1.35, "warm": Color(1.0, 0.50, 0.55),
+		"cell": 3.4, "origin": Vector2(-544.0, -476.0),
+		"floods": [
+			[Vector3(-398, 8.4, 76), 34.0, 9.0, Color(1.0, 0.25, 0.65), true], [Vector3(-366, 8.4, 160), 30.0, 8.0, Color(0.3, 0.85, 1.0), true],
+			[Vector3(-37, 6.2, 252), 24.0, 7.0, Color(0.9, 0.94, 1.0), true], [Vector3(6, 6.2, 252), 24.0, 7.0, Color(1.0, 0.8, 0.9), true],
+			[Vector3(49, 6.2, 252), 24.0, 7.0, Color(0.85, 1.0, 0.92), true], [Vector3(-150, 6.6, 250), 36.0, 8.0, Color(0.95, 0.9, 1.0), true],
+			[Vector3(226, 5.0, 196), 44.0, 8.0, Color(0.8, 1.0, 0.75), false], [Vector3(-250, 9.0, -316), 34.0, 8.0, Color(0.7, 0.4, 1.0), false],
+			[Vector3(-130, 9.0, -316), 34.0, 8.0, Color(1.0, 0.5, 0.3), false], [Vector3(368, 7.4, -95), 26.0, 7.0, Color(1.0, 0.75, 0.4), true],
+			[Vector3(380, 20.0, -150), 46.0, 12.0, Color(1.0, 0.72, 0.35), false], [Vector3(232, 4.4, -20), 36.0, 6.0, Color(0.55, 0.85, 1.0), true],
+		],
+		"odds": {"clear": 3.0, "partly": 3.0, "overcast": 1.0, "rain": 2.0, "storm": 1.5, "mist": 0.5}},
 }
 
 static func has(map: int) -> bool:

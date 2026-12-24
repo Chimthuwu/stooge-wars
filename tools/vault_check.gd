@@ -37,7 +37,7 @@ func run():
 		await process_frame
 	check(g.arena_builds==count and g.arena_choice==0,"30 selections leave active world alone")
 	check(menu.find_child("collection_forward",true,false)==null,"no collection filter on the arena page")
-	check(menu._step_map(11,1)==MapCatalog.KICKFLIP_DISTRICT and menu._step_map(MapCatalog.BRIDGEWORKS,-1)==MapCatalog.JURASSIC and menu.maps_of(false).size()==MapCatalog.ARENA_COUNT,"the arena list runs through every map")
+	check(menu._step_map(11,1)==MapCatalog.KICKFLIP_DISTRICT and menu._step_map(MapCatalog.BRIDGEWORKS,-1)==MapCatalog.REDLINE_CITY and menu.maps_of(false).size()==MapCatalog.ARENA_COUNT,"the arena list runs through every map")
 	g._start_match()
 	menu.open("main")
 	await ticks(5)

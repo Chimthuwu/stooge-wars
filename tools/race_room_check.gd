@@ -43,8 +43,10 @@ func run():
 		return
 	var mp = g.mp
 	var race = g.race
-	g._set_arena(MapCatalog.JURASSIC)
-	mp.join("race-test", "", MapCatalog.JURASSIC)
+	var chosen := int(OS.get_environment("TRACK")) if OS.has_environment("TRACK") else 3
+	var room_map: int = preload("res://racing/circuits.gd").entry(chosen).map
+	g._set_arena(room_map)
+	mp.join("race-test", "", room_map)
 	mp.racing = true
 	if not await _until(func(): return mp.connected() and not mp.peers.is_empty(), 120.0):
 		_check(false, "both joined")
@@ -54,7 +56,7 @@ func run():
 	var tag := "HOST" if host else "GUEST"
 	g.screen.open("play")
 	if host:
-		race.config = {"laps": 1, "bots": 2, "skill": 1, "combat": true}
+		race.config = {"laps": 1, "bots": 2, "skill": 1, "combat": true, "track": chosen}
 		await _wait(4.0)
 		_check(race.picks.values().has("bike"), "the host hears the other player's vehicle")
 		race.armed = true

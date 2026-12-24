@@ -4,7 +4,6 @@ extends RefCounted
 # gantry, checkpoint lamps, a jump ramp and barriers across the roads that leave the lap.
 
 const ArenaBuilder := preload("res://arena_builder.gd")
-const Routes := preload("res://jurassic/routes.gd")
 
 const ITEM_COLOURS := {"boost": Color(1.0, 0.75, 0.1), "repair": Color(0.25, 1.0, 0.4), "rockets": Color(1.0, 0.25, 0.2), "shield": Color(0.3, 0.7, 1.0)}
 
@@ -73,7 +72,7 @@ func _box(size: Vector3, material: Material) -> BoxMesh:
 	mesh.material = material
 	return mesh
 
-func build(parent: Node3D, circuit, gates: PackedFloat32Array, items: Array) -> Node3D:
+func build(parent: Node3D, circuit, gates: PackedFloat32Array, items: Array, roads: Array, title: String) -> Node3D:
 	track = circuit
 	root = Node3D.new()
 	root.name = "RaceDressing"
@@ -110,10 +109,10 @@ func build(parent: Node3D, circuit, gates: PackedFloat32Array, items: Array) -> 
 	_many(_box(Vector3(0.16, 1.1, 0.16), _flat(Color(0.12, 0.1, 0.08))), posts)
 	_many(_box(Vector3(0.24, 0.18, 0.24), _flat(Color(1.0, 0.6, 0.1), 2.2)), caps)
 	_boards()
-	_gantry()
+	_gantry(title)
 	_gates(gates)
 	_ramp()
-	_barriers()
+	_barriers(roads)
 	item_nodes.clear()
 	for item in items:
 		item_nodes.append(_item(item))
@@ -138,7 +137,7 @@ func _boards() -> void:
 				piece.basis = basis * Basis(Vector3.BACK, -arm * turn * 0.72)
 		s += 3.0
 
-func _gantry() -> void:
+func _gantry(title: String) -> void:
 	var yaw := _yaw(0.0)
 	var dark := _flat(Color(0.07, 0.08, 0.09))
 	var half: float = track.half_width
@@ -147,7 +146,7 @@ func _gantry() -> void:
 	ArenaBuilder.add_detail(root, "GantryBeam", _edge(0.0, 0.0, 8.4), Vector3(half * 2.0 + 4.4, 1.7, 0.7), dark, Vector3(0, yaw, 0))
 	for face in [0.0, PI]:
 		var text := Label3D.new()
-		text.text = "STOOGE GRAND PRIX" if face == 0.0 else "JURASSIC ISLAND"
+		text.text = "STOOGE GRAND PRIX" if face == 0.0 else title
 		text.font_size = 110
 		text.pixel_size = 0.011
 		text.modulate = Color(1.0, 0.86, 0.2)
@@ -216,12 +215,12 @@ func _longest_straight() -> float:
 	return best
 
 # Wherever a road leaves the lap, close its mouth.
-func _barriers() -> void:
+func _barriers(roads: Array) -> void:
 	var yellow := _flat(Color(0.95, 0.7, 0.05), 0.3)
 	var dark := _flat(Color(0.08, 0.08, 0.08))
 	var placed: Array = []
 	var limit: float = track.half_width + 8.0
-	for road in Routes.ROADS:
+	for road in roads:
 		for i in road.size() - 1:
 			var a := Vector2(road[i].x, road[i].z)
 			var b := Vector2(road[i + 1].x, road[i + 1].z)
@@ -235,6 +234,9 @@ func _barriers() -> void:
 					continue
 				var at := q if there >= limit else p
 				if placed.any(func(o): return o.distance_to(at) < 16.0):
+					continue
+				# A street passing under or over the race is not a turning off it.
+				if absf(track.at(track.project(Vector3(at.x, 0, at.y)).s).y - float(road[i].y)) > 4.0:
 					continue
 				placed.append(at)
 				var way := (q - p).normalized()

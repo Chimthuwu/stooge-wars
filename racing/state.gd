@@ -41,7 +41,7 @@ func advance(id: int, pos: Vector3, clock: float) -> String:
 	var before: float = track.gap(gate, r.s)
 	var after: float = track.gap(gate, here.s)
 	r.s = here.s
-	if not (before < 0.0 and after >= 0.0 and after - before < CP_WINDOW and absf(here.lateral) < CP_HALF_WIDTH):
+	if not (before < 0.0 and after >= 0.0 and after - before < CP_WINDOW and absf(here.lateral) < CP_HALF_WIDTH and absf(pos.y - track.at(here.s).y) < 8.0):
 		return ""
 	var event := "gate"
 	if r.next == 0:

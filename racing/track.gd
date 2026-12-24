@@ -45,6 +45,41 @@ func build(control: Array, corners: Array, height: Callable, start: Vector2) -> 
 		var p: Vector2 = (turned[at_index] as Vector2).lerp(turned[(at_index + 1) % turned.size()], clampf((want - walked) / maxf(seg, 0.001), 0.0, 1.0))
 		points.append(Vector3(p.x, height.call(p.x, p.y), p.y))
 
+# A closed line that already has its shape and heights: lay it out evenly from the point nearest `start`.
+func build_path(path: PackedVector3Array, start: Vector2) -> void:
+	var first := 0
+	for i in path.size():
+		if Vector2(path[i].x, path[i].z).distance_squared_to(start) < Vector2(path[first].x, path[first].z).distance_squared_to(start):
+			first = i
+	var turned: Array = []
+	# Begin at the start line itself, not merely at the nearest point of a long straight.
+	var a := path[(first - 1 + path.size()) % path.size()]
+	var b := path[(first + 1) % path.size()]
+	var on := Geometry3D.get_closest_point_to_segment(Vector3(start.x, path[first].y, start.y), a, b)
+	var after := on.distance_squared_to(b) < path[first].distance_squared_to(b)
+	turned.append(on)
+	for k in path.size():
+		var i := (first + k + (1 if after else 0)) % path.size()
+		if path[i].distance_to(on) > 0.3:
+			turned.append(path[i])
+	var total := 0.0
+	for i in turned.size():
+		total += (turned[i] as Vector3).distance_to(turned[(i + 1) % turned.size()])
+	var count := maxi(8, int(round(total / STEP)))
+	step = total / count
+	length = total
+	points = PackedVector3Array()
+	var at_index := 0
+	var walked := 0.0
+	for k in count:
+		var want := k * step
+		var seg := (turned[at_index] as Vector3).distance_to(turned[(at_index + 1) % turned.size()])
+		while walked + seg < want and at_index < turned.size() - 1:
+			walked += seg
+			at_index += 1
+			seg = (turned[at_index] as Vector3).distance_to(turned[(at_index + 1) % turned.size()])
+		points.append((turned[at_index] as Vector3).lerp(turned[(at_index + 1) % turned.size()], clampf((want - walked) / maxf(seg, 0.001), 0.0, 1.0)))
+
 func _dense(control: Array, every: float) -> Array:
 	var out: Array = []
 	for i in control.size():
