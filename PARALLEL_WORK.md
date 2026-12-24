@@ -37,6 +37,7 @@ Not touching: `mp.gd`, `bot.gd`, `civilians.gd`, `arena_builder.gd`, `arena_art.
 - **Redline City is delivered** (commit: see `git log`, "Redline City"). Agent B may integrate with it: map index `MapCatalog.REDLINE_CITY`, walking graph in `arena_info.nav_nodes`/`nav_edges`, civilians under `Vault/redline_city/RedlineCivilians`. It has no zombie support of its own.
 - Also touched: `AGENTS.md` (one line under Racing), `tools/vault_check.gd` (the last arena is now Redline City), `tools/run_tests.sh`.
 - Known before my change, not mine: `vault_check` fails "one match with bots" and "lift grounded height" on Orbital Siege.
+- Production export done from `64bc9bf` on 2026-12-24 16:15, shortcut verified. Export again after your own work is committed.
 - Temporary runtime changes: none.
 
 ---
