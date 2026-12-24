@@ -99,6 +99,10 @@ static func upstairs(s, kit, crowd) -> void:
 		var x := -112.6 + i * 8.64 + 6.4
 		n.path(s, [Vector3(-104 if i < 1 else (-91.0 if i < 3 else -78.0), 5.2, -63), Vector3(x, 5.2, -63.8), Vector3(x - 0.8, 5.2, -70.5)])
 	s.pickups.append({"kind": "nailer", "pos": Vector3(-91.4, 5.8, -70.0), "fixed": true})
+	# One within reach of each place the ring road drops people.
+	for p: Array in [["laser", -242.7, 0], ["shotgun", 30.7, 122], ["lightning", -36, -66], ["grenade", 246.8, 27]]:
+		s.pickups.append({"kind": p[0], "pos": Vector3(p[1], 1.0, p[2]), "fixed": true})
+	s.pickups.append({"kind": "arc", "pos": Vector3(181, 6.0, -83), "fixed": true})
 	# Azure's two blades.
 	var white: StandardMaterial3D = n.stucco(s, Color("e8ecf6"))
 	var tile: StandardMaterial3D = D.tex(s, "res://art/neon/mosaic.png", Color("ffffff"), 3.0)

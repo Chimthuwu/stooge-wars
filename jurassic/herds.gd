@@ -144,7 +144,7 @@ func can_move(a, point):
 	var gap = point.distance_to(h.centre)
 	if gap>h.radius and gap>=a.position.distance_to(h.centre): return false
 	# Street packs can follow people inside. Large animals stay clear of interiors.
-	for site in [Vector3(0,32,0), Vector3(-369,32,5), Vector3(500,48,528)]:
+	for site in [Vector3(0,32,0), Vector3(-369,32,5), Vector3(521,47.3,528)]:
 		if a.kind==1 and a.number>=47: break
 		var p = point-site
 		if absf(p.x)<(46 if site.x==0 else 14) and absf(p.z)<(25 if site.x==0 else 12): return false

@@ -847,6 +847,11 @@ func _bot_on_foot(bot, plan: Dictionary) -> void:
 	if float(plan.wait) > 0.0 or not game.arena_info.get("large", false):
 		return
 	plan.wait = randf_range(1.0, 2.0)
+	# It walks straight at the vehicle, so a wall in between held it there for the rest of the match.
+	if bot.get("errand") != Vector3.INF and float(bot.get("stuck_time")) >= 3.0:
+		bot.set("errand", Vector3.INF)
+		plan.wait = randf_range(20.0, 30.0)
+		return
 	var target = bot.player
 	if target == null or target == bot.bot or not is_instance_valid(target):
 		bot.set("errand", Vector3.INF)

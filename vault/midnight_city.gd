@@ -599,7 +599,8 @@ static func _loot(s, roads: Array) -> void:
 	for p: Array in [[Vector3(-30, 0.2, -93), "health"], [Vector3(37, 56.2, -330), "health"], [Vector3(-60, 0.2, 306), "health"], [Vector3(321, 7.2, 247), "health"],
 			[Vector3(180, 0.2, 60), "health"], [Vector3(-200, 42.2, -215), "health"], [Vector3(-160, 13.2, 315), "health"], [Vector3(297, 13.2, 30), "health"], [Vector3(230, 17.2, -178.8), "health"],
 			[Vector3(66, 57.7, -314), "sniper"], [Vector3(63, 6.2, -122), "rail"], [Vector3(279, 18.2, 24), "sniper"],
-			[Vector3(330, 1.3, 298), "launcher"], [Vector3(-150, 7.2, 280), "shotgun"]]:
+			[Vector3(330, 1.3, 298), "launcher"], [Vector3(-150, 7.2, 280), "shotgun"],
+			[Vector3(-97.5, 13.2, 344), "plasma"], [Vector3(-163, 0.2, -88), "laser"], [Vector3(190, 0.2, -88), "nailer"], [Vector3(193.4, 0.2, 290), "arc"]]:
 		s.pickups.append({"pos": p[0], "kind": p[1], "fixed": true})
 	for p: Vector3 in [Vector3(-170, 0.2, -93), Vector3(196, 0.2, -93), Vector3(30, 56.2, -330), Vector3(-90, 0.2, 291), Vector3(321, 0.2, 290),
 			Vector3(150, 0.2, 60), Vector3(-270, 0.2, 172), Vector3(-318, 42.2, -215), Vector3(200, 0.2, 290), Vector3(63, 6.2, -114), Vector3(-93, 13.2, 338), Vector3(286, 13.2, 4)]:

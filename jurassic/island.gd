@@ -38,7 +38,7 @@ static func build(root):
 			s.vnode(id,p)
 			if idx%10==0:
 				s.spots.append(p+Vector3.UP*.85)
-			if idx%25==0:
+			if idx%25==12:      # between the gun spots, never on one
 				s.pickups.append({"kind":"health","pos":p+Vector3.UP*.8})
 			idx+=1
 		s.chain(ids)

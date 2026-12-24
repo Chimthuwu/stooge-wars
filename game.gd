@@ -2659,7 +2659,9 @@ func _with_weapons(specs: Array, fighters: int) -> Array:
 		if WEAPON_KINDS.has(spec.kind):
 			have[spec.kind] = int(have.get(spec.kind, 0)) + 1
 			total += 1
-	var spots: Array = arena_info.get("weapon_spots", []).duplicate()
+	# Not on the portal gun: many maps name their first gun spot as its place.
+	var module := _portal_spot()
+	var spots: Array = arena_info.get("weapon_spots", []).filter(func(p): return not module.is_finite() or p.distance_to(module) > 2.5)
 	var need := maxi(weapon_pickup_count(fighters) - total, have.values().count(0))
 	if spots.size() < need:
 		spots.append_array(_spare_spots(specs, spots, need - spots.size()))
@@ -2690,7 +2692,6 @@ func _with_weapons(specs: Array, fighters: int) -> Array:
 		have[kind] = int(have.get(kind, 0)) + 1
 	_spread_guns(list, sequence, need)
 	_spread_supplies(list)
-	var module := _portal_spot()
 	if module != Vector3.INF:
 		list.append({"pos": module, "kind": "portal"})
 	_add_bonus_thumper(list)
@@ -2706,6 +2707,11 @@ const GUN_FILL_MAX := 56
 func _pickup_candidates() -> Array:
 	var space := get_world_3d().direct_space_state
 	var candidates: Array = []
+	var clear := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = 0.2
+	clear.shape = ball
+	var module := _portal_spot()
 	var raw: Array = arena_info.get("weapon_spots", []).duplicate()
 	raw.append_array(arena_info.get("nav_nodes", {}).values())
 	for point in raw:
@@ -2715,6 +2721,10 @@ func _pickup_candidates() -> Array:
 		var at: Vector3 = floor_hit.position + Vector3.UP * 0.7
 		if at.y < void_y + 1.0 or jump_pads.any(func(pad): return pad.pos.distance_to(at) < 2.8) \
 				or Lava.contains(arena_choice, floor_hit.position) or not Ut99Arena.hazard_at(arena_info, floor_hit.position).is_empty():
+			continue
+		# Not inside a counter or a door that a nav point happens to pass, and not on the portal gun.
+		clear.transform.origin = at + Vector3.UP * 0.35
+		if module.is_finite() and module.distance_to(at) < 2.5 or space.intersect_shape(clear, 4).any(func(hit): return hit.collider is StaticBody3D):
 			continue
 		var roofed := not space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.UP * 14.0, 1)).is_empty()
 		candidates.append({"pos": at, "roofed": roofed})
@@ -2734,14 +2744,16 @@ func _spread_guns(list: Array, sequence: Array, given: int) -> void:
 	else:
 		pulses[0].fixed = true
 	var guns: Array = list.filter(func(spec): return WEAPON_KINDS.has(spec.kind)).map(func(spec): return spec.pos)
-	var candidates: Array = _pickup_candidates()
+	# Never on top of a health pack the level already put there.
+	var packs: Array = list.filter(func(spec): return not WEAPON_KINDS.has(spec.kind))
+	var candidates: Array = _pickup_candidates().filter(func(c): return not packs.any(func(spec): return spec.pos.distance_to(c.pos) < 1.5))
 	var nearest := func(p: Vector3, others: Array) -> float:
 		var best := 100000.0
 		for q in others:
 			best = minf(best, p.distance_to(q))
 		return best
 	# The beam first: far from where anyone starts, indoors or high up, never beside another gun.
-	var spawns: Array = arena_info.get("spawns", [])
+	var spawns: Array = arena_info.get("spawn_points", [])
 	var beams: Array = []
 	var span := 0.0
 	for c in candidates:
@@ -2817,7 +2829,7 @@ func _spread_supplies(list: Array) -> void:
 	for c in candidates:
 		for q in taken:
 			span = maxf(span, Vector2(c.pos.x, c.pos.z).distance_to(Vector2(q.x, q.z)))
-	var spawns: Array = arena_info.get("spawns", [])
+	var spawns: Array = arena_info.get("spawn_points", [])
 	var power: Array = list.filter(func(spec): return spec.kind == "flak" or spec.kind == "fury").map(func(spec): return spec.pos)
 	var wanted: Array = []
 	if span >= 160.0:

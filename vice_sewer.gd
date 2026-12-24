@@ -150,7 +150,7 @@ static func build(s) -> void:
 		Builder.add_arena_fill(s.root, Vector3(c.x, -2.5, c.y), Color(1.0, 0.6, 0.25) if i % 2 == 0 else Color("65a8a3"), 21.0)
 		var at := Vector3(c.x + 3.0, FLOOR + 0.8, c.y + 3.0)
 		s.spots.append(at)
-		s.pickups.append({"pos": at, "kind": loot[i]})
+		s.pickups.append({"pos": at, "kind": loot[i], "fixed": loot[i] != "ammo"})
 	# Stairs up, railed round at street level.
 	for i in HOLES.size():
 		var h: Rect2 = HOLES[i]
@@ -252,6 +252,7 @@ static func graph(s) -> void:
 
 static func _conduits(s, pipe: StandardMaterial3D, amber: StandardMaterial3D, slime: StandardMaterial3D) -> void:
 	var dark: StandardMaterial3D = s.m(Color("182224"),0.22,0.69)
+	var lining: StandardMaterial3D = s.m(Color(0.13,0.14,0.12),0.1,0.9)
 	var rust: StandardMaterial3D = s.m(Color("784534"),0.29,0.74)
 	var sea: StandardMaterial3D = s.m(Color("429eaa"),0,0.44,0.78)
 	for axis in 2:
@@ -267,6 +268,17 @@ static func _conduits(s, pipe: StandardMaterial3D, amber: StandardMaterial3D, sl
 						reserved = true
 				if reserved:
 					continue
+				# The walls stand on a 2 m grid, which leaves these tunnels a metre wider each side than their
+				# pipes and rails: a lining brings the wall up to them, stopping short of the round junctions.
+				if axis==0:
+					var x0: float = pos-5.0
+					var x1: float = pos+5.0
+					for chamber: Vector2 in CHAMBERS:
+						if absf(chamber.y-line)<1.0 and absf(chamber.x-pos)<20.0:
+							if chamber.x<pos: x0=maxf(x0,chamber.x+14.0)
+							else: x1=minf(x1,chamber.x-14.0)
+					for side: float in [-1.0,1.0]:
+						s.box(x0,x1,line+side*5.0,line+side*6.0,FLOOR,-1.0,lining)
 				var f := Site.Facade.new(s.root,Vector3(c.x,FLOOR,c.y),PI/2 if axis==0 else 0.0)
 				var light := amber if axis==0 else sea
 				for side: float in [-1,1]:

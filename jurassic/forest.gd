@@ -119,7 +119,7 @@ func build(root,t):
 		if abs(x+56)<11 and abs(z-29)<13: continue
 		if p.distance_to(Vector2(-60,-542))<244 and rng.randf()>.026: continue
 		if abs(x)<56 and abs(z)<57 or abs(x-1180)<76 and abs(z-200)<75: continue
-		if abs(x+780)<46 and abs(z-280)<60 or abs(x-500)<42 and abs(z-528)<37: continue
+		if abs(x+780)<46 and abs(z-280)<60 or abs(x-510)<46 and abs(z-528)<37: continue
 		if abs(x+320)<32 and abs(z)<32 or abs(x+750)<42 and abs(z+280)<42: continue
 		if abs(x-420)<92 and abs(z+56)<92 and rng.randf()>.17: continue
 		var kind=0 if rng.randf()>.35 else 1

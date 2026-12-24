@@ -524,7 +524,8 @@ static func _loot(s) -> void:
 		s.spots.append(p)
 	for p: Array in [[Vector3(30, 0.2, 280), "health"], [Vector3(-120, 0.2, -60), "health"], [Vector3(232, 5.2, 30), "health"], [Vector3(-390, 0.2, 170), "health"],
 			[Vector3(200, 0.2, 200), "health"], [Vector3(-60, 0.2, -185), "health"], [Vector3(232, 10.2, -60), "sniper"], [Vector3(15, 3.2, 108), "rail"],
-			[Vector3(-352, 0.2, 170), "shotgun"], [Vector3(381, 0.2, -205), "launcher"]]:
+			[Vector3(-352, 0.2, 170), "shotgun"], [Vector3(381, 0.2, -205), "launcher"],
+			[Vector3(-7, 0.2, 256), "laser"], [Vector3(303, 0.2, -195), "nailer"], [Vector3(-255, 0.2, 106), "grenade"], [Vector3(238, 0.2, 90), "arc"]]:
 		s.pickups.append({"pos": p[0], "kind": p[1], "fixed": true})
 	for p: Vector3 in [Vector3(0, 0.2, 262), Vector3(-30, 0.2, -36), Vector3(180, 0.2, 130), Vector3(-260, 0.2, 100), Vector3(120, 0.2, -180),
 			Vector3(-335.5, 0.2, 210), Vector3(232, 0.2, 84), Vector3(-200, 0.2, -200), Vector3(290, 0.2, -190), Vector3(-96, 0.2, 250)]:

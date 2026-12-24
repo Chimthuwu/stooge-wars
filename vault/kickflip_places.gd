@@ -613,6 +613,58 @@ static func _shop(s, kit, crowd, rng: RandomNumberGenerator, side: float, z0: fl
 static func drum(s, at: Vector3, radius: float, height: float) -> void:
 	B.add_detail_cylinder(s.root, "Tank", at, radius, radius, height, D().corrugated(s, Color("8d7a6a")))
 
+# A long side wall that faces the street: a plinth, a string course above the paint, and over it bays between
+# brick piers with a steel window or a bricked-up one in each. `x` is the wall's face, `out` which way it looks,
+# `clear` the stretch over the door that carries the name.
+static func brickwork(s, x: float, out: float, z0: float, z1: float, high: float, course: float, clear: Array, brick: Color) -> void:
+	var d := D()
+	var pier: StandardMaterial3D = d.brick(s, brick.lightened(0.12))
+	var stone: StandardMaterial3D = d.concrete(s, Color("a89c8c"))
+	var blind: StandardMaterial3D = d.brick(s, brick.darkened(0.25))
+	var frame: StandardMaterial3D = d.iron(s, Color("39444a"))
+	var glass: StandardMaterial3D = s.m(Color("2c3b46"), 0.5, 0.15)
+	var warm: StandardMaterial3D = s.m(Color("ffcf8a"), 0.0, 0.5, 0.7)
+	var slab := func(za: float, zb: float, ya: float, yb: float, deep: float, mat: StandardMaterial3D) -> void:
+		s.trim(x, x + out * deep, za, zb, ya, yb, mat)
+	for run in [[z0, 56.0], [70.0, z1]]:
+		slab.call(run[0], run[1], 0.0, 0.7, 0.12, stone)
+	slab.call(z0, z1, course - 0.3, course, 0.2, stone)
+	for i in 3:
+		slab.call(z0, z1, high - 0.3 - i * 0.25, high - 0.08 - i * 0.25, 0.42 - i * 0.12, stone if i == 0 else pier)
+	var bays := roundi((z1 - z0) / 7.4)
+	var wide := (z1 - z0) / bays
+	for i in bays + 1:
+		var z := clampf(z0 + i * wide, z0 + 0.45, z1 - 0.45)
+		if z > clear[0] and z < clear[1]:
+			continue
+		slab.call(z - 0.45, z + 0.45, course, high - 0.8, 0.24, pier)
+		if i % 3 == 1:      # rainwater
+			slab.call(z + 0.6, z + 0.82, 0.1, high - 0.9, 0.24, frame)
+			slab.call(z + 0.45, z + 0.97, high - 1.4, high - 0.9, 0.34, frame)
+	var low := course + (0.8 if high > 12.0 else 0.45)
+	var top := high - (1.9 if high > 12.0 else 1.25)
+	for i in bays:
+		var a := z0 + i * wide + 1.5
+		var b := z0 + (i + 1) * wide - 1.5
+		if b > clear[0] and a < clear[1]:
+			continue
+		slab.call(a - 0.2, b + 0.2, low - 0.22, low, 0.26, stone)
+		slab.call(a - 0.2, b + 0.2, top, top + 0.35, 0.14, stone)
+		if i % 4 == 2:
+			slab.call(a, b, low, top, 0.04, blind)
+			continue
+		slab.call(a, b, low, top, 0.05, glass)
+		var panes := 5
+		for j in panes + 1:
+			var z := lerpf(a, b, float(j) / panes)
+			slab.call(z - 0.05, z + 0.05, low, top, 0.12, frame)
+		var rows := 4 if high > 12.0 else 2
+		for j in rows + 1:
+			var y := lerpf(low, top, float(j) / rows)
+			slab.call(a, b, y - 0.05, y + 0.05, 0.12, frame)
+		if i % 2 == 0:      # somebody is in
+			slab.call(lerpf(a, b, 0.2), lerpf(a, b, 0.4), lerpf(low, top, 1.0 / rows), lerpf(low, top, 2.0 / rows), 0.07, warm)
+
 # ---------------------------------------------------------------- the warehouse park
 static func warehouse(s, kit, crowd) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -722,6 +774,8 @@ static func warehouse(s, kit, crowd) -> void:
 		kit.wall(Vector3(x, 9.0, 102.02), Vector3(x + 8.0, 9.0, 102.02), 2, 2 + (x & 1), false)
 		kit.wall(Vector3(x + 8.0, 9.0, 27.98), Vector3(x, 9.0, 27.98), 2, 2, false)
 	painted(s, Vector3(-132, 3.4, 102.0), Vector3(-66, 3.4, 102.0), 0.0, 6, 11.0)
+	brickwork(s, -134.0, -1.0, 28.0, 102.0, 16.0, 7.6, [50.0, 76.0], Color("8a5a4c"))
+	brickwork(s, -28.0, 1.0, 28.0, 102.0, 16.0, 7.6, [50.0, 76.0], Color("8a5a4c"))
 	painted(s, Vector3(-44, 3.4, 102.0), Vector3(-30, 3.4, 102.0), 0.0, 1, 11.0)
 	painted(s, Vector3(-80, 3.4, 28.0), Vector3(-32, 3.4, 28.0), PI, 2, 11.0)
 	for x in [-126.0, -100.0, -74.0, -40.0]:
@@ -935,6 +989,8 @@ static func hall(s, kit, crowd) -> void:
 		kit.wall(Vector3(x, 6.6, 100.02), Vector3(x + 8.0, 6.6, 100.02), 1, 3, false)
 	painted(s, Vector3(118, 3.2, 100.0), Vector3(133, 3.2, 100.0), 0.0, 5, 11.0)
 	painted(s, Vector3(90, 3.2, 100.0), Vector3(104, 3.2, 100.0), 0.0, 7, 11.0)
+	brickwork(s, 88.0, -1.0, 34.0, 100.0, 10.0, 6.9, [50.0, 76.0], Color("6d4756"))
+	brickwork(s, 134.0, 1.0, 34.0, 100.0, 10.0, 6.9, [54.0, 72.0], Color("6d4756"))
 	# The front: marquee over the door.
 	s.box(86.2, 88, 55, 71, 6.0, 6.5, black)
 	s.trim(86.1, 86.2, 55, 71, 6.0, 6.5, pink)

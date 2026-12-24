@@ -337,8 +337,8 @@ static func _station(s) -> void:
 	path(s, [Vector3(STAIR_FOOT, 0.2, STAIR_Z), Vector3(mid_x, RAIL_Y * 0.5, STAIR_Z), Vector3(STAIR_TOP + 0.4, RAIL_Y + 0.2, STAIR_Z)])
 	path(s, [Vector3(STAIR_TOP + 0.4, RAIL_Y + 0.2, STAIR_Z), Vector3(STAIR_TOP + 0.4, RAIL_Y + 0.2, RAIL_Z + 2.7), Vector3(STATION_X + 22.0, RAIL_Y + 0.2, RAIL_Z + 2.7)])
 	s.pickups.append({"kind": "shotgun", "pos": Vector3(STATION_X - 14.0, RAIL_Y + 0.8, RAIL_Z + 2.7), "fixed": true})
-	s.pickups.append({"kind": "health", "pos": Vector3(STATION_X + 16.0, RAIL_Y + 0.8, RAIL_Z + 2.7), "fixed": true})
-	s.spots.append_array([Vector3(STATION_X - 14.0, RAIL_Y + 0.8, RAIL_Z + 2.7), Vector3(STAIR_FOOT + 2.0, 0.8, STAIR_Z - 4.0)])
+	s.pickups.append({"kind": "health", "pos": Vector3(STATION_X + 19.0, RAIL_Y + 0.8, RAIL_Z + 2.7), "fixed": true})
+	s.spots.append_array([Vector3(STATION_X - 4.0, RAIL_Y + 0.8, RAIL_Z + 2.7), Vector3(STAIR_FOOT + 2.0, 0.8, STAIR_Z - 4.0)])
 
 static func _close(s) -> void:
 	tile_boxes(s.root)

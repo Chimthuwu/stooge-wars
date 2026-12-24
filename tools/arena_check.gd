@@ -223,7 +223,8 @@ func _check_pickups(map_index: int, name: String) -> void:
 		if not gun and not kind in KNOWN:
 			bad.append(kind)
 		probe.transform.origin = at + Vector3.UP * 0.35
-		if not _world().intersect_shape(probe, 1).is_empty():
+		# Fixed things only: a dinosaur or a parked car standing there moves on.
+		if _world().intersect_shape(probe, 8).any(func(hit): return not hit.collider is CharacterBody3D):
 			stuck.append("%s %s" % [kind, at])
 		if _floor_below(at, 3.0) == INF:
 			hanging.append("%s %s" % [kind, at])

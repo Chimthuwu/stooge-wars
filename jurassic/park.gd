@@ -16,6 +16,9 @@ var ivory
 var ink
 var terrain
 
+# Beside the road from the south gate, not on it.
+const SUBSTATION=Vector3(521,47.3,528)
+
 func build(s,t):
 	site=s
 	terrain=t
@@ -700,8 +703,10 @@ func coast():
 	rod(fork+Vector3(0,2.6,2.8),fork+Vector3(0,.4,3.4),.08,ink)
 	sign_at(dock+Vector3(0,5,-12),"EAST DOCK   /   02",1.6)
 	# Ranger, cargo, substation and flight operations.
-	for data in [[Vector3(1146,4,165),"CARGO"],[Vector3(500,48,528),"SUBSTATION"],[Vector3(-810,54,257),"FLIGHT OPS"],[Vector3(-369,32,5),"RANGER"]]:
+	for data in [[Vector3(1146,4,165),"CARGO"],[SUBSTATION,"SUBSTATION"],[Vector3(-829,54.4,268),"FLIGHT OPS"],[Vector3(-369,32,5),"RANGER"]]:
 		var p=data[0]
+		# The footing: these stand on slopes.
+		box(p+Vector3.DOWN*1.7,Vector3(25,3.4,22),stone,true)
 		for d in [-1,1]:
 			box(p+Vector3(12*d,4,0),Vector3(.6,8,20),dark,true)
 			box(p+Vector3(8*d,4,10),Vector3(8,8,.6),stone,true)
@@ -714,7 +719,7 @@ func coast():
 		box(p+Vector3(0,4,-10),Vector3(24,8,.6),stone,true)
 		sign_at(p+Vector3(0,6,10.5),data[1],1.1)
 	# The substation's transformers, insulators and pylons.
-	var sub=Vector3(500,48,528)
+	var sub=SUBSTATION
 	for i in 4:
 		var q=sub+Vector3(-15+i*10,0,-14)
 		tube(q+Vector3.UP*1.1,2.1,2.5,2.2,dark)
@@ -799,7 +804,7 @@ func coast():
 	falls.shader=load("res://jurassic/falls.gdshader")
 	falls.set_shader_parameter("grain",site.root.get_meta("grain"))
 	for j in 24:
-		var p=Vector3(-821+j*3,54,222+sin(j)*3)
+		var p=Vector3(-793+j*3,54-j*.12,222+sin(j)*3)
 		for layer in 5:
 			var q=p+Vector3(sin(3*j+layer)*2,layer*11,cos(j+layer)*2)
 			crag(q,Vector3(8+2*sin(j),11+4*cos(j*2+layer),8),cliff,7*j+layer)
@@ -810,7 +815,7 @@ func coast():
 				var stream=tube(p+Vector3(k*.62,22,10.6+sin(k)),.48,.95,45+4*cos(j),ivory)
 				stream.rotation.x=-.074
 				stream.material_override=falls
-			tube(p+Vector3(0,.3,14),6,8,1,ivory)
+			tube(p+Vector3(0,-1.6,14),6,8,4.6,ivory)
 	for i in range(600,680,4):
 		var p=Vector3(i+2,29,64)
 		box(p-Vector3.UP*.57,Vector3(4.02,1.14,16),dark,true).rotation.z=0

@@ -1012,6 +1012,12 @@ static func backyard(k: Kit, w: float, d: float, n: int) -> void:
 		for i in 7:
 			var tall := 0.5 + 0.3 * ((i * 3 + n) % 3)
 			k.box("paint", Vector3(-2.5 + i * 0.82, 2.04 - tall * 0.5, hz * 0.45), Vector3(0.62, tall, 0.02), [Color(0.78, 0.76, 0.72), Color(0.62, 0.24, 0.24), Color(0.24, 0.38, 0.56), Color(0.72, 0.60, 0.28)][(i + n) % 4], false)
+			# Shirts have sleeves and trousers have legs; the rest are towels.
+			if (i + n) % 3 == 0:
+				for s in [-1.0, 1.0]:
+					k.box("paint", Vector3(-2.5 + i * 0.82 + s * 0.33, 1.86, hz * 0.45), Vector3(0.16, 0.34, 0.02), Color(0.62, 0.60, 0.58), false, Vector3(0, 0, s * 0.35))
+			elif (i + n) % 3 == 1:
+				k.box("paint", Vector3(-2.5 + i * 0.82, 2.04 - tall * 0.75, hz * 0.45), Vector3(0.07, tall * 0.55, 0.03), Color(0.10, 0.10, 0.11), false)
 	k.skip(Vector3(hx - 1.8, 0, -hz + 1.0), 0.0)
 	k.crates(Vector3(hx - 1.4, 0, hz - 1.2), 5)
 	k.bin(Vector3(-hx + 0.8, 0, hz - 0.8))

@@ -154,7 +154,16 @@ static func fit(parent: Node3D, train, spec: Dictionary) -> Dictionary:
 	var board_x: float = x0 + L * 0.5 + 4.0
 	var wall_z: float = back - side * 0.1 if wall else rear - side * 1.6
 	if wall:
-		Builder.add_detail(node, "BackWall", Vector3(mid, y + 1.4, back), Vector3(L, 2.8, 0.2), _mat(Color("c9ccd2").darkened(float(spec.get("wear", 0.0)) * 0.3), 0.0, 0.8))
+		Builder.add_detail(node, "BackWall", Vector3(mid, y + 1.4, back), Vector3(L, 2.8, 0.2), _mat(Color("9aa2a4").darkened(float(spec.get("wear", 0.0)) * 0.3), 0.0, 0.8))
+		# Tiled to shoulder height with a stripe in the line's colour; ribs and a coping on the street side,
+		# where the whole length of it is seen from below.
+		var tile := _mat(Color("5d6d72"), 0.0, 0.5)
+		for face in [-1.0, 1.0]:
+			Builder.add_detail(node, "WallTiles", Vector3(mid, y + 0.55, back + face * 0.11), Vector3(L, 1.1, 0.03), tile)
+			Builder.add_detail(node, "WallStripe", Vector3(mid, y + 1.17, back + face * 0.115), Vector3(L, 0.12, 0.04), _mat(accent, 0.0, 0.5, 0.2))
+		Builder.add_detail(node, "WallCoping", Vector3(mid, y + 2.86, back), Vector3(L + 0.1, 0.14, 0.42), concrete)
+		for i in int(L / 4.0) + 1:
+			Builder.add_detail(node, "WallRib", Vector3(x0 + minf(L, i * 4.0), y + 1.4, back + side * 0.2), Vector3(0.24, 2.8, 0.22), steel)
 	var dir: float = 0.0 if side < 0 else PI
 	var ink := Color(0.1, 0.1, 0.14)
 	var put := func(text: String, px: float, py: float, off: float, size: float, colour: Color, font: int) -> void:

@@ -690,7 +690,7 @@ static func drivein(s, kit, crowd) -> void:
 	for spot: Vector3 in [Vector3(236, 0, -186), Vector3(238, 0, -170), Vector3(236, 0, -147), Vector3(162, 0, -187), Vector3(218, 0, -187)]:
 		n.palm(s, kit, spot, int(spot.x), 1.0)
 		n.plant(s, kit, spot + Vector3(1.4, 0, 1.0), int(spot.x))
-	n.path(s, [Vector3(125, 0.2, -166), Vector3(133, 0.2, -161), Vector3(154, 0.2, -160), Vector3(190, 0.2, -147.6), Vector3(230, 0.2, -147.6), Vector3(232, 0.2, -160), Vector3(268, 0.2, -160)])
+	n.path(s, [Vector3(125, 0.2, -166), Vector3(133, 0.2, -161), Vector3(154, 0.2, -160), Vector3(170, 0.2, -149.5), Vector3(190, 0.2, -147.6), Vector3(230, 0.2, -147.6), Vector3(232, 0.2, -160), Vector3(268, 0.2, -160)])
 	n.path(s, [Vector3(154, 0.2, -160), Vector3(154, 0.2, -178), Vector3(190, 0.2, -183.6), Vector3(230, 0.2, -181), Vector3(232, 0.2, -160)])
 	n.path(s, [Vector3(154, 0.2, -178), Vector3(147, 0.2, -178.8 + 4.0), Vector3(143, 0.2, -174)])
 	n.path(s, [Vector3(154, 0.2, -160), Vector3(150, 0.2, -162.4), Vector3(150, 4.4, -175.4), Vector3(145.4, 4.4, -175.4)])

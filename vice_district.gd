@@ -21,6 +21,7 @@ const Site := preload("res://arena_site.gd")
 const Art := preload("res://arena_art.gd")
 const Life := preload("res://vice_life.gd")
 const Sewer := preload("res://vice_sewer.gd")
+const Undercity := preload("res://vice_undercity.gd")
 const Metro := preload("res://vice_subway.gd")
 const BuildClock := preload("res://build_clock.gd")
 const EDGE := Vector2(246.0, 206.0)
@@ -103,6 +104,7 @@ static func build(root: Node3D) -> Dictionary:
 	_afterlife_service(s)
 	_cable_steps(s)
 	Sewer.graph(s)
+	Undercity.graph(s)
 	Metro.graph(s)
 	_loot(s)
 	for p in [Vector3(-65, 6, -48), Vector3(70, 6, 48), Vector3(0, 6, 0), Vector3(-180, 6, 0), Vector3(180, 6, 0), Vector3(0, -4, 85), Vector3(-65, 20, -48), Vector3(70, 20, 48),
@@ -132,6 +134,7 @@ static func build(root: Node3D) -> Dictionary:
 	Architecture.occluders(root)
 	BuildClock.end()
 	Site.join_static(root, 115.0, false)
+	Undercity.build(s)      # after the join: its colours are in the vertices
 	BuildClock.begin("npc: life start")
 	Life.start(s, life)
 	BuildClock.end()
@@ -553,16 +556,16 @@ static func _loot(s) -> void:
 		["grenade", Vector3(45, 0.8, 110)], ["sniper", Vector3(0, MEZ + 0.8, 33)],
 		["thump", Vector3(0, MEZ + 0.8, -20)], ["saw", Vector3(-160, 0.8, -145)],
 		["sticky", Vector3(160, 0.8, 145)], ["glaive", Vector3(112, 0.8, -62)]]:
-		s.pickups.append({"pos": pair[1], "kind": pair[0]})
+		s.pickups.append({"pos": pair[1], "kind": pair[0], "fixed": true})
 	for p in [Vector3(-20, 0.8, -42), Vector3(60, 0.8, 90), Vector3(112, 0.8, 48),
 			Vector3(-60, 0.8, 60), Vector3(-20, 0.8, -30), Vector3(20, 0.8, 15),
 			Vector3(-50, TUN + 0.8, 86), Vector3(50, TUN + 0.8, 86), Vector3(12, 0.8, 70),
 			Vector3(-90, 0.8, 0), Vector3(90, 0.8, 0), Vector3(40, MEZ + 0.8, 68)]:
 		s.spots.append(p)
-	s.pickups.append({"pos": Vector3(-101, ROOF + 0.8, -73), "kind": "sniper"})
-	s.pickups.append({"pos": Vector3(102, ROOF + 0.8, 68), "kind": "rail"})
-	s.pickups.append({"pos": Vector3(-30, MEZ + 0.8, -60), "kind": "launcher"})
-	s.pickups.append({"pos": Vector3(70, 0.8, 30), "kind": "shotgun"})
+	s.pickups.append({"pos": Vector3(-101, ROOF + 0.8, -73), "kind": "sniper", "fixed": true})
+	s.pickups.append({"pos": Vector3(102, ROOF + 0.8, 68), "kind": "rail", "fixed": true})
+	s.pickups.append({"pos": Vector3(-30, MEZ + 0.8, -60), "kind": "launcher", "fixed": true})
+	s.pickups.append({"pos": Vector3(70, 0.8, 30), "kind": "shotgun", "fixed": true})
 	s.pickups.append({"pos": Vector3(-68, 0.8, -85), "kind": "health"})
 	s.pickups.append({"pos": Vector3(93, 0.8, 82), "kind": "health"})
 	s.pickups.append({"pos": Vector3(40, 0.8, 100), "kind": "health"})
