@@ -134,6 +134,13 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - Vice's sewer keeps its middle and one side clear for walking; new things go on the other side (`HOMES` in `vice_undercity.gd`).
 - Jurassic's roads come from `jurassic/routes.gd`: keep buildings and cliffs off them.
 
+**Ground, walls and floors** (every arena but Deck 16) are `surface/`. See [docs/surface/README.md](docs/surface/README.md).
+- `sky/air.gd` attaches `surface/surface.gd` one frame after a build. It swaps the map's own materials, on the instances only, for `surface/surface.gdshader` with photographed CC0 sets from `art/surface/` (Poly Haven, `CREDITS.txt`). The builder's colour is kept; the set brings relief, roughness and weathering at its real size.
+- Each map's families, sets and weathering are a profile in `surface/profiles.gd`. The city shaders (`arena_art.gd`, `vault/city_ground|city_wall|midnight_land.gdshader`) take their sets from the same library.
+- Decals (`surface/decals.gd`) are clustered round the nav, spawns and guns and checked against collision. Zombie Apocalypse and Invasion fade in their own variant (`decay`, `alien`), and leaving the map resets it.
+- No collision, no navigation. A surface shader must name `lamp_level`, or the weather will not wet it.
+- Check with `tools/surface_check.gd`; look with `tools/surface_shot.gd` (`--screen 1`; `SURFACE_OFF=1` for the before picture).
+
 **Weather and day/night** (Lowline, Kickflip District, Neon Shores, Redline City) is one module in `weather/`.
 - `forecast.gd` holds each map's profile (opening hour, weather odds, haze, floodlights) and is a pure function of the room's TIME OF DAY and WEATHER settings, the match clock and the match number, so rooms stay in step with nothing extra sent. A full day takes 16 minutes and a spell of weather 90 s.
 - `district_weather.gd` draws it: sky, sun, fog, lamps and signs, rain, splashes, drips, lightning, sound, sea and palms. Wetness is a `material_overlay`, so no map material is changed.

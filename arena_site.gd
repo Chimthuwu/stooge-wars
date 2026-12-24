@@ -154,10 +154,8 @@ static func _art_batch_material(mat: ShaderMaterial) -> ShaderMaterial:
 		return _art_batch_mats[key]
 	var batched := ShaderMaterial.new()
 	batched.shader = mat.shader
-	for param in ["mode", "variant", "theme_id", "win_a", "win_b", "pool", "road_tex", "road_n", "walk_tex",
-			"concrete_tex", "concrete_n", "steel_tex", "metal_tex", "facade_a", "facade_b", "facade_c",
-			"has_roads", "road_map", "glow_street", "glow_under"]:
-		batched.set_shader_parameter(param, mat.get_shader_parameter(param))
+	for uniform in mat.shader.get_shader_uniform_list():
+		batched.set_shader_parameter(uniform.name, mat.get_shader_parameter(uniform.name))
 	batched.set_shader_parameter("tint_vertex", true)
 	_art_batch_mats[key] = batched
 	return batched

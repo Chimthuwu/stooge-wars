@@ -1,0 +1,50 @@
+Textures in this folder are from Poly Haven (https://polyhaven.com/textures), released under CC0 1.0 (public domain).
+Each set was downloaded at 1K and repacked by the Stooge Wars build: <name>_a.jpg is the colour map, <name>_n.jpg the
+OpenGL normal map, <name>_r.jpg the packed AO (red), roughness (green) and metal (blue) map at 512 px.
+Size is the real width of one tile in metres, from Poly Haven's own dimensions.
+
+asphalt_02                   Asphalt 02 by Rob Tuytel  (3.0 m)  https://polyhaven.com/a/asphalt_02
+worn_asphalt                 Worn Asphalt by Amal Kumar  (2.0 m)  https://polyhaven.com/a/worn_asphalt
+road_damaged                 Road Damaged by Dimitrios Savva  (2.2 m)  https://polyhaven.com/a/road_damaged
+concrete_pavement            Concrete Pavement by Charlotte Baglioni  (1.8 m)  https://polyhaven.com/a/concrete_pavement
+rectangular_paving           Rectangular Paving by Dimitrios Savva  (2.0 m)  https://polyhaven.com/a/rectangular_paving
+herringbone_pavement         Herringbone Pavement by Charlotte Baglioni  (2.0 m)  https://polyhaven.com/a/herringbone_pavement
+hexagonal_concrete_paving    Hexagonal Concrete Paving by Stephan Seeliger  (1.6 m)  https://polyhaven.com/a/hexagonal_concrete_paving
+factory_brick                Factory Brick by Rob Tuytel  (1.5 m)  https://polyhaven.com/a/factory_brick
+red_brick_plaster_patch_02   Red Brick Plaster Patch 02 by Rob Tuytel  (1.5 m)  https://polyhaven.com/a/red_brick_plaster_patch_02
+painted_plaster_wall         Painted Plaster Wall by Amal Kumar  (2.0 m)  https://polyhaven.com/a/painted_plaster_wall
+concrete_slab_wall           Concrete Slab Wall by Dimitrios Savva  (2.3 m)  https://polyhaven.com/a/concrete_slab_wall
+concrete_tile_facade         Concrete Tile Facade by Charlotte Baglioni  (2.09 m)  https://polyhaven.com/a/concrete_tile_facade
+rectangular_facade_tiles     Rectangular Facade Tiles by Charlotte Baglioni  (2.0 m)  https://polyhaven.com/a/rectangular_facade_tiles
+interior_tiles               Interior Tiles by Charlotte Baglioni  (1.9 m)  https://polyhaven.com/a/interior_tiles
+long_white_tiles             Long White Tiles by Jenelle van Heerden, Sergej Majboroda  (1.27 m)  https://polyhaven.com/a/long_white_tiles
+marble_tiles                 Marble Tiles by Charlotte Baglioni  (2.0 m)  https://polyhaven.com/a/marble_tiles
+terrazzo_tiles               Terrazzo Tiles by Amal Kumar  (2.0 m)  https://polyhaven.com/a/terrazzo_tiles
+dirty_carpet                 Dirty Carpet by Rohit Seervi  (0.6 m)  https://polyhaven.com/a/dirty_carpet
+rusty_corrugated_iron        Rusty Corrugated Iron by Charlotte Baglioni  (2.0 m)  https://polyhaven.com/a/rusty_corrugated_iron
+corrugated_iron_02           Corrugated Iron 02 by Jenelle van Heerden, Sergej Majboroda  (2.7 m)  https://polyhaven.com/a/corrugated_iron_02
+rusty_metal_02               Rusty Metal 02 by Rob Tuytel  (1.0 m)  https://polyhaven.com/a/rusty_metal_02
+metal_plate                  Metal Plate by Rob Tuytel  (0.5 m)  https://polyhaven.com/a/metal_plate
+metal_grate_rusty            Metal Grate Rusty by Rob Tuytel, Dimitrios Savva  (0.5 m)  https://polyhaven.com/a/metal_grate_rusty
+box_profile_metal_sheet      Box Profile Metal Sheet by Amal Kumar  (2.0 m)  https://polyhaven.com/a/box_profile_metal_sheet
+blue_metal_plate             Blue Metal Plate by Rob Tuytel  (2.5 m)  https://polyhaven.com/a/blue_metal_plate
+concrete_floor_worn_001      Concrete Floor Worn 001 by Dimitrios Savva, Rico Cilliers  (3.0 m)  https://polyhaven.com/a/concrete_floor_worn_001
+rusty_metal_shutter          Rusty Metal Shutter by Charlotte Baglioni  (1.9 m)  https://polyhaven.com/a/rusty_metal_shutter
+coast_sand_01                Coast Sand 01 by Rob Tuytel  (15.0 m)  https://polyhaven.com/a/coast_sand_01
+red_sand                     Red Sand by Rohit Seervi  (3.0 m)  https://polyhaven.com/a/red_sand
+gravel_floor                 Gravel Floor by Jenelle van Heerden, Matterfield  (2.25 m)  https://polyhaven.com/a/gravel_floor
+brown_mud_02                 Brown Mud 02 by Rob Tuytel  (1.3 m)  https://polyhaven.com/a/brown_mud_02
+sparse_grass                 Sparse Grass by Amal Kumar  (2.0 m)  https://polyhaven.com/a/sparse_grass
+dry_ground_01                Dry Ground 01 by Rob Tuytel  (4.0 m)  https://polyhaven.com/a/dry_ground_01
+mud_cracked_dry_03           Mud Cracked Dry 03 by Dario Barresi, Dimitrios Savva  (1.5 m)  https://polyhaven.com/a/mud_cracked_dry_03
+concrete_moss                Concrete Moss by Rob Tuytel  (3.0 m)  https://polyhaven.com/a/concrete_moss
+rock_face                    Rock Face by Greg Zaal, Dario Barresi  (2.38 m)  https://polyhaven.com/a/rock_face
+dark_rock                    Dark Rock by Amal Kumar  (2.421 m)  https://polyhaven.com/a/dark_rock
+forest_leaves_02             Forest Leaves 02 by Rob Tuytel  (3.001 m)  https://polyhaven.com/a/forest_leaves_02
+coast_sand_rocks_02          Coast Sand Rocks 02 by Rob Tuytel  (15.0 m)  https://polyhaven.com/a/coast_sand_rocks_02
+moon_dusted_02               Moon Dusted 02 by Greg Zaal, Rico Cilliers, Jenelle van Heerden  (0.4 m)  https://polyhaven.com/a/moon_dusted_02
+castle_brick_07              Castle Brick 07 by Rob Tuytel  (2.5 m)  https://polyhaven.com/a/castle_brick_07
+old_stone_wall               Old Stone Wall by Charlotte Baglioni  (2.0 m)  https://polyhaven.com/a/old_stone_wall
+burned_ground_01             Burned Ground 01 by Rob Tuytel  (1.0 m)  https://polyhaven.com/a/burned_ground_01
+weathered_planks             Weathered Planks by Dario Barresi, Dimitrios Savva  (2.0 m)  https://polyhaven.com/a/weathered_planks
+wood_floor_deck              Wood Floor Deck by Dimitrios Savva  (1.8 m)  https://polyhaven.com/a/wood_floor_deck

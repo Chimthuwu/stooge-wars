@@ -9,11 +9,66 @@ uniform float lamp_level = 1.0;
 uniform sampler2D concrete_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D brick_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D metal_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+// The photographed render, brick and sheet, once surface/surface.gd has bound them (else as before).
+uniform bool sets_bound = false;
+uniform sampler2D render_a : source_color, repeat_enable, filter_linear_mipmap_anisotropic;   // render / cast concrete
+uniform sampler2D render_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D render_r : repeat_enable, filter_linear_mipmap;
+uniform vec3 render_mean = vec3(0.5);
+uniform float render_ao = 1.0;
+uniform float render_size = 2.0;
+uniform bool render_organic = true;
+uniform sampler2D brick_a : source_color, repeat_enable, filter_linear_mipmap_anisotropic;   // brick
+uniform sampler2D brick_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D brick_r : repeat_enable, filter_linear_mipmap;
+uniform vec3 brick_mean = vec3(0.5);
+uniform float brick_ao = 1.0;
+uniform float brick_size = 2.0;
+uniform bool brick_organic = true;
+uniform sampler2D sheet_a : source_color, repeat_enable, filter_linear_mipmap_anisotropic;   // corrugated sheet
+uniform sampler2D sheet_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D sheet_r : repeat_enable, filter_linear_mipmap;
+uniform vec3 sheet_mean = vec3(0.5);
+uniform float sheet_ao = 1.0;
+uniform float sheet_size = 2.0;
+uniform bool sheet_organic = true;
+
 
 varying vec3 place;
 varying vec3 facing;
 varying flat float seed;
 varying flat float style;
+
+
+// A photographed set (art/surface/, bound by surface/surface.gd): its colour over its own mean, the
+// normal as a bend in the plane, AO and roughness; organic sets take a second, turned sample.
+float sv_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float sv_noise(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(sv_hash(i), sv_hash(i + vec2(1, 0)), f.x), mix(sv_hash(i + vec2(0, 1)), sv_hash(i + vec2(1, 1)), f.x), f.y);
+}
+vec3 sample_set(sampler2D sa, sampler2D sn, sampler2D sr, vec3 mean, float ao, vec2 uv, bool organic, out vec2 bend, out vec2 ar) {
+	vec3 c = texture(sa, uv).rgb;
+	vec3 nm = texture(sn, uv).rgb;
+	vec3 r = texture(sr, uv).rgb;
+	if (organic) {
+		float w = smoothstep(0.38, 0.62, sv_noise(uv * 0.37 + 1.7));
+		if (w > 0.002) {
+			mat2 turn = mat2(vec2(0.799, -0.602), vec2(0.602, 0.799));
+			vec2 uv2 = turn * uv * 0.87 + vec2(0.31, 0.57);
+			vec3 n2 = texture(sn, uv2).rgb;
+			vec2 b2 = transpose(turn) * (n2.xy * 2.0 - 1.0);
+			c = mix(c, texture(sa, uv2).rgb, w);
+			nm = mix(nm, vec3(b2 * 0.5 + 0.5, n2.z), w);
+			r = mix(r, texture(sr, uv2).rgb, w);
+		}
+	}
+	bend = nm.xy * 2.0 - 1.0;
+	ar = vec2(clamp(r.r / max(ao, 0.2), 0.0, 1.4), r.g);   // AO over its own mean, so it shades without darkening
+	return clamp(c / max(mean, vec3(0.02)), vec3(0.0), vec3(3.0));
+}
+float lum3(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
 float h1(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -68,6 +123,18 @@ void fragment() {
 	float rough = 0.88;
 	if (st == 1 || st == 8) grain = texture(brick_tex, m / 3.0).rgb * 1.7;
 	else if (st == 4) grain = texture(metal_tex, m / 3.0).rgb * 1.75;
+	vec2 bend = vec2(0.0);
+	if (sets_bound) {
+		// UV runs along the wall and up it, so the image's up is the wall's up.
+		vec2 ar;
+		vec2 at = vec2(m.x, -m.y);
+		vec3 a;
+		if (st == 1 || st == 8) a = sample_set(brick_a, brick_n, brick_r, brick_mean, brick_ao, at / brick_size, brick_organic, bend, ar);
+		else if (st == 4) a = sample_set(sheet_a, sheet_n, sheet_r, sheet_mean, sheet_ao, at / sheet_size, sheet_organic, bend, ar);
+		else a = sample_set(render_a, render_n, render_r, render_mean, render_ao, at / render_size, render_organic, bend, ar);
+		grain = mix(vec3(lum3(a)), a, 0.45) * 0.95 * mix(1.0, ar.x, 0.6);
+		rough = clamp(ar.y, 0.5, 0.95);
+	}
 	vec3 wall = paint * mix(grain, vec3(0.92), far * 0.5);
 	// Rain streaks and soot, heavier near the pavement.
 	float stain = texture(concrete_tex, vec2(m.x / 3.1, m.y / 23.0) + seed).r;
@@ -191,6 +258,12 @@ void fragment() {
 		}
 	}
 	if (st == 3 && !has) metal = 0.2;
+	if (sets_bound) {
+		float glassy = clamp(metal * 4.0, 0.0, 1.0);
+		vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), facing));
+		vec3 bent = normalize(facing + (side * bend.x + vec3(0.0, 1.0, 0.0) * bend.y) * 0.8 * (1.0 - glassy) * (1.0 - far));
+		NORMAL = normalize((VIEW_MATRIX * vec4(bent, 0.0)).xyz);
+	}
 	ALBEDO = wall;
 	EMISSION = glow;
 	ROUGHNESS = rough;

@@ -16,13 +16,25 @@ uniform int theme_id = 0; // 0 lowline, 1 blackwater, 2 vice
 uniform vec3 win_a;
 uniform vec3 win_b;
 uniform vec3 pool;
-uniform sampler2D road_tex : source_color, filter_linear_mipmap_anisotropic;
-uniform sampler2D road_n : hint_normal, filter_linear_mipmap;
-uniform sampler2D walk_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D concrete_tex : source_color, filter_linear_mipmap_anisotropic;
-uniform sampler2D concrete_n : hint_normal, filter_linear_mipmap;
-uniform sampler2D steel_tex : source_color, filter_linear_mipmap_anisotropic;
-uniform sampler2D metal_tex : source_color, filter_linear_mipmap;
+// Two photographed sets per mode (surface/, Poly Haven CC0), chosen by _material: for the ground the
+// asphalt and the pavement, for concrete its floor and its wall, for steel its plate and its sheet.
+// Each is colour, normal and packed AO / roughness, at its real size in metres. Organic sets are
+// sampled twice, turned and shifted, and blended by a slow noise, so no tile repeats in sight.
+uniform sampler2D set_a : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D set_n : hint_normal, filter_linear_mipmap_anisotropic;
+uniform sampler2D set_r : filter_linear_mipmap;
+uniform vec3 set_mean = vec3(0.3);
+uniform float set_size = 3.0;
+uniform bool set_organic = true;
+uniform sampler2D set2_a : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D set2_n : hint_normal, filter_linear_mipmap_anisotropic;
+uniform sampler2D set2_r : filter_linear_mipmap;
+uniform vec3 set2_mean = vec3(0.3);
+uniform float set2_size = 2.0;
+uniform bool set2_organic = false;
+uniform float decay = 0.0;   // the Zombie Apocalypse (surface/surface.gd sets it)
+uniform float alien = 0.0;   // the Invasion
 uniform sampler2D facade_a : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D facade_b : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D facade_c : source_color, filter_linear_mipmap_anisotropic;
@@ -43,6 +55,29 @@ float noise(vec2 p) {
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
+// One set at one place: its colour over its own mean (so a builder's tint keeps its brightness), the
+// normal as a bend in the plane, and the AO / roughness.
+vec3 sample_set(sampler2D sa, sampler2D sn, sampler2D sr, vec3 mean, vec2 uv, bool organic, out vec2 bend, out vec2 ar) {
+	vec3 c = texture(sa, uv).rgb;
+	vec3 nm = texture(sn, uv).rgb;
+	vec3 r = texture(sr, uv).rgb;
+	if (organic) {
+		float w = smoothstep(0.38, 0.62, noise(uv * 0.37 + 1.7));
+		if (w > 0.002) {
+			mat2 turn = mat2(vec2(0.799, -0.602), vec2(0.602, 0.799));
+			vec2 uv2 = turn * uv * 0.87 + vec2(0.31, 0.57);
+			vec3 c2 = texture(sa, uv2).rgb;
+			vec3 n2 = texture(sn, uv2).rgb;
+			vec2 b2 = transpose(turn) * (n2.xy * 2.0 - 1.0);
+			c = mix(c, c2, w);
+			nm = mix(nm, vec3(b2 * 0.5 + 0.5, n2.z), w);
+			r = mix(r, texture(sr, uv2).rgb, w);
+		}
+	}
+	bend = nm.xy * 2.0 - 1.0;
+	ar = r.rg;
+	return clamp(c / max(mean, vec3(0.02)), vec3(0.0), vec3(3.0));
+}
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -62,14 +97,21 @@ void fragment() {
 	float wet = 0.0;
 	vec3 bump = vec3(0.0);
 	if (mode == 0 && flat_face) {
-		vec3 asphalt = texture(road_tex, uv / 5.0).rgb;
-		bump = texture(road_n, uv / 5.0).rgb * 2.0 - 1.0;
+		vec2 b; vec2 ar;
+		// The old greyscale asphalt averaged 0.47; the photographed one keeps that, a little of its own colour
+		// and its repairs, wear and cracks, and fresher and older stretches across the district.
+		vec3 asphalt = sample_set(set_a, set_n, set_r, set_mean, uv / set_size, set_organic, b, ar);
+		asphalt = mix(vec3(dot(asphalt, vec3(0.333))), asphalt, 0.45) * 0.47;
+		asphalt *= 0.82 + 0.36 * smoothstep(0.3, 0.7, noise(uv * 0.021 + 4.0));
+		bump = vec3(b, 1.0);
+		float asphalt_ao = ar.r;
+		float asphalt_rough = ar.g;
 		vec2 map = texture(road_map, (uv - MAP_ORIGIN) / MAP_SIZE).rg;
 		float d = wp.y > -0.5 ? abs(map.r) : 1000.0;
 		float along = map.g > 0.5 ? uv.x : uv.y;
 		if (!has_roads || d < 7.6 || wp.y < -0.5) {
-			col = asphalt * T * 1.5;
-			rough = 0.75;
+			col = asphalt * T * 1.5 * mix(1.0, asphalt_ao, 0.6);
+			rough = clamp(asphalt_rough * 0.95, 0.45, 0.95);
 			if (has_roads && wp.y > -0.5) {
 				float dash = step(abs(d), 0.16) * step(fract(along / 6.0), 0.55);
 				float edge = step(abs(d - 7.0), 0.13);
@@ -80,10 +122,15 @@ void fragment() {
 			col = vec3(0.34, 0.33, 0.36) * texture(concrete_tex, uv / 2.0).rgb * 1.4;   // kerb
 		} else {
 			// Paving slabs, with darker patches of bare ground between the blocks.
-			vec3 slab = texture(walk_tex, uv / 7.0).rgb;
+			// Paving: each district its own (surface: estate slabs, flood-works concrete, the strip's herringbone),
+			// at the old pavement's brightness (0.24), with bare patches between the blocks.
+			vec2 pb; vec2 par;
+			vec3 slab = sample_set(set2_a, set2_n, set2_r, set2_mean, uv / set2_size, set2_organic, pb, par);
+			slab = mix(vec3(dot(slab, vec3(0.333))), slab, 0.6) * 0.24 * mix(1.0, par.r, 0.7);
 			float patch_ = theme_id == 2 ? 0.12 * noise(uv * 0.13) : smoothstep(0.35, 0.65, noise(uv * 0.045));
-			col = mix(slab * texture(concrete_tex, uv / 3.0).rgb * 0.34, asphalt * 0.55, patch_) * (T * 2.0 + 0.45);
-			rough = 0.7;
+			col = mix(slab, asphalt * 0.55, patch_) * (T * 2.0 + 0.45);
+			bump = mix(vec3(pb, 1.0), bump, patch_);
+			rough = clamp(mix(par.g, 0.8, patch_), 0.4, 0.95);
 		}
 		wet = theme_id == 2 ? smoothstep(0.68, 0.82, noise(uv * 0.19) * 0.7 + noise(uv * 0.57) * 0.3) : smoothstep(0.52, 0.68, noise(uv * 0.09) * 0.75 + noise(uv * 0.4) * 0.25);
 		col *= 1.0 - (theme_id == 2 ? 0.13 : 0.45) * wet;
@@ -124,9 +171,12 @@ void fragment() {
 			col = mix(col, col * vec3(0.52, 0.56, 0.54), damp * 0.55);
 		}
 	} else if (mode == 3) {
-		vec3 steel = texture(steel_tex, uv / 2.5).rgb;
-		vec3 plate = texture(metal_tex, uv / 2.0).rgb;
-		col = flat_face ? plate * 2.6 : steel * 0.8;
+		vec2 mb; vec2 mar;
+		vec3 piece = flat_face ? sample_set(set_a, set_n, set_r, set_mean, uv / set_size, set_organic, mb, mar)
+			: sample_set(set2_a, set2_n, set2_r, set2_mean, vec2(uv.x, -uv.y) / set2_size, set2_organic, mb, mar);
+		// The old plate averaged 0.64 and the old steel 0.41.
+		col = piece * (flat_face ? 0.64 : 0.41) * mix(1.0, mar.r, 0.6);
+		bump = vec3(mb, 1.0);
 		col *= T * 1.5 + 0.3;
 		if (flat_face) {
 			vec2 cell = uv * 4.0;
@@ -135,11 +185,17 @@ void fragment() {
 			if (mod(floor(cell.x) + floor(cell.y), 2.0) < 1.0) p = p.yx;
 			col *= 1.0 + 0.6 * (1.0 - smoothstep(0.7, 1.0, length(p / vec2(0.42, 0.11)))) * near;
 		}
-		rough = 0.3;
+		rough = clamp(mar.g * 0.75, 0.2, 0.8);
 		metal = 0.7;
 	} else {
-		col = texture(concrete_tex, uv / 4.0).rgb * T * 1.7;
-		bump = texture(concrete_n, uv / 4.0).rgb * 2.0 - 1.0;
+		vec2 cb; vec2 car;
+		vec3 conc = flat_face ? sample_set(set_a, set_n, set_r, set_mean, uv / set_size, set_organic, cb, car)
+			: sample_set(set2_a, set2_n, set2_r, set2_mean, vec2(uv.x, -uv.y) / set2_size, set2_organic, cb, car);
+		// The old concrete averaged 0.72; the sets keep that and carry their own pours, joints and stains.
+		conc = mix(vec3(dot(conc, vec3(0.333))), conc, 0.5) * 0.72 * mix(1.0, car.r, 0.6);
+		col = conc * T * 1.7;
+		bump = vec3(cb, 1.0);
+		rough = clamp(car.g, 0.5, 0.95);
 		vec2 panel = fract(uv / vec2(4.0, 3.0));
 		col *= 1.0 - 0.45 * max(step(panel.x, 0.012), step(panel.y, 0.016)) * near;
 		if (!flat_face) col *= 1.0 - 0.45 * smoothstep(0.45, 0.85, noise(vec2(uv.x * 1.3, uv.y * 0.12)));
@@ -161,7 +217,23 @@ void fragment() {
 				rough = mix(rough, 0.16, slick * 0.7);
 			}
 		}
-		rough = clamp(rough, 0.08, 0.9);
+		rough = clamp(rough, 0.08, 0.95);
+	}
+	// The Zombie Apocalypse: soot up the walls from the street, dried blood on the ground, dead neglect.
+	if (decay > 0.0) {
+		float soot = smoothstep(0.55, 0.85, noise(vec2(uv.x * 0.12, wp.y * 0.05) + 3.0)) * (1.0 - smoothstep(0.0, 7.0, wp.y)) * (flat_face ? 0.0 : 1.0);
+		col *= (1.0 - decay * 0.6 * soot) * (1.0 - decay * 0.15);
+		float spot = smoothstep(0.78, 0.86, noise(uv * 0.33 + 17.0) * 0.6 + noise(uv * 1.1) * 0.4) * smoothstep(0.45, 0.6, noise(uv * 0.05 + 3.0)) * (flat_face ? 1.0 : 0.0);
+		col = mix(col, vec3(0.16, 0.02, 0.015), spot * decay * 0.85);
+		rough = mix(rough, 0.35, spot * decay);
+	}
+	// The Invasion: something growing in veins over the ground and the foot of the walls, softly lit.
+	if (alien > 0.0) {
+		float vein = 1.0 - abs(noise(uv * 0.21 + 5.0) * 1.4 + noise(uv * 0.63) * 0.6 - 1.0);
+		vein = smoothstep(0.86, 0.97, vein) * smoothstep(0.35, 0.6, noise(uv * 0.03 + 9.0));
+		vein *= flat_face ? 1.0 : 1.0 - smoothstep(0.0, 5.0, wp.y);
+		col = mix(col, vec3(0.08, 0.05, 0.09), vein * alien);
+		glow += vec3(0.35, 0.9, 0.55) * vein * alien * 0.22;
 	}
 	// The colour of every sign and lamp nearby, thrown onto the surface. Wet ground mirrors it.
 	vec3 eye = (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -188,8 +260,16 @@ void fragment() {
 }
 """
 
-const TEXTURES := {"road_tex": "road", "road_n": "road_n", "walk_tex": "walk", "concrete_tex": "concrete", "concrete_n": "concrete_n",
-	"steel_tex": "steel", "metal_tex": "metal", "facade_a": "facade_a", "facade_b": "facade_b", "facade_c": "facade_c"}
+const TEXTURES := {"concrete_tex": "concrete", "facade_a": "facade_a", "facade_b": "facade_b", "facade_c": "facade_c"}
+
+# The two sets each mode samples, per district (art/surface/, surface/sets.gd).
+const SETS := {
+	0: {"lowline": ["asphalt_02", "concrete_pavement"], "blackwater": ["worn_asphalt", "concrete_floor_worn_001"], "vice": ["asphalt_02", "herringbone_pavement"]},
+	2: {"lowline": ["concrete_floor_worn_001", "concrete_slab_wall"], "blackwater": ["concrete_moss", "concrete_slab_wall"], "vice": ["concrete_floor_worn_001", "concrete_slab_wall"]},
+	3: {"lowline": ["metal_plate", "box_profile_metal_sheet"], "blackwater": ["metal_grate_rusty", "rusty_metal_02"], "vice": ["metal_plate", "rusty_metal_shutter"]},
+}
+const SurfaceSets := preload("res://surface/sets.gd")
+const SurfaceProfiles := preload("res://surface/profiles.gd")
 
 const THEMES := {
 	"lowline": {"street": Color(0.20, 0.21, 0.24), "win_a": Color(1.0, 0.68, 0.30), "win_b": Color(0.45, 0.85, 1.0), "pool": Color(1.0, 0.62, 0.28), "facades": true, "id": 0,
@@ -223,6 +303,16 @@ static func _material(tint: Color, mode: int, theme: String, variant: int = 0) -
 		m.set_meta("art_tint", Color(tint.r, tint.g, tint.b, 1.0))
 		for name in TEXTURES:
 			m.set_shader_parameter(name, load("res://art/tex/%s.jpg" % TEXTURES[name]))
+		var pair: Array = SETS.get(mode, SETS[2])[theme]
+		for k in 2:
+			var slot := "set_" if k == 0 else "set2_"
+			var set_name: String = pair[k]
+			m.set_shader_parameter(slot + "a", load("res://art/surface/%s_a.jpg" % set_name))
+			m.set_shader_parameter(slot + "n", load("res://art/surface/%s_n.jpg" % set_name))
+			m.set_shader_parameter(slot + "r", load("res://art/surface/%s_r.jpg" % set_name))
+			m.set_shader_parameter(slot + "mean", SurfaceSets.SETS[set_name].mean)
+			m.set_shader_parameter(slot + "size", SurfaceSets.SETS[set_name].size)
+			m.set_shader_parameter(slot + "organic", not (set_name in SurfaceProfiles.REGULAR))
 		_mats[key] = m
 	return _mats[key]
 
