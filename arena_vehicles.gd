@@ -122,6 +122,8 @@ var flight_seconds := FLY_MAX
 var fence: ArenaBuilder.Fence
 var respawn_time := 20.0
 var void_y := -50.0
+var no_flight := false          # racing: nothing lifts off, whatever is held
+var hold := false               # racing: on the grid until the lights go out
 var auto_respawn := true        # a client following the host's `vr` messages turns this off
 var _timers := {}               # vid -> seconds until it comes back
 
@@ -497,6 +499,12 @@ class HoverVehicle extends CharacterBody3D:
 		_trick = trick
 		if not local_control or not alive or _step_frame == Engine.get_physics_frames():
 			return
+		if manager != null and manager.no_flight:
+			lift = false
+		if manager != null and manager.hold:
+			input = Vector2.ZERO
+			burst = false
+			brake = true
 		wake()
 		_step(delta, clampf(-input.y, -1.0, 1.0), clampf(input.x, -1.0, 1.0), burst, brake, true, lift, clampf(altitude, -1.0, 1.0))
 

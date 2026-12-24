@@ -198,6 +198,11 @@ static func is_vehicle(body) -> bool:
 func use() -> void:
 	if not active():
 		return
+	# In a race you stay in your seat; the key puts you back on the road instead.
+	if game.race.active:
+		if riding():
+			game.race.request_recover(mp.me())
+		return
 	if riding():
 		leave()
 		return
@@ -208,6 +213,8 @@ func use() -> void:
 
 # The seat key: the next free seat in the same vehicle.
 func change_seat() -> void:
+	if game.race.active:
+		return
 	if not riding():
 		return
 	var count: int = ride.seats.size()
@@ -247,14 +254,15 @@ func leave() -> void:
 		_occupancy_changed()
 
 # Out at once, wherever you are (death, respawn, a restart, the end of a match).
-func leave_now() -> void:
+# `tell` false: only this machine steps out, because the cars themselves are being replaced.
+func leave_now(tell: bool = true) -> void:
 	if not riding():
 		ride = null
 		seat = -1
 		return
 	var spot: Vector3 = ride.safe_exit(seat)
 	_alight_to(spot if spot != Vector3.INF else ride.global_position + Vector3.UP * 2.0)
-	if active():
+	if active() and tell:
 		manager.vacate(mp.me())
 		if mp.connected() and not mp.authority():
 			_send({"t": "vl", "v": -1})
@@ -311,7 +319,10 @@ func _board(vehicle, wanted_seat: int) -> void:
 	_update_control()
 	var role := "DRIVING" if seat == 0 else ("GUNNER" if seat == 2 else "PASSENGER")
 	var keys := "%s GET OUT  •  %s SEAT  •  %s CAMERA" % [_key("use"), _key("seat"), _key("camera")]
-	if seat == 0:
+	if game.race.active:
+		player.collision_layer = 0   # a racer is hit through the car, on the bike too
+		game._feedback("W/S GO AND BRAKE  •  A/D STEER  •  %s DRIFT  •  %s BOOST  •  %s BACK ON THE ROAD" % [_key("jump"), _key("sprint"), _key("use")], 5.0, 2)
+	elif seat == 0:
 		var fly := "  •  %s DRIFT (EVEN IN THE AIR)  •  RIGHT CLICK FLY (%s DOWN)  •  IN AIR %s + W A S D FLIP" % [_key("jump"), _key("crouch"), _key("crouch")]
 		game._feedback("%s  •  W/S GO AND BRAKE  •  A/D STEER  •  %s BOOST%s  •  FIRE CANNON  •  %s" % [role, _key("sprint"), fly, keys], 4.0, 2)
 	else:
@@ -367,7 +378,7 @@ func physics(delta: float) -> bool:
 			ride = null
 			seat = -1
 		return false
-	if seat == 0 and ride.local_control and ride.alive:
+	if seat == 0 and ride.local_control and ride.alive and not game.race.autopilot(ride, delta):
 		var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		# Jump (Space) is always the handbrake and alt fire (right click) always flies, so you can
 		# drift in mid-air. Crouch is the handbrake too, except in flight, where it brings you down.
@@ -456,12 +467,20 @@ func fire_cannon(delta: float) -> void:
 	gun_wait = maxf(0.0, gun_wait - delta)
 	if gun_wait > 0.0 or not Input.is_action_pressed("fire") or not ride.alive:
 		return
+	var racing: bool = game.race.active
+	if racing and (not game.race.config.combat or game.race.phase != "racing"):
+		return
 	var spec: Array = GUN.get(ride.kind, GUN.car)
 	gun_wait = float(spec[0])
 	var camera: Camera3D = game.camera
 	var from := camera.global_position
 	var forward := -camera.global_transform.basis.z
 	var reach := float(spec[2])
+	if racing:
+		# The gun is fixed to the nose, with a little help finding the car in front.
+		from = ride.global_transform * Vector3(0, 0.75, -2.7)
+		var target = game.race.aim_target(ride, 90.0, 0.12)
+		forward = -ride.global_transform.basis.z if target == null else from.direction_to(target.global_position + Vector3.UP * 0.6)
 	var query := PhysicsRayQueryParameters3D.create(from, from + forward * reach)
 	query.exclude = game.own_rids()
 	var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
@@ -474,7 +493,7 @@ func fire_cannon(delta: float) -> void:
 		return
 	game._impact_effect(hit.position, false, hit.get("normal", Vector3.UP))
 	if game._is_enemy(hit.collider):
-		game._damage_enemy(hit.collider, int(spec[1]), hit.position, true)
+		game._damage_enemy(hit.collider, game.race.CANNON_DAMAGE if racing else int(spec[1]), hit.position, true)
 		game._trigger_hitmarker()
 
 # ---------------------------------------------------------------- damage
@@ -496,6 +515,8 @@ func hit(vehicle, amount: float, by: int, at: Vector3) -> void:
 	_apply_hit(vehicle, amount, by, at)
 
 func _apply_hit(vehicle, amount: float, by: int, at: Vector3) -> void:
+	if game.race.shielded(vehicle):
+		return
 	vehicle.damage(amount, by, at)
 	if mp.connected():
 		_send({"t": "vd", "v": vehicle.vid, "h": snappedf(vehicle.health, 0.1)})
@@ -524,6 +545,13 @@ func _destroyed(vid: int, by: int, occupants: Array) -> void:
 	if mp.connected() and mp.authority():
 		_send({"t": "vx", "v": vid, "by": by, "o": occupants})
 	var vehicle = manager.by_id(vid) if active() else null
+	if game.race.active:
+		# The car is lost, not the racer: no death, no wreck left on the road.
+		if vehicle:
+			game._play_cue_3d("blast", vehicle.global_position)
+		game.race.wrecked(vid)
+		_occupancy_changed(false)
+		return
 	var where: Vector3 = vehicle.global_position if vehicle else game.player.global_position
 	if vehicle and where.y > manager.void_y + 2.0:
 		game._play_cue_3d("blast", where)
@@ -572,7 +600,7 @@ func _update_control() -> void:
 	if not active():
 		return
 	# Only the host runs the respawn clocks; everyone else waits for its "vr".
-	manager.auto_respawn = mp.authority()
+	manager.auto_respawn = mp.authority() and not game.race.active
 	for vehicle in manager.all():
 		vehicle.local_control = _controller(vehicle) == mp.me() or (not mp.connected())
 
@@ -768,6 +796,9 @@ func receive(m: Dictionary, from: int) -> void:
 func bot_tick(bot, delta: float) -> bool:
 	if not active():
 		return false
+	if game.race.active:
+		game.race.bot_drive(bot, delta)
+		return true
 	var plan: Dictionary = bot_plans.get(bot.id, {"wait": randf_range(2.0, 5.0), "route": [], "route_wait": 0.0, "stuck": 0.0, "last": Vector3.ZERO})
 	bot_plans[bot.id] = plan
 	plan.wait = float(plan.wait) - delta
@@ -899,4 +930,4 @@ func _bot_drive(bot, vehicle, plan: Dictionary, delta: float) -> void:
 
 # Whether a seated bot should aim and fire this tick (the driver's cannon or a passenger's gun).
 func bot_can_fire(bot) -> bool:
-	return true
+	return not game.race.active   # a race has its own weapons

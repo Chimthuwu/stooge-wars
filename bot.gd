@@ -997,6 +997,8 @@ func _update_bot_procedural_rig(delta: float) -> void:
 # In a seat: no walking, but a bot still turns to its target and fires (the driver too, as the
 # vehicle's cannon would). Line of sight from the seat, at the skill's usual rate.
 func _seated_combat(delta: float) -> void:
+	if game.race.active:
+		return
 	_choose_gun(80.0)
 	if player == bot or not is_instance_valid(player):
 		return

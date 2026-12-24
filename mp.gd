@@ -165,6 +165,8 @@ func humans() -> Array:
 
 # A change to the running match. The host makes it; anyone with controls asks the host to.
 func admin(op: String, value = null) -> void:
+	if game.race.active:
+		return   # a race is set up from its own page
 	if authority():
 		_do_admin(op, value)
 	elif my_id in admins:
@@ -538,6 +540,9 @@ func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool =
 	if game.riding and game.riding.is_vehicle(body):
 		game.riding.hit(body, amount, attacker, origin)
 		return
+	# In a race only the cars take damage.
+	if game.race.active:
+		return
 	# The people who live in the map: hurt like anyone, but no score, no frag, no team.
 	if body != null and body.has_method("civilian_hurt"):
 		body.civilian_hurt(amount, origin, head)
@@ -697,6 +702,15 @@ func join(room_name: String, password: String = "", arena: int = -1) -> void:
 		_drop("Could not start the connection.")
 	changed.emit()
 
+var racing := false           # the room plays RACING (racing/director.gd)
+
+func room_mode() -> int:
+	return 2 if racing else int(coop)
+
+func _take_mode(value) -> void:
+	coop = int(value) == 1
+	racing = int(value) == 2
+
 func leave() -> void:
 	zombie = false
 	if connected():
@@ -705,6 +719,7 @@ func leave() -> void:
 	catalog_mismatch = false
 	room_map = -1
 	coop = false
+	racing = false
 	difficulty = 0
 	if game.portals:
 		game.portals.clear_all()
@@ -948,7 +963,7 @@ func _receive(m: Dictionary) -> void:
 			if authority():
 				room_map = wanted_arena if wanted_arena >= 0 else game.arena_choice
 				game.screen.pending_map = room_map
-				send({"t": "arena", "a": room_map, "lobby": true, "cv": MapCatalog.VERSION, "iv": coop, "df": difficulty, "et": env_time, "ew": env_weather})
+				send({"t": "arena", "a": room_map, "lobby": true, "cv": MapCatalog.VERSION, "iv": room_mode(), "df": difficulty, "et": env_time, "ew": env_weather})
 			changed.emit()
 		"full":
 			problem = "That room is full."
@@ -970,7 +985,7 @@ func _receive(m: Dictionary) -> void:
 				var sync := {"t": "sync", "to": int(m.id), "scores": list, "fd": fallen.keys().map(func(id): return [id, fallen[id]]), "ts": team_scores, "a": game.screen.selection() if not _in_match() else game.arena_choice, "lobby": not _in_match(), "cv": MapCatalog.VERSION,
 					"tm": teams_mode, "n": bot_count, "k": skill, "bt": bot_teams,
 					"fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "et": env_time, "ew": env_weather, "clk": snappedf(match_clock, 0.1), "mid": match_id, "over": match_over,
-					"iv": cooping, "df": difficulty}
+					"iv": 2 if racing else int(cooping), "df": difficulty}
 				if cooping and invasion and invasion.active:
 					sync.iw = invasion.wave
 					sync.ik = invasion.kills
@@ -1025,7 +1040,7 @@ func _receive(m: Dictionary) -> void:
 				team_scores = [int(ts[0]), int(ts[1])]
 			_take_bot_teams(m.get("bt"))
 			_take_rules(m)
-			coop = bool(m.get("iv", false))
+			_take_mode(m.get("iv", 0))
 			difficulty = clampi(int(m.get("df", 0)), 0, 2)
 			if coop and game.invasion and not _in_match():
 				game.invasion.net_room(int(m.get("iw", 0)), int(m.get("ik", 0)))
@@ -1080,7 +1095,7 @@ func _receive(m: Dictionary) -> void:
 					reset_scores()
 					begin_match()
 				var was_coop := coop
-				coop = bool(m.get("iv", false))
+				_take_mode(m.get("iv", 0))
 				difficulty = clampi(int(m.get("df", 0)), 0, 2)
 				if coop != was_coop:
 					refresh()
@@ -1256,6 +1271,9 @@ func _receive(m: Dictionary) -> void:
 				if m.has("x"):
 					at = _vector(m.get("x"))
 				_record(victim, int(m.get("by", 0)), bool(m.get("hs", false)), at)
+		"ia", "ih" when m.has("race"):
+			if int(m.get("cv", MapCatalog.VERSION)) == MapCatalog.VERSION:
+				game.race.receive(m, from)
 		"ia", "ih" when m.has("scrap"):
 			if game.arena_info.has("wrecks"): game.arena_info.wrecks.receive(m,from)
 		"ia" when m.has("zt"):

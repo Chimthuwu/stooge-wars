@@ -233,6 +233,10 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 
 - [docs/weapons/ARSENAL.md](docs/weapons/ARSENAL.md): the 22 guns, where their code lives, the shrink, beam and fire rules, and the pickup spread. Projectile looks belong in `shot_art.gd`.
 
+## Racing
+
+- [docs/racing/RACING.md](docs/racing/RACING.md): the race mode in `racing/`. Flight is switched off only in a race; check it with `tools/race_check.gd` and `python tools/race_room_check.py`.
+
 ## Vehicles
 
 - Handling numbers are all in `SPECS` (`arena_vehicles.gd`); [docs/vehicles/HANDLING.md](docs/vehicles/HANDLING.md) says what each does and how to add a hull.

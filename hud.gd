@@ -59,7 +59,7 @@ func _process(delta: float) -> void:
 	visible = game.game_state == "playing" or game.game_state == "paused"
 	_show_alight()
 	if game.crosshair:
-		game.crosshair.visible = game.game_state == "playing" and not game.scoped
+		game.crosshair.visible = game.game_state == "playing" and not game.scoped and not game.race.active
 	if not visible:
 		held = -1
 		return
@@ -171,6 +171,9 @@ func _draw_scoreboard() -> void:
 		_text(at + Vector2(deaths_x, line), str(row.deaths), font_size, Color(BONE, 0.75), 1)
 
 func _draw_hud() -> void:
+	if game.race.active:
+		RaceHud.draw(self, game.race)
+		return
 	_draw_danger()
 	if game.scoped:
 		_draw_sight()
@@ -349,6 +352,8 @@ func _draw_weapon() -> void:
 			_text(at + Vector2(84, -16), "OVERHEATED", 14, hot, 1)
 	if game.burning.is_burning(game.mp.me()):
 		_text(Vector2(size.x * 0.5, size.y - 150), "ON FIRE", 24, Color(1.0, 0.62, 0.15), 1)
+
+const RaceHud := preload("res://racing/hud.gd")
 
 # Your own body burning: fire licking in from the bottom and sides, clear of the sights.
 const ALIGHT_CODE := """

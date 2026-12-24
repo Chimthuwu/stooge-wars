@@ -150,6 +150,9 @@ func notice(p):
 		anger=4.
 
 func select_target():
+	if director.game.race.active:
+		target=null
+		return
 	var best=spec[6]
 	target=null
 	var hunt=spec[10]=="hunt"
@@ -308,6 +311,7 @@ func advance_ground(speed,dt):
 	var width=spec[1]*spec[3]
 	var forward=basis.z
 	var next=position+forward*speed*dt
+	if director.game.race.near_track(next): return false   # a race is on: stay off the road
 	if not director.herds.can_move(self,next): return false
 	var query=PhysicsRayQueryParameters3D.create(next+Vector3.UP*.68,next-Vector3.UP*1.6,1,[get_rid()])
 	var ground=space.intersect_ray(query)

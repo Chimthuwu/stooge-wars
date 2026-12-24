@@ -126,6 +126,8 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 			_watching_eye()
 		"zombie": _zombie_page()
 		"invasion": _invasion_page()
+		"racing": _race_page()
+		"race_results": _race_results_page()
 		"play": _play_page()
 		"multiplayer": _multiplayer_page()
 		"options_sound": _sound_page()
@@ -145,7 +147,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		scroller.set_deferred("scroll_vertical", scrolled)
 	# The city flight shows behind every page of the front end, not behind the pause menu.
 	if is_instance_valid(game.flyover):
-		game.flyover.set_active(game.game_state == "title" and game.arena_choice == game.CITY and not page in ["pause", "finished", "match"])
+		game.flyover.set_active(game.game_state == "title" and game.arena_choice == game.CITY and not page in ["pause", "finished", "match", "race_results"])
 
 # For tests and screenshots: a page by name, with the choices that lead to it.
 func open_named(name: String) -> void:
@@ -155,6 +157,9 @@ func open_named(name: String) -> void:
 			open("multiplayer")
 		"multiplayer_roam":
 			mp_kind = "roam"
+			open("multiplayer")
+		"multiplayer_race":
+			mp_kind = "race"
 			open("multiplayer")
 		"multiplayer_coop":
 			mp_kind = "coop"
@@ -643,7 +648,16 @@ func _main_page() -> void:
 	var invasion := _entry("INVASION", "SOLO SURVIVAL   /   CHOOSE MAP", func(): open("invasion"), ACID)
 	invasion.name = "INVASION"
 	_entry("ZOMBIE APOCALYPSE", "SOLO OR ONLINE", func(): open("zombie"), ACID)
+	var racing := _entry("RACING", "JURASSIC ISLAND", func():
+		if game.mp.connected():
+			game.mp.leave()
+		open("racing"), ACID)
+	racing.name = "RACING"
 	_section("MULTIPLAYER", ARENA)
+	var race_room := _entry("RACING", "STREET OR COMBAT  •  WITH FRIENDS", func():
+		mp_kind = "race"
+		open("multiplayer"), ARENA)
+	race_room.name = "RACING_ONLINE"
 	_entry("ARENA", "FRIENDS AND BOTS  •  TEAMS", func():
 		mp_kind = "arena"
 		open("multiplayer"), ARENA)
@@ -1808,6 +1822,72 @@ func _start_invasion(id: int) -> void:
 	game.invasion.selection = id
 	game._start_match()
 
+# ---------------------------------------------------------------- racing
+
+const RaceDriver := preload("res://racing/driver.gd")
+const RaceVehicles := preload("res://arena_vehicles.gd")
+
+# The race setup, alone or in a room. In a room the host sets the rules and each picks a vehicle.
+func _race_page() -> void:
+	var mp = game.mp
+	var race = game.race
+	var host: bool = not mp.connected() or mp.authority()
+	if mp.connected():
+		_title("ROOM " + mp.room.to_upper(), 34, "%d %s HERE  •  %s" % [mp.player_count(), "PLAYER" if mp.player_count() == 1 else "PLAYERS", "YOU HOST" if host else "THE HOST SETS THE RACE"], ARENA)
+	else:
+		_title("RACING", 48, "Three kilometres of dinosaur park. Flight is switched off.", ACID)
+	if not note.is_empty():
+		_label(column, note, 16, ARENA)
+	_card(column, "map_card", MapCatalog.JURASSIC, "TRACK", "PARK LOOP", "Jurassic Island: main straight, rock gallery, tidal bridge, East Dock, power station, Main Gate.", func(): pass, 92)
+	var config: Dictionary = race.config
+	var change := func(key: String, value):
+		race.config[key] = value
+		open(page)
+	_choice("race_rules", "RULES", "COMBAT RACE" if config.combat else "STREET RACE", func(_step):
+		change.call("combat", not config.combat), host, ARENA if config.combat else ACID)
+	var kinds: Array = RaceVehicles.SPECS.keys()
+	_choice("race_car", "YOUR VEHICLE", RaceVehicles.SPECS[race.kind].name + ("  (CAR)" if race.kind == "car" else "  (BIKE)"), func(step):
+		race.kind = kinds[posmod(kinds.find(race.kind) + step, kinds.size())]
+		open(page))
+	_choice("race_laps", "LAPS", str(config.laps), func(step):
+		change.call("laps", 1 + posmod(int(config.laps) - 1 + step, 9)), host)
+	var least := 0 if mp.connected() else 1
+	_choice("race_bots", "COMPUTER RACERS", str(config.bots), func(step):
+		change.call("bots", least + posmod(int(config.bots) + step - least, 10 - least)), host)
+	_choice("race_skill", "DIFFICULTY", RaceDriver.LEVELS[config.skill].name, func(step):
+		change.call("skill", posmod(int(config.skill) + step, RaceDriver.LEVELS.size())), host and int(config.bots) > 0)
+	_label(column, "Cannon on FIRE, rockets on RIGHT CLICK. Grab rockets, shields, repairs and boost off the road." if config.combat else "No weapons. Boost cells on the road.", 14, DIM, true)
+	_gap(2)
+	if host:
+		var go := _primary("START RACE", func():
+			race.armed = true
+			_launch("PARK LOOP", game._start_match), ARENA)
+		go.name = "start"
+		go.disabled = mp.connected() and not mp.can_start()
+		go.grab_focus()
+	else:
+		_label(column, "THE HOST STARTS THE RACE", 16, GOLD_WAIT, true)
+	_fighter_panel()
+	_button(column, "LEAVE ROOM" if mp.connected() else "BACK", func():
+		if mp.connected():
+			mp.leave()
+		open("main"), 34, 17)
+
+const GOLD_WAIT := Color(1.0, 0.82, 0.2)
+
+func _race_results_page() -> void:
+	var race = game.race
+	_title("RESULTS", 56, "PARK LOOP  •  %s" % ("COMBAT RACE" if race.config.combat else "STREET RACE"), GOLD_WAIT)
+	_label(column, "PLACE    RACER    TIME    /    BEST LAP", 13, DIM, true)
+	for row in race.results():
+		_label(column, "%s    %s    %s    /    %s" % [row[0], row[1], row[2], row[3]], 18, GOLD_WAIT if row[4] else BONE, true)
+	_gap(6)
+	if game.mp.can_control_match():
+		_primary("RACE AGAIN", game._play_again).grab_focus()
+	else:
+		_label(column, "THE HOST STARTS THE NEXT RACE", 15, DIM, true)
+	_button(column, "MAIN MENU", game._go_to_menu)
+
 # Singleplayer Arena: bots only. No room, no human slots.
 func _singleplayer_arena() -> void:
 	if game.mp.connected():
@@ -1866,6 +1946,9 @@ func _play_page() -> void:
 		_zombie_page()
 		return
 	var mp = game.mp
+	if mp.connected() and mp.racing:
+		_race_page()
+		return
 	# An Invasion co-op room has its own setup: the swarm's maps and a difficulty, people only.
 	if mp.connected() and mp.coop:
 		_coop_play_page()
@@ -2020,8 +2103,9 @@ func _coop_play_page() -> void:
 func _multiplayer_page() -> void:
 	var roam: bool = mp_kind == "roam"
 	var cooping: bool = mp_kind == "coop"
-	_title("ZOMBIE APOCALYPSE" if mp_kind=="zombie" else "ALIEN INVASION" if cooping else ("FREE ROAM" if roam else "MULTIPLAYER ARENA"), 40,
-		"Survive the waves together. Up to 6 players." if cooping else ("The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players."),
+	var racing: bool = mp_kind == "race"
+	_title("RACING" if racing else "ZOMBIE APOCALYPSE" if mp_kind=="zombie" else "ALIEN INVASION" if cooping else ("FREE ROAM" if roam else "MULTIPLAYER ARENA"), 40,
+		"Race the park with friends. Up to 6 players, plus computer racers." if racing else "Survive the waves together. Up to 6 players." if cooping else ("The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players."),
 		ACID if cooping else kind_color(roam))
 	if not game.mp.problem.is_empty():
 		_label(column, game.mp.problem, 16, ARENA, true)
@@ -2059,7 +2143,10 @@ func _multiplayer_page() -> void:
 			new_map = _remembered(roam)
 	var world := roam
 	_label(column, "IF YOU ARE MAKING IT, IT PLAYS", 13, DIM, true)
-	if mp_kind=="zombie":
+	if racing:
+		new_map = MapCatalog.JURASSIC
+		_label(column, "PARK LOOP  •  JURASSIC ISLAND", 17, ACID)
+	elif mp_kind=="zombie":
 		new_map=preload("zombie_maps.gd").provider_for(zombie_map_id).catalog_index
 		_label(column,MapCatalog.NAMES[new_map],17,ACID)
 	elif cooping:
@@ -2133,6 +2220,8 @@ func show_rooms(rooms) -> void:
 				continue
 			# Invasion co-op rooms are their own list, and stay out of the arena and roam lists.
 			if (str(entry.get("zm",""))!="") != (mp_kind=="zombie"): continue
+			if (int(entry.get("iv", 0)) == 2) != (mp_kind == "race"):
+				continue
 			var room_coop := int(entry.get("iv", 0)) == 1
 			if room_coop != (mp_kind == "coop"):
 				continue
@@ -2188,6 +2277,8 @@ func _room_row(entry: Dictionary) -> void:
 	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if int(entry.get("iv", 0)) == 1:
 		title.text = "INVASION  •  " + room_name.to_upper()
+	elif int(entry.get("iv", 0)) == 2:
+		title.text = "RACING  •  " + room_name.to_upper()
 
 func _process(delta: float) -> void:
 	# The fighter turns on every page that shows one. In the creator it can be dragged, and it breathes
@@ -2220,6 +2311,7 @@ func _join(room_name: String) -> void:
 	# flag themselves: it only ever arrives as a message otherwise, so their own room
 	# would start as an Arena.
 	game.mp.coop = mp_kind == "coop"
+	game.mp.racing = mp_kind == "race"
 	game.mp.zombie = mp_kind == "zombie"
 	game.mp.zombie_id = zombie_map_id
 	if is_instance_valid(room_input) and game.mp.problem.is_empty():
@@ -2477,7 +2569,9 @@ func _pause_page() -> void:
 	var mp = game.mp
 	_title("PAUSED", 56, note)
 	_label(column, ("ROOM %s  •  " % mp.room.to_upper() if mp.connected() else "") + map_label(game.arena_choice), 15, kind_color(world).lightened(0.25), true)
-	if game.invasion.active:
+	if game.race.active:
+		_label(column, "%s   /   PARK LOOP   /   %d %s" % ["COMBAT RACE" if game.race.config.combat else "STREET RACE", int(game.race.config.laps), "LAP" if int(game.race.config.laps) == 1 else "LAPS"], 16, ACID, true)
+	elif game.invasion.active:
 		_label(column, "INVASION   /   WAVE %d   /   %d KILLS" % [maxi(1, game.invasion.wave), game.invasion.kills], 16, ACID, true)
 	elif not world:
 		_label(column, mp.rules_text() + "  •  " + game._clock_text(mp.match_clock) + " PLAYED", 14, DIM, true)
@@ -2486,7 +2580,7 @@ func _pause_page() -> void:
 		_label(column, "XYZ   X %0.1f   Y %0.1f   Z %0.1f" % [position.x, position.y, position.z], 14, DIM, true)
 	_gap(6)
 	_primary("RESUME", game._overlay_primary).grab_focus()
-	if not world and not game.invasion.active and not game.zombie.active and mp.can_admin():
+	if not world and not game.race.active and not game.invasion.active and not game.zombie.active and mp.can_admin():
 		_button(column, "MATCH CONTROLS  •  MAP, BOTS, RULES", func(): open("match")).name = "match_controls"
 	# Only the host (or a player alone) restarts or ends a match; everyone else follows.
 	if mp.can_control_match():
@@ -2494,8 +2588,8 @@ func _pause_page() -> void:
 			if not mp.connected():
 				_button(column, "BACK TO THE START", game._start_match)
 		else:
-			_button(column, "RESTART MATCH", game._play_again).name = "restart_match"
-			if not game.invasion.active:
+			_button(column, "RESTART RACE" if game.race.active else "RESTART MATCH", game._play_again).name = "restart_match"
+			if not game.invasion.active and not game.race.active:
 				_button(column, "END MATCH", game.end_match_now).name = "end_match"
 	_button(column, "OPTIONS", func(): open("options_sound"))
 	_button(column, "MAIN MENU", game._go_to_menu)

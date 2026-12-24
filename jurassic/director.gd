@@ -135,7 +135,7 @@ func _physics_process(dt):
 	if not is_instance_valid(game) or game.warming: return
 	if game.game_state!="playing" and not (game.mp.connected() and game.game_state=="paused"): return
 	time+=dt
-	if game.mp.authority():
+	if game.mp.authority() and not game.race.active:
 		herds.tick()
 		containment.tick()
 	rescue.tick(self,dt)
@@ -148,7 +148,8 @@ func _physics_process(dt):
 	if game.riding.active():
 		for v in game.riding.manager.all():
 			if v.alive and v.velocity.length()>3: candidates.append(v)
-	for a in animals: a.step(dt)
+	for a in animals:
+		if not a.has_meta("race_hidden"): a.step(dt)
 	send_wait-=dt
 	if send_wait<=0:
 		send_wait=.1
@@ -166,7 +167,7 @@ func weather():
 	storm=climate.storm
 
 func noise(at):
-	if not game.mp.authority(): return
+	if not game.mp.authority() or game.race.active: return
 	for a in animals:
 		if a.alive: a.notice(at)
 	for h in herds.groups: herds.trigger(h,at)

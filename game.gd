@@ -85,6 +85,7 @@ const Shrinking := preload("res://shrinking.gd")
 const Guns := preload("res://gun_kit.gd")
 const ShotArt := preload("res://shot_art.gd")
 const Burning := preload("res://burning.gd")
+const Racing := preload("res://racing/director.gd")
 const WEAPON_NAMES := ["RIFLE", "LAUNCHER", "FLAK", "SNIPER", "PULSE RIFLE", "NAILGUN", "NAILER", "ARC RIFLE", "GRENADIER", "PLASMA CANNON", "SAWBLADE", "STICKY MINES", "GLAIVE", "THUMPER", "PORTAL GUN", "SUPER NAILGUN", "PUMP SHOTGUN", "FLAMETHROWER", "LIGHTNING GUN", "SHRINKER", "FREEZER", "HELLION BEAM CANNON"]
 const PORTAL_GUN := 14   # its own gun: LMB places portal A, RMB (alt fire) portal B
 const DEV_SECRET_CODE := "#STOOGEDEVuwu"
@@ -266,6 +267,7 @@ var arms := Energy.new()       # pulse rifle and beam cannon (energy.gd)
 var shrinking := Shrinking.new() # who is small, and stepping on them (shrinking.gd)
 var remote_bolt_gun := 0         # which gun the last bot shot from another machine came from
 var burning := Burning.new()     # who is on fire (burning.gd)
+var race := Racing.new()         # RACING (racing/director.gd); idle unless the menu armed it
 var shot_art := ShotArt.new()    # flames, tracers, blades and the rest in flight (shot_art.gd)
 var scoped := false
 var scope_overlay: Control
@@ -464,6 +466,8 @@ func _ready() -> void:
 	invasion = InvasionDirector.new()
 	invasion.game = self
 	add_child(invasion)
+	race.setup(self)
+	add_child(race)
 	zombie = preload("res://zombie_director.gd").new()
 	zombie.game = self
 	add_child(zombie)
@@ -2474,6 +2478,7 @@ func _clear_retro():
 	retro_layer = null
 
 func _build_arena() -> void:
+	race.stop()
 	_clear_retro()
 	arena_builds += 1
 	var build_started := Time.get_ticks_usec()
@@ -3559,6 +3564,7 @@ func _show_menu(page: String, note: String = "", title: String = "") -> void:
 func _go_to_menu() -> void:
 	shrinking.reset()
 	burning.reset()
+	race.stop()
 	shot_art.reset()
 	arms.reset()
 	if riding.gore: riding.gore.clear()
@@ -3604,6 +3610,7 @@ func _set_arena(choice: int) -> void:
 # restart the host's match; it goes back to playing the one that is running.
 func _play_again() -> void:
 	invasion.armed = invasion.active
+	race.armed = race.active
 	if not mp.can_control_match():
 		if not mp.match_over:
 			_start_match()
@@ -3629,7 +3636,7 @@ func _choose_arena(choice: int) -> void:
 		mp.configure(mp.teams_mode, 1, mp.skill)
 	screen.pending_map = choice
 	if mp.connected():
-		mp.send({"t": "arena", "a": choice, "lobby": true, "cv": MapCatalog.VERSION, "iv": 1 if mp.coop else 0, "df": mp.difficulty})
+		mp.send({"t": "arena", "a": choice, "lobby": true, "cv": MapCatalog.VERSION, "iv": mp.room_mode(), "df": mp.difficulty})
 	settings.save()
 	_show_menu("play")
 
@@ -3725,7 +3732,9 @@ func _start_match() -> void:
 	# The menu arms the Invasion for one start; any other start (or a restart from the pause menu of
 	# another mode) leaves it off. In a co-op room every start is an Invasion: the room plays it
 	# together, and the room's map is one of the four arenas the swarm knows.
-	var invading: bool = invasion.armed or (mp.connected() and mp.coop)
+	var racing: bool = race.armed or (mp.connected() and mp.racing)
+	race.stop()
+	var invading: bool = not racing and (invasion.armed or (mp.connected() and mp.coop))
 	invasion.armed = false
 	invasion.stop()
 	zombie.stop()
@@ -3737,6 +3746,10 @@ func _start_match() -> void:
 		target = invasion.selection
 		invasion.selection = -1
 		if target == built_choice: mp.refresh()
+	if racing:
+		target = MapCatalog.JURASSIC
+		mp.vehicles_on = true
+		mp.park_survival = false
 	var vehicles: bool = mp.vehicles_on
 	var room_id: int = mp.my_id
 	if target != built_choice or (MapCatalog.has_vehicles(target) and vehicles != built_vehicles):
@@ -3771,7 +3784,7 @@ func _start_match() -> void:
 			mp.match_id += 1
 			mp.reset_scores()
 			mp.begin_match()
-		mp.send({"t": "arena", "a": target, "cv": MapCatalog.VERSION, "iv": 1 if mp.coop else 0, "df": mp.difficulty})
+		mp.send({"t": "arena", "a": target, "cv": MapCatalog.VERSION, "iv": mp.room_mode(), "df": mp.difficulty})
 	screen.pending_map = -1
 	flyover.set_active(false)
 	for crowd in get_tree().get_nodes_in_group("civilians"):
@@ -3854,7 +3867,9 @@ func _start_match() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	loading_match = false
 	mp.after_start()
-	if invading:
+	if racing:
+		race.begin()
+	elif invading:
 		invasion.difficulty = mp.difficulty if mp.connected() else 0
 		invasion.begin()
 	elif mp.zombie:
@@ -4636,6 +4651,8 @@ func _damage_enemy(body, amount: int, origin: Vector3 = Vector3.ZERO, directiona
 func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, attacker: int = 0, head: bool = false) -> void:
 	if amount > 0 and console and console.god_on():
 		return
+	if race.active:
+		return   # only the car takes damage
 	if invasion.active and invasion.down:
 		return
 	# Spawn protection is the player's own, wherever the bite came from (aliens hit as attacker 0).
@@ -4917,7 +4934,7 @@ func _reset_player_jump() -> void:
 # chose END MATCH). Only the host or a player alone decides; everyone else follows the host's "end".
 # With no frag limit, kills never end a match.
 func _check_end(forced: bool = false) -> void:
-	if arena_choice >= SKY or invasion.active or not mp.authority() or mp.match_over:
+	if arena_choice >= SKY or invasion.active or race.active or not mp.authority() or mp.match_over:
 		return
 	if zombie.active:
 		if not forced and zombie.survivors(): return
@@ -4992,6 +5009,12 @@ static func _clock_text(seconds: float) -> String:
 	return "%d:%02d" % [s / 60, s % 60]
 
 func _update_pickups(delta: float) -> void:
+	if race.active:
+		# The island's guns and health packs are not part of a race, and the list may be
+		# laid out again at any moment as the field fills.
+		for node in pickup_nodes:
+			node.visible = false
+		return
 	for i in range(pickups.size()):
 		var data: Dictionary = pickups[i]
 		if data.timer > 0.0:
