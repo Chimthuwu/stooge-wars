@@ -208,23 +208,28 @@ static func build(root: Node3D) -> Dictionary:
 		Vector3(64, BRIDGE_Y + 0.3, 0), Vector3(-68, BRIDGE_Y + 0.3, 0),
 		Vector3(21, 8.3, 0), Vector3(-21, 8.3, 0),
 	]
+	# Placed on purpose, so none of these is swapped: each outer deck has a gun of its own, and the one at
+	# the top of the broken stair has to be jumped to.
 	var pickups := [
 		{"pos": Vector3(0, 0.8, 0), "kind": "health"},
-		{"pos": Vector3(-16, 0.8, 16), "kind": "ammo"},
-		{"pos": Vector3(16, 0.8, -16), "kind": "ammo"},
-		{"pos": Vector3(0, 0.8, 24), "kind": "shotgun"},
-		{"pos": Vector3(-21, 8.9, 0), "kind": "flak"},
-		{"pos": Vector3(21, 8.9, 0), "kind": "flak"},
-		{"pos": Vector3(0, PLATFORM_Y + 0.9, -63), "kind": "launcher"},
+		{"pos": Vector3(0, 0.8, 24), "kind": "shotgun", "fixed": true},
+		{"pos": Vector3(0, 0.8, -24), "kind": "nailer", "fixed": true},
+		{"pos": Vector3(-21, 8.9, 3), "kind": "flak"},
+		{"pos": Vector3(21, 8.9, 3), "kind": "flak"},
+		{"pos": Vector3(0, PLATFORM_Y + 0.9, -67.6), "kind": "launcher", "fixed": true},
+		{"pos": Vector3(0, PLATFORM_Y + 0.9, 70), "kind": "glaive", "fixed": true},
+		{"pos": Vector3(68, 13.7, 7.5), "kind": "sniper", "fixed": true},
+		{"pos": Vector3(64, BRIDGE_Y + 0.9, -8), "kind": "arc", "fixed": true},
+		{"pos": Vector3(-74, BRIDGE_Y + 0.9, 0), "kind": "plasma", "fixed": true},
 		{"pos": Vector3(0, BRIDGE_Y + 0.9, 36), "kind": "health"},
-		{"pos": Vector3(64, BRIDGE_Y + 0.9, 0), "kind": "sniper"},
-		{"pos": Vector3(-64, BRIDGE_Y + 0.9, 0), "kind": "health"},
-		{"pos": Vector3(-41, 1.3, 0), "kind": "ammo"},
+		{"pos": Vector3(0, BRIDGE_Y + 0.9, -36), "kind": "health"},
+		{"pos": Vector3(-64, BRIDGE_Y + 0.9, 8), "kind": "health"},
+		{"pos": Vector3(70, BRIDGE_Y + 0.9, 0), "kind": "health"},
 	]
 	var spots := [
 		Vector3(0, 0.7, -6), Vector3(12, 0.7, 12), Vector3(-12, 0.7, -12),
 		Vector3(0, PLATFORM_Y + 0.7, 63), Vector3(64, BRIDGE_Y + 0.7, 6), Vector3(-64, BRIDGE_Y + 0.7, -6),
-		Vector3(21, 8.7, 6), Vector3(-21, 8.7, -6), Vector3(0, 0.7, 14), Vector3(14, 0.7, -14), Vector3(-14, 0.7, 14), Vector3(8, PLATFORM_Y + 0.7, -58), Vector3(-8, PLATFORM_Y + 0.7, 58),
+		Vector3(21, 8.7, 6), Vector3(-21, 8.7, -6), Vector3(0, 0.7, 14), Vector3(10, 0.7, -14), Vector3(-10, 0.7, 14), Vector3(10.8, PLATFORM_Y + 0.7, -57), Vector3(-8, PLATFORM_Y + 0.7, 58),
 	]
 
 	var nav := {
@@ -246,6 +251,7 @@ static func build(root: Node3D) -> Dictionary:
 		["de", "ge"], ["dw", "gw"],
 	]
 
+	load("res://psychosis_works.gd").build(root)
 	Builder.join_details(root)
 	return {
 		"player_spawn": spawns[0], "bot_spawn": spawns[1], "spawn_points": spawns,

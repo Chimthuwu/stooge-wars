@@ -6,6 +6,7 @@ var eyes: Array[MeshInstance3D] = []
 var rotor: Node3D
 var clock := 0.0
 func _ready():
+	load("res://vault/orbital_siege_works.gd").build(self)
 	for side in [-1, 1]:
 		var eye := Eyes.mounted(17, Color("ffbe32"))
 		eye.position = Vector3(0,23,2*side)

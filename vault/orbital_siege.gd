@@ -5,10 +5,10 @@ const Site = preload("res://arena_site.gd")
 static func build(s) -> Dictionary:
 	var iron = s.m(Color("263348"), 0.48)
 	var deck = B.quake_material("floor",Color("c2dbff"))
-	var ice = s.m(Color("d3e6ed"), 0.28)
+	var ice = s.m(Color("5f6e79"), 0.28)
 	var copper = B.quake_material("brick",Color("ffab70"))
-	var amber = s.m(Color("ff8a24"), 0.2, 0.5, 2.0)
-	var blue = s.m(Color("35efff"), 0.2, 0.5, 2.0)
+	var amber = s.m(Color("ff8a24"), 0.2, 0.5, 0.75)
+	var blue = s.m(Color("1f9fc4"), 0.2, 0.5, 0.6)
 	# Two concourses flanking a recessed cable trench.
 	for side in [-1,1]:
 		s.box(-81,81,side*10,side*68,-2,0,deck)

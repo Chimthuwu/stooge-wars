@@ -60,6 +60,9 @@ static func _raise(index: int, path: String):
 	return vault
 
 func accept(s, index: int, extra: Dictionary) -> bool:
+	# A works file adds places to a baked map as it loads; this is its share of the routes and pickups.
+	var works := "res://vault/%s_works.gd" % MapCatalog.VAULT[index]
+	if ResourceLoader.exists(works): load(works).extend(s)
 	if s.spawns.size() < 2 or s.spots.size() < 13: return false
 	if not connected(s.nav,s.edges): return false
 	if MapCatalog.has_vehicles(index) and (s.vspawns.is_empty() or not connected(s.vnodes,s.vedges)): return false

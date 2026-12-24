@@ -228,7 +228,9 @@ func _check_pickups(map_index: int, name: String) -> void:
 		if _floor_below(at, 3.0) == INF:
 			hanging.append("%s %s" % [kind, at])
 		for j in range(i + 1, got.size()):
-			if at.distance_to(got[j].origin) < 1.2:
+			# The imported level lays its small health out in rows, as the original does.
+			var row: bool = map_index == MapCatalog.DECK16 and kind == "health" and got[j].kind == "health"
+			if at.distance_to(got[j].origin) < 1.2 and not row:
 				pairs.append("%s/%s %s" % [kind, got[j].kind, at])
 		var near := INF
 		for id in nodes:

@@ -272,6 +272,8 @@ static func _scenery(s,tar,rust,tile,amber):
 		var x := rng.randf_range(-148,148) if i%4<2 else d*rng.randf_range(118,146)
 		var z := d*rng.randf_range(101,124) if i%4<2 else rng.randf_range(-96,96)
 		if z>86: z+=94
+		# The houses stand here (fogbound_works.gd): keep the branches out of their rooms.
+		if i%4>=2 and z>6 and z<60 and absf(x)<132: x = d*(132+absf(x)*0.05)
 		var h := rng.randf_range(10,32)
 		drum(s,Vector3(x,h/2,z),0.13,0.67,h,rust)
 		for j in 5:

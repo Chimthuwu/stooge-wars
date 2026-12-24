@@ -394,3 +394,11 @@ This is the brief's own order with Orbital and Blackwater moved to the front of 
 - **Salvage Yard** (`yard_works.gd`): pressed cars, scrap heaps, a working crusher, a magnet crane, the breakers' shed. The church arches and most of the neon are gone, as are the three guns on one deck.
 - All four have their own gun list, placed and `fixed`.
 - Checked: `arena_check`, `ramp_check` (102 walks) and `arena_play` on the four, and by eye.
+
+### Batch 2: Orbital Siege, Psychosis Basin, Fogbound, Deck 16 (2026-12-25)
+
+- **Orbital Siege** (`vault/orbital_siege_works.gd`): crew quarters and a greenhouse to walk through, a docking arm over the drop with a freighter's hold at the end, dishes, tanks, deck plating, light from the planet. Panels no longer burn white.
+- **Psychosis Basin** (`psychosis_works.gd`): the four outer decks are four places: a chapel with its pews on the ceiling, statues that turn when nobody looks, a broken stair in the air with the sniper on top, a colonnade going into the lake. Ribs over the causeway; whispers.
+- **Fogbound** (`vault/fogbound_works.gd`): four timber houses to go into, a boat yard behind the motel, and what people left on the way to the lake.
+- **Deck 16**: layout untouched. The extra guns the game adds now go to the emptiest places instead of on top of the original items; the pickup nobody could take is a Glaive.
+- Checked: `arena_check`, `ramp_check`, `arena_play` (and `deck16_play`), and by eye.

@@ -152,7 +152,7 @@ static func surface(kind: String) -> Dictionary:
 			var tint := Color(0.80, 0.82, 0.83)
 			var px := x % 128
 			var py := y % 128
-			if kind == "panel":
+			if kind == "panel" or kind == "clean":
 				var edge := minf(minf(px, 127 - px), minf(py, 127 - py))
 				if edge < 4:
 					h = 0.07
@@ -163,6 +163,8 @@ static func surface(kind: String) -> Dictionary:
 				if rivet_x * rivet_x + rivet_y * rivet_y < 12:
 					h = 1.0
 				var rust := maxf(0.0, sin(float(x) * 0.19) * sin(float(x) * 0.051 + 1.0)) * (0.36 if py > 20 else 0.10)
+				if kind == "clean":
+					rust = 0.0
 				tint = Color(0.78 + rust, 0.80 - rust * 0.65, 0.79 - rust)
 			elif kind == "tread":
 				var tx := x % 32 - 16

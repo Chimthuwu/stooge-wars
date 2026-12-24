@@ -1,7 +1,9 @@
 extends RefCounted
 # Deck 16's pickups as the owner wants them: a pickup of kind "from" at "pos" becomes "to".
 # Positions are the imported level's own (sniper at (29.1, 24.2, 20.7) is kept: the high one, over the ramps).
-const DECK16_KIND_FIXES := [{"from": "sniper", "to": "thump", "pos": Vector3(-36.687, 16.109, 53.0)}]
+const DECK16_KIND_FIXES := [{"from": "sniper", "to": "thump", "pos": Vector3(-36.687, 16.109, 53.0)},
+	# Fred's launcher left the game; this ledge held blades in the original.
+	{"from": "fred", "to": "glaive", "pos": Vector3(-32.8, 21.5, 21.1)}]
 # Classic UT99 arena loader & runtime controller (Deck 16 prototype).
 # Loads locally converted UT99 scenes from gitignored `res://ut99_imported/`,
 # wires twin StandOpenTimed elevator movers, teleporter visuals, slime hazard
@@ -12,6 +14,42 @@ const Navigation := preload("res://arena_navigation.gd")
 
 const DECK16_SCENE := "res://ut99_imported/dm_deck16/deck16.scn"
 const DECK16_META := "res://ut99_imported/dm_deck16/deck16_arena.json"
+
+# Walking points of the level clear of every item, the one farthest from any gun first. The data
+# decides, so every machine picks the same ones.
+static func _free_spots(data: Dictionary, pickups: Array) -> Array:
+	var open: Array = []
+	var classes: Dictionary = data.get("nav_classes", {})
+	var ids: Array = data.get("nav_nodes", {}).keys()
+	ids.sort()
+	for id in ids:
+		if str(classes.get(id, "")) != "PathNode":
+			continue
+		var p: Array = data.nav_nodes[id]
+		var at := Vector3(float(p[0]), float(p[1]), float(p[2]))
+		var slimed := false
+		for zone in data.get("zones", []):
+			for b in zone.boxes:
+				if at.x > b.min[0] and at.x < b.max[0] and at.z > b.min[2] and at.z < b.max[2] and at.y > b.min[1] - 1.0 and at.y < b.max[1] + 1.5:
+					slimed = true
+		if not slimed and pickups.all(func(item): return at.distance_to(item.pos) > 5.0):
+			open.append(at)
+	var guns: Array = pickups.filter(func(item): return not item.kind in ["health", "flak", "leap"]).map(func(item): return item.pos)
+	var found: Array = []
+	while found.size() < 16 and not open.is_empty():
+		var best := Vector3.ZERO
+		var gap := -1.0
+		for at in open:
+			var near := INF
+			for gun in guns:
+				near = minf(near, at.distance_to(gun))
+			if near > gap:
+				gap = near
+				best = at
+		found.append(best)
+		guns.append(best)
+		open.erase(best)
+	return found
 
 class LiftController extends Node:
 	var movers: Array = []  # {"node": Node3D, "base": Vector3, "top": Vector3, "half_xz": Vector2, "top_local_y": float, "move_time": float, "stay_time": float, "t": float, "state": String, "wait": float}
@@ -173,11 +211,15 @@ static func build_deck16(root: Node3D) -> Dictionary:
 		var kind := str(pk["kind"])
 		# One sniper is kept, on the high spot over the ramps; the other becomes a thumper.
 		for fix in DECK16_KIND_FIXES:
-			if kind == fix["from"] and pos.distance_to(fix["pos"]) < 0.5:
+			if kind == fix["from"] and pos.distance_to(fix["pos"]) < 1.0:
 				kind = fix["to"]
 		pickups.append({"pos": pos, "kind": kind, "fixed": bool(pk.get("fixed", true))})
 		if pk["kind"] in ["launcher", "shotgun", "sniper", "laser", "plasma", "nailer", "rail", "arc", "grenade", "saw", "sticky", "glaive", "thump"]:
 			weapon_spots.append(pos)
+
+	# The game tops an arena up to a set number of guns. Give it standing room of its own: handed the item
+	# spots themselves it put a second gun on each of them.
+	weapon_spots = _free_spots(data, pickups)
 
 	# Slime hazard boxes (inset slightly from ceiling/walls, top just below Goop3 surface)
 	var hazard_boxes: Array = []
@@ -247,7 +289,7 @@ static func build_deck16(root: Node3D) -> Dictionary:
 		"jump_pads": [],
 		"ramps": [],
 		"pickups": pickups,
-		"portal_spot": Vector3(0, -100, 0),  # Deck16 uses UT99 teleporters; omit floating portal module
+		"portal_spot": Vector3.INF,  # Deck16 uses UT99 teleporters; omit floating portal module
 		"weapon_spots": weapon_spots,
 		"teleports": teleports,
 		"hazard_boxes": hazard_boxes,

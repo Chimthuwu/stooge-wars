@@ -55,15 +55,18 @@ func _init(parent: Node3D, seed_value: int, shade := 1.0) -> void:
 	paint.metallic = 0.15
 	mats.paint = paint
 	# Painted plate: the builder's panel picture under the vertex colour, for steel seen close up.
-	var plate: StandardMaterial3D = Builder._textured(Builder.create_material(Color.WHITE, 0.25, 0.6), "panel")
-	plate.vertex_color_use_as_albedo = true
-	plate.uv1_scale = Vector3.ONE * 0.22
-	mats.plate = plate
+	mats.plate = _plate("panel")
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.05, 0.085, 0.09)
 	water.roughness = 0.06
 	water.metallic = 0.55
 	mats.water = water
+
+static func _plate(kind: String) -> StandardMaterial3D:
+	var plate: StandardMaterial3D = Builder._textured(Builder.create_material(Color.WHITE, 0.25, 0.6), kind)
+	plate.vertex_color_use_as_albedo = true
+	plate.uv1_scale = Vector3.ONE * 0.22
+	return plate
 
 func at(x: float, y: float, z: float, yaw := 0.0) -> void:
 	frame = Transform3D(Basis(Vector3.UP, yaw), Vector3(x, y, z))
