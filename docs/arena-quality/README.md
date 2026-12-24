@@ -15,3 +15,8 @@ Take new ones with `godot --screen 1 --path . --script res://tools/env_shot.gd -
 - `neon-shores-2026-12-25.jpg`: same places before and after. Blank walls, white-burning paving and the smeared ring road.
 
 Shots are from `tools/env_shot.gd` (`--screen 1`), which now leaves the gun out.
+
+## 2026-12-25: Midnight Interchange
+
+- `midnight-interchange-2026-12-25.jpg`: same places before and after.
+- `midnight-venues-2026-12-25.jpg`: the named places, by day, sunset, night and in rain.

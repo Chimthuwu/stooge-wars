@@ -306,10 +306,12 @@ func _grid() -> void:
 		list.append([bot_ids[i], "bike" if i % 4 == 3 else "car"])
 	var people: Array = mp.peers.keys().filter(func(id): return not mp.peers[id].bot and mp.peers[id].playing)
 	people.sort()
+	var human := looks.duplicate()
 	for id in people:
 		list.append([id, picks.get(id, "car")])
+		if not human.has(id):
+			human[id] = null
 	list.append([mp.me(), kind])
-	var human := looks.duplicate()
 	human[mp.me()] = Livery.chosen(kind)
 	list = list.slice(0, MAX_FIELD)
 	_give_looks(list, human)
@@ -322,16 +324,17 @@ func _grid() -> void:
 
 # Paint for the grid, cosmetic only. A person wears what they chose for the vehicle; a computer racer wears
 # the same livery every time, and no two in the field match. Every machine works the computer ones out
-# itself from the field, so only the people's choices travel.
+# itself from the field, so only the people's choices travel. Who is a person is read from `human`: a
+# guest may get the field before it has heard of the computer racers.
 func _give_looks(list: Array, human: Dictionary) -> void:
 	var ai: Array = []
 	for e in list:
-		if game.mp.bots.has(int(e[0])):
+		if not human.has(int(e[0])):
 			ai.append(e)
 	var painted := Livery.for_racers(ai)
 	var n := 0
 	for e in list:
-		if game.mp.bots.has(int(e[0])):
+		if not human.has(int(e[0])):
 			e.append(painted[n])
 			n += 1
 		else:

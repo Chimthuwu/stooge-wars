@@ -25,6 +25,7 @@ func _initialize() -> void:
 	folder = args[1]
 	DirAccess.make_dir_recursive_absolute(folder)
 	game = load("res://Main.tscn").instantiate()
+	game.menu_city = false      # quicker: no city behind the menu
 	root.add_child(game)
 
 static func spot(v: Array) -> Vector3:

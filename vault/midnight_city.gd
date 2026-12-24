@@ -10,13 +10,16 @@ const R := preload("res://vault/redline_city.gd")   # its road, sign and lamp bu
 const D := preload("res://vault/kickflip_district.gd")
 const Places := preload("res://vault/kickflip_places.gd")
 const Streets := preload("res://vault/streets.gd")
-const ART := "res://art/interchange/"
+const CityKit := preload("res://vault/city_kit.gd")
+const GreenKit := preload("res://vault/neon_kit.gd")
+const Land := preload("res://vault/midnight_land.gd")
+const Blocks := preload("res://vault/midnight_blocks.gd")
+const Venues := preload("res://vault/midnight_venues.gd")
 
 const X0 := -500.0
 const X1 := 500.0
 const Z0 := -480.0
 const Z1 := 420.0
-const CELL := 5.0
 const UNDER := [-188.0, 18.0, 190.0, 340.0]      # the underground automotive district
 const WORKS := [268.0, 374.0, 214.0, 346.0]      # the depot inside the grand circuit's south-east corner
 
@@ -37,137 +40,75 @@ static func _done(s, zone: Node3D, patch := 200.0) -> void:
 	tile_boxes(zone)
 	s.join_static(zone, patch, false)
 
-# ---------------------------------------------------------------- the land
-
-static func _terrain(s, noise: FastNoiseLite, index: Dictionary) -> Dictionary:
-	var nx := int((X1 - X0) / CELL) + 1
-	var nz := int((Z1 - Z0) / CELL) + 1
-	var heights := PackedFloat32Array()
-	var covered := PackedInt32Array()
-	heights.resize(nx * nz)
-	covered.resize(nx * nz)
-	for j in nz:
-		for i in nx:
-			var x := X0 + i * CELL
-			var z := Z0 + j * CELL
-			heights[j * nx + i] = Plan.height(noise, index, x, z)
-			covered[j * nx + i] = Plan.tunnelled(x, z)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.albedo_texture = load("res://art/tex/concrete.jpg")
-	material.uv1_triplanar = true
-	material.uv1_world_triplanar = true
-	material.uv1_scale = Vector3.ONE * 0.09
-	material.roughness = 0.97
-	var faces := PackedVector3Array()
-	var tools := {}
-	for j in nz - 1:
-		for i in nx - 1:
-			var ids := [j * nx + i, j * nx + i + 1, (j + 1) * nx + i, (j + 1) * nx + i + 1]
-			# The hillside stops short of a tunnel mouth: the portal wall covers the gap.
-			var mouth := false
-			var x := X0 + i * CELL
-			var z := Z0 + j * CELL
-			for t in Plan.TUNNELS.size():
-				var a: Vector2 = Plan.TUNNELS[t][0]
-				var b: Vector2 = Plan.TUNNELS[t][1]
-				var along := (b - a).normalized()
-				for end: Vector2 in [a, b]:
-					var off := Vector2(x + CELL * 0.5, z + CELL * 0.5) - end
-					if absf(off.dot(along)) < CELL * 0.75 and absf(off.dot(along.orthogonal())) < Plan.WIDTH + 6.0:
-						mouth = true
-			if mouth:
-				continue
-			var key := Vector2i(i / 32, j / 32)
-			if not tools.has(key):
-				var tool := SurfaceTool.new()
-				tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-				tools[key] = tool
-			var points: Array[Vector3] = []
-			for k in 4:
-				points.append(Vector3(x + CELL * (k % 2), heights[ids[k]] - 0.07, z + CELL * (k / 2)))
-			for tri: Array in [[0, 1, 2], [2, 1, 3]]:
-				var a := points[tri[0]]
-				var b := points[tri[1]]
-				var c := points[tri[2]]
-				var normal := (c - a).cross(b - a).normalized()
-				var colour := _ground_colour(noise, (a + b + c) / 3.0, normal)
-				for v: Vector3 in [a, b, c]:
-					tools[key].set_normal(normal)
-					tools[key].set_color(colour)
-					tools[key].add_vertex(v)
-					faces.append(v)
-	for key: Vector2i in tools:
-		var node := MeshInstance3D.new()
-		node.name = "Land%d_%d" % [key.x, key.y]
-		node.mesh = tools[key].commit()
-		node.material_override = material
-		s.root.add_child(node)
-	var body := StaticBody3D.new()
-	body.name = "LandBody"
-	var shape := CollisionShape3D.new()
-	var concave := ConcavePolygonShape3D.new()
-	concave.backface_collision = true
-	concave.set_faces(faces)
-	shape.shape = concave
-	body.add_child(shape)
-	s.root.add_child(body)
-	return {"nx": nx, "heights": heights}
-
-static func _ground_colour(noise: FastNoiseLite, p: Vector3, normal: Vector3) -> Color:
-	var speck := noise.get_noise_2d(p.x * 6.0, p.z * 6.0) * 0.12
-	if normal.y < 0.78:
-		return Color("6a625e").lightened(speck) if speck > 0.0 else Color("6a625e").darkened(-speck)
-	var base := Color("3f5a34")
-	if p.z > -46.0 and p.y < 0.6:
-		base = Color("5a5766")           # the city's paving
-	elif p.z > -136.0 and p.y < 0.6:
-		base = Color("6d6558")           # the village's beaten earth
-	elif noise.get_noise_2d(p.x * 2.0, p.z * 2.0) > 0.18:
-		base = Color("5c5a30")
-	return base.lightened(speck) if speck > 0.0 else base.darkened(-speck)
-
 # ---------------------------------------------------------------- roads
 
-# Whether a spot beside one road lies on another at about the same height.
-static func _on_other(roads: Array, self_index: int, p: Vector3) -> bool:
-	var at := Vector2(p.x, p.z)
+const SQUARE := 24.0
+static var _squares := {}      # road segments by square of ground: [road, a, b, half]
+
+static func _index(roads: Array) -> void:
+	_squares = {}
 	for k in roads.size():
-		if k == self_index:
-			continue
 		var points: PackedVector3Array = roads[k].points
 		var count := points.size()
 		for i in range(0, count if roads[k].closed else count - 1):
 			var a := points[i]
 			var b := points[(i + 1) % count]
-			if absf(a.x - p.x) > 30.0 or absf(a.z - p.z) > 30.0:
-				continue
-			var a2 := Vector2(a.x, a.z)
-			var b2 := Vector2(b.x, b.z)
-			var on := Geometry2D.get_closest_point_to_segment(at, a2, b2)
-			if on.distance_to(at) < float(roads[k].half) - 0.4 and absf(lerpf(a.y, b.y, a2.distance_to(on) / maxf(a2.distance_to(b2), 0.001)) - p.y) < 1.6:
-				return true
+			var reach := float(roads[k].half) + 1.6
+			for x in range(floori((minf(a.x, b.x) - reach) / SQUARE), floori((maxf(a.x, b.x) + reach) / SQUARE) + 1):
+				for z in range(floori((minf(a.z, b.z) - reach) / SQUARE), floori((maxf(a.z, b.z) + reach) / SQUARE) + 1):
+					var key := Vector2i(x, z)
+					if not _squares.has(key):
+						_squares[key] = []
+					_squares[key].append([k, a, b, float(roads[k].half)])
+
+# Whether a spot beside one road lies on another at about the same height.
+static func _on_other(_roads: Array, self_index: int, p: Vector3) -> bool:
+	var at := Vector2(p.x, p.z)
+	for seg: Array in _squares.get(Vector2i(floori(p.x / SQUARE), floori(p.z / SQUARE)), []):
+		if seg[0] == self_index:
+			continue
+		var a2 := Vector2(seg[1].x, seg[1].z)
+		var b2 := Vector2(seg[2].x, seg[2].z)
+		var on := Geometry2D.get_closest_point_to_segment(at, a2, b2)
+		if on.distance_to(at) < seg[3] - 0.4 and absf(lerpf(seg[1].y, seg[2].y, a2.distance_to(on) / maxf(a2.distance_to(b2), 0.001)) - p.y) < 1.6:
+			return true
 	return false
 
-static func _road_under(roads: Array, foot: Vector3, below: float) -> bool:
+static func _road_under(_roads: Array, foot: Vector3, below: float) -> bool:
 	var at := Vector2(foot.x, foot.z)
-	for road: Dictionary in roads:
-		var points: PackedVector3Array = road.points
-		var count := points.size()
-		for i in range(0, count if road.closed else count - 1):
-			var a := points[i]
-			var b := points[(i + 1) % count]
-			if a.y < below and absf(a.x - at.x) < 30.0 and absf(a.z - at.y) < 30.0 and Geometry2D.get_closest_point_to_segment(at, Vector2(a.x, a.z), Vector2(b.x, b.z)).distance_to(at) < float(road.half) + 1.6:
-				return true
+	for seg: Array in _squares.get(Vector2i(floori(foot.x / SQUARE), floori(foot.z / SQUARE)), []):
+		if seg[1].y < below and Geometry2D.get_closest_point_to_segment(at, Vector2(seg[1].x, seg[1].z), Vector2(seg[2].x, seg[2].z)).distance_to(at) < seg[3] + 1.6:
+			return true
 	return false
 
-static func _road(s, roads: Array, index: int, land: Dictionary) -> void:
+# Where people cross a guard rail on their way to a door or a path: the rail stands open there.
+static var _gates: Array = []
+
+static func _open_gates(s) -> void:
+	_gates = []
+	for edge: Array in s.edges:
+		var a: String = edge[0]
+		var b: String = edge[1]
+		if a.begins_with("r") != b.begins_with("r"):
+			var from: Vector3 = s.nav[a]
+			var to: Vector3 = s.nav[b]
+			_gates.append([Vector2(from.x, from.z), Vector2(to.x, to.z), minf(from.y, to.y), maxf(from.y, to.y)])
+
+static func _gated(e: Vector3, f: Vector3) -> bool:
+	var mid := Vector2(e.x + f.x, e.z + f.z) * 0.5
+	var half := Vector2(f.x - e.x, f.z - e.z) * 0.5
+	var long := maxf(half.length(), 0.01)
+	var a := mid - half * (long + 1.2) / long
+	var b := mid + half * (long + 1.2) / long
+	return _gates.any(func(g): return e.y > g[2] - 3.0 and e.y < g[3] + 3.0 and Geometry2D.segment_intersects_segment(a, b, g[0], g[1]) != null)
+
+static func _road(s, roads: Array, index: int, land) -> void:
 	var road: Dictionary = roads[index]
 	var points: PackedVector3Array = road.points
 	var n := points.size()
 	var lift := 0.02 + index * 0.0015
 	var faces := {}
-	for key in ["top", "edge", "dash", "under", "rail", "glow", "drain", "wall", "coping"]:
+	for key in ["top", "edge", "dash", "under", "rail", "glow", "drain", "wall", "coping", "joint", "screen", "pane"]:
 		faces[key] = PackedVector3Array()
 	var walked := 0.0
 	for i in (n if road.closed else n - 1):
@@ -176,6 +117,8 @@ static func _road(s, roads: Array, index: int, land: Dictionary) -> void:
 		var b := points[j]
 		var ra := R._side(points, i, road.closed)
 		var rb := R._side(points, j, road.closed)
+		ra.y = Plan.bank(points, i, road.closed)
+		rb.y = Plan.bank(points, j, road.closed)
 		var deck: bool = not Plan.grounded(a) or not Plan.grounded(b)
 		var wide: float = road.half
 		if deck and not road.cut:
@@ -189,6 +132,10 @@ static func _road(s, roads: Array, index: int, land: Dictionary) -> void:
 		if int(walked / 3.0) % 3 == 0 and not road.cut:
 			var near := Vector3.UP * (lift + 0.012)
 			R._quad(faces.dash, a - ra * 0.14 + near, a + ra * 0.14 + near, b - rb * 0.14 + near, b + rb * 0.14 + near)
+		if deck and not road.cut and i % 9 == 4:       # an expansion joint
+			var near := Vector3.UP * (lift + 0.008)
+			var along := (b - a).normalized() * 0.32
+			R._quad(faces.joint, a - ra * wide + near, a + ra * wide + near, a - ra * wide + along + near, a + ra * wide + along + near)
 		walked += a.distance_to(b)
 		if road.cut and road.name != "bay":
 			continue
@@ -206,8 +153,15 @@ static func _road(s, roads: Array, index: int, land: Dictionary) -> void:
 			if fenced and not [e, (e + f) * 0.5, f].any(func(q): return _on_other(roads, index, q + reach)):
 				if deck:
 					R._quad(faces.rail, e, e + Vector3.UP * 1.15, f, f + Vector3.UP * 1.15)
+					# Sound screens where people live next door: steel to the waist, clear above.
+					var homes: bool = (e.z > 385.0 and absf(e.x) < 300.0 and not Plan.BAYS.any(func(q): return e.x > q[0].x - 8.0 and e.x < q[1].x + 8.0)) or (a.z < -10.0 and e.z > a.z and e.x > -190.0 and e.x < 225.0 and a.y > 12.5 and not (e.x > 80.0 and e.x < 200.0))
+					if homes and road.name == "wangan":
+						R._quad(faces.screen, e + Vector3.UP * 1.3, e + Vector3.UP * 2.1, f + Vector3.UP * 1.3, f + Vector3.UP * 2.1)
+						R._quad(faces.pane, e + Vector3.UP * 2.1, e + Vector3.UP * 3.7, f + Vector3.UP * 2.1, f + Vector3.UP * 3.7)
+						R._quad(faces.screen, e + Vector3.UP * 3.7, e + Vector3.UP * 3.85, f + Vector3.UP * 3.7, f + Vector3.UP * 3.85)
+						R._quad(faces.screen, e, e + Vector3.UP * 3.8, e + (f - e).normalized() * 0.16, e + (f - e).normalized() * 0.16 + Vector3.UP * 3.8)
 					R._quad(faces.glow, e + Vector3.UP * 1.15, e + Vector3.UP * 1.3, f + Vector3.UP * 1.15, f + Vector3.UP * 1.3)
-				else:
+				elif not _gated(e, f):
 					# A steel guard rail on posts; what can be hit is the band itself.
 					var out: Vector3 = ra * side * 0.5
 					R._quad(faces.rail, e + out + Vector3.UP * 0.45, e + out + Vector3.UP * 0.95, f + out + Vector3.UP * 0.45, f + out + Vector3.UP * 0.95)
@@ -224,7 +178,7 @@ static func _road(s, roads: Array, index: int, land: Dictionary) -> void:
 					R._quad(faces.drain, g - ra * side * 0.3 + low, g + ra * side * 0.3 + low, h - rb * side * 0.3 + low, h + rb * side * 0.3 + low)
 				# Where the hill stands well above the road, a retaining wall holds it back.
 				var probe: Vector3 = a + ra * side * (wide + 17.0)
-				var rise: float = _height_at(land, probe.x, probe.z) - a.y
+				var rise: float = land.ground(probe.x, probe.z) - a.y
 				var foot: Vector3 = a + ra * side * (wide + 6.6)
 				var next: Vector3 = b + rb * side * (wide + 6.6)
 				if rise > 3.5 and not _on_other(roads, index, foot) and not _on_other(roads, index, next):
@@ -235,12 +189,11 @@ static func _road(s, roads: Array, index: int, land: Dictionary) -> void:
 		if deck and i % 9 == 0 and a.y > 4.0:
 			for side in [-1.0, 1.0]:
 				var foot: Vector3 = a + ra * side * (wide - 1.4)
-				if not _road_under(roads, foot, a.y - 2.5):
+				if not Plan.bridged(a) and not _road_under(roads, foot, a.y - 2.5):
 					s.box(foot.x - 0.9, foot.x + 0.9, foot.z - 0.9, foot.z + 0.9, 0.0, a.y - 1.0, D.concrete(s, Color("85828f")))
 			B.add_detail(s.root, "CrossBeam", a + Vector3.DOWN * 1.35, Vector3((wide - 0.6) * 2.0, 0.7, 1.4), D.concrete(s, Color("6f6c7c")), Vector3(0, atan2(-ra.z, ra.x), 0))
-	var tar: StandardMaterial3D = D.tarmac(s)
-	if road.cut:
-		tar = D.concrete(s, Color("77727f"))
+	var tar: StandardMaterial3D = D.tarmac(s).duplicate()
+	tar.albedo_color = Color(tar.albedo_color * 0.62, 1.0)      # old, dark asphalt
 	R._mesh(s, faces.top, tar, true, "Road%d" % index)
 	R._mesh(s, faces.edge, neon(s, Color("e9e4d8"), 0.3), false, "Edge%d" % index)
 	var paint: StandardMaterial3D = neon(s, Color("ffb52f"), 0.45)
@@ -250,6 +203,16 @@ static func _road(s, roads: Array, index: int, land: Dictionary) -> void:
 		R._mesh(s, faces.under, D.concrete(s, Color("6f6c7c")), true, "Deck%d" % index)
 	if not faces.rail.is_empty():
 		R._mesh(s, faces.rail, s.m(Color("aeb0ba"), 0.6, 0.45), true, "Rail%d" % index)
+	if not faces.joint.is_empty():
+		R._mesh(s, faces.joint, s.m(Color("17181c"), 0.4, 0.6), false, "Joints%d" % index)
+	if not faces.screen.is_empty():
+		R._mesh(s, faces.screen, s.m(Color("8f959c"), 0.4, 0.5), false, "Screens%d" % index)
+		var pane := StandardMaterial3D.new()
+		pane.albedo_color = Color(0.55, 0.66, 0.70, 0.22)
+		pane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pane.cull_mode = BaseMaterial3D.CULL_DISABLED
+		pane.roughness = 0.1
+		R._mesh(s, faces.pane, pane, false, "Panes%d" % index)
 	if not faces.glow.is_empty():
 		R._mesh(s, faces.glow, neon(s, Color("ff9a3c"), 1.3), false, "Glow%d" % index)
 	if not faces.drain.is_empty():
@@ -258,12 +221,6 @@ static func _road(s, roads: Array, index: int, land: Dictionary) -> void:
 		R._mesh(s, faces.wall, D.concrete(s, Color("8a8577")), true, "Retaining%d" % index)
 	if not faces.coping.is_empty():
 		R._mesh(s, faces.coping, s.m(Color("5b5964"), 0.2, 0.8), false, "Coping%d" % index)
-
-static func _height_at(land: Dictionary, x: float, z: float) -> float:
-	var nx: int = land.nx
-	var i := clampi(int(round((x - X0) / CELL)), 0, nx - 1)
-	var j := clampi(int(round((z - Z0) / CELL)), 0, land.heights.size() / nx - 1)
-	return land.heights[j * nx + i]
 
 # ---------------------------------------------------------------- tunnels
 
@@ -403,160 +360,9 @@ static func _furniture(s, roads: Array, near: Dictionary) -> void:
 			pools.append([Vector3(head.x, p.y, head.z), warm])
 	R._pools(s, pools)
 
-# ---------------------------------------------------------------- bought-in buildings
-
-# A Crayon building merged into the zone's meshes, one per material, with a plain solid for it.
-static func _crayon(s, tools: Dictionary, name: String, at: Vector3, yaw: float, size := 1.3) -> void:
-	var scene: Node3D = load(ART + "city/%s.glb" % name).instantiate()
-	var place := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size), at)
-	var box := AABB()
-	for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-		var into := part.transform
-		var up := part.get_parent()
-		while up != scene and up != null:
-			into = (up as Node3D).transform * into
-			up = up.get_parent()
-		var spot: Transform3D = place * into
-		var bounds: AABB = spot * part.mesh.get_aabb()
-		box = bounds if box.size == Vector3.ZERO else box.merge(bounds)
-		for surface in part.mesh.get_surface_count():
-			var material: Material = part.mesh.surface_get_material(surface)
-			var key := str(material.resource_name, (material as BaseMaterial3D).albedo_color) if material is BaseMaterial3D else str(material)
-			if not tools.has(key):
-				var tool := SurfaceTool.new()
-				tools[key] = [tool, material]
-			tools[key][0].append_from(part.mesh, surface, spot)
-	scene.free()
-	var body := StaticBody3D.new()
-	body.name = "CrayonBody"
-	body.position = box.get_center()
-	var shape := CollisionShape3D.new()
-	var solid := BoxShape3D.new()
-	solid.size = box.size * Vector3(0.94, 1.0, 0.94)
-	shape.shape = solid
-	body.add_child(shape)
-	s.root.add_child(body)
-
-static func _commit(s, tools: Dictionary) -> void:
-	for key: String in tools:
-		var node := MeshInstance3D.new()
-		node.name = "CrayonParts"
-		node.mesh = (tools[key][0] as SurfaceTool).commit()
-		for i in node.mesh.get_surface_count():
-			node.mesh.surface_set_material(i, tools[key][1])
-		s.root.add_child(node)
-
-# ---------------------------------------------------------------- the village, the shrine, the summit
-
-const FOOD := ["RAMEN KAZE", "SOBA YAMA", "TEA HOUSE HOSHI", "TAKOYAKI", "IZAKAYA TSUKI", "MIDNIGHT UDON", "CURRY SORA", "KONBINI 24", "PARTS  YAMADA", "TYRE SHOP ITO"]
-
-static func _village(s, seats: Array, doors: Array) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2207
-	var shops := 0
-	# A front row on the settlement road and a back row across a narrow lane.
-	for row: Array in [[-86.0, -77.0, Vector3(0, 0, 1)], [-113.0, -101.0, Vector3(0, 0, 1)]]:
-		var x := -288.0
-		while x < 318.0:
-			var wide := rng.randf_range(9.0, 13.0)
-			var rect := [x, x + wide, row[0], row[1]]
-			x += wide + rng.randf_range(2.0, 4.5)
-			var blocked := false
-			for keep: Array in [[-212.0, -188.0], [18.0, 100.0], [-343.0, -266.0]]:
-				blocked = blocked or (rect[0] < keep[1] and rect[1] > keep[0])
-			if blocked:
-				continue
-			var open: bool = rng.randf() < (0.5 if row[0] > -90.0 else 0.2)
-			var name := ""
-			if row[0] > -90.0 and (open or rng.randf() < 0.35):
-				name = FOOD[shops % FOOD.size()]
-				shops += 1
-			var front: Vector3 = Jp.house(s, rng, rect, 0.0, row[2], 1 if rng.randf() < 0.45 else 2, name, open)
-			if open:
-				var inside := front - (row[2] as Vector3) * 3.4
-				doors.append([front, inside])
-				var centre := Vector3((rect[0] + rect[1]) * 0.5, 0, (rect[2] + rect[3]) * 0.5)
-				var back: Vector3 = centre - (row[2] as Vector3) * ((rect[3] - rect[2]) * 0.5 - 2.6)
-				seats.append([back + Vector3(1.3, 0.59, 0), PI])
-				seats.append([back + Vector3(-1.3, 0.59, 0), PI])
-	var poles: Array = []
-	var x := -240.0
-	while x <= 310.0:
-		poles.append(Vector3(x, 0, -72.6))
-		x += 38.0
-	for i in poles.size():
-		Jp.pole(s, poles[i], poles[i + 1] if i + 1 < poles.size() else Vector3.INF)
-	for i in 9:
-		Jp.vending(s, Vector3(-262.0 + i * 66.0 + 4.0, 0, -73.4), 0.0, i)
-	for i in 22:
-		Jp.lantern(s, Vector3(-284.0 + i * 28.0, 3.6, -74.8), Color("ff6a3c"), 0.9)
-	# The bus stop.
-	var stop: StandardMaterial3D = s.m(Color("3c4a66"), 0.4, 0.5)
-	s.box(96, 104, -75.0, -74.6, 0, 2.8, stop)
-	s.box(96.2, 103.8, -74.6, -73.6, 0, 0.5, Jp.wood(s))
-	B.add_detail(s.root, "StopRoof", Vector3(100, 2.95, -73.8), Vector3(8.6, 0.15, 2.4), stop)
-	say(s, "BUS  •  YAMA LINE", Vector3(100, 2.4, -74.55), 0.0, 0.5, Color("cfe8ff"))
-	for k in 3:
-		seats.append([Vector3(98.0 + k * 2.0, 0.5, -74.1), 0.0])
-
-static func _shrine(s) -> void:
-	var stone: StandardMaterial3D = s.m(Color("6f6b74"), 0.0, 0.95)
-	s.flight("Shrine stairs", Vector3(63, 0, -93), Vector3(63, 6.0, -108), 7.0, stone)
-	s.box(36, 90, -136, -108, 5.2, 6.0, stone)
-	Jp.torii(s, Vector3(63, 0, -90), 0.0)
-	Jp.torii(s, Vector3(63, 6, -111), 0.0, 0.85)
-	for i in 4:
-		for side in [-4.6, 4.6]:
-			Jp.stone_lantern(s, Vector3(63 + side, 6.0, -112.0 - i * 3.6) if i > 0 else Vector3(63 + side, 0, -90.0))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 99
-	# The hall, open to the front, with the eye that watches the road from inside it.
-	var red: StandardMaterial3D = s.m(Color("8c2a22"), 0.0, 0.7)
-	s.box(52, 74, -135, -134.3, 6.0, 10.2, red)
-	s.box(52, 52.7, -135, -124, 6.0, 10.2, red)
-	s.box(73.3, 74, -135, -124, 6.0, 10.2, red)
-	for x in [52.4, 57.5, 68.5, 73.6]:
-		s.box(x - 0.3, x + 0.3, -124.3, -123.7, 6.0, 10.2, red)
-	Jp.roof(s, 51, 75, -136, -122.5, 10.2, 3.6, 0, true)
-	for x in [56.0, 63.0, 70.0]:
-		Jp.lantern(s, Vector3(x, 9.3, -123.6), Color("ffd27a"), 1.3)
-	s.box(59, 67, -133.6, -131.6, 6.0, 7.0, Jp.wood(s))
-	say(s, "THE  WATCHING  SHRINE", Vector3(63, 10.0, -122.2), 0.0, 0.7, Color("ffd27a"))
-
-static func _summit(s, seats: Array, doors: Array) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 56
-	var front: Vector3 = Jp.house(s, rng, [14.0, 30.0, -358.0, -346.0], 56.0, Vector3(0, 0, 1), 1, "SUMMIT REST", true)
-	doors.append([front, front - Vector3(0, 0, 3.4)])
-	for k in 3:
-		Jp.vending(s, Vector3(34.0 + k * 1.5, 56, -352), 0.0, k)
-	for k in 3:
-		var x := 44.0 + k * 9.0
-		s.box(x, x + 4.0, -322.4, -321.4, 56.0, 56.5, Jp.wood(s))
-		seats.append([Vector3(x + 1.2, 56.5, -321.9), 0.0])
-		Streets.vehicle(s, "Car_1_R", Vector3(x + 2.0, 56.0, -344.0), 0.1 * k)
-		var body := StaticBody3D.new()
-		body.position = Vector3(x + 2.0, 56.8, -344.0)
-		var shape := CollisionShape3D.new()
-		var solid := BoxShape3D.new()
-		solid.size = Vector3(2.0, 1.6, 4.4)
-		shape.shape = solid
-		body.add_child(shape)
-		s.root.add_child(body)
-	# The overlook's fence, facing the city.
-	for k in 13:
-		var x := 8.0 + k * 5.0
-		s.box(x, x + 0.25, -309.0, -308.75, 56.0, 57.1, Jp.wood(s))
-	s.box(8, 68.25, -309.0, -308.85, 56.9, 57.1, Jp.wood(s))
-	for x in [10.0, 68.0]:
-		Jp.stone_lantern(s, Vector3(x, 56, -312))
-	say(s, "YAMA  SUMMIT  •  1280 m", Vector3(40, 59.0, -360), 0.0, 1.2, Color("cfe8ff"))
-	for x in [30.0, 50.0]:
-		s.box(x - 0.15, x + 0.15, -360.3, -360.0, 56.0, 59.6, Jp.wood(s))
-
 # ---------------------------------------------------------------- under the city deck
 
-static func _underground(s, seats: Array, doors: Array) -> void:
+static func _underground(s) -> void:
 	var x0: float = UNDER[0]
 	var x1: float = UNDER[1]
 	var z0: float = UNDER[2]
@@ -590,60 +396,6 @@ static func _underground(s, seats: Array, doors: Array) -> void:
 	for k in 7:
 		var px := x0 + 24.0 + k * 27.0
 		s.box(px - 2.5, px + 2.5, z0 + 60.0 + (k % 2) * 30.0, z0 + 62.0 + (k % 2) * 30.0, 7.0, 8.2 + (k % 3), D.iron(s, Color("555c6c")))
-	# Tuning bays along the north side.
-	var names := ["SPEED LAB", "ROTARY WORKS", "DRIFT DEN", "NIGHT TUNE"]
-	for k in 4:
-		var bx := x0 + 8.0 + k * 30.0
-		s.room(bx, bx + 24.0, z0 + 8.0, z0 + 30.0, 4.6, "s", bx + 12.0, 11.0, D.corrugated(s, [Color("5f6c86"), Color("84586a"), Color("587670"), Color("8a7450")][k]))
-		var hue: Color = [Color("ff3f8f"), Color("2fe6ff"), Color("8dff4a"), Color("ffb52f")][k]
-		say(s, names[k], Vector3(bx + 12.0, 5.4, z0 + 30.4), 0.0, 0.9, hue)
-		s.trim(bx + 6.4, bx + 17.6, z0 + 30.0, z0 + 30.15, 4.6, 4.8, neon(s, hue, 1.8))
-		s.box(bx + 7, bx + 17, z0 + 13, z0 + 19, 0.0, 0.3, D.iron(s))
-		Streets.vehicle(s, "Car_1_R", Vector3(bx + 12.0, 0.3, z0 + 16.0), PI / 2 + k * 0.2)
-		for t in 3:
-			B.add_detail_cylinder(s.root, "Tyres", Vector3(bx + 2.2, 0.2 + t * 0.34, z0 + 11.0), 0.55, 0.55, 0.32, s.m(Color("14141a"), 0.0, 0.9))
-		s.box(bx + 19.5, bx + 22.5, z0 + 9.0, z0 + 10.2, 0.0, 1.7, D.iron(s, Color("a3303a")))
-		s.trim(bx + 4, bx + 20, z0 + 8.45, z0 + 8.6, 2.2, 3.4, neon(s, Color("ffd9a0"), 0.6))
-		doors.append([Vector3(bx + 12.0, 0.2, z0 + 34.0), Vector3(bx + 12.0, 0.2, z0 + 24.0)])
-	# The car dealership: glass on three sides, turntables inside.
-	var glass: StandardMaterial3D = s.m(Color("274866"), 0.85, 0.1, 0.1)
-	s.room(x1 - 66.0, x1 - 6.0, z0 + 8.0, z0 + 46.0, 5.2, "w", z0 + 27.0, 10.0, s.m(Color("c4c1d0"), 0.1, 0.4))
-	for k in 6:
-		s.trim(x1 - 62.0 + k * 9.5, x1 - 55.0 + k * 9.5, z0 + 46.0, z0 + 46.1, 0.8, 4.2, glass)
-	for k in 3:
-		var at := Vector3(x1 - 54.0 + k * 19.0, 0, z0 + 27.0)
-		B.add_detail_cylinder(s.root, "Turntable", at + Vector3.UP * 0.2, 4.2, 4.4, 0.4, s.m(Color("1c1a28"), 0.8, 0.2))
-		s.box(at.x - 1.2, at.x + 1.2, at.z - 2.4, at.z + 2.4, 0.0, 0.42, s.m(Color("2a2840"), 0.8, 0.2))
-		Streets.vehicle(s, "Car_1_R", at + Vector3.UP * 0.42, 0.7 + k * 1.1)
-		B.add_detail(s.root, "Spot", at + Vector3.UP * 4.9, Vector3(3.0, 0.12, 0.5), white)
-	say(s, "GT  MOTORS", Vector3(x1 - 66.4, 5.9, z0 + 27.0), -PI / 2, 1.3, Color("e8f4ff"))
-	doors.append([Vector3(x1 - 70.0, 0.2, z0 + 27.0), Vector3(x1 - 58.0, 0.2, z0 + 27.0)])
-	# A food and parts street of small fronts along the south side.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 340
-	var stalls := ["RAMEN NEON", "PARTS  KOGA", "KONBINI", "GYOZA BAR", "AUDIO  MAX", "ARCADE  88"]
-	for k in 6:
-		var sx := x0 + 10.0 + k * 31.0
-		var front: Vector3 = Jp.house(s, rng, [sx, sx + 20.0, z1 - 24.0, z1 - 14.0], 0.0, Vector3(0, 0, -1), 1, stalls[k], true)
-		doors.append([front, front + Vector3(0, 0, 3.4)])
-		seats.append([Vector3(sx + 11.3, 0.59, z1 - 16.6), 0.0])
-		seats.append([Vector3(sx + 8.7, 0.59, z1 - 16.6), 0.0])
-		Jp.vending(s, Vector3(sx + 23.0, 0, z1 - 20.0), PI, k)
-	# Two parking fields with painted stalls, most of them taken, and a number on every column.
-	var fleet := ["Car_1_R", "Pick_Up_1", "Van_1", "Car_1_R", "Car_1_R"]
-	var lines: StandardMaterial3D = neon(s, Color("e8e4d4"), 0.25)
-	var field := RandomNumberGenerator.new()
-	field.seed = 77
-	for row: Array in [[250.0, 1.0], [301.0, -1.0]]:
-		var sx := x0 + 8.0
-		while sx < x1 - 12.0:
-			s.trim(sx - 0.07, sx + 0.07, row[0] - 3.2, row[0] + 3.2, 0.02, 0.05, lines)
-			if field.randf() < 0.62:
-				var kind: String = fleet[field.randi() % fleet.size()]
-				Streets.vehicle(s, kind, Vector3(sx + 1.4, 0, row[0]), PI / 2 + (0.0 if row[1] > 0 else PI) + field.randf_range(-0.04, 0.04))
-			sx += 3.8
-		s.trim(x0 + 8.0, x1 - 12.0, row[0] - 3.3, row[0] - 3.2, 0.02, 0.05, lines)
-		s.trim(x0 + 8.0, x1 - 12.0, row[0] + 3.2, row[0] + 3.3, 0.02, 0.05, lines)
 	var tag := 0
 	x = x0 + 1.0
 	while x <= x1:
@@ -659,290 +411,48 @@ static func _underground(s, seats: Array, doors: Array) -> void:
 	while beam < x1:
 		s.trim(beam, beam + 0.5, z0 + 0.5, z1 - 0.5, 5.9, 6.4, concrete)
 		beam += 17.0
-	s.trim(x0 + 4.0, x1 - 4.0, 275.9, 276.1, 0.02, 0.05, neon(s, Color("ffb52f"), 0.5))
-	# The meet: parked machines on lit ground in the middle.
-	for k in 7:
-		var at := Vector3(x0 + 22.0 + k * 26.0, 0, z0 + 76.0 + (k % 2) * 12.0)
-		Streets.vehicle(s, "Van_1" if k == 3 else "Car_1_R", at, 0.5 + k * 1.4)
-		s.trim(at.x - 2.6, at.x + 2.6, at.z - 2.6, at.z + 2.6, 0.02, 0.05, neon(s, [Color("ff3f8f"), Color("2fe6ff"), Color("9a5cff")][k % 3], 1.2))
-		var body := StaticBody3D.new()
-		body.position = at + Vector3.UP * 0.8
-		var shape := CollisionShape3D.new()
-		var solid := BoxShape3D.new()
-		solid.size = Vector3(2.4, 1.6, 2.4)
-		shape.shape = solid
-		body.add_child(shape)
-		s.root.add_child(body)
-	say(s, "UNDERGROUND  •  MIDNIGHT MEET", Vector3((x0 + x1) * 0.5, 5.6, z0 + 0.2), PI, 1.6, Color("ff7ac0"))
-	say(s, "UNDERGROUND  •  MIDNIGHT MEET", Vector3((x0 + x1) * 0.5, 5.6, z1 - 0.2), 0.0, 1.6, Color("ff7ac0"))
 
-# ---------------------------------------------------------------- the depot
-
-static func _works(s, doors: Array) -> void:
-	var metal: StandardMaterial3D = D.iron(s, Color("6a6f80"))
-	var deck: StandardMaterial3D = D.concrete(s, Color("76737d"))
-	# Two warehouses you can fight through, joined by a walkway, with stairs to their roofs.
-	for pair: Array in [[270.0, 312.0, "A"], [330.0, 372.0, "B"]]:
-		var x0: float = pair[0]
-		var x1: float = pair[1]
-		var sheet: StandardMaterial3D = D.corrugated(s, Color("6e7c8e") if pair[2] == "A" else Color("8a6a58"))
-		s.room(x0, x1, 228, 270, 6.6, "s", (x0 + x1) * 0.5, 9.0, sheet)
-		s.box(x0, x1, 228, 270, 6.6, 7.0, sheet)
-		s.trim((x0 + x1) * 0.5 - 8.0, (x0 + x1) * 0.5 + 8.0, 248.6, 249.4, 6.45, 6.6, neon(s, Color("e8f4ff"), 1.8))
-		for k in 3:
-			var cx := x0 + 7.0 + k * 13.0
-			s.box(cx - 2.0, cx + 2.0, 238, 242, 0.0, 1.4 + k % 2 * 1.2, D.corrugated(s, Color("b0773c")))
-		say(s, "BAY  " + pair[2], Vector3((x0 + x1) * 0.5, 5.4, 270.4), 0.0, 1.3, Color("ffd27a"))
-		doors.append([Vector3((x0 + x1) * 0.5, 0.2, 274.0), Vector3((x0 + x1) * 0.5, 0.2, 260.0)])
-	s.box(312, 330, 244, 250, 6.6, 7.0, metal)
-	for z in [244.0, 249.8]:
-		s.box(312, 330, z, z + 0.2, 7.0, 8.0, metal)
-	s.flight("Depot stairs A", Vector3(291, 0, 287), Vector3(291, 7.0, 270), 4.0, metal)
-	s.flight("Depot stairs B", Vector3(351, 0, 287), Vector3(351, 7.0, 270), 4.0, metal)
-	# A loading bay, containers and a gantry crane.
-	s.box(270, 372, 296, 306, 0.0, 1.1, deck)
-	s.flight("Dock steps", Vector3(266, 0, 301), Vector3(270, 1.1, 301), 4.0, deck)
-	for i in 9:
-		var x := 274.0 + (i % 5) * 21.0
-		var z := 322.0 + (i / 5) * 15.0
-		for level in (1 + i % 2):
-			s.box(x - 5, x + 5, z - 1.4, z + 1.4, level * 2.7, level * 2.7 + 2.6, D.corrugated(s, [Color("b0503c"), Color("3c7890"), Color("b08a32")][(i + level) % 3]))
-	for x in [268.0, 374.0]:
-		s.box(x - 0.6, x + 0.6, 314.0, 315.2, 0.0, 15.0, metal)
-		s.box(x - 0.6, x + 0.6, 344.0, 345.2, 0.0, 15.0, metal)
-	for z in [314.6, 344.6]:
-		s.box(268, 374, z - 0.6, z + 0.6, 15.0, 16.0, s.m(Color("4a3c24"), 0.5, 0.6))
-	say(s, "SHIOMI  FREIGHT DEPOT", Vector3(321, 17.2, 345.4), 0.0, 1.8, Color("ffd27a"))
-
-# ---------------------------------------------------------------- city blocks
-
-const CRAYON := ["sageworks-offices", "meadow-apartments", "cornerleaf-cafe", "freshfield-market", "mossline-garage", "cloudline-tower"]
-
-static func _blocks(s, everything: Dictionary, land: Dictionary, whole: Node3D, seats: Array, doors: Array) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 8841
-	var zones := {}
-	var crayons := {}   # one mesh per material for the whole district, not per zone
-	var shops := 3
-	var cell := 24.0
-	var z := -8.0
-	while z < 372.0:
-		var x := -416.0
-		while x < 470.0:
-			var cx := x + cell * 0.5
-			var cz := z + cell * 0.5
-			x += cell
-			var rect := [cx - 8.0, cx + 8.0, cz - 8.0, cz + 8.0]
-			var taken := false
-			for keep: Array in [[UNDER[0] - 8.0, UNDER[1] + 8.0, UNDER[2] - 10.0, UNDER[3] + 10.0], [WORKS[0] - 10.0, WORKS[1] + 4.0, WORKS[2], WORKS[3] + 6.0]]:
-				taken = taken or (rect[0] < keep[1] and rect[1] > keep[0] and rect[2] < keep[3] and rect[3] > keep[2])
-			if taken:
-				continue
-			var clear := INF
-			for p in [[rect[0], rect[2]], [rect[1], rect[2]], [rect[0], rect[3]], [rect[1], rect[3]], [cx, rect[2]], [cx, rect[3]], [rect[0], cz], [rect[1], cz], [cx, cz]]:
-				clear = minf(clear, Plan.Line.clearance(everything, p[0], p[1]))
-			if clear < 3.5:
-				continue
-			var lie := 0.0
-			for off: Array in [[-10, -10], [10, -10], [-10, 10], [10, 10], [0, 0], [0, -22], [0, 22], [-22, 0], [22, 0]]:
-				lie = maxf(lie, absf(_height_at(land, cx + off[0], cz + off[1])))
-			if lie > 0.45:
-				continue   # a hillside: trees stand there instead
-			var face := Vector3(0, 0, 1)
-			var best := INF
-			for d in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
-				var away := Plan.Line.clearance(everything, cx + d.x * 20.0, cz + d.z * 20.0)
-				if away < best:
-					best = away
-					face = d
-			var key := "Block%d_%d" % [int((cx + 500.0) / 500.0), int((cz + 10.0) / 215.0)]   # four halves: each costs a draw per material
-			if not zones.has(key):
-				zones[key] = _zone(s, whole, key)
-			s.root = zones[key]
-			var roll := rng.randf()
-			var yaw := atan2(face.x, face.z)
-			if roll < 0.34:
-				var name := ""
-				if rng.randf() < 0.55:
-					name = FOOD[shops % FOOD.size()]
-					shops += 1
-				var open := name != "" and rng.randf() < 0.35
-				var front: Vector3 = Jp.house(s, rng, [cx - 6.5, cx + 6.5, cz - 6.0, cz + 6.0], 0.0, face, rng.randi_range(2, 3), name, open)
-				if open:
-					doors.append([front, front - face * 3.4])
-			elif roll < 0.68:
-				var which: String = CRAYON[rng.randi() % CRAYON.size()]
-				_crayon(s, crayons, which, Vector3(cx, 0, cz), yaw, 2.0 if which == "cloudline-tower" else 1.45)
-			elif roll < 0.86:
-				var floors := rng.randi_range(5, 11)
-				var h := floors * 3.4 + 4.0
-				var half := [cx - 7.0, cx + 7.0, cz - 7.0, cz + 7.0]
-				s.box(half[0], half[1], half[2], half[3], 0.0, h, D.tex(s, "res://art/tex/concrete.jpg", [Color("6f6a86"), Color("7d6a74"), Color("5d7088")][rng.randi() % 3], 5.0))
-				R._front(s, rng, half, face)
-				R._bands(s, rng, half, 4.0, floors, neon(s, Color("ffcf8a"), 1.0))
-				if rng.randf() < 0.4:
-					R._glow_line(s, half, h, [Color("ff3f8f"), Color("2fe6ff"), Color("9a5cff")][rng.randi() % 3])
-				if rng.randf() < 0.5:
-					R._blade(s, rng, half, face, minf(h, 14.0))
-				R._roof_clutter(s, rng, half, h)
-			else:
-				# A pocket of green: a bench, a lantern and a vending machine.
-				Jp.stone_lantern(s, Vector3(cx - 4.0, 0, cz - 4.0))
-				s.box(cx - 2.0, cx + 2.0, cz, cz + 0.8, 0.0, 0.5, Jp.wood(s))
-				seats.append([Vector3(cx - 0.8, 0.5, cz + 0.4), yaw])
-				Jp.vending(s, Vector3(cx + 4.5, 0, cz - 3.0), yaw, rng.randi() % 3)
-		z += cell
-	for key: String in zones:
-		s.root = zones[key]
-		tile_boxes(zones[key])
-		s.join_static(zones[key], 520.0, false)
-	s.root = _zone(s, whole, "CrayonParts")
-	_commit(s, crayons)
-
-# ---------------------------------------------------------------- trees, rocks and the far view
-
-static func _scatter(root: Node3D, models: Dictionary, label: String) -> void:
-	for key: String in models:
-		var parts: PackedStringArray = key.split("|")
-		var scene: Node = load(ART + "nature/%s.glb" % parts[0]).instantiate()
-		var source: MeshInstance3D = scene if scene is MeshInstance3D else scene.find_children("*", "MeshInstance3D", true, false)[0]
-		var many := MultiMesh.new()
-		many.transform_format = MultiMesh.TRANSFORM_3D
-		many.mesh = source.mesh
-		var list: Array = models[key]
-		many.instance_count = list.size()
-		for i in list.size():
-			many.set_instance_transform(i, list[i] * source.transform)
-		var node := MultiMeshInstance3D.new()
-		node.name = label
-		node.multimesh = many
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(node)
-		scene.free()
-
-static func _nature(s, everything: Dictionary, noise: FastNoiseLite, land: Dictionary) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 3301
-	var trees := {}
-	var rocks := {}
-	var kinds := ["tree_pineTallA_detailed", "tree_pineTallB_detailed", "tree_pineRoundB", "tree_pineRoundD", "tree_pineSmallB"]
-	var x := X0 + 6.0
-	while x < X1 - 6.0:
-		var z := Z0 + 6.0
-		while z < 250.0:
-			var px := x + rng.randf_range(-4.0, 4.0)
-			var pz := z + rng.randf_range(-4.0, 4.0)
-			z += 10.5
-			var spur := Vector2(px + 430.0, pz - 104.0).length() < 80.0
-			if pz > -46.0 and not spur:
-				continue
-			if Plan.tunnelled(px, pz, 8.0) >= 0 or Plan.Line.clearance(everything, px, pz) < 5.0:
-				continue
-			if Plan.PADS.any(func(p): return px > p[0] - 3.0 and px < p[1] + 3.0 and pz > p[2] - 3.0 and pz < p[3] + 3.0):
-				continue
-			var h := _height_at(land, px, pz)
-			var steep := absf(_height_at(land, px + 5.0, pz) - h) + absf(_height_at(land, px, pz + 5.0) - h)
-			var cell := "%d_%d" % [int((px - X0) / 170.0), int((pz - Z0) / 170.0)]
-			if steep > 5.5:
-				if rng.randf() < 0.6:
-					var rock: String = ["rock_tallB", "rock_tallF", "rock_largeA", "rock_largeD"][rng.randi() % 4]
-					var key := rock + "|" + cell
-					if not rocks.has(key):
-						rocks[key] = []
-					rocks[key].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(3.0, 7.0)), Vector3(px, h - 0.8, pz)))
-				continue
-			if rng.randf() < 0.18:
-				continue
-			var kind: String = kinds[rng.randi() % kinds.size()]
-			var key := kind + "|" + cell
-			if not trees.has(key):
-				trees[key] = []
-			trees[key].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(4.2, 6.6)), Vector3(px, h - 0.3, pz)))
-		x += 10.5
-	# Bamboo behind the shrine and bushes along the village.
-	for i in 90:
-		var p := Vector3(rng.randf_range(26.0, 100.0), 0.0, rng.randf_range(-150.0, -138.0))
-		if not trees.has("crops_bambooStageB|shrine"):
-			trees["crops_bambooStageB|shrine"] = []
-		trees["crops_bambooStageB|shrine"].append(Transform3D(Basis().scaled(Vector3(6.0, rng.randf_range(8.0, 11.0), 6.0)), Vector3(p.x, _height_at(land, p.x, p.z) - 0.2, p.z)))
-	_scatter(s.root, trees, "Trees")
-	_scatter(s.root, rocks, "Rocks")
-
+# The city goes on to the south and along both sides as far as the mountain; Land.build does the rest.
 static func _far(s, whole: Node3D) -> void:
 	var sky := _zone(s, whole, "Skyline")
 	skyline(s, 530, 450, false)
-	# The north row would stand in the mountain, so it goes; mountains take its place.
 	var north := sky.get_child(0)
 	sky.remove_child(north)
 	north.free()
+	for row in sky.get_children():
+		for part: Node3D in row.get_children():
+			if (row.transform * part.position).z < -18.0:
+				part.free()
 	tile_boxes(sky)
 	s.join_static(sky, 700.0, false)
-	var peaks := _zone(s, whole, "Peaks")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 12
-	var rock: StandardMaterial3D = s.m(Color("26313f"), 0.0, 1.0)
-	for i in 14:
-		var x := -720.0 + i * 110.0 + rng.randf_range(-30.0, 30.0)
-		var tall := rng.randf_range(150.0, 260.0)
-		B.add_detail_cylinder(peaks, "Peak", Vector3(x, tall * 0.5 - 10.0, -640.0 - rng.randf_range(0.0, 90.0)), 8.0, tall * 0.9, tall, rock)
+	var edge := _zone(s, whole, "Edge")
 	var wall: StandardMaterial3D = D.concrete(s, Color("575466"))
-	s.box(X0 - 2, X0, Z0, Z1, -4, 9, wall)
-	s.box(X1, X1 + 2, Z0, Z1, -4, 9, wall)
-	s.box(X0, X1, Z1, Z1 + 2, -4, 9, wall)
-	s.box(X0, X1, Z0 - 2, Z0, 40, 110, s.m(Color("2c3530"), 0.0, 1.0))
-	for gate: Array in [[Vector3(495, 0, -60), PI / 2, "EAST PASS  •  CLOSED"], [Vector3(-495, 0, -100), PI / 2, "WEST VALLEY  •  CLOSED"]]:
-		var at: Vector3 = gate[0]
-		B.add_box(peaks, "Gate", at + Vector3.UP * 1.5, Vector3(1.2, 3.0, 18), neon(s, Color("c98a1b"), 0.35))
-		say(s, gate[2], at + Vector3(-signf(at.x) * 0.8, 4.6, 0), -signf(at.x) * PI / 2, 1.4, Color("ffd27a"))
-
-# ---------------------------------------------------------------- people
-
-static func _people(s, crowd, seats: Array) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 6006
-	# Sat at counters and benches.
-	for i in seats.size():
-		if i % 2 == 0 or seats[i][0].y < 0.55:
-			crowd.sit(Places.face(rng, rng.randf() < 0.5, false), seats[i][0], seats[i][1])
-	# Mechanics at the tuning bays and the depot.
-	for p: Vector3 in [Vector3(-168, 0, 211.5), Vector3(-138, 0, 211.5), Vector3(-108, 0, 211.5), Vector3(-78, 0, 211.5), Vector3(286, 0, 256), Vector3(346, 0, 256), Vector3(300, 1.1, 301), Vector3(-24, 0, 222)]:
-		Places.person(s, crowd, rng, "work", p, rng.randf() * TAU)
-	# Stood about the meet, the dealership, the toll of the day.
-	for i in 14:
-		var car := Vector3(UNDER[0] + 22.0 + (i % 7) * 26.0, 0, UNDER[2] + 76.0 + ((i % 7) % 2) * 12.0)
-		var away := Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * 4.4
-		Places.person(s, crowd, rng, "idle", car + away, atan2(-away.x, -away.z) + PI)
-	for p: Vector3 in [Vector3(58, 6, -116), Vector3(70, 6, -119), Vector3(22, 56, -314), Vector3(42, 56, -316), Vector3(98, 0, -72.6), Vector3(-204, 0, 178), Vector3(36, 0, 66), Vector3(-336, 0, 68)]:
-		Places.person(s, crowd, rng, "idle", p, rng.randf() * TAU)
-	# Walking the village lane, the pavements and the depot.
-	for i in 12:
-		var x := -270.0 + i * 48.0
-		if x > 30.0 and x < 100.0:
-			x += 72.0
-		Places.person(s, crowd, rng, "walk", Vector3(x, 0, -93.5), 0.0, {"b": Vector3(x + 16.0, 0, -93.5), "speed": rng.randf_range(0.8, 1.2)})
-	for i in 10:
-		var x := -300.0 + i * 62.0
-		var z := 68.6 if i % 2 else 180.6
-		Places.person(s, crowd, rng, "walk", Vector3(x, 0, z), 0.0, {"b": Vector3(x + 14.0, 0, z), "speed": rng.randf_range(0.8, 1.3)})
+	s.box(X0 - 2, X0, -44, Z1, -4, 6, wall)
+	s.box(X1, X1 + 2, -44, Z1, -4, 6, wall)
+	s.box(X0, X1, Z1, Z1 + 2, -4, 6, wall)
+	# Nothing to see where the mountain goes on, but nobody walks off it.
+	for shut: Array in [[Vector3(X0 - 1, 60, -262), Vector3(2, 160, 440)], [Vector3(X1 + 1, 60, -262), Vector3(2, 160, 440)], [Vector3(0, 110, Z0 - 1), Vector3(1004, 180, 2)]]:
+		var body := StaticBody3D.new()
+		body.name = "Boundary"
+		body.position = shut[0]
+		var shape := CollisionShape3D.new()
+		var solid := BoxShape3D.new()
+		solid.size = shut[1]
+		shape.shape = solid
+		body.add_child(shape)
+		edge.add_child(body)
+	tile_boxes(edge)
 
 # ---------------------------------------------------------------- the whole district
 
 static func build(s) -> Dictionary:
 	var whole: Node3D = s.root
 	var roads := Plan.roads()
-	var noise := Plan.noise()
-	var index := Plan.ground_index(roads)
 	var everything := Plan.Line.index(roads)
-	var seats: Array = []
-	var doors: Array = []
+	_index(roads)
 
-	_zone(s, whole, "Land")
-	var land := _terrain(s, noise, index)
-
-	var tar := _zone(s, whole, "Roads")
-	for i in roads.size():
-		_road(s, roads, i, land)
-	_done(s, tar, 220.0)
+	var land := Land.new()
+	land.build(_zone(s, whole, "Land"), Plan.noise(), Plan.ground_index(roads))
 
 	var works := _zone(s, whole, "Furniture")
 	_furniture(s, roads, everything)
@@ -951,73 +461,118 @@ static func build(s) -> Dictionary:
 	_tunnels(s)
 	_done(s, tunnels, 160.0)
 
-	var village := _zone(s, whole, "Village")
-	_village(s, seats, doors)
-	_done(s, village, 190.0)
-	var shrine := _zone(s, whole, "Shrine")
-	_shrine(s)
-	_done(s, shrine)
-	var summit := _zone(s, whole, "Summit")
-	_summit(s, seats, doors)
-	_done(s, summit)
-	var under := _zone(s, whole, "Underground")
-	_underground(s, seats, doors)
-	_done(s, under, 130.0)
-	var depot := _zone(s, whole, "Depot")
-	_works(s, doors)
-	_done(s, depot, 160.0)
-
-	_blocks(s, everything, land, whole, seats, doors)
-	_zone(s, whole, "Nature")
-	_nature(s, everything, noise, land)
-	_far(s, whole)
-	s.root = whole
-
-	R._graphs(s, roads, doors)
-	_paths(s)
-	_loot(s, roads)
-
 	var crowd = preload("res://civilians.gd").new()
 	crowd.name = "MidnightCivilians"
 	whole.add_child(crowd)
-	_people(s, crowd, seats)
+	var built := _zone(s, whole, "Blocks")
+	var models = GreenKit.new(built)
+	var city: CityKit = CityKit.new(built, 1187)
+	city.setup(s, models, crowd)
+	city.at(0, 0, 0)
+	city.floor_(X0, X1, -46.0, Z1, CityKit.ASPHALT, Color(0.27, 0.27, 0.28), 0.0)
+	Blocks.build(city)
+	city.at(0, 0, 0)
+	land.root = whole.get_node("Land")
+	land.stream(city.mats.water, city)
+	var path: Array = land.trail(city)
+	var places := _zone(s, whole, "Venues")
+	Venues.build(city, s, land)
+	Venues.people(city, everything)
+	_done(s, places, 200.0)
+	s.root = built
+	city.commit()
+	models.commit()
+	tile_boxes(city.cars_root)
+	s.join_static(city.cars_root, 260.0, false)
+	built.set_meta("neon", city.neon)
+	R._pools(s, city.pools)
+	land.forest(everything)
 
-	# Ambient traffic potters round one city block.
-	var nodes := {"t0": Vector3(-200, 0.2, 60), "t1": Vector3(-80, 0.2, 60), "t2": Vector3(30, 0.2, 60), "t3": Vector3(30, 0.2, 172), "t4": Vector3(-80, 0.2, 172), "t5": Vector3(-200, 0.2, 172)}
-	var edges: Array = []
-	for i in 6:
-		edges.append(["t%d" % i, "t%d" % ((i + 1) % 6)])
-	return {"vehicle_ai_nodes": nodes, "vehicle_ai_edges": edges, "large": true}
+	var under := _zone(s, whole, "Underground")
+	_underground(s)
+	_done(s, under, 130.0)
+	_far(s, whole)
+	s.root = whole
 
-# The ways about on foot that are not roads: stairs, roofs and the shrine.
-static func _paths(s) -> void:
+	R._graphs(s, roads, s.get_meta("doors", []))
+	_paths(s, path)
+	_open_gates(s)
+	var tar := _zone(s, whole, "Roads")
+	for i in roads.size():
+		_road(s, roads, i, land)
+	_done(s, tar, 220.0)
+	s.root = whole
+	_loot(s, roads)
+	if ResourceLoader.exists("res://vault/midnight_walkways.gd"):
+		R._walkways(s, "res://vault/midnight_walkways.gd")
+
+	return {"civil_traffic": _civil(), "large": true}
+
+# The ways about on foot that are not roads: [points, joined to the street at the start, at the end].
+# Two ways that share a point meet there.
+static func _paths(s, trail: Array) -> void:
 	var lists := [
-		[Vector3(63, 0.2, -70), Vector3(63, 0.2, -93), Vector3(63, 6.2, -108), Vector3(63, 6.2, -120)],
-		[Vector3(-184, 0.2, 172), Vector3(-184, 0.2, 187), Vector3(-167, 7.2, 187), Vector3(-164, 7.2, 196), Vector3(-90, 7.2, 215), Vector3(-10, 7.2, 300), Vector3(1, 7.2, 334), Vector3(-3, 7.2, 343), Vector3(14, 0.2, 343), Vector3(14, 0.2, 356)],
-		[Vector3(258, 0.2, 290), Vector3(291, 0.2, 290), Vector3(291, 0.2, 287), Vector3(291, 7.2, 269), Vector3(300, 7.2, 247), Vector3(342, 7.2, 247), Vector3(351, 7.2, 269), Vector3(351, 0.2, 287), Vector3(351, 0.2, 290), Vector3(320, 0.2, 290), Vector3(291, 0.2, 290)],
-		[Vector3(40, 56.2, -376), Vector3(40, 56.2, -340), Vector3(40, 56.2, -315)],
+		[[Vector3(63, 0.2, -70), Vector3(63, 0.2, -93), Vector3(63, 6.2, -108), Vector3(63, 6.2, -120)], true, false],
+		[[Vector3(-184, 0.2, 172), Vector3(-184, 0.2, 187), Vector3(-167, 7.2, 187), Vector3(-164, 7.2, 196), Vector3(-90, 7.2, 215), Vector3(-10, 7.2, 296), Vector3(1, 7.2, 334), Vector3(-3, 7.2, 343), Vector3(14, 0.2, 343), Vector3(18, 0.2, 348), Vector3(26, 0.2, 348)], true, true],
+		[[Vector3(-90, 7.2, 215), Vector3(-155, 7.2, 250), Vector3(-154, 7.2, 297.6), Vector3(-150.4, 7.2, 297.6), Vector3(-136, 13.2, 297.6), Vector3(-133.5, 13.2, 298), Vector3(-133.5, 13.2, 301.8), Vector3(-155, 13.2, 301.8), Vector3(-155, 13.2, 328), Vector3(-155, 13.2, 356)], false, true],
+		[[Vector3(18, 0.2, 348), Vector3(-0.5, 0.2, 348), Vector3(-0.5, 0.2, 352.4), Vector3(2.4, 0.2, 352.4), Vector3(17, 6.7, 352.4), Vector3(19, 6.7, 353.4), Vector3(19, 6.7, 356), Vector3(17, 6.7, 356.2), Vector3(2.4, 13.2, 356.2), Vector3(-5, 13.2, 356.2), Vector3(-28, 13.2, 358)], false, true],
+		[[Vector3(258, 0.2, 290), Vector3(291, 0.2, 290), Vector3(291, 0.2, 287), Vector3(291, 7.2, 269), Vector3(300, 7.2, 247), Vector3(342, 7.2, 247), Vector3(351, 7.2, 269), Vector3(351, 0.2, 287), Vector3(351, 0.2, 290), Vector3(320, 0.2, 290), Vector3(291, 0.2, 290)], true, false],
+		[[Vector3(40, 56.2, -376), Vector3(40, 56.2, -345), Vector3(40, 56.2, -330), Vector3(34, 56.2, -318), Vector3(44, 56.2, -318), Vector3(50, 57.7, -318), Vector3(60, 57.7, -314)], true, false],
+		[[Vector3(-4, 0.2, -66), Vector3(-4, 0.2, -93), Vector3(-4, 0.2, -120)] + trail + [Vector3(34, 56.2, -318)], true, false],
+		[[Vector3(72, 0.2, -56), Vector3(72, 0.2, -47.6), Vector3(77.5, 0.2, -47.6), Vector3(100, 9.6, -47.6), Vector3(120, 9.6, -47.3), Vector3(142, 9.6, -47.3), Vector3(142, 9.6, -60), Vector3(142, 9.6, -73.2), Vector3(144.6, 9.6, -73.3), Vector3(166.8, 0.2, -73.3), Vector3(171, 0.2, -70)], true, true],
+		[[Vector3(142, 9.6, -47.3), Vector3(160, 9.6, -47.3), Vector3(176, 9.6, -47.3)], false, false],
+		[[Vector3(214, 0.2, -52), Vector3(210, 0.2, -47), Vector3(208, 0.2, -33), Vector3(202.5, 0.2, -33), Vector3(180, 9.6, -33), Vector3(150, 9.6, -33.2), Vector3(110, 9.6, -33.2)], true, false],
+		[[Vector3(196, 0.2, -66), Vector3(196, 0.2, -93), Vector3(196, 0.2, -120), Vector3(196, 0.2, -133.4), Vector3(200, 0.2, -133.4), Vector3(212, 5.2, -133.4), Vector3(213.8, 5.2, -133.6), Vector3(213.8, 5.2, -138.4), Vector3(235, 5.2, -138.4), Vector3(235, 5.2, -153.4),
+			Vector3(238, 5.2, -153.4), Vector3(252, 11.2, -153.4), Vector3(253.7, 11.2, -153.6), Vector3(253.7, 11.2, -158.4), Vector3(222, 11.2, -158.4), Vector3(222, 11.2, -173.4), Vector3(214, 11.2, -173.4), Vector3(200, 17.2, -173.4), Vector3(198.2, 17.2, -173.6), Vector3(198.2, 17.2, -178.8), Vector3(250, 17.2, -178.8), Vector3(299.8, 17.2, -178.8), Vector3(299.8, 17.2, -173.6), Vector3(298, 17.2, -173.4), Vector3(284, 11.2, -173.4)], true, false],
+		[[Vector3(213.8, 5.2, -138.4), Vector3(180, 5.2, -138.4), Vector3(156, 5.2, -138.4)], false, false],
+		[[Vector3(235, 5.2, -138.4), Vector3(260, 5.2, -138.4), Vector3(286.2, 5.2, -138.4), Vector3(286.2, 5.2, -133.6), Vector3(288, 5.2, -133.4), Vector3(300, 0.2, -133.4), Vector3(303, 0.2, -120)], false, false],
+		[[Vector3(306, 0.2, 53), Vector3(301.7, 0.2, 41), Vector3(301.7, 0.2, 35), Vector3(301.7, 6.7, 20), Vector3(303, 6.7, 18), Vector3(304.8, 6.7, 19.6), Vector3(304.8, 13.2, 35), Vector3(303, 13.2, 36.4), Vector3(297, 13.2, 36.4), Vector3(297, 13.2, 14), Vector3(286, 13.2, 14), Vector3(286, 13.2, 4), Vector3(286, 13.2, -7)], true, true],
+		[[Vector3(303, 6.7, 18), Vector3(293, 6.7, 18), Vector3(293, 6.7, 24), Vector3(272, 6.7, 24), Vector3(248, 6.7, 24)], false, false],
+		[[Vector3(286, 13.2, 4), Vector3(258, 13.2, 4), Vector3(258, 13.2, 8.2), Vector3(262.4, 13.2, 8.2), Vector3(274.8, 18.2, 8.2), Vector3(277, 18.2, 8.6), Vector3(277, 18.2, 24)], false, false],
+		[[Vector3(-334, 42.2, -251), Vector3(-344, 42.2, -247)], true, false],
 	]
-	var made := 0
-	for points: Array in lists:
+	var made := {}
+	for list: Array in lists:
 		var keys: Array = []
-		for p: Vector3 in points:
-			var key := "p%d" % made
-			made += 1
-			s.node(key, p)
-			keys.append(key)
+		for p: Vector3 in list[0]:
+			if not made.has(p):
+				made[p] = "p%d" % made.size()
+				s.node(made[p], p)
+			keys.append(made[p])
 		s.chain(keys)
-		# Both ends join the nearest road node.
-		for end: String in [keys[0], keys[-1]]:
+		for end: Array in [[keys[0], list[1]], [keys[-1], list[2]]]:
 			var best := ""
-			var far := INF
+			var far := 30.0
 			for other: String in s.nav:
-				if other.begins_with("r"):
-					var d: float = s.nav[other].distance_to(s.nav[end])
+				if end[1] and other.begins_with("r"):
+					var d: float = s.nav[other].distance_to(s.nav[end[0]])
 					if d < far:
 						far = d
 						best = other
-			if far < 30.0:
-				s.chain([end, best])
+			if best != "":
+				s.chain([end[0], best])
+
+# The lanes of the ordinary traffic: both ways round the expressway, over the pass and round the city.
+static func _civil() -> Dictionary:
+	var Traffic := preload("res://civil_traffic.gd")
+	var city := Plan.Line.line([[-200, 60, 0, 12], [30, 60, 0, 12], [30, 172, 0, 12], [-200, 172, 0, 12]])
+	var routes: Array = []
+	for plan: Array in [[Plan.line(Plan.WANGAN), 4.6], [Plan.line(Plan.TOUGE), 4.6], [city, 3.4]]:
+		var middle: PackedVector3Array = plan[0]
+		for way in 2:
+			if way == 1:
+				middle.reverse()
+			var lane: Array = []
+			var n := middle.size()
+			for i in n:
+				var ahead := middle[(i + 1) % n] - middle[posmod(i - 1, n)]
+				ahead.y = 0.0
+				var off: float = plan[1]
+				var p := middle[i] + ahead.normalized().cross(Vector3.UP) * off + Vector3.UP * (0.06 + Plan.bank(middle, i, true) * off)
+				if lane.is_empty() or p.distance_to(lane[-1]) > 0.8:
+					lane.append(p)
+			routes.append(Traffic.lane(lane, 1.2))
+	return {"routes": routes, "crossings": [], "cars": 40, "speed": 13.0, "night": 0.8}
 
 # A point on the mountain roads takes the height of the road under it, so a spawn is never a few metres off.
 static func _snap(roads: Array, p: Vector3) -> Vector3:
@@ -1034,22 +589,24 @@ static func _snap(roads: Array, p: Vector3) -> Vector3:
 	return out
 
 static func _loot(s, roads: Array) -> void:
-	for p: Vector3 in [Vector3(-90, 0.2, -66), Vector3(120, 0.2, -93), Vector3(-240, 0.2, -93), Vector3(63, 6.2, -116), Vector3(-80, 24.2, -183), Vector3(-320, 42.2, -250),
+	for p: Vector3 in [Vector3(-90, 0.2, -66), Vector3(120, 0.2, -93), Vector3(-200, 0.2, -76), Vector3(63, 6.2, -116), Vector3(-80, 24.2, -183), Vector3(-344, 42.2, -247),
 			Vector3(0, 56.2, -386), Vector3(46, 56.2, -330), Vector3(200, 56.2, -340), Vector3(236, 33.2, -220), Vector3(98, 56.2, -390), Vector3(-430, 0.2, 100),
-			Vector3(-90, 0.2, 265), Vector3(-90, 7.2, 260), Vector3(-30, 0.2, 228), Vector3(-150, 0.2, 206), Vector3(291, 0.2, 250), Vector3(351, 7.2, 250),
-			Vector3(320, 1.3, 301), Vector3(110, 0.2, 60), Vector3(-270, 0.2, 172), Vector3(200, 13.2, 380), Vector3(-200, 13.2, 380), Vector3(150, 13.2, -20),
-			Vector3(390, 0.2, 20), Vector3(30, 0.2, 110)]:
+			Vector3(-90, 0.2, 260), Vector3(-90, 7.2, 260), Vector3(-26, 0.2, 224), Vector3(-147.5, 0.2, 206), Vector3(281, 0.2, 262), Vector3(351, 7.2, 250),
+			Vector3(320, 1.3, 303), Vector3(110, 0.2, 60), Vector3(-270, 0.2, 172), Vector3(200, 13.2, 380), Vector3(-93, 13.2, 337.5), Vector3(-129, 13.2, 312.4),
+			Vector3(150, 13.2, -20), Vector3(390, 0.2, 20), Vector3(30, 0.2, 110), Vector3(130, 9.6, -47.3), Vector3(160, 9.6, -33.2), Vector3(230, 5.2, -138.4),
+			Vector3(240, 11.2, -158.4), Vector3(270, 13.2, 14), Vector3(262, 6.7, 24), Vector3(284, 0.2, 34)]:
 		s.spots.append(p)
-	for p: Array in [[Vector3(-30, 0.2, -93), "health"], [Vector3(60, 56.2, -316), "health"], [Vector3(-60, 0.2, 300), "health"], [Vector3(321, 7.2, 247), "health"],
-			[Vector3(180, 0.2, 60), "health"], [Vector3(-200, 42.2, -215), "health"], [Vector3(34, 56.2, -350), "sniper"], [Vector3(63, 6.2, -130), "rail"],
-			[Vector3(321, 1.3, 297), "launcher"], [Vector3(-150, 7.2, 320), "shotgun"]]:
+	for p: Array in [[Vector3(-30, 0.2, -93), "health"], [Vector3(37, 56.2, -330), "health"], [Vector3(-60, 0.2, 306), "health"], [Vector3(321, 7.2, 247), "health"],
+			[Vector3(180, 0.2, 60), "health"], [Vector3(-200, 42.2, -215), "health"], [Vector3(-160, 13.2, 315), "health"], [Vector3(297, 13.2, 30), "health"], [Vector3(230, 17.2, -178.8), "health"],
+			[Vector3(66, 57.7, -314), "sniper"], [Vector3(63, 6.2, -122), "rail"], [Vector3(279, 18.2, 24), "sniper"],
+			[Vector3(330, 1.3, 298), "launcher"], [Vector3(-150, 7.2, 280), "shotgun"]]:
 		s.pickups.append({"pos": p[0], "kind": p[1], "fixed": true})
-	for p: Vector3 in [Vector3(-260, 0.2, -93), Vector3(200, 0.2, -93), Vector3(30, 56.2, -330), Vector3(-90, 0.2, 290), Vector3(321, 0.2, 290),
-			Vector3(150, 0.2, 110), Vector3(-270, 0.2, 110), Vector3(-320, 42.2, -215), Vector3(200, 0.2, 240), Vector3(63, 6.2, -122)]:
+	for p: Vector3 in [Vector3(-170, 0.2, -93), Vector3(196, 0.2, -93), Vector3(30, 56.2, -330), Vector3(-90, 0.2, 291), Vector3(321, 0.2, 290),
+			Vector3(150, 0.2, 60), Vector3(-270, 0.2, 172), Vector3(-318, 42.2, -215), Vector3(200, 0.2, 290), Vector3(63, 6.2, -114), Vector3(-93, 13.2, 338), Vector3(286, 13.2, 4)]:
 		s.spawns.append(p)
 	for bay: Array in [[Vector3(-40, 0.2, -64), "car", PI / 2], [Vector3(10, 0.2, -56), "bike", -PI / 2], [Vector3(-60, 0.2, 168), "car", PI / 2], [Vector3(36, 0.2, 240), "bike", 0.0],
-			[Vector3(25, 0.2, 120), "car", PI], [Vector3(315, 0.2, 280), "car", PI / 2], [Vector3(62, 56.2, -336), "car", PI], [Vector3(16, 56.2, -336), "bike", PI],
-			[Vector3(-200, 0.2, 20), "bike", 0.0], [Vector3(230, 0.2, 63), "car", PI / 2]]:
+			[Vector3(25, 0.2, 120), "car", PI], [Vector3(315, 0.2, 280), "car", PI / 2], [Vector3(12, 56.2, -344), "car", PI], [Vector3(16, 56.2, -326), "bike", PI],
+			[Vector3(-200, 0.2, 20), "bike", 0.0], [Vector3(230, 0.2, 63), "car", PI / 2], [Vector3(-162, 13.2, 342), "car", 0.0], [Vector3(-40, 13.2, 342), "bike", 0.0], [Vector3(292, 13.2, -1), "car", PI / 2]]:
 		s.vspawns.append({"pos": bay[0], "kind": bay[1], "yaw": bay[2]})
 	for i in s.spots.size():
 		s.spots[i] = _snap(roads, s.spots[i])

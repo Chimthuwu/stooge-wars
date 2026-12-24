@@ -85,7 +85,7 @@ func _ready() -> void:
 	origin = profile.get("origin", ORIGIN)
 	process_priority = 50   # after the map's own moving parts
 	sky_material.shader = preload("res://weather/sky.gdshader")
-	sky_material.set_shader_parameter("skyline", 2.0 if map == MapCatalog.NEON_SHORES else 1.0)
+	sky_material.set_shader_parameter("skyline", {MapCatalog.NEON_SHORES: 2.0, MapCatalog.MIDNIGHT: 0.0}.get(map, 1.0))
 	wet_material.shader = preload("res://weather/wet.gdshader")
 	wet_material.render_priority = 1
 	cover.resize(COLUMNS * ROWS)

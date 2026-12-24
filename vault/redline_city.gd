@@ -487,10 +487,10 @@ static func _graphs(s, roads: Array, doors: Array) -> void:
 		s.chain([best, outside, inside])
 
 # From where people and guns start to the street on foot, found by tools/redline_walkways.gd.
-static func _walkways(s) -> void:
+static func _walkways(s, file := "res://vault/redline_walkways.gd") -> void:
 	var streets: Array = s.nav.keys().filter(func(id): return id.begins_with("r") or id.begins_with("d"))
 	var made := {}
-	for way: Array in load("res://vault/redline_walkways.gd").WAYS:
+	for way: Array in load(file).WAYS:
 		var last := ""
 		for i in way.size():
 			var at: Vector3 = way[i] + Vector3.UP * 0.2
@@ -511,7 +511,7 @@ static func _walkways(s) -> void:
 	var places := {}
 	for id: String in s.nav:
 		places[Vector3i(((s.nav[id] - Vector3.UP * 0.2) * 10.0).round())] = id
-	for link: Array in load("res://vault/redline_walkways.gd").LINKS:
+	for link: Array in load(file).LINKS:
 		if places.has(link[0]) and places.has(link[1]):
 			s.chain([places[link[0]], places[link[1]]])
 

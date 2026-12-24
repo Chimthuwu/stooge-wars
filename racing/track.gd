@@ -8,6 +8,7 @@ var points := PackedVector3Array()
 var length := 0.0
 var step := STEP
 var half_width := 8.0
+var banks := PackedFloat32Array()      # rise per metre to the right at each point; empty where the road is level
 
 # `control` is a closed loop of Vector2 (x, z). `corners` is [[Vector2, metres], ...]: each sharp
 # junction is replaced by a curve starting that far before it and ending that far after it.
@@ -104,6 +105,13 @@ func at(s: float) -> Vector3:
 	var u := fposmod(s, length) / step
 	var i := int(u)
 	return points[i % points.size()].lerp(points[(i + 1) % points.size()], u - i)
+
+func bank(s: float) -> float:
+	if banks.is_empty():
+		return 0.0
+	var u := fposmod(s, length) / step
+	var i := int(u)
+	return lerpf(banks[i % banks.size()], banks[(i + 1) % banks.size()], u - i)
 
 # Flat unit vector the race runs in at s.
 func tangent(s: float) -> Vector3:

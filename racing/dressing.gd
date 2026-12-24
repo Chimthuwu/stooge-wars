@@ -24,7 +24,7 @@ func _flat(colour: Color, glow := 0.0) -> StandardMaterial3D:
 	return m
 
 func _edge(s: float, side: float, lift := 0.0) -> Vector3:
-	return track.at(s) + track.right(s) * side + Vector3.UP * lift
+	return track.at(s) + track.right(s) * side + Vector3.UP * (lift + track.bank(s) * side)
 
 func _yaw(s: float) -> float:
 	var t: Vector3 = track.tangent(s)

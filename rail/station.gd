@@ -188,7 +188,7 @@ static func fit(parent: Node3D, train, spec: Dictionary) -> Dictionary:
 		put.call(info_ad[0], ax, y + 1.6, 0.1, 0.0042, info_ad[1], 56)
 	# Vending machines at the far end, and gates at the access.
 	for k in (2 if spec.get("vending", true) else 0):
-		var vx: float = x1 - 3.0 - k * 1.1
+		var vx: float = (float(spec.vending_x) + k * 1.1) if spec.has("vending_x") else x1 - 3.0 - k * 1.1
 		Builder.add_box(node, "Vending", Vector3(vx, y + 0.95, rear - side * 0.5), Vector3(0.9, 1.9, 0.7), _mat([Color("d6342b"), Color("2f7fd0")][k], 0.2, 0.5))
 		Builder.add_detail(node, "VendingFront", Vector3(vx, y + 1.1, rear - side * 1.0 + side * 0.36), Vector3(0.7, 1.1, 0.03), _mat(Color("fff2d0"), 0.0, 0.5, 1.2))
 	if spec.has("access_x"):

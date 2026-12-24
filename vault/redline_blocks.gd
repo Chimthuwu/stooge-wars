@@ -525,8 +525,8 @@ static func _inside(k: Kit, kind: int, x0: float, x1: float, hz: float, neon: Co
 						k.tube("metal", Vector3(x - 1.2, 1.55, z), Vector3(x + 1.2, 1.55, z), 0.26, Kit.STEEL, false, 10)
 						k.box("paint", Vector3(x + 0.4, 1.42, z + 0.62), Vector3(1.0, 0.03, 0.4), Color(0.88, 0.86, 0.80), false)
 						k.lit(Vector3(x - 0.9, 1.45, z + 0.61), Vector3(0.12, 0.08, 0.03), LIME, 0.9)
-				if i % 2 == 0:
-					k.person("idle" if kind != 7 else "work", Vector3(mid - 0.9, 0, z), PI / 2)
+				if i % 2 == 1:      # (the first row stands against the till)
+					k.person("idle" if kind != 7 else "work", Vector3(mid - (2.1 if x1 - x0 >= 16.0 else 0.9), 0, z), PI / 2)
 			for i in 5:
 				k.box("paint", Vector3(mid - 3.0 + i * 1.5, 3.2, -hz + 0.05), Vector3(1.1, 1.1, 0.04), NEONS[(i + n) % 6] * 0.5, false)
 				k.box("paint", Vector3(mid - 3.0 + i * 1.5, 3.2, -hz + 0.08), Vector3(0.6, 0.6, 0.04), Color(0.85, 0.80, 0.70), false)

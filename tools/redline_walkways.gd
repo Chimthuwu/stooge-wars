@@ -1,11 +1,13 @@
 extends SceneTree
+# (MAP=midnight does Midnight Interchange instead, into vault/midnight_walkways.gd.)
 # Finds the way on foot from every spawn, gun and pickup of Redline City to the nearest street, over the
 # real collision, and writes them to vault/redline_walkways.gd for the bots' route graph. Run it after
 # moving a building, a spawn or a gun:  godot --headless --path . --script res://tools/redline_walkways.gd
 
 const CELL := 1.5
 const STEP := 1.0           # up or down in one cell: a 30 degree ramp
-const OUT := "res://vault/redline_walkways.gd"
+var midnight := OS.get_environment("MAP") == "midnight"
+var out_file := "res://vault/%s_walkways.gd" % ("midnight" if midnight else "redline")
 const SIDES := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 
 var game
@@ -132,7 +134,7 @@ func _line(way: Array) -> String:
 func _run() -> void:
 	while game.warming or game.game_state != "title":
 		await process_frame
-	game._set_arena(load("res://map_catalog.gd").REDLINE_CITY)
+	game._set_arena(MapCatalog.MIDNIGHT if midnight else MapCatalog.REDLINE_CITY)
 	for i in 5:
 		await physics_frame
 	space = game.get_world_3d().direct_space_state
@@ -170,7 +172,7 @@ func _run() -> void:
 					if better == "" and not is_nan(_stand(q, 0.6)) and not _way(q, streets).is_empty():
 						better = str(q.snappedf(0.5))
 			print("NO WAY from ", p.snappedf(0.1), ", but there is one from ", better)
-		elif absf(p.y - 6.5) > 0.01:
+		elif midnight or absf(p.y - 6.5) > 0.01:
 			# A walk-in unit's roof is only checked: with nodes up there, a bot indoors would take the
 			# one overhead for its nearest and walk into a wall under it.
 			lines.append(_line(way))
@@ -204,7 +206,7 @@ func _run() -> void:
 			var b: Vector3 = corners[keys[j]]
 			if absf(a.x - b.x) < 20.0 and absf(a.z - b.z) < 20.0 and absf(a.y - b.y) < 1.5 and a.distance_to(b) < 20.0 and _straight(a, b):
 				links.append("\t[Vector3i%s, Vector3i%s]," % [keys[i], keys[j]])
-	var file := FileAccess.open(OUT, FileAccess.WRITE)
+	var file := FileAccess.open(out_file, FileAccess.WRITE)
 	file.store_string("extends RefCounted\n# Written by tools/redline_walkways.gd: from each spawn, gun and pickup to the street, on foot.\nconst WAYS := [\n%s\n]\n# Neighbours to join, in tenths of a metre.\nconst LINKS := [\n%s\n]\n" % ["\n".join(lines), "\n".join(links)])
 	file.close()
 	print("WAYS ", lines.size(), " links ", links.size(), " lost ", lost)

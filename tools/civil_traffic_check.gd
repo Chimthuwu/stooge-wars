@@ -1,4 +1,5 @@
 extends SceneTree
+# MAP=16 looks at Redline City and MAP=17 at Midnight Interchange instead of Neon Shores.
 # Civilian traffic on Neon Shores with the real game: the cars drive, keep to tar, keep apart, are not
 # vehicles anyone can take, stop for somebody standing in the lane and get going again, follow the
 # host's word in a room, and are gone in a race and an apocalypse. Says nothing about how it looks.
@@ -20,10 +21,18 @@ func _initialize() -> void:
 
 # Neon Shores' tar, as built.
 const Plan := preload("res://vault/redline_plan.gd")
-var redline := OS.get_environment("MAP") == "16"
+const Midnight := preload("res://vault/midnight_plan.gd")
+var map := int(OS.get_environment("MAP")) if OS.get_environment("MAP") != "" else 13
+var redline := map == 16
+var midnight := map == 17
+var stand: Vector3 = {16: Vector3(15, 3.2, 100), 17: Vector3(150, 0.3, 60)}.get(map, Vector3(-240, 0.3, 122))
 var plan_index := {}
 
 func on_tar(at: Vector3) -> bool:
+	if midnight:
+		if plan_index.is_empty():
+			plan_index = Midnight.Line.index(Midnight.roads())
+		return Midnight.Line.clearance(plan_index, at.x, at.z) < -0.5
 	if redline:
 		if plan_index.is_empty():
 			plan_index = Plan.index(Plan.roads())
@@ -41,7 +50,7 @@ func on_tar(at: Vector3) -> bool:
 func _run() -> void:
 	while game.warming or game.game_state != "title":
 		await process_frame
-	game.arena_choice = 16 if redline else 13
+	game.arena_choice = map
 	game.mp.vehicles_on = true
 	game.mp.configure(false, 0, 0, false)
 	game._build_arena()
@@ -49,14 +58,14 @@ func _run() -> void:
 	for i in 30: await physics_frame
 	game.health = 100000
 	var traffic = game.arena_info.traffic.civil
-	check(traffic != null and traffic.cars.size() >= 20, "%s has civilian traffic" % ("Redline City" if redline else "Neon Shores"))
+	check(traffic != null and traffic.cars.size() >= 20, "%s has civilian traffic" % MapCatalog.NAMES[map])
 	if traffic == null:
 		return _done()
 	check(game.arena_info.traffic.drivers.is_empty(), "and no driver has taken a player's vehicle")
 	var kinds := {}
 	for car in traffic.cars: kinds[car.get_child(1).mesh.resource_path] = true
 	check(kinds.size() >= 5, "%d different bodies" % kinds.size())
-	game.player.global_position = (Vector3(15, 3.2, 100) if redline else Vector3(-240, 0.3, 122))
+	game.player.global_position = stand
 	var lane_ok := true
 	for l: Dictionary in traffic.lanes:
 		for p: Vector3 in l.points:
@@ -127,7 +136,7 @@ func _run() -> void:
 		var from_car: Vector3 = car.to_local(ahead)
 		closest = minf(closest, maxf(absf(from_car.x) - 0.95, absf(from_car.z) - car.half))
 	check(closest > 0.6, "it stops for someone in the lane or goes round them (never nearer than %.1f m)" % closest)
-	game.player.global_position = (Vector3(15, 3.2, 100) if redline else Vector3(-240, 0.3, 122))
+	game.player.global_position = stand
 	var from: Vector3 = car.global_position
 	for i in 480: await physics_frame
 	check(car.global_position.distance_to(from) > 12.0, "and drives on when they have gone")

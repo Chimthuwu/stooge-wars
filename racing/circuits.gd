@@ -30,6 +30,9 @@ static func make(i: int, info: Dictionary) -> Track:
 	var layout: Dictionary = plan.CIRCUITS[chosen.id]
 	var track := Track.new()
 	track.build_path(plan.line(layout.corners), layout.start)
+	if chosen.map == MapCatalog.MIDNIGHT:
+		for k in track.points.size():
+			track.banks.append(Midnight.bank(track.points, k, true))
 	return track
 
 # The map's other roads, as lists of points: a race closes their mouths.
