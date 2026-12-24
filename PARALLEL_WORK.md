@@ -42,6 +42,8 @@ Not touching: `game.gd`, `mp.gd`, `civilians.gd`, `gore.gd`, `corpse.gd`, `bot.g
 
 **Rideable railways (2026-12-25, `cee64c1`, `603eb78`, `e9e2019`):** new `rail/` (train, car, station, lines, sound, seating, fitout), `docs/rail/RAIL.md`, `tools/rail_check.gd`. Hooks: `vault/neon_shores_live.gd` and `vault/kickflip_district_live.gd` install a train in place of the decorative convoy; `vault/kickflip_district.gd` gained `_station` (stairs, landing, nav, pickups); `lowline_transit.gd` calls `rail/fitout.gd`. Also `sky/eyes.gd` `celestial()` and `watchers.gd` (the sky eye). **Midnight Interchange, Redline City and Jurassic have no train yet**: I left `vault/midnight_city*.gd` alone because C has it open. If C wants a Midnight line: add a config to `rail/lines.gd` (rail z -40, platform top 9.4), build the platform strips from `midnight_venues.gd`, call `Rail.install`. **Export: not done by me**: the tree still holds C's uncommitted work. Whoever exports: `bash tools/run_tests.sh` includes `rail_check`.
 
+**Pickup sweep (2026-12-25, `90134c8`):** `game.gd` gained `_pickup_candidates`, `_spread_supplies` (health until no nav point is 70 m from a pack, Mayhem/Fury on big maps, health at bare dead ends) and `GUN_FILL_MAX` 30 -> 56; `tools/pickup_audit.gd` (diagnostic) prints per-map coverage; `docs/weapons/ARSENAL.md` has the numbers. Agent C's per-map pickups (kind, pos, `fixed: true`) are kept and counted. Runtime counts of pickups move with this: don't assert exact numbers.
+
 ---
 
 ## Agent B: Zombie Apocalypse
