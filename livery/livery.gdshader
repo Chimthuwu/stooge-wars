@@ -18,6 +18,8 @@ uniform float shimmer = 0.0;     // holographic / iridescent colour travel
 uniform float wet = 0.0;         // the weather's wetness, 0..1
 uniform float stock = 0.0;       // 1: keep the face colours exactly as the mesh has them
 uniform float bike = 0.0;
+uniform float plain = 0.0;      // 1 on the hull's black trim: never repainted, but the stickers run across it
+
 uniform vec3 centre = vec3(0.0, 0.7, 0.0);
 uniform vec3 half_ext = vec3(1.05, 0.7, 2.3);
 uniform sampler2D decals : source_color, filter_linear_mipmap, repeat_disable;
@@ -258,7 +260,7 @@ void fragment() {
 	vec3 c = vcol.rgb;
 	float zp = max(near(c, vec3(0.68, 0.73, 0.79)), near(c, vec3(0.15, 0.16, 0.19)));
 	float zs = max(near(c, vec3(0.42, 0.47, 0.53)), near(c, vec3(0.70, 0.71, 0.74)));
-	float painted = max(zp, zs);
+	float painted = plain > 0.5 ? 0.0 : max(zp, zs);
 	float kind_stock = stock;
 
 	vec3 base = c;
@@ -316,6 +318,10 @@ void fragment() {
 		if (g.a > 0.02 && painted > 0.5 && em > 0.0) {
 			emit_amount = glow * em * g.a * painted;
 			emit_col = g.rgb;
+		}
+		if (plain > 0.5) {
+			metallic = 0.0;
+			rough = 0.86;
 		}
 		// The decal is stuck over the body, whatever the panel colour underneath.
 		if (decal >= 0) {

@@ -198,8 +198,9 @@ static func under_colour(kind: String, look, fallback: Color) -> Color:
 # ------------------------------------------------------------------ the paint
 
 # A fresh material for this vehicle, or null for the stock hull (it keeps the mesh's own material).
-# Each call makes its own, so one vehicle's paint can never leak onto another.
-static func material(kind: String, look) -> ShaderMaterial:
+# Each call makes its own, so one vehicle's paint can never leak onto another. `plain` is the same shader for the
+# hull's black trim (door seams, belt line): it keeps its colour and finish, but a sticker is drawn across it.
+static func material(kind: String, look, plain: bool = false) -> ShaderMaterial:
 	var r := resolve(kind, look)
 	if r.stock:
 		return null
@@ -214,6 +215,7 @@ static func material(kind: String, look) -> ShaderMaterial:
 	m.set_shader_parameter("glow", float(r.glow))
 	m.set_shader_parameter("shimmer", float(r.shimmer))
 	m.set_shader_parameter("stock", 0.0)
+	m.set_shader_parameter("plain", 1.0 if plain else 0.0)
 	m.set_shader_parameter("wet", 0.0)
 	m.set_shader_parameter("bike", float(hull.bike))
 	m.set_shader_parameter("centre", hull.centre)

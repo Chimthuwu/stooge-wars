@@ -356,6 +356,7 @@ class HoverVehicle extends CharacterBody3D:
 	# Cosmetics only (see livery/livery.gd): none of these is read by the handling.
 	var look: Array = []
 	var paint_mat: ShaderMaterial
+	var trim_mat: ShaderMaterial        # the black trim, so a sticker runs across the door seams
 	var pad_colour := Color.WHITE
 	var pad_tinted := false
 	var _wet_wait := 0.0
@@ -512,12 +513,14 @@ class HoverVehicle extends CharacterBody3D:
 	func set_look(wanted) -> void:
 		look = Livery.clean(kind, wanted)
 		paint_mat = Livery.material(kind, look)
+		trim_mat = Livery.material(kind, look, true)
 		pad_colour = Livery.under_colour(kind, look, spec["pad"])
 		pad_tinted = not pad_colour.is_equal_approx(spec["pad"])
 		if glow_light != null:
 			glow_light.light_color = pad_colour
 		if skin != null and alive:
 			skin.set_surface_override_material(surfaces["body"], paint_mat)
+			skin.set_surface_override_material(surfaces["trim"], trim_mat)
 
 	# -------------------------------------------------------------- driving
 
@@ -1451,7 +1454,7 @@ class HoverVehicle extends CharacterBody3D:
 
 	func _char(burnt: bool) -> void:
 		skin.set_surface_override_material(surfaces["body"], Looks.material("char") if burnt else paint_mat)
-		skin.set_surface_override_material(surfaces["trim"], Looks.material("char") if burnt else null)
+		skin.set_surface_override_material(surfaces["trim"], Looks.material("char") if burnt else trim_mat)
 		skin.set_surface_override_material(surfaces["light"], Looks.material("dead") if burnt else null)
 		skin.set_surface_override_material(surfaces["pad"], Looks.material("dead") if burnt else pad_mat)
 		glow_light.visible = not burnt
@@ -1799,6 +1802,7 @@ class HoverVehicle extends CharacterBody3D:
 			if _wet_wait <= 0.0:
 				_wet_wait = 0.5
 				Livery.set_wet(paint_mat, manager.wetness())
+				Livery.set_wet(trim_mat, manager.wetness())
 			if pad_tinted:
 				# The pad's faces are already coloured (cyan, violet): divide that out so the underglow is the colour asked for.
 				var face: Color = Looks.CYAN if kind == CAR else Looks.VIOLET
