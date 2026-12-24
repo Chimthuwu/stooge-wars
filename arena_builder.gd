@@ -103,18 +103,21 @@ static func _add_fence(root: Node3D, half: Vector2, line_heights: Array, gravity
 
 # A floating slab (`top` is its walking surface) with a hook mast on the side away
 # from the middle: hook the lit head, let go, and drop onto the deck.
-static func _add_float(root: Node3D, top: Vector3, size: Vector2) -> void:
+# `built` is a platform that something holds up (the map's works file builds what): painted edges, no
+# neon and no keel.
+static func _add_float(root: Node3D, top: Vector3, size: Vector2, built := false) -> void:
 	_note_deck(root, top, size)
 	var rock := palette_material("carbon")
-	var acid := neon_material(ACID, 1.6)
-	var violet := neon_material(VIOLET, 2.2)
+	var acid := palette_material("hazard") if built else neon_material(ACID, 1.6)
+	var violet := dress_material("amber") if built else neon_material(VIOLET, 2.2)
 	add_box(root, "FloatDeck", top - Vector3(0, 0.3, 0), Vector3(size.x, 0.6, size.y), rock)
 	add_detail(root, "FloatPanel", top + Vector3(0, 0.01, 0), Vector3(size.x - 1.2, 0.02, size.y - 1.2), palette_material("deck"))
 	for side: float in [-1.0, 1.0]:
 		add_detail(root, "FloatEdgeX", top + Vector3(side * size.x * 0.5, -0.05, 0), Vector3(0.14, 0.16, size.y + 0.14), acid)
 		add_detail(root, "FloatEdgeZ", top + Vector3(0, -0.05, side * size.y * 0.5), Vector3(size.x + 0.14, 0.16, 0.14), acid)
-	add_detail_cylinder(root, "FloatKeel", top - Vector3(0, 1.5, 0), minf(size.x, size.y) * 0.3, 0.15, 1.8, rock)
-	add_detail_cylinder(root, "FloatCore", top - Vector3(0, 2.55, 0), 0.3, 0.05, 0.5, violet)
+	if not built:
+		add_detail_cylinder(root, "FloatKeel", top - Vector3(0, 1.5, 0), minf(size.x, size.y) * 0.3, 0.15, 1.8, rock)
+		add_detail_cylinder(root, "FloatCore", top - Vector3(0, 2.55, 0), 0.3, 0.05, 0.5, violet)
 	var out := Vector3(0, 0, 1)
 	if absf(top.x) > absf(top.z):
 		out = Vector3(signf(top.x), 0, 0)
@@ -607,15 +610,16 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 		add_fixture(root, pos, "cyan")
 
 	# High ground: floating decks to hook up to.
-	_add_float(root, Vector3(-34, 15, -30), Vector2(9, 9))
-	_add_float(root, Vector3(34, 15, 30), Vector2(9, 9))
-	_add_float(root, Vector3(-34, 15, 30), Vector2(9, 9))
-	_add_float(root, Vector3(34, 15, -30), Vector2(9, 9))
-	_add_float(root, Vector3(-18, 21, 0), Vector2(8, 8))
-	_add_float(root, Vector3(18, 21, 0), Vector2(8, 8))
-	_add_float(root, Vector3(0, 28, 0), Vector2(7, 7))
+	_add_float(root, Vector3(-34, 15, -30), Vector2(9, 9), true)
+	_add_float(root, Vector3(34, 15, 30), Vector2(9, 9), true)
+	_add_float(root, Vector3(-34, 15, 30), Vector2(9, 9), true)
+	_add_float(root, Vector3(34, 15, -30), Vector2(9, 9), true)
+	_add_float(root, Vector3(-18, 21, 0), Vector2(8, 8), true)
+	_add_float(root, Vector3(18, 21, 0), Vector2(8, 8), true)
+	_add_float(root, Vector3(0, 28, 0), Vector2(7, 7), true)
 	_add_fence(root, Vector2(52.4, 52.4), [20.0, 30.0])
 	_dress_bridgeworks(root)
+	var works: Array = load("res://bridgeworks_works.gd").build(root)
 
 	# Return metadata
 	return {
@@ -629,24 +633,34 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 			{"entry": Vector3(22, 0, 29), "landing": Vector3(22, 3.5, 18)},
 			{"entry": Vector3(0, 7, -14), "landing": Vector3(0, 9, -20)},
 			{"entry": Vector3(0, 7, 14), "landing": Vector3(0, 9, 20)}
-		],
+		] + works,
+		# Placed on purpose, so none of these is swapped for another gun. Long guns up on the steel, close
+		# ones in the anchorages, the pulse rifle in the open middle of the bridge.
 		"pickups": [
-			{"pos": Vector3(0, 0.7, -28), "kind": "health", "color": Color(0.626, 0.184, 0.083)},
-			{"pos": Vector3(0, 0.7, 28), "kind": "health", "color": Color(0.626, 0.184, 0.083)},
-			{"pos": Vector3(-22, 4.2, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
-			{"pos": Vector3(22, 4.2, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
-			{"pos": Vector3(0, 7.7, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
+			{"pos": Vector3(0, 7.8, 0), "kind": "laser", "fixed": true},
+			{"pos": Vector3(0, 28.7, 0), "kind": "sniper", "fixed": true},
+			{"pos": Vector3(-18, 21.7, 0), "kind": "rail", "fixed": true},
+			{"pos": Vector3(7, 7.1, 47), "kind": "launcher", "fixed": true},
+			{"pos": Vector3(-7, 7.1, -47), "kind": "grenade", "fixed": true},
+			{"pos": Vector3(5, 0.7, -47), "kind": "shotgun", "fixed": true},
+			{"pos": Vector3(-5, 0.7, 47), "kind": "nailer", "fixed": true},
+			{"pos": Vector3(-45, 1.3, 24), "kind": "pump", "fixed": true},
+			{"pos": Vector3(46.4, 0.9, -28), "kind": "sticky", "fixed": true},
+			{"pos": Vector3(-5, 0.7, -47), "kind": "health"},
+			{"pos": Vector3(5, 0.7, 47), "kind": "health"},
+			{"pos": Vector3(-22, 4.2, -12), "kind": "health"},
+			{"pos": Vector3(22, 4.2, 12), "kind": "health"},
 			{"pos": Vector3(-22, 4.2, 8), "kind": "flak"},
 			{"pos": Vector3(22, 4.2, -8), "kind": "flak"}
-		] + _guns("sniper", [Vector3(0, 28.7, 0), Vector3(-18, 21.7, 0)]) + _guns("launcher", [Vector3(0, 9.7, 24), Vector3(-34, 15.7, 30)]) + _guns("shotgun", [Vector3(0, 0.7, 10), Vector3(34, 15.7, -30)]),
+		],
 		"portal_spot": Vector3(-34, 15.7, -30),
-		"weapon_spots": [Vector3(18, 21.7, 0), Vector3(34, 15.7, 30), Vector3(0, 9.7, -24), Vector3(0, 0.7, -10), Vector3(-44, 0.7, -40), Vector3(44, 0.7, 40), Vector3(-44, 0.7, 40), Vector3(44, 0.7, -40), Vector3(-22, 4.2, -10), Vector3(22, 4.2, 10), Vector3(0, 0.7, -20), Vector3(0, 0.7, 20), Vector3(-22, 4.2, -20), Vector3(22, 4.2, 20), Vector3(-34, 0.7, 0), Vector3(34, 0.7, 0)],
+		"weapon_spots": [Vector3(18, 21.7, 0), Vector3(34, 15.7, 30), Vector3(0, 9.7, -24), Vector3(-44, 0.7, -38), Vector3(44, 0.7, 38), Vector3(-34, 15.7, 30), Vector3(34, 15.7, -30), Vector3(-34, 0.7, 6), Vector3(34, 0.7, -6), Vector3(0, 0.7, -20), Vector3(0, 0.7, 20)],
 		"player_spawn": Vector3(-38, 1, 0),
 		"bot_spawn": Vector3(38, 1, 0),
 		"spawn_points": [Vector3(-38, 1, 0), Vector3(38, 1, 0), Vector3(0, 1, -38), Vector3(0, 1, 38),
 			Vector3(-30, 1, -30), Vector3(30, 1, 30), Vector3(-30, 1, 30), Vector3(30, 1, -30)],
-		# The floor and the two flank catwalks. The floating decks and the transit bridge are not in
-		# here on purpose: there is no ramp to them, so they are a grapple's business, not a walk.
+		# The floor, the two flank catwalks, the anchorages and the bridge. The high platforms are not
+		# in here: there is no ramp to them, so they are a grapple's business, not a walk.
 		"nav_reach": 1.2, "nav_replan": 0.5,
 		"nav_nodes": {
 			"fc": Vector3(0, 0, 0), "fn": Vector3(0, 0, -32), "fs": Vector3(0, 0, 32),
@@ -656,13 +670,20 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 			"wc0": Vector3(-22, 0, -29), "wc1": Vector3(-22, 3.5, -18), "wc2": Vector3(-22, 3.5, 0),
 			"wc3": Vector3(-22, 3.5, 18), "wc4": Vector3(-22, 0, 29),
 			"ec0": Vector3(22, 0, 29), "ec1": Vector3(22, 3.5, 18), "ec2": Vector3(22, 3.5, 0),
-			"ec3": Vector3(22, 3.5, -18), "ec4": Vector3(22, 0, -29)
+			"ec3": Vector3(22, 3.5, -18), "ec4": Vector3(22, 0, -29),
+			# Up an anchorage and along the approach to the bridge, at either end.
+			"an0": Vector3(-30.5, 0, -47), "an1": Vector3(-12, 6.3, -47), "an2": Vector3(0, 6.3, -45), "an3": Vector3(0, 9, -26),
+			"as0": Vector3(30.5, 0, 47), "as1": Vector3(12, 6.3, 47), "as2": Vector3(0, 6.3, 45), "as3": Vector3(0, 9, 26),
+			"bn": Vector3(0, 7, -13), "bs": Vector3(0, 7, 13), "rn": Vector3(0, 0, -47), "rs": Vector3(0, 0, 47), "gn": Vector3(0, 0, -39), "gs": Vector3(0, 0, 39)
 		},
 		"nav_edges": [["fc", "fn"], ["fc", "fs"], ["fc", "fw"], ["fc", "fe"],
 			["fw", "fwn"], ["fw", "fws"], ["fe", "fen"], ["fe", "fes"],
 			["fwn", "fn"], ["fws", "fs"], ["fen", "fn"], ["fes", "fs"],
 			["fw", "wc0"], ["wc0", "wc1"], ["wc1", "wc2"], ["wc2", "wc3"], ["wc3", "wc4"], ["wc4", "fw"],
-			["fe", "ec0"], ["ec0", "ec1"], ["ec1", "ec2"], ["ec2", "ec3"], ["ec3", "ec4"], ["ec4", "fe"]],
+			["fe", "ec0"], ["ec0", "ec1"], ["ec1", "ec2"], ["ec2", "ec3"], ["ec3", "ec4"], ["ec4", "fe"],
+			["fwn", "an0"], ["an0", "an1"], ["an1", "an2"], ["an2", "an3"], ["an3", "bn"], ["bn", "bs"],
+			["fes", "as0"], ["as0", "as1"], ["as1", "as2"], ["as2", "as3"], ["as3", "bs"],
+			["fn", "gn"], ["gn", "rn"], ["fs", "gs"], ["gs", "rs"]],
 		"bridge_deck_center": Vector3(0, 7.0, 0)
 	}
 
@@ -780,7 +801,7 @@ static func build_foundry(root: Node3D) -> Dictionary:
 	for pos in [
 		Vector3(-28.0, 1.25, -28.0), Vector3(28.0, 1.25, -28.0),
 		Vector3(-28.0, 1.25, 28.0), Vector3(28.0, 1.25, 28.0),
-		Vector3(-36.0, 1.5, 0.0), Vector3(36.0, 1.5, 0.0),
+		Vector3(-38.0, 1.25, 7.5), Vector3(38.0, 1.25, -7.5),
 		Vector3(0.0, 1.25, -42.0), Vector3(0.0, 1.25, 42.0),
 		Vector3(-14.0, 1.25, 0.0), Vector3(14.0, 1.25, 0.0)
 	]:
@@ -800,15 +821,16 @@ static func build_foundry(root: Node3D) -> Dictionary:
 		add_fixture(root, pos, "amber")
 
 	# High ground: floating decks to hook up to.
-	_add_float(root, Vector3(-30, 15, -30), Vector2(9, 9))
-	_add_float(root, Vector3(30, 15, 30), Vector2(9, 9))
-	_add_float(root, Vector3(-30, 15, 30), Vector2(9, 9))
-	_add_float(root, Vector3(30, 15, -30), Vector2(9, 9))
-	_add_float(root, Vector3(-17, 21, 0), Vector2(8, 8))
-	_add_float(root, Vector3(17, 21, 0), Vector2(8, 8))
-	_add_float(root, Vector3(0, 28, 0), Vector2(7, 7))
+	_add_float(root, Vector3(-30, 15, -30), Vector2(9, 9), true)
+	_add_float(root, Vector3(30, 15, 30), Vector2(9, 9), true)
+	_add_float(root, Vector3(-30, 15, 30), Vector2(9, 9), true)
+	_add_float(root, Vector3(30, 15, -30), Vector2(9, 9), true)
+	_add_float(root, Vector3(-17, 21, 0), Vector2(8, 8), true)
+	_add_float(root, Vector3(17, 21, 0), Vector2(8, 8), true)
+	_add_float(root, Vector3(0, 28, 0), Vector2(7, 7), true)
 	_add_fence(root, Vector2(50.4, 50.4), [20.0, 30.0])
 	_dress_foundry(root)
+	load("res://foundry_works.gd").build(root)
 
 	# Return metadata
 	return {
@@ -821,17 +843,30 @@ static func build_foundry(root: Node3D) -> Dictionary:
 			{"entry": Vector3(-18, 0, -34), "landing": Vector3(-18, 4, -18)},
 			{"entry": Vector3(18, 0, 34), "landing": Vector3(18, 4, 18)}
 		],
+		# Placed on purpose, so none of these is swapped. Heat on the casting side (east), beams and coils
+		# on the coolant side (west), the big gun under the vessel.
 		"pickups": [
-			{"pos": Vector3(-24, 0.7, 0), "kind": "health", "color": Color(0.626, 0.184, 0.083)},
-			{"pos": Vector3(24, 0.7, 0), "kind": "health", "color": Color(0.626, 0.184, 0.083)},
-			{"pos": Vector3(0, 4.7, -18), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
-			{"pos": Vector3(0, 4.7, 18), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
-			{"pos": Vector3(0, 8.7, 0), "kind": "ammo", "color": Color(1.0, 0.68, 0.18)},
+			{"pos": Vector3(0, 9.2, 6.2), "kind": "plasma", "fixed": true},
+			{"pos": Vector3(0, 28.7, 0), "kind": "sniper", "fixed": true},
+			{"pos": Vector3(17, 21.7, 0), "kind": "launcher", "fixed": true},
+			{"pos": Vector3(47, 0.7, 0), "kind": "flame", "fixed": true},
+			{"pos": Vector3(44, 0.7, 28), "kind": "grenade", "fixed": true},
+			{"pos": Vector3(-46.5, 0.9, 1.5), "kind": "laser", "fixed": true},
+			{"pos": Vector3(-44, 0.7, -28), "kind": "arc", "fixed": true},
+			{"pos": Vector3(0, 0.7, 7), "kind": "shotgun", "fixed": true},
+			{"pos": Vector3(18, 4.7, -12), "kind": "nailer", "fixed": true},
+			{"pos": Vector3(6, 0.7, -39), "kind": "saw", "fixed": true},
+			{"pos": Vector3(-6, 0.7, 39), "kind": "sticky", "fixed": true},
+			{"pos": Vector3(-24, 0.7, 0), "kind": "health"},
+			{"pos": Vector3(24, 0.7, 0), "kind": "health"},
+			{"pos": Vector3(0, 4.7, 18), "kind": "health"},
+			{"pos": Vector3(-44, 0.7, 28), "kind": "health"},
+			{"pos": Vector3(44, 0.7, -28), "kind": "health"},
 			{"pos": Vector3(-18, 4.7, -8), "kind": "flak"},
 			{"pos": Vector3(18, 4.7, 8), "kind": "flak"}
-		] + _guns("sniper", [Vector3(0, 28.7, 0), Vector3(17, 21.7, 0)]) + _guns("launcher", [Vector3(-6, 8.7, 6), Vector3(30, 15.7, 30)]) + _guns("shotgun", [Vector3(-23, 0.7, 10), Vector3(-30, 15.7, -30)]),
+		],
 		"portal_spot": Vector3(-30, 15.7, 30),
-		"weapon_spots": [Vector3(-17, 21.7, 0), Vector3(30, 15.7, -30), Vector3(6, 8.7, -6), Vector3(23, 0.7, -10), Vector3(-44, 0.7, -44), Vector3(44, 0.7, 44), Vector3(-44, 0.7, 44), Vector3(44, 0.7, -44), Vector3(10, 4.7, -18), Vector3(-10, 4.7, 18), Vector3(0, 0.7, -24), Vector3(0, 0.7, 24), Vector3(-24, 0.7, 24), Vector3(24, 0.7, -24), Vector3(-18, 4.7, 0), Vector3(18, 4.7, 0)],
+		"weapon_spots": [Vector3(-17, 21.7, 0), Vector3(30, 15.7, -30), Vector3(-30, 15.7, -30), Vector3(30, 15.7, 30), Vector3(-44, 0.7, -44), Vector3(44, 0.7, 44), Vector3(-44, 0.7, 44), Vector3(44, 0.7, -44), Vector3(0, 0.7, -24), Vector3(0, 0.7, 24), Vector3(0, 4.7, -18)],
 		"player_spawn": Vector3(0, 1, -36),
 		"bot_spawn": Vector3(0, 1, 36),
 		"spawn_points": [Vector3(0, 1, -36), Vector3(0, 1, 36), Vector3(-36, 1, 0), Vector3(36, 1, 0),
@@ -1271,7 +1306,7 @@ static func _dress_bridgeworks(root: Node3D) -> void:
 		for u in [-35.0, -21.0, -7.0, 7.0, 21.0, 35.0, 47.5]:
 			_wall_bay(kit, -out * 53.0 + side * u, out, 11.6 if u < 40.0 else 8.0, 14.0, bay)
 			bay += 1
-		kit.sign(-out * 52.2 + Vector3(0, 11.6, 0), out, "BRIDGEWORKS", Color(0.8, 1.0, 0.35), 1.5)
+		kit.sign(-out * 52.2 + Vector3(0, 11.6, 0), out, "BRIDGEWORKS", Color(0.95, 0.90, 0.78), 1.5)
 		kit.sign(-out * 52.3 + side * 21.0 + Vector3(0, 6.2, 0), out, "SECTOR %d" % wall, Color(0.95, 0.55, 0.2), 0.8)
 		wall += 1
 	# Wall coping with marker lamps.
@@ -1340,7 +1375,7 @@ static func _dress_foundry(root: Node3D) -> void:
 		for u in [-44.5, -31.0, -17.0, 0.0, 17.0, 31.0, 44.5]:
 			_wall_bay(kit, -out * 51.0 + side * u, out, 11.0 if u != 0.0 else 17.0, 14.0, bay)
 			bay += 1
-		kit.sign(-out * 50.0 + Vector3(0, 11.4, 0), out, "REACTOR FOUNDRY", Color(1.0, 0.5, 0.12), 1.4)
+		kit.sign(-out * 50.0 + Vector3(0, 11.4, 0), out, {Vector3.LEFT: "CASTING HALL", Vector3.RIGHT: "COOLANT PLANT"}.get(out, "REACTOR FOUNDRY"), Color(1.0, 0.5, 0.12), 1.4)
 		kit.sign(-out * 50.3 + side * -31.0 + Vector3(0, 6.2, 0), out, "MOLTEN HAZARD", Color(0.95, 0.9, 0.35), 0.75)
 		# A fat flue along each wall.
 		kit.tube(-out * 49.6 + side * -49.6 + Vector3(0, 13.1, 0), -out * 49.6 + side * 49.6 + Vector3(0, 13.1, 0), 0.55, "rust")
@@ -1427,10 +1462,6 @@ static func dress_yard(root: Node3D) -> void:
 					kit.box(p + Vector3(side*5.86, 0, edge*1.3), Vector3(0.24, 2.58, 0.13), "rust")
 					kit.box(p + Vector3(side*6.02, 0, edge*0.66), Vector3(0.08, 2.36, 0.08), "metal")
 					kit.box(p + Vector3(0, side*1.2, edge*1.3), Vector3(11.6, 0.14, 0.09), "dark")
-	# Standing water.
-	for i in 46:
-		var at := Vector3(kit.rng.randf_range(-55, 55), 0.022, kit.rng.randf_range(-55, 55))
-		kit.box(at, Vector3(kit.rng.randf_range(1.8, 6.5), 0.012, kit.rng.randf_range(1.2, 3.8)), "puddle", Vector3(0, kit.rng.randf() * TAU, 0))
 	_floor_wear(kit, 56.0, 110, func(_at: Vector3) -> bool: return false)
 	_skyline(kit, 76.0, -2.0, Vector2(28.0, 78.0), 46, true)
 	kit.commit()

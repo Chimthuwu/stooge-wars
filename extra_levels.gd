@@ -270,6 +270,7 @@ static func build_station(root: Node3D) -> Dictionary:
 				var slope := atan2(-8.7*cos(a), -side*20.0*sin(a))
 				var length := Vector2(8.7*cos(a),20.0*sin(a)).length() * PI / 18.0
 				Builder.add_detail(root, "Voussoir", centre, Vector3(1.65, 1.25, length + 0.07), stone if i % 3 else trim, Vector3(slope,0,0))
+	load("res://helix_works.gd").build(root)
 	Builder.join_tiles(root, floor_mat, 20.0)
 	Builder.join_details(root)
 
@@ -288,33 +289,34 @@ static func build_station(root: Node3D) -> Dictionary:
 			{"pos": Vector3(-22, 0.1, 0), "target_deck": Vector3(-56, ring_y, 0), "impulse": 15.0}],
 		"ramps": ramps,
 		"void_y": pit_floor - 5.0,
+		# Placed on purpose, so none of these is swapped. The balcony sees furthest, the gallery holds the
+		# lobbed and the piercing guns, the ring the quick ones, and the pit pays for the climb out.
 		"pickups": [
-			{"pos": Vector3(0, bal_y + 0.8, 0), "kind": "sniper"},
-			{"pos": Vector3(0, 0.8, 0), "kind": "health"},
-			{"pos": Vector3(0, gal_y + 0.8, 43), "kind": "launcher"},
-			{"pos": Vector3(0, gal_y + 0.8, -43), "kind": "launcher"},
+			{"pos": Vector3(0, bal_y + 0.8, 0), "kind": "sniper", "fixed": true},
+			{"pos": Vector3(0, gal_y + 0.8, 43), "kind": "launcher", "fixed": true},
+			{"pos": Vector3(0, gal_y + 0.8, -43), "kind": "rail", "fixed": true},
+			{"pos": Vector3(43, gal_y + 0.8, 20), "kind": "arc", "fixed": true},
+			{"pos": Vector3(0, ring_y + 0.8, 55), "kind": "shotgun", "fixed": true},
+			{"pos": Vector3(0, ring_y + 0.8, -55), "kind": "nailer", "fixed": true},
+			{"pos": Vector3(-34, 0.8, -8), "kind": "laser", "fixed": true},
+			{"pos": Vector3(34, 0.8, 8), "kind": "sticky", "fixed": true},
+			{"pos": Vector3(-46, 0.8, 42), "kind": "glaive", "fixed": true},
+			{"pos": Vector3(46, 0.8, -42), "kind": "pump", "fixed": true},
+			{"pos": Vector3(0, pit_floor + 2.6, 0), "kind": "fury", "fixed": true},
+			{"pos": Vector3(-6, pit_floor + 0.8, 0), "kind": "flame", "fixed": true},
+			{"pos": Vector3(-6, pit_floor + 0.8, 6), "kind": "health"},
 			{"pos": Vector3(-55, ring_y + 0.8, 0), "kind": "flak"},
 			{"pos": Vector3(55, ring_y + 0.8, 0), "kind": "flak"},
-			{"pos": Vector3(0, ring_y + 0.8, 55), "kind": "shotgun"},
-			{"pos": Vector3(0, ring_y + 0.8, -55), "kind": "shotgun"},
-			{"pos": Vector3(-50, 0.8, 50), "kind": "health"},
-			{"pos": Vector3(50, 0.8, 50), "kind": "ammo"},
-			{"pos": Vector3(-50, 0.8, -50), "kind": "ammo"},
-			{"pos": Vector3(50, 0.8, -50), "kind": "health"},
-			{"pos": Vector3(-30, 0.8, 0), "kind": "ammo"},
-			{"pos": Vector3(30, 0.8, 0), "kind": "ammo"},
+			{"pos": Vector3(0, 0.8, 0), "kind": "health"},
+			{"pos": Vector3(-50, 1.9, 50), "kind": "health"},
+			{"pos": Vector3(50, 1.9, -50), "kind": "health"},
 			{"pos": Vector3(0, 0.8, -30), "kind": "health"},
-			{"pos": Vector3(-17, bal_y + 0.8, 29), "kind": "ammo"},
 			{"pos": Vector3(17, bal_y + 0.8, -29), "kind": "health"},
-			{"pos": Vector3(0, pit_floor + 2.0, 0), "kind": "shotgun"},
-			{"pos": Vector3(-6, pit_floor + 0.8, 6), "kind": "health"}],
+			{"pos": Vector3(-43, gal_y + 0.8, -20), "kind": "health"}],
 		"portal_spot": Vector3(0, bal_y + 0.8, 6),
-		"weapon_spots": [Vector3(-16, 0.7, 24), Vector3(16, 0.7, -24), Vector3(-34, 0.7, -34),
-			Vector3(34, 0.7, 34), Vector3(-55, ring_y + 0.7, 20), Vector3(55, ring_y + 0.7, -20),
-			Vector3(-20, ring_y + 0.7, 55), Vector3(20, ring_y + 0.7, -55),
-			Vector3(-43, gal_y + 0.7, -20), Vector3(43, gal_y + 0.7, 20),
-			Vector3(0, bal_y + 0.7, 28), Vector3(0, bal_y + 0.7, -28),
-			Vector3(-4, pit_floor + 0.7, 4), Vector3(4, pit_floor + 0.7, -4)],
+		"weapon_spots": [Vector3(-16, 0.7, 24), Vector3(16, 0.7, -24), Vector3(46, 0.7, 42), Vector3(-46, 0.7, -42),
+			Vector3(-55, ring_y + 0.7, 30), Vector3(55, ring_y + 0.7, -30), Vector3(-30, ring_y + 0.7, 55), Vector3(30, ring_y + 0.7, -55),
+			Vector3(0, bal_y + 0.7, 28), Vector3(0, bal_y + 0.7, -28)],
 		"nav_reach": 1.2, "nav_replan": 0.5,
 		"nav_nodes": _helix_nodes(pit, pit_floor, ring_y, gal_y, bal_y),
 		"nav_edges": _helix_edges(),
@@ -390,7 +392,7 @@ static func _container(root: Node3D, centre: Vector3, along_x: bool, mat: Standa
 	var half := Vector3(6.0, 1.3, 1.3) if along_x else Vector3(1.3, 1.3, 6.0)
 	Builder.add_box(root, "Container", centre, half * 2, mat).set_meta("freight", true)
 	var rib := Vector3(half.x + 0.05, half.y * 0.045, half.z + 0.05)
-	_box(root, "ContainerBand", centre + Vector3(0, half.y * 0.55, 0) - rib, centre + Vector3(0, half.y * 0.55, 0) + rib, Builder.neon_material(stripe, 0.8), false)
+	_box(root, "ContainerBand", centre + Vector3(0, half.y * 0.55, 0) - rib, centre + Vector3(0, half.y * 0.55, 0) + rib, Builder.neon_material(stripe, 0.8) if posmod(roundi(centre.x + centre.y * 5.0 + centre.z), 4) == 0 else mat, false)
 
 static var _yard_materials: Dictionary = {}
 
@@ -528,12 +530,12 @@ static func build_yard(root: Node3D) -> Dictionary:
 	# lanes up the yard at x -26, 8 and 37: each deck sits at the top of one of them, and its flight
 	# rises in two legs (about 18 and 15 degrees) with a landing between, so the climb is walked and
 	# not scrambled. The flights land on the deck edge they reach, never under the deck.
-	Builder._add_float(root, Vector3(-26, 11, -46), Vector2(12, 12))
+	Builder._add_float(root, Vector3(-26, 11, -46), Vector2(12, 12), true)
 	# A loading arm off the south-west deck's outer edge, over the corner of the yard: flush with the
 	# deck, no step, and it puts the deck within sight of the corner containers.
-	Builder._add_float(root, Vector3(-35, 11, -46), Vector2(6, 6))
-	Builder._add_float(root, Vector3(37, 11, 46), Vector2(12, 10))
-	Builder._add_float(root, Vector3(8, 11, -46), Vector2(12, 10))
+	Builder._add_float(root, Vector3(-35, 11, -46), Vector2(6, 6), true)
+	Builder._add_float(root, Vector3(37, 11, 46), Vector2(12, 10), true)
+	Builder._add_float(root, Vector3(8, 11, -46), Vector2(12, 10), true)
 	var flight := [
 		[Vector3(-26, 0.1, -8.4), Vector3(-26, 6.0, -22), Vector3(-26, 11, -40)],   # foot clear of RampB (z -7.25)
 		[Vector3(37, 0.1, 4), Vector3(37, 6.0, 22), Vector3(37, 11, 41)],
@@ -573,9 +575,9 @@ static func build_yard(root: Node3D) -> Dictionary:
 	# starts a ramp inside a lane someone is walking up, and the bots are never baited up a flight
 	# that leads away from the fight. Each one overlaps the deck edge by half a metre: no gap, no
 	# step, nothing to snag on.
-	Builder._add_float(root, Vector3(6, 11, -53.5), Vector2(12, 7))
-	Builder._add_float(root, Vector3(-22, 11, -53.5), Vector2(10, 7))
-	Builder._add_float(root, Vector3(24, 11, 46), Vector2(6, 6))
+	Builder._add_float(root, Vector3(6, 11, -53.5), Vector2(12, 7), true)
+	Builder._add_float(root, Vector3(-22, 11, -53.5), Vector2(10, 7), true)
+	Builder._add_float(root, Vector3(24, 11, 46), Vector2(6, 6), true)
 	# Rails only on the far edge: a rail across the near edge would wall off the deck it joins.
 	_box(root, "GantryRail", Vector3(0.0, 11.0, -56.65), Vector3(12.0, 11.9, -56.35), trim)
 	_box(root, "ScaffoldRail", Vector3(-27.0, 11.0, -56.65), Vector3(-17.0, 11.9, -56.35), trim)
@@ -589,23 +591,10 @@ static func build_yard(root: Node3D) -> Dictionary:
 	for pos in [Vector3(0, 8, 0), Vector3(-26, 14, -46), Vector3(37, 14, 46), Vector3(8, 14, -46),
 			Vector3(-26, 9, -22), Vector3(37, 9, 22), Vector3(8, 9, -22), Vector3(-38, 6, 38), Vector3(38, 6, -38)]:
 		Builder.add_arena_fill(root, pos, amber if pos.y > 7.0 else Color(0.85, 0.75, 0.6), 20.0)
-	var candle := Builder.neon_material(Color(1.0, 0.56, 0.20), 2.6)
-	var ember := Color(1.0, 0.50, 0.16)
-	# Springing arches in the roof space, above the balcony routes.
-	for x in [-22.0, 22.0]:
-		for side in [-1.0, 1.0]:
-			var pier := Vector3(x, 18.7, side * 22.0)
-			Builder.add_detail(root, "Brazier", pier - Vector3(0,0,side*2.05), Vector3(0.52, 2.8, 0.26), candle)
-			Builder.add_arena_fill(root, pier - Vector3(0,0,side*3.5), ember, 13.0)
-			for i in 9:
-				var a := (i + 0.5) * PI / 18.0
-				var centre := Vector3(x, 20.0 + sin(a)*8.7, side*cos(a)*20.0)
-				var slope := atan2(-8.7*cos(a), -side*20.0*sin(a))
-				var length := Vector2(8.7*cos(a),20.0*sin(a)).length() * PI / 18.0
-				Builder.add_detail(root, "Voussoir", centre, Vector3(1.65, 1.25, length + 0.07), stone if i % 3 else trim, Vector3(slope,0,0))
 	Builder.join_tiles(root, floor_mat, 20.0)
 	Builder.join_details(root)
 	Builder.dress_yard(root)
+	load("res://yard_works.gd").build(root)
 
 	var spawns := [Vector3(-52, 1.0, 0), Vector3(52, 1.0, 0), Vector3(0, 1.0, -52), Vector3(0, 1.0, 52),
 		Vector3(-44, 1.0, -44), Vector3(44, 1.0, 44), Vector3(-44, 1.0, 44), Vector3(44, 1.0, -44)]
@@ -621,38 +610,34 @@ static func build_yard(root: Node3D) -> Dictionary:
 			{"pos": Vector3(8, 0.1, -12), "target_deck": Vector3(8, 11, -44), "impulse": 16.0}],
 		"ramps": [{"entry": Vector3(-34, 0, 5), "landing": Vector3(-12, deck_y, 5)},
 			{"entry": Vector3(-34, 0, -5), "landing": Vector3(-12, deck_y, -5)}] + ramps,
+		# Placed on purpose, so none of these is swapped. The three high decks have a different long gun
+		# each instead of three snipers on one; the crushers and the workshop have the close ones.
 		"pickups": [
-			{"pos": Vector3(0, deck_y + 0.8, 5), "kind": "sniper"},
-			{"pos": Vector3(0, deck_y + 0.8, -5), "kind": "launcher"},
-			{"pos": Vector3(-26, 11.8, -46), "kind": "launcher"},
-			{"pos": Vector3(37, 11.8, 46), "kind": "sniper"},
-			{"pos": Vector3(8, 11.8, -46), "kind": "health"},
-			{"pos": Vector3(-4, 11.8, -46), "kind": "ammo"},
-			{"pos": Vector3(-26, 6.9, -22), "kind": "ammo"},
-			{"pos": Vector3(8, 6.9, -22), "kind": "health"},
-			{"pos": Vector3(6, 11.8, -53.5), "kind": "launcher"},
-			{"pos": Vector3(-22, 11.8, -53.5), "kind": "health"},
-			{"pos": Vector3(24, 11.8, 46), "kind": "sniper"},
-			{"pos": Vector3(24, 11.8, 46), "kind": "ammo"},
-			{"pos": Vector3(-33, 3.6, 11.0), "kind": "flak"},
-			{"pos": Vector3(33, 3.6, -11.0), "kind": "flak"},
-			{"pos": Vector3(-52, 0.8, -44), "kind": "health"},
-			{"pos": Vector3(52, 0.8, 44), "kind": "health"},
-			{"pos": Vector3(0, 0.8, 44), "kind": "ammo"},
-			{"pos": Vector3(0, 0.8, -30), "kind": "ammo"},
-			{"pos": Vector3(-22, 0.8, 0), "kind": "shotgun"},
-			{"pos": Vector3(34, 0.8, 0), "kind": "shotgun"},
-			{"pos": Vector3(-22, 0.8, 30), "kind": "health"},
-			{"pos": Vector3(22, 0.8, -30), "kind": "health"},
-			{"pos": Vector3(22, 0.8, 30), "kind": "ammo"},
-			{"pos": Vector3(-22, 0.8, -30), "kind": "ammo"},
-			{"pos": Vector3(27, 11.8, 46.5), "kind": "sniper"},
-			{"pos": Vector3(6, 12.3, -53.5), "kind": "health"}],
-		"portal_spot": Vector3(0, deck_y + 0.8, 0),
-		"weapon_spots": [Vector3(-33, 3.6, -11.0), Vector3(33, 3.6, 11.0), Vector3(-52, 0.7, 22),
-			Vector3(52, 0.7, -22), Vector3(0, 0.7, 14), Vector3(0, 0.7, -14), Vector3(-52, 0.7, -22), Vector3(52, 0.7, 22),
-			Vector3(-26, 11.7, -44), Vector3(37, 11.7, 44), Vector3(8, 11.7, -44), Vector3(-11, 11.7, -46),
-			Vector3(6, 11.7, -53.5), Vector3(-22, 11.7, -53.5), Vector3(24, 11.7, 46)],
+			{"pos": Vector3(0, deck_y + 0.8, 5), "kind": "laser", "fixed": true},
+			{"pos": Vector3(0, deck_y + 0.8, -5), "kind": "launcher", "fixed": true},
+			{"pos": Vector3(24, 11.8, 46), "kind": "sniper", "fixed": true},
+			{"pos": Vector3(-22, 11.8, -53.5), "kind": "rail", "fixed": true},
+			{"pos": Vector3(6, 11.8, -53.5), "kind": "grenade", "fixed": true},
+			{"pos": Vector3(-41, 0.8, 32), "kind": "saw", "fixed": true},
+			{"pos": Vector3(16.5, 0.8, -20), "kind": "thump", "fixed": true},
+			{"pos": Vector3(-22, 0.8, 0), "kind": "shotgun", "fixed": true},
+			{"pos": Vector3(43, 0.8, -4), "kind": "nailer", "fixed": true},
+			{"pos": Vector3(-52, 0.8, -48), "kind": "sticky", "fixed": true},
+			{"pos": Vector3(52, 0.8, 48), "kind": "plasma", "fixed": true},
+			{"pos": Vector3(-10, 0.8, 53), "kind": "pump", "fixed": true},
+			{"pos": Vector3(48, 0.8, -48), "kind": "arc", "fixed": true},
+			{"pos": Vector3(-50, 0.8, 48), "kind": "glaive", "fixed": true},
+			{"pos": Vector3(37, 11.8, 46), "kind": "health"},
+			{"pos": Vector3(-26, 11.8, -46), "kind": "health"},
+			{"pos": Vector3(8, 6.9, -31.5), "kind": "health"},
+			{"pos": Vector3(-33, 0.8, 26), "kind": "health"},
+			{"pos": Vector3(30, 0.8, -26), "kind": "health"},
+			{"pos": Vector3(0, 0.8, 26), "kind": "health"},
+			{"pos": Vector3(-50, 0.8, 0), "kind": "health"},
+			{"pos": Vector3(8, 11.8, -46), "kind": "flak"},
+			{"pos": Vector3(-26, 6.9, -23.5), "kind": "flak"}],
+		"portal_spot": Vector3(0, deck_y + 0.8, 8),
+		"weapon_spots": [Vector3(-56, 0.7, 26), Vector3(56, 0.7, -26), Vector3(22, 0.7, 26), Vector3(-10, 0.7, -26), Vector3(56, 0.7, 14), Vector3(-56, 0.7, -14)],
 		"nav_reach": 1.2, "nav_replan": 0.5,
 		"nav_nodes": _yard_nodes(),
 		"nav_edges": _yard_edges(),

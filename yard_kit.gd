@@ -54,6 +54,11 @@ func _init(parent: Node3D, seed_value: int, shade := 1.0) -> void:
 	paint.roughness = 0.62
 	paint.metallic = 0.15
 	mats.paint = paint
+	# Painted plate: the builder's panel picture under the vertex colour, for steel seen close up.
+	var plate: StandardMaterial3D = Builder._textured(Builder.create_material(Color.WHITE, 0.25, 0.6), "panel")
+	plate.vertex_color_use_as_albedo = true
+	plate.uv1_scale = Vector3.ONE * 0.22
+	mats.plate = plate
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.05, 0.085, 0.09)
 	water.roughness = 0.06
@@ -497,6 +502,47 @@ func deck(where: Vector3, w: float, d: float, h: float, col := STEEL) -> void:
 	rail(where + Vector3(w * 0.5, h, -d * 0.5), where + Vector3(w * 0.5, h, d * 0.5))
 	rail(where + Vector3(w * 0.5, h, d * 0.5), where + Vector3(-w * 0.5, h, d * 0.5))
 	ramp("concrete", where + Vector3(-w * 0.5 - h * 2.55, 0, 0), where + Vector3(-w * 0.5, h, 0), minf(d, 3.0), CONC * 0.9)
+
+# Four braced steel legs under a platform whose walking surface is `top`. Slim enough to fight round.
+func stand(top: Vector3, size: Vector2, foot := 0.0, col := STEEL, inset := 0.5) -> void:
+	var hx := size.x * 0.5 - inset
+	var hz := size.y * 0.5 - inset
+	var high := top.y - 0.6 - foot
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			box("metal", Vector3(top.x + sx * hx, foot + high * 0.5, top.z + sz * hz), Vector3(0.42, high, 0.42), col)
+			box("concrete", Vector3(top.x + sx * hx, foot + 0.18, top.z + sz * hz), Vector3(1.1, 0.36, 1.1), CONC * 0.8, false)
+	var bays := maxi(1, roundi((high - 3.2) / 4.5))
+	for i in bays:
+		var y0 := foot + 3.2 + (high - 3.2) * i / bays
+		var y1 := foot + 3.2 + (high - 3.2) * (i + 1) / bays
+		for s in [-1.0, 1.0]:
+			for pair: Array in [[Vector3(-hx, 0, s * hz), Vector3(hx, 0, s * hz)], [Vector3(s * hx, 0, -hz), Vector3(s * hx, 0, hz)]]:
+				var a: Vector3 = Vector3(top.x, 0, top.z) + pair[0]
+				var b: Vector3 = Vector3(top.x, 0, top.z) + pair[1]
+				tube("metal", a + Vector3.UP * y0, b + Vector3.UP * y1, 0.07, col * 0.85, false, 5)
+				tube("metal", b + Vector3.UP * y0, a + Vector3.UP * y1, 0.07, col * 0.85, false, 5)
+				tube("metal", a + Vector3.UP * y0, b + Vector3.UP * y0, 0.09, col * 0.85, false, 5)
+
+# A cable hanging between two points.
+func sling(a: Vector3, b: Vector3, sag: float, r := 0.05, col := DARK) -> void:
+	var last := a
+	for i in range(1, 9):
+		var t := i / 8.0
+		var next := a.lerp(b, t) - Vector3(0, sag * 4.0 * t * (1.0 - t), 0)
+		tube("metal", last, next, r, col, false, 5)
+		last = next
+
+# Light with no shadow and no place, for a map whose one lamp leaves half of everything black.
+static func bounce(parent: Node3D, degrees: Vector3, col: Color, energy: float) -> void:
+	var sun := DirectionalLight3D.new()
+	sun.name = "Bounce"
+	sun.rotation_degrees = degrees
+	sun.light_color = col
+	sun.light_energy = energy
+	sun.light_specular = 0.1
+	sun.shadow_enabled = false
+	parent.add_child(sun)
 
 func tank(where: Vector3, r: float, h: float, col := CONC, title := "") -> void:
 	drum("concrete", where, r + 0.35, r + 0.35, 0.35, CONC * 0.8, true, 20)

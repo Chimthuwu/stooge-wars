@@ -11,6 +11,13 @@ extends SceneTree
 # of, and Bridgeworks' overhead trusses are real grapple targets on the grapple-only layer while
 # the decoration around them is still not hookable.
 #
+# Pickups are measured as the game really puts them down (after swaps, fills and dropped ammo boxes), not
+# as the builder lists them: kinds, overlaps, things stuck in walls, and how far a fighter goes from each
+# spawn to the first gun. That distance is along the navigation graph plus the straight bit at each end,
+# an approximation: nobody walks it here. A pickup with no graph node beside it is reported as "off the
+# graph" (a jump, a grapple or a ride), which is not a failure and not proof it can be reached.
+#   ONLY=0,3   just those maps        REPORT=<file.json>   everything measured, for the audit
+#
 # This is geometry and physics, not a claim about how a map plays: `tools/arena_play.gd` is the
 # bot playtest, and neither of them replaces watching a match.
 
@@ -25,6 +32,8 @@ var wait := 0
 var phase := "build"
 var passed := 0
 var failed := 0
+var only: Array = Array(OS.get_environment("ONLY").split(",", false)).map(func(s): return int(s))
+var report := {}
 
 func _check(name: String, ok: bool, detail: String = "") -> void:
 	if ok:
@@ -52,6 +61,9 @@ func _process(_delta: float) -> bool:
 		if index >= MAPS:
 			_finish()
 			return true
+		if not only.is_empty() and not only.has(index):
+			index += 1
+			return false
 		if not MapCatalog.is_arena(index):
 			_check("reserved map %d is not offered" % index, not MapCatalog.arenas().has(index))
 			index += 1
@@ -70,6 +82,8 @@ func _process(_delta: float) -> bool:
 func _finish() -> void:
 	if OS.get_environment("FORCE_FAIL") == "1":
 		_check("FORCE_FAIL deliberate failure", false)
+	if OS.get_environment("REPORT") != "":
+		FileAccess.open(OS.get_environment("REPORT"), FileAccess.WRITE).store_string(JSON.stringify(report))
 	print("RESULT arena_check passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed > 0 or passed == 0 else 0)
 
@@ -175,10 +189,127 @@ func _check_map(map_index: int) -> void:
 		"void_y %.1f, lowest node %.1f" % [void_y, lowest])
 	_check("%s uses the arena's own lethal line" % name, is_equal_approx(void_y, game.void_y))
 
+	_check_pickups(map_index, name)
 	if map_index == MapCatalog.HELIX:
 		_check_helix_pit()
 	if map_index == MapCatalog.BRIDGEWORKS:
 		_check_bridgeworks_grapple()
+
+const KNOWN := ["health", "flak", "fury", "leap", "portal"]
+const ZONES := 3      # the ground plan in squares, ZONES a side
+
+func _check_pickups(map_index: int, name: String) -> void:
+	var info: Dictionary = game.arena_info
+	var nodes: Dictionary = info.get("nav_nodes", {})
+	var got: Array = game.pickups
+	var kinds := {}
+	var bad: Array = []
+	var stuck: Array = []
+	var hanging: Array = []
+	var pairs: Array = []
+	var off_graph: Array = []
+	var guns: Array = []
+	var ball := SphereShape3D.new()
+	ball.radius = 0.2
+	var probe := PhysicsShapeQueryParameters3D.new()
+	probe.shape = ball
+	probe.collision_mask = 1
+	var rows: Array = []
+	for i in got.size():
+		var kind: String = got[i].kind
+		var at: Vector3 = got[i].origin
+		kinds[kind] = int(kinds.get(kind, 0)) + 1
+		var gun: bool = game.WEAPON_KINDS.has(kind)
+		if not gun and not kind in KNOWN:
+			bad.append(kind)
+		probe.transform.origin = at + Vector3.UP * 0.35
+		if not _world().intersect_shape(probe, 1).is_empty():
+			stuck.append("%s %s" % [kind, at])
+		if _floor_below(at, 3.0) == INF:
+			hanging.append("%s %s" % [kind, at])
+		for j in range(i + 1, got.size()):
+			if at.distance_to(got[j].origin) < 1.2:
+				pairs.append("%s/%s %s" % [kind, got[j].kind, at])
+		var near := INF
+		for id in nodes:
+			var d: Vector3 = nodes[id] - at
+			if absf(d.y) < 2.5:
+				near = minf(near, Vector2(d.x, d.z).length())
+		if near > 12.0:
+			off_graph.append("%s %s" % [kind, at])
+		if gun:
+			guns.append(at)
+		rows.append([kind, at.x, at.y, at.z])
+	_check("%s every pickup is of a known kind" % name, bad.is_empty(), str(bad))
+	_check("%s no pickup is stuck in something solid" % name, stuck.is_empty(), str(stuck.slice(0, 5)))
+	_check("%s every spawned pickup has a floor" % name, hanging.is_empty(), str(hanging.slice(0, 5)))
+	_check("%s no two pickups share a spot" % name, pairs.is_empty(), str(pairs.slice(0, 5)))
+	_check("%s has guns and health to find" % name, guns.size() >= 6 and int(kinds.get("health", 0)) >= 2, str(kinds))
+	var walks: Array = []
+	for at: Vector3 in info.get("spawn_points", []):
+		walks.append(_nearest_gun(at, guns, nodes, info.get("nav_edges", [])))
+	# Which squares of the plan that people walk in have a gun and a health pack.
+	var low := Vector2(INF, INF)
+	var high := Vector2(-INF, -INF)
+	for id in nodes:
+		low = low.min(Vector2(nodes[id].x, nodes[id].z))
+		high = high.max(Vector2(nodes[id].x, nodes[id].z))
+	var square := func(p: Vector3) -> int:
+		var u := (Vector2(p.x, p.z) - low) / (high - low).max(Vector2.ONE) * ZONES
+		return clampi(int(u.x), 0, ZONES - 1) + ZONES * clampi(int(u.y), 0, ZONES - 1)
+	var zones: Array = []
+	for i in ZONES * ZONES:
+		zones.append([0, 0, 0])
+	for id in nodes:
+		zones[square.call(nodes[id])][0] += 1
+	for row in rows:
+		if game.WEAPON_KINDS.has(row[0]):
+			zones[square.call(Vector3(row[1], row[2], row[3]))][1] += 1
+		elif row[0] == "health":
+			zones[square.call(Vector3(row[1], row[2], row[3]))][2] += 1
+	var bare := zones.filter(func(z): return z[0] >= maxi(2, nodes.size() / 40) and z[1] == 0).size()
+	_check("%s a gun in every part people walk in" % name, bare == 0, "%d of %d squares without" % [bare, ZONES * ZONES])
+	print("PICKUPS %s: %d guns of %d kinds, %s; spawn to gun (approx.) %s m; off the graph %d; squares [nodes, guns, health] %s" % [name, guns.size(),
+		kinds.keys().filter(func(k): return game.WEAPON_KINDS.has(k)).size(), str(kinds), str(walks.map(func(w): return roundi(w))), off_graph.size(), str(zones)])
+	report[str(map_index)] = {"name": name, "kinds": kinds, "rows": rows, "walks": walks, "off_graph": off_graph, "zones": zones, "pairs": pairs, "stuck": stuck,
+		"authored": info.get("pickups", []).map(func(s): return [s.kind, s.pos.x, s.pos.y, s.pos.z, s.get("fixed", false)]),
+		"nodes": nodes.values().map(func(p): return [p.x, p.y, p.z]), "spawns": info.get("spawn_points", []).map(func(p): return [p.x, p.y, p.z]),
+		"bodies": game.arena_root.find_children("*", "CollisionShape3D", true, false).size(), "meshes": game.arena_root.find_children("*", "MeshInstance3D", true, false).size()}
+
+# Along the graph to the node beside a gun, plus the straight bits at either end. All guns at once.
+func _nearest_gun(from: Vector3, guns: Array, nodes: Dictionary, edges: Array) -> float:
+	var best := INF
+	for g: Vector3 in guns:
+		if absf(g.y - from.y) < 1.5:
+			var clear := _ray(from + Vector3.UP * 0.8, g + Vector3.UP * 0.8)
+			if clear.is_empty():
+				best = minf(best, from.distance_to(g))
+	if nodes.is_empty():
+		return best
+	var start := Navigation.nearest_node(nodes, from)
+	var links: Dictionary = Navigation._links(edges)
+	var beside := {}
+	for g: Vector3 in guns:
+		var id := Navigation.nearest_node(nodes, g)
+		beside[id] = minf(float(beside.get(id, INF)), g.distance_to(nodes[id]))
+	var costs := {start: from.distance_to(nodes[start])}
+	var open := {start: true}
+	while not open.is_empty():
+		var here := ""
+		for id in open:
+			if here == "" or costs[id] < costs[here]:
+				here = id
+		open.erase(here)
+		if costs[here] >= best:
+			break
+		if beside.has(here):
+			best = minf(best, costs[here] + beside[here])
+		for next in links.get(here, []):
+			var cost: float = costs[here] + nodes[here].distance_to(nodes[next])
+			if cost < float(costs.get(next, INF)):
+				costs[next] = cost
+				open[next] = true
+	return best
 
 # The pit is a room: there is a floor at the bottom, you survive standing on it, and the ramp
 # chain climbs out of it without a teleport.

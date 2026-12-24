@@ -598,8 +598,8 @@ const PAINTS := [Color(0.50, 0.52, 0.55), Color(0.08, 0.085, 0.10), Color(0.62, 
 var car_parts := {}
 var car_box := {}
 
-# A parked car. All that share a picture go into one batch per patch of the district.
-func car(where: Vector3, yaw: float, which := -1, coat := -1) -> void:
+# A parked car, or a flattened one (`press` is what is left of its height). All that share a picture go into one batch per patch of the district.
+func car(where: Vector3, yaw: float, which := -1, coat := -1, press := 1.0) -> void:
 	var pick: Array = CARS[(rng.randi() if which < 0 else which) % CARS.size()]
 	var model: String = pick[0]
 	if not car_parts.has(model):
@@ -636,7 +636,7 @@ func car(where: Vector3, yaw: float, which := -1, coat := -1) -> void:
 	var turn := frame.basis * Basis(Vector3.UP, yaw)
 	var spot := frame * where
 	var middle := bounds.get_center()
-	var xf := Transform3D(turn.scaled(Vector3.ONE * 0.74), spot) * Transform3D(Basis(), -Vector3(middle.x, 0, middle.z))
+	var xf := Transform3D(turn * Basis.from_scale(Vector3(0.74, 0.74 * press, 0.74)), spot) * Transform3D(Basis(), -Vector3(middle.x, 0, middle.z))
 	var sheet := _sheet(skin, spot)
 	var paint: Color = PAINTS[(rng.randi() if coat < 0 else coat) % PAINTS.size()]
 	paint.a = 0.0 if pick[2] == null else 1.0
@@ -653,8 +653,8 @@ func car(where: Vector3, yaw: float, which := -1, coat := -1) -> void:
 		sheet.uv.append_array(part[2])
 		sheet.uv2.append_array(spare)
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(bounds.size.x, bounds.size.y * 0.9, bounds.size.z) * 0.74
-	_collide(shape, Transform3D(turn, spot + Vector3.UP * bounds.size.y * 0.35))
+	shape.size = Vector3(bounds.size.x, bounds.size.y * 0.9 * press, bounds.size.z) * 0.74
+	_collide(shape, Transform3D(turn, spot + Vector3.UP * bounds.size.y * 0.35 * press))
 
 func commit() -> void:
 	super()
