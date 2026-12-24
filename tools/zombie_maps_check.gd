@@ -146,6 +146,35 @@ func run() -> void:
 	print("RESULT zombie_maps_check passed=", passed, " failed=", failures)
 	quit(int(failures > 0))
 
+# The longest level, open way from the rally point or any walking node: [where, which way].
+func _clear_run(first: Vector3) -> Array:
+	var space: PhysicsDirectSpaceState3D = g.get_world_3d().direct_space_state
+	var best := [first, Vector3.RIGHT]
+	var longest := 0.0
+	for from: Vector3 in [first] + g.arena_info.get("nav_nodes", {}).values():
+		for i in 16:
+			var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 16.0)
+			var side := way.cross(Vector3.UP) * 0.6
+			var open := 30.0
+			for lift: float in [0.4, 1.4]:
+				for off: Vector3 in [side, Vector3.ZERO, -side]:
+					var a := from + Vector3.UP * lift + off
+					var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + way * 30.0, 1))
+					if not hit.is_empty(): open = minf(open, a.distance_to(hit.position))
+			var floor_y := INF
+			for step in range(0, int(open), 1):
+				var p := from + way * step + Vector3.UP
+				var under := space.intersect_ray(PhysicsRayQueryParameters3D.create(p, p + Vector3.DOWN * 2.0, 1))
+				if under.is_empty() or (floor_y != INF and absf(under.position.y - floor_y) > 0.05):
+					open = step
+					break
+				floor_y = under.position.y
+			if open > longest:
+				longest = open
+				best = [from, way]
+	print("RUN ", best, " ", longest, " m")
+	return best
+
 # Each kind is set walking along a flat run and timed: its own pace, and a leg rate that follows it.
 func _gaits() -> void:
 	g.mp.zombie = false
@@ -161,21 +190,23 @@ func _gaits() -> void:
 	z.actors.clear()
 	await physics_frame
 	var paces := {}
+	var run := _clear_run(z.rally)
 	for k in Kinds.KINDS.keys():
-		var start: Vector3 = z.rally + Vector3.UP * 0.2
+		var start: Vector3 = run[0] + Vector3.UP * 0.2
 		var a = z.create(88000 + paces.size(), start, k, "ambient")
 		for i in 3: await physics_frame
 		var t := 0.0
 		var rates := []
 		var from: Vector3 = a.global_position
 		while t < 4.0:
+			g.health = 100      # the outbreak goes on round the parked player, and a death stops the clock
 			a.state = "CHASE"
 			a.think = 99.0
 			a.memory = 99.0
 			a.wait = 99.0
-			a.goal = start + Vector3(40, 0, 0)
+			a.goal = start + (run[1] as Vector3) * 40.0
 			a.next = a.goal
-			g.player.global_position = start + Vector3(-60, 0, 0)
+			g.player.global_position = start - (run[1] as Vector3) * 60.0
 			await physics_frame
 			t += get_root().get_physics_process_delta_time() if false else 1.0 / Engine.physics_ticks_per_second
 			if t > 1.5 and a.anim: rates.append([a.seen_speed, a.anim.speed_scale, a.clip])

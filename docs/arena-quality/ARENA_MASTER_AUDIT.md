@@ -411,3 +411,50 @@ This is the brief's own order with Orbital and Blackwater moved to the front of 
 - **Lowline** (`lowline_more._lift`): a lift bay in each motor pool; one gun to a street and something at the end of every climb.
 - `lowline_walk_check` keeps its walker alive: the sparring bot found the new guns and shot it on the stairs.
 - Checked: `arena_check`, `arena_play`, `arena_life_check` and `ramp_check` on the four, the two Lowline walks, and by eye.
+
+### Batches 4 and 5: Vice, Kickflip, Neon, Jurassic, Redline, Midnight (2026-12-25)
+
+- **Vice District** (`vice_undercity.gd`): eight stretches of the sewer belong to somebody now: a camp, a noodle bar, a mushroom farm, left luggage, a burst main, a wall of eyes with candles, a card table and Under Street with its front doors. The other bays carry bricked arches, storm drains, doors, rungs and cabinets. The east-west tunnels were a metre wider each side than their own rails and pipes, which hung off the wall; they are lined. Curated guns are `fixed`.
+- **Kickflip District** (`kickflip_places.brickwork`): the hall's and the indoor park's long blank sides have a plinth, piers, steel windows, bricked-up ones and rainwater pipes. The station's back wall (`rail/station.gd`, Neon's too) is tiled and ribbed instead of blank white.
+- **Neon Shores**: a gun by each far ring-road spawn; the drive-in footpath goes round a parked car it used to run through.
+- **Jurassic Island**: the falls' cliff stood across the west road, the substation in the lane of the south one and Flight Ops on the edge of a third. All three stand beside the road now, on footings.
+- **Redline City**: guns by the far spawns; the "blank boards" were washing on a line, and look like it.
+- **Midnight Interchange**: guns by the far spawns, nothing inside a counter.
+- **Every map** (`game.gd`): guns no longer land on the portal gun, on a health pack or inside a wall, and power packs and beams really do keep away from spawns (the key was misspelt).
+- **Bots** (`arena_riding.gd`): one that cannot reach the vehicle it is walking to gives up after 3 s. It used to push against the wall for the rest of the match, which is why Redline's bot never arrived.
+- **Zombie pace test** (`tools/zombie_maps_check.gd`): finds itself a clear run and keeps its player alive; a building from batch 1 stood in its old one.
+- Pictures: [batch 3](renaissance-batch3.jpg), [batches 4 and 5](renaissance-batch45.jpg).
+- Checked on all 18: `arena_check` 352 passed, 0 failed.
+
+### Not done, and known
+
+- Astra was not available in this session; the design work was done here.
+- The bypass road under Vice was already painted and signed along its length, so it was left alone.
+- Frame rate was measured for Vice only, with other work running on the machine (1280x720): 42 to 105 fps in the tunnels with the undercity and 41 to 101 without, up to 116 more draw calls. The other maps' new pieces were not measured.
+- `tools/jurassic_check.gd` presses a menu button that no longer exists and cannot finish. It is not in `run_tests.sh`.
+- Balance is not proved by any of these checks: only that a gun is near, reachable and stands free.
+
+### Pickups at run time, before and after
+
+Measured by `arena_check` (`REPORT=`) on the built map. The distance is a straight line from the worst-placed spawn to its nearest gun, not a walked route.
+
+| Map | Guns | Kinds | Health | Power | Farthest spawn from a gun | In solid | Shared |
+|---|---|---|---|---|---|---|---|
+| 0 Bridgeworks | 15 | 12 → 13 | 2 → 4 | 2 | 29 → 29 m | 0 → 0 | 0 → 0 |
+| 1 Reactor Foundry | 14 → 15 | 11 → 13 | 2 → 5 | 2 | 32 → 24 m | 0 → 0 | 0 → 0 |
+| 2 Helix Station | 15 | 10 → 14 | 6 → 8 | 2 → 3 | 24 → 27 m | 3 → 0 | 0 → 0 |
+| 3 Salvage Yard | 15 | 13 → 15 | 8 → 7 | 2 | 27 → 30 m | 1 → 0 | 1 → 0 |
+| 4 Psychosis Basin | 14 | 11 | 3 → 5 | 2 | 11 → 17 m | 1 → 0 | 0 → 0 |
+| 5 Deck 16 | 15 → 14 | 12 → 10 | 19 | 1 | 29 → 23 m | 0 → 0 | 19 → 0 |
+| 6 Stone Quarry | 29 → 32 | 16 → 13 | 18 → 19 | 5 | 49 → 45 m | 0 → 0 | 0 → 0 |
+| 7 Dustbowl Divide | 32 → 37 | 16 → 15 | 21 | 5 | 57 → 42 m | 0 → 0 | 0 → 0 |
+| 8 Lowline | 17 → 18 | 14 → 16 | 10 → 8 | 2 | 38 → 28 m | 0 → 0 | 1 → 0 |
+| 9 Blackwater Lock | 24 | 14 | 9 → 11 | 3 → 5 | 48 → 50 m | 4 → 0 | 8 → 0 |
+| 10 Vice District | 42 → 48 | 14 | 17 | 3 | 34 → 34 m | 0 → 0 | 0 → 0 |
+| 11 Orbital Siege | 15 | 12 → 13 | 2 → 6 | 0 → 2 | 36 → 30 m | 0 → 0 | 0 → 0 |
+| 12 Kickflip District | 24 | 14 → 15 | 15 | 2 | 46 → 46 m | 1 → 0 | 1 → 0 |
+| 13 Neon Shores | 48 → 51 | 15 | 38 | 3 | 51 → 38 m | 0 → 0 | 0 → 0 |
+| 14 Fogbound | 16 → 17 | 13 → 12 | 3 → 8 | 2 → 3 | 35 → 45 m | 0 → 0 | 0 → 0 |
+| 15 Jurassic Island | 71 | 16 | 44 → 43 | 3 | 97 → 86 m | 11 → 0 | 6 → 0 |
+| 16 Redline City | 71 | 15 → 17 | 33 | 3 | 73 → 53 m | 2 → 0 | 1 → 0 |
+| 17 Midnight Interchange | 71 | 17 → 18 | 38 → 36 | 3 | 76 → 55 m | 4 → 0 | 1 → 0 |

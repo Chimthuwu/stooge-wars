@@ -127,6 +127,13 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - `yard_kit.gd` builds industrial and roadside things (`quarry_works`, `dustbowl_works`, `blackwater_works`, `lowline_more`). Its colour is in the vertices: commit it after `Art.dress`.
 - `tools/arena_life_check.gd` holds all of this against the solid (`MAP=n` for one arena); `tools/corpse_check.gd` kills people everywhere. To look, `tools/env_shot.gd` (`--screen 1`); to find things in the air, `tools/env_dump.gd` then `tools/env_audit.py`.
 
+**What each arena has of its own** (Operation Arena Renaissance; record and measurements in [docs/arena-quality/ARENA_MASTER_AUDIT.md](docs/arena-quality/ARENA_MASTER_AUDIT.md)):
+- One file per map adds its places after the map is built: `bridgeworks_works`, `foundry_works`, `helix_works`, `psychosis_works`, `blackwater_works`, `quarry_works` + `quarry_old`, `dustbowl_works` + `dustbowl_bases`, `lowline_more`, `vice_undercity`. All use `yard_kit.gd`; commit it after `Art.dress` and `join_static`.
+- A gun or pack that must be what it says carries `"fixed": true`; anything else can be swapped by `game._with_weapons`.
+- `tools/arena_check.gd` (`ONLY=n`, `REPORT=file.json`) fails on pickups that are stuck, shared, floorless or missing from a part people walk in.
+- Vice's sewer keeps its middle and one side clear for walking; new things go on the other side (`HOMES` in `vice_undercity.gd`).
+- Jurassic's roads come from `jurassic/routes.gd`: keep buildings and cliffs off them.
+
 **Weather and day/night** (Lowline, Kickflip District, Neon Shores, Redline City) is one module in `weather/`.
 - `forecast.gd` holds each map's profile (opening hour, weather odds, haze, floodlights) and is a pure function of the room's TIME OF DAY and WEATHER settings, the match clock and the match number, so rooms stay in step with nothing extra sent. A full day takes 16 minutes and a spell of weather 90 s.
 - `district_weather.gd` draws it: sky, sun, fog, lamps and signs, rain, splashes, drips, lightning, sound, sea and palms. Wetness is a `material_overlay`, so no map material is changed.
