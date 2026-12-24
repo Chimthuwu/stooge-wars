@@ -14,3 +14,23 @@ The scenes in this folder are re-baked by tools/bake_zombies.gd: each GLB is
 normalised to 1.75 m, turned to face -Z, stripped to the five gameplay clips
 (loop modes set on the four walks), and its textures are capped at 512 px.
 See tools/bake_zombies.gd to rebuild them.
+
+Additional motion (retargeted onto the Polyy rigs by tools/zombie_retarget.gd)
+---------------------------------------------------------------------------
+"Animated Zombie" by Quaternius — https://poly.pizza/m/jkrEvQZb8J
+Licence: CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Clips used:
+ZombieRun (the runner's sprint), ZombieWalk (stride).
+
+"Zombie" by bachosoftdesign — https://poly.pizza/m/xqEzosAVYX
+Licence: CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Clips used:
+Walk and Walk2 (lurch gaits), Crawl and Running_Crawl (the crawler), Bite_ground,
+Die and Die2, Hit_reaction, Scream, Headbutt (the brute's blow).
+
+Only the motion is taken: the donor meshes are not shipped. Each clip's natural
+ground speed is measured from the planted foot at bake time and stored in the
+scene's "motion" meta, so the game plays it at the rate the zombie moves.
+
+Wreck and barricade props (zombie/props/)
+----------------------------------------
+"Car Kit" 3.1 by Kenney — https://kenney.nl/assets/car-kit
+Licence: CC0 1.0 (see zombie/props/License.txt).

@@ -239,6 +239,11 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - [docs/racing/RACING.md](docs/racing/RACING.md): the race mode in `racing/`. Flight is switched off only in a race; check it with `tools/race_check.gd` and `python tools/race_room_check.py`.
 
 ## Vehicles
+## Zombie Apocalypse
+
+- [docs/zombie/README.md](docs/zombie/README.md): the wave loop, the five kinds, the supported maps (and why Jurassic, Midnight and the open worlds are left out), the gaits and the assets. The director is `zombie_director.gd`, one zombie `zombie_actor.gd`, the rest is in `zombie/`.
+- The look of an outbreak is `zombie/dressing.gd`, built only by the mode and undone by its `cleanup()`; never change a map's own materials or lamps for it. Checks: `tools/zombie_vice_check.gd`, `tools/zombie_maps_check.gd`, `python tools/local_room_check.py`.
+
 
 - Handling numbers are all in `SPECS` (`arena_vehicles.gd`); [docs/vehicles/HANDLING.md](docs/vehicles/HANDLING.md) says what each does and how to add a hull.
 - An air drift (Space in flight) is flown by its angle: the stick asks for one, the flight path bends after the nose, speed is kept. A flip needs a fresh press of crouch well off the ground, because crouch is also the ground handbrake.

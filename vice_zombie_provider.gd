@@ -6,12 +6,15 @@ const Builder = preload("arena_builder.gd")
 const Art = preload("arena_art.gd")
 const Architecture = preload("vice_architecture.gd")
 const Site = preload("arena_site.gd")
+const Dressing = preload("res://zombie/dressing.gd")
+const Profiles = preload("res://zombie/profiles.gd")
 
 var data: Dictionary
 var game = null
 var _cleanup_done := false
 var _undo_env := {}
 var _undo_mats := {}
+var dressing
 
 func bind(g):
 	game = g
@@ -90,14 +93,13 @@ const RUNNERS := ["zombie_runner"]
 const TOUGH := ["zombie_brute", "zombie_bloater", "zombie_butcher"]
 
 func tuning() -> Dictionary:
-	var models := []
-	for id in SHAMBLERS:
-		models.append({"scene": "res://zombie_art/%s.scn" % id, "scale": 1.0})
-	for id in RUNNERS:
-		models.append({"scene": "res://zombie_art/%s.scn" % id, "scale": 0.95})
-	for id in TOUGH:
-		models.append({"scene": "res://zombie_art/%s.scn" % id, "scale": 1.12})
-	return {"models": models, "cap": 64, "interval": 40., "initial": 22, "speed": 1.0}
+	var out := Profiles.of(catalog_index)
+	out.near = 24.0
+	out.far = 62.0
+	out.interval = 40.0
+	out.initial = 0
+	out.speed = 1.0
+	return out
 
 func audio_events() -> Array[Dictionary]:
 	return [{"cue": "damage", "radius": 25}, {"cue": "impact", "radius": 45}]
@@ -111,8 +113,11 @@ func dress(root: Node3D, life) -> void:
 	_cleanup_done = false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 0xDEAD
-	_apocalypse_light(rng)
-	_desaturate_buildings()
+	# The shared outbreak (air, dead lamps and signs, greyed facades, litter, blood, writing on the walls,
+	# smoke over the roofs); the district's own places get their ruin below.
+	dressing = Dressing.new()
+	root.add_child(dressing)
+	dressing.build(game, Profiles.of(catalog_index), root.get_node_or_null("Soundscape"))
 	# The horde entries carry a zone label, so each part of the district gets its own ruin.
 	var street := []
 	var metro := []
@@ -129,12 +134,14 @@ func dress(root: Node3D, life) -> void:
 	_metro_dressing(root, life, metro, rng)
 	_sewer_dressing(root, life, sewer, rng)
 	_venue_dressing(root, life, interior, rng)
-	_broken_neon(root, rng)
 
 func cleanup() -> void:
 	if _cleanup_done:
 		return
 	_cleanup_done = true
+	if dressing and is_instance_valid(dressing):
+		dressing.cleanup()
+	dressing = null
 	_restore_light()
 	_restore_materials()
 
@@ -380,8 +387,16 @@ func _road_dressing(parent: Node3D, life, street: Array, rng: RandomNumberGenera
 		var yaw := atan2(e.route.x - at.x, e.route.z - at.z)
 		at.y = 0.02
 		if i % 6 == 0:
-			_wreck(parent, at + Vector3(2.0, 0, 1.0), yaw, rng, i % 12 == 0)
-			_barricade(parent, at + Vector3(-3.0, 0, 2.0), yaw + PI * 0.5, wood, dark, rng)
+			# A real car off the lane, wrecked, and a barricade across the pavement beside it.
+			var side := Vector3(cos(yaw), 0, -sin(yaw))
+			var car_at: Vector3 = at + side * 4.2
+			if dressing and dressing._room(car_at, Vector3(1.25, 1.0, 2.4), yaw) and dressing._clear_of_keep(car_at, 5.0):
+				var blood_rows := []
+				dressing._wreck(car_at, yaw + rng.randf_range(-0.5, 0.5), blood_rows)
+				dressing._stains(blood_rows)
+			var block_at: Vector3 = at - side * 5.0
+			if dressing and dressing._room(block_at, Vector3(1.9, 0.6, 0.6), yaw) and dressing._clear_of_keep(block_at, 4.0):
+				dressing._barricade(block_at, yaw)
 		else:
 			_debris(parent, at, rng, dark, 4)
 			_blood(parent, at, rng, blood, 4)

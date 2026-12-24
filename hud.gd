@@ -445,9 +445,7 @@ func _draw_invasion() -> void:
 func _draw_score() -> void:
 	var mp = game.mp
 	if game.zombie.active:
-		var z=game.zombie
-		var label="SURGE" if z.surge_left>0 else "SURVIVOR"
-		_text(Vector2(size.x*.5,34),"%s    %s    %d ROAMING" % [label,game._clock_text(int(z.elapsed)),z.actors.size()],18,ACID,1)
+		_draw_zombie()
 		return
 	if mp.surviving():
 		var remaining: int = ceili(maxf(0.0, mp.ParkRules.DURATION - mp.match_clock))
@@ -504,6 +502,28 @@ func _draw_score() -> void:
 	if int(mp.skull_holder) != 0:
 		var holder: String = mp.name_of(mp.skull_holder)
 		_text(Vector2(middle, 84), "THE SKULL — " + holder, 13, Color(BONE, 0.9))
+
+# The Zombie Apocalypse: the wave and what is left of it, or the breath before the next one; your
+# kills, points and the lives the group has left.
+func _draw_zombie() -> void:
+	var z = game.zombie
+	var middle := size.x * 0.5
+	var head := ""
+	var tone := ACID
+	match z.phase:
+		"opening":
+			head = "OUTBREAK    —    THEY ARE COMING"
+			tone = BLOOD
+		"prep":
+			head = "WAVE %d SURVIVED    —    NEXT WAVE IN %d" % [z.wave, ceili(maxf(0.0, z.phase_left))]
+			tone = BONE
+		_:
+			head = "WAVE %d    /    %d LEFT" % [z.wave, z.wave_left()]
+			tone = BLOOD if z.hunting else ACID
+	_text(Vector2(middle, 34), head, 20, tone, 1)
+	var me: int = game.mp.me()
+	var line := "%s    /    KILLS %d    /    SCORE %d    /    LIVES %d" % [game._clock_text(int(z.elapsed)), int(z.kills.get(me, 0)), int(z.score.get(me, 0)), maxi(0, z.lives_left)]
+	_text(Vector2(middle, 58), line, 14, Color(BONE, 0.85), 1)
 
 func _draw_platform() -> void:
 	var number := str(game.SkyWorld.number_at(game.player.position.y))

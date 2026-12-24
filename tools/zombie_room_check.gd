@@ -44,6 +44,26 @@ func run():
 	while g.loading_match: await process_frame
 	while not g.zombie.active or g.zombie.actors.is_empty(): await physics_frame
 	print("PLAY ",mp.me()," ",g.zombie.actors.size())
+	# The wave is the host's, and the client sees the same one; a client's kill is the host's to count,
+	# and comes back as the client's score.
+	var z=g.zombie
+	for i in 40: await physics_frame
+	var waves_ok:bool=z.wave==1 and z.phase in ["opening","wave"] and z.wave_total>0 and z.wave_left()>0
+	print("WAVE ",mp.me()," ",z.phase," ",z.wave," ",z.wave_total)
+	var credited:=true
+	if not mp.authority():
+		var target=null
+		for a in z.actors.values():
+			if a.alive: target=a
+		if target:
+			target.civilian_hurt(9999,target.position+Vector3.UP*4.0)
+			credited=false
+			for i in 300:
+				await physics_frame
+				if int(z.kills.get(mp.me(),0))>=1 and int(z.score.get(mp.me(),0))>0:
+					credited=true
+					break
+		print("CREDIT ",mp.me()," ",z.kills," ",z.score)
 	var drone=g.arena_info.district.objects.vice_drone_0
 	if mp.authority():
 		drone.civilian_hurt(999,Vector3.ZERO)
@@ -51,12 +71,14 @@ func run():
 		g._player_damage(999)
 	while drone.alive: await physics_frame
 	# Survivors stay human on both ends; the horde is a third faction of its own.
-	var ok=g.health>0 and g.viewmodel_container.visible and mp.hostile(1,2) and drone.collision_layer==0
+	print("PARTS ",mp.me()," health ",g.health," view ",g.viewmodel_container.visible," hostile ",mp.hostile(1,2)," drone ",drone.collision_layer," waves ",waves_ok," credit ",credited)
+	var ok=g.health>0 and g.viewmodel_container.visible and mp.hostile(1,2) and drone.collision_layer==0 and waves_ok and credited
 	if mp.authority():
 		for i in 100: await physics_frame
 		g.end_match_now()
 	while not mp.match_over: await physics_frame
+	print("END ",mp.me()," ",g.game_state," overrun ",g.zombie.overrun)
 	ok=ok and g.game_state=="finished" and not g.zombie.overrun
-	print("RESULT zombie_room_check ",mp.me()," survivors, faction, destruction and end ",ok)
+	print("RESULT zombie_room_check ",mp.me()," survivors, faction, destruction, waves, credit and end ",ok)
 	for i in 20: await physics_frame
 	quit(int(not ok))

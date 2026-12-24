@@ -69,7 +69,7 @@ func set_park_rules(survival: bool, grapple: bool) -> void:
 
 func _take_park_rules(m: Dictionary) -> void:
 	if m.has("zm"):
-		zombie = preload("zombie_maps.gd").ENTRIES.has(str(m.zm))
+		zombie = preload("zombie_maps.gd").supports(str(m.zm))
 		if zombie: zombie_id = str(m.zm)
 	if m.has("js") and m.has("jg"):
 		park_survival = bool(m.js)
@@ -496,6 +496,9 @@ func spawn_point(id: int) -> Vector3:
 		return game.arena_info.arrival
 	if game.arena_info.has("hell_start") and not connected() and id == me():
 		return game.arena_info.hell_start
+	if zombie and game.zombie and game.zombie.active:
+		var away = game.zombie.safe_spawn(id)
+		if away != null: return away + Vector3.UP * 0.3
 	var home: Vector3 = game.get_player_spawn() if team_of(id) == my_team or not teams_mode else game.get_bot_spawn()
 	var points: Array = [game.get_player_spawn(), game.get_bot_spawn()]
 	for point in game.arena_info.get("spawn_points", []):
@@ -545,6 +548,7 @@ func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool =
 		return
 	# The people who live in the map: hurt like anyone, but no score, no frag, no team.
 	if body != null and body.has_method("civilian_hurt"):
+		if attacker != 0 and "credit" in body: body.credit = attacker   # a zombie's killer, for the score
 		body.civilian_hurt(amount, origin, head)
 		return
 	if body != null and body is Node3D and body.get_meta("hellhog", false):

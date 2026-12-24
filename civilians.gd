@@ -24,6 +24,8 @@ var fallen: Array = []
 var transit = null              # transit.gd, for commuters
 var _shot_heard := 0.0
 var _own_clock := 0.0
+var stray_limit := 14.0         # metres a fleeing person runs from home; the Zombie Apocalypse raises it
+var run_speed := 4.5
 
 # A new match on the same map: everyone is back where they belong.
 func reset() -> void:
@@ -321,6 +323,26 @@ func alarm(at: Vector3, radius: float) -> void:
 		dir.y = 0.0
 		p.away = dir.normalized() if dir.length() > 0.2 else Vector3(1, 0, 0).rotated(Vector3.UP, p.number)
 
+# Something is coming for them (the Zombie Apocalypse): run, for longer than from a shot, and the way
+# that is open: of eight bearings away from the threat, the first with no wall in the next 3 m.
+func panic(p: Person, at: Vector3, seconds := 9.0) -> bool:
+	if not p.alive or p.role == "commute":
+		return false
+	var fresh := p.flee <= 0.5
+	p.flee = maxf(p.flee, seconds)
+	var dir := p.global_position - at
+	dir.y = 0.0
+	dir = dir.normalized() if dir.length() > 0.2 else Vector3(1, 0, 0).rotated(Vector3.UP, p.number)
+	var space := get_world_3d().direct_space_state
+	var from := p.global_position + Vector3.UP * 0.8
+	for turn in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, PI]:
+		var way := dir.rotated(Vector3.UP, turn)
+		if space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * 3.0, 1)).is_empty():
+			p.away = way
+			return fresh
+	p.away = dir
+	return fresh
+
 # ---------------------------------------------------------------- living
 
 func _physics_process(delta: float) -> void:
@@ -455,14 +477,14 @@ func _pocket_pose(p: Person, t: float, at_ease: bool) -> void:
 # Straight away from the noise, stopping at whatever is in the road.
 func _run(p: Person, delta: float) -> Vector3:
 	p.flee -= delta
-	var step := p.away * 4.5 * delta
+	var step := p.away * run_speed * delta
 	var from := p.global_position + Vector3.UP * 0.8
 	var space := get_world_3d().direct_space_state
 	var ahead := PhysicsRayQueryParameters3D.create(from, from + p.away * 1.0, 1)
 	var floor_below := PhysicsRayQueryParameters3D.create(from + step, from + step + Vector3.DOWN * 1.4, 1)
-	if p.strayed.length() >= 14.0 or not space.intersect_ray(ahead).is_empty() or space.intersect_ray(floor_below).is_empty():
+	if p.strayed.length() >= stray_limit or not space.intersect_ray(ahead).is_empty() or space.intersect_ray(floor_below).is_empty():
 		return Vector3.ZERO
-	var remaining := maxf(0.0, 14.0 - p.strayed.length())
+	var remaining := maxf(0.0, stray_limit - p.strayed.length())
 	step = step.limit_length(remaining)
 	p.strayed += step
 	return step / delta if delta > 0.0 else Vector3.ZERO

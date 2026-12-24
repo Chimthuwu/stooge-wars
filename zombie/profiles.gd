@@ -1,0 +1,91 @@
+extends RefCounted
+# Which arenas host the Zombie Apocalypse, and how each one falls. One entry per map: the wave scale,
+# how many may be loose at once, the air (and, on the weather maps, the hour and sky asked for), how
+# much wreckage, and the words. Everything not given falls back to `BASE`.
+#
+# Not supported, and why:
+#   JURASSIC     its own survival rules (park lives, the rescue clock) and the dinosaurs' hunting AI
+#                would fight the waves for the player; it needs a mode of its own, not a skin
+#   MIDNIGHT     Agent A's racing district, still being built; add it once its walking graph is final
+#   open worlds  City to Moon and Journey are not arenas (no wave space, streamed geometry)
+
+const BASE := {
+	"cap": 36, "scale": 1.0, "ambient": 4, "density": 1.0, "plumes": 3, "mist": 12, "tubes": 6,
+	"wrecks": 8, "barricades": 5, "fires": 6, "litter": 36, "blood": 44, "walls": 10, "burnt": 0.4,
+	"windows_dark": 0.75, "dead_lights": 0.35, "flicker_lights": 0.25, "light_budget": 34,
+	"grade": {"ambient": Color(0.36, 0.42, 0.46), "ambient_mul": 0.85, "fog": Color(0.17, 0.19, 0.19), "fog_add": 0.011,
+		"exposure": 1.0, "saturation": 0.62, "contrast": 1.1, "key_mul": 0.6, "key_color": Color(0.6, 0.68, 0.78), "glow": 0.5},
+	"air": [4, 2],        # night, overcast
+	"calls": [],
+	"drop_guns": ["shotgun", "pump", "flame", "launcher", "sniper", "nailer"],
+}
+
+const MAPS := {
+	MapCatalog.VICE_DISTRICT: {"id": "vice_district", "cap": 56, "ambient": 10, "scale": 1.15, "wrecks": 14, "barricades": 6,
+		"fires": 8, "litter": 50, "blood": 30, "walls": 14, "tubes": 6, "plumes": 4, "light_budget": 24,
+		"calls": ["FROM THE STRIP", "UP FROM THE METRO", "OUT OF THE CLUBS", "FROM THE SEWERS", "FROM EVERY STREET"],
+		"signs": ["QUARANTINE ZONE", "DO NOT ENTER", "CASINO CLOSED — INFECTED INSIDE", "EVACUATION CANCELLED", "THEY HEAR YOU", "NO SURVIVORS"]},
+	MapCatalog.LOWLINE: {"id": "lowline", "cap": 48, "ambient": 8, "scale": 1.1, "wrecks": 14, "barricades": 8, "fires": 10,
+		"air": [4, 3], "tubes": 10,
+		"calls": ["DOWN THE STAIRWELLS", "FROM UNDER THE EXPRESSWAY", "OUT OF THE MARKET", "FROM THE COURTS", "FROM THE BOULEVARD"],
+		"signs": ["BLOCK 8 SEALED", "DO NOT OPEN — DEAD INSIDE", "SHELTER IN PLACE", "MARKET CLOSED", "WE'RE ON THE ROOF", "HELP US"],
+		"grade": {"ambient": Color(0.26, 0.31, 0.36), "ambient_mul": 0.8, "fog": Color(0.1, 0.12, 0.13), "fog_add": 0.01,
+			"exposure": 0.98, "saturation": 0.55, "contrast": 1.14, "key_mul": 0.55, "key_color": Color(0.5, 0.58, 0.7), "glow": 0.45}},
+	MapCatalog.NEON_SHORES: {"id": "neon_shores", "cap": 48, "ambient": 8, "scale": 1.1, "wrecks": 12, "barricades": 6, "fires": 8,
+		"air": [4, 4], "tubes": 8, "plumes": 4,
+		"calls": ["OFF THE BEACH", "OUT OF THE HOTELS", "FROM THE MARINA", "ALONG THE BOARDWALK", "FROM THE AQUARIUM"],
+		"signs": ["RESORT CLOSED", "LAST FERRY LEFT", "DO NOT ENTER — QUARANTINE", "GUESTS INFECTED", "BEACH CLOSED", "NO SURVIVORS"],
+		"grade": {"ambient": Color(0.25, 0.32, 0.38), "ambient_mul": 0.8, "fog": Color(0.09, 0.12, 0.14), "fog_add": 0.009,
+			"exposure": 0.98, "saturation": 0.58, "contrast": 1.12, "key_mul": 0.55, "key_color": Color(0.5, 0.6, 0.75), "glow": 0.5}},
+	MapCatalog.KICKFLIP_DISTRICT: {"id": "kickflip_district", "cap": 44, "ambient": 7, "scale": 1.05, "wrecks": 10, "barricades": 6,
+		"fires": 9, "air": [4, 5], "tubes": 10,
+		"calls": ["UP OUT OF THE DRAINS", "FROM THE CAR PARK", "OUT OF THE WAREHOUSES", "FROM THE SKATE PARK", "FROM THE MUSIC HALL"],
+		"signs": ["DRAINS FULL OF THEM", "PARK CLOSED", "GIG CANCELLED", "DO NOT ENTER", "THEY CAME FROM BELOW", "RUN"]},
+	MapCatalog.YARD: {"id": "salvage_yard", "cap": 30, "ambient": 4, "scale": 0.85, "wrecks": 10, "barricades": 4, "fires": 10,
+		"burnt": 0.7, "litter": 20, "plumes": 3, "tubes": 4,
+		"calls": ["THROUGH THE CONTAINERS", "OFF THE CRANE DECK", "FROM THE SCRAP LANES", "OUT OF THE DARK"],
+		"signs": ["YARD CLOSED", "DO NOT ENTER", "INFECTED", "BURN THE BODIES"],
+		"grade": {"ambient": Color(0.3, 0.3, 0.3), "ambient_mul": 0.8, "fog": Color(0.12, 0.1, 0.09), "fog_add": 0.012,
+			"exposure": 0.98, "saturation": 0.55, "contrast": 1.12, "key_mul": 0.5, "key_color": Color(0.7, 0.6, 0.5), "glow": 0.5}},
+	MapCatalog.REDLINE_CITY: {"id": "redline_city", "cap": 44, "ambient": 6, "scale": 1.05, "wrecks": 16, "barricades": 8, "fires": 10,
+		"calls": ["OFF THE EXPRESSWAY", "OUT OF THE CAR PARK", "FROM THE WORKSHOPS", "OUT OF THE CLUB"],
+		"signs": ["ROAD CLOSED", "QUARANTINE", "DO NOT STOP", "INFECTED AREA"]},
+	MapCatalog.BRIDGEWORKS: {"id": "bridgeworks", "cap": 22, "ambient": 2, "scale": 0.6, "wrecks": 2, "barricades": 3, "fires": 4,
+		"litter": 14, "blood": 24, "walls": 4, "plumes": 2, "mist": 6, "tubes": 2},
+	MapCatalog.FOUNDRY: {"id": "reactor_foundry", "cap": 22, "ambient": 2, "scale": 0.6, "wrecks": 1, "barricades": 3, "fires": 5,
+		"litter": 14, "blood": 24, "walls": 4, "plumes": 2, "mist": 6, "tubes": 4},
+	MapCatalog.HELIX: {"id": "helix_station", "cap": 28, "ambient": 3, "scale": 0.75, "wrecks": 0, "barricades": 4, "fires": 4,
+		"litter": 20, "blood": 30, "walls": 6, "plumes": 1, "mist": 8, "tubes": 10},
+	MapCatalog.PSYCHOSIS_BASIN: {"id": "psychosis_basin", "cap": 26, "ambient": 2, "scale": 0.7, "wrecks": 0, "barricades": 3,
+		"fires": 5, "litter": 14, "blood": 26, "walls": 4, "plumes": 2, "mist": 14},
+	MapCatalog.DECK16: {"id": "deck16", "cap": 26, "ambient": 3, "scale": 0.7, "wrecks": 0, "barricades": 3, "fires": 4,
+		"litter": 16, "blood": 28, "walls": 6, "plumes": 1, "mist": 6, "tubes": 8},
+	MapCatalog.ORBITAL_SIEGE: {"id": "orbital_siege", "cap": 26, "ambient": 2, "scale": 0.7, "wrecks": 0, "barricades": 4, "fires": 4,
+		"litter": 16, "blood": 26, "walls": 4, "plumes": 2, "tubes": 6},
+	MapCatalog.FOGBOUND: {"id": "fogbound", "cap": 32, "ambient": 4, "scale": 0.85, "wrecks": 6, "barricades": 4, "fires": 6,
+		"tubes": 6, "mist": 18},
+	MapCatalog.QUARRY: {"id": "stone_quarry", "cap": 40, "ambient": 4, "scale": 1.0, "wrecks": 10, "barricades": 5, "fires": 8},
+	MapCatalog.DUSTBOWL: {"id": "dustbowl_divide", "cap": 40, "ambient": 4, "scale": 1.0, "wrecks": 10, "barricades": 6, "fires": 8},
+	MapCatalog.BLACKWATER_LOCK: {"id": "blackwater_lock", "cap": 36, "ambient": 4, "scale": 0.95, "wrecks": 8, "barricades": 5, "fires": 6,
+		"tubes": 8},
+}
+
+static func of(index: int) -> Dictionary:
+	if not MAPS.has(index): return {}
+	var out := BASE.duplicate(true)
+	var own: Dictionary = MAPS[index]
+	for key in own:
+		out[key] = own[key]
+	out.index = index
+	return out
+
+static func ids() -> Array:
+	var out := []
+	for index in MAPS:
+		out.append(MAPS[index].id)
+	return out
+
+static func index_of(id: String) -> int:
+	for index in MAPS:
+		if MAPS[index].id == id: return index
+	return -1

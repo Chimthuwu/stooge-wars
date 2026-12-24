@@ -1927,16 +1927,20 @@ func _zombie_page() -> void:
 	var ids = maps.enabled_ids()
 	var mp = game.mp
 	if mp.connected(): zombie_map_id = mp.zombie_id
+	if not zombie_map_id in ids: zombie_map_id = ids[0]
 	var provider = maps.provider_for(zombie_map_id)
 	_title("ZOMBIE APOCALYPSE", 38, "Hold out. Survive the horde.", ACID)
-	_choice("outbreak","DISTRICT",MapCatalog.NAMES[provider.catalog_index],func(step):
+	_choice("outbreak","MAP",MapCatalog.NAMES[provider.catalog_index],func(step):
 		zombie_map_id = ids[posmod(ids.find(zombie_map_id)+step,ids.size())]
 		open(page),ids.size()>1 and not mp.connected())
+	_choice("outbreak_level","DIFFICULTY",["STANDARD","HARD","BRUTAL"][clampi(mp.difficulty,0,2)],func(step):
+		mp.set_difficulty(posmod(mp.difficulty+step,3))
+		open(page),mp.authority())
 	_choice("factions","ROSTER","TEAMS" if mp.teams_mode else "FREE FOR ALL",func(_step):
 		mp.configure(not mp.teams_mode,mp.bot_count,mp.skill)
 		open(page),mp.authority())
-	_label(column,"The horde keeps coming. Survive as long as you can; every player and street survivor who falls is gone. The round ends when no survivors remain.",17,BONE,true)
-	_primary("ENTER DISTRICT",func(): game.zombie.start(zombie_map_id)).name="enter_outbreak"
+	_label(column,"Waves that only grow: shamblers first, then runners, crawlers, brutes and the burning. Between waves, a short breath and a supply drop. The group shares its lives; when they are spent, or nobody is left standing, the city is overrun.",17,BONE,true)
+	_primary("ENTER OUTBREAK",func(): game.zombie.start(zombie_map_id)).name="enter_outbreak"
 	if not mp.connected():
 		_button(column,"MULTIPLAYER",func():
 			mp_kind="zombie"

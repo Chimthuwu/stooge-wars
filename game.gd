@@ -4937,7 +4937,7 @@ func _check_end(forced: bool = false) -> void:
 	if arena_choice >= SKY or invasion.active or race.active or not mp.authority() or mp.match_over:
 		return
 	if zombie.active:
-		if not forced and zombie.survivors(): return
+		if not forced and not zombie.lost(): return
 	elif mp.surviving():
 		if not forced and mp.park_losses < mp.ParkRules.LIVES and mp.match_clock < mp.ParkRules.DURATION:
 			return
@@ -4950,7 +4950,7 @@ func _check_end(forced: bool = false) -> void:
 				return
 		elif int(mp.scores.get(_leader(), 0)) < limit:
 			return
-	if zombie.active: zombie.overrun = not zombie.survivors()
+	if zombie.active: zombie.overrun = zombie.lost()
 	mp.end_match()
 	_show_result()
 
@@ -4978,7 +4978,8 @@ func _show_result() -> void:
 	if zombie.active:
 		draw = not zombie.overrun
 		won = false
-		summary = "DISTRICT OVERRUN" if zombie.overrun else "OUTBREAK ENDED BY HOST"
+		summary = ("OVERRUN ON WAVE %d" % zombie.wave) if zombie.overrun else "OUTBREAK ENDED BY HOST"
+		summary += "    /    %d KILLS    /    %s SURVIVED" % [int(zombie.kills.get(mp.me(), 0)), _clock_text(zombie.elapsed)]
 	elif mp.surviving():
 		won = mp.park_losses < mp.ParkRules.LIVES and mp.match_clock >= mp.ParkRules.DURATION
 		summary = "RESCUE ARRIVED" if won else ("ALL LIVES LOST" if mp.park_losses >= mp.ParkRules.LIVES else "RESCUE CANCELLED")
