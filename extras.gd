@@ -659,7 +659,7 @@ func _blast(at: Vector3, b: Dictionary) -> void:
 		# second thump under the first. The creatures of an open world still feel it as before.
 		if b.mine and game.sky_world and is_instance_valid(game.sky_world):
 			game.sky_world.splash(at, 5.0)
-		BlastFx.spawn(game.arena_root if is_instance_valid(game.arena_root) else game, at, 1.0)
+		BlastFx.spawn(game.arena_root if is_instance_valid(game.arena_root) else game, at, 1.3)
 		game._play_cue_3d("flak", at)
 	else:
 		game._impact_effect(at, true, Vector3.UP, b.mine)

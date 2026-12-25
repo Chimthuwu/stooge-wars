@@ -49,6 +49,7 @@ static func run(game) -> void:
 	game._spawn_tracer_beam(eye.origin + forward, near)
 	game._impact_effect(near, false)
 	game._impact_effect(near + eye.basis.x, true)
+	preload("res://blast_fx.gd").spawn(game, near + forward * 3.0, 0.5)   # the Grenadier's explosion shader
 	game._spawn_elimination_burst(near - eye.basis.x, true)
 	game._spawn_double_jump_burst(near - Vector3.UP)
 	game._spawn_rocket_exhaust(near)
