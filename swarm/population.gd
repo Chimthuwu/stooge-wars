@@ -11,7 +11,7 @@ const WALK := {
 	MapCatalog.PSYCHOSIS_BASIN: 7800, MapCatalog.DECK16: 6700, MapCatalog.QUARRY: 132000, MapCatalog.DUSTBOWL: 191000,
 	MapCatalog.LOWLINE: 105000, MapCatalog.BLACKWATER_LOCK: 189000, MapCatalog.VICE_DISTRICT: 219000,
 	MapCatalog.ORBITAL_SIEGE: 23900, MapCatalog.KICKFLIP_DISTRICT: 131000, MapCatalog.NEON_SHORES: 396000,
-	MapCatalog.FOGBOUND: 53000, MapCatalog.REDLINE_CITY: 715000, MapCatalog.MIDNIGHT: 918000,
+	MapCatalog.FOGBOUND: 53000, MapCatalog.REDLINE_CITY: 715000, MapCatalog.MIDNIGHT: 918000, MapCatalog.BAYOU: 60000,
 }
 # Deck 16 is seven floors on a small footprint, which the flat measure undercounts.
 const OVERRIDE := {MapCatalog.DECK16: 16000}
