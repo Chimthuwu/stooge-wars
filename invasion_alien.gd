@@ -24,6 +24,10 @@ var think := randf() * 0.3
 var route_to := Vector3.INF # the next node on the way, or INF when it can see the player
 var speed := 5.0
 const SADDLE := 1.05      # how far above its steed's feet a rider stands
+const BACK := 1.42        # where a rider's hips go, over a hog of scale 1
+var posture: Node         # swarm/mutant_pose.gd, on one of the bayou's family
+var seat := 1.85          # how high above the steed's feet this rider sits
+var ride_stride := 0.0
 var mount: InvasionAlien  # the steed this one rides, while both live
 var mounted := false
 var idle_since := 0.0     # time coasted since the last full step
@@ -49,6 +53,8 @@ var net_seen := 1.0         # seconds of grace before a missed bundle removes th
 
 func setup(config: Dictionary, boss_of: InvasionDirector, at: Vector3, scale_hp: float, scale_speed: float) -> void:
 	kind = config.duplicate()
+	if str(kind.get("id", "")).begins_with("hog_"):
+		HogFolk.cast(kind)
 	director = boss_of
 	health = float(kind.hp) * scale_hp
 	speed = float(kind.speed) * scale_speed
@@ -77,9 +83,10 @@ func setup(config: Dictionary, boss_of: InvasionDirector, at: Vector3, scale_hp:
 	model.rotation.y = float(kind.get("yaw", PI))   # the models face +Z, the body forward is -Z
 	add_child(model)
 	if kind.has("dress"):
-		HogFolk.dress(model, kind.dress)
+		posture = HogFolk.dress(model, kind, self)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		mesh.visibility_range_end = 150.0
+		if mesh.visibility_range_end == 0.0:     # a hog's moving parts already stop where its still mesh takes over
+			mesh.visibility_range_end = 150.0
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var players := model.find_children("*","AnimationPlayer",true,false)
 	anim = players.front() if not players.is_empty() else null
@@ -98,6 +105,7 @@ func ride(steed: InvasionAlien) -> void:
 	mount = steed
 	add_collision_exception_with(steed)
 	steed.add_collision_exception_with(self)
+	seat = BACK * float(steed.kind.scale)
 	set_mounted(true)
 
 # In the saddle only the rider's upper body can be hit: the rest is behind the steed.
@@ -109,14 +117,32 @@ func set_mounted(on: bool) -> void:
 	var tall := float(kind.height)
 	shape.radius = 0.36 if on else float(kind.radius)
 	shape.height = 0.95 if on else tall
-	hull.position.y = 1.38 if on else tall * 0.5
+	hull.position.y = seat - SADDLE + 0.45 if on else tall * 0.5
+	if posture != null:
+		_seat()
 	clip = ""
+
+# Down into the saddle, and back to their own feet.
+func _seat() -> void:
+	var hips := float(model.get_meta("hips", 0.9)) * float(kind.scale)
+	if mounted:
+		var bob := 0.0
+		if is_instance_valid(mount) and mount.model != null and mount.kind.has("built"):
+			bob = mount.model.position.y
+			ride_stride = mount.model.stride if mount.velocity.length_squared() > 1.0 else 0.0
+		else:
+			ride_stride = ride_stride + 0.15 if velocity.length_squared() > 1.0 else 0.0
+		model.position = Vector3(0.0, seat - SADDLE - hips + bob + 0.06, 0.2)
+	else:
+		model.position = Vector3(0.0, float(kind.lift), 0.0)
 
 # The steed does the walking; the rider only swings at whoever it passes.
 func _ride(delta: float) -> void:
 	global_position = mount.global_position + Vector3.UP * SADDLE
 	rotation.y = mount.rotation.y
 	velocity = mount.velocity
+	if posture != null:
+		_seat()
 	cooldown = maxf(0.0, cooldown - delta)
 	hit_left = maxf(0.0, hit_left - delta)
 	var target: Vector3 = director.target_point_for(self)
@@ -183,6 +209,8 @@ func civilian_hurt(amount: float, _origin: Vector3, head: bool = false) -> void:
 func _recoil(killing: bool) -> void:
 	if model.has_method("flinch"):
 		model.flinch()
+	if posture != null:
+		posture.struck = 0.3
 	if not killing and str(kind.id).begins_with("hog_"):
 		HogFolk.squeal(self, false)
 
@@ -197,7 +225,7 @@ func _die() -> void:
 	set_mounted(false)    # a dead rider drops off
 	mount = null
 	clip = ""
-	_play("death", 1.0, 0.08)
+	_play("death", 1.7 if posture != null else 1.0, 0.08)
 	_topple()
 	director.note_death(self)
 	clean = 4.0 if not kind.clips.death.is_empty() else 1.8
@@ -348,6 +376,8 @@ func net_step(delta: float) -> void:
 		motion_time += delta
 		model.position.y = 0.09 * sin(motion_time * 4.0)
 	set_mounted(net_flags & 4 != 0)
+	if mounted and posture != null:
+		_seat()
 	if mounted and not net_flags & 1:
 		_play("idle")
 		return
@@ -378,7 +408,7 @@ func net_die() -> void:
 	collision_mask = 1
 	velocity = Vector3.ZERO
 	clip = ""
-	_play("death", 1.0, 0.08)
+	_play("death", 1.7 if posture != null else 1.0, 0.08)
 	_topple()
 	clean = 4.0 if not kind.clips.death.is_empty() else 1.8
 	if anim and kind.clips.get("death", "") != "" and anim.has_animation(kind.clips.death):
@@ -389,7 +419,7 @@ func net_die() -> void:
 func _topple() -> void:
 	if not kind.has("built"):
 		return
-	model.set_process(false)
+	model.die()
 	var over := create_tween().set_parallel()
 	over.tween_property(model, "rotation:z", PI / 2 * (1.0 if randf() < 0.5 else -1.0), 0.35)
 	over.tween_property(model, "position:y", 0.45 * float(kind.scale), 0.35)

@@ -256,6 +256,16 @@ Recorded but not authorised:
 - **Not done:** frame rate not re-measured since zombie density went up and the hogs got new meshes; none of
   this has had a hands-on playtest; extra storytelling props in the Bayou; bosses and special waves.
 
+- **Bayou enemy art (2026-12-26):** the old family was one orange-overalled body under a smooth pink toy pig
+  head, repeated, and the hogs were pink, red-eyed and all one shape. Now: ten built faces over varied bodies with
+  their own postures and twitches, seven boar variants with a saddle for steeds, riders seated on the saddle,
+  hog deaths that fold, and made voices. All of it is real-time 3D; the game has no sprites.
+  Sheet: `docs/bayou/enemies_before_after.jpg`. `hog_check` 26/0, invasion 22/0, invasion_net 22/0,
+  `invasion_maps` (18) 0 failed, swarm 22/0, zombie_vice 31/0.
+  Frame rate with 30/60/90/130 hogs at 1280x720, two runs each: 131/101/74/51 before, 127/84/56/45 after.
+  Seen at night and in SHADOW FOG only (the Bayou has no day or rain). Not hand-played, voices not heard.
+  Still weak: a rider on a mangy steed is lost among its bristles; boar teeth read as separate pegs.
+
 ## 15. Limits of this audit
 
 No hands-on play, no live two-machine room, no frame-rate figures, and arenas judged from fixed viewpoints. Survey

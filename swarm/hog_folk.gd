@@ -1,9 +1,11 @@
 extends RefCounted
 # HOGPOCALYPSE NOW!: who comes out of the swamp. The waves themselves are the Invasion's
 # (invasion.gd); this is its roster for Bayou Butchery: feral hogs, the big tuskers, and the family,
-# the zombie set's working folk with a pig's head on them.
+# the dead's bodies remade (mutant.gd, mutant_pose.gd).
 
 const HogModel := preload("res://hog_model.gd")
+const Mutant := preload("res://swarm/mutant.gd")
+const Posture := preload("res://swarm/mutant_pose.gd")
 
 const NO_CLIPS := {"idle": "", "walk": "", "run": "", "attack": "", "death": "", "hit": ""}
 const FOLK_CLIPS := {"idle": "idle", "walk": "walk", "run": "stride", "attack": "attack", "death": "death", "hit": "hit"}
@@ -49,6 +51,23 @@ static func info(name: String) -> Dictionary:
 		kind.yaw = 0.0    # this model's nose is already forward
 	return kind
 
+## Settles which of the family, or which sort of hog, this one is (kind.look, the same everywhere).
+static func cast(kind: Dictionary) -> void:
+	if not kind.has("look"):
+		kind.look = randi()
+	var look := int(kind.look)
+	if kind.get("built", "") == "hog":
+		var sorts: Array = [HogModel.BOAR, HogModel.BOAR, HogModel.SICK, HogModel.SQUEALER, HogModel.BOAR, HogModel.ROTBACK,
+			HogModel.SICK, HogModel.SQUEALER, HogModel.WRONG]
+		match kind.id:
+			"hog_tusker": sorts = [HogModel.TUSKER, HogModel.TUSKER, HogModel.TUSKER, HogModel.MOTHER]
+			"hog_steed": sorts = [HogModel.BOAR, HogModel.BOAR, HogModel.SICK, HogModel.ROTBACK]
+			"hog_warsteed": sorts = [HogModel.TUSKER]
+		kind.sort = sorts[posmod(look, sorts.size())]
+		return
+	kind.who = Mutant.who(kind.id, posmod(look, 1 << 30))
+	kind.path = Mutant.ART % Mutant.CAST[kind.who].body
+
 ## The imported bodies bring their own clip table and stride speeds; fit them to the director's names.
 static func fit(kind: Dictionary) -> void:
 	var clips: Dictionary = kind.clips.duplicate()
@@ -56,7 +75,13 @@ static func fit(kind: Dictionary) -> void:
 		if not clips.has(key):
 			clips[key] = ""
 	var running: bool = float(kind.speed) > float(kind.run_above)
-	var gait := "stride" if running else "walk"
+	# Each of them has their own way of walking.
+	var walk: String = Mutant.CAST[kind.who].walk if kind.has("who") else "walk"
+	if clips.has(walk):
+		clips.walk = clips[walk]
+	else:
+		walk = "walk"
+	var gait := "stride" if running else walk
 	clips.run = clips.get("stride", "") if running else ""
 	var natural := float(kind.get("speeds", {}).get(gait, 0.0))
 	if natural > 0.1:
@@ -86,17 +111,108 @@ static func build(kind: Dictionary) -> Node3D:
 	if kind.get("built", "") != "hog":
 		return null
 	var hog: Node3D = HogModel.new()
-	hog.variant = randi_range(1, 3)
+	hog.variant = int(kind.get("sort", HogModel.BOAR))
+	hog.saddled = kind.id in ["hog_steed", "hog_warsteed"]
 	if kind.get("armour", false):
-		var iron := _flat(Color("4a4440"), 0.35)
-		iron.metallic = 0.7
-		var box := BoxMesh.new()
-		box.size = Vector3.ONE
-		_part(hog, "BrowPlate", box, iron, Vector3(0, 1.12, -0.92), Vector3(0.5, 0.3, 0.08), Vector3(-0.5, 0, 0))
+		var iron := _flat(Color("33180e"), 0.42)
+		iron.metallic = 0.75
+		var plate := CylinderMesh.new()
+		plate.top_radius = 0.5
+		plate.bottom_radius = 0.5
+		plate.height = 1.0
+		plate.radial_segments = 7
+		_part(hog, "BrowPlate", plate, iron, Vector3(0, 1.17, -0.95), Vector3(0.3, 0.035, 0.26), Vector3(1.05, 0, 0))
 		for d in [-1.0, 1.0]:
-			_part(hog, "Flank", box, iron, Vector3(d * 0.48, 0.86, -0.3), Vector3(0.07, 0.34, 0.62), Vector3(0, 0, d * 0.18))
-			_part(hog, "Haunch", box, iron, Vector3(d * 0.4, 0.86, 0.52), Vector3(0.06, 0.3, 0.36), Vector3(0, 0, d * 0.15))
+			_part(hog, "Flank", plate, iron, Vector3(d * 0.49, 0.84, -0.34), Vector3(0.38, 0.035, 0.46), Vector3(0, 0, PI / 2 + d * 0.2))
+			_part(hog, "Haunch", plate, iron, Vector3(d * 0.36, 0.82, 0.52), Vector3(0.26, 0.03, 0.3), Vector3(0, 0, PI / 2 + d * 0.16))
 	return hog
+
+# ---------------------------------------------------------------- voices
+
+static var _voices := {}
+static var _speak_in := 2.0
+
+# A short made sound: "snort", "breath", "cackle", "mutter" or "grunt".
+static func _voice(name: String) -> AudioStreamWAV:
+	if _voices.has(name):
+		return _voices[name]
+	var rate := 11025
+	var long: float = {"snort": 0.5, "breath": 1.3, "cackle": 1.2, "mutter": 1.5, "grunt": 0.45}[name]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = name.hash()
+	var data := PackedByteArray()
+	data.resize(int(long * rate) * 2)
+	var phase := 0.0
+	var soft := 0.0
+	for i in int(long * rate):
+		var at := float(i) / rate
+		var t := at / long
+		var v := 0.0
+		var hiss := rng.randf_range(-1.0, 1.0)
+		match name:
+			"snort":
+				soft = lerpf(soft, hiss, 0.3)
+				phase += TAU * 58.0 / rate
+				v = soft * (0.6 + 0.6 * maxf(0.0, sin(phase))) * pow(maxf(0.0, sin(at / 0.25 * PI)), 2.0) * 1.3
+			"breath":
+				soft = lerpf(soft, hiss, 0.07)
+				var draw := maxf(0.0, sin(t * PI * 2.0))
+				v = soft * (draw * 2.4 + maxf(0.0, -sin(t * PI * 2.0)) * 1.5) * (0.75 + 0.25 * sin(at * 71.0))
+			"cackle":
+				# Ha, ha, ha: each one higher than it should be, and lower than the last.
+				var beat := fmod(at, 0.17) / 0.17
+				phase += TAU * (330.0 - t * 140.0 + sin(at * 23.0) * 25.0) / rate
+				v = clampf(sin(phase) * 1.6 + sin(phase * 2.0) * 0.7 + sin(phase * 3.0) * 0.4, -1.0, 1.0) * maxf(0.0, sin(beat * PI)) * (1.0 - t * 0.5) * 0.6
+			"mutter":
+				phase += TAU * (105.0 + sin(at * 9.0) * 22.0 + sin(at * 3.7) * 30.0) / rate
+				var word := maxf(0.0, sin(at * 17.0 + sin(at * 5.0) * 3.0))
+				v = (sin(phase) + sin(phase * (2.5 + sin(at * 11.0))) * 0.55 + hiss * 0.12) * word * 0.5 * sin(t * PI)
+			"grunt":
+				phase += TAU * lerpf(150.0, 75.0, t) / rate
+				v = clampf(sin(phase) * 2.2 + hiss * 0.4, -1.0, 1.0) * sin(t * PI) * 0.75
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 22000.0))
+	var made := AudioStreamWAV.new()
+	made.format = AudioStreamWAV.FORMAT_16_BITS
+	made.mix_rate = rate
+	made.data = data
+	_voices[name] = made
+	return made
+
+## Now and then one of those near you makes itself heard. One at a time, however many there are.
+static func chatter(director, delta: float) -> void:
+	_speak_in -= delta
+	if _speak_in > 0.0:
+		return
+	_speak_in = randf_range(0.7, 2.2)
+	var here: Vector3 = director.game.player.global_position
+	var near: Array = director.aliens.filter(func(a): return is_instance_valid(a) and a.alive and a.global_position.distance_squared_to(here) < 45.0 * 45.0)
+	if near.is_empty():
+		return
+	var who: Node3D = near.pick_random()
+	var names: Array = ["snort", "grunt", "breath", "snort"]
+	if not who.kind.has("built"):
+		names = ["mutter", "cackle", "breath", "mutter"]
+	var player := AudioStreamPlayer3D.new()
+	player.stream = _voice(names.pick_random())
+	player.bus = "SFX"
+	player.max_distance = 48.0
+	player.unit_size = 5.0
+	player.volume_db = -3.0
+	player.pitch_scale = randf_range(0.72, 1.18) * (0.75 if who.kind.get("heavy", false) else 1.0)
+	player.autoplay = true
+	player.finished.connect(player.queue_free)
+	who.add_child(player)
+	player.position = Vector3.UP * float(who.kind.height) * 0.8
+
+## Builds every face and hide before the first wave, so none of them costs a stutter mid-fight.
+static func prepare(director) -> void:
+	for who: String in Mutant.CAST:
+		Mutant._face(Mutant.CAST[who].face)
+	for sort in range(HogModel.BOAR, HogModel.SQUEALER + 1):
+		if not HogModel.cache.has("v%d" % sort):
+			HogModel._make(sort)
+	for name in ["snort", "breath", "cackle", "mutter", "grunt"]:
+		_voice(name)
 
 static var _thuds: AudioStreamWAV
 static var _cries: Array = []
@@ -180,8 +296,6 @@ static func _flat(colour: Color, rough := 0.7, glow := 0.0) -> StandardMaterial3
 		mat.emission_energy_multiplier = glow
 	return mat
 
-static var _head := {}
-
 static func _part(parent: Node3D, key: String, mesh: Mesh, mat: Material, at: Vector3, size := Vector3.ONE, turn := Vector3.ZERO) -> void:
 	var drawn := MeshInstance3D.new()
 	drawn.name = key
@@ -190,121 +304,51 @@ static func _part(parent: Node3D, key: String, mesh: Mesh, mat: Material, at: Ve
 	drawn.transform = Transform3D(Basis.from_euler(turn) * Basis.from_scale(size), at)
 	parent.add_child(drawn)
 
-# A pig's head, built once (and once diseased), facing +Z as the imported bodies do.
-static func _pig_head(sick := false) -> Node3D:
-	if _head.is_empty():
-		var ball := SphereMesh.new()
-		ball.radius = 0.5
-		ball.height = 1.0
-		ball.radial_segments = 12
-		ball.rings = 7
-		var tube := CylinderMesh.new()
-		tube.top_radius = 0.5
-		tube.bottom_radius = 0.5
-		tube.height = 1.0
-		tube.radial_segments = 12
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.02
-		cone.bottom_radius = 0.5
-		cone.height = 1.0
-		cone.radial_segments = 6
-		_head = {"ball": ball, "tube": tube, "cone": cone, "skin": _flat(Color("8f584a"), 0.6), "snout": _flat(Color("74423a"), 0.4),
-			"dark": _flat(Color("170b09"), 0.5), "eye": _flat(Color("ffcf1a"), 0.2, 2.4), "tusk": _flat(Color("d8cca4"), 0.35),
-			"milky": _flat(Color("9fb385"), 0.2, 1.1), "red": _flat(Color("c01408"), 0.2, 2.0), "raw": _flat(Color("5c0d0b"), 0.25)}
-	var key := "sick" if sick else "whole"
-	if not _head.has(key):
-		_head[key] = _merge_head(sick)
-	var head := MeshInstance3D.new()
-	head.name = "PigHead"
-	head.mesh = _head[key]
-	head.visibility_range_end = 120.0
-	return head
-
-# Thirteen small shapes in five colours, as one mesh.
-static func _merge_head(sick: bool) -> ArrayMesh:
-	var head := Node3D.new()
-	var h := _head
-	_part(head, "Skull", h.ball, h.skin, Vector3(0, 0.02, 0), Vector3(0.36, 0.35, 0.34))
-	_part(head, "Jowls", h.ball, h.skin, Vector3(0, -0.08, 0.05), Vector3(0.34, 0.2, 0.3))
-	_part(head, "Muzzle", h.tube, h.snout, Vector3(0, -0.035, 0.19), Vector3(0.16, 0.14, 0.14), Vector3(PI / 2, 0, 0))
-	for d in [-1.0, 1.0]:
-		_part(head, "Nostril", h.ball, h.dark, Vector3(d * 0.035, -0.03, 0.262), Vector3(0.036, 0.05, 0.02))
-		var eye: Material = h.eye if not sick else (h.milky if d < 0.0 else h.red)
-		_part(head, "Eye", h.ball, eye, Vector3(d * 0.082, 0.055, 0.15), Vector3(0.052 if sick and d < 0.0 else 0.042, 0.04 if sick and d < 0.0 else 0.03, 0.03))
-		var torn: bool = sick and d > 0.0
-		_part(head, "Ear", h.cone, h.skin, Vector3(d * 0.165, 0.15 if torn else 0.185, -0.02), Vector3(0.13, 0.11 if torn else 0.22, 0.05), Vector3(0.25, 0, -d * (1.1 if torn else 0.65)))
-		_part(head, "Tusk", h.cone, h.tusk, Vector3(d * 0.085, -0.075, 0.21), Vector3(0.035, 0.1, 0.035), Vector3(0.2, 0, -d * 0.35))
-	if sick:
-		# The face opened down one side, and growths over the crown.
-		_part(head, "Gash", h.ball, h.raw, Vector3(0.11, 0.0, 0.12), Vector3(0.05, 0.14, 0.07), Vector3(0, 0, 0.5))
-		_part(head, "Growth", h.ball, h.raw, Vector3(-0.1, 0.15, 0.06), Vector3(0.09, 0.07, 0.09))
-		_part(head, "Growth", h.ball, h.snout, Vector3(-0.15, 0.08, 0.05), Vector3(0.1, 0.1, 0.09))
-	var tools := {}
-	for drawn: MeshInstance3D in head.get_children():
-		var paint: Material = drawn.material_override
-		if not tools.has(paint):
-			tools[paint] = SurfaceTool.new()
-			tools[paint].begin(Mesh.PRIMITIVE_TRIANGLES)
-		tools[paint].append_from(drawn.mesh, 0, drawn.transform)
-	var whole := ArrayMesh.new()
-	for paint in tools:
-		tools[paint].commit(whole)
-		whole.surface_set_material(whole.get_surface_count() - 1, paint)
-	head.free()
-	return whole
-
-# The bodies are the dead's; a warm wash takes the grave colour off them.
-static var _tinted := {}
-
-static func _warm(model: Node3D) -> void:
-	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		for i in mesh.mesh.get_surface_count():
-			var paint := mesh.get_active_material(i) as BaseMaterial3D
-			if paint == null:
-				continue
-			if not _tinted.has(paint):
-				var warm: BaseMaterial3D = paint.duplicate()
-				warm.albedo_color = paint.albedo_color * Color(1.0, 0.68, 0.55)
-				_tinted[paint] = warm
-			mesh.set_surface_override_material(i, _tinted[paint])
-
-## Puts the family face on an imported body. Its bones are Mixamo's.
-static func dress(model: Node3D, style: String) -> void:
-	_warm(model)
-	var found := model.find_children("*", "Skeleton3D", true, false)
-	if found.is_empty():
-		return
-	var skeleton: Skeleton3D = found[0]
-	var bone := skeleton.find_bone("mixamorig_Head")
-	if bone < 0:
+# An oil lantern swinging from a fist.
+static func _lantern(skeleton: Skeleton3D) -> void:
+	var hand := skeleton.find_bone("mixamorig_LeftHand")
+	if hand < 0:
 		return
 	var hold := BoneAttachment3D.new()
-	hold.bone_name = "mixamorig_Head"
+	hold.bone_name = "mixamorig_LeftHand"
 	skeleton.add_child(hold)
-	# Undo whatever the importer scaled the skeleton and bone by, then size in metres.
-	var up: Node3D = skeleton
-	var scaled := skeleton.get_bone_global_rest(bone).basis
-	while up != model:
-		scaled = up.transform.basis * scaled
-		up = up.get_parent()
-	var rest := scaled.orthonormalized()
-	var head := _pig_head(randf() < 0.5)
-	var shrink := 1.0 / maxf(0.0001, scaled.get_scale().x)
-	var size := 1.1 if style == "butcher" else 0.92 if style == "walker" else 0.86
-	# Upright and forward in the rest pose, sitting where the human head's middle is.
-	head.transform = Transform3D(rest.inverse().scaled(Vector3.ONE * shrink * size), rest.inverse() * Vector3(0, 0.11, 0.02) * shrink)
-	hold.add_child(head)
-	if style == "lantern":
-		var glass := _flat(Color("ffb347"), 0.3, 3.0)
-		var box := BoxMesh.new()
-		box.size = Vector3.ONE
-		_part(model, "Lantern", box, glass, Vector3(0.42, 1.25, 0.18), Vector3(0.14, 0.2, 0.14))
-		var light := OmniLight3D.new()
-		light.position = Vector3(0.42, 1.3, 0.25)
-		light.light_color = Color("ff9b35")
-		light.light_energy = 1.6
-		light.omni_range = 7.0
-		light.distance_fade_enabled = true
-		light.distance_fade_begin = 45.0
-		light.distance_fade_length = 15.0
-		model.add_child(light)
+	var hung := Node3D.new()
+	var rest := skeleton.get_bone_global_rest(hand)
+	hung.transform = Transform3D(rest.basis.orthonormalized().inverse(), Vector3(0, 0.07, 0))
+	hold.add_child(hung)
+	var iron := _flat(Color("17120d"), 0.45)
+	var glass := _flat(Color("d97b1f"), 0.3, 1.6)
+	var tube := CylinderMesh.new()
+	tube.height = 1.0
+	tube.top_radius = 0.5
+	tube.bottom_radius = 0.5
+	tube.radial_segments = 8
+	_part(hung, "Wire", tube, iron, Vector3(0, -0.06, 0), Vector3(0.008, 0.12, 0.008))
+	_part(hung, "Cap", tube, iron, Vector3(0, -0.13, 0), Vector3(0.1, 0.03, 0.1))
+	_part(hung, "Glass", tube, glass, Vector3(0, -0.19, 0), Vector3(0.07, 0.09, 0.07))
+	_part(hung, "Foot", tube, iron, Vector3(0, -0.25, 0), Vector3(0.11, 0.035, 0.11))
+	var light := OmniLight3D.new()
+	light.position = Vector3(0, -0.19, 0)
+	light.light_color = Color("ff9b35")
+	light.light_energy = 1.4
+	light.omni_range = 6.5
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 45.0
+	light.distance_fade_length = 15.0
+	hung.add_child(light)
+
+## Makes one of the family out of an imported body. Returns the node that holds them in their pose.
+static func dress(model: Node3D, kind: Dictionary, alien: Node3D) -> Node:
+	Mutant.dress(model, kind.who)
+	var found := model.find_children("*", "Skeleton3D", true, false)
+	if found.is_empty():
+		return null
+	var posture := Posture.new()
+	posture.alien = alien
+	posture.pose = Mutant.CAST[kind.who].pose
+	posture.jaw = model.get_meta("jaw", null)
+	posture.clock = randf() * 20.0
+	found[0].add_child(posture)
+	if kind.get("dress", "") == "lantern":
+		_lantern(found[0])
+	return posture

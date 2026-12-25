@@ -124,9 +124,11 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - `bayou_poopies.gd` is the central restaurant and hog farm (the parody name is the one `BRAND` constant), `bayou_places.gd` the homestead, processing barn, chapel, fishing camp, levee and roadside, `bayou_flora.gd` the swamp, `bayou_butchery_live.gd` air, lamps and sound. Portraits come from `tools/make_bayou_art.py`.
 - The hogfolk hunt people to cook them. Keep all of it non-sexual.
 - Trees keep off dry ground, boardwalks and the levee top (`_room`). Check with `ONLY=18` `tools/arena_check.gd`.
-- HOGPOCALYPSE NOW! is the Invasion run on this map (its own entry on the Swarms page): `swarm/hog_folk.gd` is its roster, feral hogs and tuskers from `hog_model.gd` and pig-headed zombie-set bodies. Waves, down and co-op are `invasion.gd`'s. Check with `ONLY=18` `tools/invasion_maps_check.gd`.
+- HOGPOCALYPSE NOW! is the Invasion run on this map (its own entry on the Swarms page): `swarm/hog_folk.gd` is its roster, boars from `hog_model.gd` and the family, mutated people built over the zombie-set bodies. Waves, down and co-op are `invasion.gd`'s. Check with `ONLY=18` `tools/invasion_maps_check.gd`.
 - Hogback cavalry (from wave 2): a rider and its steed are two `InvasionAlien`s (`ride`, `set_mounted`, `_dismount`), each with its own health; the survivor carries on. Check with `tools/hog_check.gd`.
-- Not built yet: hunter (ranged) riders, bosses, special waves, the supper bell's sound and lights, voices. The airboats are scenery, and there are no alligators, generator or flood.
+- Enemy art: `swarm/mutant.gd` (faces and cast: who wears which body), `mutant_pose.gd` (posture, twitch, riding, attack, hit), `flesh.gd` (the mesh builder). A look is picked from the enemy's number, so every machine draws the same one. Never edit the `zombie_art/*.scn` files for it; zombie mode shares them. Voices are made in code in `hog_folk.gd` (`chatter`, one at a time). Pictures: `tools/hog_art_shot.gd` (`--screen 1`); before and after in `docs/bayou/enemies_before_after.jpg`.
+- A blanket `visibility_range_end` on an enemy's meshes must leave a hog's moving parts alone, or they are drawn over its still mesh at range.
+- Not built yet: hunter (ranged) riders, bosses, special waves, the supper bell's sound and lights. The airboats are scenery, and there are no alligators, generator or flood.
 
 **Sky and horizon** (every outdoor arena) is `horizon/`. See [docs/horizon/README.md](docs/horizon/README.md).
 - Each map's sky, far scenery (ranges, coasts, a far city, works, islands) and background life (aircraft, ships, trains, birds, searchlights) are a profile in `horizon/profiles.gd`. `sky/air.gd` attaches them one frame after the arena is built.
@@ -318,7 +320,7 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - **Both swarm modes get their numbers from `swarm/population.gd`**: each arena's walkable floor (measured by `tools/arena_survey.gd`; run it again after a map grows) and the number of players, about ×2 for two and ×3 for three. Don't put enemy counts or caps back into per-map tables.
 - `swarm/loot.gd` is what the dead leave and what is put down between waves. A drop is decided by the match and the enemy's number, so every machine finds its own copy and nothing is sent.
 - Breaks are sized by the arena (`Rally.rest_time`, 18-45 s). Enter (`next_wave`) skips a break alone; in a room it readies you up, and the wave comes early when everyone has.
-- The bayou's hogs are `HogModel.variant` 1-3 (mud, mange, growths); 0 is the hellhog with fire in its hide.
+- The bayou's hogs are `HogModel.variant` 1-7 (boar, sick, rotback, tusker, mother, wrong, squealer); 0 is the hellhog with fire in its hide.
 - Check with `tools/swarm_check.gd`.
 
 ## Breakable props

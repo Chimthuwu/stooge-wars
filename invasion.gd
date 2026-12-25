@@ -132,6 +132,7 @@ func begin() -> void:
 	roster = HogFolk.new() if hogs() else Roster.new(KINDS)
 	loot = Loot.new(game)
 	supplied = 0
+	if hogs(): HogFolk.prepare(self)
 	no_spot = 0
 	field_left = 0.0
 	grace = 0.0
@@ -471,6 +472,7 @@ func tick(delta: float) -> void:
 	grace = maxf(0, grace - delta)
 	if loot: loot.tick(delta)
 	if is_instance_valid(chart): chart.tick(delta)
+	if hogs(): HogFolk.chatter(self, delta)
 	if phase == "break" and supplied != wave:
 		supplied = wave
 		_resupply()
@@ -716,6 +718,9 @@ func _spawn_one() -> void:
 		game._feedback("SADDLE UP, BOYS!", 2.5, 3)
 
 func _add(kind: Dictionary, at: Vector3, growth: float, quick: float, target: int) -> InvasionAlien:
+	if HogFolk.KINDS.has(kind.get("id", "")) and not kind.has("look") and game.mp.connected():
+		kind = kind.duplicate()
+		kind.look = next_net_id
 	var alien := InvasionAlien.new()
 	game.arena_root.add_child(alien)
 	alien.setup(kind, self, at, growth, quick)
@@ -1002,6 +1007,8 @@ func net_apply(m: Dictionary, stamp_ms: int) -> void:
 
 func _net_spawn(id: int, kind_name: String, packed) -> InvasionAlien:
 	var kind: Dictionary = HogFolk.info(kind_name) if HogFolk.KINDS.has(kind_name) else KINDS.get(kind_name, _fallback_kind(kind_name))
+	if HogFolk.KINDS.has(kind_name):
+		kind.look = id
 	var alien := InvasionAlien.new()
 	game.arena_root.add_child(alien)
 	alien.setup(kind, self, mp_vector(packed), 1.0, 1.0)
