@@ -18,7 +18,7 @@ const WATER := -0.3
 const BED := -0.75           # deep enough to wade, never to drown
 const LEVEE := 5.0
 const LEVEE_Z := -92.0
-const TOXIC := -0.42         # feet below this are in the poison (the water's edge is safe)
+const TOXIC := -0.32         # feet under the surface are in the poison (the dry edge is safe)
 
 # Ways in through the poisoned water, for the swarm only: each is waded from out in the swamp to the
 # island. Trees are kept off them.

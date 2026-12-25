@@ -2618,7 +2618,7 @@ func _build_arena() -> void:
 	ramps.assign(arena_info.get("ramps", []))
 	teleports.assign(arena_info.get("teleports", []))
 	teleport_cooldown = 0.0
-	built_vehicles = mp.vehicles_on
+	built_vehicles = _vehicles_wanted(arena_choice)
 	riding.build(arena_info)
 	destruction = Destruction.new()
 	destruction.name = "Destruction"
@@ -3710,6 +3710,7 @@ func _go_to_menu() -> void:
 	if not mp.connected(): mp.zombie = false
 	invasion.restore_bots()
 	invasion.stop()
+	hunting = false
 	_clear_retro()
 	if not offline_map.is_empty():
 		offline_map.clear()
@@ -3858,6 +3859,11 @@ func _set_volume(value: float) -> void:
 
 var loading_match := false
 var built_vehicles := false
+var hunting := false        # a solo Invasion is being started or played
+
+# HOGPOCALYPSE is fought on foot: no vehicles on the bayou while the swarm has it.
+func _vehicles_wanted(index: int) -> bool:
+	return mp.vehicles_on and not (index == MapCatalog.BAYOU and (hunting or (mp.connected() and mp.coop)))
 
 # Whether the arena page's GRAPPLE switch applies to what is being built: an ordinary arena match.
 func _grapple_switched() -> bool:
@@ -3893,13 +3899,15 @@ func _start_match() -> void:
 		target = Racing.Circuits.entry(int(race.config.track)).map
 		mp.vehicles_on = true
 		mp.park_survival = false
-	var vehicles: bool = mp.vehicles_on
+	hunting = invading
+	var asked: bool = mp.vehicles_on
+	var vehicles: bool = _vehicles_wanted(target)
 	var room_id: int = mp.my_id
 	if target != built_choice or (MapCatalog.has_vehicles(target) and vehicles != built_vehicles):
 		screen.open("loading", "", MapCatalog.name_of(target))
 		await get_tree().process_frame
 		await get_tree().process_frame
-		if screen.page != "loading" or (setup and not mp.zombie and screen.selection() != target) or vehicles != mp.vehicles_on or room_id != mp.my_id or not mp.can_start():
+		if screen.page != "loading" or (setup and not mp.zombie and screen.selection() != target) or asked != mp.vehicles_on or room_id != mp.my_id or not mp.can_start():
 			if invading: invasion.restore_bots()
 			loading_match = false
 			if screen.page == "loading": screen.open("play")

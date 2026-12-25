@@ -133,7 +133,7 @@ func _blast(at: Vector3, by: int, occupants: Array) -> void:
 # Called by game._build_arena with the new arena's info.
 func build(info: Dictionary) -> void:
 	forget()
-	if not info.has("vehicle_spawns") or info.vehicle_spawns.is_empty() or not mp.vehicles_on:
+	if not info.has("vehicle_spawns") or info.vehicle_spawns.is_empty() or not game._vehicles_wanted(game.arena_choice):
 		return
 	if not ResourceLoader.exists(VEHICLES_PATH):
 		push_warning("Vehicles are missing from this build")

@@ -139,6 +139,32 @@ func run():
 			break
 	check(deepest < info.toxic_y and wader.health == health, "a hog wades in unharmed")
 	check(wader.global_position.distance_to(g.player.global_position) < 4.0, "and reaches you (%.1f m short, at %v)" % [wader.global_position.distance_to(g.player.global_position), wader.global_position])
+	check(g.riding.manager == null, "no vehicles in the hogpocalypse")
+	# Wherever the water shows, standing in it hurts: sweep the whole map for its floor.
+	var dry_in_water := 0
+	var shallow := Vector3.INF
+	var x := -118.0
+	while x <= 118.0:
+		var z := -114.0
+		while z <= 114.0:
+			var down = space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 3.0, z), Vector3(x, -3.0, z), 1))
+			if down and down.position.y < -0.33:
+				if down.position.y >= info.toxic_y:
+					dry_in_water += 1
+				if down.position.y > -0.4 and shallow == Vector3.INF:
+					shallow = down.position
+			z += 4.0
+		x += 4.0
+	check(dry_in_water == 0 and shallow != Vector3.INF, "no stretch of visible water is safe (%d spots)" % dry_in_water)
+	wader.civilian_hurt(99999.0, g.player.position)
+	g.player.global_position = shallow + Vector3.UP * 0.05
+	g.player.velocity = Vector3.ZERO
+	g.health = 100
+	inv.grace = 0.0
+	for i in 60:
+		await physics_frame
+	check(g.health < 100, "the ankle-deep edge hurts too (%d at %v)" % [g.health, g.player.global_position])
+	g.health = 100
 	# Weapons that look for bodies, rather than tracing a ray, find the swarm too.
 	wader.civilian_hurt(99999.0, g.player.position)
 	g.player.global_position = Vector3(-70, 0.3, 40)
@@ -169,4 +195,5 @@ func run():
 	check(blown.health < whole, "a grenade's blast reaches a hog (%d -> %d)" % [int(whole), int(blown.health)])
 	g._go_to_menu()
 	await physics_frame
+	check(g._vehicles_wanted(MapCatalog.BAYOU), "the arena match on the bayou keeps its vehicles")
 	finish()
