@@ -30,7 +30,9 @@ const Population = preload("res://swarm/population.gd")
 const Loot = preload("res://swarm/loot.gd")
 
 const OPENING := 6.0         # seconds before the first wave's main body arrives
-const PREP := 25.0           # seconds between waves
+const PREP := 25.0           # seconds between waves on a middling map
+var prep := PREP             # this map's
+var readied := false         # in a room: this machine has said it is ready
 const MAX_CONVERTED := 10    # risen people alive at once
 const CONVERT_PER_WAVE := 12
 const CORPSES := 40          # zombie bodies kept lying about
@@ -199,6 +201,8 @@ func begin():
 	if not provider or game.arena_choice != provider.catalog_index: return
 	provider.bind(game)
 	loot = Loot.new(game)
+	prep = Rally.rest_time(game, PREP)
+	readied = false
 	# The streets have gone dark: you come in with your torch on (F still puts it out).
 	if is_instance_valid(game.flashlight):
 		game.flashlight.visible = true
@@ -1172,6 +1176,12 @@ func tick(dt):
 		_panic_people()
 	if sound: sound.tick(dt)
 	if loot: loot.tick(dt)
+	if phase != "prep":
+		readied = false
+	elif game.mp.connected() and game.mp.authority():
+		var said := Rally.tally(game, readied)
+		if said.x >= said.y:
+			phase_left = minf(phase_left, 0.5)
 	_tumble(dt)
 	grace = maxf(0.0, grace - dt)
 	helping = 0
@@ -1349,9 +1359,16 @@ func _run_waves(dt) -> void:
 				_announce_wave()
 
 # The prep time is for getting ready. Whoever runs the outbreak can call the next wave early.
+## Enter between waves: on your own the next one comes now; in a room it comes when everyone is ready.
 func hurry() -> void:
-	if active and phase == "prep" and game.mp.authority():
+	if not active or phase != "prep":
+		return
+	if not game.mp.connected():
 		phase_left = minf(phase_left, 0.5)
+		return
+	readied = not readied
+	var said := Rally.tally(game, readied)
+	game._feedback("%s  —  %d OF %d" % ["READY" if readied else "NOT READY", said.x, said.y], 2.0, 2)
 
 func _announce_wave() -> void:
 	var from := ""
@@ -1368,7 +1385,7 @@ func _announce_wave() -> void:
 
 func _end_wave() -> void:
 	phase = "prep"
-	phase_left = PREP
+	phase_left = prep
 	hunting = false
 	game._feedback("WAVE %d SURVIVED  —  RESUPPLY" % wave, 3.5, 3)
 	if sound: sound.wave_ends(wave)
@@ -1524,7 +1541,7 @@ func receive(m, from):
 		lives_total = int(w[5])
 		if wave != was and was != 0 and phase == "wave":
 			_announce_wave()
-		if phase == "prep" and was == wave and phase_left > PREP - 1.0 and _supplied != wave:
+		if phase == "prep" and was == wave and phase_left > prep - 1.0 and _supplied != wave:
 			_supplied = wave
 			supply_drop()
 			_restock()

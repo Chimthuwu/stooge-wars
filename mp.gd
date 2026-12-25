@@ -840,6 +840,7 @@ func _process(delta: float) -> void:
 		"c": game.crouching, "i": _in_match(), "tm": my_team, "ms": stamp, "a": game.arena_choice,
 		"cv": MapCatalog.VERSION, "nm": game.settings.player_name,
 		"iv": inv_state,
+		"rd": int((invasion != null and invasion.active and invasion.readied) or (game.zombie.active and game.zombie.readied)),
 		"fate": game.sky_world.biome if game.sky_world else 0, "depth": game.sky_world.depths.unlocked if game.sky_world else 0,
 		"lk": outfit.slice(0, 6), "lf": outfit[6], "lx": outfit.slice(7)})
 	if authority():
@@ -1144,6 +1145,7 @@ func _receive(m: Dictionary) -> void:
 					p.team = team
 					refresh()
 				# Invasion: whether they are down, and how long their spawn protection runs.
+				p.ready = bool(m.get("rd", 0))
 				var inv_state = m.get("iv", null)
 				if inv_state is Array and inv_state.size() == 2:
 					p.down = bool(inv_state[0])

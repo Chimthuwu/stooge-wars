@@ -432,6 +432,9 @@ func _draw_invasion() -> void:
 	_text(Vector2(middle, 38), "WAVE %d" % maxi(1, inv.wave), 28, BONE, 1, digits)
 	var left: int = inv.alive_count() + inv.to_spawn
 	var line := "%d %s%s LEFT" % [left, "HOG" if inv.hogs() else "ALIEN", "" if left == 1 else "S"] if inv.phase == "fight" else ("FIRST WAVE IN %d" % ceili(inv.phase_left) if inv.phase == "ready" else "NEXT WAVE IN %d    —    ENTER WHEN READY" % ceili(inv.phase_left))
+	if inv.phase == "break" and game.mp.connected():
+		var said: Vector2i = inv.Rally.tally(game, inv.readied)
+		line += "  %d/%d" % [said.x, said.y]
 	_text(Vector2(middle, 58), line, 13, Color(BONE, 0.8), 1)
 	_text(Vector2(middle - 160, 38), "KILLS %d" % inv.kills, 15, ACID, 2)
 	_text(Vector2(middle + 160, 38), "DOWNS %d" % inv.deaths, 15, HURT)

@@ -38,7 +38,8 @@ func restore_bots() -> void:
 
 const RESPAWN := 30.0
 const FIRST_WAIT := 6.0
-const BREAK := 20.0          # time to restock and move; Enter brings the next wave early
+const BREAK := 20.0          # time to restock and move on a middling map; Enter brings the next wave early
+var readied := false          # in a room: this machine has said it is ready for the next one
 const ART := "res://invasion_art/"
 
 # Native sizes were measured in the lab (tools/invasion_asset_gallery.gd): `scale` brings the model to
@@ -485,6 +486,12 @@ func tick(delta: float) -> void:
 		_down_view(delta)
 		if down_left <= 0.0:
 			_respawn()
+	if phase != "break":
+		readied = false
+	elif game.mp.connected() and game.mp.authority():
+		var said := Rally.tally(game, readied)
+		if said.x >= said.y:
+			phase_left = minf(phase_left, 0.5)
 	if game.mp.connected() and not game.mp.authority():
 		_mirror_tick(delta)
 		return
@@ -538,7 +545,7 @@ func tick(delta: float) -> void:
 				_spawn_one()
 			if to_spawn == 0 and alive_count() == 0:
 				phase = "break"
-				phase_left = BREAK
+				phase_left = Rally.rest_time(game, BREAK)
 				if is_instance_valid(game.hud_ui):
 					game.hud_ui.announce("WAVE %d CLEARED" % wave, false)
 	# The host tells the room what the swarm is doing, twenty times a second.
@@ -671,9 +678,16 @@ func _resupply() -> void:
 				break
 
 # The break is for getting ready. Whoever runs the swarm can call the next wave early.
+## Enter between waves: on your own the next one comes now; in a room it comes when everyone is ready.
 func hurry() -> void:
-	if active and phase == "break" and (not game.mp.connected() or game.mp.authority()):
+	if not active or phase != "break":
+		return
+	if not game.mp.connected():
 		phase_left = minf(phase_left, 0.5)
+		return
+	readied = not readied
+	var said := Rally.tally(game, readied)
+	game._feedback("%s  —  %d OF %d" % ["READY" if readied else "NOT READY", said.x, said.y], 2.0, 2)
 
 func _spawn_one() -> void:
 	var kind_name: String = wave_mix[to_spawn - 1]

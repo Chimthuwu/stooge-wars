@@ -4,6 +4,7 @@ extends RefCounted
 # Every machine gets the same answer from the map alone, so a room agrees without being told.
 
 const Nav := preload("res://arena_navigation.gd")
+const Population := preload("res://swarm/population.gd")
 const OVERRIDE := {}   # map index -> Vector3, where the reckoning picks badly
 
 static func point(game) -> Vector3:
@@ -50,6 +51,21 @@ static func floor_at(game, at: Vector3, fallback: Vector3) -> Vector3:
 static func slot_spot(game, rally: Vector3, slot: int) -> Vector3:
 	var offset := Vector3(1.6, 0, 0).rotated(Vector3.UP, slot * 1.3) * (0.0 if slot == 0 else 1.0)
 	return floor_at(game, rally + offset, rally)
+
+# The breather between waves: longer where there is further to go for supplies.
+static func rest_time(game, usual: float) -> float:
+	return clampf(usual * Population.size(game.arena_choice), 18.0, 45.0)
+
+# In a room: how many have said they are ready, out of how many are playing.
+static func tally(game, mine: bool) -> Vector2i:
+	var ready := int(mine)
+	var playing := 1
+	for id in game.mp.peers:
+		var p: Dictionary = game.mp.peers[id]
+		if int(id) != game.mp.me() and p.get("playing", false) and not p.get("bot", false):
+			playing += 1
+			ready += int(p.get("ready", false))
+	return Vector2i(ready, playing)
 
 ## Puts this machine's player on the stand, looking down the longest way out.
 static func place(game, rally: Vector3) -> void:
