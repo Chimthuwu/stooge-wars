@@ -49,11 +49,12 @@ static func draw(hud, race) -> void:
 		_bar(hud, Rect2(40, size.y - 90, 228, 16), health, Color(0.25, 0.9, 0.4) if health > 0.35 else Color(1.0, 0.3, 0.2))
 		hud._text(Vector2(40, size.y - 52), "CANNON  FIRE", 17, Color.WHITE)
 		hud._text(Vector2(40, size.y - 30), "ROCKETS  %d   RIGHT CLICK" % kit.rockets, 17, Color(1.0, 0.45, 0.35) if kit.rockets > 0 else Color(0.55, 0.55, 0.55))
-		hud._text(Vector2(268, size.y - 30), "%s  BACK ON ROAD" % game.riding._key("use"), 14, Color(0.7, 0.75, 0.8), 2)
+		hud._text(Vector2(40, size.y - 140), "%s  BACK ON THE ROAD" % game.riding._key("use"), 15, Color(0.7, 0.75, 0.8))
 		if kit.shield > 0.0:
 			hud._text(Vector2(268, size.y - 100), "SHIELD %d" % ceili(kit.shield), 18, Color(0.4, 0.75, 1.0), 2)
 		if v.alive:
 			_bend_warning(hud, race, r.s, v)
+			_checkpoint(hud, race, r, v)
 
 	var mid := size.x * 0.5
 	if race.phase == "countdown":
@@ -92,6 +93,21 @@ static func _bend_warning(hud, race, s: float, v) -> void:
 			return
 		far += 8.0
 
+# The way to the next checkpoint: an arrow from where the car is pointing, and the distance by road.
+static func _checkpoint(hud, race, r: Dictionary, v) -> void:
+	if r.finish >= 0.0 or race.phase != "racing" or race.clock < 3.0:   # the controls hint has the spot till then
+		return
+	var s: float = race.state.gates[r.next]
+	var to: Vector3 = v.global_transform.affine_inverse() * race.track.at(s)
+	var angle := atan2(to.x, -to.z)
+	var at := Vector2(hud.size.x * 0.5, 56)
+	var arrow := PackedVector2Array([Vector2(0, -22), Vector2(15, 14), Vector2(0, 5), Vector2(-15, 14)])
+	for i in arrow.size():
+		arrow[i] = at + arrow[i].rotated(angle)
+	hud.draw_colored_polygon(arrow, GOLD)
+	var away := fposmod(s - float(r.s), race.track.length)
+	hud._text(at + Vector2(0, 42), "CHECKPOINT  %d M" % (int(away / 5.0) * 5), 18, Color.WHITE, 1)
+
 static func _map(hud, race, rect: Rect2) -> void:
 	hud.draw_rect(rect, PANEL)
 	var track = race.track
@@ -111,6 +127,9 @@ static func _map(hud, race, rect: Rect2) -> void:
 	var start: Vector3 = track.at(0.0)
 	hud.draw_rect(Rect2(origin + Vector2(start.x, start.z) * scale - Vector2(3, 7), Vector2(6, 14)), Color.WHITE)
 	var me: int = race.game.mp.me()
+	if race.state.racers.has(me) and race.state.racers[me].finish < 0.0:
+		var next: Vector3 = track.at(race.state.gates[race.state.racers[me].next])
+		hud.draw_arc(origin + Vector2(next.x, next.z) * scale, 7.0, 0.0, TAU, 16, Color(0.25, 0.85, 1.0), 2.5)
 	for entry in race.field:
 		var v = race.car(int(entry[0]))
 		if v == null:
