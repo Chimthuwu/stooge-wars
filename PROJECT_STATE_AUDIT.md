@@ -247,6 +247,15 @@ Recorded but not authorised:
 - **Railways:** Neon Shores has three stations and Kickflip two, with street stairs. `rail_check` (Neon) 46/0,
   `kickflip_walk` 62/0. Lowline and Vice still have one destination each.
 
+- **Swarm overhaul brief (2026-12-26):** central starts, multi-side spawns, much larger waves, shared minimap
+  and compass, compact Bayou in toxic water, sized breaks with ready-up, SHADOW FOG covering the far scenery,
+  zombie wall paint fitted to its wall, Combat Race as the only race with animals left on the road, a
+  next-checkpoint pointer, weather in Match Controls, diseased swamp hogs that flinch and squeal.
+- **Weapons:** the glaive, thumper, arc chain, sticky mines, saw and grenade/plasma blasts never reached swarm
+  aliens or hogs (nor island animals); fixed (`f58be46`), with `hog_check` throwing the glaive at real hogs.
+- **Not done:** frame rate not re-measured since zombie density went up and the hogs got new meshes; none of
+  this has had a hands-on playtest; extra storytelling props in the Bayou; bosses and special waves.
+
 ## 15. Limits of this audit
 
 No hands-on play, no live two-machine room, no frame-rate figures, and arenas judged from fixed viewpoints. Survey

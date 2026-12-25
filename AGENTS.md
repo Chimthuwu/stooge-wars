@@ -87,6 +87,8 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - **Bot navigation is capability-driven:** `arena_navigation.gd` (`nearest_node`, `route`, `route_directed`, `reachable`, `BOT_SPEED`, `BOT_STRAFE_SPEED`) is used when a map supplies both `nav_nodes` and `nav_edges`, and `bot.gd` has no map indices left. A map may also set `strict_nav_graph` with `nav_directed_edges` (Deck16's UT99 ReachSpecs, one-way drops/teleporters/lifts): bots route directed, wait for lifts (`nav_lifts`), and fall back to the undirected graph when the directed route is empty.
 - **Grapple-only collision** is `ArenaBuilder.GRAPPLE_LAYER` (bit 9) via `add_grapple_box()`; `game._toggle_grapple` raycasts `1 | GRAPPLE_LAYER`. Bridgeworks' five overhead trusses are built that way, so they hang and swing but never block a shot or a walk. Ordinary decoration stays `add_detail` and is not grappleable.
 - Guns are unlimited. Arenas put out no ammo boxes.
+- A weapon that looks for bodies instead of tracing a ray (blades, cones, chains, mines) must use `game._foes()`, which holds players, bots, zombies, swarm aliens and hogs, hellhogs and animals. A new kind of enemy goes in that list, and a new blast calls the swarms' `splash`.
+- **Match Controls** changes weather and SHADOW FOG mid-match (`mp.admin("air")`), in races and invasions too; an outbreak keeps its own. Under SHADOW FOG the far scenery is fogged out (`horizon.gd _cover`).
 - Keep arena work separate from the open world.
 - **`add_ramp` only builds a slope along Z** (it divides by `delta.z`); any slope that runs along X must use `add_ramp_x`.
 - **Ramp standards** (`ArenaBuilder.RAMP_MAX_DEGREES` 25, comfort 18, and `ramp_degrees()`): every flight in every map is registered in `arena_info.ramps` (or `arena_info.stairs`) at the heights it is actually built at, and `add_ramp`/`add_ramp_x`/`add_stairs` push a warning over 25 degrees. Two traps, both paid for: a ramp that ends inside a deck or landing finishes against its **underside** (land it on the edge), and a slab's foot is a **0.4 m wall** the player and the bots cannot step over, which is why `APRON` buries the first 0.8 m of every ramp under the floor. `add_stairs` tilts its hidden collider by the direction of travel; a fixed sign leaves half the staircases leaning the wrong way. `tools/ramp_check.gd` walks every one of them with the real controller.
@@ -315,7 +317,8 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - **Cost:** what is near the player is what costs. Invasion aliens walk on a ground ray (`InvasionAlien._glide`), coast on alternate steps when far, and hogs are one mesh past `HogModel.DETAIL`. Measured ceiling on the owner's PC: about 130 alive.
 - **Both swarm modes get their numbers from `swarm/population.gd`**: each arena's walkable floor (measured by `tools/arena_survey.gd`; run it again after a map grows) and the number of players, about ×2 for two and ×3 for three. Don't put enemy counts or caps back into per-map tables.
 - `swarm/loot.gd` is what the dead leave and what is put down between waves. A drop is decided by the match and the enemy's number, so every machine finds its own copy and nothing is sent.
-- Enter (`next_wave`) brings the next wave early; only whoever runs the swarm can.
+- Breaks are sized by the arena (`Rally.rest_time`, 18-45 s). Enter (`next_wave`) skips a break alone; in a room it readies you up, and the wave comes early when everyone has.
+- The bayou's hogs are `HogModel.variant` 1-3 (mud, mange, growths); 0 is the hellhog with fire in its hide.
 - Check with `tools/swarm_check.gd`.
 
 ## Breakable props
