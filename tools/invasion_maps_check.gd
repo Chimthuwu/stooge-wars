@@ -44,7 +44,14 @@ func run():
 			count += lane.size()
 		g.game_state = "paused"
 		g.screen.open("pause")
-		check(not g.screen.find_child("match_controls",true,false), label+" hides arena controls")
+		var controls: Node = g.screen.find_child("match_controls",true,false)
+		check(controls != null, label+" offers match controls for the weather")
+		if controls:
+			controls.pressed.emit()
+			await process_frame
+		check(g.screen.find_child("match_weather_forward",true,false) != null and not g.screen.find_child("match_bots_forward",true,false), label+" offers the weather and hides arena controls")
+		g.screen.open("pause")
+		await process_frame
 		g.screen.find_child("restart_match",true,false).pressed.emit()
 		for i in 60:
 			await physics_frame

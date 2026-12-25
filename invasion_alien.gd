@@ -163,6 +163,7 @@ func _play(key: String, rate: float = 1.0, blend: float = 0.2) -> void:
 func civilian_hurt(amount: float, _origin: Vector3, head: bool = false) -> void:
 	if not alive:
 		return
+	_recoil(health <= amount)
 	# A client does not own the aliens' health: its shot is told to the host, and the
 	# hitmarker it saw was drawn by the gun. The host's copy here is the real one.
 	if director != null and director.game.mp.connected() and not director.game.mp.authority():
@@ -178,7 +179,16 @@ func civilian_hurt(amount: float, _origin: Vector3, head: bool = false) -> void:
 		clip = ""
 		_play("hit", 1.0, 0.05)
 
+# What being shot looks and sounds like, on whoever fired.
+func _recoil(killing: bool) -> void:
+	if model.has_method("flinch"):
+		model.flinch()
+	if not killing and str(kind.id).begins_with("hog_"):
+		HogFolk.squeal(self, false)
+
 func _die() -> void:
+	if str(kind.id).begins_with("hog_"):
+		HogFolk.squeal(self, true)
 	alive = false
 	mode = "dead"
 	collision_layer = 0
@@ -362,6 +372,8 @@ func net_die() -> void:
 	alive = false
 	mode = "dead"
 	director.leave_loot(self)
+	if str(kind.id).begins_with("hog_"):
+		HogFolk.squeal(self, true)
 	collision_layer = 0
 	collision_mask = 1
 	velocity = Vector3.ZERO

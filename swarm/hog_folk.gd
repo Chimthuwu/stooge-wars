@@ -86,7 +86,7 @@ static func build(kind: Dictionary) -> Node3D:
 	if kind.get("built", "") != "hog":
 		return null
 	var hog: Node3D = HogModel.new()
-	hog.embers = false
+	hog.variant = randi_range(1, 3)
 	if kind.get("armour", false):
 		var iron := _flat(Color("4a4440"), 0.35)
 		iron.metallic = 0.7
@@ -99,6 +99,47 @@ static func build(kind: Dictionary) -> Node3D:
 	return hog
 
 static var _thuds: AudioStreamWAV
+static var _cries: Array = []
+static var _cry_after := 0
+
+## A pig's scream: a short one when hit, a long falling one as it dies. Never more than a few a second.
+static func squeal(from: Node3D, dying: bool) -> void:
+	var now := Time.get_ticks_msec()
+	if now < _cry_after and not dying:
+		return
+	if now < _cry_after - 90:
+		return
+	_cry_after = now + 180
+	if _cries.is_empty():
+		for long: float in [0.22, 0.75]:
+			var rate := 11025
+			var count := int(long * rate)
+			var data := PackedByteArray()
+			data.resize(count * 2)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = int(long * 100)
+			var phase := 0.0
+			for i in count:
+				var t := float(i) / count
+				var pitch := lerpf(1150.0, 620.0, t * t) + sin(t * long * TAU * 14.0) * 110.0
+				phase += TAU * pitch / rate
+				var v := clampf(sin(phase) * 1.8 + sin(phase * 2.02) * 0.6, -1.0, 1.0) * 0.55 + rng.randf_range(-0.35, 0.35)
+				data.encode_s16(i * 2, int(clampf(v * minf(t * 14.0, 1.0) * (1.0 - t), -1.0, 1.0) * 24000.0))
+			var wave := AudioStreamWAV.new()
+			wave.format = AudioStreamWAV.FORMAT_16_BITS
+			wave.mix_rate = rate
+			wave.data = data
+			_cries.append(wave)
+	var player := AudioStreamPlayer3D.new()
+	player.stream = _cries[1 if dying else 0]
+	player.bus = "SFX"
+	player.max_distance = 60.0
+	player.unit_size = 7.0
+	player.pitch_scale = randf_range(0.8, 1.25)
+	player.autoplay = true
+	player.finished.connect(player.queue_free)
+	from.get_parent().add_child(player)
+	player.global_position = from.global_position
 
 ## Hoofbeats, heard before the steed is seen.
 static func hooves(steed: Node3D) -> void:
@@ -149,8 +190,8 @@ static func _part(parent: Node3D, key: String, mesh: Mesh, mat: Material, at: Ve
 	drawn.transform = Transform3D(Basis.from_euler(turn) * Basis.from_scale(size), at)
 	parent.add_child(drawn)
 
-# A pig's head, built once, facing +Z as the imported bodies do.
-static func _pig_head() -> Node3D:
+# A pig's head, built once (and once diseased), facing +Z as the imported bodies do.
+static func _pig_head(sick := false) -> Node3D:
 	if _head.is_empty():
 		var ball := SphereMesh.new()
 		ball.radius = 0.5
@@ -168,17 +209,19 @@ static func _pig_head() -> Node3D:
 		cone.height = 1.0
 		cone.radial_segments = 6
 		_head = {"ball": ball, "tube": tube, "cone": cone, "skin": _flat(Color("8f584a"), 0.6), "snout": _flat(Color("74423a"), 0.4),
-			"dark": _flat(Color("170b09"), 0.5), "eye": _flat(Color("ffcf1a"), 0.2, 2.4), "tusk": _flat(Color("d8cca4"), 0.35)}
-	if not _head.has("whole"):
-		_head.whole = _merge_head()
+			"dark": _flat(Color("170b09"), 0.5), "eye": _flat(Color("ffcf1a"), 0.2, 2.4), "tusk": _flat(Color("d8cca4"), 0.35),
+			"milky": _flat(Color("9fb385"), 0.2, 1.1), "red": _flat(Color("c01408"), 0.2, 2.0), "raw": _flat(Color("5c0d0b"), 0.25)}
+	var key := "sick" if sick else "whole"
+	if not _head.has(key):
+		_head[key] = _merge_head(sick)
 	var head := MeshInstance3D.new()
 	head.name = "PigHead"
-	head.mesh = _head.whole
+	head.mesh = _head[key]
 	head.visibility_range_end = 120.0
 	return head
 
 # Thirteen small shapes in five colours, as one mesh.
-static func _merge_head() -> ArrayMesh:
+static func _merge_head(sick: bool) -> ArrayMesh:
 	var head := Node3D.new()
 	var h := _head
 	_part(head, "Skull", h.ball, h.skin, Vector3(0, 0.02, 0), Vector3(0.36, 0.35, 0.34))
@@ -186,9 +229,16 @@ static func _merge_head() -> ArrayMesh:
 	_part(head, "Muzzle", h.tube, h.snout, Vector3(0, -0.035, 0.19), Vector3(0.16, 0.14, 0.14), Vector3(PI / 2, 0, 0))
 	for d in [-1.0, 1.0]:
 		_part(head, "Nostril", h.ball, h.dark, Vector3(d * 0.035, -0.03, 0.262), Vector3(0.036, 0.05, 0.02))
-		_part(head, "Eye", h.ball, h.eye, Vector3(d * 0.082, 0.055, 0.15), Vector3(0.042, 0.03, 0.03))
-		_part(head, "Ear", h.cone, h.skin, Vector3(d * 0.165, 0.185, -0.02), Vector3(0.13, 0.22, 0.05), Vector3(0.25, 0, -d * 0.65))
+		var eye: Material = h.eye if not sick else (h.milky if d < 0.0 else h.red)
+		_part(head, "Eye", h.ball, eye, Vector3(d * 0.082, 0.055, 0.15), Vector3(0.052 if sick and d < 0.0 else 0.042, 0.04 if sick and d < 0.0 else 0.03, 0.03))
+		var torn: bool = sick and d > 0.0
+		_part(head, "Ear", h.cone, h.skin, Vector3(d * 0.165, 0.15 if torn else 0.185, -0.02), Vector3(0.13, 0.11 if torn else 0.22, 0.05), Vector3(0.25, 0, -d * (1.1 if torn else 0.65)))
 		_part(head, "Tusk", h.cone, h.tusk, Vector3(d * 0.085, -0.075, 0.21), Vector3(0.035, 0.1, 0.035), Vector3(0.2, 0, -d * 0.35))
+	if sick:
+		# The face opened down one side, and growths over the crown.
+		_part(head, "Gash", h.ball, h.raw, Vector3(0.11, 0.0, 0.12), Vector3(0.05, 0.14, 0.07), Vector3(0, 0, 0.5))
+		_part(head, "Growth", h.ball, h.raw, Vector3(-0.1, 0.15, 0.06), Vector3(0.09, 0.07, 0.09))
+		_part(head, "Growth", h.ball, h.snout, Vector3(-0.15, 0.08, 0.05), Vector3(0.1, 0.1, 0.09))
 	var tools := {}
 	for drawn: MeshInstance3D in head.get_children():
 		var paint: Material = drawn.material_override
@@ -238,7 +288,7 @@ static func dress(model: Node3D, style: String) -> void:
 		scaled = up.transform.basis * scaled
 		up = up.get_parent()
 	var rest := scaled.orthonormalized()
-	var head := _pig_head()
+	var head := _pig_head(randf() < 0.5)
 	var shrink := 1.0 / maxf(0.0001, scaled.get_scale().x)
 	var size := 1.1 if style == "butcher" else 0.92 if style == "walker" else 0.86
 	# Upright and forward in the rest pose, sitting where the human head's middle is.

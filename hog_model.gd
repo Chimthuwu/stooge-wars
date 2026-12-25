@@ -15,6 +15,11 @@ const IVORY := Color(0.86, 0.79, 0.62)
 const GORE_RED := Color(0.40, 0.02, 0.02)
 const IRON := Color(0.16, 0.14, 0.13)
 const EMBER := Color(1.0, 0.33, 0.04)
+# The swamp's own hogs (variants 1 to 3): caked in mud, mangy, one eye gone milky, a tusk snapped.
+const MUD := Color(0.20, 0.145, 0.075)
+const HAM := Color(0.47, 0.33, 0.25)
+const MANGE := Color(0.55, 0.28, 0.26)
+const SORE := Color(0.34, 0.03, 0.03)
 
 # The trunk's spine: z, height, radius.
 const SPINE: Array = [
@@ -23,6 +28,9 @@ const SPINE: Array = [
 ]
 
 static var cache := {}
+static var making := 0        # the variant whose meshes are being built
+static var making_at := 0.0   # how high the part being built hangs, for the mud line
+static var _blot: FastNoiseLite
 
 var head: Node3D
 var jaw: Node3D
@@ -30,15 +38,16 @@ var legs: Array = []        # [hip, knee, phase, rear]
 var stride := 0.0
 var clock := 0.0
 var tossing := 0.0
-var embers := true    # hellhogs snort sparks; the bayou's hogs do not
+var variant := 0      # 0 the hellhog, with fire in its hide; 1 to 3 the bayou's diseased swamp hogs
+var struck := 0.0
 
 func _ready() -> void:
-	if cache.is_empty():
-		_make()
+	if not cache.has("v%d" % variant):
+		_make(variant)
 	clock = randf() * TAU
 	# Past DETAIL metres a herd is one still mesh each: a tenth of the draw calls, and no galloping.
 	var distant := MeshInstance3D.new()
-	distant.mesh = cache["distant"]
+	distant.mesh = cache["v%d" % variant]["distant"]
 	distant.visibility_range_begin = DETAIL
 	add_child(distant)
 	_show(self, "trunk")
@@ -52,7 +61,7 @@ func _ready() -> void:
 		var knee := _pivot(hip, Vector3(0, -0.30, 0.10 if spec[3] else -0.03))
 		_show(knee, "shin_rear" if spec[3] else "shin_front")
 		legs.append([hip, knee, spec[2], spec[3]])
-	if embers:
+	if variant == 0:
 		_breath()
 
 func toss() -> void:
@@ -70,12 +79,18 @@ func _process(delta: float) -> void:
 		(leg[0] as Node3D).rotation.x = sin(at) * 0.62 * run
 		var bend: float = maxf(0.0, sin(at + 1.7)) * 1.0 * run
 		(leg[1] as Node3D).rotation.x = bend if leg[3] else -bend
+	struck = maxf(0.0, struck - delta)
+	rotation.z = sin(struck * 42.0) * struck * 0.55
 	position.y = absf(sin(stride)) * 0.08 * run + sin(clock * 2.3) * 0.012
 	rotation.x = sin(stride) * 0.07 * run
 	var toss_now := sin(PI * (1.0 - tossing / 0.45)) if tossing > 0.0 else 0.0
-	head.rotation.x = -0.16 * run + toss_now * 0.8 + sin(clock * 1.7) * 0.05 * (1.0 - run)
+	head.rotation.x = -0.26 * run + struck * 1.4 + toss_now * 0.8 + sin(clock * 1.7) * 0.05 * (1.0 - run)
 	head.rotation.y = sin(clock * 0.9) * 0.18 * (1.0 - run)
 	jaw.rotation.x = -(0.10 + absf(sin(clock * (9.0 if run > 0.5 else 2.0))) * (0.28 if run > 0.5 else 0.10) + toss_now * 0.4)
+
+## Hit: the whole hog shudders and its head jerks up.
+func flinch() -> void:
+	struck = 0.28
 
 func _pivot(parent: Node3D, at: Vector3) -> Node3D:
 	var node := Node3D.new()
@@ -85,7 +100,7 @@ func _pivot(parent: Node3D, at: Vector3) -> Node3D:
 
 func _show(parent: Node3D, part: String) -> void:
 	var node := MeshInstance3D.new()
-	node.mesh = cache[part]
+	node.mesh = cache["v%d" % variant][part]
 	node.visibility_range_end = DETAIL
 	parent.add_child(node)
 
@@ -120,20 +135,47 @@ func _breath() -> void:
 
 # ---------------------------------------------------------------- the meshes
 
-static func _make() -> void:
+static func _make(which: int) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 666
-	cache["trunk"] = _trunk(rng)
-	cache["head"] = _head(rng)
-	cache["jaw"] = _jaw()
+	rng.seed = 666 + which * 97
+	making = which
+	if _blot == null:
+		_blot = FastNoiseLite.new()
+		_blot.frequency = 2.6
+	_blot.seed = 11 + which
+	var set := {}
+	making_at = 0.0
+	set["trunk"] = _trunk(rng)
+	making_at = 0.94
+	set["head"] = _head(rng)
+	making_at = 0.78
+	set["jaw"] = _jaw()
 	for rear in [false, true]:
 		var tag := "rear" if rear else "front"
-		cache["thigh_" + tag] = _thigh(rng, rear)
-		cache["shin_" + tag] = _shin(rear)
-	cache["distant"] = _standing()
+		making_at = 0.62
+		set["thigh_" + tag] = _thigh(rng, rear)
+		making_at = 0.32
+		set["shin_" + tag] = _shin(rear)
+	set["distant"] = _standing(set)
+	cache["v%d" % which] = set
+	making = 0
+
+# What a swamp hog's colour really is at `p`: paler than a hellhog so it reads in the dark, muddy from
+# the floor up and in splashes, raw where the bristle has fallen out.
+static func _swamp(colour: Color, p: Vector3, kind: int) -> Color:
+	if kind == HORN:
+		return colour.lerp(Color(0.46, 0.36, 0.18), 0.35) if colour.r > 0.6 else colour
+	if colour.r > 0.3 and colour.g < 0.1:
+		return colour   # sores and tongue stay raw
+	var skin := colour.lerp(HAM, 0.42)
+	if _blot.get_noise_3d(p.x + 9.0, p.y, p.z) > 0.34:
+		skin = MANGE.darkened(_blot.get_noise_3d(p.z * 4.0, p.x * 4.0, p.y) * 0.3 + 0.05)
+	var height := p.y + making_at
+	var caked := clampf((0.72 - height) / 0.3 + _blot.get_noise_3d(p.x * 1.7, p.y * 1.7, p.z * 1.7) * 1.6, 0.0, 0.92)
+	return skin.lerp(MUD, caked)
 
 # The whole hog at rest in one mesh, one surface to a paint.
-static func _standing() -> ArrayMesh:
+static func _standing(set: Dictionary) -> ArrayMesh:
 	var parts := [["trunk", Vector3.ZERO], ["head", Vector3(0, 0.94, -0.70)], ["jaw", Vector3(0, 0.78, -0.80)]]
 	for spec in [[-0.31, -0.40, false], [0.31, -0.40, false], [-0.29, 0.58, true], [0.29, 0.58, true]]:
 		var tag := "rear" if spec[2] else "front"
@@ -146,7 +188,7 @@ static func _standing() -> ArrayMesh:
 		var st := SurfaceTool.new()
 		var any := false
 		for part in parts:
-			var mesh: ArrayMesh = cache[part[0]]
+			var mesh: ArrayMesh = set[part[0]]
 			for i in mesh.get_surface_count():
 				if mesh.surface_get_material(i) == paint:
 					if not any:
@@ -228,6 +270,8 @@ static func _tube(tools: Array, kind: int, points: Array, radii: Array, tints: V
 			if rng != null:
 				r *= 1.0 + rng.randf_range(-lumps, lumps)
 				colour = tint.darkened(rng.randf() * 0.3).lightened(rng.randf() * 0.06)
+			if making > 0 and kind != GLOW:
+				colour = _swamp(colour, points[i] + (u * cos(a) + v * sin(a)) * r, kind)
 			st.set_color(colour)
 			st.add_vertex((points[i] as Vector3) + (u * cos(a) * squash.x + v * sin(a) * squash.y) * r)
 	for i in n - 1:
@@ -304,6 +348,8 @@ static func _trunk(rng: RandomNumberGenerator) -> ArrayMesh:
 		var a := rng.randf_range(-0.5, 0.5) if mane else rng.randf_range(0.5, 2.3) * (1.0 if i % 2 == 0 else -1.0)
 		var root := _on_trunk(z, a, 0.96)
 		var hump := clampf(1.0 - absf(z + 0.42) / 0.9, 0.15, 1.0)
+		if making > 0 and _blot.get_noise_3d(root.x + 9.0, root.y, root.z) > 0.28:
+			continue   # mange: nothing grows there
 		var reach := (0.10 + 0.34 * hump * (1.0 - absf(a))) if mane else 0.09
 		reach *= rng.randf_range(0.6, 1.3)
 		var way := Vector3(sin(a), cos(a), rng.randf_range(0.5, 1.2)).normalized()
@@ -329,7 +375,19 @@ static func _trunk(rng: RandomNumberGenerator) -> ArrayMesh:
 			thick.append(0.001 if step == 0 or step == 6 else (0.009 if scar else rng.randf_range(0.009, 0.022)))
 			z -= rng.randf_range(0.02, 0.09)
 			a += rng.randf_range(-0.22, 0.22)
-		_tube(tools, HIDE if scar else GLOW, line, thick, Color(0.55, 0.30, 0.28) if scar else EMBER, 4)
+		if making > 0:
+			_tube(tools, HIDE, line, thick, Color(0.60, 0.40, 0.36) if scar else SORE, 4)
+		else:
+			_tube(tools, HIDE if scar else GLOW, line, thick, Color(0.55, 0.30, 0.28) if scar else EMBER, 4)
+	if making > 0:
+		# Growths down one flank only, weeping.
+		var sick := 1.0 if making != 2 else -1.0
+		for i in 5:
+			var at := _on_trunk(rng.randf_range(-0.5, 0.55), sick * rng.randf_range(0.9, 1.9), 0.98)
+			_ball(tools, HIDE, at, rng.randf_range(0.05, 0.13), MANGE, 8)
+			_ball(tools, HIDE, at + Vector3(sick * 0.07, 0.02, 0), 0.028, SORE, 6)
+		if making != 2:
+			return _tail(tools, rng)   # only the one that got out of a pen wears a collar
 	# A broken iron collar, spiked, its chain still hanging.
 	var ring: Array = []
 	var width: Array = []
@@ -354,6 +412,9 @@ static func _trunk(rng: RandomNumberGenerator) -> ArrayMesh:
 			link.append(centre + across + Vector3(0, sin(a) * 0.055, 0))
 			gauge.append(0.012)
 		_tube(tools, HORN, link, gauge, IRON, 5)
+	return _tail(tools, rng)
+
+static func _tail(tools: Array, rng: RandomNumberGenerator) -> ArrayMesh:
 	# A curled tail with a ragged tuft.
 	_horn(tools, HIDE, [Vector3(0, 0.90, 0.88), Vector3(0, 1.08, 1.04), Vector3(0.05, 1.04, 1.18), Vector3(0.02, 0.90, 1.14)],
 		[0.055, 0.035, 0.024, 0.014], SKIN, BACK, 6)
@@ -376,9 +437,13 @@ static func _head(rng: RandomNumberGenerator) -> ArrayMesh:
 		_horn(tools, HIDE, [Vector3(0.06 * side, 0.13, -0.40), Vector3(0.20 * side, 0.20, -0.30), Vector3(0.33 * side, 0.09, -0.10)],
 			[0.045, 0.085, 0.02], SKIN, BACK)
 		_ball(tools, HIDE, Vector3(0.20 * side, 0.08, -0.335), 0.075, Color(0.04, 0.01, 0.01))
-		_ball(tools, GLOW, Vector3(0.222 * side, 0.085, -0.372), 0.047, Color(1.0, 0.55, 0.08))
-		_tube(tools, HIDE, [Vector3(0.232 * side, 0.125, -0.418), Vector3(0.232 * side, 0.085, -0.425), Vector3(0.232 * side, 0.045, -0.418)],
-			[0.001, 0.009, 0.001], Color(0.02, 0.0, 0.0), 4)
+		var odd := 1.0 if making == 2 else -1.0   # which side went wrong
+		var milky: bool = making > 0 and side == odd
+		var iris := Color(1.0, 0.55, 0.08) if making == 0 else Color(0.62, 0.70, 0.52) if milky else Color(0.75, 0.07, 0.03)
+		_ball(tools, GLOW, Vector3(0.222 * side, 0.085, -0.372), 0.058 if milky else 0.047, iris)
+		if not milky:
+			_tube(tools, HIDE, [Vector3(0.232 * side, 0.125, -0.418), Vector3(0.232 * side, 0.085, -0.425), Vector3(0.232 * side, 0.045, -0.418)],
+				[0.001, 0.009, 0.001], Color(0.02, 0.0, 0.0), 4)
 		# Cheek boss and warts.
 		_ball(tools, HIDE, Vector3(0.24 * side, -0.08, -0.22), 0.12, SKIN)
 		for i in 6:
@@ -388,8 +453,13 @@ static func _head(rng: RandomNumberGenerator) -> ArrayMesh:
 			[0.09, 0.10, 0.055, 0.001], [SKIN, BELLY, SKIN, BACK], 8, Vector2(1.0, 0.28))
 		_tube(tools, HIDE, [Vector3(0.36 * side, 0.34, 0.08), Vector3(0.48 * side, 0.40, 0.14)], [0.035, 0.001], BACK, 4, Vector2(1.0, 0.3))
 		# The great tusks, red at the points, and the little ones above.
-		_horn(tools, HORN, [Vector3(0.11 * side, -0.24, -0.42), Vector3(0.25 * side, -0.31, -0.60), Vector3(0.37 * side, -0.22, -0.74), Vector3(0.43 * side, -0.01, -0.76), Vector3(0.38 * side, 0.17, -0.66)],
-			[0.078, 0.070, 0.054, 0.032, 0.001], IVORY, GORE_RED, 9)
+		if milky:
+			# Snapped off short.
+			_horn(tools, HORN, [Vector3(0.11 * side, -0.24, -0.42), Vector3(0.25 * side, -0.31, -0.60), Vector3(0.31 * side, -0.27, -0.67)],
+				[0.078, 0.066, 0.044], IVORY, Color(0.35, 0.24, 0.12), 9)
+		else:
+			_horn(tools, HORN, [Vector3(0.11 * side, -0.24, -0.42), Vector3(0.25 * side, -0.31, -0.60), Vector3(0.37 * side, -0.22, -0.74), Vector3(0.43 * side, -0.01, -0.76), Vector3(0.38 * side, 0.17, -0.66)],
+				[0.078, 0.070, 0.054, 0.032, 0.001], IVORY, GORE_RED, 9)
 		_horn(tools, HORN, [Vector3(0.12 * side, -0.16, -0.56), Vector3(0.22 * side, -0.15, -0.68), Vector3(0.27 * side, -0.03, -0.69)],
 			[0.04, 0.028, 0.001], IVORY, GORE_RED, 7)
 		# Upper teeth.
