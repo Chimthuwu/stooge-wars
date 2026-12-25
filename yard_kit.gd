@@ -2,6 +2,7 @@ extends RefCounted
 # Working-yard pieces for the industrial maps (Stone Quarry, Dustbowl Divide, Blackwater Lock):
 # plant, stores, huts, vessels. Everything is placed in the current `frame` (origin on the ground,
 # x and z along the yard), drawn in one batch per material and 90 m patch, and solid where it looks it.
+const Props := preload("res://destruction/props.gd")
 const Builder := preload("res://arena_builder.gd")
 const Dust := preload("res://dustbowl_divide.gd")
 const Civilians := preload("res://civilians.gd")
@@ -22,6 +23,7 @@ class Bag:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
+	var node: MeshInstance3D
 
 var root: Node3D
 var frame := Transform3D()
@@ -77,6 +79,8 @@ func _bag(mat: String, near: Vector3) -> Bag:
 	var key := [mat, floori(near.x / PATCH), floori(near.z / PATCH)]
 	if not bags.has(key):
 		bags[key] = Bag.new()
+	if Props.recording():
+		Props.touch(bags[key])
 	return bags[key]
 
 func _tri(b: Bag, p: Vector3, q: Vector3, r: Vector3, col: Color, inside: Vector3) -> void:
@@ -101,7 +105,7 @@ func _collide(shape: Shape3D, xf: Transform3D) -> void:
 	var c := CollisionShape3D.new()
 	c.shape = shape
 	c.transform = xf
-	body.add_child(c)
+	(Props.solid() if Props.recording() else body).add_child(c)
 
 # `turn` is a local rotation (Euler, YXZ order) about the piece's own middle.
 func box(mat: String, centre: Vector3, size: Vector3, col: Color, solid := true, turn := Vector3.ZERO) -> void:
@@ -229,6 +233,7 @@ func commit() -> void:
 		if key[0] in ["glow", "water"]:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(node)
+		bag.node = node
 	bags.clear()
 
 # ------------------------------------------------------------------ light, words, people
@@ -279,6 +284,7 @@ func sitter(seat: Vector3, yaw := 0.0, high := 0.475, edge := 0.22) -> void:
 # ------------------------------------------------------------------ stores
 
 func pallet(where: Vector3, load_kind := 0, yaw := 0.0) -> void:
+	var mark := Props.begin(self)
 	var t := Vector3(0, yaw, 0)
 	box("paint", where + Vector3(0, 0.07, 0), Vector3(1.25, 0.14, 1.25), WOOD, false, t)
 	var y := where.y + 0.14
@@ -299,6 +305,7 @@ func pallet(where: Vector3, load_kind := 0, yaw := 0.0) -> void:
 			for i in 5:
 				box("paint", Vector3(where.x, y + 0.08 + i * 0.16, where.z), Vector3(1.2, 0.1, 1.0 - 0.04 * i), WOOD * (1.0 + 0.1 * (i % 2)), false, t)
 			_solid_box(Vector3(where.x, y + 0.42, where.z), Vector3(1.2, 0.84, 1.0), t)
+	Props.end(mark, "crate")
 
 func _solid_box(centre: Vector3, size: Vector3, turn := Vector3.ZERO) -> void:
 	var shape := BoxShape3D.new()
@@ -307,34 +314,42 @@ func _solid_box(centre: Vector3, size: Vector3, turn := Vector3.ZERO) -> void:
 
 func drums(where: Vector3, count := 5) -> void:
 	for i in count:
+		var mark := Props.begin(self)
 		var a := i * 2.4
 		var p := where + Vector3(cos(a), 0, sin(a)) * (0.0 if i == 0 else 0.72 + 0.1 * (i % 3))
 		drum("metal", p, 0.3, 0.3, 0.92, [RUST, Color(0.24, 0.40, 0.52), YELLOW * 0.9][i % 3], true, 12)
 		for y in [0.3, 0.62]:
 			drum("metal", p + Vector3.UP * y, 0.315, 0.315, 0.04, DARK, false, 12)
+		Props.end(mark, "drum")
 
 func reel(where: Vector3, r := 1.0, yaw := 0.0) -> void:
+	var mark := Props.begin(self)
 	var out := Vector3(cos(yaw), 0, -sin(yaw))
 	var mid := where + Vector3.UP * r
 	tube("paint", mid - out * 0.55, mid - out * 0.45, r, WOOD, false, 16)
 	tube("paint", mid + out * 0.45, mid + out * 0.55, r, WOOD, false, 16)
 	tube("paint", mid - out * 0.45, mid + out * 0.45, r * 0.72, DARK, false, 14)
 	_solid_box(mid, Vector3(1.1, r * 1.9, r * 1.7), Vector3(0, yaw, 0))
+	Props.end(mark, "crate")
 
 func tyres(where: Vector3, high := 4) -> void:
+	var mark := Props.begin(self)
 	for i in high:
 		drum("paint", where + Vector3(0.05 * sin(i * 2.0), i * 0.27, 0.05 * cos(i * 3.0)), 0.52, 0.52, 0.24, TYRE * (1.0 + 0.4 * (i % 2)), false, 14, TYRE * 0.4)
 	_solid_box(where + Vector3.UP * high * 0.135, Vector3(0.9, high * 0.27, 0.9))
+	Props.end(mark, "tyres")
 
 func barrier(a: Vector3, b: Vector3, col := CONC) -> void:
 	var n := maxi(1, roundi(a.distance_to(b) / 3.1))
 	var way := (b - a).normalized()
 	var yaw := atan2(-way.z, way.x)
 	for i in n:
+		var mark := Props.begin(self)
 		var p := a.lerp(b, (i + 0.5) / n)
 		box("concrete", p + Vector3.UP * 0.2, Vector3(2.9, 0.4, 0.62), col, false, Vector3(0, yaw, 0))
 		box("concrete", p + Vector3.UP * 0.62, Vector3(2.9, 0.5, 0.26), col * 0.95, false, Vector3(0, yaw, 0))
 		_solid_box(p + Vector3.UP * 0.44, Vector3(2.9, 0.88, 0.5), Vector3(0, yaw, 0))
+		Props.end(mark, "barrier")
 
 func rail(a: Vector3, b: Vector3, col := YELLOW) -> void:
 	var n := maxi(1, roundi(a.distance_to(b) / 2.0))
@@ -347,6 +362,7 @@ func rail(a: Vector3, b: Vector3, col := YELLOW) -> void:
 	_solid_box((a + b) * 0.5 + Vector3.UP * 0.52, Vector3(a.distance_to(b), 1.05, 0.08), Vector3(0, atan2(-way.z, way.x), asin(clampf(way.y, -1, 1))))
 
 func bench(where: Vector3, yaw := 0.0, people := 0) -> void:
+	var mark := Props.begin(self) if people == 0 else {}
 	var t := Vector3(0, yaw, 0)
 	var b := Basis(Vector3.UP, yaw)
 	box("paint", where + Vector3.UP * 0.44, Vector3(2.0, 0.07, 0.42), WOOD, false, t)
@@ -355,8 +371,11 @@ func bench(where: Vector3, yaw := 0.0, people := 0) -> void:
 	_solid_box(where + Vector3.UP * 0.24, Vector3(2.0, 0.46, 0.42), t)
 	for i in people:
 		sitter(where + b * Vector3(-0.5 + i * 1.0, 0.475, 0), yaw, 0.475, 0.21)
+	if people == 0:
+		Props.end(mark, "bench")
 
 func table(where: Vector3, size := Vector2(1.8, 0.8), yaw := 0.0, col := WOOD) -> void:
+	var mark := Props.begin(self)
 	var t := Vector3(0, yaw, 0)
 	var b := Basis(Vector3.UP, yaw)
 	box("paint", where + Vector3.UP * 0.76, Vector3(size.x, 0.06, size.y), col, false, t)
@@ -364,8 +383,10 @@ func table(where: Vector3, size := Vector2(1.8, 0.8), yaw := 0.0, col := WOOD) -
 		for sz in [-1.0, 1.0]:
 			box("metal", where + b * Vector3(sx * (size.x * 0.5 - 0.08), 0.37, sz * (size.y * 0.5 - 0.08)), Vector3(0.06, 0.74, 0.06), DARK, false, t)
 	_solid_box(where + Vector3.UP * 0.4, Vector3(size.x, 0.78, size.y), t)
+	Props.end(mark, "furniture")
 
 func workbench(where: Vector3, yaw := 0.0) -> void:
+	var mark := Props.begin(self)
 	table(where, Vector2(2.6, 0.8), yaw)
 	var b := Basis(Vector3.UP, yaw)
 	box("metal", where + b * Vector3(-0.9, 0.93, 0.1), Vector3(0.3, 0.28, 0.24), Color(0.25, 0.4, 0.5), false, Vector3(0, yaw, 0))
@@ -375,16 +396,20 @@ func workbench(where: Vector3, yaw := 0.0) -> void:
 	box("paint", where + b * Vector3(0, 1.45, -0.42), Vector3(2.6, 1.1, 0.06), WOOD * 0.7, false, Vector3(0, yaw, 0))
 	for i in 7:
 		box("metal", where + b * Vector3(-1.1 + i * 0.36, 1.45 + 0.1 * (i % 2), -0.36), Vector3(0.06, 0.4 + 0.1 * (i % 3), 0.04), STEEL, false, Vector3(0, yaw, 0))
+	Props.end(mark, "furniture")
 
 func brazier(where: Vector3) -> void:
+	var mark := Props.begin(self)
 	drum("metal", where, 0.3, 0.3, 0.85, RUST * 0.6, true, 12, Color(0.1, 0.04, 0.02))
 	for i in 5:
 		var a := i * 1.3
 		box("glow", where + Vector3(cos(a) * 0.13, 0.9, sin(a) * 0.13), Vector3(0.09, 0.16 + 0.05 * (i % 3), 0.09), Color(1.0, 0.42 + 0.08 * (i % 3), 0.08), false, Vector3(0.3, a, 0.2))
 	light(where + Vector3(0, 2.6, 0), where, 7.0, 3.0, Color(1.0, 0.5, 0.2), 70.0)
+	Props.end(mark, "drum")
 
 # Floodlight tower on a trailer.
 func flood(where: Vector3, yaw := 0.0, lit := true) -> void:
+	var mark := Props.begin(self)
 	var b := Basis(Vector3.UP, yaw)
 	var t := Vector3(0, yaw, 0)
 	box("metal", where + Vector3(0, 0.75, 0), Vector3(1.6, 0.9, 1.0), YELLOW, true, t)
@@ -398,6 +423,7 @@ func flood(where: Vector3, yaw := 0.0, lit := true) -> void:
 		box("glow", p + b * Vector3(0, -0.06, -0.11), Vector3(0.42, 0.32, 0.03), Color(1.0, 0.93, 0.78), false, Vector3(-0.5, yaw, 0))
 	if lit:
 		light(where + Vector3(0, 7.0, 0) + b * Vector3(0, 0, -0.5), where + b * Vector3(0, 0, -11), 26.0, 7.0, Color(1.0, 0.86, 0.66), 50.0)
+	Props.end(mark, "flood")
 
 # ------------------------------------------------------------------ buildings
 

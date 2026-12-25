@@ -3,6 +3,7 @@ extends RefCounted
 # The plan (x east, z south): skate park x -134..-28 z -100..-28, multistorey x 34..118 z -98..-34,
 # strip x -24..24, warehouse x -134..-28 z 28..102, plaza x 30..82 z 28..102, hall x 88..134 z 34..100.
 
+const Props := preload("res://destruction/props.gd")
 const B := preload("res://arena_builder.gd")
 const Skate := preload("res://vault/kickflip_skate.gd")
 const Site := preload("res://arena_site.gd")
@@ -22,21 +23,27 @@ static func say(s, text: String, at: Vector3, yaw: float, size: float, color: Co
 
 # A kerbside lamp; `reach` is which way its arm goes, along x or (flat) along z.
 static func lamp(s, at: Vector3, reach: float, flat := false) -> void:
+	var mark := Props.begin(s)
 	var pole: StandardMaterial3D = s.m(Color("2f3340"), 0.6, 0.5)
 	var warm: StandardMaterial3D = s.m(Color("ffcf8a"), 0.0, 0.4, 1.6)
 	s.box(at.x - 0.12, at.x + 0.12, at.z - 0.12, at.z + 0.12, at.y, at.y + 5.4, pole)
 	var arm := Vector3(0, 0, -reach) if flat else Vector3(reach, 0, 0)
 	B.add_detail(s.root, "Arm", at + Vector3.UP * 5.35 + arm * 0.6, Vector3(0.1, 0.1, 1.2) if flat else Vector3(1.2, 0.1, 0.1), pole)
 	B.add_detail(s.root, "Lamp", at + Vector3.UP * 5.22 + arm * 1.15, Vector3(0.45, 0.14, 0.45), warm)
+	Props.end(mark, "lamp")
 
 static func crate(s, kit, at: Vector3, size := 1.3) -> void:
+	var mark := Props.begin(kit)
 	kit.food("barrel", at, 0.0, size)
 	kit.solid(at + Vector3.UP * 0.4 * size, Vector3(0.6, 0.8, 0.6) * size)
+	Props.end(mark, "crate")
 
 static func bench(s, kit, at: Vector3, yaw: float) -> void:
+	var mark := Props.begin(kit)
 	kit.prop("bench", at, yaw, 1.1)
 	var wide := Vector3(1.6, 0.5, 0.55) if absf(cos(yaw)) > 0.5 else Vector3(0.55, 0.5, 1.6)
 	kit.solid(at + Vector3.UP * 0.25, wide)
+	Props.end(mark, "bench")
 
 # A few faces seen often: a new body costs a mesh build, a repeated one is nearly free.
 static func face(rng: RandomNumberGenerator, female: bool, dancer: bool) -> Array:

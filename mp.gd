@@ -1288,6 +1288,8 @@ func _receive(m: Dictionary) -> void:
 			if game.arena_info.has("district"): game.arena_info.district.receive(m,from)
 		"ia", "ih" when m.has("za"):
 			if zombie: game.zombie.receive(m,from)
+		"ia", "ih" when m.has("dx"):
+			if is_instance_valid(game.destruction): game.destruction.receive(m, from)
 		"ia", "ih" when m.has("park"):
 			if game.arena_info.has("wildlife"):
 				game.arena_info.wildlife.receive(m, from)

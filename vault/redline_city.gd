@@ -194,6 +194,7 @@ static func _lamps(s, roads: Array, near_roads: Dictionary) -> void:
 			var foot := points[i] + right * side * wide
 			if points[i].y <= 0.25 and Plan.clearance(near_roads, foot.x, foot.z) < 0.8:
 				continue
+			var mark := Props.begin(s)
 			s.box(foot.x - 0.09, foot.x + 0.09, foot.z - 0.09, foot.z + 0.09, foot.y, foot.y + 8.0, pole)
 			s.trim(foot.x - 0.2, foot.x + 0.2, foot.z - 0.2, foot.z + 0.2, foot.y, foot.y + 0.7, pole)
 			var head := foot - right * side * 2.2 + Vector3.UP * 8.0
@@ -201,6 +202,7 @@ static func _lamps(s, roads: Array, near_roads: Dictionary) -> void:
 			B.add_detail(s.root, "Arm", (foot + Vector3.UP * 8.0 + head) * 0.5, Vector3(0.14, 0.12, 2.3), pole, turn)
 			B.add_detail(s.root, "Lamp", head, Vector3(0.6, 0.18, 0.9), neon(s, Color("ffd39a") if k % 5 else Color("bfe8ff"), 2.4), turn)
 			pools.append([Vector3(head.x, points[i].y, head.z), k % 5 != 0, 12.0])
+			Props.end(mark, "lamp", [Vector3(head.x, points[i].y, head.z)])
 	_pools(s, pools)
 
 # The light each lamp throws on the road: soft additive discs in one mesh, brightening with the night.
@@ -304,8 +306,10 @@ static func _roadsides(s, roads: Array, near_roads: Dictionary) -> void:
 				preload("res://vault/streets.gd").vehicle(s, "Van_1" if count % 10 == 0 else "Car_1_R", at, yaw)
 				kit.solid(at + Vector3.UP * 0.8, Vector3(2.0, 1.6, 4.4) if absf(cos(yaw)) > 0.7 else Vector3(4.4, 1.6, 2.0))
 			else:
+				var mark := Props.begin(s)
 				s.box(at.x - 0.9, at.x + 0.9, at.z - 0.9, at.z + 0.9, 0, 0.45, D.concrete(s, Color("77728a")))
 				Coast.palm(s, kit, at + Vector3.UP * 0.45, rng.randi() % 6, rng.randf_range(0.85, 1.2))
+				Props.end(mark, "tree")
 	_mesh(s, slabs, walk, false, "Pavement")
 	_mesh(s, lips, curb, false, "Kerbs")
 	kit.commit()

@@ -537,6 +537,9 @@ func _apply_hit(vehicle, amount: float, by: int, at: Vector3) -> void:
 
 # Blasts reach vehicles too, at full strength at the centre and a third at the edge.
 func splash(at: Vector3, radius: float, damage: float, by: int) -> void:
+	# Every blast comes through here once, on the machine that owns it: the props feel it too.
+	if is_instance_valid(game.destruction):
+		game.destruction.splash(at, radius, damage)
 	if not active():
 		return
 	for vehicle in manager.all():

@@ -2,6 +2,7 @@ extends RefCounted
 # What stands on each lot of Redline City (redline_lots.gd). Every function builds one lot in the
 # kit's local frame: x across the front, +Z towards the road, `w` by `d` metres about the middle.
 
+const Props := preload("res://destruction/props.gd")
 const Kit := preload("res://vault/city_kit.gd")
 const Lots := preload("res://vault/redline_lots.gd")
 
@@ -873,6 +874,7 @@ static func market(k: Kit, w: float, d: float, n: int) -> void:
 	k.person("walk", Vector3(-hx + 1.5, 0.02, hz - 4.6), 0.0, Vector3(hx - 1.5, 0.02, hz - 4.6))
 
 static func stall(k: Kit, where: Vector3, name: String, col: Color, n: int) -> void:
+	var mark := Props.begin(k)
 	k.box("paint", where + Vector3(0, 0.48, 0.6), Vector3(3.8, 0.96, 0.8), Color(0.40, 0.27, 0.19))
 	k.box("paint", where + Vector3(0, 0.98, 0.6), Vector3(4.0, 0.06, 0.95), Color(0.60, 0.46, 0.32), false)
 	for x in [-1.9, 1.9]:
@@ -888,6 +890,7 @@ static func stall(k: Kit, where: Vector3, name: String, col: Color, n: int) -> v
 	k.lit(where + Vector3(0, 2.42, 0.9), Vector3(2.6, 0.06, 0.08), Color(1.0, 0.82, 0.55), 0.9)
 	k.board(name, where + Vector3(0, 2.2, 1.66), 0.0, 0.42, col)
 	k.person("work", where + Vector3(0.4, 0, -0.25), PI)
+	Props.end(mark, "stall")
 
 static func fuel(k: Kit, w: float, d: float) -> void:
 	var hx := w * 0.5

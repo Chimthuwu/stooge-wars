@@ -296,6 +296,17 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - [docs/zombie/README.md](docs/zombie/README.md): the wave loop, the eight kinds, limbs, errands, the survival map, going down in co-op, what it costs, the supported maps (and why Jurassic, Midnight and the open worlds are left out), the gaits and the assets. The director is `zombie_director.gd`, one zombie `zombie_actor.gd`, the rest is in `zombie/`.
 - The look of an outbreak is `zombie/dressing.gd`, built only by the mode and undone by its `cleanup()`; never change a map's own materials or lamps for it. Checks: `tools/zombie_vice_check.gd`, `tools/zombie_maps_check.gd`, `tools/zombie_body_check.gd`, `python tools/local_room_check.py`; measure with `tools/zombie_play.gd` and `tools/zombie_perf.gd`, look with `tools/zombie_shot.gd` (`--screen 1`).
 
+## Breakable props
+
+`destruction/` makes street furniture break under vehicles, bullets and explosions; round resets put it back.
+
+- **To make something breakable, record it where it is built:** `var mark := Props.begin(owner)`, build it, `Props.end(mark, "kind")`. `owner` is a `Node3D` or a builder with `.root` (arena_site, YardKit, city_kit, Lowline kit, Dustbowl's Site). Builders call `Props.touch()` before adding vertices and `Props.solid()` for shapes while recording; a new batching builder must do both or its props will not break.
+- Kinds, their breaking force, health, fall and debris are `destruction/catalog.gd`. What is not listed (walls, buildings, bridges) never breaks. `ram` is mass x closing speed: a car is 1.0, a bike 0.45.
+- `"ghost"` (fourth argument of `Props.end`) is for things drawn with no collision: they get a box only weapons and vehicles feel.
+- Records travel in the builder root's `"props"` metadata, so a map prepared ahead keeps its own.
+- The host decides in a room (`ih` asks, `ia` tells). Baked `.glb` art cannot be broken apart.
+- Check with `tools/destruction_check.gd` (`REDLINE=0` for the flat floor only); look with `tools/destruction_shot.gd` (`--screen 1`).
+
 ## Vehicles
 
 - Handling numbers are all in `SPECS` (`arena_vehicles.gd`); [docs/vehicles/HANDLING.md](docs/vehicles/HANDLING.md) says what each does and how to add a hull.

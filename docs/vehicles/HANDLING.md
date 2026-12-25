@@ -8,7 +8,7 @@ the same controller; only the numbers differ.
 | Key | What it does | car | bike |
 |---|---|---|---|
 | `accel`, `top`, `boost_top`, `reverse` | acceleration and speeds (m/s) | 23, 44, 80, 12 | 28, 50, 90, 8 |
-| `brake`, `handbrake`, `coast`, `drag` | slowing | 30, 1.6, 3.0, 0.012 | 32, 2.0, 3.0, 0.01 |
+| `brake`, `handbrake`, `coast`, `drag` | slowing (`handbrake` is what the rear drags off mid-slide) | 30, 3.5, 3.0, 0.012 | 32, 4.0, 3.0, 0.01 |
 | `turn`, `turn_full`, `top_loss` | turn rate, speed it is reached at, share lost by top speed | 1.9, 9, 0.25 | 3.0, 6, 0.48 |
 | `steer_response` | how quickly the hull takes up the stick | 10 | 8 |
 | `grip`, `drift_grip` | sideways grip on the ground, normal and handbrake | 7.5, 0.34 | 12, 0.52 |
@@ -26,11 +26,39 @@ the same controller; only the numbers differ.
 | `flight_level` | how fast it rights itself in flight | 3.2 | 4.5 |
 | `lift_accel`, `air_bank`, `lean` | climb response and visual banking | 21, 0.22, 0.07 | 30, 0.68, 0.8 |
 | `crash_glance`, `crash_head`, `bump_toss` | impact speed into a wall or hull that throws it over | 34, 55, 33 | 38, 58, 37 |
-| `drift_trip` | sideways speed where letting go against the lock trips it | 42 | 46 |
+| `drift_angle`, `power_angle` | nose angle held at full lock: on the handbrake, and on throttle alone (radians) | 1.2, 0.8 | 1.0, 0.65 |
+| `power_loose` | how loose the rear stays on throttle alone | 0.7 | 0.6 |
+| `drift_hold`, `drift_rate`, `yaw_response` | how hard, how fast and how promptly the nose goes to that angle | 5, 2.7, 10 | 5.5, 3.0, 11 |
+| `drift_pull` | sideways m/s² the sliding tyres bend the path with | 30 | 33 |
+| `drift_scrub` | m/s² lost to the tyres fully sideways | 9 | 8 |
+| `loose_in` | how quickly the rear lets go on the handbrake | 6 | 7 |
+| `spin_after`, `spin_rate` | full lock with no throttle this long swings it right round, this fast | 0.35, 3.2 | 0.35, 3.4 |
 | `health`, `mass` | damage taken and collision weight | 450, 1.0 | 200, 0.45 |
 
 The controller's centre of mass is not simulated: the hull is a kinematic body steered by these
 numbers, so "weight transfer" is `roll_follow`, `lean` and the grip pair.
+
+## The handbrake on the ground
+
+Space is a rear-axle control, not a brake. With some speed forward it starts a **slide**
+(`sliding`), in which the nose is flown by its angle to the path and the path bends after the nose
+(`_drift_turn`, `_drift_traction`). Air drift is separate and unchanged.
+
+| Driver does | Result |
+|---|---|
+| Flick Space with lock, then throttle and straighten | about a right angle |
+| Hold Space and full lock, no throttle | swings to face backwards (a 180), still travelling |
+| Space, lock and throttle from a standstill | donut on the spot |
+| Let Space go, keep throttle and lock | powered drift, held as long as both are |
+| Opposite lock during it | flicks to the other side (S bends) |
+| Centre the wheel, or lift off | the rear comes back over about half a second |
+
+A drift held for more than 0.6 s charges, and straightening out spends it as a short push and some
+boost. Nothing turns the velocity or the hull in one tick.
+
+Smoke, skid marks and the squeal follow `slip_amount` (sideways speed and angle together), so an
+ordinary fast corner stays clean. Maps with `"loose_ground": true` in their arena info (Dustbowl
+Divide, the Quarry) have less sideways bite, dust instead of smoke and brown ruts.
 
 ## Adding a vehicle later
 

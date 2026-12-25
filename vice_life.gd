@@ -4,6 +4,7 @@ extends RefCounted
 # The train has moving collision. Pedestrians use the shared civilian hit layer.
 # Solid things are only placed where no road, footpath, spawn or pickup runs. Everything is seeded.
 
+const Props := preload("res://destruction/props.gd")
 const Architecture := preload("res://vice_architecture.gd")
 const Builder := preload("res://arena_builder.gd")
 const Fighter := preload("res://fighter.gd")
@@ -400,6 +401,7 @@ static func _clutter(s, rng: RandomNumberGenerator, at: Vector2) -> void:
 	var color: Color = NEONS[rng.randi() % NEONS.size()]
 	match rng.randi() % 4:
 		0:  # covered takeaway carts
+			var mark := Props.begin(s)
 			var cart := Architecture.Site.Facade.new(s.root,Vector3(at.x,0,at.y))
 			var wood: StandardMaterial3D = s.m(Color("482821"),0.08,0.85)
 			var tin: StandardMaterial3D = s.m(Color("27222c"),0.25,0.74)
@@ -418,22 +420,33 @@ static func _clutter(s, rng: RandomNumberGenerator, at: Vector2) -> void:
 				front.panel(0,2.25,-0.38,3.74,0.08,0.14,lamp)
 			for k in 4:
 				Builder.add_detail_cylinder(s.root,"Soup",Vector3(at.x-1.44+k*0.96,1.44,at.y),0.38,0.33,0.58,tin)
+			Props.end(mark, "stall")
 		1:  # a pair of vending machines
 			for x in [-1.3, 0.1]:
+				var mark := Props.begin(s)
 				s.box(at.x + x, at.x + x + 1.2, at.y - 0.5, at.y + 0.5, 0, 2.2, s.m(Color(0.14, 0.15, 0.2), 0.6, 0.35))
 				s.trim(at.x + x + 0.1, at.x + x + 0.8, at.y + 0.5, at.y + 0.55, 0.9, 2.0, _glow(s, color, 0.8))
+				Props.end(mark, "vending")
 		2:  # stacked crates
+			var mark := Props.begin(s)
 			s.box(at.x - 1.5, at.x + 0.3, at.y - 0.9, at.y + 0.9, 0, 1.3, s.m(Color(0.22, 0.2, 0.18), 0.4, 0.5))
+			Props.end(mark, "crate")
+			mark = Props.begin(s)
 			s.box(at.x + 0.4, at.x + 1.6, at.y - 0.6, at.y + 0.6, 0, 0.9, s.m(Color(0.16, 0.2, 0.22), 0.4, 0.5))
+			Props.end(mark, "crate")
 		_:  # refuse, bottles and a service bin
 			var bin: StandardMaterial3D = s.m(Color("34343a"), 0.38, 0.72)
 			var crate: StandardMaterial3D = s.m(Color("654735"), 0.12, 0.9)
 			var glass: StandardMaterial3D = s.m(Color("5d8d78"), 0.18, 0.26)
+			var mark := Props.begin(s)
 			s.box(at.x - 1.8, at.x + 0.2, at.y - 0.85, at.y + 0.75, 0, 1.35, bin)
 			s.trim(at.x - 1.95, at.x + 0.35, at.y - 0.95, at.y + 0.85, 1.34, 1.46, s.m(Color("55545a"), 0.4, 0.54))
+			Props.end(mark, "skip")
 			for i in 3:
 				var bx: float = at.x + 0.6 + i * 0.52
+				mark = Props.begin(s)
 				s.box(bx, bx + 0.37, at.y - 0.52 + (i % 2) * 0.47, at.y - 0.18 + (i % 2) * 0.47, 0, 0.68 + (i % 2) * 0.12, crate if i == 2 else glass)
+				Props.end(mark, "crate" if i == 2 else "bin")
 
 # Freestanding towers and their street-facing campaigns.
 static func _tower(s, rng: RandomNumberGenerator, at: Vector2) -> void:
@@ -641,6 +654,7 @@ static func _station_details(s, steel: StandardMaterial3D, deck: StandardMateria
 			s.box(x - 1.45, x + 1.45, -187.22, -186.56, 8.0, 8.54, deck)
 			s.trim(x - 1.45, x + 1.45, -187.28, -187.15, 8.48, 9.3, steel)
 	for x in [-22, 22]:
+		var mark := Props.begin(s)
 		var kiosk := Architecture.Site.Facade.new(s.root, Vector3(x, 0, -184))
 		s.box(x - 4, x + 4, -185, -184, 0, 3.3, steel)
 		kiosk.panel(0, 3.47, 0.5, 8.4, 0.36, 2.35, rust)
@@ -653,6 +667,7 @@ static func _station_details(s, steel: StandardMaterial3D, deck: StandardMateria
 			kiosk.panel(u, 1.07, 0.52, 1.63, 0.14, 0.46, steel)
 			for slot in 4:
 				kiosk.panel(u - 0.5 + slot * 0.32, 1.54, 0.52, 0.24, 0.52, 0.09, rust if slot % 2 else steel)
+		Props.end(mark, "stall")
 	for x in [-38.0, 38.0]:
 		var f := Architecture.Site.Facade.new(s.root, Vector3(x, 0, -184))
 		f.panel(0, 1.25, 0, 6.4, 2.5, 0.72, deck)
@@ -1021,8 +1036,10 @@ static func _street(s, rng: RandomNumberGenerator, plan: Plan) -> void:
 			if plan.blocked.any(func(r: Rect2): return r.grow(6.0).has_point(Vector2(x, z))):
 				continue
 			var color: Color = PINK if absf(z) < 20.0 else (CYAN if z < 0 else AMBER)
+			var mark := Props.begin(s)
 			s.box(x - 0.15, x + 0.15, z - 0.15, z + 0.15, 0, 6.0, post)
 			s.trim(x - 0.7, x + 0.7, z - 0.25, z + 0.25, 6.0, 6.25, _glow(s, color, 2.4))
+			Props.end(mark, "lamp")
 	# Linked arcades track the strip, with clear gaps for the cross streets.
 	var curb: StandardMaterial3D = s.m(Color("443b46"),0.1,0.75)
 	var redwood: StandardMaterial3D = s.m(Color("6d271e"),0.17,0.71)

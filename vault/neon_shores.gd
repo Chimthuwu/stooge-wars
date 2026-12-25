@@ -60,8 +60,10 @@ static func board(s, i: int, at: Vector3, yaw: float, width: float) -> void:
 
 # A palm of one of six shapes, with a trunk you bump into.
 static func palm(s, kit, at: Vector3, n: int, size := 1.0) -> void:
+	var mark := Props.begin(kit)
 	kit._place(Palm.ready_in(kit, n), at, n * 2.4, size * 1.05)
 	kit.solid(at + Vector3.UP * 2.0 * size, Vector3(0.5, 4.0 * size, 0.5))
+	Props.end(mark, "tree")
 
 static func plant(s, kit, at: Vector3, n: int, size := 1.0) -> void:
 	var shape: String = ["plant_bush", "plant_bushLarge", "grass_large", "flower_redA"][n % 4]

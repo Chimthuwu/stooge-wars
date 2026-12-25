@@ -4,9 +4,10 @@ extends Node3D
 ## map's own driving routes, only where the static geometry leaves room, from a seed per map, so
 ## every machine in a match builds the same thing. Only the ramps are solid.
 
+const Props := preload("res://destruction/props.gd")
 const Blast := preload("res://vehicle_blast.gd")
 
-const WANT := {"ramps": 12, "pads": 10, "crates": 16, "barrels": 12, "strings": 26, "beams": 10}
+const WANT := {"ramps": 12, "pads": 10, "crates": 16, "barrels": 12, "cones": 18, "strings": 26, "beams": 10}
 const RAMP := {"length": 9.0, "width": 5.0, "height": 2.7}
 const PAD_SHOVE := 17.0
 const RESPAWN := 25.0
@@ -163,9 +164,12 @@ func _build() -> void:
 	_scatter(routes, "pads", [0.0], _pad)
 	_scatter(routes, "crates", [5.0, -5.0, 8.0, -8.0, 2.5, -2.5], _crates)
 	_scatter(routes, "barrels", [6.0, -6.0, 3.5, -3.5, 10.0, -10.0], _barrels)
+	_scatter(routes, "cones", [4.5, -4.5, 7.0, -7.0], _cones)
 	_strings(routes)
 	if LOOKS[look][1]:
 		_searchlights(routes)
+	if game != null and is_instance_valid(game.destruction):
+		game.destruction.gather(self)
 
 func _scatter(routes: Array, what: String, offsets: Array, place: Callable) -> void:
 	var tries: Array = []
@@ -383,6 +387,44 @@ func _barrels(at: Vector3, way: Vector3) -> bool:
 			node.add_child(drum)
 	props.append({"node": node, "pos": at, "barrel": true, "gone": 0.0})
 	_taken.append([at, 2.4])
+	return true
+
+# A short line of traffic cones along the verge, each its own thing to send flying.
+func _cones(at: Vector3, way: Vector3) -> bool:
+	if not _clear(at, way, 5.0, 5.0, 1.2, 4.5) or _crosses_route(at, way * 4.0, 1.6):
+		return false
+	var orange := _paint(Color(0.95, 0.36, 0.05), 0.35)
+	var white := _paint(Color(0.92, 0.92, 0.88), 0.5)
+	var black := _paint(Color(0.07, 0.07, 0.08))
+	for i in 4:
+		var mark := Props.begin(self)
+		var body := StaticBody3D.new()
+		body.name = "Cone"
+		add_child(body)
+		body.global_position = at + way * (i - 1.5) * 2.4
+		var shape := CollisionShape3D.new()
+		var round_shape := CylinderShape3D.new()
+		round_shape.radius = 0.22
+		round_shape.height = 0.74
+		shape.shape = round_shape
+		shape.position.y = 0.37
+		body.add_child(shape)
+		_box(body, Vector3(0, 0.03, 0), Vector3(0.52, 0.06, 0.52), black)
+		# [bottom radius, top radius, bottom, height, paint]
+		for part: Array in [[0.2, 0.135, 0.06, 0.25, orange], [0.135, 0.095, 0.31, 0.16, white], [0.095, 0.025, 0.47, 0.27, orange]]:
+			var mesh := CylinderMesh.new()
+			mesh.bottom_radius = part[0]
+			mesh.top_radius = part[1]
+			mesh.height = part[3]
+			mesh.radial_segments = 12
+			mesh.rings = 1
+			mesh.material = part[4]
+			var cone := MeshInstance3D.new()
+			cone.mesh = mesh
+			cone.position.y = float(part[2]) + float(part[3]) * 0.5
+			body.add_child(cone)
+		Props.end(mark, "cone")
+	_taken.append([at, 4.5])
 	return true
 
 # Lamps strung over the routes, high above any car without wings.

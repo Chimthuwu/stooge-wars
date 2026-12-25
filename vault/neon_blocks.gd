@@ -3,6 +3,7 @@ extends RefCounted
 # z south): quarantine x -215..-133, hotels x -115..115, multistorey x 135..213, all z -90..-12; club
 # x -213..-135, restaurant lane x -117..-10, aquarium x 14..113, pool park x 135..213, all z 14..88.
 
+const Props := preload("res://destruction/props.gd")
 const B := preload("res://arena_builder.gd")
 const Site := preload("res://arena_site.gd")
 const D := preload("res://vault/kickflip_district.gd")
@@ -73,10 +74,12 @@ static func streetscape(s, kit, crowd) -> void:
 		for side in [-1.0, 1.0]:
 			if absf(x) < 14 or absf(absf(x) - 125.0) < 12 or absf(absf(x) - 36.0) < 4 or absf(absf(x) - 91.0) < 4:
 				continue
+			var mark := Props.begin(s)
 			s.box(x - 0.14, x + 0.14, side * 10.4 - 0.14, side * 10.4 + 0.14, 0, 6.4, pole)
 			B.add_detail(s.root, "Arm", Vector3(x, 6.35, side * 9.6), Vector3(0.12, 0.12, 1.8), pole)
 			B.add_detail(s.root, "Lamp", Vector3(x, 6.2, side * 8.8), Vector3(0.5, 0.16, 0.7), n.glow(s, Color("ffd9a8") , 2.0))
 			s.trim(x - 0.2, x + 0.2, side * 10.4 - 0.2, side * 10.4 + 0.2, 4.0, 4.18, n.glow(s, Color("ff5fa8") if i % 2 else Color("4ff0dd"), 2.0))
+			Props.end(mark, "lamp")
 			i += 1
 			if i % 3 == 0:
 				n.plant(s, kit, Vector3(x + 3.0, 0, side * 10.6), i)

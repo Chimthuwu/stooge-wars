@@ -35,6 +35,7 @@ class Sheet:
 	var c := PackedColorArray()
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
+	var node: MeshInstance3D
 
 var s                      # the map's arena_site
 var kit                    # its models (neon_kit)
@@ -98,6 +99,8 @@ func _bag(mat: String, near: Vector3) -> Bag:
 	var key := [mat, floori(near.x / CELL), floori(near.z / CELL)]
 	if not bags.has(key):
 		bags[key] = Bag.new()
+	if Props.recording():
+		Props.touch(bags[key])
 	return bags[key]
 
 # One body per patch, not one for the district.
@@ -111,12 +114,14 @@ func _collide(shape: Shape3D, xf: Transform3D) -> void:
 	var c := CollisionShape3D.new()
 	c.shape = shape
 	c.transform = xf
-	bodies[key].add_child(c)
+	(Props.solid() if Props.recording() else bodies[key]).add_child(c)
 
 func _sheet(skin: String, near: Vector3) -> Sheet:
 	var key := [skin, floori(near.x / CELL), floori(near.z / CELL)]
 	if not sheets.has(key):
 		sheets[key] = Sheet.new()
+	if Props.recording():
+		Props.touch(sheets[key])
 	return sheets[key]
 
 func _quad(skin: String, corners: Array, normal: Vector3, uvs: Array, col: Color, extra: Vector2) -> void:
@@ -369,11 +374,15 @@ func doorstep(x0: float, x1: float, z: float, y := 0.0) -> void:
 				x += 1.2
 			1:
 				for i in 2:
+					var pot := Props.begin(self)
 					drum("paint", Vector3(x + i * 0.9, y, z), 0.24, 0.32, 0.5, Color(0.42, 0.40, 0.44), true, 8)
 					drum("paint", Vector3(x + i * 0.9, y + 0.5, z), 0.45, 0.1, 0.9, Color(0.18, 0.40, 0.22), false, 7)
+					Props.end(pot, "pot")
 			2:
+				var mark := Props.begin(self)
 				box("paint", Vector3(x, y + 0.5, z + 0.2), Vector3(0.6, 1.0, 0.06), Color(0.13, 0.12, 0.15), false, Vector3(-0.22, 0, 0))
 				box("paint", Vector3(x, y + 0.55, z + 0.24), Vector3(0.46, 0.7, 0.05), Color(0.85, 0.72, 0.42), false, Vector3(-0.22, 0, 0))
+				Props.end(mark, "sign_board", [], true)
 			3:
 				crates(Vector3(x, y, z - 0.1), 3)
 			4:
@@ -386,6 +395,7 @@ func doorstep(x0: float, x1: float, z: float, y := 0.0) -> void:
 		x += rng.randf_range(1.8, 3.6)
 
 func vending(where: Vector3, yaw: float) -> void:
+	var mark := Props.begin(self)
 	var b := Basis(Vector3.UP, yaw)
 	var t := Vector3(0, yaw, 0)
 	var col: Color = [Color(0.72, 0.13, 0.15), Color(0.13, 0.32, 0.68), Color(0.86, 0.86, 0.84), Color(0.12, 0.48, 0.38)][rng.randi() % 4]
@@ -396,19 +406,25 @@ func vending(where: Vector3, yaw: float) -> void:
 			box("paint", where + b * Vector3(-0.38 + i * 0.14, 1.06 + r * 0.26, 0.405), Vector3(0.08, 0.17, 0.02), [Color(0.8, 0.2, 0.1), Color(0.9, 0.7, 0.1), Color(0.1, 0.4, 0.7), Color(0.2, 0.6, 0.3)][(i + r * 2) % 4], false, t)
 	box("paint", where + b * Vector3(-0.1, 0.42, 0.385), Vector3(0.7, 0.24, 0.03), DARK, false, t)
 	lit(where + b * Vector3(0.4, 1.2, 0.385), Vector3(0.12, 0.3, 0.03), Color(1.0, 0.5, 0.3), 0.6, t)
+	Props.end(mark, "vending")
 
 func crates(where: Vector3, count := 4) -> void:
+	var mark := Props.begin(self)
 	for i in count:
 		var tall := 0.34
 		var at_ := where + Vector3((i % 2) * 0.62 - 0.3, (i / 2) * tall, 0)
 		box("paint", at_ + Vector3.UP * tall * 0.5, Vector3(0.58, tall - 0.03, 0.42), [Color(0.70, 0.30, 0.16), Color(0.20, 0.38, 0.56), Color(0.52, 0.40, 0.25)][(i + int(where.x)) % 3 if where.x >= 0 else i % 3], false, Vector3(0, 0.08 * (i % 3 - 1), 0))
 	_solid_box(where + Vector3.UP * 0.34, Vector3(1.2, 0.68, 0.5))
+	Props.end(mark, "crate")
 
 func bin(where: Vector3) -> void:
+	var mark := Props.begin(self)
 	drum("paint", where, 0.26, 0.3, 0.85, Color(0.17, 0.24, 0.22), true, 10, DARK)
 	drum("metal", where + Vector3.UP * 0.82, 0.32, 0.32, 0.06, STEEL, false, 10)
+	Props.end(mark, "bin")
 
 func skip(where: Vector3, yaw := 0.0, col := Color(0.16, 0.34, 0.24)) -> void:
+	var mark := Props.begin(self)
 	var b := Basis(Vector3.UP, yaw)
 	var t := Vector3(0, yaw, 0)
 	box("paint", where + Vector3.UP * 0.72, Vector3(1.9, 1.15, 1.1), col, true, t)
@@ -418,8 +434,10 @@ func skip(where: Vector3, yaw := 0.0, col := Color(0.16, 0.34, 0.24)) -> void:
 		box("paint", where + b * Vector3(-0.8 + i * 0.4, 0.72, 0.57), Vector3(0.05, 1.0, 0.05), col * 0.7, false, t)
 	for i in 3:
 		box("paint", where + b * Vector3(1.3 + (i % 2) * 0.35, 0.22 + 0.32 * (i / 2), 0.1), Vector3(0.6, 0.42, 0.5), [Color(0.10, 0.10, 0.12), Color(0.55, 0.42, 0.28), Color(0.09, 0.09, 0.10)][i], false, t + Vector3(0, i * 0.7, 0.1))
+	Props.end(mark, "skip")
 
 func bikes(where: Vector3, count := 3) -> void:
+	var mark := Props.begin(self)
 	for i in count:
 		var x := where.x + i * 0.6
 		var col: Color = [Color(0.65, 0.16, 0.18), Color(0.15, 0.42, 0.56), Color(0.78, 0.66, 0.22), Color(0.75, 0.75, 0.75)][(i + count) % 4]
@@ -432,8 +450,10 @@ func bikes(where: Vector3, count := 3) -> void:
 		box("paint", Vector3(x, where.y + 0.98, where.z + 0.36), Vector3(0.46, 0.03, 0.03), DARK, false)
 		box("paint", Vector3(x, where.y + 0.86, where.z - 0.16), Vector3(0.14, 0.05, 0.24), DARK, false)
 	box("metal", Vector3(where.x + (count - 1) * 0.3, where.y + 0.4, where.z - 0.75), Vector3(count * 0.6 + 0.3, 0.05, 0.05), STEEL, false)
+	Props.end(mark, "bikes", [], true)
 
 func lamp(where: Vector3, reach := 1.6, yaw := 0.0, warm := true, tall := 6.2) -> void:
+	var mark := Props.begin(self)
 	var b := Basis(Vector3.UP, yaw)
 	tube("metal", where, where + Vector3.UP * tall, 0.08, DARK, true, 7)
 	drum("metal", where, 0.18, 0.13, 0.5, DARK, false, 8)
@@ -442,16 +462,26 @@ func lamp(where: Vector3, reach := 1.6, yaw := 0.0, warm := true, tall := 6.2) -
 	box("metal", head + Vector3.UP * 0.05, Vector3(0.36, 0.1, 0.8), DARK, false, Vector3(0, yaw, 0))
 	lit(head - Vector3.UP * 0.02, Vector3(0.28, 0.05, 0.66), Color(1.0, 0.78, 0.48) if warm else Color(0.72, 0.88, 1.0), 1.0, Vector3(0, yaw, 0))
 	pool(Vector3(head.x, where.y, head.z), warm, 8.0)
+	Props.end(mark, "lamp")
 
 func bollards(a: Vector3, b: Vector3, step := 2.4) -> void:
 	var count := maxi(1, int(a.distance_to(b) / step))
 	for i in count + 1:
+		var mark := Props.begin(self)
 		var p := a.lerp(b, float(i) / count)
 		drum("paint", p, 0.1, 0.1, 0.8, Color(0.24, 0.24, 0.28), true, 8)
 		drum("paint", p + Vector3.UP * 0.62, 0.105, 0.105, 0.1, Color(0.9, 0.72, 0.2), false, 8)
+		Props.end(mark, "bollard")
 
 # A chain-link fence: posts, two rails and a mesh of thin wires.
 func fence(a: Vector3, b: Vector3, high := 2.4) -> void:
+	var lengths := maxi(1, int(a.distance_to(b) / 3.0))
+	for i in lengths:
+		var mark := Props.begin(self)
+		_fence_length(a.lerp(b, float(i) / lengths), a.lerp(b, float(i + 1) / lengths), high)
+		Props.end(mark, "fence")
+
+func _fence_length(a: Vector3, b: Vector3, high: float) -> void:
 	var long := a.distance_to(b)
 	var way := (b - a) / long
 	var yaw := atan2(-way.z, way.x)
@@ -466,6 +496,7 @@ func fence(a: Vector3, b: Vector3, high := 2.4) -> void:
 	_solid_box((a + b) * 0.5 + Vector3.UP * high * 0.5, Vector3(long, high, 0.12), t)
 
 func planter(x0: float, x1: float, z0: float, z1: float, y := 0.0) -> void:
+	var mark := Props.begin(self)
 	var mid := Vector3((x0 + x1) * 0.5, y, (z0 + z1) * 0.5)
 	box("concrete", mid + Vector3.UP * 0.26, Vector3(x1 - x0, 0.52, z1 - z0), Color(0.58, 0.55, 0.58))
 	box("paint", mid + Vector3.UP * 0.53, Vector3(x1 - x0 - 0.3, 0.04, z1 - z0 - 0.3), Color(0.20, 0.15, 0.11), false)
@@ -477,6 +508,7 @@ func planter(x0: float, x1: float, z0: float, z1: float, y := 0.0) -> void:
 		drum("paint", p, 0.34, 0.12, rng.randf_range(0.45, 0.8), green, false, 6)
 		if i % 3 == 1:
 			drum("paint", p + Vector3.UP * 0.5, 0.2, 0.08, 0.14, [Color(0.85, 0.25, 0.45), Color(0.92, 0.72, 0.25), Color(0.75, 0.55, 0.85)][i % 3], false, 5)
+	Props.end(mark, "planter")
 
 # A lump of leaves: a ball with its surface pushed about, darker underneath.
 func _clump(centre: Vector3, r: float, col: Color) -> void:
@@ -500,6 +532,7 @@ func _clump(centre: Vector3, r: float, col: Color) -> void:
 			_tri(bag, rows[i][n], rows[i + 1][n], rows[i + 1][j], shade * 0.94, middle)
 
 func tree(where: Vector3, size := 1.0, green := Color(0.17, 0.35, 0.17)) -> void:
+	var mark := Props.begin(self)
 	var tall := 2.5 * size
 	var bark := Color(0.27, 0.20, 0.16)
 	var lean := Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
@@ -512,6 +545,7 @@ func tree(where: Vector3, size := 1.0, green := Color(0.17, 0.35, 0.17)) -> void
 		tube("paint", where + lean * 0.8 + Vector3.UP * tall * 0.8, tip, 0.07 * size, bark, false, 5)
 		_clump(tip, rng.randf_range(0.85, 1.15) * size, green * rng.randf_range(0.85, 1.15))
 	_clump(where + lean + Vector3.UP * (tall * 1.2 + 1.0 * size), 1.25 * size, green)
+	Props.end(mark, "tree")
 
 # A hall you go into: walls drawn on both faces, a roof, a ceiling. Each gap is [side, middle, half
 # its width, height], side one of n e s w in the frame.
@@ -575,6 +609,7 @@ func hall(x0: float, x1: float, z0: float, z1: float, h: float, gaps: Array, out
 			box("metal", p + Vector3.DOWN * 0.36, Vector3(0.7, 0.12, 0.4) if wide else Vector3(0.4, 0.12, 0.7), DARK, false)
 
 func seat(where: Vector3, yaw := 0.0, people := 0) -> void:
+	var mark := Props.begin(self) if people == 0 else {}
 	var b := Basis(Vector3.UP, yaw)
 	var t := Vector3(0, yaw, 0)
 	for k in 3:
@@ -587,6 +622,8 @@ func seat(where: Vector3, yaw := 0.0, people := 0) -> void:
 	_solid_box(where + Vector3.UP * 0.235, Vector3(2.0, 0.47, 0.5), t)
 	for i in people:
 		sitter(where + b * Vector3(-0.5 + i, 0.47, 0.02), yaw + PI, 0.47, 0.24)
+	if people == 0:
+		Props.end(mark, "bench")
 
 # An everyday car standing where it was left (art/traffic); none of these can be entered.
 # [model, picture, the picture's own bodywork colour or null to leave it as painted]
@@ -676,6 +713,7 @@ func commit() -> void:
 		if key[0] == "ground":
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(node)
+		sheet.node = node
 	sheets.clear()
 
 # People share a handful of faces: a new body is a mesh build of its own, a repeated one is free.

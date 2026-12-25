@@ -2,6 +2,7 @@ extends RefCounted
 # The built-up half of Lowline: the viaduct through the middle and what is kept under it, the bridges and
 # stairs that join the roofs, ground-floor fronts, lived-in rooms, the covered market, and the huts that
 # fill the open ground. `site` is lowline.gd's Site.
+const Props := preload("res://destruction/props.gd")
 const Builder := preload("res://arena_builder.gd")
 const Kit := preload("res://lowline_kit.gd")
 const Rooms := preload("res://lowline_rooms.gd")
@@ -509,6 +510,7 @@ static func _hut(site, kit, r: Rect2, rng: RandomNumberGenerator, n: int) -> voi
 		_trim(site, x1 - 0.95, x1 - 0.85, tall + 0.3, tall + 2.6, z0 + 2.0, z0 + 2.1, _m(Color("2a2d2f"), 0.6, 0.4))
 
 static func _stall(site, r: Rect2, rng: RandomNumberGenerator, n: int) -> void:
+	var mark := Props.begin(site)
 	var x0 := r.position.x
 	var x1 := r.end.x
 	var z0 := r.position.y
@@ -527,6 +529,7 @@ static func _stall(site, r: Rect2, rng: RandomNumberGenerator, n: int) -> void:
 	_trim(site, (x0 + x1) * 0.5 - 0.15, (x0 + x1) * 0.5 + 0.15, 2.25, 2.45, z1 - 1.0, z1 - 0.7, _m(Color(1.0, 0.7, 0.38), 0.0, 0.4, 2.2))
 	for k in 3:
 		_can(site, Vector3(x0 + 0.8 + k * 0.9, 0.22, z1 + 0.1), 0.22, 0.45, iron)
+	Props.end(mark, "stall")
 
 static func _containers(site, r: Rect2, rng: RandomNumberGenerator) -> void:
 	var colours := [Color("8a4636"), Color("2f5a68"), Color("6c6a3a"), Color("5a5d63")]
@@ -585,6 +588,7 @@ static func street_works(site, blocks: Array) -> void:
 		[Vector3(148.5, 0, 24), Vector3(1, 0, 0), "3  EAST YARDS"], [Vector3(-58, 0, 115.5), Vector3(0, 0, 1), "4  TANNER'S"],
 		[Vector3(62, 0, 115.5), Vector3(0, 0, 1), "5  COURT"], [Vector3(-60, 0, -115.5), Vector3(0, 0, -1), "6  CANTEEN"]]
 	for s: Array in stops:
+		var mark := Props.begin(site)
 		var c: Vector3 = s[0]
 		var out: Vector3 = s[1]
 		var right := out.cross(Vector3.UP)
@@ -606,6 +610,7 @@ static func street_works(site, blocks: Array) -> void:
 		part.call(0.0, 2.64, 0.0, Vector3(2.0, 0.07, 0.25), lamp, false)
 		part.call(3.7, 1.6, 0.8, Vector3(0.1, 3.2, 0.1), iron, false)
 		_say(site, s[2], c + right * 3.7 + Vector3.UP * 3.2 + out * 0.9, atan2(out.x, out.z), 0.36, Color("ffe2a8"))
+		Props.end(mark, "shelter")
 	# Two buses laid up inside the depot, clear of the through lane.
 	for bus in [[-22.0, "OUT OF SERVICE"], [8.0, "7  LOWLINE LOOP"]]:
 		var x: float = bus[0]

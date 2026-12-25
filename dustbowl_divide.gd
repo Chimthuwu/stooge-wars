@@ -21,6 +21,7 @@ extends RefCounted
 # from the rock shader (by world height), so cliffs need no per-layer geometry. Everything else is
 # boxes and prisms batched per material and 130 m patch.
 
+const Props := preload("res://destruction/props.gd")
 const Builder := preload("res://arena_builder.gd")
 const Navigation := preload("res://arena_navigation.gd")
 const Eyes := preload("res://sky/eyes.gd")
@@ -503,6 +504,8 @@ class Geo extends RefCounted:
 		var key := "%s|%d|%d" % [mat, floori(at.x / PATCH), floori(at.z / PATCH)]
 		if not groups.has(key):
 			groups[key] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), mat]
+		if Props.recording():
+			Props.touch(groups[key], key)
 		return groups[key]
 
 	func tri(arr: Array, a: Vector3, b: Vector3, c: Vector3, col: Color, inside: Vector3) -> void:
@@ -626,6 +629,7 @@ class Geo extends RefCounted:
 			if arr[3] in shadowless:
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(node)
+			arr.append(node)
 			count += 1
 		return count
 
@@ -662,7 +666,7 @@ class Site extends RefCounted:
 		var col := CollisionShape3D.new()
 		col.shape = shape
 		col.transform = Transform3D(basis, center)
-		body(group).add_child(col)
+		(Props.solid() if Props.recording() else body(group)).add_child(col)
 		shapes += 1
 
 	func solid_cyl(base: Vector3, radius: float, height: float, group: String = "Solid") -> void:
@@ -672,7 +676,7 @@ class Site extends RefCounted:
 		var col := CollisionShape3D.new()
 		col.shape = shape
 		col.position = base + Vector3(0, height * 0.5, 0)
-		body(group).add_child(col)
+		(Props.solid() if Props.recording() else body(group)).add_child(col)
 		shapes += 1
 
 	func box(mat: String, center: Vector3, size: Vector3, col: Color, solid_too: bool = true, yaw: float = 0.0) -> void:
@@ -825,7 +829,7 @@ static func build(root: Node3D) -> Dictionary:
 		"strict_nav_graph": true,
 		"void_y": VOID_Y,
 		"bot_speed": Navigation.BOT_SPEED, "bot_strafe_speed": Navigation.BOT_STRAFE_SPEED,
-		"vehicle_spawns": site.vspawns,
+		"vehicle_spawns": site.vspawns, "loose_ground": true,
 		"vehicle_nodes": site.vnodes,
 		"vehicle_edges": site.vedges,
 		# Not driven edges: the dam breach, cleared at boost speed. [take-off node, landing node].
@@ -1951,6 +1955,7 @@ static func _town_square(site: Site, centres: Array, built: Array, rng: RandomNu
 			anywhere += 1
 
 static func _vendor_stall(site: Site, q: Vector2, yaw: float, rng: RandomNumberGenerator, index: int) -> void:
+	var mark := Props.begin(site)
 	var gy := ground(q.x, q.y)
 	var basis := Basis(Vector3.UP, yaw)
 	var o := Vector3(q.x, gy, q.y)
@@ -1972,6 +1977,7 @@ static func _vendor_stall(site: Site, q: Vector2, yaw: float, rng: RandomNumberG
 	site.geo.box("lamp", o + basis * Vector3(0, 2.36, 0.45), Vector3(0.3, 0.16, 0.3), Color.WHITE, basis)
 	for k in 2:
 		site.geo.box("concrete", o + basis * Vector3(rng.randf_range(-1.2, 1.2), 0.28, 1.35), Vector3(0.55, 0.55, 0.55), wood, basis)
+	Props.end(mark, "stall")
 
 static func _moisture_tower(site: Site, q: Vector2, rng: RandomNumberGenerator, index: int) -> void:
 	var foot := Vector3(q.x, ground(q.x, q.y) - 0.3, q.y)

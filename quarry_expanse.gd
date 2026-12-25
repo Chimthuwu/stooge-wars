@@ -263,7 +263,7 @@ static func _info() -> Dictionary:
 		"nav_nodes": _nodes, "nav_edges": _edges, "nav_directed_edges": directed,
 		"bot_speed": Navigation.BOT_SPEED, "bot_strafe_speed": Navigation.BOT_STRAFE_SPEED,
 		"void_y": VOID_Y,
-		"vehicle_spawns": _vspawns,
+		"vehicle_spawns": _vspawns, "loose_ground": true,
 		"vehicle_nodes": _vnodes, "vehicle_edges": _vedges,
 		"vehicle_respawn": 20.0,
 		# Routes only: no legacy "step off the ledge at the player" - here that is a 10-28 m fall.

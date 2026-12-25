@@ -37,6 +37,7 @@ const Music := preload("res://music.gd")
 const Portals := preload("res://portals.gd")
 const GunKit := preload("res://gun_kit.gd")
 const Riding := preload("res://arena_riding.gd")
+const Destruction := preload("res://destruction/destruction.gd")
 const Fighter := preload("res://fighter.gd")
 const PORTAL_RESPAWN := 45.0
 
@@ -370,6 +371,7 @@ func get_bot_spawn() -> Vector3:
 var mp
 var console   # console.gd
 var riding   # arena_riding.gd: the arena vehicles, as the player, the bots and the room see them
+var destruction   # destruction/destruction.gd: the arena's breakable props, or null
 var lock_grace := 0.0
 var warming := false
 var player_shape: CollisionShape3D
@@ -1320,6 +1322,7 @@ func _reset_vehicles() -> void:
 	if arena_info.has("traffic"): arena_info.traffic.reset()
 	if arena_info.has("wrecks"): arena_info.wrecks.reset()
 	riding.reset()
+	if is_instance_valid(destruction): destruction.restore()
 	if arena_info.has("wildlife"): arena_info.wildlife.reset()
 
 func _leave_vehicle_now() -> void:
@@ -1328,6 +1331,7 @@ func _leave_vehicle_now() -> void:
 # mp.gd: a newcomer needs the seating and the vehicles' health.
 func share_vehicles(to: int) -> void:
 	riding.share(to)
+	if is_instance_valid(destruction): destruction.share(to)
 
 func host_changed() -> void:
 	riding.host_changed()
@@ -2598,6 +2602,10 @@ func _build_arena() -> void:
 	teleport_cooldown = 0.0
 	built_vehicles = mp.vehicles_on
 	riding.build(arena_info)
+	destruction = Destruction.new()
+	destruction.name = "Destruction"
+	arena_root.add_child(destruction)
+	destruction.adopt(self, arena_root)
 	# The level's own pickups at once; the guns follow when its floors are solid.
 	pickup_fighters = -1
 	_spawn_pickups(arena_info.get("pickups", []))
@@ -4720,7 +4728,7 @@ func head_line(body: Node3D) -> float:
 
 # A shot that struck a fighter's head zone. `point` is where the shot landed.
 func _is_headshot(body, point: Vector3) -> bool:
-	if body == null or not (body is Node3D) or (mp.id_of(body) == 0 and not body.has_method("civilian_hurt")):
+	if body == null or not (body is Node3D) or body.has_meta("prop") or (mp.id_of(body) == 0 and not body.has_method("civilian_hurt")):
 		return false
 	return point.y - body.global_position.y > head_line(body)
 

@@ -5,6 +5,7 @@ extends RefCounted
 # (x 136..240). Down the west side the sports courts, down the east the filling station and bungalows.
 # The road, the three streets through the hotel row and the lanes between places stay open for cars.
 
+const Props := preload("res://destruction/props.gd")
 const B := preload("res://arena_builder.gd")
 const D := preload("res://vault/kickflip_district.gd")
 const Places := preload("res://vault/kickflip_places.gd")
@@ -46,6 +47,7 @@ static func parasol(s, kit, crowd, rng, at: Vector3, mat: StandardMaterial3D, gu
 		kit.food(["cup-coffee", "soda-bottle", "bowl-broth"][rng.randi() % 3], at + Vector3(0.2, 0.75, 0.1), 0.0, 0.42)
 
 static func seated_bench(s, kit, crowd, rng, at: Vector3, yaw: float, people := 1) -> void:
+	var mark := Props.begin(s) if people == 0 else {}
 	# A slatted seat of our own, so its height is known.
 	var f := Transform3D(Basis(Vector3.UP, yaw), at)
 	var wood: StandardMaterial3D = N().planks(s)
@@ -60,6 +62,8 @@ static func seated_bench(s, kit, crowd, rng, at: Vector3, yaw: float, people := 
 	kit.solid(at + Vector3.UP * 0.23, turned)
 	for i in people:
 		Club.sitter(crowd, rng, f, Vector3(-0.5 + i * 1.0, 0, 0.26), Vector3.BACK, 0.47, i == 1)
+	if people == 0:
+		Props.end(mark, "bench")
 
 # A flowering bed in a low kerb.
 static func bed(s, kit, x0: float, x1: float, z0: float, z1: float, n: int) -> void:
@@ -72,10 +76,12 @@ static func bed(s, kit, x0: float, x1: float, z0: float, z1: float, n: int) -> v
 		N().plant(s, kit, Vector3(lerpf(x0 + 0.5, x1 - 0.5, t if x1 - x0 > z1 - z0 else 0.5), 0.38, lerpf(z0 + 0.5, z1 - 0.5, t if z1 - z0 >= x1 - x0 else 0.5)), n + i, 0.45)
 
 static func lamp_post(s, at: Vector3, colour := Color("ff5fa8")) -> void:
+	var mark := Props.begin(s)
 	var pole: StandardMaterial3D = s.m(Color("2b2f45"), 0.6, 0.45)
 	s.box(at.x - 0.1, at.x + 0.1, at.z - 0.1, at.z + 0.1, at.y, at.y + 4.2, pole)
 	B.add_detail_cylinder(s.root, "Globe", at + Vector3.UP * 4.4, 0.3, 0.3, 0.5, N().glow(s, Color("ffd9a8"), 2.0))
 	s.trim(at.x - 0.16, at.x + 0.16, at.z - 0.16, at.z + 0.16, at.y + 3.2, at.y + 3.36, N().glow(s, colour, 2.0))
+	Props.end(mark, "lamp")
 
 # ---------------------------------------------------------------- Coral Drive
 static func drive(s, kit, crowd) -> void:

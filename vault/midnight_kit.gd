@@ -4,6 +4,7 @@ extends RefCounted
 # shrine's gate and hall, vending machines and utility poles. Call with an ArenaSite, whose root is
 # the zone being built; face is the way the front looks.
 
+const Props := preload("res://destruction/props.gd")
 const B := preload("res://arena_builder.gd")
 const Places := preload("res://vault/kickflip_places.gd")
 const R := preload("res://vault/redline_city.gd")
@@ -214,13 +215,16 @@ static func torii(s, at: Vector3, yaw: float, size := 1.0) -> void:
 	B.add_detail(s.root, "CrownCap", at + Vector3.UP * 5.18 * size, Vector3(7.5, 0.2, 0.7) * size, black, Vector3(0, yaw, 0))
 
 static func stone_lantern(s, at: Vector3) -> void:
+	var mark := Props.begin(s)
 	var stone: StandardMaterial3D = s.m(Color("77747e"), 0.0, 0.95)
 	s.box(at.x - 0.35, at.x + 0.35, at.z - 0.35, at.z + 0.35, at.y, at.y + 0.3, stone)
 	s.box(at.x - 0.14, at.x + 0.14, at.z - 0.14, at.z + 0.14, at.y + 0.3, at.y + 1.3, stone)
 	B.add_detail(s.root, "LampBox", at + Vector3.UP * 1.55, Vector3(0.5, 0.5, 0.5), glow(s, Color("ffbe6a"), 1.6))
 	B.add_detail(s.root, "LampCap", at + Vector3.UP * 1.9, Vector3(0.85, 0.2, 0.85), stone)
+	Props.end(mark, "bollard")
 
 static func vending(s, at: Vector3, yaw: float, hue: int) -> void:
+	var mark := Props.begin(s)
 	var turn := Basis(Vector3.UP, yaw)
 	var shell: StandardMaterial3D = s.m([Color("b9262e"), Color("e4e6ee"), Color("1f5fb0")][hue % 3], 0.3, 0.4)
 	var size := turn * Vector3(1.2, 2.0, 0.8)
@@ -230,15 +234,18 @@ static func vending(s, at: Vector3, yaw: float, hue: int) -> void:
 		for k in 5:
 			B.add_detail(s.root, "Can", at + turn * Vector3(-0.38 + k * 0.19, 1.0 + row * 0.3, 0.46), Vector3(0.11, 0.2, 0.04), s.m([Color("c92f3a"), Color("2f8fc9"), Color("3fae58"), Color("e0b020"), Color("7a4ac0")][(row + k + hue) % 5]), Vector3(0, yaw, 0))
 	B.add_detail(s.root, "VendTray", at + turn * Vector3(0, 0.45, 0.42), Vector3(0.9, 0.22, 0.04), s.m(Color("121218")), Vector3(0, yaw, 0))
+	Props.end(mark, "vending")
 
 # A utility pole with its crossarms and a transformer, strung to the next one.
 static func pole(s, at: Vector3, to := Vector3.INF) -> void:
+	var mark := Props.begin(s)
 	var concrete: StandardMaterial3D = s.m(Color("6e6b74"), 0.0, 0.9)
 	s.box(at.x - 0.16, at.x + 0.16, at.z - 0.16, at.z + 0.16, at.y, at.y + 9.0, concrete)
 	for y in [8.6, 8.0]:
 		B.add_detail(s.root, "Cross", at + Vector3.UP * y, Vector3(1.5, 0.09, 0.09), wood(s))
 	B.add_detail_cylinder(s.root, "Transformer", at + Vector3(0.36, 6.9, 0), 0.24, 0.24, 0.7, s.m(Color("8d9298"), 0.6, 0.4))
 	if to == Vector3.INF:
+		Props.end(mark, "pole")
 		return
 	var wire: StandardMaterial3D = s.m(Color("101014"))
 	for offset in [Vector3(-0.6, 8.65, 0), Vector3(0.6, 8.65, 0), Vector3(0, 8.05, 0)]:
@@ -251,3 +258,4 @@ static func pole(s, at: Vector3, to := Vector3.INF) -> void:
 			var span := B.add_detail(s.root, "Wire", (last + p) * 0.5, Vector3(0.03, 0.03, last.distance_to(p)), wire)
 			span.basis = Basis.looking_at(p - last, Vector3.UP)
 			last = p
+	Props.end(mark, "pole")

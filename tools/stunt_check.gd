@@ -12,6 +12,9 @@ var at := 0
 var passed := 0
 var failed := 0
 var start: Transform3D
+var paid := false
+var worst_gain := 0.0
+var last_speed := 0.0
 var speed_before := 0.0
 var turned := 0.0
 
@@ -109,8 +112,14 @@ func _physics_process(_delta: float) -> bool:
 				_check("a held drift builds a charge (%.2f)" % car.drift_charge, car.drift_charge > 0.6)
 				_check("and leaves rubber on the ground (%d marks)" % game.riding.manager.marks_laid, game.riding.manager.marks_laid > 10)
 				speed_before = car.velocity.length()
-			if at == 102:
-				_check("letting go spends it as a kick (%.0f to %.0f m/s)" % [speed_before, car.velocity.length()], car.velocity.length() > speed_before + 4.0)
+			if at > 100:
+				# The push comes once it has straightened, spread over a few ticks rather than as a snap.
+				paid = paid or car._surge > 0.0
+				worst_gain = maxf(worst_gain, car.velocity.length() - last_speed)
+			last_speed = car.velocity.length()
+			if at == 130:
+				_check("straightening up spends it as a push (%.0f to %.0f m/s, %.1f in a tick)" % [speed_before, car.velocity.length(), worst_gain],
+					paid and car.drift_charge == 0.0 and car.velocity.length() > speed_before + 4.0 and worst_gain < 1.5)
 				_finish()
 				return true
 	return false

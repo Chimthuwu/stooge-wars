@@ -3,6 +3,7 @@ extends RefCounted
 # Modules are 2 m or 4 m wide and 3 m high, front on +Z. They are merged by material and 120 m cell, so a
 # whole district of windows costs a few dozen draw calls. Nothing here collides except the rooftop rooms
 # and jutting extensions, which are plain boxes placed alongside their fronts.
+const Props := preload("res://destruction/props.gd")
 const Builder := preload("res://arena_builder.gd")
 
 const DIR := "res://art/lowline/kit/%s.gltf"
@@ -26,7 +27,23 @@ var rng := RandomNumberGenerator.new()
 var _meshes := {}
 var _mats := {}
 var _tools := {}
+var _holders := {}     # tool key -> how much has been appended, for destruction/props.gd
 var _n := 0
+
+class Holder:
+	var node: MeshInstance3D
+	var count := 0
+	var icount := 0
+
+func _append(key: Array, mesh: Mesh, surface: int, at: Transform3D) -> void:
+	(_tools[key] as SurfaceTool).append_from(mesh, surface, at)
+	if not _holders.has(key):
+		_holders[key] = Holder.new()
+	var holder: Holder = _holders[key]
+	if Props.recording():
+		Props.touch(holder)
+	holder.count += (mesh as ArrayMesh).surface_get_array_len(surface)
+	holder.icount += (mesh as ArrayMesh).surface_get_array_index_len(surface)
 
 func _init(parent: Node3D) -> void:
 	root = parent
@@ -87,7 +104,7 @@ func put(piece: String, at: Transform3D, style: int, lit: int = 0) -> void:
 			var st := SurfaceTool.new()
 			st.set_material(mat)
 			_tools[key] = st
-		(_tools[key] as SurfaceTool).append_from(mesh, s, at)
+		_append(key, mesh, s, at)
 
 # One wall of modules from `a` to `b` (left to right seen from outside), `storeys` high from a.y.
 func wall(a: Vector3, b: Vector3, storeys: int, style: int, detail := true) -> void:
@@ -268,7 +285,7 @@ func _place(path: String, at: Vector3, yaw: float, size: float) -> void:
 				var st := SurfaceTool.new()
 				st.set_material(mat)
 				_tools[key] = st
-			(_tools[key] as SurfaceTool).append_from(mesh, s, base * (part[1] as Transform3D))
+			_append(key, mesh, s, base * (part[1] as Transform3D))
 
 func prop(piece: String, at: Vector3, yaw: float = 0.0, size: float = 1.0) -> void:
 	_place(FURNITURE % piece, at, yaw, FURNITURE_SCALE * size)
@@ -295,4 +312,7 @@ func commit() -> void:
 		mi.name = "LowlineFacade"
 		mi.mesh = (_tools[key] as SurfaceTool).commit()
 		root.add_child(mi)
+		if _holders.has(key):
+			_holders[key].node = mi
 	_tools.clear()
+	_holders.clear()

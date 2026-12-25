@@ -323,9 +323,11 @@ static func _furniture(s, roads: Array, near: Dictionary) -> void:
 	# Emergency telephones in the lay-bys.
 	for bay: Array in Plan.BAYS:
 		var mid: Vector3 = (bay[0] + bay[1]) * 0.5
+		var mark := Props.begin(s)
 		s.box(mid.x - 0.3, mid.x + 0.3, mid.z + 3.2, mid.z + 3.7, 13.0, 14.6, s.m(Color("d9861f"), 0.2, 0.5))
 		B.add_detail(s.root, "Phone", mid + Vector3(0, 1.85, 3.45), Vector3(0.7, 0.4, 0.5), neon(s, Color("ffb52f"), 1.8))
 		say(s, "SOS", mid + Vector3(0, 2.4, 3.2), PI, 0.5, Color("ffd27a"))
+		Props.end(mark, "road_sign")
 	# Street lamps: tall on the city's roads, fewer and warmer up the mountain.
 	var pole: StandardMaterial3D = s.m(Color("2a2d3c"), 0.6, 0.45)
 	var pools: Array = []
@@ -351,6 +353,7 @@ static func _furniture(s, roads: Array, near: Dictionary) -> void:
 			var foot := p + right * side * ((Plan.DECK_WIDTH + 0.35) if deck else (float(road.half) + 1.3))
 			if (not deck and Plan.Line.clearance(near, foot.x, foot.z) < 0.8) or _on_other(roads, roads.find(road), foot) or (deck and _road_under(roads, foot, foot.y - 2.5)):
 				continue
+			var mark := Props.begin(s)
 			s.box(foot.x - 0.13, foot.x + 0.13, foot.z - 0.13, foot.z + 0.13, foot.y - 0.3, foot.y + 7.5, pole)
 			var head := foot - right * side * 2.2 + Vector3.UP * 7.5
 			var turn := Vector3(0, atan2(right.x, right.z), 0)
@@ -358,6 +361,7 @@ static func _furniture(s, roads: Array, near: Dictionary) -> void:
 			var warm := p.z < -42.0 or k % 3 != 0
 			B.add_detail(s.root, "Lamp", head, Vector3(0.6, 0.18, 0.9), neon(s, Color("ffc27a") if warm else Color("bfe8ff"), 2.4), turn)
 			pools.append([Vector3(head.x, p.y, head.z), warm])
+			Props.end(mark, "lamp", [Vector3(head.x, p.y, head.z)])
 	R._pools(s, pools)
 
 # ---------------------------------------------------------------- under the city deck

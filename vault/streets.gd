@@ -1,5 +1,6 @@
 extends "res://vault/layout.gd"
 # Offline dressing shared between the three street maps.
+const Props := preload("res://destruction/props.gd")
 const SOURCE = "res://vault/sources/"
 
 static func surface(texture: String, tint: String, metres := 0.0):
@@ -143,9 +144,11 @@ static func shop_row(s,at: Vector3,yaw: float,count: int,names: Array,colors: Ar
 		for dx in [0,15.5]: b.trim(x+dx,x+dx+0.42,0,1,0,5.1,stone)
 
 static func street_light(s,x,z,tint):
+	var mark := Props.begin(s)
 	var pole = s.m(Color("343442"))
 	var bulb = s.m(tint,0,0.8,1.35)
 	drum(s,Vector3(x,5,z),0.09,0.18,10,pole)
 	drum(s,Vector3(x,0.5,z),0.27,0.4,1,pole)
 	s.trim(x-2.7,x+2.7,z-0.28,z+0.28,9.7,10.1,pole)
 	for d in [-1,1]: s.trim(x+d*1.1,x+d*2.6,z-0.23,z+0.23,9.56,9.7,bulb)
+	Props.end(mark, "lamp")

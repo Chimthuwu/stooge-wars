@@ -15,6 +15,7 @@ extends RefCounted
 #   motor pools     (-195, 105) and (195, -105): walled yards, a car and two bikes each, a service
 #                   lane to the bank road and a separate foot door toward the chamber
 
+const Props := preload("res://destruction/props.gd")
 const Site := preload("res://arena_site.gd")
 const Art := preload("res://arena_art.gd")
 const EDGE := Vector2(236.0, 186.0)
@@ -106,8 +107,10 @@ static func build(root: Node3D) -> Dictionary:
 		posts.append_array([Vector3(x, FLOOR, -149), Vector3(x, FLOOR, 149)])
 	for p: Vector3 in posts:
 		var tall := 16.0 if p.y < 0.0 else 8.0
+		var mark := Props.begin(s)
 		s.trim(p.x - 0.15, p.x + 0.15, p.z - 0.15, p.z + 0.15, p.y, p.y + tall, pole)
 		s.trim(p.x - 0.7, p.x + 0.7, p.z - 0.4, p.z + 0.4, p.y + tall, p.y + tall + 0.35, white)
+		Props.end(mark, "lamp", [], true)
 	_superstructure(s)
 	_chamber_works(s)
 	_weather(s)

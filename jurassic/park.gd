@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Props := preload("res://destruction/props.gd")
 const B=preload("res://arena_builder.gd")
 const Site=preload("res://arena_site.gd")
 var site
@@ -348,6 +349,7 @@ func _glass():
 
 # A stylised palm: a leaning trunk and seven drooping fronds. Purely decorative.
 func _palm(at,h):
+	var mark := Props.begin(r)
 	var leaf=site.m(Color("2f6b33"),0,.86)
 	var leaf2=site.m(Color("24532a"),0,.88)
 	var base=at
@@ -362,6 +364,7 @@ func _palm(at,h):
 		rod(top,top+dir*3.4+Vector3.DOWN*.9,.28,leaf)
 		rod(top,top+dir*2.6+Vector3.DOWN*1.55,.2,leaf2)
 	tube(top,.12,.2,.34,wood)
+	Props.end(mark, "tree", [], true)
 
 func _centre_interior(c):
 	# Upper gallery, railings and the twin staircases up from the rotunda floor.

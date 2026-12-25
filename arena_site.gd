@@ -139,6 +139,7 @@ class Batch:
 	var uvs := PackedVector2Array()
 	var uv2s := PackedVector2Array()
 	var indices := PackedInt32Array()
+	var props: Array = []     # [record, first vertex, vertices, first index, indices]: destruction/
 
 static var _art_batch_mats := {}
 
@@ -262,6 +263,11 @@ static func join_static(root: Node3D, _patch: float = 90.0, detail_shadows := tr
 			pack2.fill(Vector2(tint.b, 0.0))
 			batch.uv2s.append_array(pack2)
 		var src_index = arrays[Mesh.ARRAY_INDEX]
+		var drawn: int = src_index.size() if src_index != null and not src_index.is_empty() else count
+		if piece.has_meta("prop_record"):
+			batch.props.append([piece.get_meta("prop_record"), offset, count, batch.indices.size(), drawn])
+		for prop: Array in piece.get_meta("joined_props", []):
+			batch.props.append([prop[0], offset + prop[1], prop[2], batch.indices.size() + prop[3], prop[4]])
 		if src_index != null and not src_index.is_empty():
 			if offset == 0:
 				batch.indices.append_array(src_index)
@@ -302,4 +308,6 @@ static func join_static(root: Node3D, _patch: float = 90.0, detail_shadows := tr
 		if key[1]:
 			node.layers = UNDERGROUND
 		root.add_child(node)
+		if not batch.props.is_empty():
+			node.set_meta("joined_props", batch.props)
 	BuildClock.end()

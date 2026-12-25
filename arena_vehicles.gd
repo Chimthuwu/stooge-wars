@@ -20,6 +20,7 @@ extends Node3D
 const ArenaBuilder := preload("res://arena_builder.gd")
 const Blast := preload("res://vehicle_blast.gd")
 const Livery := preload("res://livery/livery.gd")
+const Sounds := preload("res://destruction/sounds.gd")
 
 const CAR := "car"
 const BIKE := "bike"
@@ -51,6 +52,13 @@ const FLY_CLIMB := 8.0
 const GLIDE_FALL := 4.0
 const AIR_STEER := 0.8
 const DRIFT_MIN := 4.0
+const STICK_RATE := 8.0            # how fast the wheel follows the stick while sliding (full lock per second x)
+const DIRT_GRIP := 0.75            # loose ground: what is left of the sideways bite
+const SPIN_PULL := 0.2            # swinging right round, the path barely follows: that is what makes it a 180
+const DONUT_BELOW := 14.0          # handbrake, throttle and full lock under this speed spins it on the spot
+const DONUT_SPEED := 7.0
+const SLIDE_TOP := 0.7             # share of top speed the engine can reach with the rear out
+const SURGE_RATE := 30.0           # m/s^2: how a good drift's reward comes in, rather than all at once
 const ROLL_DECEL := 2.2          # nobody at the wheel: it keeps rolling rather than braking itself
 const WALL_Y := 0.6
 # Taken at speed, ground that falls away steeper than this is a cliff: the vehicle leaves it and
@@ -80,16 +88,29 @@ const SLEEP_AFTER := 1.0
 #   slip_scrub      share of speed an air drift bleeds per second at a full angle
 #   landing_slide   sideways speed at touchdown that lands fully loose (it then grips up gradually)
 #   crash_glance / crash_head / bump_toss   speed into a wall or another hull that throws it over
-#   drift_trip      sideways speed past which letting go against the lock still trips it
+# The ground slide (Space, or power held through a slide already going). See _drift_traction().
+#   drift_angle     angle the nose is held at, off the path, on the handbrake at full lock (radians)
+#   power_angle     ...and on the throttle alone, once it is sliding
+#   power_loose     how loose the rear stays on the throttle alone (1 = as loose as the handbrake)
+#   drift_hold      how hard the nose is brought to the asked-for angle (per second)
+#   drift_rate      fastest the nose moves against the path while doing it (rad/s)
+#   yaw_response    how quickly it takes up a new turn rate mid-slide: lower feels heavier
+#   drift_pull      sideways m/s^2 the sliding tyres bend the path with
+#   drift_scrub     m/s^2 lost to the tyres at a full 90 degrees
+#   loose_in        how quickly the rear lets go when the handbrake comes on (per second)
+#   spin_after      full lock and no throttle for this long (s) lets it swing right round
+#   spin_rate       how fast it swings round then (rad/s)
 const SPECS := {
 	"car": {
 		"name": "INTERCEPTOR", "health": 450.0, "mass": 1.0, "ride": 0.7,
-		"top": 44.0, "boost_top": 80.0, "reverse": 12.0, "accel": 23.0, "brake": 30.0, "handbrake": 1.6,
+		"top": 44.0, "boost_top": 80.0, "reverse": 12.0, "accel": 23.0, "brake": 30.0, "handbrake": 3.5,
 		"coast": 3.0, "drag": 0.012, "turn": 1.9, "turn_full": 9.0, "top_loss": 0.25,
 		"grip": 7.5, "drift_grip": 0.34, "air_grip": 2.6, "air_drift": 0.18,
 		"steer_response": 10.0, "drift_assist": 0.72, "roll_follow": 0.8, "flight_level": 3.2,
 		"slip_max": 0.95, "slip_yaw": 2.4, "slip_curve": 1.15, "slip_scrub": 0.10, "landing_slide": 12.0,
-		"crash_glance": 34.0, "crash_head": 55.0, "bump_toss": 33.0, "drift_trip": 42.0,
+		"crash_glance": 34.0, "crash_head": 55.0, "bump_toss": 33.0,
+		"drift_angle": 1.2, "power_angle": 0.8, "power_loose": 0.7, "drift_hold": 5.0, "drift_rate": 2.7, "yaw_response": 10.0,
+		"drift_pull": 30.0, "drift_scrub": 9.0, "loose_in": 6.0, "spin_after": 0.35, "spin_rate": 3.2,
 		"recovery": 1.65, "air_recovery": 1.25, "air_bank": 0.22, "lift_accel": 21.0, "k": 36.0, "c": 6.6, "align": 8.0, "lean": 0.07,
 		"probes": [Vector3(-0.82, 0, -1.6), Vector3(0.82, 0, -1.6), Vector3(-0.82, 0, 1.6), Vector3(0.82, 0, 1.6)],
 		"box": Vector3(2.0, 1.12, 4.5), "box_at": Vector3(0, 0.80, 0),
@@ -99,12 +120,14 @@ const SPECS := {
 	},
 	"bike": {
 		"name": "WRAITH", "health": 200.0, "mass": 0.45, "ride": 0.55,
-		"top": 50.0, "boost_top": 90.0, "reverse": 8.0, "accel": 28.0, "brake": 32.0, "handbrake": 2.0,
+		"top": 50.0, "boost_top": 90.0, "reverse": 8.0, "accel": 28.0, "brake": 32.0, "handbrake": 4.0,
 		"coast": 3.0, "drag": 0.01, "turn": 3.0, "turn_full": 6.0, "top_loss": 0.48,
 		"grip": 12.0, "drift_grip": 0.52, "air_grip": 3.8, "air_drift": 0.27,
 		"steer_response": 8.0, "drift_assist": 0.55, "roll_follow": 0.2, "flight_level": 4.5,
 		"slip_max": 0.80, "slip_yaw": 2.8, "slip_curve": 1.5, "slip_scrub": 0.12, "landing_slide": 9.0,
-		"crash_glance": 38.0, "crash_head": 58.0, "bump_toss": 37.0, "drift_trip": 46.0,
+		"crash_glance": 38.0, "crash_head": 58.0, "bump_toss": 37.0,
+		"drift_angle": 1.0, "power_angle": 0.65, "power_loose": 0.6, "drift_hold": 5.5, "drift_rate": 3.0, "yaw_response": 11.0,
+		"drift_pull": 33.0, "drift_scrub": 8.0, "loose_in": 7.0, "spin_after": 0.35, "spin_rate": 3.4,
 		"recovery": 2.6, "air_recovery": 1.95, "air_bank": 0.68, "lift_accel": 30.0, "k": 49.0, "c": 8.4, "align": 10.0, "lean": 0.8,
 		"probes": [Vector3(0, 0, -1.05), Vector3(-0.26, 0, 0.9), Vector3(0.26, 0, 0.9)],
 		"box": Vector3(0.64, 0.66, 2.9), "box_at": Vector3(0, 0.55, -0.15),
@@ -118,6 +141,7 @@ signal destroyed(vid: int, by: int, occupants: Array)
 signal respawned(vid: int)
 
 var game = null
+var breaker = null              # destruction/destruction.gd when there is no game (tests)
 var vehicles: Array = []
 var flight_seconds := FLY_MAX
 var fence: ArenaBuilder.Fence
@@ -126,19 +150,21 @@ var void_y := -50.0
 var no_flight := false          # racing: nothing lifts off, whatever is held
 var hold := false               # racing: on the grid until the lights go out
 var auto_respawn := true        # a client following the host's `vr` messages turns this off
+var loose_ground := false       # dirt and gravel (arena_info): wider slides, dust instead of rubber
 var _timers := {}               # vid -> seconds until it comes back
 
 # ---------------------------------------------------------------- manager
 
-const MARKS := 1600
+const MARKS := 2400
 var _skidmarks: MultiMeshInstance3D
 var _next_mark := 0
 var marks_laid := 0
 
-func mark(from: Vector3, to: Vector3, normal: Vector3, width: float) -> void:
+func mark(from: Vector3, to: Vector3, normal: Vector3, width: float, strength := 1.0) -> void:
 	if _skidmarks == null:
 		var rubber := StandardMaterial3D.new()
-		rubber.albedo_color = Color(0.02, 0.018, 0.018, 0.72)
+		rubber.albedo_color = Color.WHITE
+		rubber.vertex_color_use_as_albedo = true
 		rubber.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		rubber.roughness = 0.9
 		rubber.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -146,6 +172,7 @@ func mark(from: Vector3, to: Vector3, normal: Vector3, width: float) -> void:
 		quad.material = rubber
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_colors = true
 		multi.mesh = quad
 		multi.instance_count = MARKS
 		for i in MARKS:
@@ -161,6 +188,10 @@ func mark(from: Vector3, to: Vector3, normal: Vector3, width: float) -> void:
 	var side := n.cross(along).normalized()
 	var basis := Basis(side * width, along * 1.08, side.cross(along).normalized())
 	_skidmarks.multimesh.set_instance_transform(_next_mark, Transform3D(basis, (from + to) * 0.5 + n * 0.02))
+	# Black rubber on a road; on dirt, only a turned-up rut.
+	var colour := Color(0.17, 0.11, 0.07, 0.5) if loose_ground else Color(0.02, 0.018, 0.018, 0.78)
+	colour.a *= clampf(strength, 0.25, 1.0)
+	_skidmarks.multimesh.set_instance_color(_next_mark, colour)
 	_next_mark = (_next_mark + 1) % MARKS
 	marks_laid += 1
 
@@ -177,6 +208,7 @@ func setup(game_ref, info: Dictionary) -> void:
 	flight_seconds = clampf(float(info.get("vehicle_flight_seconds", FLY_MAX)), 0.0, 60.0)
 	respawn_time = float(info.get("vehicle_respawn", 20.0))
 	void_y = float(info.get("void_y", -50.0))
+	loose_ground = bool(info.get("loose_ground", false))
 	var list: Array = info.get("vehicle_spawns", [])
 	for i in list.size():
 		var entry: Dictionary = list[i]
@@ -381,7 +413,6 @@ class HoverVehicle extends CharacterBody3D:
 	var _landing := 0.0
 	var _was_airborne := false
 	var _last_vy := 0.0
-	var _skid_audio: AudioStreamPlayer3D
 	var _skid_gain := 0.0
 	var flying := false
 	var gliding := false
@@ -397,6 +428,14 @@ class HoverVehicle extends CharacterBody3D:
 	var _stuck_time := 0.0
 	var _boost_rest := 0.0
 	var _slide := 0.0              # 1 on the handbrake, easing back to 0 as the tyres catch again
+	var sliding := false            # in a ground slide, held by angle until the tyres have it again
+	var slip_angle := 0.0           # from the way it is going round to the way it points (rad)
+	var slip_amount := 0.0          # 0..1 how hard the tyres are sliding: smoke, marks and squeal follow it
+	var _wheel := 0.0
+	var _spin_held := 0.0
+	var _swung_round := 0.0        # how far the nose has come round since the slide began (rad)
+	var _surge := 0.0              # speed still to come from the last good drift (m/s)
+	var _squeal: AudioStreamPlayer3D
 	var _skid_smoke: CPUParticles3D
 	var _flames: Array = []
 	var tumbling := false            # off its cushion and rolling: the pilot gets it back on landing
@@ -574,6 +613,7 @@ class HoverVehicle extends CharacterBody3D:
 	func _step(dt: float, throttle: float, steer: float, burst: bool, brake: bool, driven: bool, lift: bool = false, altitude := 1.0) -> void:
 		_step_frame = Engine.get_physics_frames()
 		_throttle = throttle
+		_sweep(dt)
 		var b := global_transform.basis.orthonormalized()
 		var up := b.y
 		var upright := up.dot(Vector3.UP)
@@ -619,7 +659,19 @@ class HoverVehicle extends CharacterBody3D:
 		drifting = driven and brake and (air or planar > (3.0 if drifting else DRIFT_MIN))
 		braking = driven and (brake or (throttle < -0.05 and along > 0.5))
 		var recovery: float = spec.air_recovery if air else spec.recovery
-		_slide = move_toward(_slide, float(drifting), dt * (7.5 if drifting else recovery))
+		slip_angle = _slip_of(velocity, -b.z)
+		_wheel = move_toward(_wheel, steer, dt * STICK_RATE)
+		var handbrake := driven and brake
+		_ground_slide_state(air, handbrake, along, planar)
+		var powered_slide := false
+		if sliding:
+			# Power keeps a slide going: throttle and lock, once the rear is already out.
+			powered_slide = driven and not handbrake and throttle > 0.4 and absf(steer) > 0.3 \
+				and _slide > 0.3 and absf(slip_angle) < 2.2
+			var loose_to := 1.0 if handbrake else (float(spec.power_loose) if powered_slide else 0.0)
+			_slide = move_toward(_slide, loose_to, dt * (float(spec.loose_in) if loose_to > _slide else recovery))
+		else:
+			_slide = move_toward(_slide, float(drifting), dt * (7.5 if drifting else recovery))
 		var mag := lerpf(absf(along), planar, _slide)
 		var top: float = spec.top
 		var reach := clampf(mag / float(spec.turn_full), 0.0, 1.0)
@@ -634,31 +686,27 @@ class HoverVehicle extends CharacterBody3D:
 		var turn_to := -steer * float(spec.turn) * reach * (-1.0 if reverse else 1.0)
 		if drifting and air:
 			turn_to = _air_drift_turn(b, steer)
+		elif sliding:
+			turn_to = _drift_turn(dt, handbrake, powered_slide, steer, throttle, planar)
 		# Donuts: handbrake and throttle from a near standstill swing the tail round.
 		if driven and brake and grounded and throttle > 0.4 and absf(steer) > 0.4 and planar < 9.0:
 			turn_to = -steer * float(spec.turn) * 2.1
-		# A slide charges the boost-out in the air as much as on the ground: land a
-		# big sideways drift and it grips and fires where the nose points.
-		if drifting and absf(sideways) > 5.0 and planar > 10.0:
+		# A held slide builds a charge, in the air or on the ground; straightening out
+		# afterwards spends it as a push along the way it is already going.
+		var sideways_air := drifting and air and absf(sideways) > 5.0
+		var sideways_road := sliding and absf(slip_angle) > 0.35 and absf(slip_angle) < 2.2
+		if (sideways_air or sideways_road) and planar > 10.0:
 			drift_charge = minf(2.4, drift_charge + dt)
-		elif was_drifting and not drifting:
-			# Snapping out of a huge slide against the lock trips it over.
-			if not air and absf(sideways) > float(spec.drift_trip) and steer * sideways > 0.3 * absf(sideways):
-				toss(fwd_of(b) * signf(sideways) * 8.5, 6.0)
-			elif not air and drift_charge > 0.6:
-				# It grips and fires off where the nose points, faster than it came in.
-				var away := fwd_of(b) * (Vector2(velocity.x, velocity.z).length() + 5.0 + drift_charge * 5.0)
-				velocity = Vector3(away.x, velocity.y, away.z)
-				_slide = 0.0
+		elif not drifting and not powered_slide and grounded and absf(slip_angle) < 0.2 and drift_charge > 0.0:
+			if drift_charge > 0.6:
+				_surge = 3.0 + drift_charge * 4.0
 				_kick = 0.25 + drift_charge * 0.2
 				boost_meter = minf(BOOST_MAX, boost_meter + drift_charge * 0.5)
-			drift_charge = 0.0
-		elif not drifting:
 			drift_charge = 0.0
 		_kick = maxf(0.0, _kick - dt)
 		if upright <= OVERTURNED:
 			turn_to = 0.0
-		var response: float = float(spec.steer_response) + (6.0 * _slide if counter else 0.0)
+		var response: float = float(spec.yaw_response) if sliding else float(spec.steer_response) + (6.0 * _slide if counter else 0.0)
 		yaw_rate = lerpf(yaw_rate, turn_to, 1.0 - exp(-response * dt))
 		var fwd := -b.z
 		fwd -= new_up * fwd.dot(new_up)
@@ -698,12 +746,23 @@ class HoverVehicle extends CharacterBody3D:
 				move_and_collide(new_up * (MIN_CLEAR - _min_distance))
 				n = maxf(n, 0.0)
 			n = minf(n, MAX_PUSH_RISE if ground_distance < float(spec["ride"]) else MAX_RISE)
-			var motion := _traction(f, l, false, dt)
-			f = _drive_speed(motion.x, throttle, burst, brake, dt, driven)
-			l = motion.y
-			if drifting and not boosting and absf(l) > 5.0:
+			if sliding:
+				var motion := _drift_traction(f, l, throttle, burst, handbrake, dt, driven)
+				f = motion.x
+				l = motion.y
+			else:
+				var motion := _traction(f, l, false, dt)
+				f = _drive_speed(motion.x, throttle, burst, brake, dt, driven)
+				l = motion.y
+			if (sliding or drifting) and not boosting and absf(l) > 5.0:
 				boost_meter = minf(BOOST_MAX, boost_meter + dt * 0.9)
 			v = fwd * f + right * l + new_up * n
+			if _surge > 0.0:
+				var flat := Vector3(v.x, 0.0, v.z)
+				var add := minf(_surge, SURGE_RATE * dt)
+				_surge -= add
+				if flat.length() > 3.0 and flat.length() < float(spec.boost_top):
+					v += flat.normalized() * add
 		else:
 			var level := Vector3(fwd.x, 0, fwd.z).normalized()
 			var cross_axis := level.cross(Vector3.UP)
@@ -751,6 +810,78 @@ class HoverVehicle extends CharacterBody3D:
 		_prev_forward = nf
 		_watch(dt, throttle)
 		_contain()
+
+	# A ground slide starts on the handbrake with some speed forward, and lasts until the rear
+	# has its grip back and the nose is back on the path, or it has come right round.
+	func _ground_slide_state(air: bool, handbrake: bool, along: float, planar: float) -> void:
+		if not sliding:
+			if drifting and not air and along > 1.0:
+				sliding = true
+				_spin_held = 0.0
+				_swung_round = 0.0
+			return
+		var caught := not handbrake and _slide < 0.06 and absf(slip_angle) < 0.14
+		var backwards := not handbrake and absf(slip_angle) > 2.6
+		if air or planar < 3.0 or caught or backwards:
+			sliding = false
+
+	# The turn rate while sliding: the path's own, plus whatever brings the nose to the angle asked
+	# for. Lock asks for an angle into the corner, the other lock for the other way (an S bend),
+	# a centred wheel for none. Full lock with no throttle, held, lets it swing right round.
+	func _drift_turn(dt: float, handbrake: bool, powered_slide: bool, steer: float, throttle: float, planar: float) -> float:
+		var spinning := handbrake and absf(steer) > 0.7 and absf(throttle) < 0.1
+		_spin_held = _spin_held + dt if spinning else 0.0
+		var swung := _spin_held > float(spec.spin_after)
+		var path := _path_rate(slip_angle, planar) * (SPIN_PULL if swung else 1.0)
+		var want := 0.0
+		if handbrake:
+			want = -_wheel * float(spec.drift_angle)
+		elif powered_slide:
+			want = -_wheel * float(spec.power_angle)
+		_swung_round += yaw_rate * dt
+		if swung:
+			# Stop once it faces back the way it came: that is the 180.
+			if absf(slip_angle) > 3.0 or absf(_swung_round) > 2.9:
+				return path
+			return -signf(steer) * float(spec.spin_rate)
+		var most: float = spec.drift_rate
+		return path + clampf((want - slip_angle) * float(spec.drift_hold), -most, most)
+
+	# How fast the sliding tyres bend the path after the nose (rad/s). Most by about 30 degrees.
+	func _path_rate(slip: float, speed_now: float) -> float:
+		var pull: float = float(spec.drift_pull) * (DIRT_GRIP if manager != null and manager.loose_ground else 1.0)
+		return signf(slip) * minf(absf(sin(slip)) / 0.48, 1.0) * pull / maxf(speed_now, 8.0)
+
+	# Speed and direction while sliding, in the hull's forward/sideways frame after it has turned.
+	# The path bends after the nose and the speed is mostly kept: the tyres scrub some off with the
+	# angle, the handbrake takes a little, and the throttle still drives.
+	func _drift_traction(f: float, l: float, throttle: float, burst: bool, handbrake: bool, dt: float, driven: bool) -> Vector2:
+		var now := Vector2(f, l).length()
+		if now < 0.5:
+			return Vector2(f, l)
+		# Angles here run the same way as slip_angle: positive is the nose to the left of the path.
+		var slip := atan2(l, f)
+		slip -= _path_rate(slip, now) * (SPIN_PULL if _spin_held > float(spec.spin_after) else 1.0) * dt
+		if absf(slip) < PI * 0.5:
+			# As the rear comes back it pulls the path onto the nose, gently at first.
+			var grip: float = float(spec.grip) * (DIRT_GRIP if manager != null and manager.loose_ground else 1.0)
+			slip *= exp(-grip * pow(1.0 - _slide, 2.0) * dt)
+		var next := now
+		if absf(slip) > 1.75 and throttle > 0.05:
+			# Going backwards with the throttle down: the wheels are fighting the slide.
+			next = move_toward(now, 0.0, float(spec.brake) * 0.6 * dt)
+		else:
+			next = _drive_speed(now, throttle, burst, false, dt, driven)
+			if next > now:
+				next = now + (next - now) * (1.0 - 0.35 * absf(sin(slip)))
+				if not boosting:
+					next = minf(next, maxf(now, float(spec.top) * SLIDE_TOP))
+			if handbrake and throttle > 0.4 and absf(_wheel) > 0.7 and now < DONUT_BELOW:
+				# A donut: the power goes into spinning, not into getting anywhere.
+				next = minf(next, maxf(DONUT_SPEED, now - 12.0 * dt))
+		var scrub := float(spec.drift_scrub) * absf(sin(slip)) + (float(spec.handbrake) if handbrake else 0.0)
+		next = move_toward(next, 0.0, scrub * _slide * dt)
+		return Vector2(cos(slip), sin(slip)) * next
 
 	# The angle from the way it is going round to the way it points, about the world's up.
 	func _slip_of(v: Vector3, nose: Vector3) -> float:
@@ -817,32 +948,49 @@ class HoverVehicle extends CharacterBody3D:
 				manager.game._play_cue_3d("impact", global_position)
 		_last_vy = velocity.y
 		_was_airborne = alive and airborne
-		var slip := absf(velocity.dot(global_transform.basis.x))
-		var skid := alive and not airborne and slip > 5.0
-		var hard_brake := alive and not airborne and braking and absf(speed()) > 9.0
-		_skid(skid or hard_brake or (alive and _landing > 0.58))
-		_tyres(not airborne and not tumbling and (hard_brake or (alive and slip > 6.0)))
+		# How hard the tyres are really working: sideways speed and angle together, so an ordinary
+		# fast corner stays clean and a slide does not.
+		var lateral := absf(velocity.dot(global_transform.basis.x))
+		var flat := Vector2(velocity.x, velocity.z).length()
+		var angle := absf(_slip_of(velocity, -global_transform.basis.z))
+		var on_road := alive and not airborne and not tumbling
+		var want := 0.0
+		if on_road:
+			want = smoothstep(3.0, 14.0, lateral) * smoothstep(0.12, 0.45, angle)
+			if braking and absf(speed()) > 9.0:
+				want = maxf(want, 0.3)
+			if drifting and _throttle > 0.4 and flat < 12.0:
+				want = maxf(want, 0.7)     # donuts and launches: the wheels spinning
+			if _landing > 0.58:
+				want = maxf(want, 0.6)
+		slip_amount = move_toward(slip_amount, want, dt * (6.0 if want > slip_amount else 3.5))
+		var dust: bool = manager.loose_ground and on_road and flat > 14.0
+		_skid(maxf(slip_amount, 0.22 if dust else 0.0))
+		_tyres(on_road and slip_amount > 0.22)
 		if not manager.game:
 			return
-		var gain := smoothstep(2.0, 14.0, slip) * _slide if alive else 0.0
-		_skid_gain = move_toward(_skid_gain, gain, dt * 5.0)
+		var gain := slip_amount if alive and not airborne else 0.0
+		_skid_gain = move_toward(_skid_gain, gain if gain > 0.12 else 0.0, dt * 5.0)
 		if _skid_gain > 0.0:
-			if not _skid_audio:
-				_skid_audio = AudioStreamPlayer3D.new()
-				_skid_audio.stream = manager.game.glide_audio.stream
-				_skid_audio.bus = "SFX"
-				_skid_audio.max_distance = 65.0
-				_skid_audio.unit_size = 8.0
-				add_child(_skid_audio)
-			_skid_audio.pitch_scale = (0.66 if kind == CAR else 0.95) + _skid_gain * 0.45
-			_skid_audio.volume_db = linear_to_db(_skid_gain * (0.11 if airborne else 0.21))
-			if not _skid_audio.playing:
-				_skid_audio.play()
-		elif _skid_audio and _skid_audio.playing:
-			_skid_audio.stop()
+			if not _squeal:
+				_squeal = AudioStreamPlayer3D.new()
+				_squeal.stream = Sounds.of("squeal")
+				_squeal.bus = "SFX"
+				_squeal.max_distance = 70.0
+				_squeal.unit_size = 8.0
+				add_child(_squeal)
+			# Rubber squeals on a road and only hisses through dirt.
+			var base_pitch := (0.55 if manager.loose_ground else 0.8) + (0.0 if kind == CAR else 0.2)
+			_squeal.pitch_scale = base_pitch + clampf(flat / 60.0, 0.0, 0.5) + _skid_gain * 0.12
+			_squeal.volume_db = linear_to_db(_skid_gain * (0.12 if manager.loose_ground else 0.28))
+			if not _squeal.playing:
+				_squeal.play()
+		elif _squeal and _squeal.playing:
+			_squeal.stop()
 
 	# Smoke off the back while the vehicle is going sideways.
-	func _skid(on: bool) -> void:
+	func _skid(amount: float) -> void:
+		var on := amount > 0.04
 		if _skid_smoke == null:
 			if not on:
 				return
@@ -867,7 +1015,7 @@ class HoverVehicle extends CharacterBody3D:
 			_skid_smoke.mesh = puff
 			var density: float = manager.game.settings.effects_scale() if manager.game else 1.0
 			_skid_smoke.amount = roundi(110 * density)
-			_skid_smoke.lifetime = 0.9
+			_skid_smoke.lifetime = 1.2
 			_skid_smoke.local_coords = false
 			_skid_smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 			_skid_smoke.emission_box_extents = Vector3(float((spec["half"] as Vector3).x), 0.05, 0.2)
@@ -879,11 +1027,16 @@ class HoverVehicle extends CharacterBody3D:
 			_skid_smoke.scale_amount_min = 0.8
 			_skid_smoke.scale_amount_max = 3.4
 			var colours := Gradient.new()
-			colours.set_color(0, Color(0.83, 0.77, 0.68, 0.43))
-			colours.set_color(1, Color(0.6, 0.55, 0.75, 0.0))
+			var dirt: bool = manager.loose_ground
+			colours.set_color(0, Color(0.86, 0.72, 0.52, 0.8) if dirt else Color(0.85, 0.83, 0.8, 0.65))
+			colours.set_color(1, Color(0.6, 0.47, 0.32, 0.0) if dirt else Color(0.62, 0.6, 0.68, 0.0))
 			_skid_smoke.color_ramp = colours
 			add_child(_skid_smoke)
 		_skid_smoke.emitting = on
+		if on:
+			# Thin wisps at the edge of grip, a thick cloud fully sideways.
+			_skid_smoke.color = Color(1, 1, 1, 0.3 + 0.7 * clampf(amount, 0.0, 1.0))
+			_skid_smoke.scale_amount_max = 1.5 + 2.2 * clampf(amount, 0.0, 1.0)
 
 	func _launch(dt: float, upright: float) -> void:
 		if _launched:
@@ -1101,6 +1254,8 @@ class HoverVehicle extends CharacterBody3D:
 		flying = false
 		gliding = false
 		drifting = false
+		sliding = false
+		_surge = 0.0
 		boosting = false
 		drift_charge = 0.0
 		_tumble_time = 0.0
@@ -1108,8 +1263,17 @@ class HoverVehicle extends CharacterBody3D:
 		_turned = 0.0
 		wake()
 
+	# Whatever this hull has the momentum to break is broken before it moves into it.
+	func _sweep(dt: float) -> void:
+		if manager == null:
+			return
+		var breaker = manager.game.destruction if manager.game else manager.breaker
+		if is_instance_valid(breaker):
+			breaker.sweep(self, dt)
+
 	func _tumble(dt: float, throttle: float, steer: float, hop_now: bool, driven: bool) -> void:
 		_tumble_time += dt
+		_sweep(dt)
 		var middle: float = (spec["box_at"] as Vector3).y
 		var b := global_transform.basis.orthonormalized()
 		var pivot := global_position + b.y * middle
@@ -1427,6 +1591,12 @@ class HoverVehicle extends CharacterBody3D:
 		_throttle = 0.0
 		_slide = 0.0
 		drifting = false
+		sliding = false
+		slip_angle = 0.0
+		slip_amount = 0.0
+		_wheel = 0.0
+		_spin_held = 0.0
+		_surge = 0.0
 		_landing = 0.0
 		_was_airborne = false
 		_launched = false
@@ -1662,9 +1832,9 @@ class HoverVehicle extends CharacterBody3D:
 			if last == null or at.distance_to(last) > 4.0:
 				_marks[i] = at
 			elif at.distance_to(last) > 0.5:
-				manager.mark(last, at, found.normal, 0.34 if kind == CAR else 0.2)
+				manager.mark(last, at, found.normal, 0.34 if kind == CAR else 0.2, slip_amount)
 				_marks[i] = at
-		var hot := on and drifting and drift_charge > 0.25
+		var hot := on and (drifting or sliding) and drift_charge > 0.25
 		if _wheel_fx.is_empty():
 			if not hot:
 				return
