@@ -3,7 +3,7 @@ extends SceneTree
 # what each wave was like. It is a measuring stick, not a pass/fail test: an average player who backs
 # away, shoots what is nearest and in sight, and goes for health when hurt and guns when it has none.
 #   godot --headless --fixed-fps 60 --path . --script res://tools/zombie_play.gd
-#   ID=lowline  SECS=420  POLICY=move|hold  AIM=0.05 (radians of aim error)  LEVEL=0..2  SHOW=1
+#   ID=lowline  SECS=420  POLICY=move|hold  AIM=0.05 (radians of aim error)  LEVEL=0..2  SHOW=1  FROM=6 (first wave)
 
 const Nav := preload("res://arena_navigation.gd")
 var g
@@ -55,6 +55,13 @@ func run() -> void:
 		quit(1)
 		return
 	z.lives_total = 99
+	# FROM=6 starts at the sixth wave, with the guns a player has found by then.
+	var first := int(opt("FROM", "1"))
+	if first > 1:
+		z.wave = first - 1
+		z.phase = "prep"
+		z.phase_left = 1.0
+		for gun in [1, 2, 3]: g.give_weapon(gun)
 	last_hp = g.health
 	row = fresh()
 	was = g.player.global_position
@@ -71,6 +78,9 @@ func run() -> void:
 		for a in z.actors.values():
 			if a.alive and a.origin == "wave":
 				print("HOLDING ", a.kind_name, " ", a.state, " at ", a.position.snappedf(0.1), " gap %.0f" % a.position.distance_to(g.player.global_position), " speed %.2f" % a.seen_speed, " floor ", a.is_on_floor(), " next ", a.next.snappedf(0.1), " player ", g.player.global_position.snappedf(0.1), " progress %.0f" % a.progress)
+	if opt("SHOW", "") != "":
+		for a in z.actors.values():
+			if a.alive and a.origin == "wave": print("WHERE ", a.kind_name, " ", a.state, " ", a.position.snappedf(0.1), " gap %.0f speed %.1f/%.1f blocked %.1f" % [a.position.distance_to(g.player.global_position), a.seen_speed, a.cruise, a.blocked], " goal ", a.goal.snappedf(1.0), " next ", a.next.snappedf(1.0))
 	print("KINDS ", kinds_seen, "  POPPED_IN_VIEW ", popped, "  LIVES_USED ", z._fallen_now() - z._fallen_base)
 	print("RESULT zombie_play %s %s waves=%d kills=%d time=%.0f" % [opt("ID", "vice_district"), policy, z.wave, int(z.kills.get(g.mp.me(), 0)), t])
 	quit()

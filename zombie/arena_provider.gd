@@ -73,8 +73,8 @@ func tuning() -> Dictionary:
 			box = box.expand(p)
 	var span := maxf(box.size.x, box.size.z)
 	var out := profile.duplicate(true)
-	out.near = clampf(span * 0.16, 12.0, 26.0)
-	out.far = clampf(span * 0.38, 26.0, 64.0)
+	out.near = clampf(span * 0.15, 12.0, 20.0)
+	out.far = clampf(span * 0.32, 26.0, 46.0)
 	out.interval = 40.0
 	out.initial = 0
 	out.speed = 1.0

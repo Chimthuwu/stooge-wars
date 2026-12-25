@@ -104,6 +104,8 @@ var controller_sensitivity := 2.6
 var deadzone := 0.2
 var vibration := true
 var hell_flashes := 1.0
+var zombie_gore := 1          # 0 reduced, 1 full, 2 extreme
+var zombie_dread := 2         # 0 no apparitions or flicker, 1 no flashing, 2 everything
 var hell_distortion := 0.55
 var music_volume := 0.5
 var last_arena := 0      # the arena and the open world you picked last
@@ -374,6 +376,8 @@ func load_file() -> void:
 		game.master_volume = clampf(float(file.get_value("audio", "master", game.master_volume)), 0.0, 1.0)
 		music_volume = clampf(float(file.get_value("audio", "music", music_volume)), 0.0, 1.0)
 		hell_flashes = clampf(file.get_value("presentation","hell_flashes",hell_flashes),0,1)
+		zombie_gore = clampi(int(file.get_value("presentation", "zombie_gore", zombie_gore)), 0, 2)
+		zombie_dread = clampi(int(file.get_value("presentation", "zombie_dread", zombie_dread)), 0, 2)
 		hell_distortion = clampf(file.get_value("presentation","hell_distortion",hell_distortion),0,1)
 		game.mouse_sensitivity = clampf(float(file.get_value("mouse", "sensitivity", game.mouse_sensitivity)), 0.0005, 0.006)
 		sfx_volume = clampf(float(file.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
@@ -522,6 +526,8 @@ func save() -> void:
 	file.set_value("look", "name", player_name)
 	file.set_value("look", "saved", characters)
 	file.set_value("presentation","hell_flashes",hell_flashes)
+	file.set_value("presentation", "zombie_gore", zombie_gore)
+	file.set_value("presentation", "zombie_dread", zombie_dread)
 	file.set_value("presentation","hell_distortion",hell_distortion)
 	file.set_value("mouse", "sensitivity", game.mouse_sensitivity)
 	var mp = game.mp

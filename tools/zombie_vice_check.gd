@@ -66,7 +66,17 @@ func run():
 	g._share_shot(0)
 	check(a.state=="INVESTIGATE","gunshot attracts")
 	# The bite: wound up first, then it lands on the swing.
-	var biter=z.create(77100,g.player.global_position+Vector3.RIGHT*1.0,"shambler","ambient")
+	# On open ground, so a wall never decides it.
+	g.player.global_position=z.rally+Vector3.UP*0.1
+	g.player.velocity=Vector3.ZERO
+	for i in 20: await physics_frame
+	var beside:=Vector3.RIGHT
+	for k in 8:
+		var way:=Vector3.RIGHT.rotated(Vector3.UP,TAU*k/8.0)
+		if z.clear_walk(g.player.global_position,g.player.global_position+way*2.5):
+			beside=way
+			break
+	var biter=z.create(77100,g.player.global_position+beside*1.0,"shambler","ambient")
 	await physics_frame
 	biter.state="CHASE"
 	biter.memory=9.0

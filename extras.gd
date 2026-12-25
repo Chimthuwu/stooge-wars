@@ -385,6 +385,7 @@ func _thump(from: Vector3, forward: Vector3, mine: bool) -> void:
 			continue
 		var query := PhysicsRayQueryParameters3D.create(from, chest)
 		query.exclude = bodies + [enemy.get_rid()]
+		if game.zombie.active: query.collision_mask = 1    # one of the dead is no cover for the next
 		if not space.intersect_ray(query).is_empty():
 			continue
 		game._damage_enemy(enemy, int(THUMP_DAMAGE * (1.0 - 0.6 * d / THUMP_REACH)), from, true)
@@ -798,6 +799,7 @@ func _thump_radial(from: Vector3, mine: bool) -> void:
 			continue
 		var query := PhysicsRayQueryParameters3D.create(from, chest)
 		query.exclude = bodies + [enemy.get_rid()]
+		if game.zombie.active: query.collision_mask = 1    # one of the dead is no cover for the next
 		if not space.intersect_ray(query).is_empty():
 			continue
 		game._damage_enemy(enemy, int(45.0 * (1.0 - 0.55 * d / 7.0)), from, true)

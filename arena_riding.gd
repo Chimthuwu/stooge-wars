@@ -84,7 +84,11 @@ func _physics_process(delta: float) -> void:
 				_run_down(vehicle, mp.body_of(id), driver, harm)
 		if game.zombie.active:
 			for z in game.zombie.actors.values():
-				if z.alive: _run_down(vehicle,z,driver,harm)
+				if z.alive and _run_down(vehicle,z,driver,harm):
+					# A body under the wheels costs way and metal; a big one is a wall.
+					var big: bool = z.kind_name in ["brute", "bloater"]
+					vehicle.velocity *= 0.55 if big else 0.9
+					hit(vehicle, 45.0 if big else 7.0, 0, z.global_position)
 		if game.arena_info.has("wildlife"):
 			for animal in game.arena_info.wildlife.animals:
 				if animal.alive: _run_down(vehicle, animal, driver, harm)
@@ -93,17 +97,18 @@ func _physics_process(delta: float) -> void:
 				if person.alive and person.visible:
 					_run_down(vehicle, person, driver, harm)
 
-func _run_down(vehicle, body, driver: int, harm: int) -> void:
+func _run_down(vehicle, body, driver: int, harm: int) -> bool:
 	if body == null or not is_instance_valid(body) or _struck.has(body):
-		return
+		return false
 	var local: Vector3 = vehicle.global_transform.affine_inverse() * (body.global_position + Vector3.UP * 0.9)
 	var half: Vector3 = vehicle.spec["half"]
 	var ahead: float = half.z + 0.5 + vehicle.velocity.length() * 0.05
 	if absf(local.x) > half.x + 0.55 or absf(local.y) > 1.7 or absf(local.z) > ahead:
-		return
+		return false
 	_struck[body] = 0.8
 	game._play_cue_3d("gore", body.global_position)
 	mp.hurt(driver, body, harm, vehicle.global_position)
+	return true
 
 # A vehicle going up takes the neighbourhood with it (and can set off the next one).
 func _blast(at: Vector3, by: int, occupants: Array) -> void:

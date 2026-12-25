@@ -2932,7 +2932,7 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 	for given in pickup_specs:
 		var spec: Dictionary = given
 		# In an arena every gun has unlimited rounds, so an ammo box would do nothing: leave it out.
-		if spec.kind == "ammo" and arena_choice < SKY:
+		if spec.kind == "ammo" and arena_choice < SKY and not zombie.active:
 			continue
 		# A share of the usual guns are the classic ones instead, the same at a place every time.
 		# A reward put there on purpose stays what it is.
@@ -4998,7 +4998,8 @@ func _cycle_weapon(from: int, step: int) -> void:
 # False when there was nothing to take.
 func give_weapon(kind: int) -> bool:
 	# Every gun is unlimited in the arenas and in the city, like the arenas (owner: the city plays as an arena does).
-	var limited := false
+	# In an outbreak they are not: a gun is what is left in it.
+	var limited: bool = zombie.active
 	var fresh := not owned[kind]
 	if not fresh and (not limited or ammo[kind] >= WEAPON_AMMO_MAX[kind]):
 		return false
@@ -5196,6 +5197,7 @@ func _update_pickups(delta: float) -> void:
 func _take_pickup(i: int) -> void:
 	var data: Dictionary = pickups[i]
 	data.timer = WEAPON_RESPAWN if WEAPON_KINDS.has(data.kind) else (PORTAL_RESPAWN if data.kind == "portal" else (INF if data.kind in ["sigil", "hook"] else 8.0))
+	if zombie.active: data.timer = zombie.GUN_WAIT if WEAPON_KINDS.has(data.kind) else INF    # the rest comes back between waves
 	pickup_nodes[i].visible = false
 	pickups[i] = data
 	_play_cue_3d("pickup", pickup_nodes[i].global_position)

@@ -167,8 +167,13 @@ func clear() -> void:
 	_next_stain = 0
 	stain_count = 0
 
+func _outbreak() -> bool:
+	return game != null and game.zombie != null and game.zombie.active
+
 func _amount(full: int) -> int:
 	var share: float = game.settings.effects_scale() if game != null and game.settings != null else 1.0
+	if _outbreak():
+		share *= [0.25, 1.0, 1.6][clampi(game.settings.zombie_gore, 0, 2)]
 	return maxi(1, roundi(full * share))
 
 # ---------------------------------------------------------------- what spills
@@ -190,6 +195,32 @@ func death(at: Vector3, direction: Vector3) -> void:
 	for i in _amount(14):
 		var ray := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.2, 0.7), _rng.randf_range(-1, 1)).normalized()
 		_splat_ray(centre, centre + ray * 5.0, _rng.randf_range(0.7, 2.0))
+
+# One of a horde going down: enough to read, not a whole body's worth (there are sixty of them).
+func fell(at: Vector3, away: Vector3) -> void:
+	_spray(at, away + Vector3.UP * 0.4, _amount(34), 2.0, 8.0)
+	_floor_splat(at, _rng.randf_range(1.6, 2.8))
+	for i in _amount(5):
+		var out := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.5, 1.8)
+		_floor_splat(at + Vector3(out.x, 0, out.y), _rng.randf_range(0.5, 1.3))
+	_splat_ray(at, at + (away + Vector3(_rng.randf_range(-0.3, 0.3), _rng.randf_range(-0.1, 0.4), _rng.randf_range(-0.3, 0.3))).normalized() * 4.0, _rng.randf_range(0.8, 1.7))
+
+# A limb coming off, and a head going to pieces.
+func sever(at: Vector3, away: Vector3) -> void:
+	_spray(at, away, _amount(48), 2.5, 9.0)
+	_gibs(at, away * 2.0, _amount(4))
+	_floor_splat(at, 1.5)
+
+func burst(at: Vector3, away: Vector3) -> void:
+	_spray(at, Vector3.UP + away * 0.7, _amount(80), 3.0, 11.0)
+	_gibs(at, away * 3.0, _amount(9))
+	_floor_splat(at + away * 0.8, 1.8)
+	for i in _amount(4):
+		var ray := (away * 1.4 + Vector3(_rng.randf_range(-0.7, 0.7), _rng.randf_range(-0.2, 0.6), _rng.randf_range(-0.7, 0.7))).normalized()
+		_splat_ray(at, at + ray * 5.0, _rng.randf_range(0.6, 1.5))
+
+func drip(at: Vector3, size: float) -> void:
+	_floor_splat(at, size * _rng.randf_range(0.7, 1.3))
 
 # ---------------------------------------------------------------- heads
 
@@ -297,7 +328,7 @@ func _spray(at: Vector3, direction: Vector3, amount: int, slow: float, fast: flo
 func _gibs(at: Vector3, push: Vector3, amount: int) -> void:
 	for i in amount:
 		if _free_chunks.is_empty():
-			if persistent or _resting.is_empty():
+			if persistent and not _outbreak() or _resting.is_empty():
 				break
 			_free_chunks.append(_resting.pop_front())
 		var slot: int = _free_chunks.pop_back()
@@ -327,7 +358,9 @@ func _solid(from: Vector3, to: Vector3) -> Dictionary:
 	return {}
 
 func stain(at: Vector3, normal: Vector3, size: float) -> void:
-	if persistent and _next_stain >= MAX_STAINS: return
+	if persistent and _next_stain >= MAX_STAINS:
+		if not _outbreak(): return
+		_next_stain = 0    # a horde bleeds more than a match: the oldest is painted over
 	var n := normal.normalized()
 	var ref := Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT
 	var x := ref.cross(n).normalized().rotated(n, _rng.randf() * TAU)
