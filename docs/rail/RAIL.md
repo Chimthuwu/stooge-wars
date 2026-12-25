@@ -31,7 +31,7 @@ Shared by both kinds. The use key beside a free seat sits you; the body is held 
 ## Lines
 
 - **Neon Shores, BAYSIDE** (`LINES.neon`): the coastal monorail on the seafront viaduct, y 25, z -157.3, turnarounds at ±238. Stops at the existing Bayside platform (served by its stair tower). White, teal and pink.
-- **Kickflip District, CANAL LINE** (`LINES.kickflip`): the elevated commuter line, y 23, z 134, tower portal to tower portal. Stops at KICKFLIP, x 20, reached by a 52 m flight (24 degrees) from the south pavement (`vault/kickflip_district.gd` `_station`), with a landing, parapets, nav graph, a shotgun and a health pack on the platform. Warm cream and orange, worn.
+- **Kickflip District, CANAL LINE** (`LINES.kickflip`): the elevated commuter line, y 23, z 134, tower portal to tower portal. Stops at KICKFLIP, x 20, with no way up on foot (the 52 m flight and the guns on the platform were removed at the owner's request; `_station` keeps only the back wall). Warm cream and orange, worn.
 - **Lowline cellar shuttle**: the older `transit.gd` carriage, now with straps, adverts, route strip, displays, emergency kit, grime, 8 seats and sound.
 - **Vice metro**: unchanged (already fitted out by `vice_subway.gd`, with chimes and boards).
 - **Not built**: Redline City commuter line, Midnight Interchange regional railway (its decorative convoy still runs; `vault/midnight_city.gd` was being rewritten by another agent), Jurassic Island monorail. A map needs a straight X corridor with a platform strip beside the track; add a config to `lines.gd`, a platform and an entrance, and call `Rail.install(self, game, key)` from the map's live script.
@@ -46,4 +46,4 @@ Shared by both kinds. The use key beside a free seat sits you; the body is held 
 ## Checks
 
 `tools/rail_check.gd` (strict; runs every line, or `LINE=neon|kickflip|lowline`): timetable continuity, acceleration bound, exact stops, doors only at rest, repeat, track limits, structure (cars, doors, seats, displays, shapes), boarding through an open door, a full out-and-back ride without sliding, sitting and standing at speed, a closed door keeps you out, the far side stays shut, death while seated, freed with its map. 87 checks.
-`tools/kickflip_walk_check.gd` walks the station stairs both ways. `tools/lowline_transit_check.gd` and `tools/commute_check.gd` still pass.
+The Kickflip station has no stairs (owner's call: the Canal Line is scenery); its platform is only reachable by grapple or flight. `tools/lowline_transit_check.gd` and `tools/commute_check.gd` still pass.

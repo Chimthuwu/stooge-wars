@@ -505,7 +505,7 @@ static func build_yard(root: Node3D) -> Dictionary:
 			_box(root, "StepLow", Vector3(sx * 44 - 1.5, 0, sz * 14.5 - 1.5), Vector3(sx * 44 + 1.5, 1.4, sz * 14.5 + 1.5), crate)
 			_box(root, "StepHigh", Vector3(sx * 44 - 1.5, 1.4, sz * 11.0 - 1.2), Vector3(sx * 44 + 1.5, 2.8, sz * 11.0 + 1.2), crate)
 
-	# Crane deck in the middle: reached by two ramps from the west or by pads from the east.
+	# Crane deck in the middle: reached by a ramp from the west or by pads from the east.
 	var deck_y := 5.0
 	var deck := 12.0
 	_box(root, "CraneDeck", Vector3(-deck, deck_y - 0.5, -deck), Vector3(deck, deck_y, deck), tech)
@@ -515,7 +515,6 @@ static func build_yard(root: Node3D) -> Dictionary:
 		_box(root, "CraneRail", side[0], side[1], trim)
 	_box(root, "CraneCover", Vector3(-2.0, deck_y, -2.0), Vector3(2.0, deck_y + 1.4, 2.0), crate)
 	Builder.add_ramp_x(root, "RampA", Vector3(-34, 0, 5), Vector3(-12, deck_y, 5), 4.5, tech)
-	Builder.add_ramp_x(root, "RampB", Vector3(-34, 0, -5), Vector3(-12, deck_y, -5), 4.5, tech)
 	Builder._build_jump_pad_mesh(root, Vector3(20, 0.1, 5), tech, rust, Color(1.0, 0.6, 0.2))
 	Builder._build_jump_pad_mesh(root, Vector3(20, 0.1, -5), tech, rust, Color(1.0, 0.6, 0.2))
 	# A tall gantry mast with a light on it, so the middle can be seen from every lane.
@@ -537,7 +536,7 @@ static func build_yard(root: Node3D) -> Dictionary:
 	Builder._add_float(root, Vector3(37, 11, 46), Vector2(12, 10), true)
 	Builder._add_float(root, Vector3(8, 11, -46), Vector2(12, 10), true)
 	var flight := [
-		[Vector3(-26, 0.1, -8.4), Vector3(-26, 6.0, -22), Vector3(-26, 11, -40)],   # foot clear of RampB (z -7.25)
+		[Vector3(-26, 0.1, -8.4), Vector3(-26, 6.0, -22), Vector3(-26, 11, -40)],   
 		[Vector3(37, 0.1, 4), Vector3(37, 6.0, 22), Vector3(37, 11, 41)],
 		[Vector3(8, 0.1, -14), Vector3(8, 6.0, -30), Vector3(8, 11, -41)],
 	]
@@ -563,10 +562,7 @@ static func build_yard(root: Node3D) -> Dictionary:
 	# The upper connection: a walkway from the south-west deck across to the middle one.
 	Builder.add_ramp_x(root, "UpperWalk", Vector3(-20, 11, -46), Vector3(2, 11, -46), 3.2, tech)
 	ramps.append({"entry": Vector3(-20, 11, -46), "landing": Vector3(2, 11, -46)})
-	# The pad that feeds the south-west deck stands clear of that deck's flight: a pad two metres
-	# from a ramp's foot is something to snag on, for players and for the bots.
-	for pad_at in [Vector3(-19, 0.1, 2), Vector3(37, 0.1, 2), Vector3(8, 0.1, -12)]:
-		Builder._build_jump_pad_mesh(root, pad_at, tech, rust, Color(0.9, 0.55, 0.2))
+	# No pads at the foot of these flights (the owner: a trampoline at a ramp's end is wrong, the decks are walked).
 
 	# ---------------------------------------------------------------- the scrap towers
 	# Three more platforms beyond the decks: the gantry off the middle deck, the scaffold off the
@@ -605,11 +601,8 @@ static func build_yard(root: Node3D) -> Dictionary:
 		"jump_pads": [
 			{"pos": Vector3(20, 0.1, 5), "target_deck": Vector3(8, deck_y, 5), "impulse": 14.0},
 			{"pos": Vector3(20, 0.1, -5), "target_deck": Vector3(8, deck_y, -5), "impulse": 14.0},
-			{"pos": Vector3(37, 0.1, 2), "target_deck": Vector3(37, 11, 44), "impulse": 16.0},
-			{"pos": Vector3(-19, 0.1, 2), "target_deck": Vector3(-26, 11, -44), "impulse": 17.0},
-			{"pos": Vector3(8, 0.1, -12), "target_deck": Vector3(8, 11, -44), "impulse": 16.0}],
-		"ramps": [{"entry": Vector3(-34, 0, 5), "landing": Vector3(-12, deck_y, 5)},
-			{"entry": Vector3(-34, 0, -5), "landing": Vector3(-12, deck_y, -5)}] + ramps,
+			],
+		"ramps": [{"entry": Vector3(-34, 0, 5), "landing": Vector3(-12, deck_y, 5)}] + ramps,
 		# Placed on purpose, so none of these is swapped. The three high decks have a different long gun
 		# each instead of three snipers on one; the crushers and the workshop have the close ones.
 		"pickups": [

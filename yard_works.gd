@@ -34,7 +34,7 @@ static func build(root: Node3D) -> void:
 	_shed(k)
 	_crusher(k)
 	_crane(k)
-	k.cabin(Vector3(-15, 0, 57), PI, Color(0.36, 0.42, 0.40), "WATCHMAN")
+	k.cabin(Vector3(-15, 0, 57), PI, Color(0.30, 0.15, 0.10), "WATCHMAN")
 	for spot: Vector3 in [Vector3(-31, 0, 20), Vector3(41, 0, 31), Vector3(-20, 0, 57.5), Vector3(14, 0, 32), Vector3(12.5, 0, -18), Vector3(-51, 0, 14.5)]:
 		k.tyres(spot, 5)
 		k.tyres(spot + Vector3(1.1, 0, 0.5), 3)
@@ -81,7 +81,7 @@ static func _heap(k, at: Vector3, r: float, h: float) -> void:
 			5: k.box("metal", p, Vector3(1.0, 0.7, 0.05), Yard.STEEL * 0.8, false, turn)
 
 static func _shed(k) -> void:
-	k.shed(Vector3(-41, 0, 32.4), 18.0, 6.4, 4.2, Color(0.44, 0.40, 0.42), "BREAKERS")
+	k.shed(Vector3(-41, 0, 32.4), 18.0, 6.4, 4.2, Color(0.30, 0.17, 0.12), "BREAKERS")
 	k.car(Vector3(-46, 0.55, 32.4), 0.0, 3)
 	for sx in [-1.2, 1.2]:
 		k.box("concrete", Vector3(-46 + sx, 0.28, 32.4), Vector3(0.4, 0.56, 1.6), Yard.CONC * 0.7, false)

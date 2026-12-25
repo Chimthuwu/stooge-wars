@@ -1,12 +1,11 @@
 extends RefCounted
-# What makes Bridgeworks a bridge: a suspension span with its towers, cables, hangers and anchorages, the
-# erection gantry over it, and the yard that is building it. The anchorages are rooms, and their roofs
+# What makes Bridgeworks a bridge: a suspension span with its towers, cables, hangers and anchorages. The
+# anchorages are rooms, and their roofs
 # are the walk up to the bridge. arena_builder.build_bridgeworks calls build() last.
 
 const Yard := preload("res://yard_kit.gd")
 
 const OXIDE := Color(0.62, 0.20, 0.11)
-const PALE := Color(0.50, 0.52, 0.50)
 const TOWER_Z := 29.3
 const TOWER_TOP := 35.0
 const ROOF := 6.3
@@ -20,11 +19,6 @@ static func build(root: Node3D) -> Array:
 		_tower(k, end)
 		_anchorage(k, B, root, end)
 	_cables(k)
-	_gantry(k)
-	for x in [-34.0, 34.0]:
-		for z in [-30.0, 30.0]:
-			k.stand(Vector3(x, 15, z), Vector2(9, 9), 0.0, PALE)
-	_yard(k)
 	k.commit()
 	return [
 		{"entry": Vector3(-28.8, 0, -47), "landing": Vector3(-13, ROOF, -47)},
@@ -144,55 +138,3 @@ static func _anchorage(k, B, root: Node3D, end: float) -> void:
 	for z in [38.0, 33.5]:
 		for x in [-2.0, 2.0]:
 			k.box("plate", Vector3(x, 3.3, end * z), Vector3(0.4, 6.6, 0.4), OXIDE)
-
-# The erection gantry: it straddles the bridge and carries the three highest platforms.
-static func _gantry(k) -> void:
-	for s in [-1.0, 1.0]:
-		for z in [-7.0, 7.0]:
-			k.tube("metal", Vector3(s * 31.0, 0, z), Vector3(s * 25.0, 32.0, z * 0.25), 0.42, PALE, true, 10)
-			k.box("concrete", Vector3(s * 31.0, 0.3, z), Vector3(1.8, 0.6, 1.8), Yard.CONC * 0.75)
-		for t in [0.32, 0.6]:
-			var x: float = lerpf(31.0, 25.0, t) * s
-			var half: float = lerpf(7.0, 1.75, t)
-			k.tube("metal", Vector3(x, 32.0 * t, -half), Vector3(x, 32.0 * t, half), 0.2, PALE, false, 8)
-	for z in [-1.6, 1.6]:
-		for y in [32.0, 34.4]:
-			k.box("metal", Vector3(0, y, z), Vector3(56, 0.5, 0.4), PALE)
-		for i in 20:
-			var x := -28.0 + i * 2.8
-			k.tube("metal", Vector3(x, 32.0 if i % 2 else 34.4, z), Vector3(x + 2.8, 34.4 if i % 2 else 32.0, z), 0.11, PALE * 0.9, false, 5)
-	for spec: Array in [[Vector3(0, 28, 0), 3.2], [Vector3(-18, 21, 0), 3.7], [Vector3(18, 21, 0), 3.7]]:
-		var at: Vector3 = spec[0]
-		for sx in [-1.0, 1.0]:
-			for sz in [-1.0, 1.0]:
-				k.tube("metal", at + Vector3(sx * spec[1], -0.3, sz * spec[1]), Vector3(at.x + sx * spec[1] * 0.6, 32.0, sz * 1.6), 0.06, Yard.DARK * 1.6, false, 5)
-		for s in [-1.0, 1.0]:
-			k.box("plate", at + Vector3(s * spec[1], -0.75, 0), Vector3(0.24, 0.4, spec[1] * 2.0), OXIDE, false)
-	k.sign_board("SAFE LOAD 40 T", Vector3(0, 33.2, 1.86), 0.0, 1.1, Color(0.12, 0.12, 0.12), Yard.YELLOW)
-	k.sign_board("SAFE LOAD 40 T", Vector3(0, 33.2, -1.86), PI, 1.1, Color(0.12, 0.12, 0.12), Yard.YELLOW)
-
-static func _yard(k) -> void:
-	# West: cable reels, and a box girder waiting to be lifted. It can be walked through.
-	for i in 3:
-		k.reel(Vector3(-47.5, 0, -9.0 - i * 3.4), 1.5, PI * 0.5 + 0.06 * i)
-	k.at(-45, 0, 24, PI * 0.5)
-	for s in [-1.0, 1.0]:
-		k.box("plate", Vector3(0, 2.0, s * 2.2), Vector3(12, 3.4, 0.25), OXIDE)
-		for i in 6:
-			k.box("plate", Vector3(-5.0 + i * 2.0, 2.0, s * 2.4), Vector3(0.16, 3.3, 0.2), OXIDE * 0.75, false)
-	k.box("plate", Vector3(0, 3.75, 0), Vector3(12, 0.25, 5.6), OXIDE)
-	k.box("plate", Vector3(0, 0.22, 0), Vector3(12, 0.12, 4.4), OXIDE * 0.7, false)
-	k.sign_board("SEGMENT 14", Vector3(-2.5, 2.4, 2.36), 0.0, 0.7, Color(0.95, 0.92, 0.85), OXIDE)
-	k.at(0, 0, 0)
-	k.pipes(Vector3(-46, 0, -27), 9.0, 4, 0.3, OXIDE)
-	for i in 3:
-		k.pallet(Vector3(-49.5, 0, 36 + i * 1.8), i + 1)
-	# East: the travelling crane with a segment on its hook, and the control cabin.
-	k.gantry(Vector3(43, 0, 0), 19.0, 10.5, true, Yard.YELLOW)
-	k.cabin(Vector3(47.6, 0, -26), -PI * 0.5, Color(0.42, 0.48, 0.46), "SPAN CONTROL")
-	k.forklift(Vector3(45, 0, 17), 0.5)
-	k.generator(Vector3(48, 0, 24), PI * 0.5)
-	for x in [-42.0, 42.0]:
-		k.barrier(Vector3(x, 0, -signf(x) * 42.0), Vector3(x + signf(x) * 9.0, 0, -signf(x) * 42.0))
-	k.flood(Vector3(-38, 0, 46), PI * 0.25)
-	k.flood(Vector3(38, 0, -46), PI * 1.25)

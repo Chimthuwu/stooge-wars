@@ -7,7 +7,6 @@ const Yard := preload("res://yard_kit.gd")
 
 const SHELL := Color(0.44, 0.43, 0.41)
 const SOOT := Color(0.24, 0.20, 0.18)
-const FROST := Color(0.55, 0.68, 0.74)
 const MELT := Color(1.0, 0.42, 0.08)
 
 static func build(root: Node3D) -> void:
@@ -46,7 +45,7 @@ static func _vessel(k) -> void:
 		k.box("plate", Vector3(s * 9.4, 20.2, 0), Vector3(9.6, 0.7, 1.3), SHELL * 0.8)
 		k.tube("plate", Vector3(s * 4.6, 16.2, 0), Vector3(s * 14.5, 20.2, 0), 0.26, SHELL * 0.8, false, 8)
 		for z in [-2.4, 2.4]:
-			var tint: Color = FROST if s < 0.0 else Color(0.50, 0.24, 0.14)
+			var tint := Color(0.50, 0.24, 0.14)   # rust on both sides: nothing silver
 			k.tube("metal", Vector3(s * 3.8, 24.4, z), Vector3(s * 24.0, 24.4, z), 0.6, tint, false, 12)
 			k.tube("metal", Vector3(s * 24.0, 24.9, z), Vector3(s * 24.0, 17.6, z), 0.6, tint, false, 12)
 			k.tube("metal", Vector3(s * 24.0, 17.6, z), Vector3(s * 43.5, 17.6, z * 7.0), 0.6, tint, false, 12)
@@ -116,18 +115,9 @@ static func _casting(k) -> void:
 	k.generator(Vector3(49.0, 0, 7.5), PI * 0.5, SOOT * 1.5)
 
 static func _coolant(k) -> void:
-	for z in [-17.0, 17.0]:
-		var at := Vector3(-43.5, 0, z)
-		k.tank(at, 3.6, 13.5, FROST, "COOLANT %s" % ("1" if z < 0 else "2"))
-		k.tube("metal", at + Vector3(0, 13.4, 0), at + Vector3(0, 17.6, 0), 0.6, FROST, false, 12)
-		# Chilled main at ankle height along the wall, lagged and frosted.
-		k.tube("metal", at + Vector3(3.6, 1.0, -signf(z) * 1.4), Vector3(-39.9, 1.0, signf(z) * 6.4), 0.42, FROST * 1.15, true, 12)
-		for i in 4:
-			k.box("glow", at + Vector3(3.72, 3.0 + i * 2.6, 0), Vector3(0.05, 1.6, 0.14), Color(0.25, 0.75, 1.0), false)
-		k.light(at + Vector3(7.0, 9.0, 0), at + Vector3(4.0, 0, 0), 13.0, 5.0, Color(0.45, 0.78, 1.0), 60.0)
-	k.cabin(Vector3(-47.8, 0, 0), PI * 0.5, Color(0.40, 0.47, 0.50), "REACTOR CONTROL")
+	# The tanks, the chilled mains and the frosted pipework are gone (the owner: silver clutter). What is
+	# left of the coolant side is its drums.
 	for side in [-1.0, 1.0]:
-		k.pipes(Vector3(-43, 0, side * 36.5), 8.0, 3, 0.36, FROST)
 		k.drums(Vector3(-48.5, 0, side * 39.0), 5)
 
 # The vessel breathes: one lamp inside its throat, slow and never quite steady.
