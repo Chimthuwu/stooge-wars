@@ -101,6 +101,44 @@ func run():
 		var hit = space.intersect_ray(PhysicsRayQueryParameters3D.create(centre + side * 3.0, centre - side * 3.0, InvasionAlien.LAYER))
 		hits[height[0]] = hit.get("collider")
 	check(hits.rider == rider and hits.steed == steed, "each can be shot on its own")
+	# The swamp is poison to people and nothing to hogs, and they wade in through it.
+	for a in inv.aliens:
+		if is_instance_valid(a) and a.alive:
+			a.civilian_hurt(99999.0, g.player.position)
+	inv.to_spawn = 0
+	inv.phase = "ready"
+	var info: Dictionary = g.arena_info
+	var lane: Array = info.wade[3]
+	check(inv.nodes.has("wade3_0"), "the swarm knows the ways through the water")
+	g.player.global_position = Vector3(-90, -0.7, 26)
+	g.player.velocity = Vector3.ZERO
+	g.health = 100
+	inv.grace = 0.0
+	for i in 120:
+		await physics_frame
+	var lost: int = 100 - g.health
+	check(g.player.global_position.y < info.toxic_y and lost >= 36 and lost <= 54, "two seconds in the water takes about half your health (%d)" % lost)
+	g.player.global_position = Vector3(-70, 0.3, 40)
+	g.player.velocity = Vector3.ZERO
+	await frames(10)
+	g.health = 100
+	for i in 90:
+		await physics_frame
+	check(g.health == 100 and not g.invasion.down, "and it stops as soon as you are out")
+	g.player.global_position = Vector3(-33, 0.2, 40)
+	var wader = inv._add(inv.kind_of("hog_feral"), lane[0] + Vector3.UP * 0.1, 1.0, 1.0, 0)
+	wader.cooldown = 99.0
+	var health: float = wader.health
+	var deepest := 0.0
+	for i in 1500:
+		await physics_frame
+		g.health = 100
+		inv.grace = 99.0
+		deepest = minf(deepest, wader.global_position.y)
+		if wader.global_position.distance_to(g.player.global_position) < 4.0:
+			break
+	check(deepest < info.toxic_y and wader.health == health, "a hog wades in unharmed")
+	check(wader.global_position.distance_to(g.player.global_position) < 4.0, "and reaches you (%.1f m short, at %v)" % [wader.global_position.distance_to(g.player.global_position), wader.global_position])
 	g._go_to_menu()
 	await physics_frame
 	finish()

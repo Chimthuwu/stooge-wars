@@ -315,6 +315,9 @@ var world_environment: WorldEnvironment
 var arena_sky_material: PanoramaSkyMaterial
 var arena_key_light: DirectionalLight3D
 
+const TOXIC_DAMAGE := 6       # a swamp's poison: about four seconds from full health
+const TOXIC_TICK := 0.25
+var toxic_until := 0          # ms: the screen says you are in it until then
 var pickup_nodes: Array[Node3D] = []
 var pickups: Array[Dictionary] = []
 var jump_pads: Array[Dictionary] = []
@@ -1218,13 +1221,18 @@ func _physics_process(delta: float) -> void:
 	left_speed = Vector2(player.velocity.x, player.velocity.z).length()
 	_check_teleports(delta)
 	var hazard := Ut99Arena.hazard_at(arena_info, player.global_position)
-	if Lava.contains(arena_choice, player.global_position) or not hazard.is_empty():
+	var toxic: bool = player.global_position.y < float(arena_info.get("toxic_y", -INF))
+	if toxic or Lava.contains(arena_choice, player.global_position) or not hazard.is_empty():
+		if toxic:
+			if Time.get_ticks_msec() > toxic_until:
+				_play_cue("overheat")     # the sizzle as you go in
+			toxic_until = Time.get_ticks_msec() + 250
 		lava_timer -= delta
 		if lava_timer <= 0.0:
-			_player_damage(int(hazard.get("damage", Lava.DAMAGE)))
-			lava_timer = Lava.TICK
+			_player_damage(TOXIC_DAMAGE if toxic else int(hazard.get("damage", Lava.DAMAGE)))
+			lava_timer += TOXIC_TICK if toxic else Lava.TICK
 			_play_cue_3d("impact", player.global_position)
-			_feedback("SLIME — GET OUT" if not hazard.is_empty() else "LAVA — GET OUT", 1.0, 2)
+			_feedback("TOXIC WATER — GET OUT" if toxic else "SLIME — GET OUT" if not hazard.is_empty() else "LAVA — GET OUT", 1.0, 2)
 	else:
 		lava_timer = Lava.FIRST_DELAY
 	if player.global_position.y < void_y and arena_choice < SKY:

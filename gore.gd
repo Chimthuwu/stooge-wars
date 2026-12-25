@@ -416,6 +416,8 @@ func _note(key: int, hp: int, deaths: int, pos: Vector3) -> void:
 		else:
 			death(was.pos, away)
 	elif hp < int(was.hp) and not (int(was.hp) - hp <= game.burning.BITE and game.burning.alight(key)):
+		if key == game.mp.me() and Time.get_ticks_msec() <= game.toxic_until:
+			return     # poison, not a wound
 		hit(pos + Vector3.UP * 1.1, away, float(int(was.hp) - hp))
 
 func _vehicle_near(pos: Vector3):

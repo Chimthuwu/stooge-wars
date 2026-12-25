@@ -32,6 +32,8 @@ var hull: CollisionShape3D
 var progress_origin := Vector3.INF
 var stalled_time := 0.0
 var stuck := 0.0
+var closest := INF        # the nearest it has got to its mark, and how long since it last did better
+var no_gain := 0.0
 var last_spot := Vector3.INF
 var clean := 0.0
 var motion_time := 0.0
@@ -262,7 +264,26 @@ func step(delta: float) -> void:
 					velocity = Vector3.ZERO
 					think = 0.0
 					return
+	# Going round and round counts as stuck too: far off, unseen and no nearer for a long while.
+	if flat.length() < closest - 4.0 or flat.length() < 20.0:
+		closest = flat.length()
+		no_gain = 0.0
+	else:
+		no_gain += delta
+		if no_gain >= 20.0:
+			no_gain = 0.0
+			closest = INF
+			if not director.can_see(global_position + Vector3.UP, target):
+				var nearer: Vector3 = director._spawn_spot(kind, target_id)
+				if nearer.is_finite():
+					global_position = nearer
+					velocity = Vector3.ZERO
+					think = 0.0
+					return
 	think -= delta
+	# Reached the waypoint: ask for the next one now, not at the next leisurely think.
+	if route_to != Vector3.INF and Vector2(route_to.x - global_position.x, route_to.z - global_position.z).length_squared() < 0.36:
+		think = minf(think, 0.08)
 	if think <= 0.0:
 		think = 0.15 if flat.length() < 12.0 else 0.45
 		_pick_route(target)

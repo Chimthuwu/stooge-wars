@@ -329,7 +329,7 @@ static func deliverance(s, kit) -> void:
 	s.pickups.append({"kind": "shotgun", "pos": Vector3(86.0, 0.8, 108.0)})
 	s.pickups.append({"kind": "sniper", "pos": Vector3(109.0, 0.9, 134.0), "fixed": true})
 	s.pickups.append({"kind": "health", "pos": Vector3(122.0, 0.8, 92.0)})
-	kit.spots.append_array([Vector3(97.0, 0.9, 133.0), Vector3(122.0, 0.9, 106.0), Vector3(100.0, 0.9, 104.0)])
+	kit.spots.append_array([Vector3(97.0, 0.9, 130.0), Vector3(122.0, 0.9, 106.0), Vector3(100.0, 0.9, 104.0)])
 	kit.walks.append_array([
 		[Vector3(96, 0.2, 86), Vector3(100, 0.2, 96), Vector3(103, 0.2, 108), Vector3(103, 0.2, 115), Vector3(97, 0.3, 117), Vector3(97, 0.3, 133)],
 		[Vector3(103, 0.2, 115), Vector3(109, 0.3, 117), Vector3(109, 0.3, 133)],
@@ -400,10 +400,9 @@ static func hills(s, kit) -> void:
 	s.box(-14.2, -1.8, -130.6, -130.45, 7.7, 9.1, wood)
 
 # ---------------------------------------------------------------- along the road
-static func roadside(s, kit) -> void:
+static func fuel(s, kit) -> void:
 	var post: StandardMaterial3D = kit.rust(s)
 	var pale: StandardMaterial3D = kit.plaster(s, Color(0.68, 0.62, 0.50))
-	# The fuel station.
 	kit.wall(s, "z", 68.0, -68.0, -50.0, 0.0, 3.8, pale, [[-58.0, -55.0]])
 	kit.wall(s, "z", 60.0, -68.0, -50.0, 0.0, 3.8, pale, [[-61.0, -57.0]], [[-67.0, -63.0], [-55.0, -51.5]])
 	for x in [-68.0, -50.0]:
@@ -419,7 +418,11 @@ static func roadside(s, kit) -> void:
 		Props.end(mark, "vending")
 	kit.table(s, Vector3(-63.0, 0, 64.0), 2.4, 1.0)
 	s.pickups.append({"kind": "nailer", "pos": Vector3(-64.0, 0.8, 66.0)})
-	# The diner that lost the war.
+	kit.walks.append([Vector3(-53, 0.2, 40), Vector3(-59, 0.2, 48), Vector3(-59, 0.2, 58), Vector3(-59, 0.2, 63), Vector3(-56.5, 0.2, 68.6), Vector3(-56.5, 0.2, 72)])
+
+# The diner that lost the war.
+static func diner(s, kit) -> void:
+	var pale: StandardMaterial3D = kit.plaster(s, Color(0.68, 0.62, 0.50))
 	kit.wall(s, "z", 68.0, 34.0, 56.0, 0.0, 3.6, pale)
 	kit.wall(s, "z", 56.0, 34.0, 56.0, 0.0, 3.6, pale, [[43.0, 47.0]], [[36.0, 41.0], [49.0, 54.0]])
 	for x in [34.0, 56.0]:
@@ -430,7 +433,10 @@ static func roadside(s, kit) -> void:
 		kit.table(s, Vector3(38.0 + i * 6.5, 0, 60.0), 1.4, 1.4, i == 1)
 	s.box(36.0, 54.0, 65.0, 66.0, 0.0, 1.1, kit.planks(s))
 	s.pickups.append({"kind": "health", "pos": Vector3(45.0, 0.8, 63.0)})
-	# The water tower.
+	kit.walks.append([Vector3(43, 0.2, 40), Vector3(45, 0.2, 52), Vector3(45, 0.2, 62)])
+
+static func tower(s, kit) -> void:
+	var post: StandardMaterial3D = kit.rust(s)
 	for dx in [-4.0, 4.0]:
 		for dz in [-4.0, 4.0]:
 			s.box(71.0 + dx - 0.25, 71.0 + dx + 0.25, -54.0 + dz - 0.25, -54.0 + dz + 0.25, 0.0, 15.0, post)
@@ -441,7 +447,9 @@ static func roadside(s, kit) -> void:
 	B.add_detail_cylinder(s.root, "Cap", Vector3(71.0, 22.2, -54.0), 0.3, 6.0, 2.4, post)
 	for face in [[Vector3(71.0, 18.4, -48.3), 0.0], [Vector3(65.3, 18.4, -54.0), -PI / 2]]:
 		kit.say(s, "SWINE\nCOUNTRY", face[0], face[1], 1.5, Color("5c1008"))
-	# Trailers.
+	kit.walks.append([Vector3(64, 0.2, -43), Vector3(71, 0.2, -54)])
+
+static func trailers(s, kit) -> void:
 	for spec in [[Vector3(-64.0, 0, -62.0), 0.25], [Vector3(-52.0, 0, -52.0), PI / 2 + 0.2]]:
 		var at: Vector3 = spec[0]
 		var yaw: float = spec[1]
@@ -453,8 +461,12 @@ static func roadside(s, kit) -> void:
 		for dx in [-2.6, 2.6]:
 			B.add_detail_cylinder(s.root, "Wheel", at + turn * Vector3(dx, 0.42, 1.3), 0.42, 0.42, 0.3, kit.dark(s), Vector3(PI / 2, yaw, 0))
 	s.pickups.append({"kind": "health", "pos": Vector3(-60.0, 0.8, -55.0)})
-	# Signs.
-	for spec in [[Vector3(-148.0, 0, 33.0), -PI / 2, "WELCOME TO\nSWINE COUNTRY\nPOP. YES"], [Vector3(148.0, 0, 47.5), PI / 2, "YOU ARE LEAVING\nSWINE COUNTRY\nNO YOU ARENT"],
+	kit.walks.append([Vector3(-56, 0.2, -52), Vector3(-60, 0.2, -55)])
+
+# Signs and the poles along the road.
+static func roadside(s, kit) -> void:
+	var post: StandardMaterial3D = kit.rust(s)
+	for spec in [[Vector3(-106.0, 0, 33.0), -PI / 2, "WELCOME TO\nSWINE COUNTRY\nPOP. YES"], [Vector3(106.0, 0, 47.5), PI / 2, "YOU ARE LEAVING\nSWINE COUNTRY\nNO YOU ARENT"],
 			[Vector3(-20.0, 0, 47.5), 0.0, "ALLIGATORS\nDO NOT FEED\nTHE ALLIGATORS COUSINS"], [Vector3(70.0, 0, 33.0), PI, "THE HOGFATHER\nSEES YOU"]]:
 		var at: Vector3 = spec[0]
 		var yaw: float = spec[1]
@@ -469,8 +481,8 @@ static func roadside(s, kit) -> void:
 	var wire: StandardMaterial3D = kit.dark(s)
 	var last := Vector3.ZERO
 	for i in 12:
-		var at := Vector3(-154.0 + i * 28.0, 0, 46.6)
-		if at.x > -74.0 and at.x < -46.0 or at.x > 22.0 and at.x < 58.0:
+		var at := Vector3(-105.0 + i * 19.0, 0, 46.6)
+		if at.x > -58.0 and at.x < -26.0 or at.x > 8.0 and at.x < 46.0 or absf(at.x - 62.0) < 5.0 or absf(at.x) < 4.0:
 			last = Vector3.ZERO
 			continue
 		var mark := Props.begin(s)
@@ -481,19 +493,13 @@ static func roadside(s, kit) -> void:
 		if last != Vector3.ZERO:
 			Streets.wire(s, last, top, wire, 0.9)
 		last = top
-	kit.walks.append_array([
-		[Vector3(-53, 0.2, 40), Vector3(-59, 0.2, 48), Vector3(-59, 0.2, 58), Vector3(-59, 0.2, 63), Vector3(-56.5, 0.2, 68.6), Vector3(-56.5, 0.2, 72)],
-		[Vector3(43, 0.2, 40), Vector3(45, 0.2, 52), Vector3(45, 0.2, 62)],
-		[Vector3(64, 0.2, -43), Vector3(71, 0.2, -54)],
-		[Vector3(-56, 0.2, -52), Vector3(-60, 0.2, -55)],
-	])
 
 # ---------------------------------------------------------------- the boardwalks
 static func boardwalks(s, kit) -> void:
 	var wood: StandardMaterial3D = kit.planks(s, Color(0.44, 0.38, 0.28))
 	var post: StandardMaterial3D = kit.planks(s, Color(0.26, 0.21, 0.16))
 	# From the chapel to the fishing camp across open water, and down to it from the road.
-	for run in [[Vector2(-88, 100), Vector2(82, 100)], [Vector2(0, 42), Vector2(0, 100)]]:
+	for run in [[Vector2(-54, 74), Vector2(48, 74)], [Vector2(0, 42), Vector2(0, 74)]]:
 		var from: Vector2 = run[0]
 		var to: Vector2 = run[1]
 		var along := (to - from).normalized()
@@ -511,14 +517,14 @@ static func boardwalks(s, kit) -> void:
 				s.box(p.x - 0.12, p.x + 0.12, p.y - 0.12, p.y + 0.12, -1.0, 0.75 if int(k) % 8 == 0 else 0.2, post)
 			k += 4.0
 	# Lanterns on the long walk.
-	for x in [-62.0, -30.0, 30.0, 62.0]:
-		s.box(x - 0.08, x + 0.08, 101.7, 101.86, 0.0, 2.4, post)
-		B.add_detail(s.root, "Lantern", Vector3(x, 2.5, 101.78), Vector3(0.3, 0.4, 0.3), kit.glow(s, Color("ffc36a"), 2.0))
-	s.pickups.append({"kind": "launcher", "pos": Vector3(-30.0, 0.9, 100.0), "fixed": true})
-	s.pickups.append({"kind": "health", "pos": Vector3(34.0, 0.9, 100.0)})
-	s.pickups.append({"kind": "nailer", "pos": Vector3(0.0, 0.9, 74.0)})
-	kit.spots.append_array([Vector3(0, 0.9, 100), Vector3(56, 0.9, 100), Vector3(-56, 0.9, 100)])
+	for x in [-38.0, -18.0, 18.0, 38.0]:
+		s.box(x - 0.08, x + 0.08, 75.7, 75.86, 0.0, 2.4, post)
+		B.add_detail(s.root, "Lantern", Vector3(x, 2.5, 75.78), Vector3(0.3, 0.4, 0.3), kit.glow(s, Color("ffc36a"), 2.0))
+	s.pickups.append({"kind": "launcher", "pos": Vector3(-30.0, 0.9, 74.0), "fixed": true})
+	s.pickups.append({"kind": "health", "pos": Vector3(34.0, 0.9, 74.0)})
+	s.pickups.append({"kind": "nailer", "pos": Vector3(0.0, 0.9, 58.0)})
+	kit.spots.append_array([Vector3(0, 0.9, 74), Vector3(40, 0.9, 74), Vector3(-40, 0.9, 74)])
 	kit.walks.append_array([
-		[Vector3(0, 0.2, 40), Vector3(0, 0.25, 48), Vector3(0, 0.25, 100), Vector3(-30, 0.25, 100), Vector3(-62, 0.25, 100), Vector3(-92, 0.2, 100)],
-		[Vector3(0, 0.25, 100), Vector3(30, 0.25, 100), Vector3(62, 0.25, 100), Vector3(84, 0.2, 98), Vector3(92, 0.2, 98.5)],
+		[Vector3(0, 0.2, 40), Vector3(0, 0.25, 48), Vector3(0, 0.25, 74), Vector3(-20, 0.25, 74), Vector3(-40, 0.25, 74), Vector3(-56, 0.2, 74)],
+		[Vector3(0, 0.25, 74), Vector3(20, 0.25, 74), Vector3(40, 0.25, 74), Vector3(50, 0.2, 72), Vector3(58, 0.2, 72.5)],
 	])

@@ -309,6 +309,31 @@ func _graph() -> void:
 		var cost: float = (nodes[a] as Vector3).distance_to(nodes[b])
 		adjacent[a] = adjacent.get(a, []) + [[b, cost]]
 		adjacent[b] = adjacent.get(b, []) + [[a, cost]]
+	# Ways only the swarm uses, waded in from out in the water (the Bayou's).
+	var lane := 0
+	for walk: Array in game.arena_info.get("wade", []):
+		var shore := ""
+		var gap := INF
+		for id: String in game.arena_info.get("nav_nodes", {}):
+			var away: float = nodes.get(id, Vector3.INF).distance_to(walk[-1])
+			if away < gap:
+				gap = away
+				shore = id
+		var previous := ""
+		for i in walk.size():
+			var id := "wade%d_%d" % [lane, i]
+			nodes[id] = walk[i]
+			if previous != "":
+				_join(previous, id)
+			previous = id
+		if shore != "":
+			_join(previous, shore)
+		lane += 1
+
+func _join(a: String, b: String) -> void:
+	var cost: float = nodes[a].distance_to(nodes[b])
+	adjacent[a] = adjacent.get(a, []) + [[b, cost]]
+	adjacent[b] = adjacent.get(b, []) + [[a, cost]]
 
 ## The shortest way to each chased player from every node, in one pass per player: a swarm shares it.
 ## Solo keeps the original single field in dist/parent_of; co-op builds one per targeted player.

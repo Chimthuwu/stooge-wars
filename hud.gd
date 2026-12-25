@@ -175,6 +175,7 @@ func _draw_hud() -> void:
 		RaceHud.draw(self, game.race)
 		return
 	_draw_danger()
+	_draw_toxic()
 	if game.scoped:
 		_draw_sight()
 	_draw_vitals()
@@ -219,6 +220,19 @@ func _draw_danger() -> void:
 	var strength: float = (1.0 - game.health / 35.0) * (0.65 + 0.35 * sin(clock * 6.0))
 	for i in range(10):
 		draw_rect(Rect2(Vector2.ONE * i * 7.0, size - Vector2.ONE * i * 14.0), Color(BLOOD, strength * 0.34 * (1.0 - i / 10.0)), false, 7.0)
+
+# In the poisoned water: the edges of the picture go sick and it says so.
+func _draw_toxic() -> void:
+	if Time.get_ticks_msec() > game.toxic_until:
+		return
+	var beat := 0.7 + 0.3 * sin(clock * 9.0)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.25, 0.34, 0.02, 0.14))
+	for i in range(12):
+		draw_rect(Rect2(Vector2.ONE * i * 8.0, size - Vector2.ONE * i * 16.0), Color(0.48, 0.62, 0.05, beat * 0.45 * (1.0 - i / 12.0)), false, 8.0)
+	var at := Vector2(size.x * 0.5, size.y * 0.68)
+	draw_circle(at + Vector2(-112, -7), 7.0, Color(0.7, 0.85, 0.15, beat))
+	draw_colored_polygon(PackedVector2Array([at + Vector2(-118.5, -9), at + Vector2(-112, -22), at + Vector2(-105.5, -9)]), Color(0.7, 0.85, 0.15, beat))
+	_text(at + Vector2(10, 0), "TOXIC WATER", 26, Color(0.78, 0.9, 0.2), 1, words)
 
 # Extra marks over game.gd's scope: range ticks, a centre dot and four brackets.
 func _draw_sight() -> void:

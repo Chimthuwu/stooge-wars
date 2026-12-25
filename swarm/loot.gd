@@ -61,7 +61,20 @@ func put(kind: String, at: Vector3) -> bool:
 		PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.2, at + Vector3.DOWN * 4.0, 1))
 	if hit.is_empty() or (hit.normal as Vector3).y < 0.6:
 		return false
-	var spot: Vector3 = hit.position + Vector3.UP * 0.9
+	var ground: Vector3 = hit.position
+	# What falls in poisoned water washes up on the nearest dry path, or is lost.
+	if ground.y < float(game.arena_info.get("toxic_y", -INF)):
+		var near := 14.0
+		var found := Vector3.INF
+		for node: Vector3 in game.arena_info.get("nav_nodes", {}).values():
+			var gap := Vector2(node.x - ground.x, node.z - ground.z).length()
+			if gap < near and node.y > float(game.arena_info.toxic_y) + 0.2:
+				near = gap
+				found = node
+		if found == Vector3.INF:
+			return false
+		ground = found - Vector3.UP * 0.1
+	var spot: Vector3 = ground + Vector3.UP * 0.9
 	for data in game.pickups:
 		if spot.distance_to(data.origin) < APART:
 			return false

@@ -390,7 +390,7 @@ func _update_bot(delta: float) -> void:
 		damage(1000)
 		return
 	var bot_hazard := Ut99Arena.hazard_at(game.arena_info, bot.global_position)
-	if game.Lava.contains(game.arena_choice, bot.global_position) or not bot_hazard.is_empty():
+	if game.Lava.contains(game.arena_choice, bot.global_position) or not bot_hazard.is_empty() or bot.global_position.y < float(game.arena_info.get("toxic_y", -INF)):
 		lava_timer -= delta
 		if lava_timer <= 0.0:
 			damage(int(bot_hazard.get("damage", game.Lava.DAMAGE)))

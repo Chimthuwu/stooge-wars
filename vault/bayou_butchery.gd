@@ -12,43 +12,58 @@ const Poopies := preload("res://vault/bayou_poopies.gd")
 const Locations := preload("res://vault/bayou_places.gd")
 const Kit := preload("res://vault/bayou_kit.gd")
 
-const HALF_X := 172.0
-const HALF_Z := 150.0
+const HALF_X := 122.0
+const HALF_Z := 118.0
 const WATER := -0.3
 const BED := -0.75           # deep enough to wade, never to drown
 const LEVEE := 5.0
-const LEVEE_Z := -125.0
+const LEVEE_Z := -92.0
+const TOXIC := -0.42         # feet below this are in the poison (the water's edge is safe)
+
+# Ways in through the poisoned water, for the swarm only: each is waded from out in the swamp to the
+# island. Trees are kept off them.
+const WADE := [
+	[Vector3(-20, -0.55, 108), Vector3(-20, -0.55, 88), Vector3(-18, -0.3, 66), Vector3(-12, 0.2, 46)],
+	[Vector3(12, -0.55, 106), Vector3(12, -0.55, 86), Vector3(10, -0.3, 66), Vector3(8, 0.2, 46)],
+	[Vector3(34, -0.55, 108), Vector3(32, -0.55, 90), Vector3(30, 0.2, 72)],
+	[Vector3(-118, -0.55, 10), Vector3(-96, -0.55, 12), Vector3(-76, -0.55, 14), Vector3(-58, 0.2, 16)],
+	[Vector3(118, -0.55, 10), Vector3(96, -0.55, 12), Vector3(76, -0.55, 14), Vector3(56, 0.2, 14)],
+]
+
+# Every place is built where it was designed, out in the wide swamp, and carried in round the restaurant
+# from there: its walls, pickups, stairs and walks move together (the lamps in the live script too).
+const SHIFT := {"homestead": Vector3(56, 0, 0), "porkatory": Vector3(-58, 0, 0), "gospel": Vector3(36, 0, -26),
+	"deliverance": Vector3(-34, 0, -26), "hills": Vector3(0, 0, 33), "fuel": Vector3(20, 0, 0),
+	"diner": Vector3(-14, 0, 0), "tower": Vector3(-43, 0, 0), "trailers": Vector3(26, 0, 0)}
 
 # Dry ground: [x0, x1, z0, z1].
 const YARDS := [
 	[-46.0, 46.0, -32.0, 36.0],       # Last Poopies Standing
-	[-156.0, -106.0, -52.0, 2.0],     # Southern Discomfort
-	[106.0, 160.0, -68.0, -2.0],      # Porkatory
-	[-142.0, -86.0, 80.0, 126.0],     # the Hog Gospel
-	[80.0, 136.0, 84.0, 114.0],       # Deliverance
-	[-72.0, -34.0, 45.0, 74.0],       # the fuel station
-	[24.0, 62.0, 45.0, 74.0],         # the diner
-	[58.0, 84.0, -66.0, -40.0],       # the water tower
-	[-74.0, -40.0, -72.0, -42.0],     # the trailers
+	[-100.0, -50.0, -52.0, 2.0],      # Southern Discomfort
+	[48.0, 102.0, -68.0, -2.0],       # Porkatory
+	[-106.0, -50.0, 54.0, 100.0],     # the Hog Gospel
+	[46.0, 102.0, 58.0, 88.0],        # Deliverance
+	[-52.0, -14.0, 45.0, 74.0],       # the fuel station
+	[10.0, 48.0, 45.0, 72.0],         # the diner
+	[15.0, 41.0, -66.0, -40.0],       # the water tower
+	[-48.0, -14.0, -72.0, -42.0],     # the trailers
 ]
 # Causeways a car can take: [from, to].
 const ROADS := [
-	[Vector2(-166, 40), Vector2(166, 40)],
-	[Vector2(-110, 40), Vector2(-110, -125)],
-	[Vector2(110, 40), Vector2(110, -125)],
-	[Vector2(-112, -125), Vector2(112, -125)],
-	[Vector2(0, -30), Vector2(0, -125)],
-	[Vector2(-90, 40), Vector2(-90, 84)],
-	[Vector2(96, 40), Vector2(96, 88)],
+	[Vector2(-118, 40), Vector2(118, 40)],
+	[Vector2(-54, 40), Vector2(-54, -92)],
+	[Vector2(52, 40), Vector2(52, -92)],
+	[Vector2(-54, -92), Vector2(52, -92)],
+	[Vector2(0, -30), Vector2(0, -92)],
+	[Vector2(-54, 40), Vector2(-54, 56)],
+	[Vector2(62, 40), Vector2(62, 60)],
 ]
 # Mud trails, on foot.
 const TRAILS := [
-	[Vector2(44, -26), Vector2(70, -50)],
-	[Vector2(-44, -26), Vector2(-56, -52)],
-	[Vector2(-108, -34), Vector2(-70, -90)],
-	[Vector2(-70, -90), Vector2(-40, -122)],
-	[Vector2(108, -40), Vector2(70, -90)],
-	[Vector2(70, -90), Vector2(40, -122)],
+	[Vector2(10, -34), Vector2(14, -70)],
+	[Vector2(14, -70), Vector2(28, -84)],
+	[Vector2(-12, -34), Vector2(-14, -72)],
+	[Vector2(-14, -72), Vector2(-32, -84)],
 ]
 
 # How far (x, z) is from dry ground: negative inside it.
@@ -70,15 +85,20 @@ static func clear_of(x: float, z: float) -> float:
 static func _room(x: float, z: float) -> float:
 	var room := clear_of(x, z)
 	var p := Vector2(x, z)
-	for r: Array in [[Vector2(-92, 100), Vector2(86, 100)], [Vector2(0, 38), Vector2(0, 102)]]:
+	for r: Array in [[Vector2(-58, 74), Vector2(52, 74)], [Vector2(0, 38), Vector2(0, 76)]]:
 		room = minf(room, p.distance_to(Geometry2D.get_closest_point_to_segment(p, r[0], r[1])) - 2.0)
-	if absf(x) < 118.0 and absf(z - LEVEE_Z) < 9.0:
+	for lane: Array in WADE:
+		for i in lane.size() - 1:
+			var from := Vector2(lane[i].x, lane[i].z)
+			var to := Vector2(lane[i + 1].x, lane[i + 1].z)
+			room = minf(room, p.distance_to(Geometry2D.get_closest_point_to_segment(p, from, to)) - 2.5)
+	if absf(x) < 104.0 and absf(z - LEVEE_Z) < 9.0:
 		room -= 2.0
 	return room
 
 static func ground(x: float, z: float) -> float:
 	var low := BED * clampf(clear_of(x, z) / 4.0, 0.0, 1.0)
-	var bank := LEVEE * minf(clampf((22.0 - absf(z - LEVEE_Z)) / 15.0, 0.0, 1.0), clampf((134.0 - absf(x)) / 15.0, 0.0, 1.0))
+	var bank := LEVEE * minf(clampf((22.0 - absf(z - LEVEE_Z)) / 15.0, 0.0, 1.0), clampf((120.0 - absf(x)) / 15.0, 0.0, 1.0))
 	return maxf(low, bank) if bank > 0.0 else low
 
 static func build(s) -> Dictionary:
@@ -86,13 +106,16 @@ static func build(s) -> Dictionary:
 	var kit := Kit.new()
 	_earth(s, kit)
 	for part in [[Poopies, "compound"], [Locations, "homestead"], [Locations, "porkatory"], [Locations, "gospel"],
-			[Locations, "deliverance"], [Locations, "hills"], [Locations, "roadside"], [Locations, "boardwalks"]]:
+			[Locations, "deliverance"], [Locations, "hills"], [Locations, "fuel"], [Locations, "diner"], [Locations, "tower"],
+			[Locations, "trailers"], [Locations, "roadside"], [Locations, "boardwalks"]]:
 		var zone := Node3D.new()
 		zone.name = String(part[1]).capitalize()
 		whole.add_child(zone)
 		s.root = zone
+		var had := [s.pickups.size(), kit.spots.size(), kit.walks.size(), s.stairs.size()]
 		var script: GDScript = part[0]
 		script.call(part[1], s, kit)
+		_move(s, kit, zone, SHIFT.get(part[1], Vector3.ZERO), had)
 		tile_boxes(zone)
 		s.join_static(zone)
 	var green := Node3D.new()
@@ -102,7 +125,21 @@ static func build(s) -> Dictionary:
 	Flora.grow(s, HALF_X - 4.0, HALF_Z - 4.0, WATER, func(x: float, z: float) -> float: return _room(x, z), func(x: float, z: float) -> float: return ground(x, z))
 	s.root = whole
 	_graphs(s, kit)
-	return {"void_y": -12.0, "loose_ground": true, "vehicle_respawn": 25.0}
+	return {"void_y": -12.0, "loose_ground": true, "vehicle_respawn": 25.0, "toxic_y": TOXIC, "wade": WADE}
+
+# Carries a freshly built place to where it stands. `had` is how much was listed before it was built.
+static func _move(s, kit, zone: Node3D, by: Vector3, had: Array) -> void:
+	if by == Vector3.ZERO:
+		return
+	zone.position = by
+	for i in range(had[0], s.pickups.size()):
+		s.pickups[i].pos += by
+	for i in range(had[1], kit.spots.size()):
+		kit.spots[i] += by
+	for i in range(had[2], kit.walks.size()):
+		kit.walks[i] = (kit.walks[i] as Array).map(func(p: Vector3) -> Vector3: return p + by)
+	for i in range(had[3], s.stairs.size()):
+		s.stairs[i] = {"entry": s.stairs[i].entry + by, "landing": s.stairs[i].landing + by}
 
 # The bed of the swamp, poured in forty metre squares so each is lit by the lamps near it.
 static func _earth(s, kit) -> void:
@@ -236,13 +273,13 @@ static func _road(s, points: Array) -> void:
 	path(s, walk)
 
 static func _graphs(s, kit) -> void:
-	_road(s, [Vector2(-164, 40), Vector2(-110, 40), Vector2(-90, 40), Vector2(-53, 40), Vector2(0, 40), Vector2(43, 40), Vector2(96, 40), Vector2(110, 40), Vector2(164, 40)])
-	for side in [-110.0, 110.0]:
-		_road(s, [Vector2(side, 40), Vector2(side, -30), Vector2(side, -100), Vector2(side, -112), Vector2(side, -125)])
-	_road(s, [Vector2(-110, -125), Vector2(-40, -125), Vector2(0, -125), Vector2(40, -125), Vector2(110, -125)])
-	_road(s, [Vector2(0, -30), Vector2(0, -100), Vector2(0, -112), Vector2(0, -125)])
-	_road(s, [Vector2(-90, 40), Vector2(-90, 82)])
-	_road(s, [Vector2(96, 40), Vector2(96, 86)])
+	_road(s, [Vector2(-116, 40), Vector2(-80, 40), Vector2(-54, 40), Vector2(-33, 40), Vector2(0, 40), Vector2(29, 40), Vector2(52, 40), Vector2(62, 40), Vector2(116, 40)])
+	for side in [-54.0, 52.0]:
+		_road(s, [Vector2(side, 40), Vector2(side, -30), Vector2(side, -67), Vector2(side, -79), Vector2(side, -92)])
+	_road(s, [Vector2(-54, -92), Vector2(-20, -92), Vector2(0, -92), Vector2(20, -92), Vector2(52, -92)])
+	_road(s, [Vector2(0, -30), Vector2(0, -67), Vector2(0, -79), Vector2(0, -92)])
+	_road(s, [Vector2(-54, 40), Vector2(-54, 56)])
+	_road(s, [Vector2(62, 40), Vector2(62, 60)])
 	for r: Array in TRAILS:
 		var points := []
 		# Close enough together to follow the ground up the levee.
@@ -261,14 +298,14 @@ static func _graphs(s, kit) -> void:
 		path(s, walk)
 		if fresh_start:
 			_link(s, _id(walk[0]), walk)
-	for at: Vector3 in [Vector3(-12, 0.8, 22), Vector3(14, 0.8, 24), Vector3(-21, 0.8, -26), Vector3(34, 0.8, 30), Vector3(-134, 0.8, -6), Vector3(132, 0.8, -8),
-			Vector3(-96, 0.8, 86), Vector3(92, 0.8, 90), Vector3(-44, 0.8, 68), Vector3(29, 0.8, 68), Vector3(-60, 0.8, -48), Vector3(64, 0.8, -44),
-			Vector3(0, 0.8, -70), Vector3(-150, 0.8, 40), Vector3(150, 0.8, 40), Vector3(-70, 5.8, -125), Vector3(72, 5.8, -125)]:
+	for at: Vector3 in [Vector3(-12, 0.8, 22), Vector3(14, 0.8, 24), Vector3(-21, 0.8, -26), Vector3(34, 0.8, 30), Vector3(-78, 0.8, -6), Vector3(74, 0.8, -8),
+			Vector3(-60, 0.8, 60), Vector3(58, 0.8, 64), Vector3(-24, 0.8, 68), Vector3(15, 0.8, 68), Vector3(-34, 0.8, -48), Vector3(21, 0.8, -44),
+			Vector3(0, 0.8, -68), Vector3(-108, 0.8, 40), Vector3(108, 0.8, 40), Vector3(-70, 5.8, -92), Vector3(72, 5.8, -92)]:
 		s.spawns.append(at)
-	for at: Vector3 in [Vector3(-30, 0.8, 30), Vector3(30, 0.8, 14), Vector3(0, 0.8, -50), Vector3(0, 0.8, -90), Vector3(-110, 0.8, -70), Vector3(110, 0.8, -90),
-			Vector3(-40, 5.8, -125), Vector3(40, 5.8, -125), Vector3(-90, 0.8, 62), Vector3(96, 0.8, 64), Vector3(-150, 0.8, 34), Vector3(150, 0.8, 46), Vector3(70, -0.1, -90), Vector3(-70, -0.1, -90)]:
+	for at: Vector3 in [Vector3(-30, 0.8, 30), Vector3(30, 0.8, 14), Vector3(0, 0.8, -50), Vector3(0, 0.8, -66), Vector3(-54, 0.8, -67), Vector3(52, 0.8, -66),
+			Vector3(-40, 5.8, -92), Vector3(40, 5.8, -92), Vector3(-54, 0.8, 52), Vector3(62, 0.8, 52), Vector3(-108, 0.8, 34), Vector3(108, 0.8, 46), Vector3(14, 0.8, -62), Vector3(-13, 0.8, -62)]:
 		s.spots.append(at)
 	s.spots.append_array(kit.spots)
 	for spec in [["car", Vector3(-24, 1.0, 22), PI / 2], ["car", Vector3(58, 1.0, 40), -PI / 2], ["bike", Vector3(24, 1.0, 30), 0.0],
-			["car", Vector3(-110, 1.0, -70), 0.0], ["bike", Vector3(96, 1.0, 70), 0.0], ["car", Vector3(0, 1.0, -70), PI], ["bike", Vector3(-60, 6.0, -125), PI / 2], ["car", Vector3(150, 1.0, 40), PI / 2]]:
+			["car", Vector3(-54, 1.0, -67), 0.0], ["bike", Vector3(62, 1.0, 52), 0.0], ["car", Vector3(0, 1.0, -67), PI], ["bike", Vector3(-40, 6.0, -92), PI / 2], ["car", Vector3(108, 1.0, 40), PI / 2]]:
 		s.vspawns.append({"kind": spec[0], "pos": spec[1], "yaw": spec[2]})

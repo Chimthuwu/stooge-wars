@@ -41,40 +41,40 @@ func setup():
 	lamp(Vector3(35, 3.0, 14), amber, 9, 1.2)
 	lamp(Vector3(-36, 2.9, -18), red, 9, 1.6, 0.3)
 	# The house.
-	lamp(Vector3(-123, 4.4, -26), amber, 13, 1.8, 0.08)
-	lamp(Vector3(-132, 4.6, -27), sodium, 10, 1.4, 0.05)
-	lamp(Vector3(-141, 4.2, -30), red, 7, 1.0)
+	lamp(Vector3(-67, 4.4, -26), amber, 13, 1.8, 0.08)
+	lamp(Vector3(-76, 4.6, -27), sodium, 10, 1.4, 0.05)
+	lamp(Vector3(-85, 4.2, -30), red, 7, 1.0)
 	# Porkatory: cold tubes that will not hold.
-	lamp(Vector3(127, 4.6, -30), sick, 15, 1.9, 0.6)
-	lamp(Vector3(142, 4.6, -40), sick, 14, 1.6, 0.35)
-	lamp(Vector3(135, 3.4, -53), Color("bfe4ee"), 11, 1.4, 0.2)
-	lamp(Vector3(115, 5.0, -37), red, 12, 2.0, 0.1)
-	lamp(Vector3(127, 2.6, -61), amber, 8, 1.0)
+	lamp(Vector3(69, 4.6, -30), sick, 15, 1.9, 0.6)
+	lamp(Vector3(84, 4.6, -40), sick, 14, 1.6, 0.35)
+	lamp(Vector3(77, 3.4, -53), Color("bfe4ee"), 11, 1.4, 0.2)
+	lamp(Vector3(57, 5.0, -37), red, 12, 2.0, 0.1)
+	lamp(Vector3(69, 2.6, -61), amber, 8, 1.0)
 	# The Gospel, by candle.
-	lamp(Vector3(-112, 2.6, 113), amber, 14, 2.0, 0.3)
-	lamp(Vector3(-112, 3.6, 98), Color("ff7aa0"), 12, 1.0, 0.1)
-	lamp(Vector3(-112, 4.2, 86), sodium, 12, 1.5)
+	lamp(Vector3(-76, 2.6, 87), amber, 14, 2.0, 0.3)
+	lamp(Vector3(-76, 3.6, 72), Color("ff7aa0"), 12, 1.0, 0.1)
+	lamp(Vector3(-76, 4.2, 60), sodium, 12, 1.5)
 	# The camp, the station, the diner, the tower, the camps on the hill.
-	for spot: Vector3 in [Vector3(96, 5.2, 96), Vector3(103, 3.0, 114), Vector3(122, 3.2, 100), Vector3(-59, 3.9, 54), Vector3(45, 3.4, 57)]:
+	for spot: Vector3 in [Vector3(62, 5.2, 70), Vector3(69, 3.0, 88), Vector3(88, 3.2, 74), Vector3(-39, 3.9, 54), Vector3(31, 3.4, 57)]:
 		lamp(spot, amber, 12, 1.7, 0.06)
-	lamp(Vector3(71, 14, -46), red, 14, 1.4, 0.0)
+	lamp(Vector3(28, 14, -46), red, 14, 1.4, 0.0)
 	for x in [-30.0, 28.0, -60.0, 60.0]:
-		lamp(Vector3(x, 6.0, -135), Color("ff6a1c"), 8, 1.2, 0.5)
-	for x in [-62.0, -30.0, 30.0, 62.0]:
-		lamp(Vector3(x, 2.5, 101.8), amber, 8, 1.1, 0.1)
-	for x in [-140.0, -80.0, 80.0, 140.0]:
+		lamp(Vector3(x, 6.0, -102), Color("ff6a1c"), 8, 1.2, 0.5)
+	for x in [-38.0, -18.0, 18.0, 38.0]:
+		lamp(Vector3(x, 2.5, 75.8), amber, 8, 1.1, 0.1)
+	for x in [-105.0, -70.0, 76.0, 105.0]:
 		lamp(Vector3(x, 6.5, 40), sodium, 14, 1.3, 0.15 if x < 0 else 0.0)
 	_fog_banks()
 	if game.settings.effects > 0:
 		_fireflies()
 	for v in 3:
 		squeals.append(_squeal(v))
-	_bed(Vector3(0, 3, 70), 0)
-	_bed(Vector3(-90, 3, -80), 1)
-	_bed(Vector3(96, 3, 40), 2)
-	_bed(Vector3(-100, 3, 60), 0)
+	_bed(Vector3(0, 3, 58), 0)
+	_bed(Vector3(-60, 3, -70), 1)
+	_bed(Vector3(70, 3, 40), 2)
+	_bed(Vector3(-72, 3, 40), 0)
 	_radio(Vector3(-13, 1.4, 3.6))
-	eye(Vector3(71.0, 18.4, -59.75), 5.4, Color("b4d24a"), PI)
+	eye(Vector3(28.0, 18.4, -59.75), 5.4, Color("b4d24a"), PI)
 
 func lamp(p: Vector3, tint: Color, radius: float, power: float, flicker := 0.0):
 	var light := OmniLight3D.new()
@@ -105,7 +105,7 @@ func _fog_banks():
 		bank.modulate = Color(0.55, 0.66, 0.54, rng.randf_range(0.10, 0.20))
 		bank.scale.y = 0.13
 		bank.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		bank.position = Vector3(rng.randf_range(-185, 185), rng.randf_range(0.2, 1.2), rng.randf_range(-165, 165))
+		bank.position = Vector3(rng.randf_range(-135, 135), rng.randf_range(0.2, 1.2), rng.randf_range(-130, 130))
 		add_child(bank)
 		banks.append([bank, bank.position.x, rng.randf() * TAU])
 

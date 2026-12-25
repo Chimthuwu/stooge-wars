@@ -39,6 +39,9 @@ func run():
 		check(inv.active and g.arena_choice == id and g.mp.bots.is_empty(), label+" started solo")
 		if not inv.active: break
 		var count: int = g.arena_info.nav_nodes.size()
+		var walked: int = count     # the map's own graph, without the swarm's wading ways
+		for lane: Array in g.arena_info.get("wade", []):
+			count += lane.size()
 		g.game_state = "paused"
 		g.screen.open("pause")
 		check(not g.screen.find_child("match_controls",true,false), label+" hides arena controls")
@@ -97,7 +100,7 @@ func run():
 			check(inv._spawn_spot(inv.kind_of(kind))!=Vector3.INF, label+" room for "+kind)
 		g._go_to_menu()
 		await physics_frame
-		check(g.mp.bot_count==3 and not inv.active and g.arena_info.nav_nodes.size()==count, label+" arena restored")
+		check(g.mp.bot_count==3 and not inv.active and g.arena_info.nav_nodes.size()==walked, label+" arena restored")
 	print("RESULT invasion_maps failed=",failed)
 	quit(1 if failed else 0)
 

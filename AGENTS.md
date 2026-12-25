@@ -117,6 +117,8 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - Check it with `tools/neon_walk_check.gd` (every interior, stair, roof and dock on foot, then a car down the through routes).
 
 **Bayou Butchery** (map 18, `vault/bayou_butchery.gd`, `RUNTIME := true`) is a Louisiana swamp horror arena with vehicles.
+- **Compact island (2026-12-26).** Every place is built at its old coordinates and carried in round the restaurant by `SHIFT` (walls, pickups, stairs, walks; the live script's lamps are shifted to match). Keep every building.
+- **Toxic water:** `arena_info.toxic_y` hurts players and bots below it (`game.gd`, `bot.gd`); hogs are immune and wade in along `WADE` (swarm-only nav, `invasion.gd`). Keep trees off those lanes. Loot that falls in washes up on the nearest dry node.
 - `bayou_poopies.gd` is the central restaurant and hog farm (the parody name is the one `BRAND` constant), `bayou_places.gd` the homestead, processing barn, chapel, fishing camp, levee and roadside, `bayou_flora.gd` the swamp, `bayou_butchery_live.gd` air, lamps and sound. Portraits come from `tools/make_bayou_art.py`.
 - The hogfolk hunt people to cook them. Keep all of it non-sexual.
 - Trees keep off dry ground, boardwalks and the levee top (`_room`). Check with `ONLY=18` `tools/arena_check.gd`.
@@ -308,6 +310,9 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 
 ## Swarm numbers, drops and breaks
 
+- **The stand** (`swarm/rally.gd`): both modes start players together at a well-connected central spot and bring the waves in round it. `OVERRIDE` names one where the reckoning picks badly.
+- **The map and compass** (`zombie/survival_map.gd`) are shared by both modes: every living enemy (clumped when thick), pickups, team, toxic water.
+- **Cost:** what is near the player is what costs. Invasion aliens walk on a ground ray (`InvasionAlien._glide`), coast on alternate steps when far, and hogs are one mesh past `HogModel.DETAIL`. Measured ceiling on the owner's PC: about 130 alive.
 - **Both swarm modes get their numbers from `swarm/population.gd`**: each arena's walkable floor (measured by `tools/arena_survey.gd`; run it again after a map grows) and the number of players, about ×2 for two and ×3 for three. Don't put enemy counts or caps back into per-map tables.
 - `swarm/loot.gd` is what the dead leave and what is put down between waves. A drop is decided by the match and the enemy's number, so every machine finds its own copy and nothing is sent.
 - Enter (`next_wave`) brings the next wave early; only whoever runs the swarm can.
