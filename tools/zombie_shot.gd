@@ -143,6 +143,20 @@ func run() -> void:
 		shot("wounds")
 		clear()
 	z.set_physics_process(true)
+	if want("bodies"):
+		stand(here + Vector3.UP * 0.95, here + ahead * 3.4)
+		z.phase = "prep"
+		z.phase_left = 999.0
+		var pile := []
+		for i in 9:
+			pile.append(z.create(84000 + i, here + ahead * (2.6 + (i / 3) * 1.3) + side * ((i % 3) - 1) * 1.3 + Vector3.UP * 0.1, z.Kinds.KINDS.keys()[[0, 1, 5, 0, 7, 1, 2, 0, 5][i]], "ambient"))
+		await wait(12)
+		for a in pile:
+			for k in 40:
+				if a.alive: a.take(14.0, g.player.global_position, ["lleg", "torso", "rleg", "larm", "torso"][k % 5])
+		await wait(260)
+		shot("bodies")
+		clear()
 	if want("horde"):
 		stand(here + Vector3.UP * 0.95, here + ahead * 12.0 + Vector3.UP * 0.6)
 		z.phase = "wave"

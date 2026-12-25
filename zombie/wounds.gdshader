@@ -3,10 +3,15 @@ shader_type spatial;
 render_mode depth_draw_never, cull_back;
 uniform sampler2D map : source_color, repeat_enable, filter_linear_mipmap;
 uniform float level = 0.6;
+varying vec3 rest;
+void vertex() { rest = CUSTOM0.xyz; }
 void fragment() {
-	vec4 g = texture(map, UV * 3.1);
-	vec4 fine = texture(map, UV * 11.0 + 0.37);
-	float h = g.a * 0.78 + fine.a * 0.22;
+	// Two slanted slices through the body at rest, so a patch runs on over every seam in the texture.
+	vec2 u = rest.xy * 1.35 + rest.z * vec2(0.83, 0.57);
+	vec2 w = rest.zy * 1.15 + rest.x * vec2(-0.61, 0.79) + 0.41;
+	vec4 g = mix(texture(map, u), texture(map, w), 0.5);
+	float fine = texture(map, u * 4.3 + 0.37).a;
+	float h = clamp((g.a - 0.5) * 1.45 + 0.5, 0.0, 1.0) * 0.8 + fine * 0.2;
 	float a = smoothstep(level, level + 0.16, h);
 	// Fresh in the thick of it, dried brown and dull toward the edges.
 	float wet = smoothstep(level + 0.12, level + 0.3, h);

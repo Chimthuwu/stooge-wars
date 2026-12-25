@@ -230,6 +230,34 @@ func run() -> void:
 	check(g.pickups[index].timer == INF, "a cache taken stays taken")
 	z._restock()
 	check(g.pickups[index].timer <= 0.0 and z.caches[0].visible, "until the wave is over")
+	# ---- nothing dead is left on its feet, whatever came off it in the same burst
+	clear()
+	var upright := []
+	var dying := []
+	for kind in Kinds.KINDS:
+		if Kinds.KINDS[kind].get("bursts", false): continue
+		for how in 3:
+			var it = put(kind, here + front * (3.0 + how * 1.6) + front.cross(Vector3.UP) * (dying.size() / 3 - 3) * 1.1)
+			it.state = "CHASE"
+			it.animate(0.3)
+			dying.append([it, it.model, "%s %d" % [kind, how], how])
+	for one_dying in dying:
+		var it = one_dying[0]
+		if one_dying[3] == 0: it.take(9999.0, here, "torso")
+		else:
+			it._wound("lleg", 999.0, Vector3.UP)
+			for i in (0 if one_dying[3] == 1 else 8 if one_dying[2].begins_with("r") else 70): it.step(1.0 / 60.0)
+			it.health = 1.0
+			it.take(9999.0, here, "torso")
+	for i in 60 * 4:
+		for one_dying in dying:
+			if is_instance_valid(one_dying[0]) and one_dying[0].model != null: one_dying[0].step(1.0 / 60.0)
+	for one_dying in dying:
+		var rig: Skeleton3D = one_dying[1].find_children("*", "Skeleton3D", true, false)[0]
+		var high := -9.0
+		for bone in ["Hips", "Neck"]: high = maxf(high, (rig.global_transform * rig.get_bone_global_pose(rig.find_bone("mixamorig_" + bone))).origin.y - one_dying[0].position.y)
+		if one_dying[0].alive or high > 0.48: upright.append("%s %.2f" % [one_dying[2], high])
+	check(upright.is_empty(), "nothing dead is left standing %s" % [upright])
 	# ---- the burning dead light the living, not their own horde
 	clear()
 	var torch = put("burning", here + front * 5.0)

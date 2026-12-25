@@ -1,6 +1,7 @@
 extends SceneTree
 # Second step after tools/bake_zombies.gd, over every zombie in zombie_art/:
 #   levels of detail   the pack ships one 12,000-vertex mesh per zombie, too heavy for a horde
+#   rest positions     in CUSTOM0, for the blood on it
 #   parts              the head, arms and legs cut out of the body as meshes of their own, about the
 #                      joint they come off at, for what is left on the ground when one is shot away
 #                      (zombie_art/parts/<model>.res, "parts" meta; no textures are copied)
@@ -44,7 +45,13 @@ func _initialize() -> void:
 func with_levels(mesh: Mesh) -> ArrayMesh:
 	var work := ImporterMesh.new()
 	for s in mesh.get_surface_count():
-		work.add_surface(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(s), [], {}, mesh.surface_get_material(s), mesh.surface_get_name(s), mesh.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		# Where each point is on the body at rest, for blood that lies over it in patches
+		# (zombie/wounds.gdshader): the texture layout is cut into hundreds of scraps.
+		var arrays := mesh.surface_get_arrays(s)
+		var rest := PackedFloat32Array()
+		for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]: rest.append_array([v.x, v.y, v.z])
+		arrays[Mesh.ARRAY_CUSTOM0] = rest
+		work.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, mesh.surface_get_material(s), mesh.surface_get_name(s), (mesh.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) | (Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT))
 	work.generate_lods(60.0, 25.0, [])
 	return work.get_mesh()
 

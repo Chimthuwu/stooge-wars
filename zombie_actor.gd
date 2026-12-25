@@ -399,20 +399,44 @@ func die(head := false, push := Vector3.ZERO, blow := 0.0) -> void:
 	if kind.get("bursts", false):
 		corpse_left = 0.35
 	elif kind.get("low", false):
-		# A crawler is already down: it stops and lies still.
-		if anim: anim.speed_scale = 0.0
-		corpse_left = 0.6
+		# A crawler holds its chest up off the floor: that has to give way too, from where it lies. One that
+		# lost its leg to this very burst is still on its way down, and falls like the rest.
+		if clip_of("death") != "" and body.at_bone("Hips").y - position.y < 0.42 * size:
+			_play("death", 1.0, 0.35, true)
+			anim.seek(clip_length("death") * 0.8, false)
+			corpse_left = 0.55
+		elif clip_of("death") != "":
+			_play("death", 1.8, 0.12, true)
+			corpse_left = clip_length("death") / 1.8
+		else:
+			if anim: anim.speed_scale = 0.0
+			corpse_left = 0.6
 	elif clip_of(key) != "":
-		_play(key, 1.15, 0.1, true)
-		corpse_left = clip_length(key) / 1.15
+		# The clips are leisurely: at their own pace it kneels there, dead, for two seconds.
+		_play(key, 1.8, 0.1, true)
+		corpse_left = clip_length(key) / 1.8
 	else:
 		corpse_left = 0.4
 	director.died(self, head)
+
+# Its hips, or its shoulders, are nowhere near the ground.
+func _upright() -> bool:
+	return maxf(body.at_bone("Hips").y, body.at_bone("Neck").y) - position.y > 0.42 * size
 
 # The death clip has played: leave the body to the gore layer (lying already) and go.
 func _settle() -> void:
 	if anim:
 		anim.advance(anim_debt)
+		# Whatever cut its fall short, nothing dead is left on its feet.
+		if _upright() and clip_of("death") != "":
+			anim.play(clip_of("death"))
+			anim.seek(clip_length("death"), true)
+		# The big ones end with their heads through the floor.
+		var sunk := position.y - body.at_bone("Neck").y
+		if sunk > 0.0 and is_instance_valid(model):
+			# Inside the model: the gore layer puts the model itself on the ground.
+			for part in model.get_children():
+				if part is Node3D: part.global_position.y += minf(sunk, 0.4)
 		anim.pause()
 	var gore = director.game.riding.gore if director.game.riding else null
 	if kind.get("bursts", false):
