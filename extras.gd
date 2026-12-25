@@ -19,6 +19,7 @@ extends RefCounted
 # game.gd calls into this through a handful of hooks; the rest lives here.
 
 const Kit := preload("res://gun_kit.gd")
+const BlastFx := preload("res://blast_fx.gd")
 
 const FIRST := 5
 const COUNT := 16
@@ -603,6 +604,14 @@ func _step_mine(b: Dictionary, node: Node3D, delta: float) -> bool:
 			return false
 	return true
 
+# Everything a spinning blade that passes through bodies can cut: fighters and the dead, and the
+# people who live in the map (they are not in _foes()).
+func _cuttable() -> Array:
+	var list: Array = game._foes()
+	for crowd in game.get_tree().get_nodes_in_group("civilians"):
+		list.append_array(crowd.people)
+	return list
+
 # Out to its full reach or the first wall, then home again through anything. It cuts each
 # fighter once on the way out and once on the way back.
 func _step_glaive(b: Dictionary, node: Node3D, delta: float) -> bool:
@@ -630,8 +639,8 @@ func _step_glaive(b: Dictionary, node: Node3D, delta: float) -> bool:
 			b.back = true
 			b.hits = {}
 	if b.mine:
-		for enemy in game._foes():
-			if not is_instance_valid(enemy) or b.hits.has(enemy.get_instance_id()):
+		for enemy in _cuttable():
+			if not is_instance_valid(enemy) or enemy.get("alive") == false or b.hits.has(enemy.get_instance_id()):
 				continue
 			var chest: Vector3 = enemy.global_position + Vector3.UP * 0.8
 			if node.global_position.distance_to(chest) < 1.3:
@@ -645,13 +654,16 @@ func _blast(at: Vector3, b: Dictionary) -> void:
 	var plasma: bool = b.kind == "plasma"
 	var radius: float = {"plasma": 7.0, "plasma_bolt": 3.5, "sticky": 4.5, "grenade": 9.5}.get(b.kind, 5.5)
 	var damage: float = {"plasma": 120.0, "plasma_bolt": 38.0, "sticky": 100.0, "grenade": 150.0}.get(b.kind, 85.0)
-	game._impact_effect(at, true, Vector3.UP, b.mine)
-	game._play_cue_3d("blast", at)
 	if b.kind == "grenade":
-		# A proper bang: a fireball column and a second thump under the first.
+		# A proper bang (blast_fx.gd): flash, fireball, smoke, sparks, dust, light and a scorch, and a
+		# second thump under the first. The creatures of an open world still feel it as before.
+		if b.mine and game.sky_world and is_instance_valid(game.sky_world):
+			game.sky_world.splash(at, 5.0)
+		BlastFx.spawn(game.arena_root if is_instance_valid(game.arena_root) else game, at, 1.0)
 		game._play_cue_3d("flak", at)
-		_beam(at, at + Vector3.UP * 5.0, Color(1.0, 0.55, 0.12), 1.1, 0.6)
-		_beam(at - Vector3.UP * 0.4, at + Vector3.UP * 0.4, Color(1.0, 0.85, 0.5), 2.2, 0.3)
+	else:
+		game._impact_effect(at, true, Vector3.UP, b.mine)
+	game._play_cue_3d("blast", at)
 	if plasma:
 		game._play_cue_3d("flak", at)
 		_beam(at - Vector3.UP * radius * 0.3, at + Vector3.UP * radius * 0.3, COLOURS[4], 0.5, 0.35)
@@ -832,8 +844,8 @@ func _step_saw_denial(b: Dictionary, node: Node3D, delta: float) -> bool:
 	var pulse: float = 1.0 + 0.12 * sin(b.life * 18.0)
 	node.scale = Vector3.ONE * pulse
 	if b.mine:
-		for enemy in game._foes():
-			if not is_instance_valid(enemy) or b.hits.has(enemy.get_instance_id()):
+		for enemy in _cuttable():
+			if not is_instance_valid(enemy) or enemy.get("alive") == false or b.hits.has(enemy.get_instance_id()):
 				continue
 			var chest: Vector3 = enemy.global_position + Vector3.UP * 0.8
 			if node.global_position.distance_to(chest) < 1.7:

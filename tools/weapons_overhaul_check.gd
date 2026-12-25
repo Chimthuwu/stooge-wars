@@ -168,6 +168,35 @@ func _alt_checks() -> void:
 	game.extras.alt_fire(13)
 	_check("thumper alt radial pulse fires", game.extras.waits[8] > 0.0)
 
+# The blades that pass through bodies (glaive, lodged saw disc) must cut the people of the map too.
+func _civilian_cuts() -> void:
+	var stub := GDScript.new()
+	stub.source_code = "extends Node3D\nvar alive := true\nvar hurt_total := 0\nfunc civilian_hurt(amount, _o, _h := false):\n\thurt_total += amount\n"
+	stub.reload()
+	var person: Node3D = stub.new()
+	game.add_child(person)
+	person.global_position = game.player.global_position + Vector3(0, 0, -6)
+	# A real crowd is a node with a `people` list; stand one in.
+	var crowd_stub := GDScript.new()
+	crowd_stub.source_code = "extends Node\nvar people: Array = []\nfunc splash(_a, _b, _c): pass\nfunc reset(): pass\n"
+	crowd_stub.reload()
+	var fake: Node = crowd_stub.new()
+	fake.people = [person]
+	fake.add_to_group("civilians")
+	game.add_child(fake)
+	var node := Node3D.new()
+	game.add_child(node)
+	node.global_position = person.global_position
+	var b := {"kind": "glaive", "mine": true, "back": false, "hits": {}, "start": node.global_position, "v": Vector3(0, 0, 1), "life": 3.0, "bounces": 0}
+	game.extras._step_glaive(b, node, 0.016)
+	_check("a glaive cuts a civilian", person.hurt_total > 0)
+	person.hurt_total = 0
+	var d := {"kind": "saw_denial", "mine": true, "stuck": true, "hits": {}, "v": Vector3.ZERO, "life": 3.0, "bounces": 0}
+	game.extras._step_saw_denial(d, node, 0.016)
+	_check("a lodged saw disc cuts a civilian", person.hurt_total > 0)
+	for n in [node, fake, person]:
+		n.queue_free()
+
 func _glaive_checks() -> void:
 	_own(12)
 	game.extras.fire(12)
@@ -203,6 +232,7 @@ func _glaive_checks() -> void:
 		game.extras.update(0.016)
 		step_t += 0.016
 	_check("a glaive left alone comes back to a moving player (%.1f s)" % step_t, game.extras.bolts.filter(func(b): return b.kind == "glaive").is_empty())
+	_civilian_cuts()
 	# Sticky mines: alt detonates everything laid.
 	_own(11)
 	game.extras.fire(11)

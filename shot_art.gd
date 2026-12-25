@@ -310,9 +310,9 @@ func _span(node: Node3D, a: Vector3, b: Vector3, width: float) -> void:
 # The blade that is in the gun (10 sawblade, 12 glaive), with the smear of its spin round it.
 func blade(kind: int, size: float) -> Node3D:
 	var node := Node3D.new()
-	# Nose tipped up, so whoever threw it sees the face of the blade and not its edge.
+	# Flat, like the blade in the gun and like the glaive coming home: it travels edge-on to its path
+	# and never banks. (It used to be tipped up 20 degrees, which looked wrong going out.)
 	var tilt := Node3D.new()
-	tilt.rotation.x = 0.36
 	node.add_child(tilt)
 	var disc := _part(tilt, Kit.disc_mesh(kind), null)
 	disc.scale = Vector3(size, size, size)
