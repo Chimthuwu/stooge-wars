@@ -36,6 +36,11 @@ func _process(_d: float) -> bool:
 				steps.append({"name": "flyover_%03d" % int(t), "clock": t})
 			steps.append({"name": "flyover_lightning", "clock": 200.0, "flash": true})
 		var pages := ["main", "swarms", "character", "options_sound", "options_graphics", "options_controls", "options_controls_pad", "multiplayer_arena", "multiplayer_roam", "singleplayer_arena", "exit"]
+		# MENU_ARENAS=2,3,6 takes the arena setup page on those maps.
+		for m in OS.get_environment("MENU_ARENAS").split(",", false):
+			steps.append({"name": "arena_%02d" % int(m), "arena": int(m)})
+		if not OS.get_environment("MENU_ARENAS").is_empty() and only.is_empty():
+			only = "main"
 		for page in (Array(only.split(",")) if not only.is_empty() else pages):
 			steps.append({"name": "page_" + page, "page": page})
 		frame = 0
@@ -52,6 +57,8 @@ func _process(_d: float) -> bool:
 				game.flyover.next_flash = 0.0
 		elif s.has("page"):
 			game.screen.open_named(s.page)
+		elif s.has("arena"):
+			game._choose_arena(s.arena)
 	if frame == (60 if s.has("clock") else 50):
 		root.get_texture().get_image().save_png("%s/%s.png" % [folder, s.name])
 		print("SHOT ", s.name)

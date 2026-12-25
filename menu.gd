@@ -478,6 +478,7 @@ func _card(parent: Control, id: String, index: int, kicker: String, title: Strin
 	picture.world = world
 	picture.accent = accent
 	picture.custom_minimum_size = Vector2((height - 12.0) * 1.35, height - 12.0)
+	picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # never stretched taller than the card
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(picture)
 	var words := VBoxContainer.new()
@@ -489,8 +490,12 @@ func _card(parent: Control, id: String, index: int, kicker: String, title: Strin
 	if not kicker.is_empty():
 		_label(words, kicker, 12, accent.lightened(0.2), true)
 	_label(words, title, 21, BONE, true)
-	var text := _label(words, about, 13, DIM.lightened(0.2))
+	# Up to three lines of description, which is what the card has room for; never spilling below it.
+	var text := _label(words, about, 12, DIM.lightened(0.2))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.max_lines_visible = 3
+	text.add_theme_constant_override("line_spacing", -2)
+	text.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 	return button
 
 # Two side by side buttons: which kind of map.
@@ -1957,17 +1962,17 @@ func _map_picker(index: int, host: bool) -> void:
 	var pick := HBoxContainer.new()
 	pick.add_theme_constant_override("separation", 4)
 	column.add_child(pick)
-	var back := _button(pick, "‹", func(): game._choose_arena(_step_map(index, -1)), 92, 30)
+	var back := _button(pick, "‹", func(): game._choose_arena(_step_map(index, -1)), 106, 30)
 	back.name = "arena_back"
 	back.custom_minimum_size.x = 40
 	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.disabled = not host or maps.size() < 2
 	var card := _card(pick, "map_card", index, "%s  •  %d OF %d" % [kind_name(world), maps.find(index) + 1, maps.size()],
-		map_info(index).name, map_info(index).about, func(): pass, 92)
+		map_info(index).name, map_info(index).about, func(): pass, 106)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.focus_mode = Control.FOCUS_NONE
-	var forward := _button(pick, "›", func(): game._choose_arena(_step_map(index, 1)), 92, 30)
+	var forward := _button(pick, "›", func(): game._choose_arena(_step_map(index, 1)), 106, 30)
 	forward.name = "arena_forward"
 	forward.custom_minimum_size.x = 40
 	forward.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2030,7 +2035,7 @@ func _play_page() -> void:
 		_label(column, "%s  •  UP TO %d PLAYERS" % ["FREE ROAM" if world else "MULTIPLAYER ARENA", 6], 15, accent.lightened(0.2), true)
 	else:
 		_title("OPEN WORLD" if world else "ARENA", 40,
-			"No finish line. Climb, grapple, glide and see how far it goes." if world else "You against bots, as long as you like.", accent)
+			"No finish line. Climb, grapple, glide and see how far it goes." if world else "", accent)
 	if not note.is_empty(): _label(column, note, 16, ARENA)
 	var apply := func(teams: bool, count: int, level: int):
 		mp.configure(teams, count, level)
