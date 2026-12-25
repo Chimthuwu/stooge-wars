@@ -145,6 +145,7 @@ func run() -> void:
 		var limits := true
 		for crowd in get_nodes_in_group("civilians"):
 			if crowd.stray_limit != 14.0 or crowd.run_speed != 4.5: limits = false
+			if crowd.people.any(func(p): return p.alive and not p.present and p.hours.x == p.hours.y and not p.fair): limits = false
 		check(limits and z.actors.is_empty() and z.scene == null or not is_instance_valid(z.scene), "%s: crowd limits back, nothing left behind" % id)
 	await _gaits()
 	if OS.get_environment("FORCE_FAIL") == "1": check(false, "forced failure")

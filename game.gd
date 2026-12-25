@@ -562,7 +562,7 @@ func _process(delta: float) -> void:
 		mayhem_time = maxf(0.0, mayhem_time - delta)
 		fury_time = maxf(0.0, fury_time - delta)
 		leap_time = maxf(0.0, leap_time - delta)
-		if not invasion.down:
+		if not laid_low():
 			_hold_to_fire()
 			_update_alt_fire(delta)
 		
@@ -617,7 +617,7 @@ func _update_viewmodel_motion(delta: float) -> void:
 	if not is_instance_valid(viewmodel_container) or not is_instance_valid(player):
 		return
 	
-	viewmodel_container.visible = game_state == "playing" and not invasion.down
+	viewmodel_container.visible = game_state == "playing" and not laid_low()
 	if not viewmodel_container.visible:
 		return
 
@@ -810,7 +810,7 @@ func _hold_to_fire() -> void:
 	_fire_selected()
 
 func _fire_selected() -> void:
-	if invasion.active and invasion.down:
+	if laid_low():
 		return
 	if selected_weapon == PORTAL_GUN:
 		_shoot_portal(0)
@@ -823,7 +823,7 @@ func _fire_selected() -> void:
 	[_fire, _fire_rocket, _fire_flak, _fire_sniper, arms.fire_pulse][selected_weapon].call()
 
 func _fire_alt_selected() -> void:
-	if invasion.active and invasion.down:
+	if laid_low():
 		return
 	if selected_weapon == PORTAL_GUN:
 		_shoot_portal(1)
@@ -978,7 +978,7 @@ func _stance_speed(input_dir: Vector2) -> float:
 	return MAX_SPEED
 
 func _update_stance(delta: float) -> void:
-	if invasion.down: return
+	if laid_low(): return
 	# Aim: the aim button (middle mouse by default) toggles; the sniper also aims
 	# while its alternate-fire button (right mouse by default) is held.
 	if portal_ready() or driving:
@@ -1018,8 +1018,11 @@ func _physics_process(delta: float) -> void:
 	burning.update(delta)
 	if invasion.active:
 		invasion.tick(delta)
-		if invasion.down:
+		if laid_low():
 			return   # out for the count: the view lies on the ground until the respawn
+	if zombie.active and zombie.down:
+		zombie.lie(delta)
+		return
 	# The hogs and the fallen skull live beside everything else in the arena.
 	if hellhogs.active():
 		hellhogs.tick(delta)
@@ -1274,7 +1277,7 @@ func _ensure_tp_body() -> void:
 	tp_parts = Fighter.build(figure, settings.match_look(), mp.material(mp.color_of(mp.me()), Fighter.emission_of(settings.match_look())), settings.adult_detail)
 
 func _third_person_frame(delta: float) -> void:
-	var shown: bool = third_person and not riding.riding() and not driving and not invasion.down
+	var shown: bool = third_person and not riding.riding() and not driving and not laid_low()
 	if is_instance_valid(tp_body):
 		tp_body.visible = shown and game_state == "playing"
 	if not shown or game_state != "playing":
@@ -1694,7 +1697,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _handle_dev_secret_input(event):
 		return
-	if game_state == "playing" and not invasion.down and not event.is_echo():
+	if game_state == "playing" and not laid_low() and not event.is_echo():
+		if zombie.active and zombie.chart and zombie.chart._press(event):
+			return
 		if event.is_action_pressed("use"):
 			_toggle_vehicle()
 			return
@@ -1719,7 +1724,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if is_instance_valid(viewmodel_container):
 				viewmodel_container.visible = true
 	
-	if game_state == "playing" and not invasion.down and not event.is_echo() and not driving and not riding.driver_controls():
+	if game_state == "playing" and not laid_low() and not event.is_echo() and not driving and not riding.driver_controls():
 		var held: int = target_weapon if switch_state != SwitchState.NONE else selected_weapon
 		var number := -1
 		# Fifteen guns have a key of their own; the rest are reached with next and last weapon.
@@ -4757,6 +4762,10 @@ func reset_skull() -> void:
 	skull.drop_at = Vector3.INF
 	skull.drop_cooldown = 0.0
 
+# Down and out of the fight for now, in an invasion or an outbreak: no shooting, no driving, no picking up.
+func laid_low() -> bool:
+	return (invasion.active and invasion.down) or (zombie.active and zombie.down)
+
 func _damage_enemy(body, amount: int, origin: Vector3 = Vector3.ZERO, directional: bool = false, visual_feedback: bool = true) -> void:
 	mp.hurt(mp.me(), body, amount, origin, directional, visual_feedback, _is_headshot(body, origin))
 
@@ -4765,10 +4774,12 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 		return
 	if race.active:
 		return   # only the car takes damage
-	if invasion.active and invasion.down:
+	if laid_low():
 		return
 	# Spawn protection is the player's own, wherever the bite came from (aliens hit as attacker 0).
 	if invasion.active and invasion.grace > 0.0 and attacker == 0:
+		return
+	if zombie.active and zombie.grace > 0.0 and attacker == 0:
 		return
 	if amount > 0 and shrinking.is_small(mp.me()):
 		amount = ceili(amount * 1.5)
@@ -4800,6 +4811,9 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 		if invasion.active:
 			# No instant respawn here: the Invasion keeps you down for its count.
 			invasion.player_fell(fell_at)
+			_update_hud()
+			return
+		if zombie.active and zombie.fall():
 			_update_hud()
 			return
 		_restore_player_spawn()
@@ -5153,7 +5167,7 @@ func _update_pickups(delta: float) -> void:
 				child.rotation.y += delta * 0.7
 				child.position.y = art_origin.y + sin(phase * 2.0 + float(i)) * 0.09
 
-		if not invasion.down and player.global_position.distance_to(pickup_nodes[i].global_position) < 1.6:
+		if not laid_low() and player.global_position.distance_to(pickup_nodes[i].global_position) < 1.6:
 			if WEAPON_KINDS.has(data.kind):
 				if not give_weapon(WEAPON_KINDS[data.kind]):
 					continue

@@ -230,8 +230,62 @@ func run() -> void:
 	check(g.pickups[index].timer == INF, "a cache taken stays taken")
 	z._restock()
 	check(g.pickups[index].timer <= 0.0 and z.caches[0].visible, "until the wave is over")
+	# ---- the burning dead light the living, not their own horde
+	clear()
+	var torch = put("burning", here + front * 5.0)
+	var mate = put("shambler", here + front * 5.0 + Vector3(0.7, 0, 0))
+	for i in 3: await physics_frame
+	g.burning.ignite(torch, 0, 3.0)
+	for i in 6: g.burning.update(0.11)
+	check(g.burning.is_burning(torch) and not g.burning.is_burning(mate), "the burning dead do not light the horde round them")
+	g.burning.reset()
+	g.burning.ignite(torch, g.mp.me(), 3.0)
+	for i in 6: g.burning.update(0.11)
+	check(g.burning.is_burning(mate), "your fire does pass from one to the next")
+	g.burning.reset()
+	# ---- going down, the errands, the map
+	clear()
+	check(not z.fall() and not z.down, "alone there is nobody to wait for: no lying down")
+	var dress = z.provider.dressing
+	check(dress.occult.sites.size() > 0, "there are ritual circles (%d)" % dress.occult.sites.size())
+	var errands := {}
+	for wave in range(2, 30):
+		z.task.open(wave)
+		if z.task.state != 1 or errands.has(z.task.kind): continue
+		var kind: String = z.task.kind
+		var ok: bool = z.reachable(z.task.at)
+		var lives: int = z.lives_total
+		var drops: int = z.drops.size()
+		g.player.global_position = z.task.at + Vector3.UP * 0.95
+		await physics_frame
+		g.player.velocity = Vector3.ZERO
+		for i in 600:
+			g.player.global_position = z.task.at + Vector3.UP * 0.95
+			z.task.tick(0.05)
+			if z.task.state != 1: break
+		ok = ok and z.task.state == 2 and z.drops.size() > drops
+		if kind == "signal": ok = ok and z.lives_total == lives + 1
+		if kind == "power": ok = ok and dress.powered
+		if kind == "ritual": ok = ok and not z.task.site.lit
+		errands[kind] = ok
+	for kind in z.task.KINDS: check(errands.get(kind, false), "the errand can be done and pays: " + kind)
+	for i in 4000:
+		if z.chart.ready_at: break
+		z.chart.tick(0.016)
+		await process_frame
+	check(z.chart.ready_at, "the map is drawn")
+	var key := InputEventAction.new()
+	key.action = "map"
+	key.pressed = true
+	z.chart._press(key)
+	check(z.chart.open, "and its key opens it")
+	z.chart._press(key)
+	var chart = z.chart
+	g.player.global_position = here
 	g._go_to_menu()
 	await process_frame
+	await process_frame
+	check(not is_instance_valid(chart) and not z.down and g.notice_plate.position.y < 100.0, "nothing of the mode is left on the screen")
 	g.arena_choice = MapCatalog.BRIDGEWORKS
 	g._reset_weapons()
 	g.give_weapon(1)

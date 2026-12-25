@@ -70,9 +70,31 @@ func run():
 	else:
 		g._player_damage(999)
 	while drone.alive: await physics_frame
+	# The client is down, not dead: the host sees it, goes to them, and they get up.
+	var raised:=false
+	var other:int=mp.peers.keys().filter(func(k): return not mp.peers[k].bot)[0]
+	if mp.authority():
+		for i in 600:
+			if mp.peers[other].down: break
+			await physics_frame
+		var seen:bool=mp.peers[other].down
+		for i in 900:
+			if not mp.peers[other].down: break
+			g.health=100
+			g.player.global_position=mp.body_of(other).global_position+Vector3(0.8,0.1,0)
+			await physics_frame
+		raised=seen and not mp.peers[other].down
+	else:
+		var fell:bool=z.down and g.laid_low()
+		for i in 1500:
+			if not z.down: break
+			await physics_frame
+		raised=fell and not z.down and g.health>20 and z._fallen_now()==0
+	for i in 20: await physics_frame
+	print("RAISED ",mp.me()," ",raised," health ",g.health," lives used ",z._fallen_now())
 	# Survivors stay human on both ends; the horde is a third faction of its own.
 	print("PARTS ",mp.me()," health ",g.health," view ",g.viewmodel_container.visible," hostile ",mp.hostile(1,2)," drone ",drone.collision_layer," waves ",waves_ok," credit ",credited)
-	var ok=g.health>0 and g.viewmodel_container.visible and mp.hostile(1,2) and drone.collision_layer==0 and waves_ok and credited
+	var ok=g.health>0 and g.viewmodel_container.visible and mp.hostile(1,2) and drone.collision_layer==0 and waves_ok and credited and raised
 	if mp.authority():
 		for i in 100: await physics_frame
 		g.end_match_now()

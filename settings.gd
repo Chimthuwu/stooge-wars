@@ -25,6 +25,7 @@ const ACTIONS := [
 	["seat", "CHANGE SEAT", "k", KEY_R],
 	["camera", "VEHICLE CAMERA", "k", KEY_T],
 	["third_person", "THIRD PERSON CAMERA", "k", KEY_F5],
+	["map", "OUTBREAK MAP", "k", KEY_M],
 	["weapon_1", "RIFLE", "k", KEY_1],
 	["weapon_2", "LAUNCHER", "k", KEY_2],
 	["weapon_3", "FLAK", "k", KEY_3],

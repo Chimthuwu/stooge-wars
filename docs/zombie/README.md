@@ -9,11 +9,16 @@ a death spends one of the group's lives and you respawn.
 |---|---|
 | `zombie_director.gd` | The mode: opening, waves, prep, spawning, prey, bites, civilians turning, lives, score, the wire |
 | `zombie_actor.gd` | One zombie: states, stride-matched animation, attacks on the swing, death |
-| `zombie/kinds.gd` | Shambler, runner, brute, crawler, burning: stats, gaits, attacks, the wave mix |
+| `zombie/kinds.gd` | Shambler, runner, brute, crawler, burning, wretch, bloater, armoured: stats, gaits, attacks, the wave mix |
 | `zombie/profiles.gd` | The supported maps, their counts, air and words; why the rest are left out |
 | `zombie/arena_provider.gd` | Entries, people and dressing for any arena with a walking graph |
 | `vice_zombie_provider.gd` | Vice District's own entries and ruin, on top of the shared dressing |
 | `zombie/dressing.gd` | The outbreak look: grade, dead lamps and signs, aged materials, wrecks, barricades, fires, litter, blood, writing, smoke, mist. Every change is undone by `cleanup()` |
+| `zombie/anatomy.gd`, `zombie/low_hull.gd` | Which part a shot lands on, limbs coming off and staying off, armour, the low hull of a crawler |
+| `zombie/occult.gd` | Ritual circles, hands, runs of blood, tallies, drag marks, evacuation posts, ash |
+| `zombie/objective.gd` | The wave's errand: power, circle, radio, medical case |
+| `zombie/survival_map.gd`, `zombie/outbreak_hud.gd` | The map (key in Controls, M) and the mode's part of the HUD |
+| `zombie/score.gd`, `zombie/haunt.gd`, `zombie/voices.gd` | Layered music, what happens when nothing is attacking you, the voices |
 | `zombie/soundscape.gd` | Wind, sirens, broadcasts, distant cries, buzzing tubes, fire |
 | `tools/bake_zombies.gd`, `tools/zombie_retarget.gd` | Rebuild `zombie_art/` from the Polyy pack and the two CC-BY donors |
 
@@ -22,16 +27,19 @@ a death spends one of the group's lives and you respawn.
 1. **Opening** (6 s): you start at the map's rally point (the spawn with most ways out and guns
    near it). About 60% of wave 1 stands in a ring 16-40 m out, one on every side that has ground,
    none in view closer than 26 m. Two civilians more than 20 m off have already turned.
-2. **Wave**: the rest come in knots of 1-5 from the side that has had fewest, out of sight, on
-   ground the walking graph joins to you. Size `(8 + 5n + 0.55n^2)` x map scale x players x
-   difficulty. Runners and crawlers join from wave 2, brutes from 3, the burning from 4. When few
-   are left they all hunt you.
-3. **Prep** (20 s): far stragglers are cleared, a health pack drops by each player and a gun every
-   other wave.
-4. Ambient and converted zombies never count toward a wave, so they cannot hold one open.
+2. **Wave**: size `(11 + 6n + 0.7n^2)` x map scale x players x difficulty. They come in knots, in surges
+   from two sides at a time, out of sight, on ground the walking graph joins to you; later waves come in
+   closer, and from the third some are sent to where you are running. A zombie knows roughly where you
+   are, not exactly: it sees ahead of it, hears guns and engines, loses you and searches.
+   Some waves have a lean (`Kinds.MOODS`): the horde, a blackout and so on. The last few hunt you.
+3. **Errand**: from wave 2, one thing on the map, never required. It is loud and pays in light, supplies or a life.
+4. **Prep**: supplies drop and the caches refill.
 
-The group has 4 lives (+2 per extra player). The outbreak is lost when they are spent or nobody is
-left standing.
+Guns hold what they hold; ammunition comes from boxes, caches, drops and errands. The group has 4 lives
+(+2 per extra player). In a room, a player whose health runs out goes **down** for 30 s; a team mate
+beside them for 3.5 s gets them up. Alone, or with nobody standing, it costs a life.
+
+About 26 of a map's people are left in an outbreak (`_thin_crowd`); the others are put away and come back after.
 
 ## Gaits
 
@@ -54,8 +62,6 @@ Interchange (still being built), and City to Moon and Journey (open worlds, not 
 - `tools/zombie_maps_check.gd`: every supported map opens, is dressed off the walking lines and
   restored afterwards, and the gaits keep step.
 - `python tools/local_room_check.py`: two instances on a local relay (`tools/zombie_room_check.gd`).
-- `tools/zombie_shot.gd -- <dir> <map id> [gait]`: before and after pictures, and gait strips.
-  Always run it with `--screen 1`.
 
 ## Assets considered
 
@@ -70,25 +76,23 @@ Interchange (still being built), and City to Moon and Journey (open worlds, not 
 | KAG3D itch.io, CGTrader | Paid or unclear | Not used |
 | Kenney Car Kit 3.1 | CC0 | Wrecks, cones and debris |
 
-## Second overhaul: audit and state (2026-12-25, in progress)
+## What it costs, and how it is kept down
 
-`tools/zombie_play.gd` is a computer survivor that plays the mode with the real controls (`ID=`, `POLICY=move|hold`,
-`SECS=`, `LEVEL=`; run with `--headless --fixed-fps 60`). What it measured before any change, 150 s on six maps:
-0-20 damage taken, no deaths, wave 1 never over in under 81 s and unfinished at 150 s on three maps.
+`tools/zombie_perf.gd` (`ID=`, `WAVE=`, `--screen 1`). RX 6600, 1280x720, wave 8: Vice District 9 -> 39 fps with
+111 alive, Neon Shores 5 -> 23 fps with 70 alive (Neon with no zombies at all is about 38).
 
-Defects found, not yet fixed:
-- Zombies stop dead against geometry (speed 0 in CHASE), so the last few of a wave can take a minute or two to arrive.
-- Too few and too slow to threaten: rarely more than 5 within 12 m.
-- `prey()` senses players by radius; there is no sight, last-seen place or search.
-- A player in a vehicle cannot be bitten, and running zombies down costs the vehicle nothing.
-- Guns are unlimited and health packs return in 8 s, so nothing has to be managed.
-- `gore.gd` stops laying stains for good at 9600 in a match.
-- A crawler's hull is an upright capsule, shorter than the body it stands for.
+- A zombie further than 8 m off collides and thinks every 2nd, 4th or 6th tick and coasts between (`coast`).
+- Prey is looked for in 16 m cells, and only the three nearest people are looked at.
+- A dead or flickering sign is only rewritten when it changes: writing to a `Label3D` rebuilds its mesh.
+- Fire and smoke past 60-170 m is not simulated.
+- On a machine that falls behind, fewer are alive at once; the wave is the same size.
 
-Done: thumper, glaive, arc and lightning chains, sticky mines and lodged saws now find zombies (`game._foes`);
-the models have levels of detail.
+## Checks for the second overhaul
 
-Made and **not yet used by the game**: `zombie_art/parts/` (heads and limbs cut from every model by
-`tools/zombie_parts.gd`, for dismemberment; the rigs have no scale tracks, so a lost limb can be a collapsed bone
-plus a stump), `zombie/audio/` (47 sounds and four music loops, `tools/make_zombie_audio.py`) and `zombie/art/`
-(decals, `tools/make_zombie_art.py`). All original.
+`tools/zombie_body_check.gd` (parts, limbs, crawlers, armour, senses, climbing, ammunition, fire, errands, map),
+`tools/zombie_play.gd` (a computer survivor that measures pressure: `ID=`, `POLICY=move|hold`, `FROM=` wave,
+`SECS=`; `--headless --fixed-fps 60`), `tools/zombie_shot.gd` (`ID=`, `ONLY=`, `--screen 1`; pictures).
+It walks, never tires and hardly misses, so its low damage figures say little about a person.
+
+`zombie_art/parts/` (`tools/zombie_parts.gd`), `zombie/audio/` (`tools/make_zombie_audio.py`) and `zombie/art/`
+(`tools/make_zombie_art.py`) are original, or cut from the credited models above.

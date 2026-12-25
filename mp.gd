@@ -832,6 +832,8 @@ func _process(delta: float) -> void:
 	var inv_state = null
 	if invasion != null and invasion.active:
 		inv_state = [int(invasion.down), snappedf(invasion.grace, 0.1)]
+	elif zombie and game.zombie.active:
+		inv_state = [int(game.zombie.down), snappedf(game.zombie.grace, 0.1)]
 	var outfit: Array = game.settings.match_look()
 	send({"t": "s", "p": _packed(at), "y": snappedf(game.player.rotation.y, 0.001),
 		"c": game.crouching, "i": _in_match(), "tm": my_team, "ms": stamp, "a": game.arena_choice,

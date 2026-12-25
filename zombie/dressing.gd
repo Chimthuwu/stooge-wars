@@ -46,6 +46,16 @@ var built := {}
 # What was actually put down, for the checks and the captures.
 var stats := {"wrecks": 0, "barricades": 0, "fires": 0, "litter": 0, "blood": 0, "walls": 0, "lights_dead": 0, "lights_flicker": 0, "signs_dark": 0, "points": 0}
 var _done := false
+var occult                   # the older horror under this one (zombie/occult.gd)
+var powered := false         # somebody got the generator going
+var dark := false            # a blackout wave
+var omen := 0.0              # a horde wave turns the air red
+var _omen := 0.0
+var _lit := {}               # label -> how lit it was last drawn
+var _burners := []           # [particles, metres they are drawn to]
+var _burner := 0
+var _out := 0.0              # a power cut, seconds left
+var _dim := 1.0
 var _labels := []        # [Label3D, modulate, outline modulate, mode, phase]
 
 func build(owner_game, map_profile: Dictionary, sounds = null) -> void:
@@ -62,9 +72,29 @@ func build(owner_game, map_profile: Dictionary, sounds = null) -> void:
 	_street()
 	stats.points = _points.size()
 	_interiors()
+	# The circles keep a few lamps of their own, whatever the streets have used up.
+	profile.light_budget = int(built.get("lights", 0)) + 11
+	occult = preload("res://zombie/occult.gd").new()
+	add_child(occult)
+	occult.build(self)
 	_plumes()
 	_mist()
 	_process(0.0)
+
+# The lamps fail for a moment.
+func black_out(seconds: float) -> void:
+	_out = maxf(_out, seconds)
+
+# The generator: what was dead comes on, and nothing takes it away again.
+func power_back() -> void:
+	powered = true
+	dark = false
+	_out = 0.0
+	for row in _lights:
+		if row[1] == 0: row[1] = 2
+	for row in _labels:
+		if row[3] == 0: row[3] = 2
+	if sound: sound.once("power_up")
 
 func cleanup() -> void:
 	# Stop first: one more frame of grading after the undo would put the outbreak's air back.
@@ -126,15 +156,19 @@ func _grade_value(store: String, current, made):
 func _process(delta: float) -> void:
 	if _done: return
 	_t += delta
+	_out -= delta
+	var lit_to := 0.0 if _out > 0.0 else 0.1 if dark else 1.0
+	_dim = move_toward(_dim, lit_to, delta * (5.0 if lit_to < _dim else 1.4))
+	_omen = move_toward(_omen, omen, delta * 0.12)
 	if game == null or not is_instance_valid(game.world_environment): return
 	var g: Dictionary = profile.get("grade", {})
 	var env: Environment = game.world_environment.environment
 	var tint: Color = g.get("ambient", Color(0.30, 0.36, 0.40))
 	env.ambient_light_color = _grade_value("env:ambient_light_color", env.ambient_light_color, func(c): return (c as Color).lerp(tint, 0.65))
-	env.ambient_light_energy = _grade_value("env:ambient_light_energy", env.ambient_light_energy, func(v): return float(v) * float(g.get("ambient_mul", 0.55)))
+	env.ambient_light_energy = _grade_value("env:ambient_light_energy", env.ambient_light_energy, func(v): return float(v) * float(g.get("ambient_mul", 0.55)) * lerpf(0.6, 1.0, _dim) * (1.0 + _omen * 0.5))
 	env.fog_enabled = true
 	var fog: Color = g.get("fog", Color(0.10, 0.12, 0.12))
-	env.fog_light_color = _grade_value("env:fog_light_color", env.fog_light_color, func(c): return (c as Color).lerp(fog, 0.8))
+	env.fog_light_color = _grade_value("env:fog_light_color", env.fog_light_color, func(c): return (c as Color).lerp(fog, 0.8).lerp(Color(0.24, 0.035, 0.02), _omen * 0.7))
 	env.fog_density = _grade_value("env:fog_density", env.fog_density, func(v): return float(v) * 0.6 + float(g.get("fog_add", 0.007)))
 	env.tonemap_exposure = _grade_value("env:tonemap_exposure", env.tonemap_exposure, func(v): return float(v) * float(g.get("exposure", 0.9)))
 	env.adjustment_enabled = true
@@ -145,7 +179,14 @@ func _process(delta: float) -> void:
 	if is_instance_valid(key):
 		var cold: Color = g.get("key_color", Color(0.55, 0.62, 0.72))
 		key.light_energy = _grade_value("key:light_energy", key.light_energy, func(v): return float(v) * float(g.get("key_mul", 0.42)))
-		key.light_color = _grade_value("key:light_color", key.light_color, func(c): return (c as Color).lerp(cold, 0.7))
+		key.light_color = _grade_value("key:light_color", key.light_color, func(c): return (c as Color).lerp(cold, 0.7).lerp(Color(1.0, 0.22, 0.12), _omen * 0.75))
+	var eye: Vector3 = game.camera.global_position if is_instance_valid(game.camera) else Vector3.ZERO
+	# Fire and smoke further off than anyone looks are not worked out.
+	for k in mini(4, _burners.size()):
+		_burner = (_burner + 1) % _burners.size()
+		var p: CPUParticles3D = _burners[_burner][0]
+		p.visible = p.global_position.distance_to(eye) < _burners[_burner][1]
+		p.set_process_internal(p.visible)
 	# The map's own lamps.
 	for row in _lights:
 		if not is_instance_valid(row[0]): continue
@@ -157,12 +198,19 @@ func _process(delta: float) -> void:
 			0: e = 0.0
 			1: e *= _flick(row[4], 9.0)
 			2: e *= 0.8
-		lamp.light_energy = e
-		row[3] = e
+		e *= _dim
+		if absf(e - lamp.light_energy) > 0.003:
+			lamp.light_energy = e
+			row[3] = e
 	for row in _labels:
 		if not is_instance_valid(row[0]): continue
 		var label: Label3D = row[0]
 		var lit := 0.0 if row[3] == 0 else (_flick(row[4], 11.0) * 0.7 if row[3] == 1 else 0.45)
+		lit *= _dim
+		# Writing to a label rebuilds its mesh: only when it has really changed.
+		if _lit.has(label) and absf(float(_lit[label]) - lit) < 0.05: continue
+		if _lit.has(label) and row[3] == 1 and label.global_position.distance_squared_to(eye) > 4900.0: continue
+		_lit[label] = lit
 		var base: Color = row[1]
 		label.modulate = Color(base.r * lit + 0.05 * (1.0 - lit), base.g * lit + 0.05 * (1.0 - lit), base.b * lit + 0.05 * (1.0 - lit), base.a)
 		label.outline_modulate = Color(row[2], (row[2] as Color).a * maxf(lit, 0.2))
@@ -170,7 +218,7 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(row[0]): continue
 		var lamp: Light3D = row[0]
 		match row[4]:
-			"tube": lamp.light_energy = row[1] * _flick(row[3], row[2])
+			"tube": lamp.light_energy = row[1] * _flick(row[3], row[2]) * _dim
 			"fire": lamp.light_energy = row[1] * (0.75 + 0.25 * sin(_t * row[2] + row[3]) * sin(_t * row[2] * 1.7 + row[3] * 2.0))
 			"beacon": lamp.light_energy = row[1] * maxf(0.0, sin(_t * row[2] + row[3])) ** 3
 			"police": lamp.light_energy = row[1] * (1.0 if fmod(_t * 3.0 + row[3], 1.0) < 0.18 else 0.0)
@@ -500,6 +548,7 @@ func _fire(at: Vector3, scale := 1.0) -> void:
 	fire.color_ramp.set_color(1, Color(0.2, 0.05, 0.02, 0.0))
 	fire.color_ramp.add_point(0.35, Color(1.0, 0.38, 0.08, 0.9))
 	add_child(fire)
+	_burners.append([fire, 60.0])
 	_lamp(at + Vector3.UP * 0.6, Color(1.0, 0.5, 0.18), 2.2 * scale, 7.5 * scale, "fire", 13.0)
 	if sound and rng.randf() < 0.5: sound.place_loop(at, "fire", 16.0)
 
@@ -537,6 +586,7 @@ func _smoke(at: Vector3, amount := 18, tall := 1.0) -> void:
 	smoke.color_ramp.set_color(smoke.color_ramp.get_point_count() - 1, Color(1, 1, 1, 0.0))
 	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(smoke)
+	_burners.append([smoke, 170.0 if tall > 1.5 else 75.0])
 
 func _sparks(at: Vector3) -> void:
 	if built.get("sparks", 0) >= 10: return
@@ -796,7 +846,7 @@ func _paint(at: Vector3, words: String) -> bool:
 	for k in 4:
 		var way := Vector3(1, 0, 0).rotated(Vector3.UP, k * PI * 0.5 + rng.randf_range(-0.3, 0.3))
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * 7.0, 1))
-		if hit.is_empty() or absf(hit.normal.y) > 0.2: continue
+		if hit.is_empty() or absf(hit.normal.y) > 0.2 or hit.normal.length() < 0.5: continue
 		var label := Label3D.new()
 		label.text = words
 		label.font_size = 96

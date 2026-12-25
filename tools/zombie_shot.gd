@@ -1,211 +1,188 @@
 extends SceneTree
-# Before and after: one arena in ordinary Arena light and then in the Zombie Apocalypse, from the same
-# cameras, plus each kind of zombie in motion as a strip of frames (the gait at its real speed).
-#   godot --path . --screen 1 --resolution 1280x720 --script res://tools/zombie_shot.gd -- <out dir> [map id] [gait]
-# map id is a zombie_maps id (vice_district, lowline, neon_shores, ...). "gait" adds the strips.
-# Diagnostic, not a test. Always run it on the right-hand screen.
-
-const Maps := preload("res://zombie_maps.gd")
-const Kinds := preload("res://zombie/kinds.gd")
-
-var game
-var path := "user://zombie_shots"
-var map_id := "vice_district"
-var gaits := false
-var poses := []
-var frame := 0
-var step := 0
-var wait := 0
-var phase := "build"
-var actors := []
-var strip_frames := []
-var strip_kind := 0
-var walk_dir := Vector3.RIGHT
-var held := 0
+# Pictures of an outbreak, in a real window: the circles, the marks, the posts, a horde coming, every
+# kind side by side, damaged bodies, the HUD and the survival map.
+#   ID=lowline godot_console --path . --screen 1 --resolution 1280x720 --script res://tools/zombie_shot.gd -- <folder>
+#   WAVE=6  ONLY=ritual,marks,post,horde,kinds,wounds,map,errand,rally
+var g
+var z
+var folder := ""
+var id := ""
+var held := Transform3D()
 
 func _initialize() -> void:
-	var args := OS.get_cmdline_user_args()
-	if args.size() > 0: path = args[0]
-	if args.size() > 1: map_id = args[1]
-	gaits = args.has("gait")
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path))
-	game = load("res://Main.tscn").instantiate()
-	game.menu_city = false
-	root.add_child(game)
+	folder = OS.get_cmdline_user_args()[0]
+	id = OS.get_environment("ID") if OS.get_environment("ID") != "" else "lowline"
+	DirAccess.make_dir_recursive_absolute(folder)
+	g = load("res://Main.tscn").instantiate()
+	g.menu_city = false
+	root.add_child(g)
+	run.call_deferred()
 
-func _hide_ui() -> void:
-	for node in game.find_children("*", "CanvasLayer", true, false):
-		node.visible = false
-	game.viewmodel_container.visible = false
-	game.camera.cull_mask &= ~game.VIEWMODEL_LAYER
-	if is_instance_valid(game.screen):
-		game.screen.visible = false
+func want(what: String) -> bool:
+	var only := OS.get_environment("ONLY")
+	return only == "" or what in only.split(",")
 
-func _build() -> void:
-	var provider = Maps.provider_for(map_id)
-	game.arena_choice = provider.catalog_index
-	game.mp.bot_count = 0
-	game.mp.vehicles_on = false
-	game.game_state = "title"
-	game._build_arena()
-	game.game_state = "playing"
-	_hide_ui()
+func wait(n: int) -> void:
+	for i in n:
+		g.health = 100
+		if g.game_state != "playing": g.game_state = "playing"
+		await process_frame
 
-func _plan() -> void:
-	# The same cameras before and after: the outbreak's own rally point, two spawns, the map from above
-	# and the first covered place on the walking graph.
-	var info: Dictionary = game.arena_info
-	var nodes: Dictionary = info.get("nav_nodes", {})
-	var centre := Vector3.ZERO
-	for id in nodes: centre += nodes[id]
-	if not nodes.is_empty(): centre /= nodes.size()
-	var spawns: Array = info.get("spawn_points", [])
-	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
-	# Down the three longest open runs of the walking graph (streets, as a rule), well apart.
-	var runs := []
-	for e in info.get("nav_edges", []):
-		if nodes.has(e[0]) and nodes.has(e[1]):
-			var a: Vector3 = nodes[e[0]]
-			var b: Vector3 = nodes[e[1]]
-			if absf(a.y - b.y) < 1.0: runs.append([a.distance_to(b), a, b])
-	runs.sort_custom(func(x, y): return x[0] > y[0])
-	var picked := []
-	for r in runs:
-		if picked.size() >= 3: break
-		if picked.any(func(q): return q[1].distance_to(r[1]) < 40.0): continue
-		var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(r[1] + Vector3.UP * 1.7, r[2] + Vector3.UP * 1.7, 1))
-		if not hit.is_empty(): continue
-		picked.append(r)
-	for i in picked.size():
-		var r: Array = picked[i]
-		var from: Vector3 = r[1] + Vector3.UP * 1.7
-		poses.append(["street%d" % i, from, r[2] + Vector3.UP * 1.0])
-	if picked.is_empty():
-		for i in mini(3, spawns.size()):
-			var at: Vector3 = spawns[(i * 5) % spawns.size()] + Vector3.UP * 1.7
-			poses.append(["street%d" % i, at, centre + Vector3.UP * 1.4])
-	poses.append(["above", centre + Vector3(-40, 45, -40), centre])
-	for id in nodes:
-		var p: Vector3 = nodes[id]
-		var up: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.UP * 8.0, 1))
-		if not up.is_empty():
-			var ahead: Vector3 = p + Vector3(6, 0, 3)
-			poses.append(["interior", p + Vector3.UP * 1.6, ahead + Vector3.UP * 1.2])
-			break
+func stand(at: Vector3, look: Vector3) -> void:
+	g.player.global_position = at
+	g.player.velocity = Vector3.ZERO
+	var to := look - (at + Vector3.UP * 0.65)
+	g.player.rotation = Vector3(0, atan2(-to.x, -to.z), 0)
+	g.camera.rotation = Vector3(atan2(to.y, Vector2(to.x, to.z).length()), 0, 0)
 
-func _process(_d: float) -> bool:
-	if game.warming: return false
-	frame += 1
-	if wait > 0:
-		wait -= 1
-		return false
-	match phase:
-		"build":
-			_build()
-			wait = 40
-			phase = "plan"
-		"plan":
-			_plan()
-			phase = "before"
-			step = 0
-		"before", "after":
-			if step >= poses.size():
-				if phase == "before":
-					game.mp.zombie = true
-					game.mp.zombie_id = map_id
-					game.zombie.begin()
-					_hide_ui()
-					var dressed = game.zombie.scene.find_child("Dressing", true, false)
-					print("DRESSING ", dressed.stats if dressed else "none")
-					phase = "after"
-					step = 0
-					wait = 50
-				else:
-					phase = "gait" if gaits else "done"
-					step = 0
-				return false
-			var pose: Array = poses[step]
-			game.player.global_position = pose[1] - Vector3.UP * 1.6
-			game.player.velocity = Vector3.ZERO
-			game.camera.global_position = pose[1]
-			game.camera.look_at(pose[2], Vector3.UP)
-			game.health = 100
-			game.zombie.lives_total = 999
-			game.viewmodel_container.visible = false
-			held += 1
-			if held >= 6:
-				_save("%s_%s_%s" % [map_id, phase, pose[0]])
-				step += 1
-				held = 0
-		"gait":
-			_gait()
-		"done":
-			quit(0)
-			return true
-	return false
+func shot(name: String) -> void:
+	root.get_texture().get_image().save_png("%s/%s_%s.png" % [folder, id, name])
+	print("SHOT ", name)
 
-func _save(slug: String) -> void:
-	var image: Image = root.get_viewport().get_texture().get_image()
-	image.save_png("%s/%s.png" % [path, slug])
-	print("SHOT ", slug)
+# Somewhere to stand `far` from `at` with a clear view of it.
+func view_of(at: Vector3, far: float) -> Vector3:
+	for reach in [far, far * 0.75, far * 0.5]:
+		for k in 12:
+			var p: Vector3 = at + Vector3(reach, 0, 0).rotated(Vector3.UP, TAU * k / 12.0)
+			if z.clear_walk(at + Vector3.UP * 0.1, p + Vector3.UP * 0.1): return p + Vector3.UP * 0.95
+	return at + Vector3(far, 1.5, 0)
 
-# Each kind walks past a fixed camera at its own pace; six frames a quarter-cycle apart are joined into
-# one strip, so a gait can be read without a video player.
-func _gait() -> void:
-	var kinds: Array = Kinds.KINDS.keys()
-	if strip_kind >= kinds.size():
-		phase = "done"
-		return
-	var z = game.zombie
-	if actors.is_empty():
-		for a in z.actors.values(): a.queue_free()
-		z.actors.clear()
-		var base: Vector3 = z.rally
-		# The longest clear run on foot from the rally point, so the walker never meets a wall.
-		var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
-		var reach := 0.0
-		for k in 24:
-			var way := Vector3(1, 0, 0).rotated(Vector3.UP, k * TAU / 24.0)
-			var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(base + Vector3.UP * 0.6, base + Vector3.UP * 0.6 + way * 60.0, 1))
-			var d: float = 60.0 if hit.is_empty() else base.distance_to(hit.position)
-			if d > reach:
-				reach = d
-				walk_dir = way
-		var a = z.create(9000 + strip_kind, base + Vector3.UP * 0.1, kinds[strip_kind], "ambient")
-		a.state = "CHASE"
-		a.goal = base + walk_dir * 60.0
-		a.next = a.goal
-		a.memory = 99.0
-		a.think = 99.0
-		actors.append(a)
-		strip_frames.clear()
-		step = 0
-	var a = actors[0]
-	z.lives_total = 999
-	game.viewmodel_container.visible = false
-	if step % 30 == 0:
-		print("gait ", kinds[strip_kind], " alive=", a.alive, " state=", a.state, " over=", game.mp.match_over, " active=", z.active, " pos=", a.global_position, " gs=", game.game_state, " warm=", game.warming, " vel=", a.velocity, " next=", a.next, " cruise=", a.cruise)
-	a.think = 99.0
-	a.next = a.goal
-	game.health = 100
-	game.player.global_position = z.rally - walk_dir * 14.0
-	var side := walk_dir.cross(Vector3.UP)
-	game.camera.global_position = a.global_position + side * 4.6 + walk_dir * 0.6 + Vector3.UP * 1.1
-	game.camera.look_at(a.global_position + Vector3.UP * (0.5 if a.kind.get("low", false) else 0.95), Vector3.UP)
-	step += 1
-	if step > 40 and step % 5 == 0 and strip_frames.size() < 6:
-		var img: Image = root.get_viewport().get_texture().get_image()
-		var w := img.get_width()
-		var h := img.get_height()
-		strip_frames.append(img.get_region(Rect2i(w / 2 - h / 4, 0, h / 2, h)))
-	if strip_frames.size() >= 6:
-		var tile: Image = strip_frames[0]
-		var sheet := Image.create(tile.get_width() * 6, tile.get_height(), false, tile.get_format())
-		for i in 6:
-			sheet.blit_rect(strip_frames[i], Rect2i(Vector2i.ZERO, tile.get_size()), Vector2i(i * tile.get_width(), 0))
-		sheet.save_png("%s/%s_gait_%s.png" % [path, map_id, kinds[strip_kind]])
-		print("GAIT %s speed %.2f m/s clip %s rate %.2f" % [kinds[strip_kind], a.seen_speed, a.clip, a.anim.speed_scale if a.anim else 0.0])
-		a.queue_free()
-		z.actors.erase(a.number)
-		actors.clear()
-		strip_kind += 1
+func clear() -> void:
+	for a in z.actors.values(): a.queue_free()
+	z.actors.clear()
+
+func open_ground() -> Array:
+	var best := [z.rally, Vector3.FORWARD]
+	var most := 0.0
+	for e in z.entries:
+		if e.zone != "street" and z.entries.any(func(v): return v.zone == "street"): continue
+		for k in 8:
+			var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 8.0)
+			for d in [26.0, 18.0, 12.0]:
+				if d > most and z.clear_walk(e.position + Vector3.UP * 0.1, e.position + way * d + Vector3.UP * 0.1):
+					most = d
+					best = [e.position, way]
+	return best
+
+func run() -> void:
+	while g.warming: await process_frame
+	for i in 5: await process_frame
+	z = g.zombie
+	await z.start(id)
+	while g.loading_match: await process_frame
+	await wait(30)
+	z.wave = int(OS.get_environment("WAVE")) if OS.get_environment("WAVE") != "" else 6
+	if want("rally"):
+		z.set_physics_process(false)
+		await wait(150)
+		shot("rally")
+		z.set_physics_process(true)
+	z.phase = "prep"
+	z.phase_left = 999.0
+	var dress = z.provider.dressing
+	print("STATS ", dress.stats, " ", dress.occult.stats)
+	clear()
+	if want("ritual"):
+		var k := 0
+		for s in dress.occult.sites.slice(0, 2):
+			stand(view_of(s.at, 5.0), s.at + Vector3.UP * 0.2)
+			await wait(50)
+			shot("ritual%d" % k)
+			k += 1
+	if want("marks"):
+		var k := 0
+		for key in ["hand", "drip", "scrawl", "smear"]:
+			var rows: Array = dress.occult._marks.get(key, [])
+			if rows.is_empty(): continue
+			var t: Transform3D = rows[rows.size() / 2]
+			var n := t.basis.z.normalized()
+			stand(t.origin + (n if absf(n.y) < 0.5 else Vector3(0.6, 0.35, 0.6)) * 3.6 + (Vector3.ZERO if absf(n.y) < 0.5 else Vector3.UP), t.origin)
+			g.player.set_physics_process(false)
+			await wait(12)
+			shot("mark_" + key)
+	if want("post"):
+		for node in dress.occult.get_children():
+			if node.name.begins_with("EvacuationPost"):
+				stand(view_of(node.global_position, 6.0), node.global_position + Vector3.UP * 0.5)
+				await wait(40)
+				shot("post")
+				break
+	var ground := open_ground()
+	var here: Vector3 = ground[0]
+	var ahead: Vector3 = ground[1]
+	var side := ahead.cross(Vector3.UP)
+	if want("kinds"):
+		z.set_physics_process(false)
+		stand(here + Vector3.UP * 0.95, here + ahead * 6.0 + Vector3.UP * 0.9)
+		var i := 0
+		for kind in z.Kinds.KINDS:
+			var a = z.create(80000 + i, here + ahead * 6.0 + side * (i - 3.5) * 1.35, kind, "ambient")
+			a.rotation.y = atan2(ahead.x, ahead.z)
+			a.state = "WANDER"
+			i += 1
+		for k in 60:
+			for a in z.actors.values(): a.animate(1.0 / 60.0)
+			await wait(1)
+		shot("kinds")
+		clear()
+	if want("wounds"):
+		z.set_physics_process(false)
+		stand(here + Vector3.UP * 0.95, here + ahead * 4.5 + Vector3.UP * 0.8)
+		var i := 0
+		for cut in [["larm"], ["rarm", "larm"], ["head"], ["lleg"], ["lleg", "rleg"]]:
+			var a = z.create(81000 + i, here + ahead * 4.5 + side * (i - 2.0) * 1.4, "shambler", "ambient")
+			a.rotation.y = atan2(ahead.x, ahead.z)
+			for zone in cut: a.body.sever(zone, Vector3.UP * 2.0 + side)
+			a.body.bloody(0.8)
+			if "lleg" in cut: a._drop_to_crawl()
+			i += 1
+		for k in 80:
+			z._tumble(1.0 / 60.0)
+			for a in z.actors.values(): a.animate(1.0 / 60.0)
+			await wait(1)
+		shot("wounds")
+		clear()
+	z.set_physics_process(true)
+	if want("horde"):
+		stand(here + Vector3.UP * 0.95, here + ahead * 12.0 + Vector3.UP * 0.6)
+		z.phase = "wave"
+		z.wave_total = 60
+		z.wave_spawned = 40
+		z.mood = "horde"
+		await wait(200)
+		for i in 34:
+			var at: Vector3 = here + ahead * (9.0 + (i / 6) * 2.4) + side * ((i % 6) - 2.5) * 1.5
+			var a = z.create(82000 + i, at + Vector3.UP * 0.1, z.Kinds.pick(8, z.rng.randf(), ""), "wave")
+			a.state = "CHASE"
+			a.goal = here
+			a.memory = 9.0
+		await wait(45)
+		shot("horde")
+		await wait(60)
+		shot("horde_close")
+		clear()
+	if want("errand"):
+		z.phase = "wave"
+		z.wave_total = 40
+		z.wave_spawned = 40
+		z.wave_killed = 12
+		z.mood = ""
+		for wave in [2, 3, 4, 5, 6, 7]:
+			z.task.open(wave)
+			if z.task.state != 1 or FileAccess.file_exists("%s/%s_errand_%s.png" % [folder, id, z.task.kind]): continue
+			stand(view_of(z.task.at, 5.0), z.task.at + Vector3.UP * 0.7)
+			z.task.progress = 0.4
+			await wait(30)
+			shot("errand_" + z.task.kind)
+	if want("map"):
+		z.task.open(3)
+		z.phase = "wave"
+		for i in 26: z.create(83000 + i, z.entries[(i * 7) % z.entries.size()].position + Vector3.UP * 0.1, "shambler", "wave")
+		for c in z.caches: z.chart.known[c.get_instance_id()] = true
+		while not z.chart.ready_at: await wait(1)
+		stand(z.rally + Vector3.UP * 0.95, z.rally + ahead * 10.0)
+		z.chart.open = true
+		await wait(110)
+		shot("map")
+		z.chart.open = false
+	quit()

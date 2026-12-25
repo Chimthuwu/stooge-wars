@@ -1942,7 +1942,15 @@ func _zombie_page() -> void:
 	_choice("factions","ROSTER","TEAMS" if mp.teams_mode else "FREE FOR ALL",func(_step):
 		mp.configure(not mp.teams_mode,mp.bot_count,mp.skill)
 		open(page),mp.authority())
-	_label(column,"Waves that only grow: shamblers first, then runners, crawlers, brutes and the burning. Between waves, a short breath and a supply drop. The group shares its lives; when they are spent, or nobody is left standing, the city is overrun.",17,BONE,true)
+	_choice("outbreak_gore","GORE",["REDUCED","FULL","EXTREME"][game.settings.zombie_gore],func(step):
+		game.settings.zombie_gore=posmod(game.settings.zombie_gore+step,3)
+		game.settings.save()
+		open(page))
+	_choice("outbreak_dread","HALLUCINATIONS",["OFF","NO BLACKOUTS","ALL"][game.settings.zombie_dread],func(step):
+		game.settings.zombie_dread=posmod(game.settings.zombie_dread+step,3)
+		game.settings.save()
+		open(page))
+	_label(column,"Guns run dry here, and what you take is not back until the wave is over: keep moving. Heads end them, legs only slow them. Each wave leaves an errand on the map [%s] that pays in light, supplies or a life. The group shares its lives, and anyone who falls can be helped back up." % game.settings.key_name("map"),16,BONE,true)
 	_primary("ENTER OUTBREAK",func(): game.zombie.start(zombie_map_id)).name="enter_outbreak"
 	if not mp.connected():
 		_button(column,"MULTIPLAYER",func():

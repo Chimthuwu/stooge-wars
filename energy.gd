@@ -133,7 +133,7 @@ func update(delta: float) -> void:
 	var playing: bool = game.game_state == "playing"
 	var holding: bool = forced or (Input.is_action_pressed("fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
 	var held: bool = playing and game.selected_weapon == CANNON and game.owned[CANNON] and game.switch_state == game.SwitchState.NONE \
-		and not game.driving and not game.riding.driver_controls() and not (game.invasion.active and game.invasion.down)
+		and not game.driving and not game.riding.driver_controls() and not game.laid_low()
 	if not held:
 		overload_left = 0.0
 	tick_beam(delta, held and (holding or overload_left > 0.0))

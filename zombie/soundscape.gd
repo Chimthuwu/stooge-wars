@@ -5,6 +5,7 @@ extends Node3D
 # scheduled so no two of the long sounds start on top of each other.
 
 const RATE := 16000
+const Voices := preload("res://zombie/voices.gd")
 
 static var _cache := {}
 
@@ -48,7 +49,7 @@ func place_loop(at: Vector3, what: String, reach := 14.0) -> void:
 		return
 	var p := AudioStreamPlayer3D.new()
 	p.bus = "Ambient"
-	p.stream = buzz_loop() if what == "buzz" else crackle_loop()
+	p.stream = buzz_loop() if what == "buzz" else (_looped("ritual") if what == "ritual" else crackle_loop())
 	p.unit_size = 2.5 if what == "buzz" else 4.0
 	p.max_distance = reach
 	p.volume_db = -8.0 if what == "buzz" else -4.0
@@ -56,6 +57,21 @@ func place_loop(at: Vector3, what: String, reach := 14.0) -> void:
 	p.autoplay = true
 	add_child(p)
 	loops.append(p)
+
+static func _looped(name: String) -> AudioStream:
+	var clip: AudioStreamWAV = Voices.clip(name)
+	clip.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	clip.loop_end = int(clip.get_length() * clip.mix_rate)
+	return clip
+
+func once(name: String) -> void:
+	far.stop()
+	far.stream = Voices.clip(name)
+	far.position = _listener() + Vector3(0, 6, 0)
+	far.volume_db = 0.0
+	far.pitch_scale = 1.0
+	far.play()
+	_next_far = 12.0
 
 func _listener() -> Vector3:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
@@ -92,7 +108,8 @@ func tick(dt: float) -> void:
 		_next_cry = rng.randf_range(7.0, 15.0)
 		var bearing := rng.randf() * TAU
 		cry.position = here + Vector3(cos(bearing), 1.5, sin(bearing)) * rng.randf_range(40.0, 90.0)
-		cry.pitch_scale = rng.randf_range(0.7, 1.3)
+		cry.stream = [director.shriek(), Voices.clip("cry1"), Voices.clip("cry2"), Voices.clip("horde_far")][rng.randi() % 4]
+		cry.pitch_scale = rng.randf_range(0.8, 1.15)
 		cry.play()
 
 func wave_starts(_n: int) -> void:

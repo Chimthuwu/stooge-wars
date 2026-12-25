@@ -82,6 +82,8 @@ var stumble := 0.0
 var trail := 0.0             # blood left to drip, in metres
 var last_drip := Vector3.ZERO
 var anim_debt := 0.0
+var posed := 0.0             # how much of that its animation already had
+var idle_since := 0.0        # seconds coasted since its last step
 var far := 0.0               # distance to the camera, refreshed as it thinks
 var fresh := true
 
@@ -99,6 +101,7 @@ func setup(d, id: int, point: Vector3, kind_id := "shambler", tag := "wave") -> 
 	collision_layer = 1 << 11
 	collision_mask = 1
 	floor_snap_length = 0.45
+	max_slides = 3
 	floor_max_angle = deg_to_rad(50)
 	var h := _hash(id)
 	side = 1.0 if id % 2 else -1.0
@@ -213,7 +216,7 @@ func _play(key: String, rate := 1.0, blend := 0.25, restart := false) -> void:
 func _advance(dt: float) -> void:
 	if anim == null: return
 	anim_debt += dt
-	var every := 0.0 if far < 26.0 else (0.033 if far < 48.0 else 0.09)
+	var every := 0.0 if far < 12.0 else 0.03 if far < 24.0 else (0.045 if far < 40.0 else 0.11)
 	if anim_debt >= every:
 		anim.advance(anim_debt)
 		settling -= anim_debt * anim.speed_scale
@@ -438,7 +441,8 @@ func animate(dt: float) -> void:
 		"CLIMB": _play("lurch_b" if clip_of("lurch_b") != "" else kind.move[0][1], 1.6, 0.2)
 		"SCREAM": _play(kind.get("scream", "idle"), 1.1, 0.15)
 		_: _walk()
-	_advance(dt)
+	_advance(maxf(0.0, dt - posed))
+	posed = 0.0
 
 func _walk() -> void:
 	var flat := seen_speed
@@ -482,7 +486,16 @@ func swing() -> Dictionary:
 
 # ---------------------------------------------------------------- the step
 
+# Between its turns to think and collide, a zombie further off simply keeps going the way it was.
+func coast(dt: float) -> void:
+	idle_since += dt
+	if state == "DORMANT": return
+	position += Vector3(velocity.x, 0.0, velocity.z) * dt
+	if far < 24.0 and anim: _advance(dt)
+
 func step(dt: float) -> void:
+	posed = idle_since if far < 24.0 else 0.0
+	idle_since = 0.0
 	if not alive:
 		animate(dt)
 		if corpse_left > 0.0:
@@ -574,7 +587,7 @@ func step(dt: float) -> void:
 	if is_on_floor() and velocity.y < 0.0:
 		velocity.y = -1.0
 	move_and_slide()
-	_measure(from, dt)
+	_measure(from, get_physics_process_delta_time())
 	_feel_round(dt, speed, dir)
 	if not director.game.sky_world and position.y < director.game.void_y:
 		die()
@@ -674,7 +687,7 @@ func mirror_body(mask: int) -> void:
 	if body.legs() < 2 and not kind.get("low", false): _drop_to_crawl()
 
 func _decide() -> void:
-	think = 0.2 + (number % 7) * 0.025
+	think = (0.2 if far < 30.0 else 0.45) + (number % 7) * 0.025
 	var cam := get_viewport().get_camera_3d()
 	if cam: far = position.distance_to(cam.global_position)
 	if state == "DORMANT":

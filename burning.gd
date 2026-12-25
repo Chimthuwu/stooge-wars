@@ -135,6 +135,8 @@ func _pass_on(carrier: Node3D, f: Dictionary) -> void:
 		if other == null or other == carrier or not (other is Node3D):
 			continue
 		var alive: bool = game.mp.id_of(other) != 0 or other.has_method("civilian_hurt") or other.get_meta("hellhog", false)
+		# The burning dead (nobody's fire) light the living, never the horde they walk in.
+		if f.by == 0 and carrier.is_in_group("zombies") and other.is_in_group("zombies"): continue
 		if not alive or fires.has(_key(other)) or not _clear_between(carrier, other):
 			continue
 		ignite(other, f.by, f.left)

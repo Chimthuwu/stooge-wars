@@ -21,6 +21,29 @@ def new(s=512):
     im = Image.new("L", (s, s), 0); return im, ImageDraw.Draw(im)
 def blob(d, x, y, r, v=255): d.ellipse((x - r, y - r, x + r, y + r), fill=v)
 
+# Blood thrown at a wall: one ragged burst (a warped field, never a ring of circles), a spray of drops
+# drawn out along the way they flew, and runs that start inside the burst and end in a bead.
+def burst(name, seed, lean, runs, s=512):
+    R = random.Random(seed); G = np.random.default_rng(seed)
+    f = lambda c: np.asarray(Image.fromarray((G.random((c, c)) * 255).astype("uint8")).resize((s, s), Image.BICUBIC), float) / 255 - .5
+    y, x = np.mgrid[0:s, 0:s].astype(float); cx, cy = s * .5, s * .27
+    wx = x + f(6) * 90 + f(17) * 46 + f(48) * 16; wy = y + f(6) * 70 + f(17) * 40 + f(48) * 16
+    dx, dy = wx - cx, wy - cy; a = np.arctan2(dy, dx)
+    spike = sum(np.cos(a * k + R.uniform(0, 6.28)) * w for k, w in ((5, .10), (9, .10), (17, .09), (31, .07)))
+    d = np.hypot((dx - dy * lean) / 1.25, dy) / (s * .135) - spike * 1.5
+    im = Image.fromarray((np.clip((1.05 - d) * 5, 0, 1) * 255).astype("uint8"), "L"); q = ImageDraw.Draw(im)
+    for _ in range(150):
+        an = R.uniform(0, 6.283); r = s * (.12 + abs(R.gauss(0, .13))); px, py = cx + math.cos(an) * r * 1.35, cy + math.sin(an) * r * .95
+        if not (12 < px < s - 12 and 12 < py < s - 12): continue
+        w = max(.8, R.uniform(.8, 4.4) * (1.2 - r / (s * .5))); L = w * R.uniform(1, 4)
+        for k in range(8): u = k / 7; blob(q, px + math.cos(an) * L * u, py + math.sin(an) * L * u, w * (1 - .7 * u))
+    for _ in range(runs):
+        px = cx + R.gauss(0, s * .085); py = cy + R.uniform(0, s * .06); end = min(s - 14, py + s * (.12 + abs(R.gauss(0, .24)))); w = R.uniform(1.3, 4.2)
+        while py < end:
+            blob(q, px, py, w * (.75 + .25 * math.sin(py * .05))); py += 1.0; px += R.gauss(0, .16)
+        for k in range(8): blob(q, px, py + k * w * .3, w * (1.45 - abs(k - 3) * .14))
+    global N; keep = N; N = np.random.default_rng(seed + 1); stamp(im, name, (52, 2, 3), (104, 6, 6), wear=.22); N = keep
+
 def hand(d, x, y, s, tilt, drag):
     c, q = math.cos(tilt), math.sin(tilt)
     P = lambda a, b: (x + (a * c - b * q) * s, y + (a * q + b * c) * s)
@@ -78,4 +101,6 @@ def main():
     a = (f - f.min()) / (f.max() - f.min())
     rgb = np.stack([48 + 92 * g, 2 + 9 * g, 4 + 8 * g, a * 255], -1)
     Image.fromarray(rgb.clip(0, 255).astype("uint8"), "RGBA").save(os.path.join(OUT, "wounds.png"))
-main()
+if __name__ == "__main__":
+    main()
+    burst("drip.png", 21, .15, 13); burst("spray.png", 34, .9, 5)
