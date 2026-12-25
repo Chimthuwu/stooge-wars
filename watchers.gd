@@ -53,6 +53,10 @@ void fragment() {
 			var look := (to / maxf(600.0, to.length())) * Vector2(0.3, -0.16)
 			(material as ShaderMaterial).set_shader_parameter("gaze", look)
 
+# Where in the sky the great one hangs: high enough to clear the rooftops of every skyline.
+const SKY_WAY := Vector3(-0.375, 0.7, -0.608)
+var sky_way := SKY_WAY
+
 var game
 var cell := 14.0
 var reach := 2                  # cells each way
@@ -72,11 +76,14 @@ static func haunt(owner_game, parent: Node, map: int, open_world: bool):
 		made.cell = 34.0
 	# Jurassic Island stays grounded: no great eye over the jungle (its wall eyes are unchanged).
 	made.no_sky = map == MapCatalog.QUARRY or map == MapCatalog.DUSTBOWL or map == MapCatalog.JURASSIC
+	# Salvage Yard stands among towers on that side; the other side of its sky is open.
+	if map == MapCatalog.YARD:
+		made.sky_way = SKY_WAY.rotated(Vector3.UP, PI)
 	parent.add_child(made)
 	return made
 
 func _ready() -> void:
-	sky = Eyes.celestial(430.0, Color(0.55, 0.95, 0.8))
+	sky = Eyes.celestial(760.0, Color(0.55, 0.95, 0.8))
 	sky.visible = not no_sky
 	add_child(sky)
 
@@ -87,7 +94,7 @@ func _physics_process(delta: float) -> void:
 	age += delta
 	var at := camera.global_position
 	# The one above hangs in the same quarter of the sky wherever you go.
-	sky.global_position = at + Vector3(-0.45, 0.5, -0.74) * 620.0
+	sky.global_position = at + sky_way * 620.0
 	_watch(sky, camera, delta, 0.0)
 	var here := Vector3i((at / cell).floor())
 	if queue.is_empty():
@@ -128,11 +135,6 @@ func _watch(node: MeshInstance3D, camera: Camera3D, delta: float, range_: float)
 	material.set_shader_parameter("open", now * (1.0 - blink))
 	material.set_shader_parameter("gaze", Vector2(clampf(local.x * 0.3, -0.22, 0.22), clampf(local.y * 0.16, -0.1, 0.1)))
 	material.set_shader_parameter("dilate", clampf(1.0 - far / 30.0, 0.1, 1.0))
-	if material.next_pass != null:             # the sky eye's halo moves with its lids and gaze
-		var halo: ShaderMaterial = material.next_pass
-		halo.set_shader_parameter("open", now * (1.0 - blink))
-		halo.set_shader_parameter("gaze", Vector2(clampf(local.x * 0.3, -0.22, 0.22), clampf(local.y * 0.16, -0.1, 0.1)))
-		halo.set_shader_parameter("dilate", clampf(1.0 - far / 30.0, 0.1, 1.0))
 
 # A flat patch of wall in this cell, if it was chosen to have one.
 func _place(key: Vector3i) -> MeshInstance3D:

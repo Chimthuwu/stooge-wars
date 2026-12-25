@@ -221,34 +221,32 @@ static func mounted(wide: float, iris: Color = Color(0.55, 0.9, 0.75), open: flo
 	node.custom_aabb = AABB(Vector3.ONE * -0.75, Vector3.ONE * 1.5)
 	return node
 
-# The eye of something in the sky: a luminous almond with a galaxy for an iris and a slit of true black,
-# haloed by turning rings, rays and the lines of its brow. Two passes on one quad: the eye itself (mixed),
-# and the light round it (added), so there is no dark plate behind it to read as a sticker. The uniforms
-# are the same names as the plain eye's (open, gaze, dilate, iris, glow): the sky watcher drives both.
-const SKY_LIB := """
+# The eye of something in the sky. Not a drawing of an eye: a wet ball seen through a gap in the storm.
+# The ball is worked out as a sphere, so the iris turns on it and foreshortens as it looks about; the iris
+# sits behind a clear dome (its floor shifts against its rim) and always fits inside the opening; the lids
+# are the clouds themselves, folded and lit by what is under them, and they thin away into the sky with no
+# edge. One premultiplied pass: it can darken the sky and light it. The uniforms are the plain eye's.
+const SKY_EYE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never, blend_premul_alpha;
 uniform float open = 1.0;
 uniform vec2 gaze = vec2(0.0);
 uniform float dilate = 0.4;
 uniform vec3 iris : source_color = vec3(0.55, 0.95, 0.8);
 uniform float glow = 1.0;
 %s
-float se_fbm(vec2 q) {
+float fbm(vec2 q) {
 	float v = 0.0; float a = 0.5;
-	for (int i = 0; i < 4; i++) { v += a * eye_noise(q); q = q * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+	for (int i = 0; i < 5; i++) { v += a * eye_noise(q); q = mat2(vec2(1.62, 1.18), vec2(-1.18, 1.62)) * q + 3.7; a *= 0.5; }
 	return v;
 }
-float se_arch(float x) { return pow(max(0.0, 1.0 - x * x), 0.9); }
-float se_ring(float d, float ang, float radius, float width, float count, float spin) {
-	float line = smoothstep(width, 0.0, abs(d - radius));
-	float dash = 0.3 + 0.7 * step(0.5, fract(ang / 6.28318 * count + spin * TIME));
-	return line * dash;
+// Thin branching lines where a warped field crosses its middle.
+float veins(vec2 q, float w) {
+	q += (vec2(fbm(q * 1.7), fbm(q * 1.7 + 8.3)) - 0.5) * 1.1;
+	return smoothstep(w, 0.0, abs(fbm(q) - 0.48));
 }
-"""
-
-const SKY_BODY := """
-shader_type spatial;
-render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never, blend_mix;
-%s
+float upper(float x) { float k = clamp(1.0 - pow(abs(x + 0.05 * (1.0 - x * x)), 2.1), 0.0, 1.0); return 0.60 * pow(k, 0.72); }
+float lower(float x) { float k = clamp(1.0 - pow(abs(x - 0.08 * (1.0 - x * x)), 2.3), 0.0, 1.0); return -0.50 * pow(k, 0.8); }
 void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
@@ -256,94 +254,119 @@ void vertex() {
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	p.y = -p.y;
-	vec2 q = p * 2.0;
-	float arch = se_arch(q.x);
-	float top = arch * 0.6 * open;
-	float bottom = -arch * 0.5 * open;
-	float dist = min(top - q.y, q.y - bottom);
-	float inside = smoothstep(-0.015, 0.015, dist) * step(0.0005, arch);
-	// The white of the eye: lit from within, with gold drifting through it and threads of the iris colour
-	// running in from the corners, darker where the lids close over it.
-	vec3 ball = vec3(0.93, 0.95, 1.0);
-	float cloud = se_fbm(q * 2.6 + vec2(TIME * 0.02, 0.0));
-	ball = mix(ball, vec3(1.0, 0.86, 0.55), smoothstep(0.35, 0.85, cloud) * 0.55);
-	float th = se_fbm(vec2(atan(q.y, q.x) * 5.0, length(q) * 2.5 - TIME * 0.03));
-	float thread = smoothstep(0.05, 0.0, abs(th - 0.5)) * smoothstep(0.35, 0.95, abs(q.x));
-	ball = mix(ball, iris * 1.3, thread * 0.7);
-	vec2 cell = floor(q * 70.0);
-	float sh = eye_hash(cell);
-	vec2 cf = fract(q * 70.0) - 0.5;
-	ball += vec3(1.0) * step(0.985, sh) * smoothstep(0.35, 0.0, length(cf)) * (0.5 + 0.5 * sin(TIME * (1.0 + sh * 3.0) + sh * 40.0)) * 0.6;
-	ball *= 0.28 + 0.72 * smoothstep(0.0, 0.34, dist);
-	// The iris: a galaxy, arms turning slowly round a gold ring, a dark limbus at its edge.
-	vec2 at = (q - gaze * 2.0) * 0.78;
+	vec2 q = p * 2.5;
+	float t = TIME;
+	// The lids' edges, made a little ragged so nothing is a clean curve.
+	float rag = (fbm(vec2(q.x * 5.0, 2.0)) - 0.5) * 0.045;
+	float seam = -0.10 * (1.0 - q.x * q.x);
+	float top = mix(seam, upper(q.x), open) + rag * open;
+	float low = mix(seam, lower(q.x), open) + rag * 0.6 * open;
+	float in_x = 1.0 - abs(q.x);
+	float dist = min(top - q.y, q.y - low);
+	if (in_x < 0.0) dist = -length(vec2(in_x, q.y));
+	float inside = smoothstep(-0.004, 0.012, dist) * step(0.02, open);
+
+	// ---- the ball
+	float R = 1.18;
+	vec3 n = vec3(q / R, 0.0);
+	n.z = sqrt(max(0.0, 1.0 - dot(n.xy, n.xy)));
+	vec3 g = normalize(vec3(gaze.x * 0.9, clamp(gaze.y, -0.07, 0.05) * 0.8, 1.0));
+	vec3 gx = normalize(cross(vec3(0.0, 1.0, 0.0), g));
+	vec3 gy = cross(g, gx);
+	vec2 at = vec2(dot(n, gx), dot(n, gy)) / 0.385;
 	float r = length(at);
-	float a = atan(at.y, at.x);
-	float arms = 0.5 + 0.5 * sin(a * 3.0 + log(r + 0.03) * 6.5 - TIME * 0.12);
-	float fib = eye_noise(vec2(a * 16.0, r * 10.0));
-	vec3 ic = mix(iris * 0.35, iris * 1.55, arms) * (0.55 + 0.9 * fib);
-	ic *= 1.35 - r * 1.9;
-	ic += vec3(1.0, 0.8, 0.4) * smoothstep(0.035, 0.0, abs(r - 0.17)) * 0.9;
-	ic = mix(ic, vec3(0.01, 0.02, 0.04), smoothstep(0.37, 0.43, r));
-	ball = mix(ball, ic, smoothstep(0.445, 0.425, r));
-	// The slit, with a thin bright rim, and a soft window of light on the glass.
-	float slit = length(vec2(at.x / (0.03 + 0.085 * dilate), at.y / 0.30));
-	ball = mix(ball, vec3(0.0), smoothstep(1.0, 0.82, slit));
-	ball += iris * 1.4 * (smoothstep(1.25, 1.0, slit) - smoothstep(1.02, 0.9, slit));
-	ball += vec3(1.0) * smoothstep(0.07, 0.0, length(at - vec2(-0.16, 0.2))) * 0.9;
-	// The lids meet in a line of gold.
-	ball += vec3(1.0, 0.82, 0.5) * smoothstep(0.05, 0.0, dist) * 0.6;
-	ALBEDO = ball * glow;
-	ALPHA = inside;
+	vec2 dir = at / max(r, 0.001);
+	// The white: never white. Old ivory going to raw at the corners, bruised under the lids.
+	float edge = smoothstep(0.25, 1.0, abs(q.x));
+	vec3 ball = mix(vec3(0.50, 0.49, 0.45), vec3(0.42, 0.27, 0.25), edge * 0.85);
+	ball *= 0.78 + 0.4 * fbm(q * 3.1);
+	float v = veins(q * 2.4, 0.022) * 0.9 + veins(q * 5.1 + 4.0, 0.03) * 0.55;
+	ball = mix(ball, vec3(0.34, 0.035, 0.04), clamp(v * smoothstep(1.15, 2.3, r + edge * 0.6), 0.0, 0.85));
+	// ---- the iris
+	vec2 floor_at = at + g.xy * 0.45 * (1.0 - r * r) - q * 0.05;           // its floor lies behind its rim
+	float fr = length(floor_at);
+	vec2 fd = floor_at / max(fr, 0.001);
+	float strand = eye_noise(fd * 19.0 + fr * fd * 3.0) * 0.55 + eye_noise(fd * 43.0 + fr * fd * 5.0 + 7.0) * 0.45;
+	float weave = fbm(fd * 6.0 + fr * fd * 7.0);
+	float crypt = smoothstep(0.56, 0.72, eye_noise(fd * 8.0 + fr * fd * 6.5 + 3.0)) * smoothstep(0.3, 0.5, fr) * smoothstep(0.95, 0.7, fr);
+	float frill = 0.47 + 0.07 * (eye_noise(fd * 12.0) - 0.5);
+	vec3 deep = iris * vec3(0.10, 0.26, 0.30);
+	vec3 bright = iris * vec3(0.72, 0.98, 0.92);
+	vec3 ic = mix(deep, bright, smoothstep(0.28, 0.80, strand * 0.75 + weave * 0.35));
+	ic = mix(ic, vec3(0.86, 0.55, 0.17) * (0.45 + strand), smoothstep(frill + 0.1, frill - 0.12, fr) * 0.85);
+	ic += bright * 0.5 * smoothstep(0.05, 0.0, abs(fr - frill)) * strand;
+	ic *= 1.0 - 0.65 * crypt;
+	ic *= mix(1.25, 0.55, smoothstep(0.35, 1.0, r));
+	// Light pools on the far side of the dome from where it falls.
+	ic *= 0.72 + 0.75 * smoothstep(-0.7, 0.9, dot(dir, normalize(vec2(0.45, -0.9))) * r);
+	// The pupil: a slit that swells and narrows, deep black with the strands running into it.
+	float tall = 0.80;
+	float wide = (0.085 + 0.2 * dilate) * (1.0 + 0.10 * sin(t * 0.7) + 0.05 * sin(t * 2.3));
+	float along = clamp(1.0 - pow(abs(floor_at.y) / tall, 1.8), 0.0, 1.0);
+	float slit = abs(floor_at.x) - wide * along + (strand - 0.5) * 0.035;
+	float hole = smoothstep(0.03, -0.02, slit) * step(abs(floor_at.y), tall);
+	ic *= 0.45 + 0.55 * smoothstep(0.0, 0.16, slit);
+	ic = mix(ic, vec3(0.0), hole);
+	ic = mix(ic, vec3(0.006, 0.014, 0.018), smoothstep(0.80, 1.0, r) * 0.92);
+	ball = mix(ball, ic, smoothstep(1.06, 0.93, r));
+	ball *= mix(1.0, 0.62, smoothstep(1.35, 1.02, r) * smoothstep(0.94, 1.02, r));
+	// Round: it falls away at the sides, and the upper lid's shadow lies across it.
+	ball *= 0.30 + 0.78 * pow(n.z, 1.3);
+	ball *= 0.16 + 0.84 * smoothstep(0.0, 0.30, top - q.y + (fbm(q * 4.0) - 0.5) * 0.05);
+	ball *= 0.45 + 0.55 * smoothstep(0.0, 0.14, q.y - low);
+	// Wet: a broken window of light on the dome, its faint echo below, and a line of tears on the lid.
+	vec2 w = n.xy - g.xy * 0.35 - vec2(-0.135, 0.17);
+	w.x += w.y * 0.35;
+	float lamp = smoothstep(0.062, 0.024, length(w * vec2(1.0, 0.72))) * (0.55 + 0.45 * smoothstep(0.35, 0.6, fbm(w * 30.0 + 2.0)));
+	ball += vec3(0.80, 0.90, 1.0) * lamp * 0.62;
+	ball += bright * smoothstep(0.30, 0.0, length(n.xy - g.xy * 0.35 - vec2(0.11, -0.15))) * 0.10 * step(r, 1.1);
+	ball += vec3(0.75, 0.72, 0.74) * smoothstep(0.022, 0.004, abs(q.y - low - 0.022)) * (0.25 + 0.75 * eye_noise(vec2(q.x * 26.0, 1.0))) * 0.34;
+
+	// ---- the lids: cloud, folded round the ball
+	float off = max(0.0, -dist);
+	vec2 drift = vec2(t * 0.006, t * 0.002);
+	float side = q.y > (top + low) * 0.5 ? 1.0 : -1.0;
+	vec2 swirl = vec2(atan(q.y * 1.35, q.x), length(q * vec2(0.85, 1.25)));
+	// Drawn round the eye like weather round a storm's own.
+	float turn = 0.9 / (0.6 + swirl.y) + t * 0.004;
+	vec2 cq = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * (q * vec2(1.0, 1.35)) * 1.15 + drift;
+	cq += (vec2(fbm(cq * 1.3 + 2.0), fbm(cq * 1.3 + 9.0)) - 0.5) * 0.8;
+	float cloud = fbm(cq);
+	float cloud_up = fbm(cq + vec2(-0.07, 0.11));
+	float lit = clamp(0.5 + (cloud - cloud_up) * 2.6, 0.0, 1.0);
+	// Folds that follow the lid, deepest over the top one, breaking up as they leave it.
+	float wob = (fbm(q * 2.6 + 5.0) - 0.5) * 0.13;
+	float crease1 = smoothstep(0.05, 0.0, abs(off - (side > 0.0 ? 0.15 : 0.12) - wob * 0.6)) * smoothstep(1.05, 0.5, abs(q.x));
+	float crease2 = smoothstep(0.075, 0.0, abs(off - (side > 0.0 ? 0.33 : 0.24) - wob)) * smoothstep(1.1, 0.3, abs(q.x)) * 0.6;
+	float bulge = smoothstep(0.0, 0.07, off) * smoothstep(0.17, 0.07, off);
+	vec3 flesh = mix(vec3(0.020, 0.012, 0.026), vec3(0.135, 0.085, 0.125), lit * 0.8 + cloud * 0.2);
+	flesh += vec3(0.085, 0.05, 0.075) * bulge * (side > 0.0 ? 1.0 : 0.7);
+	flesh *= 1.0 - 0.78 * max(crease1, crease2);
+	// The raw rim, and the eye's own light on the cloud about it.
+	flesh = mix(flesh, vec3(0.20, 0.055, 0.065) * (0.6 + 0.8 * fbm(q * 14.0)), smoothstep(0.045, 0.004, off) * open);
+	flesh += iris * vec3(0.55, 0.85, 0.80) * exp(-off * 6.0) * 0.06 * open * (0.4 + lit);
+	flesh += iris * vec3(0.40, 0.70, 0.95) * exp(-off * 1.7) * 0.045 * open * cloud * 2.0;
+	float reach = length(q * vec2(0.74, 1.12));
+	float torn = smoothstep(1.75, 0.70, reach + (0.5 - cloud) * 1.7);
+	torn *= smoothstep(1.0, 0.62, length(p));                          // never as far as the quad's edge
+	float cover = max(torn * (0.62 + 0.38 * smoothstep(0.62, 0.0, off)), smoothstep(0.30, 0.05, off));
+
+	vec3 colour = mix(flesh * cover, ball, inside);
+	ALBEDO = colour * glow;
+	ALPHA = mix(cover, 1.0, inside);
 }
 """
 
-const SKY_HALO := """
-shader_type spatial;
-render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never, blend_add;
-%s
-void vertex() {
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
-	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
-}
-void fragment() {
-	vec2 p = UV * 2.0 - 1.0;
-	p.y = -p.y;
-	vec2 q = p * 2.0;
-	vec3 gold = vec3(1.0, 0.82, 0.5);
-	float arch = se_arch(q.x);
-	float top = arch * 0.6 * open;
-	float bottom = -arch * 0.5 * open;
-	float inside = smoothstep(-0.015, 0.015, min(top - q.y, q.y - bottom)) * step(0.0005, arch);
-	float d = length(q * vec2(1.0, 1.55));
-	float ang = atan(q.y * 1.55, q.x);
-	float halo = exp(-max(d - 0.9, 0.0) * 2.0) * 0.38 * (0.9 + 0.1 * sin(TIME * 0.6));
-	float rn = eye_noise(vec2(ang * 3.0, 3.0));
-	float rays = pow(abs(sin(ang * 9.0 + rn * 4.0 + TIME * 0.03)), 44.0) * exp(-max(d - 1.0, 0.0) * 1.3) * smoothstep(0.9, 1.4, d) * 0.7;
-	float fine = pow(abs(sin(ang * 23.0 - TIME * 0.02 + rn * 6.0)), 40.0) * exp(-max(d - 1.0, 0.0) * 1.9) * smoothstep(1.0, 1.3, d) * 0.6;
-	float rings = se_ring(d, ang, 1.3, 0.012, 48.0, 0.01) * 0.7 + se_ring(d, ang, 1.62, 0.01, 72.0, -0.012) * 0.5 + se_ring(d, ang, 1.9, 0.016, 24.0, 0.006) * 0.6;
-	float brow = (smoothstep(0.022, 0.0, abs(q.y - arch * 0.8)) + smoothstep(0.022, 0.0, abs(q.y + arch * 0.68))) * smoothstep(1.0, 0.15, abs(q.x)) * (0.35 + 0.65 * open);
-	float fade = smoothstep(1.0, 0.72, length(p));
-	vec3 light = gold * (halo + rays + fine + brow) + mix(gold, iris, 0.45) * rings;
-	ALBEDO = light * fade * glow * (1.0 - inside * 0.9);
-	ALPHA = 1.0;
-}
-"""
-
-# An eye `wide` metres across for the sky: the almond takes about a quarter of that and the light round it
-# the rest. Drive "open", "gaze", "dilate" on the node's material_override and on its next_pass.
+# An eye `wide` metres across for the sky: the ball takes two fifths of that and the cloud round it the
+# rest. Drive "open", "gaze" and "dilate" on the node's material_override.
 static func celestial(wide: float, iris: Color = Color(0.55, 0.95, 0.8), open: float = 1.0) -> MeshInstance3D:
 	var body := ShaderMaterial.new()
-	body.shader = _shader("celestial_body", SKY_BODY % (SKY_LIB % EYE_CODE))
-	var halo := ShaderMaterial.new()
-	halo.shader = _shader("celestial_halo", SKY_HALO % (SKY_LIB % EYE_CODE))
-	for material in [body, halo]:
-		material.set_shader_parameter("iris", iris)
-		material.set_shader_parameter("open", open)
-		material.set_shader_parameter("glow", 1.0)
-		material.set_shader_parameter("dilate", 0.4)
-		material.set_shader_parameter("gaze", Vector2.ZERO)
-	body.next_pass = halo
+	body.shader = _shader("celestial", SKY_EYE % EYE_CODE)
+	body.set_shader_parameter("iris", iris)
+	body.set_shader_parameter("open", open)
+	body.set_shader_parameter("glow", 1.0)
+	body.set_shader_parameter("dilate", 0.4)
+	body.set_shader_parameter("gaze", Vector2.ZERO)
 	var node := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
