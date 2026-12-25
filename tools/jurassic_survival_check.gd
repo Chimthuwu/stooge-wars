@@ -20,7 +20,7 @@ func run():
 	var mp=g.mp
 	# The declared defaults, not whatever this machine's saved preference says.
 	var defaults=preload("res://settings.gd").new(g)
-	check(not defaults.park_grapple and not defaults.park_survival,"default arena without hook")
+	check(defaults.park_grapple and not defaults.park_survival,"default arena: grapple on (the switch every arena shares), no survival")
 	mp.park_survival=false
 	mp.park_grapple=false
 	mp.bot_count=0

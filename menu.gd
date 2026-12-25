@@ -42,6 +42,7 @@ var typed_password := ""
 var new_map := -1         # what a room you make from the multiplayer page will play
 var zombie_map_id := "vice_district"
 var mp_kind := "arena"    # "arena" or "roam": which of the two multiplayer entries is open
+var swarm_online := false # the SWARMS page: false under SINGLEPLAYER, true under MULTIPLAYER
 var controls_tab := "keys"   # "keys" or "pad"
 var capturing_pad := ""
 var pending := {}         # a rebind waiting on what to do with the action that already held it
@@ -124,6 +125,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 		"main":
 			_main_page()
 			_watching_eye()
+		"swarms": _swarms_page()
 		"zombie": _zombie_page()
 		"invasion": _invasion_page()
 		"racing": _race_page()
@@ -166,6 +168,10 @@ func open_named(name: String) -> void:
 			open("multiplayer")
 		"singleplayer_arena":
 			_singleplayer_arena()
+		"singleplayer_jurassic":
+			if game.mp.connected():
+				game.mp.leave()
+			game._choose_arena(MapCatalog.JURASSIC)
 		"options_controls_pad":
 			controls_tab = "pad"
 			open("options_controls")
@@ -352,14 +358,14 @@ func _choice(id: String, label: String, value: String, change: Callable, enabled
 	column.add_child(row)
 	var name_label := _label(row, label, 15, DIM, true)
 	name_label.custom_minimum_size.x = 150
-	var back := _button(row, "‹", func(): change.call(-1), 34, 22)
+	var back := _button(row, "‹", func(): change.call(-1), 30, 22)
 	back.name = id + "_back"
 	back.custom_minimum_size.x = 44
 	var shown := _label(row, value, 19, color if enabled else DIM, true)
 	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	shown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	shown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var forward := _button(row, "›", func(): change.call(1), 34, 22)
+	var forward := _button(row, "›", func(): change.call(1), 30, 22)
 	forward.name = id + "_forward"
 	forward.custom_minimum_size.x = 44
 	back.disabled = not enabled
@@ -638,34 +644,37 @@ func _entry(text: String, about: String, action: Callable, accent: Color, enable
 	return button
 
 func _main_page() -> void:
-	_title("STOOGE\nWARS", 76, "", ARENA)
+	_title("STOOGE WARS", 58, "", ARENA)
 	if not note.is_empty():
 		_label(column, note, 15, DIM)
 	_section("SINGLEPLAYER", ACID)
 	var journey := _entry("JOURNEY", "ALONE", func(): _launch("JOURNEY", _start_journey), ACID)
 	journey.visible = false  # hidden from the menu (owner's call); its routing and code stay
 	var arena_single := _entry("ARENA", "AGAINST BOTS", _singleplayer_arena, ACID)
-	var invasion := _entry("INVASION", "SOLO SURVIVAL   /   CHOOSE MAP", func(): open("invasion"), ACID)
-	invasion.name = "INVASION"
-	_entry("ZOMBIE APOCALYPSE", "SOLO OR ONLINE", func(): open("zombie"), ACID)
+	# SWARMS holds both wave modes, Zombie Apocalypse and Alien Invasion, alone or (under MULTIPLAYER) together.
+	var swarms := _entry("SWARMS", "ZOMBIES OR ALIENS  •  ALONE", func():
+		if game.mp.connected():
+			game.mp.leave()
+		swarm_online = false
+		open("swarms"), ACID)
+	swarms.name = "SWARMS"
 	var racing := _entry("RACING", "SEVEN TRACKS", func():
 		if game.mp.connected():
 			game.mp.leave()
 		open("racing"), ACID)
 	racing.name = "RACING"
 	_section("MULTIPLAYER", ARENA)
+	_entry("ARENA", "FRIENDS AND BOTS  •  TEAMS", func():
+		mp_kind = "arena"
+		open("multiplayer"), ARENA)
+	var swarms_room := _entry("SWARMS", "ZOMBIES OR ALIENS  •  1-6 PLAYERS", func():
+		swarm_online = true
+		open("swarms"), ARENA)
+	swarms_room.name = "SWARMS_ONLINE"
 	var race_room := _entry("RACING", "STREET OR COMBAT  •  WITH FRIENDS", func():
 		mp_kind = "race"
 		open("multiplayer"), ARENA)
 	race_room.name = "RACING_ONLINE"
-	_entry("ARENA", "FRIENDS AND BOTS  •  TEAMS", func():
-		mp_kind = "arena"
-		open("multiplayer"), ARENA)
-	# Invasion co-op: the survival mode together, host-run aliens (invasion.gd).
-	var coop := _entry("CO-OP", "ALIEN INVASION  •  1-6 PLAYERS", func():
-		mp_kind = "coop"
-		open("multiplayer"), ACID)
-	coop.name = "CO-OP"
 	var free_roam := _entry("FREE ROAM", "THE CITY  •  TEAMS OR FREE FOR ALL", func():
 		mp_kind = "roam"
 		open("multiplayer"), WORLD)
@@ -676,24 +685,43 @@ func _main_page() -> void:
 	column.add_child(options)
 	for entry in [["SOUND", "options_sound"], ["GRAPHICS", "options_graphics"], ["CONTROLS", "options_controls"]]:
 		var target: String = entry[1]
-		var b := _button(options, entry[0], func(): open(target), 38, 17)
+		var b := _button(options, entry[0], func(): open(target), 36, 16)
 		b.name = "OPT_" + entry[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_gap(2)
-	var last := HBoxContainer.new()
-	last.add_theme_constant_override("separation", 6)
-	column.add_child(last)
-	var character := _button(last, "CHARACTER", func():
+	var character := _button(options, "CHARACTER", func():
 		creator_from = "main"
-		open("character"), 36, 17)
+		open("character"), 36, 16)
 	character.name = "CHARACTER"
 	character.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	character.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if not OS.has_feature("web"):
-		var leave := _button(last, "EXIT", func(): open("exit"), 36, 17)
+		_gap(4)
+		var leave := _button(column, "EXIT", func(): open("exit"), 36, 16)
 		leave.name = "EXIT"
-		leave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena_single.grab_focus()
+
+# SWARMS: the two wave modes. Alone, each opens its own setup; together, the room list for that mode.
+func _swarms_page() -> void:
+	_title("SWARMS", 54, "Together: one room, 1-6 players. Pick the swarm." if swarm_online else "Alone. Hold out for as long as you can.", ACID if not swarm_online else ARENA)
+	var accent := ARENA if swarm_online else ACID
+	var zombies := _entry("ZOMBIE APOCALYPSE", "WAVES OF THE DEAD", func():
+		if swarm_online:
+			mp_kind = "zombie"
+			open("multiplayer")
+		else:
+			open("zombie"), accent)
+	zombies.name = "ZOMBIE_ONLINE" if swarm_online else "ZOMBIE"
+	var aliens := _entry("ALIEN INVASION", "FOUR MAPS", func():
+		if swarm_online:
+			mp_kind = "coop"
+			open("multiplayer")
+		else:
+			open("invasion"), accent)
+	aliens.name = "CO-OP" if swarm_online else "INVASION"
+	_gap(8)
+	_button(column, "BACK", func(): open("main"), 36, 17)
+	zombies.grab_focus()
 
 # Something over the city, looking at whoever is at the menu.
 func _watching_eye() -> void:
@@ -1809,7 +1837,9 @@ func _invasion_page() -> void:
 		if id == MapCatalog.FOGBOUND:
 			button.grab_focus()
 	_gap(8)
-	_button(column, "BACK", func(): open("main"))
+	_button(column, "BACK", func():
+		swarm_online = false
+		open("swarms"))
 
 func _start_invasion(id: int) -> void:
 	if not InvasionDirector.MAPS.has(id):
@@ -1910,20 +1940,38 @@ func _shown_look() -> Array:
 		return ParkRules.look(game.settings.look, game.settings.park_role)
 	return game.settings.look
 
-func _park_options(host: bool) -> void:
+# The grapple switch, on every arena alike (it was Jurassic Island's alone). Jurassic's survival rules and
+# park roles are off the menu (owner's call: confusing, and no other map had them); their code stays.
+func _grapple_option(host: bool) -> void:
 	var mp = game.mp
-	_choice("park_mode", "ISLAND RULES", "SURVIVAL" if mp.park_survival else "ARENA", func(_step):
-		mp.set_park_rules(not mp.park_survival, mp.park_grapple)
-		game.settings.save()
-		open("play"), host, ACID)
-	_choice("park_hook", "GRAPPLE", "ON" if mp.park_grapple else "OFF", func(_step):
-		mp.set_park_rules(mp.park_survival, not mp.park_grapple)
+	_choice("grapple", "GRAPPLE", "ON" if mp.park_grapple else "OFF", func(_step):
+		mp.set_park_rules(false, not mp.park_grapple)
 		game.settings.save()
 		open("play"), host)
-	_choice("park_role", "YOUR ROLE", ParkRules.ROLES[game.settings.park_role], func(step):
-		game.settings.park_role = posmod(game.settings.park_role + step, ParkRules.ROLES.size())
-		game.settings.save()
-		open("play"))
+
+# The map is picked on its own card, with the arrows either side of it at the top of the page, so the
+# rows under it can come and go (vehicles, weather) without the arrows moving under the pointer.
+func _map_picker(index: int, host: bool) -> void:
+	var world := is_world(index)
+	var maps := maps_of(world)
+	var pick := HBoxContainer.new()
+	pick.add_theme_constant_override("separation", 4)
+	column.add_child(pick)
+	var back := _button(pick, "‹", func(): game._choose_arena(_step_map(index, -1)), 92, 30)
+	back.name = "arena_back"
+	back.custom_minimum_size.x = 40
+	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	back.disabled = not host or maps.size() < 2
+	var card := _card(pick, "map_card", index, "%s  •  %d OF %d" % [kind_name(world), maps.find(index) + 1, maps.size()],
+		map_info(index).name, map_info(index).about, func(): pass, 92)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.focus_mode = Control.FOCUS_NONE
+	var forward := _button(pick, "›", func(): game._choose_arena(_step_map(index, 1)), 92, 30)
+	forward.name = "arena_forward"
+	forward.custom_minimum_size.x = 40
+	forward.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	forward.disabled = back.disabled
 
 func _zombie_page() -> void:
 	var maps = preload("zombie_maps.gd")
@@ -1952,13 +2000,14 @@ func _zombie_page() -> void:
 		open(page))
 	_label(column,"Guns run dry here, and what you take is not back until the wave is over: keep moving. Heads end them, legs only slow them. Each wave leaves an errand on the map [%s] that pays in light, supplies or a life. The group shares its lives, and anyone who falls can be helped back up." % game.settings.key_name("map"),16,BONE,true)
 	_primary("ENTER OUTBREAK",func(): game.zombie.start(zombie_map_id)).name="enter_outbreak"
-	if not mp.connected():
-		_button(column,"MULTIPLAYER",func():
-			mp_kind="zombie"
-			open("multiplayer"),38,18)
-	_button(column,"BACK",func():
+	_button(column,"LEAVE ROOM" if mp.connected() else "BACK",func():
+		var was_room: bool = mp.connected()
 		mp.leave()
-		open("main"),36,17)
+		if was_room:
+			open("main")
+		else:
+			swarm_online = false
+			open("swarms"),36,17)
 
 func _play_page() -> void:
 	if game.mp.connected() and game.mp.zombie:
@@ -1981,19 +2030,16 @@ func _play_page() -> void:
 		_label(column, "%s  •  UP TO %d PLAYERS" % ["FREE ROAM" if world else "MULTIPLAYER ARENA", 6], 15, accent.lightened(0.2), true)
 	else:
 		_title("OPEN WORLD" if world else "ARENA", 40,
-			"No finish line. Climb, grapple, glide and see how far it goes." if world else ("Choose a park role and match rules." if index == MapCatalog.JURASSIC else "SINGLEPLAYER  •  You against bots, for as long as you like or to the limits you set."), accent)
+			"No finish line. Climb, grapple, glide and see how far it goes." if world else "You against bots, as long as you like.", accent)
 	if not note.is_empty(): _label(column, note, 16, ARENA)
 	var apply := func(teams: bool, count: int, level: int):
 		mp.configure(teams, count, level)
 		game.settings.save()
 		open("play")
-	_card(column, "map_card", index, kind_name(world), map_info(index).name, map_info(index).about, func():
-		game._choose_arena(_step_map(index, 1)), 92).disabled = not host
-	_choice("arena", "WORLD" if world else "ARENA", "%d OF %d" % [maps_of(world).find(index) + 1, maps_of(world).size()], func(step):
-		game._choose_arena(_step_map(index, step)), host)
+	_map_picker(index, host)
 	# Alone in an open world there is nobody to take sides with.
 	var survival: bool = index == MapCatalog.JURASSIC and mp.park_survival
-	if index == MapCatalog.JURASSIC: _park_options(host)
+	if not world: _grapple_option(host)
 	var teams_matter: bool = (not world or mp.connected()) and not survival
 	if teams_matter:
 		_choice("mode", "MODE", "TEAMS" if mp.teams_mode else "FREE FOR ALL", func(_step):
@@ -2027,7 +2073,8 @@ func _play_page() -> void:
 		if game.map_has_vehicles(index):
 			_choice("vehicles", "VEHICLES", "ON" if mp.vehicles_on else "OFF", func(_step):
 				rules.call(mp.frag_cap, mp.time_cap, not mp.vehicles_on), host)
-	if Forecast.has(index):
+	# Jurassic Island keeps its own day and rain (jurassic/climate.gd) but takes the same two settings.
+	if Forecast.has(index) or index == MapCatalog.JURASSIC:
 		var air := func(time_choice: int, weather_choice: int):
 			mp.set_air(time_choice, weather_choice)
 			game.settings.save()
@@ -2124,7 +2171,7 @@ func _multiplayer_page() -> void:
 	var cooping: bool = mp_kind == "coop"
 	var racing: bool = mp_kind == "race"
 	_title("RACING" if racing else "ZOMBIE APOCALYPSE" if mp_kind=="zombie" else "ALIEN INVASION" if cooping else ("FREE ROAM" if roam else "MULTIPLAYER ARENA"), 40,
-		"Race with friends. Up to 6 players, plus computer racers." if racing else "Survive the waves together. Up to 6 players." if cooping else ("The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players."),
+		"Race with friends. Up to 6 players, plus computer racers." if racing else "Survive the waves together. Up to 6 players." if cooping else "Hold out against the dead together. Up to 6 players." if mp_kind == "zombie" else ("The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players."),
 		ACID if cooping else kind_color(roam))
 	if not game.mp.problem.is_empty():
 		_label(column, game.mp.problem, 16, ARENA, true)
@@ -2180,7 +2227,12 @@ func _multiplayer_page() -> void:
 	_primary("GO", func(): _join(room_input.text))
 	_button(column, "BACK", func():
 		game.mp.leave()
-		open("main"), 36, 17)
+		# A swarm's rooms were reached through MULTIPLAYER > SWARMS: go back to that choice.
+		if mp_kind in ["zombie", "coop"]:
+			swarm_online = true
+			open("swarms")
+		else:
+			open("main"), 36, 17)
 	room_input.grab_focus()
 	_ask_for_rooms()
 	_fighter_panel()

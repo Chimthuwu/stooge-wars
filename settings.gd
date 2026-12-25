@@ -417,8 +417,8 @@ func load_file() -> void:
 				pad[id] = [str(saved[0]), int(saved[1]), int(saved[2])]
 	apply_keys()
 
-var park_grapple := false
-var park_survival := false
+var park_grapple := true     # the arena page's GRAPPLE switch, for every arena (once Jurassic's alone)
+var park_survival := false   # Jurassic's survival rules: off the menu (owner's call), always off
 var park_role := 0
 
 func match_look() -> Array:
@@ -431,9 +431,10 @@ func load_match() -> void:
 	if file.load(PATH) != OK:
 		return
 	var mp = game.mp
-	park_grapple = bool(file.get_value("jurassic", "grapple", false))
-	park_survival = bool(file.get_value("jurassic", "survival", false))
-	park_role = clampi(int(file.get_value("jurassic", "role", 0)), 0, 3)
+	park_grapple = bool(file.get_value("match", "grapple", true))
+	# Survival and the park roles are off the menu (owner's call): a saved choice comes back as plain arena, your own fighter.
+	park_survival = false
+	park_role = 0
 	mp.park_grapple = park_grapple
 	mp.park_survival = park_survival
 	mp.teams_mode = bool(file.get_value("match", "teams", mp.teams_mode))
@@ -537,7 +538,7 @@ func save() -> void:
 	if mp and not mp.connected():
 		park_grapple = mp.park_grapple
 		park_survival = mp.park_survival
-		file.set_value("jurassic", "grapple", park_grapple)
+		file.set_value("match", "grapple", park_grapple)
 		file.set_value("jurassic", "survival", park_survival)
 		file.set_value("match", "teams", mp.teams_mode)
 		file.set_value("match", "my_team", mp.my_team)

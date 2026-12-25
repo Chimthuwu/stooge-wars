@@ -24,6 +24,7 @@ func run():
 		var label := MapCatalog.name_of(id)
 		g.mp.bot_count = 3
 		g.mp.set_rules(0,0,true,false)
+		g.screen.open("swarms")   # SINGLEPLAYER > SWARMS
 		g.screen.find_child("INVASION",true,false).pressed.emit()
 		check(g.screen.page == "invasion", label+" picker")
 		g.screen.find_child("inv_%s" % id,true,false).pressed.emit()

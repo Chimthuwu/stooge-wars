@@ -52,7 +52,7 @@ var wanted_arena := -1  # what to play if the room we join turns out to be ours 
 var teams_mode := false
 var my_team := 0
 const ParkRules = preload("res://jurassic/rules.gd")
-var park_grapple := false
+var park_grapple := true    # GRAPPLE on the arena page, every arena
 var park_survival := false
 var park_losses := 0
 

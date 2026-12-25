@@ -2580,7 +2580,7 @@ func _build_arena() -> void:
 		arena_root.add_child(surface)
 		surface.build(arena_root)
 		arena_info.walk_surface=surface
-	grapple_unlocked = mp.park_grapple if arena_choice == MapCatalog.JURASSIC else bool(arena_info.get("grapple", true))
+	grapple_unlocked = bool(arena_info.get("grapple", true)) and (mp.park_grapple or not _grapple_switched())
 	arena_gravity = float(arena_info.get("gravity", GRAVITY))
 	arena_jump = float(arena_info.get("jump", JUMP))
 	arena_air_jump = float(arena_info.get("air_jump", arena_jump))
@@ -3829,6 +3829,11 @@ func _set_volume(value: float) -> void:
 var loading_match := false
 var built_vehicles := false
 
+# Whether the arena page's GRAPPLE switch applies to what is being built: an ordinary arena match.
+func _grapple_switched() -> bool:
+	return MapCatalog.is_arena(arena_choice) and not mp.zombie and not mp.racing and not mp.coop and not race.armed \
+		and not invasion.armed and not invasion.active and not zombie.active
+
 func _start_match() -> void:
 	if warming or loading_match:
 		return
@@ -3883,9 +3888,11 @@ func _start_match() -> void:
 		await get_tree().physics_frame
 		await get_tree().process_frame
 	if mp.zombie: mp.refresh()
-	if target == MapCatalog.JURASSIC:
-		grapple_unlocked = mp.park_grapple
+	# The arena page's GRAPPLE switch holds on every arena; races and the swarms keep the map's own.
+	if not racing and not invading and not mp.zombie and not zombie.active and MapCatalog.is_arena(target):
+		grapple_unlocked = mp.park_grapple and bool(arena_info.get("grapple", true))
 		_release_grapple()
+	if target == MapCatalog.JURASSIC:
 		mp.refresh()
 	if setup and mp.connected() and mp.authority():
 		if target == MapCatalog.JURASSIC:

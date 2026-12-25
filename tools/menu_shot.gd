@@ -29,10 +29,14 @@ func _process(_d: float) -> bool:
 	if steps.is_empty():
 		if game.game_state != "title" or frame < 90:
 			return false
-		for t in [0.0, 120.0, 300.0, 520.0]:
-			steps.append({"name": "flyover_%03d" % int(t), "clock": t})
-		steps.append({"name": "flyover_lightning", "clock": 200.0, "flash": true})
-		for page in ["main", "character", "options_sound", "options_graphics", "options_controls", "options_controls_pad", "multiplayer_arena", "multiplayer_roam", "singleplayer_arena", "exit"]:
+		# MENU_PAGES=main,swarms,... takes just those pages, without the flyover.
+		var only := OS.get_environment("MENU_PAGES")
+		if only.is_empty():
+			for t in [0.0, 120.0, 300.0, 520.0]:
+				steps.append({"name": "flyover_%03d" % int(t), "clock": t})
+			steps.append({"name": "flyover_lightning", "clock": 200.0, "flash": true})
+		var pages := ["main", "swarms", "character", "options_sound", "options_graphics", "options_controls", "options_controls_pad", "multiplayer_arena", "multiplayer_roam", "singleplayer_arena", "exit"]
+		for page in (Array(only.split(",")) if not only.is_empty() else pages):
 			steps.append({"name": "page_" + page, "page": page})
 		frame = 0
 		return false

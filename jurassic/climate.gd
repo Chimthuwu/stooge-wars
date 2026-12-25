@@ -5,6 +5,7 @@ extends Node3D
 # Rain windows are in fractions of a day.
 const DAY_SECONDS := 900.0
 const Routes = preload("routes.gd")
+const Forecast = preload("res://weather/forecast.gd")
 var lamps: Array[OmniLight3D] = []
 var downpour: CPUParticles3D
 var rain_audio: AudioStreamPlayer
@@ -85,10 +86,28 @@ static func sample(seconds: float) -> Vector3:
 func update(director) -> void:
 	var game = director.game
 	var seconds: float = director.time
-	var phase := TAU * seconds / DAY_SECONDS
-	var state := sample(seconds)
-	storm = state.z
-	var daylight := state.x * (1.0 - .6 * storm)
+	# The room's TIME OF DAY and WEATHER (the same two settings as the districts'): DYNAMIC keeps the
+	# island's own clock and rain windows, anything else holds the hour or the sky.
+	var mp = game.mp
+	var sky_seconds := seconds
+	if mp.env_time > 0 and mp.env_time < Forecast.HOURS.size():
+		sky_seconds = fposmod((Forecast.HOURS[mp.env_time] - 12.0) / 24.0, 1.0) * DAY_SECONDS
+	var phase := TAU * sky_seconds / DAY_SECONDS
+	var state := sample(sky_seconds)
+	storm = sample(seconds).z
+	var cloud := 0.0
+	var mist := 0.0
+	match mp.env_weather:
+		1: storm = 0.0
+		2:
+			storm = 0.0
+			cloud = 1.0
+		3: storm = 0.55          # rain, not yet thunder (that comes over 0.6)
+		4: storm = 1.0
+		5:
+			storm = 0.0
+			mist = 1.0
+	var daylight := state.x * (1.0 - .6 * maxf(storm, cloud * .55))
 	var env: Environment = game.world_environment.environment
 	var sun: DirectionalLight3D = game.arena_key_light
 	sun.rotation_degrees = Vector3(-21.0 - 23.0 * absf(cos(phase)), -38.0 + 68.0 * sin(phase), 0)
@@ -97,7 +116,7 @@ func update(director) -> void:
 	env.ambient_light_color = Color("8799c3").lerp(Color("9ebfd1"), state.x)
 	env.ambient_light_energy = lerpf(.43, .98, daylight)
 	env.fog_light_color = Color("182947").lerp(Color("afcfd3"), daylight).lerp(Color("e39a6d"), state.y*.66)
-	env.fog_density = .00155 + storm*.003
+	env.fog_density = .00155 + storm*.003 + cloud*.0012 + mist*.011
 	game.arena_sky_material.energy_multiplier = lerpf(.055,.78,daylight)
 	for lamp in lamps: lamp.light_energy = (1.0-daylight)*3.4
 	var at: Vector3 = game.player.position
