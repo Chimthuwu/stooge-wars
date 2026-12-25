@@ -32,6 +32,7 @@ var lakes_found := false
 var shafts: Node = null     # horizon/shafts.gd, on the maps whose profile asks for "shafts"
 var traffic_material: ShaderMaterial
 var plume_materials: Array = []
+var murk_saved: Array = []   # [material, its own haze_max] while Shadow Fog has the far world
 var static_sky: ShaderMaterial       # the sky this node owns, when nothing else drives one
 var sky_material: ShaderMaterial     # whichever horizon sky is up
 var life
@@ -56,6 +57,7 @@ static func attach(owner_game, root: Node3D, choice: int):
 	return made
 
 func _ready() -> void:
+	process_priority = 1100     # read the air after the weather and Shadow Fog have had their say
 	var started := Time.get_ticks_usec()
 	ctx = _measure()
 	_air()
@@ -401,6 +403,18 @@ func _tick() -> void:
 			fog_ref = maxf(env.fog_density, 0.0001)
 		scale = clear / clampf(env.fog_density / fog_ref, 0.6, 8.0)
 	var near: float = profile.get("haze_near", 0.0)
+	# Under Shadow Fog nothing far off can be seen. The far world is drawn without the arena's fog, so it
+	# would stand sharp over ground that has vanished: it becomes the fog itself, and what flies, smokes
+	# or shines out there is put away.
+	var cover: Node = get_parent().get_node_or_null("ShadowFog")
+	var murky: bool = cover != null and cover.on
+	if murky:
+		haze = fog
+		horizon_c = fog
+		zenith_c = fog
+		scale = 1.0 / maxf(env.fog_density, 0.001)
+		near = 0.0
+	_cover(murky)
 	for m in [far_material, sea_material, traffic_material] + plume_materials:
 		if m == null:
 			continue
@@ -439,3 +453,21 @@ func _tick() -> void:
 		life.light(haze, night, toward, sun)
 	if shafts:
 		shafts.light(toward, key.light_color * clampf(energy, 0.0, 1.6) * float(profile.shafts.get("tint", 0.35)), night, _f(sky_material, "cloud") if sky_material else 0.4)
+
+func _cover(murky: bool) -> void:
+	if murky != murk_saved.is_empty():
+		return
+	for node: Node in get_children():
+		if node is Node3D and (node == life or node == shafts or (node is GeometryInstance3D and node.material_override in plume_materials + [traffic_material])):
+			node.visible = not murky
+			if node == shafts:
+				node.set_process(not murky)
+	if murky:
+		for m: ShaderMaterial in [far_material, sea_material]:
+			if m != null:
+				murk_saved.append([m, m.get_shader_parameter("haze_max")])
+				m.set_shader_parameter("haze_max", 1.0)
+	else:
+		for row: Array in murk_saved:
+			(row[0] as ShaderMaterial).set_shader_parameter("haze_max", row[1])
+		murk_saved.clear()
