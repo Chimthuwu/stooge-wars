@@ -139,6 +139,34 @@ func run():
 			break
 	check(deepest < info.toxic_y and wader.health == health, "a hog wades in unharmed")
 	check(wader.global_position.distance_to(g.player.global_position) < 4.0, "and reaches you (%.1f m short, at %v)" % [wader.global_position.distance_to(g.player.global_position), wader.global_position])
+	# Weapons that look for bodies, rather than tracing a ray, find the swarm too.
+	wader.civilian_hurt(99999.0, g.player.position)
+	g.player.global_position = Vector3(-70, 0.3, 40)
+	g.player.velocity = Vector3.ZERO
+	await frames(60)
+	var ahead: Vector3 = -g.camera.global_transform.basis.z
+	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
+	var spot: Vector3 = g.player.global_position + ahead * 8.0
+	spot.y = g.player.global_position.y
+	for kind_name: String in ["hog_feral", "hog_tusker"]:
+		var target = inv._add(inv.kind_of(kind_name), spot, 1.0, 1.0, 0)
+		target.cooldown = 99.0
+		var before: float = target.health
+		g.owned[12] = true
+		g.extras.waits[7] = 0.0
+		g.extras.fire(12)
+		for i in 90:
+			await physics_frame
+			g.health = 100
+			inv.grace = 99.0
+			if target.alive and i < 40:
+				target.global_position = spot
+		check(target.health < before, "the glaive cuts a %s (%d -> %d)" % [kind_name, int(before), int(target.health)])
+		target.civilian_hurt(99999.0, g.player.position)
+	var blown = inv._add(inv.kind_of("hog_tusker"), spot, 1.0, 1.0, 0)
+	var whole: float = blown.health
+	g.extras._blast(spot + Vector3.UP, {"kind": "grenade", "mine": true})
+	check(blown.health < whole, "a grenade's blast reaches a hog (%d -> %d)" % [int(whole), int(blown.health)])
 	g._go_to_menu()
 	await physics_frame
 	finish()

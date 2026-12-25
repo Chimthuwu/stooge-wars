@@ -386,7 +386,7 @@ func _thump(from: Vector3, forward: Vector3, mine: bool) -> void:
 			continue
 		var query := PhysicsRayQueryParameters3D.create(from, chest)
 		query.exclude = bodies + [enemy.get_rid()]
-		if game.zombie.active: query.collision_mask = 1    # one of the dead is no cover for the next
+		if game.zombie.active or game.invasion.active: query.collision_mask = 1    # one of a horde is no cover for the next
 		if not space.intersect_ray(query).is_empty():
 			continue
 		game._damage_enemy(enemy, int(THUMP_DAMAGE * (1.0 - 0.6 * d / THUMP_REACH)), from, true)
@@ -612,6 +612,16 @@ func _cuttable() -> Array:
 		list.append_array(crowd.people)
 	return list
 
+# A blade cuts what it passes: for a creature that says how big it is, anywhere on its body, so the big
+# ones are not missed by a blade at head height; for everyone else, within `reach` of the chest.
+func _blade_near(blade: Vector3, body, reach: float) -> bool:
+	var feet: Vector3 = body.global_position
+	var kind = body.get("kind")
+	if not (kind is Dictionary and kind.has("height")):
+		return blade.distance_to(feet + Vector3.UP * 0.8) < reach
+	var spine := Vector3(feet.x, clampf(blade.y, feet.y + 0.3, feet.y + float(kind.height)), feet.z)
+	return blade.distance_to(spine) < reach - 0.4 + float(kind.get("radius", 0.4))
+
 # Out to its full reach or the first wall, then home again through anything. It cuts each
 # fighter once on the way out and once on the way back.
 func _step_glaive(b: Dictionary, node: Node3D, delta: float) -> bool:
@@ -643,7 +653,7 @@ func _step_glaive(b: Dictionary, node: Node3D, delta: float) -> bool:
 			if not is_instance_valid(enemy) or enemy.get("alive") == false or b.hits.has(enemy.get_instance_id()):
 				continue
 			var chest: Vector3 = enemy.global_position + Vector3.UP * 0.8
-			if node.global_position.distance_to(chest) < 1.3:
+			if _blade_near(node.global_position, enemy, 1.3):
 				b.hits[enemy.get_instance_id()] = true
 				game._damage_enemy(enemy, GLAIVE_DAMAGE, chest, true)
 				game._trigger_hitmarker()
@@ -673,6 +683,8 @@ func _blast(at: Vector3, b: Dictionary) -> void:
 	if plasma and game.sky_world and is_instance_valid(game.sky_world):
 		game.sky_world.splash(at, radius)   # the open worlds' creatures feel the whole of it
 	if game.zombie.active: game.zombie.splash(at,radius,damage)
+	game.invasion.splash(at, radius, damage)
+	if game.arena_info.has("wildlife"): game.arena_info.wildlife.splash(at, radius, damage)
 	if game.arena_info.has("traffic"): game.arena_info.traffic.panic(at)
 	game.riding.splash(at, radius, damage, game.mp.me())
 	for crowd in game.get_tree().get_nodes_in_group("civilians"):
@@ -811,7 +823,7 @@ func _thump_radial(from: Vector3, mine: bool) -> void:
 			continue
 		var query := PhysicsRayQueryParameters3D.create(from, chest)
 		query.exclude = bodies + [enemy.get_rid()]
-		if game.zombie.active: query.collision_mask = 1    # one of the dead is no cover for the next
+		if game.zombie.active or game.invasion.active: query.collision_mask = 1    # one of a horde is no cover for the next
 		if not space.intersect_ray(query).is_empty():
 			continue
 		game._damage_enemy(enemy, int(45.0 * (1.0 - 0.55 * d / 7.0)), from, true)
@@ -848,7 +860,7 @@ func _step_saw_denial(b: Dictionary, node: Node3D, delta: float) -> bool:
 			if not is_instance_valid(enemy) or enemy.get("alive") == false or b.hits.has(enemy.get_instance_id()):
 				continue
 			var chest: Vector3 = enemy.global_position + Vector3.UP * 0.8
-			if node.global_position.distance_to(chest) < 1.7:
+			if _blade_near(node.global_position, enemy, 1.7):
 				b.hits[enemy.get_instance_id()] = true
 				game._damage_enemy(enemy, SAW_DAMAGE, chest, true)
 				game._trigger_hitmarker()

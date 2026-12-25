@@ -772,7 +772,7 @@ func _update_slide_kick(delta: float) -> void:
 	slide_time -= delta
 	kick_leg.position = kick_leg.position.lerp(Vector3(-0.22, -0.4, -0.85), minf(1.0, delta * 16.0))
 	if not kick_landed:
-		for enemy in _enemies():
+		for enemy in _foes():
 			var to_enemy: Vector3 = enemy.global_position - player.global_position
 			var flat := Vector3(to_enemy.x, 0, to_enemy.z)
 			if flat.length() <= KICK_REACH and absf(to_enemy.y) < 1.6 and flat.normalized().dot(slide_direction) > 0.4:
@@ -4713,13 +4713,22 @@ func _remote_bolt(from: Vector3, forward: Vector3) -> void:
 func _enemies() -> Array:
 	return mp.enemies_of(mp.me())
 
-# The same and the dead of a Zombie Apocalypse, for weapons that look for bodies near them (blasts
-# reach zombies through zombie.splash instead).
+# The same and everything else that bites: the dead, the swarm (aliens and hogs), hellhogs and the
+# island's animals. For weapons that look for bodies near them; blasts reach the swarms through their
+# own splash instead.
 func _foes() -> Array:
 	var list := _enemies()
 	if zombie.active:
 		for z in zombie.actors.values():
 			if is_instance_valid(z) and z.alive: list.append(z)
+	if invasion.active:
+		for alien in invasion.aliens:
+			if is_instance_valid(alien) and alien.alive: list.append(alien)
+	for hog in hellhogs.hogs:
+		if is_instance_valid(hog.body): list.append(hog.body)
+	if arena_info.has("wildlife"):
+		for animal in arena_info.wildlife.animals:
+			if animal.alive: list.append(animal)
 	return list
 
 func _is_enemy(body) -> bool:
