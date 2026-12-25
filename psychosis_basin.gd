@@ -64,7 +64,7 @@ static func build(root: Node3D) -> Dictionary:
 	# ---------------------------------------------------------------- the main deck
 	_box(root, "BasinDeck", Vector3(0, -0.5, 0), Vector3(DECK_HALF * 2.0, 1.0, DECK_HALF * 2.0), stone)
 	# Inlaid rings on the floor, so a 60 m slab of stone still reads as a built floor.
-	for ring in [8.0, 16.0, 24.0]:
+	for ring in [24.0]:
 		for side in 4:
 			var yaw: float = side * PI * 0.5
 			var along := Vector3(cos(yaw), 0, sin(yaw))
@@ -78,8 +78,19 @@ static func build(root: Node3D) -> Dictionary:
 		for span in [[-DECK_HALF, -6.0], [6.0, DECK_HALF]]:
 			var mid: float = (span[0] + span[1]) * 0.5
 			var run: float = span[1] - span[0]
-			_box(root, "Parapet", Vector3(mid, 0.6, side * (DECK_HALF - 0.6)), Vector3(run, 1.2, 1.2), brick)
+			if side < 0.0:
+				_box(root, "Parapet", Vector3(mid, 0.6, side * (DECK_HALF - 0.6)), Vector3(run, 1.2, 1.2), brick)
 			_box(root, "Parapet", Vector3(side * (DECK_HALF - 0.6), 0.6, mid), Vector3(1.2, 1.2, run), brick)
+	# The south edge opens behind each gallery stair on to a landing of its own: the stair's foot is on the
+	# deck's edge, so you go round behind it to walk up.
+	for side in [-1.0, 1.0]:
+		for span in [[6.0, 15.0], [24.0, 30.0]]:
+			_box(root, "Parapet", Vector3(side * (span[0] + span[1]) * 0.5, 0.6, DECK_HALF - 0.6), Vector3(span[1] - span[0], 1.2, 1.2), brick)
+		_box(root, "StairLanding", Vector3(side * 19.5, -0.5, 32.0), Vector3(9.0, 1.0, 4.0), stone)
+		_box(root, "LandingWall", Vector3(side * 19.5, 0.35, 33.7), Vector3(9.0, 1.7, 0.6), brick)
+		for x in [15.3, 23.7]:
+			_box(root, "LandingWall", Vector3(side * x, 0.35, 31.7), Vector3(0.6, 1.7, 3.4), brick)
+		_box(root, "LandingLeg", Vector3(side * 19.5, -5.0, 32.0), Vector3(3.0, 8.0, 2.4), stone)
 	# Broken pillars round the deck: cover, and a silhouette at every approach.
 	var pillar_specs := [[45.0, 15.0], [135.0, 11.0], [225.0, 13.0], [315.0, 9.0]]
 	for spec in pillar_specs:
@@ -98,11 +109,7 @@ static func build(root: Node3D) -> Dictionary:
 		_box(root, "ArchLeg", Vector3(side * 9.0, 9.0, -18.0), Vector3(3.4, 18.0, 3.4), stone)
 		_box(root, "ArchFoot", Vector3(side * 9.0, 0.5, -18.0), Vector3(5.0, 1.0, 5.0), brick)
 		Builder.add_detail(root, "ArchLintelStub", Vector3(side * 7.2, 18.6, -18.0), Vector3(5.0, 1.6, 3.0), brick)
-	Builder.add_detail(root, "ArchRune", Vector3(0, 14.0, -18.0), Vector3(0.5, 0.5, 0.5), violet_glow)
-	# A watch-eye set into the arch, looking down the deck.
-	var arch_eye := Eyes.mounted(5.0, Color(0.6, 0.95, 0.8))
-	arch_eye.position = Vector3(0, 16.5, -18.0)
-	root.add_child(arch_eye)
+	# The eye that hangs in it, and the ones out in the lake, are in psychosis_works.gd.
 
 	# Cover on the deck: fallen blocks.
 	for spot in [Vector3(-14, 0.8, 12), Vector3(16, 0.8, 8), Vector3(-4, 0.8, 20), Vector3(10, 0.8, -8), Vector3(-18, 0.8, -6)]:
@@ -115,11 +122,13 @@ static func build(root: Node3D) -> Dictionary:
 		Builder.add_detail(root, "GalleryLip", Vector3(side * 29.2, 8.1, 0), Vector3(0.3, 0.3, 22.0), trim)
 		for leg in [-9.0, 0.0, 9.0]:
 			_box(root, "GalleryLeg", Vector3(side * 22.0, 3.8, leg), Vector3(1.4, 7.6, 1.4), stone)
-		for rail in [-10.6, 10.6]:
-			_box(root, "GalleryRail", Vector3(side * 21.0, 9.0, rail), Vector3(16.0, 1.0, 0.4), brass)
+		_box(root, "GalleryRail", Vector3(side * 21.0, 8.5, -10.6), Vector3(16.0, 1.0, 0.4), brass)
+		# Open where the stair arrives.
+		for x in [15.8, 26.2]:
+			_box(root, "GalleryRail", Vector3(side * x, 8.5, 10.6), Vector3(5.6, 1.0, 0.4), brass)
 		# Stairs up from the deck to the gallery, run along the deck's side so they land on the
 		# gallery's edge instead of climbing into its underside.
-		Builder.add_stairs(root, "GalleryStair", Vector3(side * 21.0, 0, 30.0), Vector3(side * 21.0, 8.0, 11.0), 4.5, stone, ["-x", "+x"])
+		Builder.add_stairs(root, "GalleryStair", Vector3(side * 21.0, 0, 30.0), Vector3(side * 21.0, 8.0, 11.0), 4.5, stone)
 
 	# ---------------------------------------------------------------- the bridges
 	var ramps: Array = []
@@ -168,12 +177,14 @@ static func build(root: Node3D) -> Dictionary:
 
 	# East: two spans at 3 m with a gap you have to jump, and a creep route under it that a bot
 	# (which has no jump at all) can walk.
-	# The east span fell: the ruin hangs out of reach over the water, and the way across is the
-	# walk beneath it, two shallow flights on stone.
-	Builder.add_detail(root, "EastRuinA", Vector3(36.0, BRIDGE_Y + 1.2, 0), Vector3(14.0, 0.8, 12.0), floor_mat)
-	Builder.add_detail(root, "EastRuinB", Vector3(48.0, BRIDGE_Y + 0.2, 1.0), Vector3(6.0, 0.8, 9.0), floor_mat)
-	for rail in [-5.6, 5.6]:
-		Builder.add_detail(root, "EastRuinRail", Vector3(36.0, BRIDGE_Y + 2.1, rail), Vector3(14.0, 1.0, 0.3), brass)
+	# The east span broke: what is left of it stands on its piers, well over the walk beneath it, and is
+	# as solid as it looks. From the gallery you can drop on to it and hop on to the far deck.
+	_box(root, "EastRuinA", Vector3(36.0, 6.0, 0), Vector3(13.4, 0.8, 13.6), floor_mat)
+	_box(root, "EastRuinB", Vector3(48.4, 5.6, 0), Vector3(5.0, 0.8, 13.6), floor_mat)
+	for side in [-6.6, 6.6]:
+		_box(root, "EastRuinRail", Vector3(35.0, 6.9, side), Vector3(11.0, 1.0, 0.3), brass)
+		for x in [31.0, 41.0, 48.4]:
+			_box(root, "EastRuinPier", Vector3(x, -1.4, side), Vector3(1.3, 14.0 if x < 45.0 else 13.2, 1.1), stone)
 	Builder.add_ramp_x(root, "EastWalkA", Vector3(30.0, 0.0, 0), Vector3(42.0, 1.2, 0), 12.0, floor_mat)
 	Builder.add_ramp_x(root, "EastWalkB", Vector3(42.0, 1.2, 0), Vector3(54.0, BRIDGE_Y, 0), 12.0, floor_mat)
 	ramps.append({"entry": Vector3(30.0, 0.0, 0), "landing": Vector3(42.0, 1.2, 0)})
@@ -192,14 +203,6 @@ static func build(root: Node3D) -> Dictionary:
 		Builder.add_arena_fill(root, spot, Color(0.5, 0.24, 0.95), 22.0)
 	for spot in [Vector3(9, 2.4, 18), Vector3(-9, 2.4, -18)]:
 		Builder.add_arena_fill(root, spot, Color(0.45, 0.95, 0.75), 9.0)
-	# Eyes rising out of the water, far out, so the lake is watched from more than one place.
-	for spot in [Vector3(-120, 6, -90), Vector3(140, 8, 60), Vector3(20, 5, 130)]:
-		var watcher := Eyes.eye(26.0 + absf(spot.x) * 0.05, Color(0.58, 0.92, 0.8), 0.75)
-		watcher.position = spot
-		root.add_child(watcher)
-	var great := Eyes.eye(64.0, Color(0.62, 0.9, 0.82), 0.9)
-	great.position = Vector3(0, 46.0, -150.0)
-	root.add_child(great)
 
 	# ---------------------------------------------------------------- play space
 	var spawns := [
@@ -242,13 +245,17 @@ static func build(root: Node3D) -> Dictionary:
 		"on": Vector3(0, PLATFORM_Y + 0.2, -63), "os": Vector3(0, PLATFORM_Y + 0.2, 63),
 		"oe": Vector3(64, BRIDGE_Y + 0.2, 0), "ow": Vector3(-68, BRIDGE_Y + 0.2, 0),
 		"ge": Vector3(21, 8.2, 0), "gw": Vector3(-21, 8.2, 0),
+		# Round behind each stair and up it.
+		"e1": Vector3(17, 0.2, 26.5), "e2": Vector3(17, 0.2, 32), "e3": Vector3(21, 0.2, 32), "e4": Vector3(21, 8.2, 9.5),
+		"w1": Vector3(-17, 0.2, 26.5), "w2": Vector3(-17, 0.2, 32), "w3": Vector3(-21, 0.2, 32), "w4": Vector3(-21, 8.2, 9.5),
 	}
 	var edges := [
 		["mc", "dn"], ["mc", "ds"], ["mc", "de"], ["mc", "dw"],
 		["dn", "gn"], ["gn", "on"], ["ds", "gs"], ["gs", "os"],
 		["dw", "cw"], ["cw", "ow"],
 		["de", "en"], ["en", "ew"], ["ew", "oe"],
-		["de", "ge"], ["dw", "gw"],
+		["ds", "e1"], ["e1", "e2"], ["e2", "e3"], ["e3", "e4"], ["e4", "ge"],
+		["ds", "w1"], ["w1", "w2"], ["w2", "w3"], ["w3", "w4"], ["w4", "gw"],
 	]
 
 	load("res://psychosis_works.gd").build(root)

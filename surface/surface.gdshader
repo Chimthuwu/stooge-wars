@@ -124,7 +124,8 @@ void fragment() {
 
 	// Floors: the plane seen from above.
 	vec3 fc = vec3(0.0); vec2 fb = vec2(0.0); vec3 fr = vec3(1.0, 0.8, 0.0);
-	if (up > 0.001) {
+	float level = max(up, down);           // undersides are seen in plan as well: on the wall planes they smear
+	if (level > 0.001) {
 		sample_plane(floor_a, floor_n, floor_r, wp.xz / (floor_size * floor_scale), floor_organic, fc, fb, fr);
 	}
 	// Walls: the plane each face looks out of, unmirrored, taking the stronger axis or both at a corner.
@@ -132,7 +133,7 @@ void fragment() {
 	vec3 wtan = vec3(1.0, 0.0, 0.0);
 	float ax = abs(n.x), az = abs(n.z);
 	float u_coord = 0.0;
-	if (up < 0.999) {
+	if (level < 0.999) {
 		float bx = pow(ax, 4.0), bz = pow(az, 4.0);
 		float tx = bx / max(bx + bz, 0.0001);
 		vec3 cx = vec3(0.0), cz = vec3(0.0); vec2 bxn = vec2(0.0), bzn = vec2(0.0); vec3 rx = vec3(0.0), rz = vec3(0.0);
@@ -151,10 +152,10 @@ void fragment() {
 		wtan = mix(bend_z, bend_x, tx);
 		u_coord = mix(uz, ux, tx);
 	}
-	vec3 lib = mix(wc, fc, up);
-	vec3 arm = mix(wr, fr, up);
-	vec3 mean = mix(wall_mean, floor_mean, up);
-	vec3 bend = mix(wtan, vec3(fb.x, 0.0, -fb.y), up);
+	vec3 lib = mix(wc, fc, level);
+	vec3 arm = mix(wr, fr, level);
+	vec3 mean = mix(wall_mean, floor_mean, level);
+	vec3 bend = mix(wtan, vec3(fb.x, 0.0, -fb.y), level);
 	float lum_mean = max(dot(mean, vec3(0.299, 0.587, 0.114)), 0.02);
 
 	// Colour: the builder's tint carrying the set's own light and dark, or the set's colour itself.

@@ -106,7 +106,7 @@ const MAPS := {
 		"fog": 0.0028, "fog_colour": Color(0.1, 0.035, 0.12), "far_fog": 0.75,
 		"layers": [
 			{"type": "plain", "y": -10.0, "colours": [Color("120c16"), Color("181020"), Color("0e0a12")]},
-			{"type": "spires", "count": 60, "out": [120.0, 2400.0], "colour": Color("1c1622"), "lit": Color("a070ff")},
+			{"type": "spires", "count": 60, "out": [120.0, 2400.0], "colour": Color("2a2236"), "lit": Color("a070ff")},
 			{"type": "ridge", "out": 1600.0, "height": [160.0, 520.0], "peaks": 3.2, "foot": Color("0e0a12"), "top": Color("241a2c"), "depth": 400.0, "frequency": 2.6},
 		],
 		"life": {"birds": 24, "flocks": 3, "bird_colour": Color(0.02, 0.01, 0.03), "bird_y": [60.0, 200.0], "bird_out": [100.0, 700.0]},

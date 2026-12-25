@@ -234,6 +234,7 @@ uniform vec2 gaze = vec2(0.0);
 uniform float dilate = 0.4;
 uniform vec3 iris : source_color = vec3(0.55, 0.95, 0.8);
 uniform float glow = 1.0;
+uniform bool set_in = false;     // held in something built: it keeps its own turn, and has no lids of cloud
 %s
 float fbm(vec2 q) {
 	float v = 0.0; float a = 0.5;
@@ -248,8 +249,10 @@ float veins(vec2 q, float w) {
 float upper(float x) { float k = clamp(1.0 - pow(abs(x + 0.05 * (1.0 - x * x)), 2.1), 0.0, 1.0); return 0.60 * pow(k, 0.72); }
 float lower(float x) { float k = clamp(1.0 - pow(abs(x - 0.08 * (1.0 - x * x)), 2.3), 0.0, 1.0); return -0.50 * pow(k, 0.8); }
 void vertex() {
+	if (!set_in) {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+	}
 }
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
@@ -354,6 +357,12 @@ void fragment() {
 	vec3 colour = mix(flesh * cover, ball, inside);
 	ALBEDO = colour * glow;
 	ALPHA = mix(cover, 1.0, inside);
+	if (set_in) {
+		// Shut, the lid is the dark of the socket.
+		float hollow = smoothstep(1.06, 1.0, length(q * vec2(1.0, 1.55)));
+		ALBEDO = mix(vec3(0.012, 0.008, 0.016) * hollow, ball, inside) * glow;
+		ALPHA = max(hollow, inside);
+	}
 }
 """
 
@@ -375,6 +384,13 @@ static func celestial(wide: float, iris: Color = Color(0.55, 0.95, 0.8), open: f
 	node.material_override = body
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.custom_aabb = AABB(Vector3.ONE * -0.75, Vector3.ONE * 1.5)
+	return node
+
+# The same eye held in something built: `wide` is the eye itself, corner to corner. It looks out along its
+# own +z and needs lids of stone or iron round it (psychosis_works.gd `lids`).
+static func socketed(wide: float, iris: Color = Color(0.55, 0.95, 0.8)) -> MeshInstance3D:
+	var node := celestial(wide * 2.5, iris)
+	(node.material_override as ShaderMaterial).set_shader_parameter("set_in", true)
 	return node
 
 # A ritual circle lying flat (facing up), `wide` metres across.

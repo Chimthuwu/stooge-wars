@@ -224,7 +224,7 @@ static func add_ramp_x(parent: Node3D, label: String, entry: Vector3, landing: V
 	var center := (entry + landing) * 0.5 - normal * 0.2 - Vector3(run.normalized().x, run.normalized().y, 0) * (APRON * 0.5 - 0.05)
 	add_box(parent, label, center, Vector3(length, 0.4, width), mat, Vector3(0, 0, angle))
 
-static func add_stairs(parent: Node3D, label: String, bottom: Vector3, top: Vector3, width: float, mat: StandardMaterial3D, seal: Array = []) -> void:
+static func add_stairs(parent: Node3D, label: String, bottom: Vector3, top: Vector3, width: float, mat: StandardMaterial3D) -> void:
 	_warn_ramp(label, bottom, top)
 	var rise := top.y - bottom.y
 	var count := maxi(1, roundi(rise / 0.25))
@@ -249,16 +249,17 @@ static func add_stairs(parent: Node3D, label: String, bottom: Vector3, top: Vect
 	var tilt := Vector3(0, 0, slope_angle * signf(top.x - bottom.x)) if along_x else Vector3(-slope_angle * signf(top.z - bottom.z), 0, 0)
 	var slope := add_box(parent, label + "RampCollision", slope_center, slope_size, mat, tilt)
 	slope.get_child(0).visible = false
-	for side: String in seal:
-		var sign_side := -1.0 if side.begins_with("-") else 1.0
-		var axis_side := side.ends_with("x")
-		var seal_size := Vector3(0.18, rise, run) if axis_side else Vector3(run, rise, 0.18)
-		var seal_pos := (bottom + top) * 0.5 + Vector3.UP * (rise * 0.5)
-		if axis_side:
-			seal_pos.x += sign_side * width * 0.5
-		else:
-			seal_pos.z += sign_side * width * 0.5
-		add_brush(parent, label + "Seal", seal_pos - seal_size * 0.5, seal_pos + seal_size * 0.5, mat, false)
+	# What is drawn under the treads is solid stone, so it is solid: without this you walked in at the side.
+	var away := Vector3(0, 0, width * 0.5) if along_x else Vector3(width * 0.5, 0, 0)
+	var foot := Vector3(top.x, bottom.y, top.z)
+	var wedge := ConvexPolygonShape3D.new()
+	wedge.points = PackedVector3Array([bottom - away, bottom + away, foot - away, foot + away, top - away - Vector3.UP * 0.05, top + away - Vector3.UP * 0.05])
+	var mass := CollisionShape3D.new()
+	mass.shape = wedge
+	var under := StaticBody3D.new()
+	under.name = label + "Mass"
+	under.add_child(mass)
+	parent.add_child(under)
 
 static func palette_material(family: String) -> StandardMaterial3D:
 	match family:

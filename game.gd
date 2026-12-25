@@ -647,6 +647,10 @@ func _update_viewmodel_motion(delta: float) -> void:
 	var rest := VM_REST_POS.lerp(Vector3(0.0, -0.205, -0.36), aim_blend)
 	viewmodel_container.position = rest + viewmodel_recoil_pos + (vm_bob_offset + vm_sway_pos) * (1.0 - 0.75 * aim_blend) + Vector3(0, vm_switch_offset_y, 0)
 	viewmodel_container.rotation = Vector3(viewmodel_recoil_rot + vm_sway_rot.x + vm_switch_rot_x, vm_sway_rot.y, vm_sway_rot.z)
+	# Shrunk, the gun is as small as you are: it looks the same in your hands and stays out of the floor.
+	viewmodel_container.position *= _size()
+	viewmodel_container.scale = Vector3.ONE * _size()
+	camera.near = 0.08 * _size()
 
 func _update_weapon_switching(delta: float) -> void:
 	if switch_state == SwitchState.LOWERING:

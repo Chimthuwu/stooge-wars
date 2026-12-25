@@ -74,7 +74,8 @@ const MAPS := {
 		"container": {"floor": "rusty_metal_02", "wall": "corrugated_iron_02", "contrast": 0.8},
 	}},
 	# Psychosis Basin: old stone, broken masonry, black rock. Its glowing floor is its own shader and stays.
-	MapCatalog.PSYCHOSIS_BASIN: {"macro": 0.2, "seed": 5.0, "streaks": 0.4, "moss": 0.2, "moss_colour": Color(0.16, 0.18, 0.2), "families": {
+	MapCatalog.PSYCHOSIS_BASIN: {"macro": 0.2, "seed": 5.0, "any_generated": true, "streaks": 0.4, "moss": 0.2, "moss_colour": Color(0.16, 0.18, 0.2), "families": {
+		"vcol": {"floor": "concrete_moss", "wall": "concrete_moss", "mix": 1.0},
 		"concrete": {"floor": "old_stone_wall", "wall": "castle_brick_07", "mix": 0.9},
 		"light": {"floor": "old_stone_wall", "wall": "old_stone_wall", "mix": 0.9},
 		"dark": {"floor": "dark_rock", "wall": "dark_rock", "mix": 0.85},

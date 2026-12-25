@@ -626,13 +626,8 @@ static func spires(bag, ctx: Dictionary, spec: Dictionary, salt: int) -> void:
 			var h: float = rng.randf_range(80.0, 420.0) * (0.5 + dist / (ctx.radius + 2600.0))
 			var r: float = h * rng.randf_range(0.05, 0.1)
 			var lean := Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
-			var rings := []
-			for k in 7:
-				var t := k / 6.0
-				rings.append([r * (1.0 - t * 0.9) * (1.0 + 0.25 * sin(t * 9.0 + i)), h * t])
 			var foot := at
-			bag.lathe(foot, rings, 6, col.lerp(col.lightened(0.15), rng.randf()))
-			bag.bar(foot + Vector3.UP * h * 0.98, foot + Vector3.UP * h * 0.98 + (Vector3.UP + lean) * h * 0.25, r * 0.25, col)
+			_horn(bag, foot, h * 1.2, r, lean * h * 1.1, i, col.lerp(col.lightened(0.15), rng.randf()))
 			if rng.randf() < 0.6:
 				bag.lamp(foot + Vector3.UP * h * rng.randf_range(0.5, 0.9), lit, Bag.LAMP, rng.randf())
 		elif kind < 0.8:
@@ -647,7 +642,63 @@ static func spires(bag, ctx: Dictionary, spec: Dictionary, salt: int) -> void:
 			# A stone hanging in the air, its point down.
 			var r := rng.randf_range(20.0, 90.0)
 			var lift := rng.randf_range(80.0, 300.0)
-			bag.lathe(at + Vector3.UP * lift, [[0.0, -r * 1.6], [r, 0.0], [r * 0.7, r * 0.25]], 7, col.lightened(0.05))
+			_hanging(bag, at + Vector3.UP * lift, r, i, col.lightened(0.16), lit)
+
+# A spire that comes to a point and leans further the higher it goes, ridged like a horn.
+static func _horn(bag, foot: Vector3, h: float, r: float, lean: Vector3, n: int, col: Color) -> void:
+	var grid := []
+	var tints := []
+	for j in 13:
+		var t := j / 12.0
+		var mid := foot + Vector3.UP * h * t + lean * t * t
+		var row := []
+		var shades := []
+		for s in 10:
+			var a := TAU * s / 10.0
+			var wide := r * pow(1.0 - t, 0.8) * (1.0 + 0.16 * sin(t * 26.0 + n) * (1.0 - t) + 0.22 * sin(a * 3.0 + n + t * 4.0)) + 0.05
+			row.append(mid + Vector3(sin(a), 0, cos(a)) * wide)
+			shades.append(col.lightened(0.10 * t + 0.05 * sin(a * 3.0 + n)))
+		grid.append(row)
+		tints.append(shades)
+	bag.sheet(grid, tints, true)
+
+# A piece of ground torn out and left in the air: a flat top with something ruined on it, a ragged rim,
+# and rock running down to broken points.
+static func _hanging(bag, at: Vector3, r: float, n: int, col: Color, lit: Color) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9100 + n
+	var sides := 13
+	var rim := []
+	for s in sides:
+		rim.append(rng.randf_range(0.78, 1.2))
+	var rows := [[0.0, 0.12], [0.62, 0.11], [0.96, 0.03], [1.0, -0.08], [0.80, -0.30], [0.62, -0.42], [0.50, -0.72], [0.26, -0.95], [0.16, -1.25], [0.0, -1.6]]
+	var pts := []
+	for row: Array in rows:
+		var line := []
+		for s in sides:
+			var a := TAU * s / sides
+			var wide: float = r * row[0] * rim[s] * rng.randf_range(0.86, 1.12)
+			line.append(at + Vector3(sin(a) * wide, r * (row[1] + (rng.randf_range(-0.09, 0.09) if row[1] < -0.1 else 0.0)), cos(a) * wide))
+		pts.append(line)
+	for j in rows.size() - 1:
+		for s in sides:
+			var t := (s + 1) % sides
+			var shade := col.lightened(rng.randf_range(0.0, 0.10)) if j < 3 else col.darkened(rng.randf_range(0.05, 0.4) * (0.5 + j / 12.0))
+			bag.tri(pts[j][s], pts[j + 1][s], pts[j + 1][t], shade)
+			bag.tri(pts[j][s], pts[j + 1][t], pts[j][t], shade)
+	# Loose pieces that have not finished falling.
+	for i in 5:
+		var a := rng.randf() * TAU
+		var size := r * rng.randf_range(0.05, 0.13)
+		bag.pyramid(at + Vector3(sin(a) * r * 0.7, -r * rng.randf_range(0.7, 1.7), cos(a) * r * 0.7), size, size, -size * 1.6, a, col.darkened(0.2))
+	# A row of columns, some short, and a light nobody lit.
+	var yaw := rng.randf() * TAU
+	var along := Vector3(cos(yaw), 0, -sin(yaw))
+	for i in 5:
+		var tall := r * (0.62 if i in [0, 1] else rng.randf_range(0.12, 0.5))
+		bag.box(at + along * r * (i - 2) * 0.24 + Vector3.UP * r * 0.08, r * 0.07, r * 0.07, tall, yaw, col.lightened(0.12), Bag.GROUND)
+	bag.box(at + along * r * -0.36 + Vector3.UP * r * 0.70, r * 0.36, r * 0.09, r * 0.07, yaw, col.lightened(0.12), Bag.GROUND)
+	bag.lamp(at + along * r * 0.12 + Vector3.UP * r * 0.2, lit, Bag.LAMP, rng.randf())
 
 # ---------------------------------------------------------------- space
 
