@@ -839,34 +839,78 @@ func _litter(at: Vector3, covered: bool) -> void:
 		for k in 4:
 			Builder.add_detail(self, "Paper", at + Vector3(rng.randf_range(-1.6, 1.6), 0.01, rng.randf_range(-1.6, 1.6)), Vector3(0.22, 0.004, 0.3), paper, Vector3(0, rng.randf() * TAU, 0))
 
-# Writing on the nearest wall, in red, sprayed.
+# Writing on the nearest wall, in red, sprayed. Only where wall backs every part of it: paint does not
+# hang across a doorway or a shop window.
+const PAINT_PIXEL := 0.0045   # metres a font pixel: letters a bit under half a metre
+
+# The words on short lines, the longest first split in half.
+static func _lines(words: String) -> String:
+	var out := PackedStringArray()
+	for part: String in words.split(" — "):
+		var line := ""
+		for word: String in part.split(" "):
+			if line != "" and line.length() + word.length() > 11:
+				out.append(line)
+				line = word
+			else:
+				line = word if line == "" else line + " " + word
+		out.append(line)
+	return "\n".join(out)
+
+# Whether there is flat wall behind a `size` patch centred on `at`, facing `normal`.
+func _backed(at: Vector3, normal: Vector3, size: Vector2) -> bool:
+	var space := get_world_3d().direct_space_state
+	var side: Vector3 = normal.cross(Vector3.UP).normalized()
+	var across := maxi(2, ceili(size.x / 0.45))
+	for i in across + 1:
+		for j in 3:
+			var spot: Vector3 = at + side * (float(i) / across - 0.5) * size.x + Vector3.UP * (j * 0.5 - 0.5) * size.y
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(spot + normal * 0.4, spot - normal * 0.25, 1))
+			if hit.is_empty() or absf((hit.position - spot).dot(normal)) > 0.05 or hit.normal.dot(normal) < 0.97:
+				return false
+	return true
+
 func _paint(at: Vector3, words: String) -> bool:
 	var space := get_world_3d().direct_space_state
-	var from := at + Vector3.UP * 1.9
+	var from := at + Vector3.UP * 1.7
+	var text := _lines(words)
+	var size: Vector2 = ThemeDB.fallback_font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, 96) * PAINT_PIXEL
 	for k in 4:
 		var way := Vector3(1, 0, 0).rotated(Vector3.UP, k * PI * 0.5 + rng.randf_range(-0.3, 0.3))
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * 7.0, 1))
 		if hit.is_empty() or absf(hit.normal.y) > 0.2 or hit.normal.length() < 0.5: continue
+		var normal: Vector3 = Vector3(hit.normal.x, 0, hit.normal.z).normalized()
+		var side: Vector3 = normal.cross(Vector3.UP).normalized()
+		# Try beside the spot too: the ray may have struck next to a doorway.
+		var centre := Vector3.INF
+		for shift: float in [0.0, -1.2, 1.2, -2.4, 2.4]:
+			if _backed(hit.position + side * shift, normal, size + Vector2(0.2, 0.2)):
+				centre = hit.position + side * shift
+				break
+		if centre == Vector3.INF: continue
 		var label := Label3D.new()
-		label.text = words
+		label.text = text
+		label.font = ThemeDB.fallback_font
 		label.font_size = 96
-		label.pixel_size = 0.011
+		label.pixel_size = PAINT_PIXEL
 		label.modulate = Color(0.62, 0.04, 0.03) if rng.randf() < 0.75 else Color(0.85, 0.8, 0.7)
 		label.outline_size = 0
 		label.shaded = true
 		label.double_sided = false
+		label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 		add_child(label)
-		label.global_position = hit.position + hit.normal * 0.04
-		label.look_at(hit.position + hit.normal * 2.0, Vector3.UP)
+		label.global_position = centre + normal * 0.065
+		label.look_at(centre + normal * 2.0, Vector3.UP)
 		label.rotate_object_local(Vector3.UP, PI)
-		label.rotate_object_local(Vector3.FORWARD, rng.randf_range(-0.08, 0.08))
-		# Boards over a window beside it.
+		label.rotate_object_local(Vector3.FORWARD, rng.randf_range(-0.04, 0.04))
+		# Boards over a window beside it, if there is wall there to nail them to.
+		var plank_at: Vector3 = centre + side * (size.x * 0.5 + 1.3)
+		if not _backed(plank_at, normal, Vector2(1.9, 1.3)):
+			return true
 		var wood := Builder.create_material(Color("3d2c1d"), 0.0, 0.9)
-		var side: Vector3 = hit.normal.cross(Vector3.UP).normalized()
-		var plank_at: Vector3 = hit.position + hit.normal * 0.06 + side * 2.6 + Vector3.UP * 0.2
 		for p in 4:
 			var plank := Builder.add_detail(self, "Plank", Vector3.ZERO, Vector3(1.8, 0.2, 0.05), wood)
-			plank.global_transform = Transform3D(Basis.looking_at(-hit.normal, Vector3.UP) * Basis(Vector3.FORWARD, rng.randf_range(-0.35, 0.35)), plank_at + Vector3.UP * (p * 0.32 - 0.5))
+			plank.global_transform = Transform3D(Basis.looking_at(-normal, Vector3.UP) * Basis(Vector3.FORWARD, rng.randf_range(-0.35, 0.35)), plank_at + normal * 0.04 + Vector3.UP * (p * 0.32 - 0.5))
 		return true
 	return false
 
