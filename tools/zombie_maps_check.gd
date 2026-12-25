@@ -68,6 +68,11 @@ func run() -> void:
 		g._build_arena()
 		g.game_state = "playing"
 		for i in 4: await physics_frame
+		# The surface pass looks again for five seconds after a build; have it finish, or it is what changes.
+		var surfaces = g.arena_root.find_child("Surfaces", true, false)
+		if surfaces:
+			surfaces.clock = 10.0
+			for i in 5: await process_frame
 		var before := _env_state()
 		for i in 20: await physics_frame
 		var again := _env_state()
