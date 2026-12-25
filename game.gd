@@ -1709,6 +1709,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if game_state == "playing" and not laid_low() and not event.is_echo():
 		if zombie.active and zombie.chart and zombie.chart._press(event):
 			return
+		if invasion.active and is_instance_valid(invasion.chart) and invasion.chart._press(event):
+			return
 		if event.is_action_pressed("use"):
 			_toggle_vehicle()
 			return

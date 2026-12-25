@@ -14,6 +14,7 @@ class_name ZombieDirector
 # everyone when a wave ends is put away. A wave zombie that cannot get closer, or is far from everyone,
 # is brought back in somewhere the players will meet it, so a wave can always end.
 
+const Rally := preload("res://swarm/rally.gd")
 const Maps = preload("zombie_maps.gd")
 const Actor = preload("zombie_actor.gd")
 const Kinds = preload("res://zombie/kinds.gd")
@@ -42,7 +43,8 @@ const GUN_WAIT := 40.0       # a gun taken in an outbreak is not back for a whil
 const DOWN := 30.0           # seconds on the ground before you are gone, if somebody is left to reach you
 const RAISE := 3.5           # and how long it takes them
 const SURVIVORS := 26        # how many of a city's people are still about
-const HUNT_LIMIT := 40.0     # the last few get this long to arrive before the wave is called
+const HUNT_LIMIT := 30.0     # the last few get this long to arrive before they are brought round
+const BRING_AGAIN := 8.0     # and again this often until they have
 
 var game
 var active := false
@@ -402,14 +404,14 @@ func _players() -> Array:
 
 func wave_size(n: int) -> int:
 	var people: int = maxi(1, game.mp.fighters().size())
-	var base := 11.0 + 6.0 * n + 0.7 * n * n
+	var base := 24.0 + 10.0 * n + 1.1 * n * n
 	var k: float = [1.0, 1.3, 1.65][difficulty()]
 	k *= float(Kinds.MOODS[Kinds.mood(n, int(game.mp.match_id))].get("size", 1.0))
 	return Population.wave(base * k, int(rules.index), people)
 
 func alive_cap() -> int:
 	var people: int = maxi(1, game.mp.fighters().size())
-	var room := 30.0 * minf(1.45, 0.8 + 0.09 * maxi(1, wave)) * float(Kinds.MOODS[mood].get("cap", 1.0))
+	var room := 48.0 * minf(1.6, 0.8 + 0.1 * maxi(1, wave)) * float(Kinds.MOODS[mood].get("cap", 1.0))
 	# A machine that is falling behind gets the same wave in smaller helpings.
 	var pace := Engine.get_frames_per_second()
 	if DisplayServer.get_name() != "headless" and elapsed > 12.0 and pace > 0.0: _ease = move_toward(_ease, clampf(pace / 40.0, 0.55, 1.0), 0.002)
@@ -420,56 +422,12 @@ func wave_left() -> int:
 
 # ---------------------------------------------------------------- the opening
 
-# Somewhere to make a stand: a spawn with many ways in and out, guns near it and room round it.
-# Every machine works it out from the map alone, so a room agrees without being told.
+# Somewhere to make a stand, shared with the other swarm (swarm/rally.gd).
 func _rally_point() -> Vector3:
-	var spawns: Array = game.arena_info.get("spawn_points", [])
-	if spawns.is_empty(): return game.player.global_position
-	var guns: Array = game.arena_info.get("weapon_spots", [])
-	var best: Vector3 = spawns[0]
-	var cost := -INF
-	for s: Vector3 in spawns:
-		var score_here := 0.0
-		if not nav.nodes.is_empty():
-			var n = Nav.nearest_node(nav.nodes, s)
-			score_here += graph.get(n, []).size() * 3.0
-			# Ways out: graph nodes within 30 m on distinct bearings.
-			var bearings := {}
-			for id in nav.nodes:
-				var d: Vector3 = nav.nodes[id] - s
-				if d.length() < 30.0 and d.length() > 6.0 and absf(d.y) < 4.0:
-					bearings[int(round(atan2(d.z, d.x) / (PI / 4)))] = true
-			score_here += bearings.size() * 4.0
-		for g: Vector3 in guns:
-			if g.distance_to(s) < 22.0: score_here += 3.0
-		# Not out on the very edge of the map.
-		score_here -= s.length() * 0.02
-		if score_here > cost:
-			cost = score_here
-			best = s
-	return best
+	return Rally.point(game)
 
 func _place_player() -> void:
-	if game.player == null: return
-	var slot: int = maxi(0, game.mp.fighters().find(game.mp.me()))
-	var offset := Vector3(1.6, 0, 0).rotated(Vector3.UP, slot * 1.3) * (0.0 if slot == 0 else 1.0)
-	var at := rally + offset
-	var space := get_world_3d().direct_space_state
-	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at + Vector3.DOWN * 4.0, 1))
-	if not hit.is_empty(): at = hit.position + Vector3.UP * 0.1
-	else: at = rally
-	game.player.global_position = at
-	game.player.velocity = Vector3.ZERO
-	# Looking down the longest way out, not at a wall.
-	var longest := 0.0
-	for k in 16:
-		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0)
-		var ray := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.3, at + Vector3.UP * 1.3 + way * 60.0, 1))
-		var open: float = 60.0 if ray.is_empty() else ray.position.distance_to(at)
-		if open > longest + 1.0:
-			longest = open
-			game.player.rotation = Vector3(0, TAU * k / 16.0, 0)
-	game.camera.rotation = Vector3.ZERO
+	Rally.place(game, rally)
 
 # The first sight of it: people being caught near you, a loose ring of the dead closing from several
 # streets at once, and a few more asleep in the dark. Nothing nearer than 18 m, so the first bite is
@@ -678,7 +636,7 @@ func spawn():
 	var players := _players()
 	if players.is_empty() or wave_spawned >= wave_total: return
 	var focus: Node3D = players[serial % players.size()]
-	if _sides.is_empty(): _sides = _quiet_sides(2)
+	if _sides.is_empty(): _sides = _quiet_sides(3)
 	var sector: int = _sides[surge % _sides.size()]
 	# Running from them is not a way out: from the third wave, some come in where you are headed.
 	var run: Vector3 = focus.velocity if "velocity" in focus else Vector3.ZERO
@@ -723,6 +681,28 @@ func _relocate(a) -> void:
 	a.goal = focus.global_position
 	a.memory = 14.0
 	a.think = 0.0
+
+func _far_from_players(at: Vector3, gap: float) -> bool:
+	for b in _players():
+		if at.distance_to(b.global_position) < gap: return false
+	return true
+
+# One that fell off the map is put back. It is not a kill.
+func recover(a) -> void:
+	_relocate(a)
+	if a.position.y < game.void_y:
+		a.position = rally + Vector3.UP * 0.3
+		a.velocity = Vector3.ZERO
+
+# For the map and compass (zombie/survival_map.gd).
+func map_enemies() -> Array:
+	var out := []
+	for a in actors.values():
+		if a.alive and a.state != "DORMANT": out.append([a.position, a.kind_name in ["brute", "bloater", "armoured"]])
+	return out
+
+func map_supplies() -> Array:
+	return drops.filter(func(node): return is_instance_valid(node) and not node in caches)
 
 func safe_spawn(id: int):
 	var spawns: Array = game.arena_info.get("spawn_points", [])
@@ -1335,7 +1315,7 @@ func _run_waves(dt) -> void:
 					# Nobody left near: no point in waiting.
 					if strain < 0.12: gap = minf(gap, 3.0)
 					spawn_wait = gap
-					_sides = _quiet_sides(2 + int(wave > 3))
+					_sides = _quiet_sides(3 + int(wave > 2) + int(wave > 5))
 			# The last of a wave stop wandering and come for you.
 			hunting = wave_spawned >= wave_total and wave_left() <= maxi(4, wave_total / 6)
 			hunt_clock = hunt_clock + dt if hunting else 0.0
@@ -1344,12 +1324,13 @@ func _run_waves(dt) -> void:
 				for a in actors.values():
 					if a.alive and a.origin == "wave" and not players.is_empty() and a.state in ["WANDER", "DORMANT"]:
 						a.hear(players[a.number % players.size()].global_position, INF)
-			# Nobody goes looking for the last one: past a while they are let go to wander.
+			# Nobody goes looking for the last one: whoever has not arrived in a while is brought round,
+			# out of sight, to where the players are. A wave is never called while any of it is alive.
 			if hunting and hunt_clock > HUNT_LIMIT:
+				hunt_clock = HUNT_LIMIT - BRING_AGAIN
 				for a in actors.values():
-					if a.alive and a.origin == "wave":
-						a.origin = "ambient"
-						wave_killed += 1
+					if a.alive and a.origin == "wave" and a.state != "CLIMB" and _far_from_players(a.position, 25.0) and not _seen_from_player(a.position):
+						_relocate(a)
 			if wave_left() <= 0:
 				_end_wave()
 		"prep":

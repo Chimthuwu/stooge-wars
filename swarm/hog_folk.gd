@@ -86,6 +86,7 @@ static func build(kind: Dictionary) -> Node3D:
 	if kind.get("built", "") != "hog":
 		return null
 	var hog: Node3D = HogModel.new()
+	hog.embers = false
 	if kind.get("armour", false):
 		var iron := _flat(Color("4a4440"), 0.35)
 		iron.metallic = 0.7
@@ -168,8 +169,17 @@ static func _pig_head() -> Node3D:
 		cone.radial_segments = 6
 		_head = {"ball": ball, "tube": tube, "cone": cone, "skin": _flat(Color("8f584a"), 0.6), "snout": _flat(Color("74423a"), 0.4),
 			"dark": _flat(Color("170b09"), 0.5), "eye": _flat(Color("ffcf1a"), 0.2, 2.4), "tusk": _flat(Color("d8cca4"), 0.35)}
-	var head := Node3D.new()
+	if not _head.has("whole"):
+		_head.whole = _merge_head()
+	var head := MeshInstance3D.new()
 	head.name = "PigHead"
+	head.mesh = _head.whole
+	head.visibility_range_end = 120.0
+	return head
+
+# Thirteen small shapes in five colours, as one mesh.
+static func _merge_head() -> ArrayMesh:
+	var head := Node3D.new()
 	var h := _head
 	_part(head, "Skull", h.ball, h.skin, Vector3(0, 0.02, 0), Vector3(0.36, 0.35, 0.34))
 	_part(head, "Jowls", h.ball, h.skin, Vector3(0, -0.08, 0.05), Vector3(0.34, 0.2, 0.3))
@@ -179,7 +189,19 @@ static func _pig_head() -> Node3D:
 		_part(head, "Eye", h.ball, h.eye, Vector3(d * 0.082, 0.055, 0.15), Vector3(0.042, 0.03, 0.03))
 		_part(head, "Ear", h.cone, h.skin, Vector3(d * 0.165, 0.185, -0.02), Vector3(0.13, 0.22, 0.05), Vector3(0.25, 0, -d * 0.65))
 		_part(head, "Tusk", h.cone, h.tusk, Vector3(d * 0.085, -0.075, 0.21), Vector3(0.035, 0.1, 0.035), Vector3(0.2, 0, -d * 0.35))
-	return head
+	var tools := {}
+	for drawn: MeshInstance3D in head.get_children():
+		var paint: Material = drawn.material_override
+		if not tools.has(paint):
+			tools[paint] = SurfaceTool.new()
+			tools[paint].begin(Mesh.PRIMITIVE_TRIANGLES)
+		tools[paint].append_from(drawn.mesh, 0, drawn.transform)
+	var whole := ArrayMesh.new()
+	for paint in tools:
+		tools[paint].commit(whole)
+		whole.surface_set_material(whole.get_surface_count() - 1, paint)
+	head.free()
+	return whole
 
 # The bodies are the dead's; a warm wash takes the grave colour off them.
 static var _tinted := {}

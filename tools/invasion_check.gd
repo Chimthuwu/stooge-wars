@@ -57,8 +57,9 @@ func _process(_delta: float) -> bool:
 	match step:
 		0:
 			if frame == 2:
-				game.mp.bot_count = 0
 				game._set_arena(MapCatalog.DUSTBOWL)
+				game.mp.bot_count = 3     # bots already standing in the built arena must not join the swarm
+				game.mp.refresh()
 				inv.armed = true
 				game._start_match()
 				step = 1

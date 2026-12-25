@@ -614,7 +614,8 @@ func step(dt: float) -> void:
 	_measure(from, get_physics_process_delta_time())
 	_feel_round(dt, speed, dir)
 	if not director.game.sky_world and position.y < director.game.void_y:
-		die()
+		if origin == "wave": director.recover(self)
+		else: die()
 		return
 	animate(dt)
 

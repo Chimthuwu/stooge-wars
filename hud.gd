@@ -411,7 +411,7 @@ func _draw_portals(at: Vector2, in_hand: bool) -> void:
 # ALIEN INVASION: the wave, what is left of it, and the count while you are down.
 func _draw_invasion() -> void:
 	var inv = game.invasion
-	if not inv.active:
+	if not inv.active or (is_instance_valid(inv.chart) and inv.chart.open):
 		return
 	var middle := size.x * 0.5
 	_slab(Rect2(middle - 150, 10, 300, 54), Color(ACID, 0.7), 10.0)

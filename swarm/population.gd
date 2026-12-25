@@ -21,8 +21,9 @@ const SMALLEST := 0.7
 const LARGEST := 3.2
 
 # What the machine is asked to carry at once, whatever the map and the room would like.
-const ZOMBIES_AT_ONCE := 110
-const ALIENS_AT_ONCE := 70
+# Measured with 130 alive round one player (RX 6600, 720p): hogs 47 fps, aliens 65, zombies about 35.
+const ZOMBIES_AT_ONCE := 130
+const ALIENS_AT_ONCE := 110
 
 static func size(map: int) -> float:
 	var area: float = OVERRIDE.get(map, WALK.get(map, MIDDLE))

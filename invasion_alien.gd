@@ -26,6 +26,8 @@ var speed := 5.0
 const SADDLE := 1.05      # how far above its steed's feet a rider stands
 var mount: InvasionAlien  # the steed this one rides, while both live
 var mounted := false
+var idle_since := 0.0     # time coasted since the last full step
+var far := 0.0            # flat metres to whoever it is after, from the last step
 var hull: CollisionShape3D
 var progress_origin := Vector3.INF
 var stalled_time := 0.0
@@ -49,7 +51,11 @@ func setup(config: Dictionary, boss_of: InvasionDirector, at: Vector3, scale_hp:
 	health = float(kind.hp) * scale_hp
 	speed = float(kind.speed) * scale_speed
 	collision_layer = LAYER
-	collision_mask = 1 | LAYER
+	# The ground only: enemies keep off each other by a gentle push (director.separation), which a
+	# crowd can afford and colliding bodies cannot.
+	collision_mask = 1
+	max_slides = 3
+	floor_max_angle = deg_to_rad(50)
 	var shape := CapsuleShape3D.new()
 	shape.radius = float(kind.radius)
 	shape.height = float(kind.height)
@@ -70,6 +76,9 @@ func setup(config: Dictionary, boss_of: InvasionDirector, at: Vector3, scale_hp:
 	add_child(model)
 	if kind.has("dress"):
 		HogFolk.dress(model, kind.dress)
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		mesh.visibility_range_end = 150.0
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var players := model.find_children("*","AnimationPlayer",true,false)
 	anim = players.front() if not players.is_empty() else null
 	if anim:
@@ -204,6 +213,7 @@ func step(delta: float) -> void:
 	var has_target: bool = target != Vector3.INF
 	var to_target := target - global_position if has_target else Vector3.ZERO
 	var flat := Vector2(to_target.x, to_target.z)
+	far = flat.length() if has_target else 40.0
 	var reach: float = float(kind.reach)
 
 	if mode == "attack":
@@ -254,7 +264,7 @@ func step(delta: float) -> void:
 					return
 	think -= delta
 	if think <= 0.0:
-		think = 0.12 if flat.length() < 12.0 else 0.22
+		think = 0.15 if flat.length() < 12.0 else 0.45
 		_pick_route(target)
 	var aim := Vector2(to_target.x, to_target.z)
 	if route_to != Vector3.INF:
@@ -371,8 +381,40 @@ func _face(aim: Vector2, delta: float, rate: float) -> void:
 	var yaw := atan2(-aim.x, -aim.y)
 	rotation.y = lerp_angle(rotation.y, yaw, clampf(rate * delta, 0.0, 1.0))
 
+## Between turns for the ones further off: carried on along their way, without the physics.
+func coast(delta: float) -> void:
+	idle_since += delta
+	position += Vector3(velocity.x, 0.0, velocity.z) * delta
+
 func _move(wish: Vector2, delta: float) -> void:
+	if wish != Vector2.ZERO:
+		var push: Vector3 = director.separation(self)
+		wish += Vector2(push.x, push.z) * minf(speed, 3.0)
 	velocity.x = move_toward(velocity.x, wish.x, 40.0 * delta)
 	velocity.z = move_toward(velocity.z, wish.y, 40.0 * delta)
+	if velocity.y <= 0.1 and velocity.y > -1.5 and _glide():
+		return
 	velocity.y -= GRAVITY * delta
 	move_and_slide()
+
+# A collision sweep every tick for every body is more than a crowd can afford. On open ground, feel
+# for the floor ahead and step onto it; a wall, a drop or a kerb too tall hands the tick to the physics.
+func _glide() -> bool:
+	var step := Vector3(velocity.x, 0.0, velocity.z) * get_physics_process_delta_time()
+	if step.length_squared() < 0.000001:
+		return is_on_floor()
+	var space := get_world_3d().direct_space_state
+	var to := global_position + step
+	var chest := Vector3.UP * 0.8
+	var ahead := to + step.normalized() * float(kind.radius)
+	if not space.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + chest, ahead + chest, 1)).is_empty():
+		return false
+	var floor_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(to + Vector3.UP * 1.0, to + Vector3.DOWN * 1.5, 1))
+	if floor_hit.is_empty():
+		return false
+	var rise: float = floor_hit.position.y - global_position.y
+	if rise > 0.45 or rise < -0.8:
+		return false
+	global_position = Vector3(to.x, floor_hit.position.y, to.z)
+	velocity.y = 0.0
+	return true

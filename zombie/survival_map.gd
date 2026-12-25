@@ -1,11 +1,18 @@
 extends Control
-# The map you carry in an outbreak: a small one in the corner, and all of it on the map key. The plan is
-# read off the ground itself, a cell at a time, so it needs no drawing for any arena: floor, roofed
-# places, walls. On it: you and your team, what you have found, supplies that have come down, the
-# errand, where to rally. The dead are never pointed at; where there are many of them it is darker red.
+# The map and compass of both swarm modes (zombie_director.gd, invasion.gd): a small map in the corner,
+# all of it on the map key, and a compass along the bottom. The plan is read off the ground itself, a
+# cell at a time, so it needs no drawing for any arena: floor, roofed places, walls, toxic water. On it:
+# you and your team, every living enemy (clumped where they are thick), every pickup lying about,
+# supplies that have come down, the errand and where to rally.
+#
+# The director gives: game, rally, wave, phase, down, active, map_enemies() -> [[position, tough]] and
+# map_supplies() -> [node].
 const CELLS := 150           # the longest side
 const PER_FRAME := 260
-const FOUND := 15.0          # how close you have to come to a cache to have it marked
+const CLUMP := 7.0           # metres: enemies closer than this are one mark
+const CLUMPED := 4           # once there are this many of them
+const COMPASS := 210.0       # half the compass's width in pixels
+const SWEEP := 1.9           # radians either side of where you look that fit on it
 const BONE := Color(0.9, 0.93, 0.88)
 const BLOOD := Color(1.0, 0.1, 0.16)
 const CORNER := 168.0
@@ -19,9 +26,8 @@ var picture: ImageTexture
 var row := 0                 # the next cell to read
 var ready_at := false
 var open := false
-var known := {}              # pickup node id -> true
-var heat := []               # [{at, many}] roughly where the dead are thick
-var heat_wait := 0.0
+var clock := 0.0
+var foes := []               # [[position, tough]] as of the last tick
 var levels := {}
 var font: Font
 var shape := SphereShape3D.new()
@@ -32,7 +38,7 @@ func setup(d) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shape.radius = 0.35
-	var nodes: Dictionary = director.nav.get("nodes", {})
+	var nodes: Dictionary = director.game.arena_info.get("nav_nodes", {})
 	if nodes.is_empty(): return
 	var low := Vector2(INF, INF)
 	var high := Vector2(-INF, -INF)
@@ -68,7 +74,7 @@ func _level(x: float, z: float) -> float:
 	return best
 
 func _survey() -> void:
-	var space: PhysicsDirectSpaceState3D = director.get_world_3d().direct_space_state
+	var space: PhysicsDirectSpaceState3D = director.game.get_world_3d().direct_space_state
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = shape
 	q.collision_mask = 1
@@ -89,7 +95,9 @@ func _survey() -> void:
 		if not space.intersect_shape(q, 1).is_empty(): ink = Color(0.60, 0.61, 0.55, 0.97)
 		else:
 			var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, y + 1.6, z), Vector3(x, y - 2.6, z), 1))
-			if not down.is_empty():
+			if not down.is_empty() and down.position.y < float(director.game.arena_info.get("toxic_y", -INF)):
+				ink = Color(0.12, 0.20, 0.05, 0.96)
+			elif not down.is_empty():
 				var up := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, y + 1.6, z), Vector3(x, y + 14.0, z), 1))
 				ink = Color(0.165, 0.185, 0.165, 0.95) if up.is_empty() else Color(0.285, 0.245, 0.20, 0.96)
 			else: ink = Color(0.02, 0.022, 0.03, 0.7)
@@ -97,23 +105,9 @@ func _survey() -> void:
 	if row % (wide * 12) < PER_FRAME: picture.update(plan)
 
 func tick(dt: float) -> void:
-	if plan == null: return
-	if not ready_at: _survey()
-	var me: Vector3 = director.game.player.global_position
-	for node in director.caches:
-		if is_instance_valid(node) and not known.has(node.get_instance_id()) and node.global_position.distance_to(me) < FOUND and director.line(me, node.global_position - Vector3.UP * 0.8):
-			known[node.get_instance_id()] = true
-	heat_wait -= dt
-	if heat_wait <= 0.0:
-		heat_wait = 1.6
-		heat.clear()
-		var cells := {}
-		for a in director.actors.values():
-			if not a.alive or a.state == "DORMANT": continue
-			var key := Vector2i(roundi(a.position.x / 18.0), roundi(a.position.z / 18.0))
-			cells[key] = int(cells.get(key, 0)) + 1
-		for key in cells:
-			if cells[key] >= 3: heat.append([Vector2(key) * 18.0, cells[key]])
+	clock += dt
+	if plan != null and not ready_at: _survey()
+	foes = director.map_enemies()
 	var game = director.game
 	visible = game.game_state == "playing" and not game.scoped
 	queue_redraw()
@@ -124,7 +118,9 @@ func _press(event: InputEvent) -> bool:
 	return true
 
 func _draw() -> void:
-	if plan == null or director == null or not director.active: return
+	if director == null or not director.active: return
+	if not open: _compass()
+	if plan == null: return
 	if open:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.008, 0.012, 0.72))
 		var room := size - Vector2(120, 150)
@@ -157,37 +153,95 @@ func _word(at: Vector2, text: String, big: int, color: Color, align := 0) -> voi
 	draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, big, 4, Color(0, 0, 0, color.a * 0.85))
 	draw_string(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, big, color)
 
-func _marks(put: Callable, zoom: float, frame: Rect2, full: bool) -> void:
-	for h in heat:
-		var c: Vector2 = put.call(h[0])
-		if not frame.grow(-4).has_point(c): continue
-		var much := clampf(h[1] / 14.0, 0.15, 1.0)
-		var reach := minf(16.0 * zoom, minf(minf(c.x - frame.position.x, frame.end.x - c.x), minf(c.y - frame.position.y, frame.end.y - c.y)))
-		for k in 5: draw_circle(c, reach * (1.0 - k * 0.18), Color(0.75, 0.02, 0.03, 0.075 * much + 0.02))
+# What a pickup is, for its mark: "" for nothing worth pointing at.
+func kind_of(kind: String) -> String:
+	if kind in ["health", "tonic"]: return "health"
+	if kind in ["ammo", "energy"]: return "ammo"
+	if kind in ["fury", "leap", "flak"]: return "power"
+	if director.game.WEAPON_KINDS.has(kind) or kind == "portal": return "gun"
+	return ""
+
+const TONES := {"health": Color(0.35, 1.0, 0.5), "ammo": Color(0.4, 0.85, 1.0), "power": Color(0.85, 0.5, 1.0), "gun": Color(1.0, 0.8, 0.3)}
+
+func _icon(p: Vector2, what: String, size_of := 1.0) -> void:
+	var tone: Color = TONES[what]
+	var r := 4.5 * size_of
+	draw_circle(p, r + 1.5, Color(0, 0, 0, 0.7))
+	match what:
+		"health":
+			draw_rect(Rect2(p - Vector2(r, r * 0.32), Vector2(r * 2, r * 0.64)), tone)
+			draw_rect(Rect2(p - Vector2(r * 0.32, r), Vector2(r * 0.64, r * 2)), tone)
+		"ammo":
+			for k in 3: draw_rect(Rect2(p + Vector2((k - 1) * r * 0.66 - r * 0.22, -r * 0.8), Vector2(r * 0.44, r * 1.6)), tone)
+		"power":
+			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), tone)
+		"gun":
+			draw_rect(Rect2(p - Vector2(r, r * 0.6), Vector2(r * 2, r * 0.7)), tone)
+			draw_rect(Rect2(p - Vector2(r, r * 0.1), Vector2(r * 0.6, r * 0.9)), tone)
+
+# Pickups lying ready: [[position, what]].
+func _lying() -> Array:
 	var game = director.game
+	var out := []
 	for i in game.pickup_nodes.size():
 		var node = game.pickup_nodes[i]
-		if not is_instance_valid(node) or i >= game.pickups.size(): continue
-		var drop: bool = node in director.drops and not node in director.caches
-		if not drop and not known.has(node.get_instance_id()): continue
+		if not is_instance_valid(node) or i >= game.pickups.size() or not node.visible: continue
+		var what := kind_of(game.pickups[i].kind)
+		if what != "": out.append([node.global_position, what])
+	return out
+
+# Enemies gathered into clumps: [[centre, how many, any tough one]].
+func _clumps(wide_of: float) -> Array:
+	var cells := {}
+	for foe in foes:
+		var at: Vector3 = foe[0]
+		var key := Vector2i(floori(at.x / wide_of), floori(at.z / wide_of))
+		if not cells.has(key): cells[key] = []
+		cells[key].append(foe)
+	var out := []
+	for key in cells:
+		var group: Array = cells[key]
+		if group.size() < CLUMPED:
+			for foe in group: out.append([foe[0], 1, foe[1]])
+			continue
+		var centre := Vector3.ZERO
+		var tough := false
+		for foe in group:
+			centre += foe[0]
+			tough = tough or foe[1]
+		out.append([centre / group.size(), group.size(), tough])
+	return out
+
+func _marks(put: Callable, zoom: float, frame: Rect2, full: bool) -> void:
+	var game = director.game
+	for thing in _lying():
+		var p: Vector2 = put.call(Vector2(thing[0].x, thing[0].z))
+		if frame.grow(-3).has_point(p): _icon(p, thing[1])
+	for node in director.map_supplies():
+		if not is_instance_valid(node) or not node.visible: continue
 		var p: Vector2 = put.call(Vector2(node.global_position.x, node.global_position.z))
-		if not frame.has_point(p): continue
-		var there: bool = node.visible
-		var tone := (Color(0.35, 1.0, 0.5) if game.pickups[i].kind == "health" else Color(1.0, 0.8, 0.3)) if there else Color(0.5, 0.5, 0.5, 0.5)
-		if game.pickups[i].kind == "health":
-			draw_rect(Rect2(p - Vector2(5, 1.6), Vector2(10, 3.2)), tone)
-			draw_rect(Rect2(p - Vector2(1.6, 5), Vector2(3.2, 10)), tone)
-		else: draw_rect(Rect2(p - Vector2(3.5, 3.5), Vector2(7, 7)), tone)
+		if frame.grow(-3).has_point(p): draw_arc(p, 8.0 + absf(sin(clock * 3.0)) * 2.0, 0, TAU, 18, Color(BONE, 0.85), 1.5)
+	for clump in _clumps(CLUMP):
+		var p: Vector2 = put.call(Vector2(clump[0].x, clump[0].z))
+		if not frame.grow(-3).has_point(p): continue
+		if clump[1] == 1:
+			draw_circle(p, 4.5 if clump[2] else 3.2, Color(0, 0, 0, 0.75))
+			draw_circle(p, 3.4 if clump[2] else 2.2, Color(1.0, 0.55, 0.1) if clump[2] else BLOOD)
+		else:
+			var r := minf(11.0, 5.0 + clump[1] * 0.45)
+			draw_circle(p, r, Color(0.75, 0.02, 0.04, 0.85))
+			draw_arc(p, r, 0, TAU, 18, Color(1.0, 0.55, 0.1) if clump[2] else Color(0, 0, 0, 0.8), 1.5)
+			_word(p + Vector2(0, 3.5), str(clump[1]), 10, BONE, 1)
 	var r: Vector2 = put.call(Vector2(director.rally.x, director.rally.z))
 	if frame.has_point(r):
 		draw_arc(r, 7.0, 0, TAU, 20, Color(BONE, 0.7), 1.5)
 		if full: _word(r + Vector2(0, -11), "RALLY", 11, Color(BONE, 0.7), 1)
-	var task = director.task
+	var task = director.get("task")
 	if task != null and task.state == 1:
 		var tone: Color = task.KINDS[task.kind].color
 		var t: Vector2 = put.call(Vector2(task.at.x, task.at.z))
 		var held := t.clamp(frame.position + Vector2(8, 8), frame.end - Vector2(8, 8))
-		var beat := 6.0 + 2.0 * absf(sin(director.elapsed * 3.0))
+		var beat := 6.0 + 2.0 * absf(sin(clock * 3.0))
 		draw_colored_polygon(PackedVector2Array([held + Vector2(0, -beat), held + Vector2(beat, 0), held + Vector2(0, beat), held + Vector2(-beat, 0)]), tone)
 		if full: _word(held + Vector2(0, -14), task.KINDS[task.kind].title, 13, tone, 1)
 	var mp = game.mp
@@ -198,7 +252,7 @@ func _marks(put: Callable, zoom: float, frame: Rect2, full: bool) -> void:
 		var mine: bool = id == mp.me()
 		var down: bool = director.down if mine else (mp.peers.has(id) and mp.peers[id].get("down", false))
 		var tone: Color = BLOOD if down else Color(0.75, 1.0, 0.3) if mine else mp.color_of(id)
-		if down: draw_arc(p, 9.0 + 3.0 * absf(sin(director.elapsed * 4.0)), 0, TAU, 20, BLOOD, 2.0)
+		if down: draw_arc(p, 9.0 + 3.0 * absf(sin(clock * 4.0)), 0, TAU, 20, BLOOD, 2.0)
 		var ahead: Vector3 = -(game.camera if mine else body).global_basis.z
 		var f := Vector2(ahead.x, ahead.z).normalized()
 		var s := Vector2(-f.y, f.x)
@@ -209,8 +263,60 @@ func _legend(corner: Vector2, extent: Vector2) -> void:
 	_word(Vector2(size.x * 0.5, corner.y - 14), "%s    —    WAVE %d" % [str(preload("res://map_catalog.gd").NAMES[director.game.arena_choice]).to_upper(), director.wave], 20, BONE, 1)
 	var y := corner.y + extent.y + 22
 	var x := corner.x
-	for item in [["HEALTH", Color(0.35, 1.0, 0.5)], ["SUPPLIES", Color(1.0, 0.8, 0.3)], ["MANY OF THEM", Color(0.9, 0.1, 0.1)], ["UNDER A ROOF", Color(0.45, 0.39, 0.32)]]:
+	for item in [["ENEMY", BLOOD], ["HEALTH", TONES.health], ["WEAPON", TONES.gun], ["AMMO", TONES.ammo], ["POWER-UP", TONES.power], ["UNDER A ROOF", Color(0.45, 0.39, 0.32)], ["TOXIC", Color(0.3, 0.55, 0.1)]]:
 		draw_rect(Rect2(x, y - 9, 10, 10), item[1])
 		_word(Vector2(x + 16, y), item[0], 12, Color(BONE, 0.75))
 		x += 36 + font.get_string_size(item[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 	_word(Vector2(corner.x + extent.x, y), "[%s] CLOSE" % director.game.settings.key_name("map"), 12, Color(BONE, 0.6), 2)
+
+# Along the bottom: which way is which, where they are thickest near you, and the few things worth
+# walking to. Anything behind you sits at whichever end is the shorter turn.
+func _compass() -> void:
+	var game = director.game
+	var me: Vector3 = game.player.global_position
+	var ahead: Vector3 = -game.camera.global_basis.z
+	var heading := atan2(ahead.x, -ahead.z)
+	var middle := Vector2(size.x * 0.5, size.y - 46.0)
+	draw_rect(Rect2(middle - Vector2(COMPASS + 8, 9), Vector2(COMPASS * 2 + 16, 18)), Color(0.012, 0.01, 0.014, 0.6))
+	draw_line(middle + Vector2(0, -12), middle + Vector2(0, -7), BONE, 2.0)
+	for k in 8:
+		var off := wrapf(k * PI / 4 - heading, -PI, PI)
+		if absf(off) > SWEEP: continue
+		var x := middle.x + off / SWEEP * COMPASS
+		if k % 2 == 0: _word(Vector2(x, middle.y + 5), ["N", "E", "S", "W"][k / 2], 13, BONE, 1)
+		else: draw_line(Vector2(x, middle.y - 4), Vector2(x, middle.y + 4), Color(BONE, 0.4), 1.0)
+	var resting: bool = director.phase in ["prep", "break", "ready", "opening"]
+	# The thickest knots near you, worst first.
+	var near := []
+	for clump in _clumps(14.0):
+		var gap := Vector2(clump[0].x - me.x, clump[0].z - me.z).length()
+		if gap < 70.0: near.append([clump[1] * 20.0 - gap, clump, gap])
+	near.sort_custom(func(a, b): return a[0] > b[0])
+	for i in mini(4, near.size()):
+		var clump: Array = near[i][1]
+		var p := _on_compass(clump[0], me, heading, middle) + Vector2(0, -15)
+		var tone := Color(1.0, 0.55, 0.1) if clump[2] else BLOOD
+		draw_colored_polygon(PackedVector2Array([p + Vector2(-5, -5), p + Vector2(5, -5), p + Vector2(0, 4)]), tone)
+		if clump[1] > 1: _word(p + Vector2(0, -8), str(clump[1]), 11, tone, 1)
+	# Of each sort, only the nearest.
+	var best := {}
+	for thing in _lying():
+		var what: String = thing[1]
+		if what == "gun" and not resting and game.owned.size() > 2: continue
+		var gap: float = thing[0].distance_to(me)
+		if not best.has(what) or gap < best[what][1]: best[what] = [thing[0], gap]
+	for node in director.map_supplies():
+		if is_instance_valid(node) and node.visible:
+			var gap: float = node.global_position.distance_to(me)
+			if not best.has("supply") or gap < best.supply[1]: best.supply = [node.global_position, gap]
+	for what in best:
+		var p := _on_compass(best[what][0], me, heading, middle) + Vector2(0, 16)
+		var tone: Color = BONE if what == "supply" else TONES[what]
+		if what == "supply": draw_arc(p, 6.0, 0, TAU, 16, tone, 2.0)
+		else: _icon(p, what, 1.1)
+		if resting or (what == "health" and game.health < 60):
+			_word(p + Vector2(0, 17), "%d M" % roundi(best[what][1]), 10, tone, 1)
+
+func _on_compass(at: Vector3, me: Vector3, heading: float, middle: Vector2) -> Vector2:
+	var off := wrapf(atan2(at.x - me.x, -(at.z - me.z)) - heading, -PI, PI)
+	return middle + Vector2(clampf(off / SWEEP, -1.0, 1.0) * COMPASS, 0)

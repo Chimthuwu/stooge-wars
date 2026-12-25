@@ -13,6 +13,8 @@ extends Node
 const Navigation := preload("res://arena_navigation.gd")
 const Population := preload("res://swarm/population.gd")
 const Loot := preload("res://swarm/loot.gd")
+const Rally := preload("res://swarm/rally.gd")
+const Chart := preload("res://zombie/survival_map.gd")
 const HogFolk := preload("res://swarm/hog_folk.gd")
 const MAPS := {
 	MapCatalog.FOGBOUND: "MOTEL AND PIER",
@@ -73,7 +75,11 @@ var phase := "ready"        # ready (before wave 1), fight, break
 var phase_left := 0.0
 var spawn_left := 0.0
 var wave_mix: Array = []
-var saddled := false          # "saddle up" has been shouted this wave
+var saddled := false
+var rush := 0                 # how many of this wave's first rush are still to come
+var rally := Vector3.ZERO     # where the players stand and the swarm closes in
+var chart                     # the map and compass
+var _bitten := 0              # when a bite last landed (ms)          # "saddle up" has been shouted this wave
 var aliens: Array = []
 var kills := 0
 var deaths := 0
@@ -108,8 +114,14 @@ var seen_dead := {}        # client: net ids whose death I have already played
 
 func begin() -> void:
 	stop()
-	active = true
 	armed = false
+	# No bots in a swarm, however the match was started (a map already built may have them standing).
+	if not game.mp.bots.is_empty():
+		if saved_bots < 0:
+			saved_bots = game.mp.bot_count
+		game.mp.bot_count = 0
+		game.mp.refresh()
+	active = true
 	wave = 0
 	kills = 0
 	deaths = 0
@@ -133,6 +145,12 @@ func begin() -> void:
 	if not mirrored:
 		_graph()
 		_bake_paths()
+	rally = Rally.point(game)
+	Rally.place(game, rally)
+	if is_instance_valid(game.hud_ui):
+		chart = Chart.new()
+		game.hud_ui.add_child(chart)
+		chart.setup(self)
 	if is_instance_valid(game.hud_ui):
 		game.hud_ui.announce("HOGPOCALYPSE NOW!" if hogs() else "ALIEN INVASION", true)
 	game._feedback("SOMEBODY RANG THE SUPPER BELL — HOLD OUT" if hogs() else "THEY ARE COMING — HOLD OUT", 3.0, 3)
@@ -144,7 +162,52 @@ func hogs() -> bool:
 func kind_of(name: String) -> Dictionary:
 	return HogFolk.info(name) if HogFolk.KINDS.has(name) else KINDS[name]
 
+var _turn := 0
+var grid_wait := 0.0
+var _grid := {}
+
+func _rebuild_grid() -> void:
+	_grid.clear()
+	for alien in aliens:
+		if is_instance_valid(alien) and alien.alive and not alien.mounted:
+			var key := Vector2i(floori(alien.position.x / 3.0), floori(alien.position.z / 3.0))
+			if not _grid.has(key):
+				_grid[key] = []
+			_grid[key].append(alien)
+
+## The shove that keeps a crowd from standing in one another, without their bodies colliding.
+func separation(a: InvasionAlien) -> Vector3:
+	var key := Vector2i(floori(a.position.x / 3.0), floori(a.position.z / 3.0))
+	var push := Vector3.ZERO
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			for other in _grid.get(key + Vector2i(dx, dz), []):
+				if other == a or not is_instance_valid(other) or not other.alive:
+					continue
+				var d: Vector3 = a.position - other.position
+				d.y = 0.0
+				var gap := d.length()
+				var room: float = float(a.kind.radius) + float(other.kind.radius) + 0.25
+				if gap < room and gap > 0.001:
+					push += d / gap * (room - gap) / room
+	return push.limit_length(1.0)
+
+# For the map and compass (zombie/survival_map.gd).
+func map_enemies() -> Array:
+	var out := []
+	for alien in aliens:
+		if is_instance_valid(alien) and alien.alive and not alien.mounted:
+			out.append([alien.global_position, alien.kind.get("heavy", false)])
+	return out
+
+# The packs put down between waves.
+func map_supplies() -> Array:
+	return loot.lying.map(func(drop): return drop.node) if loot and phase == "break" else []
+
 func stop() -> void:
+	if is_instance_valid(chart):
+		chart.queue_free()
+	chart = null
 	if loot: loot.clear()
 	loot = null
 	active = false
@@ -381,6 +444,7 @@ func tick(delta: float) -> void:
 		return
 	grace = maxf(0, grace - delta)
 	if loot: loot.tick(delta)
+	if is_instance_valid(chart): chart.tick(delta)
 	if phase == "break" and supplied != wave:
 		supplied = wave
 		_resupply()
@@ -407,6 +471,11 @@ func tick(delta: float) -> void:
 				alien.target_id = _pick_target()
 				if alien.target_id != 0 and not fields.has(alien.target_id):
 					field_left = 0.0
+	_turn += 1
+	grid_wait -= delta
+	if grid_wait <= 0.0:
+		grid_wait = 0.2
+		_rebuild_grid()
 	for alien in aliens:
 		if alien.alive and alien.global_position.y < game.void_y:
 			# Requeue a fall without giving the player a kill or losing a wave slot.
@@ -418,7 +487,13 @@ func tick(delta: float) -> void:
 				wave_mix.append(alien.kind.id)
 			to_spawn += 1
 			continue
-		alien.step(delta)
+		# Those further off take their turn every second, third or fourth tick and coast between.
+		var share := 1 if not alien.alive or alien.mounted or alien.mode == "attack" or alien.far < 10.0 else 2 if alien.far < 20.0 else 3 if alien.far < 36.0 else 4
+		if share > 1 and (_turn + alien.get_index()) % share != 0:
+			alien.coast(delta)
+		else:
+			alien.step(delta + alien.idle_since)
+			alien.idle_since = 0.0
 	if not down:
 		_cover_high_ground(delta)
 	match phase:
@@ -429,8 +504,12 @@ func tick(delta: float) -> void:
 		"fight":
 			spawn_left -= delta
 			if to_spawn > 0 and spawn_left <= 0.0 and alive_count() < live_cap:
-				# A bigger wave comes in faster, or a big map would take all night to fill.
-				spawn_left = maxf(0.35, 1.2 - wave * 0.07) / maxf(1.0, Population.size(game.arena_choice) * _people())
+				# The wave opens with a rush, then keeps the pressure on by replacing the fallen.
+				if rush > 0:
+					rush -= 1
+					spawn_left = 0.06
+				else:
+					spawn_left = maxf(0.12, 0.5 - wave * 0.04) / maxf(1.0, Population.size(game.arena_choice) * _people())
 				_spawn_one()
 			if to_spawn == 0 and alive_count() == 0:
 				phase = "break"
@@ -521,7 +600,8 @@ func _start_wave() -> void:
 	phase = "fight"
 	to_spawn = wave_size(wave)
 	live_cap = at_once(wave)
-	spawn_left = 0.5
+	spawn_left = 0.3
+	rush = live_cap * 2 / 3
 	saddled = false
 	wave_mix = roster.wave(wave, to_spawn)
 	if is_instance_valid(game.hud_ui):
@@ -538,10 +618,10 @@ func _people() -> int:
 	return n
 
 func wave_size(n: int) -> int:
-	return Population.wave(6.0 + 3.0 * n, game.arena_choice, _people())
+	return Population.wave((20.0 + 8.0 * n + 0.6 * n * n) * [1.0, 1.3, 1.65][difficulty], game.arena_choice, _people())
 
 func at_once(n: int) -> int:
-	return Population.at_once(mini(8 + n * 2, 30), game.arena_choice, _people(), Population.ALIENS_AT_ONCE)
+	return Population.at_once(mini(22 + n * 6, 70), game.arena_choice, _people(), Population.ALIENS_AT_ONCE)
 
 # Between waves: the health about the map comes back, and a pack and a little more is put down nearby.
 # Pickups are each machine's own, so everyone gets theirs.
@@ -582,7 +662,8 @@ func _spawn_one() -> void:
 		no_spot += 1
 		return
 	to_spawn -= 1
-	var growth := (1.0 + 0.07 * (wave - 1)) * (1.0 + 0.3 * difficulty)
+	# Later waves are harder by their numbers and who is in them, not by soaking up more fire.
+	var growth := (1.0 + 0.025 * (wave - 1)) * (1.0 + 0.15 * difficulty)
 	var quick := minf((1.0 + 0.02 * (wave - 1)) * (1.0 + 0.08 * difficulty), 1.3)
 	var kind := kind_of(kind_name)
 	if not kind.has("rides"):
@@ -657,11 +738,15 @@ func _spawn_spot(kind: Dictionary, target_id: int = 0, sector: int = -1) -> Vect
 	query.shape = shape
 	query.collision_mask = 1 | InvasionAlien.LAYER
 	var space = game.get_world_3d().direct_space_state
-	var ideal := 40.0 if game.arena_choice in [MapCatalog.YARD, MapCatalog.FOUNDRY] else 56.0
+	var ideal := 28.0 if game.arena_choice in [MapCatalog.YARD, MapCatalog.FOUNDRY] else 34.0
+	# Not where the player is looking: a body appearing in plain view breaks the spell.
+	var facing := Vector3.ZERO
+	if target_id == 0 or target_id == game.mp.me():
+		facing = -game.camera.global_transform.basis.z
 	for id in ids:
 		var point: Vector3 = nodes[id]
 		var d := Vector2(point.x-player_at.x, point.z-player_at.z).length()
-		if d < 20 or field.dist[id] > 180 and best != Vector3.INF:
+		if d < 17 or field.dist[id] > 140 and best != Vector3.INF:
 			continue
 		var value: float = randf_range(0, 22) - absf(d - ideal) - 0.22 * field.dist[id]
 		for other in aliens:
@@ -678,6 +763,8 @@ func _spawn_spot(kind: Dictionary, target_id: int = 0, sector: int = -1) -> Vect
 			continue
 		if not can_see(at + Vector3.UP, player_at):
 			value += 14
+		elif facing != Vector3.ZERO and Vector2(facing.x, facing.z).normalized().dot(Vector2(at.x - player_at.x, at.z - player_at.z).normalized()) > 0.45:
+			value -= 25
 		if value > score:
 			best = at
 			score = value
@@ -715,6 +802,12 @@ func hit_player(alien: InvasionAlien, amount: int) -> void:
 		return
 	if down or grace > 0 or not can_see(alien.global_position + Vector3.UP * minf(1.4, alien.kind.height * 0.65), game.player.global_position):
 		return
+	# A crowd cannot all get a full bite in at once: right after one lands, the next count for less.
+	var now := Time.get_ticks_msec()
+	if now - _bitten < 450:
+		amount = maxi(1, amount / 4)
+	else:
+		_bitten = now
 	game._player_damage(amount, alien.global_position, true, 0, false)
 
 ## Explosions: every living alien in the blast takes damage falling off with distance.
@@ -756,17 +849,29 @@ func _down_view(delta: float) -> void:
 	game.player.velocity = Vector3.ZERO
 
 func safer_spawn(at: Vector3) -> Vector3:
+	# Back beside the others (or at the stand), on the side with the most room.
+	var home := rally
+	for id in game.mp.peers:
+		var p: Dictionary = game.mp.peers[id]
+		if p.get("playing", false) and not p.get("down", false) and not p.get("bot", false) and int(id) != game.mp.me():
+			home = p.position
+			break
+	var points := [Rally.floor_at(game, home, home)]
+	for k in 8:
+		points.append(Rally.floor_at(game, home + Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 8.0) * 7.0, home))
+	points.append_array(game.arena_info.get("spawn_points", []))
 	var safest := at
-	var clearance := -1.0
-	for point in [at] + game.arena_info.get("spawn_points", []):
+	var score := -INF
+	for point: Vector3 in points:
 		if game.Lava.contains(game.arena_choice, point):
 			continue
-		var nearest := 45.0
+		var nearest := 14.0
 		for alien in aliens:
 			if is_instance_valid(alien) and alien.alive:
 				nearest = minf(nearest, point.distance_to(alien.global_position))
-		if nearest > clearance:
-			clearance = nearest
+		var value := nearest - 0.3 * point.distance_to(home)
+		if value > score:
+			score = value
 			safest = point
 	return safest
 

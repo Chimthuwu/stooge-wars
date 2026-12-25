@@ -2,6 +2,7 @@ extends Node3D
 ## The body of a hellhog: all built in code, nose towards -Z, hooves on y 0. The meshes are made once
 ## and shared by every hog. It reads its parent's velocity to gallop, and toss() is the goring swing.
 
+const DETAIL := 24.0    # metres within which a hog has moving parts
 const HIDE := 0      # skin and bristle
 const HORN := 1      # tusk, hoof, iron: hard and shiny
 const GLOW := 2      # eyes and the cracks in the hide
@@ -29,11 +30,17 @@ var legs: Array = []        # [hip, knee, phase, rear]
 var stride := 0.0
 var clock := 0.0
 var tossing := 0.0
+var embers := true    # hellhogs snort sparks; the bayou's hogs do not
 
 func _ready() -> void:
 	if cache.is_empty():
 		_make()
 	clock = randf() * TAU
+	# Past DETAIL metres a herd is one still mesh each: a tenth of the draw calls, and no galloping.
+	var distant := MeshInstance3D.new()
+	distant.mesh = cache["distant"]
+	distant.visibility_range_begin = DETAIL
+	add_child(distant)
 	_show(self, "trunk")
 	head = _pivot(self, Vector3(0, 0.94, -0.70))
 	_show(head, "head")
@@ -45,7 +52,8 @@ func _ready() -> void:
 		var knee := _pivot(hip, Vector3(0, -0.30, 0.10 if spec[3] else -0.03))
 		_show(knee, "shin_rear" if spec[3] else "shin_front")
 		legs.append([hip, knee, spec[2], spec[3]])
-	_breath()
+	if embers:
+		_breath()
 
 func toss() -> void:
 	tossing = 0.45
@@ -78,6 +86,7 @@ func _pivot(parent: Node3D, at: Vector3) -> Node3D:
 func _show(parent: Node3D, part: String) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = cache[part]
+	node.visibility_range_end = DETAIL
 	parent.add_child(node)
 
 # Sparks snorted out of the nose.
@@ -106,6 +115,7 @@ func _breath() -> void:
 	sparks.initial_velocity_max = 2.0
 	sparks.scale_amount_min = 0.015
 	sparks.scale_amount_max = 0.06
+	sparks.visibility_range_end = DETAIL * 0.7
 	head.add_child(sparks)
 
 # ---------------------------------------------------------------- the meshes
@@ -120,6 +130,33 @@ static func _make() -> void:
 		var tag := "rear" if rear else "front"
 		cache["thigh_" + tag] = _thigh(rng, rear)
 		cache["shin_" + tag] = _shin(rear)
+	cache["distant"] = _standing()
+
+# The whole hog at rest in one mesh, one surface to a paint.
+static func _standing() -> ArrayMesh:
+	var parts := [["trunk", Vector3.ZERO], ["head", Vector3(0, 0.94, -0.70)], ["jaw", Vector3(0, 0.78, -0.80)]]
+	for spec in [[-0.31, -0.40, false], [0.31, -0.40, false], [-0.29, 0.58, true], [0.29, 0.58, true]]:
+		var tag := "rear" if spec[2] else "front"
+		var hip := Vector3(spec[0], 0.62, spec[1])
+		parts.append(["thigh_" + tag, hip])
+		parts.append(["shin_" + tag, hip + Vector3(0, -0.30, 0.10 if spec[2] else -0.03)])
+	var whole := ArrayMesh.new()
+	for kind in 3:
+		var paint := _paint(kind)
+		var st := SurfaceTool.new()
+		var any := false
+		for part in parts:
+			var mesh: ArrayMesh = cache[part[0]]
+			for i in mesh.get_surface_count():
+				if mesh.surface_get_material(i) == paint:
+					if not any:
+						st.begin(Mesh.PRIMITIVE_TRIANGLES)
+						any = true
+					st.append_from(mesh, i, Transform3D(Basis.IDENTITY, part[1]))
+		if any:
+			st.commit(whole)
+			whole.surface_set_material(whole.get_surface_count() - 1, paint)
+	return whole
 
 static func _begin() -> Array:
 	var tools: Array = []
