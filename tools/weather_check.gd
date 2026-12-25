@@ -21,6 +21,7 @@ var maps: Array = SPOTS.keys()
 var at := -1
 var step := 0
 var waited := 0
+var since := 0    # the physics tick this map began on: the roof map is built per tick, not per frame
 var glows := []
 
 func check(ok: bool, what: String) -> void:
@@ -78,14 +79,14 @@ func _process(_delta: float) -> bool:
 		_next()
 		return false
 	if at >= maps.size():
-		return true
+		return false
 	var air = game.arena_root.get_node_or_null("DistrictWeather")
 	var map: int = maps[at]
 	var name: String = Forecast.PROFILES[map].id
 	waited += 1
 	if step == 0:
 		if air == null or not air.ready_to_rain:
-			if waited > 2000:
+			if Engine.get_physics_frames() - since > 1800:
 				check(false, "%s: weather built its roof map" % name)
 				_next()
 			return false
@@ -146,14 +147,53 @@ func _next() -> void:
 	at += 1
 	step = 0
 	waited = 0
+	since = Engine.get_physics_frames()
 	if at >= maps.size():
-		print("RESULT weather_check passed=%d failed=%d" % [passed, failed])
-		if OS.get_environment("FORCE_FAIL") == "1":
-			failed += 1
-		quit(1 if failed > 0 or passed == 0 else 0)
+		_shadow.call_deferred()
 		return
 	game.arena_choice = maps[at]
 	game.mp.bot_count = 0
 	game.game_state = "title"
 	game._build_arena()
 	game.game_state = "playing"
+
+# SHADOW FOG: on any arena, only when chosen, gone without a trace when it is not.
+func _shadow() -> void:
+	var never := true
+	for map in maps:
+		for index in 400:
+			never = never and Forecast.spell(map, 3, index) != "shadow"
+	check(never, "shadow fog never comes round in dynamic weather")
+	check(Forecast.WEATHERS[Forecast.SHADOW] == "SHADOW FOG" and Forecast.FIXED[Forecast.SHADOW] == "shadow", "it is a weather you can choose")
+	var mp = game.mp
+	mp.set_air(2, 0, false)
+	for map in [MapCatalog.BRIDGEWORKS, MapCatalog.NEON_SHORES]:
+		var label: String = MapCatalog.NAMES[map]
+		mp.env_weather = 0
+		game.arena_choice = map
+		game._build_arena()
+		for i in 20:
+			await process_frame
+		var env: Environment = game.world_environment.environment
+		var fog = game.arena_root.get_node_or_null("ShadowFog")
+		check(fog != null and not fog.on, "%s: not there until chosen" % label)
+		var before := [env.fog_density, env.adjustment_saturation, game.arena_key_light.light_energy, env.ambient_light_color]
+		mp.env_weather = Forecast.SHADOW
+		for i in 5:
+			await process_frame
+		check(fog.on and env.fog_enabled and env.fog_density >= 0.009 and is_equal_approx(env.adjustment_saturation, 0.68), "%s: the fog comes down (density %.3f)" % [label, env.fog_density])
+		check(fog.blooms != null and fog.blooms.get_child_count() > 0, "%s: its lamps bloom in it (%d)" % [label, fog.blooms.get_child_count()])
+		mp.zombie = true
+		for i in 3:
+			await process_frame
+		check(not fog.on, "%s: an outbreak keeps its own air" % label)
+		mp.zombie = false
+		for i in 3:
+			await process_frame
+		mp.env_weather = 0
+		for i in 8:
+			await process_frame
+		var after := [env.fog_density, env.adjustment_saturation, game.arena_key_light.light_energy, env.ambient_light_color]
+		check(not fog.on and absf(after[0] - before[0]) < 0.001 and is_equal_approx(after[1], before[1]) and absf(after[2] - before[2]) < 0.05 and fog.blooms == null, "%s: switched off, the arena is as it was (%s against %s)" % [label, after, before])
+	print("RESULT weather_check passed=%d failed=%d" % [passed, failed])
+	quit(1 if failed > 0 or passed == 0 else 0)

@@ -58,9 +58,7 @@ func _initialize() -> void:
 	# blank white plate in exported builds, so the two never share one, and the mounted shader is its own.
 	var billboard: ShaderMaterial = Eyes.eye(0.3).material_override
 	var mounted: ShaderMaterial = Eyes.mounted(0.3).material_override
-	var code: String = mounted.shader.code
-	_check("a mounted eye has a material and shader of its own (shared: %s)" % str(billboard == mounted or billboard.shader == mounted.shader), billboard != mounted and billboard.shader != mounted.shader)
-	_check("and that shader draws the eye itself (vertex %s, fragment %s)" % [str(code.contains("void vertex")), str(code.contains("void fragment"))], not code.contains("void vertex") and code.contains("void fragment"))
+	_check("and it keeps the turn it is given, instead of turning to the camera", mounted.get_shader_parameter("set_in") == true)
 
 func _physics_process(_d: float) -> bool:
 	if game.warming:
@@ -171,7 +169,7 @@ func _physics_process(_d: float) -> bool:
 		5:
 			if w.visions.fit != "" and frame - begun < 60 * 16:
 				return false
-			_check("  and ends by itself, leaves nothing, hurts nobody and moves nobody", w.visions.fit == "" and w.visions.figures.is_empty() and game.health == 100 and p.global_position.distance_to(stood) < 0.1)
+			_check("  and ends by itself, leaves nothing, hurts nobody and moves nobody (fit '%s', figures %d, health %d, moved %.2f)" % [w.visions.fit, w.visions.figures.size(), game.health, p.global_position.distance_to(stood)], w.visions.fit == "" and w.visions.figures.is_empty() and game.health == 100 and p.global_position.distance_to(stood) < 0.1)
 			kinds.pop_front()
 			step = 4
 			mark = frame

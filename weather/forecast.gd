@@ -6,9 +6,10 @@ extends RefCounted
 const MapCatalog := preload("res://map_catalog.gd")
 
 const TIMES := ["DYNAMIC", "MORNING", "MIDDAY", "SUNSET", "NIGHT"]
-const WEATHERS := ["DYNAMIC", "CLEAR", "OVERCAST", "RAIN", "THUNDERSTORM", "FOG"]
+const WEATHERS := ["DYNAMIC", "CLEAR", "OVERCAST", "RAIN", "THUNDERSTORM", "FOG", "SHADOW FOG"]
+const SHADOW := 6     # its own look (weather/shadow_fog.gd), on every arena; no profile's odds hold it, so DYNAMIC never brings it
 const HOURS := [0.0, 8.0, 12.5, 18.35, 23.5]
-const FIXED := ["", "clear", "overcast", "rain", "storm", "fog"]
+const FIXED := ["", "clear", "overcast", "rain", "storm", "fog", "shadow"]
 
 const DAY_SECONDS := 960.0      # one full day and night
 const SPELL := 90.0             # how long one kind of weather is scheduled for
@@ -20,6 +21,7 @@ const STATES := {
 	"overcast": [0.92, 0.0, 0.12, 0.40, 0.0], "drizzle": [0.95, 0.30, 0.25, 0.35, 0.0],
 	"rain": [1.0, 0.75, 0.30, 0.60, 0.0], "storm": [1.0, 1.0, 0.30, 1.0, 1.0],
 	"mist": [0.70, 0.0, 0.50, 0.20, 0.0], "fog": [0.65, 0.0, 1.0, 0.10, 0.0],
+	"shadow": [0.80, 0.0, 0.85, 0.12, 0.0],
 }
 
 # start: the hour a DYNAMIC match opens at. first: its opening weather. odds: what follows.

@@ -202,7 +202,7 @@ static func build(s) -> Dictionary:
 	var parts := [[Blocks, "streetscape"], [Blocks, "hotels"], [Blocks, "garage"], [Blocks, "quarantine"], [Blocks, "club"],
 		[Blocks, "lane"], [Blocks, "aquarium"], [Blocks, "park"], [Waterfront, "boardwalk"], [Waterfront, "beach"],
 		[Waterfront, "marina"], [Waterfront, "ferry"], [Blocks, "frontage"], [Detail, "pavements"], [Detail, "paint"], [Detail, "ends"],
-		[North, "drive"], [North, "gardens"], [North, "interchange"], [North, "court"], [North, "drivein"], [North, "courts"], [North, "roadside"],
+		[North, "drive"], [North, "gardens"], [North, "interchange"], [North, "court"], [North, "drivein"], [North, "courts"], [North, "roadside"], [North, "halts"],
 		[More, "upstairs"], [More, "aquarium"], [More, "seaside"]]
 	for part: Array in parts:
 		var zone := _zone(s, whole, String(part[1]).capitalize())

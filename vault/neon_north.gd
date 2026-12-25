@@ -178,6 +178,83 @@ static func bus(s, kit, at: Vector3, number: String, paint: StandardMaterial3D) 
 		s.trim(x + 5.4, x + 5.44, z + d - 0.2, z + d + 0.2, 0.6, 0.85, n.glow(s, Color("fff0cf"), 1.2))
 		s.trim(x - 5.44, x - 5.4, z + d - 0.15, z + d + 0.15, 0.6, 0.9, n.glow(s, Color("ff3a2c"), 1.0))
 
+# The stair tower up to a monorail platform: four flights folded in a lattice, open to the street at
+# the foot. `left` is its west side; it stands behind the platform, z -188 to -168.
+static func _tower(s, kit, n, left: float) -> void:
+	var cream: StandardMaterial3D = n.stucco(s, Color("f2e2c8"))
+	var iron: StandardMaterial3D = s.m(Color("2b2f3a"), 0.55, 0.45)
+	var teal: StandardMaterial3D = n.stucco(s, Color("2fbfae"))
+	var cyan: StandardMaterial3D = n.glow(s, Color("5fe8ff"), 1.6)
+	var glass: StandardMaterial3D = s.m(Color(0.6, 0.85, 0.95, 0.28), 0.1, 0.1)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for i in 4:
+		var x := left + (2.2 if i % 2 == 0 else 5.4)
+		var z0 := -171.0 if i % 2 == 0 else -185.0
+		var z1 := -185.0 if i % 2 == 0 else -171.0
+		s.flight("Platform stairs", Vector3(x, i * 6.25, z0), Vector3(x, (i + 1) * 6.25, z1), 2.8, cream)
+		var end := z1 - 3.0 if i % 2 == 0 else z1
+		s.box(left + 0.6, left + 7.0, end, end + 3.0, (i + 1) * 6.25 - 0.3, (i + 1) * 6.25, cream)
+	for x in [left + 0.3, left + 7.2]:
+		for z in [-188.0, -178.0, -168.0]:
+			s.box(x - 0.15, x + 0.15, z - 0.15, z + 0.15, 0, 27.6, iron)
+		for i in 5:
+			s.trim(x - 0.1, x + 0.1, -188, -168, i * 6.25 + 1.0, i * 6.25 + 1.15, iron)
+			s.trim(x - 0.04, x + 0.04, -188, -168, i * 6.25 + 5.9, i * 6.25 + 6.0, cyan)
+		kit.solid(Vector3(x, 14.0, -178.0), Vector3(0.1, 27.0, 20.0))
+	kit.solid(Vector3(left + 3.8, 16.5, -188.1), Vector3(7.0, 21.0, 0.1))
+	s.trim(left + 0.3, left + 7.2, -188.2, -188.0, 6.5, 26.0, glass)
+	s.box(left, left + 7.5, -188.3, -167.7, 27.6, 27.9, teal)
+
+# The stair climb as the walking graph sees it, from the street at its foot to the platform.
+static func _climb(left: float) -> Array:
+	var a := left + 2.2
+	var b := left + 5.4
+	return [Vector3(a, 0.2, -169.2), Vector3(a, 6.45, -186.4), Vector3(b, 6.45, -186.4), Vector3(b, 12.7, -169.6), Vector3(a, 12.7, -169.6), Vector3(a, 18.95, -186.4), Vector3(b, 18.95, -186.4), Vector3(b, 25.2, -169.6), Vector3(b, 25.2, -164.4)]
+
+# Another monorail station, on its own legs from x0 to x0 + 73, with the stair tower behind its east end.
+# `street` is a point of the walking graph to join it to.
+static func halt(s, kit, crowd, x0: float, name: String, colour: Color, street: Vector3) -> void:
+	var rng := rngs(int(x0) + 977)
+	var n := N()
+	var x1 := x0 + 73.4
+	var left := x1 - 9.0
+	var cream: StandardMaterial3D = n.stucco(s, Color("f2e2c8"))
+	var iron: StandardMaterial3D = s.m(Color("2b2f3a"), 0.55, 0.45)
+	var roof: StandardMaterial3D = n.stucco(s, colour)
+	var glass: StandardMaterial3D = s.m(Color(0.6, 0.85, 0.95, 0.28), 0.1, 0.1)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	s.box(x0, x1, -167.6, -161.2, 24.4, 25.0, cream)
+	s.trim(x0, x1, -161.7, -161.4, 25.0, 25.02, n.glow(s, Color("ffd36b"), 0.8))
+	for x in [x0 + 4.0, x0 + 24.0, x0 + 44.0, x0 + 58.0]:
+		s.box(x - 0.8, x + 0.8, -165.6, -164.0, 0, 24.4, cream)
+		s.box(x - 0.15, x + 0.15, -166.6, -166.3, 25, 28.4, iron)
+		s.trim(x - 0.15, x + 0.15, -167.6, -162.0, 28.2, 28.4, iron)
+		B.add_arena_fill(s.root, Vector3(x, 27.6, -164.4), Color(1.0, 0.86, 0.68), 11.0)
+	s.box(x0 + 1.0, left - 1.4, -168, -161.8, 28.4, 28.7, roof)
+	s.trim(x0 + 1.0, left - 1.4, -161.85, -161.75, 28.4, 28.7, n.glow(s, colour.lightened(0.2), 1.8))
+	s.box(x0, left - 1.4, -167.6, -167.4, 25.0, 26.1, glass)
+	for x in [x0, x1 - 0.2]:
+		s.box(x, x + 0.2, -167.6, -161.2, 25.0, 26.1, glass)
+	for i in 3:
+		var x := x0 + 9.0 + i * 20.0
+		seated_bench(s, kit, crowd, rng, Vector3(x, 25, -166.2), 0.0, 1 + i % 2)
+		Places.say(s, name, Vector3(x + 6, 27.8, -166.2), 0.0, 0.5, Color("fff6d8"))
+		person(s, crowd, rng, "phone" if i == 1 else "idle", Vector3(x + 9.0, 25, -163.4), PI)
+	_tower(s, kit, n, left)
+	Places.say(s, name, Vector3(left + 3.8, 3.6, -167.6), 0.0, 0.75, colour.lightened(0.45))
+	Places.say(s, "MONORAIL", Vector3(left + 3.8, 2.7, -167.6), 0.0, 0.5, Color("8affea"))
+	var climb := _climb(left)
+	climb.append(Vector3(x0 + 14.0, 25.2, -164.4))
+	n.path(s, [street, Vector3(left + 2.2, 0.2, -166.0), climb[0]])
+	n.path(s, climb)
+	s.pickups.append({"kind": "health", "pos": Vector3(x0 + 6.0, 25.8, -164.4)})
+	s.spots.append_array([Vector3(x0 + 30.0, 25.8, -164.0)])
+
+# The two stations at the far ends of the monorail (rail/lines.gd has the trains' side of them).
+static func halts(s, kit, crowd) -> void:
+	halt(s, kit, crowd, -213.4, "CORAL GARDENS", Color("35b85a"), Vector3(-168, 0.2, -166))
+	halt(s, kit, crowd, 167.6, "STARLITE", Color("ff5fa8"), Vector3(232, 0.2, -160))
+
 static func interchange(s, kit, crowd) -> void:
 	var rng := rngs(8802)
 	var n := N()
@@ -267,24 +344,7 @@ static func interchange(s, kit, crowd) -> void:
 		Places.say(s, "BAYSIDE", Vector3(x + 6, 27.8, -166.2), 0.0, 0.5, Color("fff6d8"))
 	for x in [-90.0, -70.0, -50.0]:
 		person(s, crowd, rng, "phone" if x == -70.0 else "idle", Vector3(x, 25, -163.4), PI)
-	# Up to it: four flights folded in a lattice tower.
-	for i in 4:
-		var x := -37.4 if i % 2 == 0 else -34.2
-		var z0 := -171.0 if i % 2 == 0 else -185.0
-		var z1 := -185.0 if i % 2 == 0 else -171.0
-		s.flight("Platform stairs", Vector3(x, i * 6.25, z0), Vector3(x, (i + 1) * 6.25, z1), 2.8, cream)
-		var end := z1 - 3.0 if i % 2 == 0 else z1
-		s.box(-39, -32.6, end, end + 3.0, (i + 1) * 6.25 - 0.3, (i + 1) * 6.25, cream)
-	for x in [-39.3, -32.4]:
-		for z in [-188.0, -178.0, -168.0]:
-			s.box(x - 0.15, x + 0.15, z - 0.15, z + 0.15, 0, 27.6, iron)
-		for i in 5:
-			s.trim(x - 0.1, x + 0.1, -188, -168, i * 6.25 + 1.0, i * 6.25 + 1.15, iron)
-			s.trim(x - 0.04, x + 0.04, -188, -168, i * 6.25 + 5.9, i * 6.25 + 6.0, cyan)
-		kit.solid(Vector3(x, 14.0, -178.0), Vector3(0.1, 27.0, 20.0))
-	kit.solid(Vector3(-35.8, 16.5, -188.1), Vector3(7.0, 21.0, 0.1))
-	s.trim(-39.3, -32.4, -188.2, -188.0, 6.5, 26.0, glass)
-	s.box(-39.6, -32.1, -188.3, -167.7, 27.6, 27.9, teal)
+	_tower(s, kit, n, -39.6)
 	Places.say(s, "MONORAIL", Vector3(-35.8, 3.6, -167.6), 0.0, 0.8, Color("8affea"))
 	n.path(s, [Vector3(-125, 0.2, -166), Vector3(-96, 0.2, -165), Vector3(-96, 0.2, -171), Vector3(-78, 0.2, -174), Vector3(-60, 0.2, -171), Vector3(-60, 0.2, -165), Vector3(-41.5, 0.2, -165), Vector3(-37.4, 0.2, -169.2)])
 	n.path(s, [Vector3(-78, 0.2, -174), Vector3(-78, 0.2, -198)])
@@ -546,8 +606,8 @@ static func gardens(s, kit, crowd) -> void:
 	for x in [-192.6, -181.4]:
 		s.box(x - 0.12, x + 0.12, -169.0, -168.8, 0, 4.2, D.iron(s))
 	s.trim(-192.6, -181.4, -168.98, -168.9, 3.0, 4.2, s.m(Color("2b1f4a")))
-	# A pergola walk along the east side, and a playground south west.
-	for i in 9:
+	# A pergola walk along the east side (it stops short of the station stair), and a playground south west.
+	for i in 4:
 		var x := -164.0 + i * 3.4
 		for z in [-181.0, -177.0]:
 			s.box(x - 0.12, x + 0.12, z - 0.12, z + 0.12, 0, 2.9, wood)
@@ -555,9 +615,9 @@ static func gardens(s, kit, crowd) -> void:
 		if i % 2 == 0:
 			n.plant(s, kit, Vector3(x, 2.95, -179), i, 0.5)
 			n.plant(s, kit, Vector3(x + 1.7, 0, -181.6), i + 1, 0.4)
-	for i in 3:
-		seated_bench(s, kit, crowd, rng, Vector3(-158.6 + i * 8.0, 0, -180.2), 0.0, 1 + i % 2)
-	stroll(s, crowd, rng, Vector3(-164, 0, -178.4), Vector3(-138, 0, -178.4))
+	for i in 2:
+		seated_bench(s, kit, crowd, rng, Vector3(-160.4 + i * 7.0, 0, -180.2), 0.0, 1 + i % 2)
+	stroll(s, crowd, rng, Vector3(-164, 0, -178.4), Vector3(-152, 0, -178.4))
 	stroll(s, crowd, rng, Vector3(-238, 0, -166), Vector3(-138, 0, -166))
 	var play := Vector3(-224, 0, -153)
 	s.trim(play.x - 10, play.x + 10, play.z - 7, play.z + 7, 0.02, 0.035, s.m(Color("d98a6a"), 0, 1))
@@ -585,7 +645,7 @@ static func gardens(s, kit, crowd) -> void:
 		kit.food("soda-bottle", spot + Vector3(-0.3, 0.05, 0.4), 0.0, 0.5)
 		person(s, crowd, rng, "idle", spot + Vector3(1.9, 0, 0.3), PI / 2)
 		person(s, crowd, rng, "idle", spot + Vector3(-1.9, 0, -0.2), -PI / 2)
-	for spot: Vector3 in [Vector3(-239, 0, -187), Vector3(-212, 0, -187), Vector3(-238, 0, -171), Vector3(-212, 0, -146), Vector3(-238, 0, -145), Vector3(-164, 0, -160), Vector3(-136.5, 0, -145), Vector3(-137, 0, -187), Vector3(-166, 0, -187), Vector3(-148, 0, -171), Vector3(-200.6, 0, -145.4)]:
+	for spot: Vector3 in [Vector3(-239, 0, -187), Vector3(-212, 0, -187), Vector3(-238, 0, -171), Vector3(-212, 0, -146), Vector3(-238, 0, -145), Vector3(-164, 0, -160), Vector3(-136.5, 0, -145), Vector3(-137, 0, -187), Vector3(-166, 0, -187), Vector3(-156, 0, -173), Vector3(-200.6, 0, -145.4)]:
 		n.palm(s, kit, spot, int(spot.x), 1.0)
 	for x in [-232.0, -206.0 + 3.0, -171.0, -146.0]:
 		lamp_post(s, Vector3(x, 0, -163), Color("ff5fa8"))

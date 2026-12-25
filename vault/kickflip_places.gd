@@ -855,16 +855,10 @@ static func plaza(s, kit, crowd) -> void:
 	B.add_detail_cylinder(s.root, "Spout", centre + Vector3.UP * 1.6, 0.35, 0.8, 3.2, stone)
 	B.add_detail_cylinder(s.root, "Bowl", centre + Vector3.UP * 3.3, 1.8, 0.6, 0.45, stone)
 	kit.solid(centre + Vector3.UP * 1.6, Vector3(1.4, 3.2, 1.4))
-	# The sculpture: a bent steel wheel on a plinth, with the eye in it.
+	# The eye on its stalk, over a plinth. Nothing frames it.
 	s.box(64, 70, 40, 46, 0, 1.4, trim)
 	s.trim(63.8, 70.2, 39.8, 46.2, 1.4, 1.5, edge)
-	for ring in 2:
-		for i in 24:
-			var a := TAU * i / 24.0
-			var r := 4.2 - ring * 0.9
-			var piece := B.add_detail(s.root, "Hoop", Vector3(67 + sin(a) * r * (1.0 - ring), 6.2 + cos(a) * r, 43 + sin(a) * r * ring), Vector3(0.5, r * TAU / 24.0 + 0.1, 0.5), s.m(Color("e8684a") if ring == 0 else Color("f2c14e"), 0.7, 0.3, 0.2))
-			piece.basis = Basis(Vector3.BACK if ring == 0 else Vector3.RIGHT, (-a if ring == 0 else a) + PI * 0.5)
-	s.box(66.7, 67.3, 42.7, 43.3, 1.4, 3.2, steel)
+	s.box(66.7, 67.3, 42.7, 43.3, 1.4, 4.9, steel)
 	# Planters with trees, benches, ledges and a street artist at work.
 	for spot in [Vector2(34, 34), Vector2(34, 72), Vector2(78, 34), Vector2(78, 70), Vector2(34, 98), Vector2(78, 98)]:
 		s.box(spot.x - 1.4, spot.x + 1.4, spot.y - 1.4, spot.y + 1.4, 0, 0.8, trim)

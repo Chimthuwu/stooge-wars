@@ -162,6 +162,13 @@ func _run() -> void:
 	await _walk("onto the stage", [Vector3(92, 0.2, 58), Vector3(92, 0.2, 50), Vector3(94.3, 1.4, 45), Vector3(94.3, 1.4, 41.5), Vector3(104, 1.4, 41.5)])
 	await _walk("hall roof stairs to the roof", [Vector3(91, 0.2, 101.6), Vector3(116, 10.7, 101.6), Vector3(118, 10.7, 96), Vector3(111, 10.7, 70)])
 
+	# The commuter line's stations: the pavement, the long flight, the landing and the platform, then back down.
+	for x: float in [-140.0, 0.0]:
+		var top := x - 6.0
+		var foot := x + 46.0
+		await _walk("station stairs up to the viaduct platform (%d)" % x, [Vector3(foot + 2.0, 0.2, 128), Vector3(foot, 0.2, 141.2), Vector3(x + 14.0, 14.2, 141.2), Vector3(top + 1.0, 23.2, 141.2), Vector3(top - 2.0, 23.2, 140.4), Vector3(top - 1.5, 23.2, 136.7), Vector3(x + 40.0, 23.2, 136.7)])
+		await _walk("station stairs back down (%d)" % x, [Vector3(x + 30.0, 23.2, 136.7), Vector3(top - 1.5, 23.2, 136.7), Vector3(top - 2.0, 23.2, 141.0), Vector3(x + 14.0, 14.2, 141.2), Vector3(foot, 0.2, 141.2), Vector3(foot + 2.0, 0.2, 124)])
+
 	# The warehouse.
 	await _walk("through the warehouse, over the pyramid", [Vector3(-24, 0.2, 63), Vector3(-80, 1.9, 63), Vector3(-142, 0.2, 63)])
 	await _walk("mezzanine stairs", [Vector3(-89, 0.2, 34), Vector3(-71, 6.2, 34), Vector3(-44, 6.2, 34)])

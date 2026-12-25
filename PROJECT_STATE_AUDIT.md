@@ -147,7 +147,11 @@ Suggested, for approval (nothing has been changed):
 
 ## 8. Journey and co-op
 
-Journey results are added when its checks finish.
+Checked 2026-12-26 before the run was stopped for low memory: `hell_check` 24/0, `journey_world_check` 52/0,
+`continuous_check` 6/0, `journey_check` 46/1 (a hallucination that did not "end by itself"; not investigated).
+`ramp_check` 783/15: all "walking back down" a jump kicker (Kickflip, Neon), a Dustbowl ramp or a Midnight
+stair. Not confirmed to be older than this session. **Not run:** journey_branches (stopped part way),
+journey_recovery, journey_spiral, hell_monkey, bug, hell_play, pickup, portal_gun, beauty, weather, arena_play.
 
 Co-op today is Swarm: Zombies (with downs, revives and a shared pool of lives) and Alien Invasion (30 s respawn), both
 host-run. There is no Journey co-op and none is built toward.
@@ -232,6 +236,16 @@ Recorded but not authorised:
 - **Complete:** Quarry, Dustbowl, Jurassic and Bridgeworks detail; Orbital; destruction on baked maps.
 - **Polish:** dim small arenas, Lowline's daylight, menu settings pages, build times.
 - **Expand:** open world, last.
+
+## Progress since the audit (2026-12-26)
+
+- **Swarm base (done, `efdeda6`):** waves sized by walkable area and players, loot drops, 20 s breaks with
+  supplies, Enter for the next wave. `swarm_check` 22/0, invasion 22/0, invasion_net 22/0, zombie_maps 153/0,
+  zombie_vice 31/0. Frame rate with the bigger waves not yet measured.
+- **The Eye:** baked maps now get the sky Eye; wall eyes use the same drawing with skin lids; the Neon Shores
+  ring, Kickflip's hoops and Orbital's turning blocks are gone. Seen in screenshots. Blackwater's horizon not done.
+- **Railways:** Neon Shores has three stations and Kickflip two, with street stairs. `rail_check` (Neon) 46/0,
+  `kickflip_walk` 62/0. Lowline and Vice still have one destination each.
 
 ## 15. Limits of this audit
 

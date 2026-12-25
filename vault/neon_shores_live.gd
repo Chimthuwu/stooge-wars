@@ -8,8 +8,6 @@ const Rail := preload("res://rail/lines.gd")
 var surge := 0.0
 var neon: ShaderMaterial      # every tube and lamp poured by the city kit
 var weather
-var pupil: MeshInstance3D
-var halo := Node3D.new()
 var foam: Array[MeshInstance3D] = []
 var fish: Array = []
 var spinners: Array[Node3D] = []
@@ -20,21 +18,6 @@ func setup():
 	Rail.install(self, game, "neon")      # the Bayside monorail: a real train, rideable (rail/)
 	water_plane(Vector3(0, SEA, 352), Vector2(1100, 400), Color("17607a"), Color("ffb58c"))
 	_foam(builder)
-	# The eye over the hotels, in its ring.
-	add_child(halo)
-	halo.position = Vector3(0, 66, -74)
-	var hull = builder.create_material(Color("26324c"), 0.42, 0.45)
-	var iris = builder.create_material(Color("42ddc4"), 0, 1, Color("2ce6b9"), 1.2)
-	for i in 48:
-		var a := TAU * i / 48
-		var arm := Vector3(sin(a), cos(a), 0)
-		builder.add_detail(halo, "Segment", arm * 18, Vector3(2.3, 3.0, 2), hull, Vector3(0, 0, -a))
-		builder.add_detail(halo, "Slit", arm * 16.2, Vector3(1.9, 0.4, 2.3), iris, Vector3(0, 0, -a))
-		if i % 3 == 0:
-			builder.add_detail(halo, "Spine", arm * 22, Vector3(0.6, 8, 0.7), hull, Vector3(0, 0, -a))
-	preload("res://arena_site.gd").join_static(halo)
-	eye(halo.position, 29, Color("2effba"))
-	pupil = eyes.back()
 	eye(Vector3(64, 7.2, 88.6), 3.0, Color("ff5070"))
 	_fish(builder)
 	_club(builder)
@@ -194,8 +177,6 @@ func _process(delta):
 		neon.set_shader_parameter("level", lerpf(0.28, 1.0, weather.look.get("dark", 1.0)))
 	super(delta)
 	var t: float = game.mp.match_clock
-	halo.rotation.z = t * 0.065
-	pupil.material_override.set_shader_parameter("open", smoothstep(0, 0.5, absf(fposmod(t, 13) - 6.5)))
 	water_shader.set_shader_parameter("clock", t)
 	water_shader.set_shader_parameter("beacon", Vector3(0, 14, 520))
 	water_shader.set_shader_parameter("strength", 1.0)

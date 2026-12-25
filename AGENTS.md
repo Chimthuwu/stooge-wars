@@ -116,6 +116,12 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - The beach dips under the sea; wading is allowed and below y -2 puts you back on the boardwalk.
 - Check it with `tools/neon_walk_check.gd` (every interior, stair, roof and dock on foot, then a car down the through routes).
 
+**Bayou Butchery** (map 18, `vault/bayou_butchery.gd`, `RUNTIME := true`) is a Louisiana swamp horror arena with vehicles.
+- `bayou_poopies.gd` is the central restaurant and hog farm (the parody name is the one `BRAND` constant), `bayou_places.gd` the homestead, processing barn, chapel, fishing camp, levee and roadside, `bayou_flora.gd` the swamp, `bayou_butchery_live.gd` air, lamps and sound. Portraits come from `tools/make_bayou_art.py`.
+- The hogfolk hunt people to cook them. Keep all of it non-sexual.
+- Trees keep off dry ground, boardwalks and the levee top (`_room`). Check with `ONLY=18` `tools/arena_check.gd`.
+- Not built yet: the airboats are scenery, and there are no alligators, generator or flood.
+
 **Sky and horizon** (every outdoor arena) is `horizon/`. See [docs/horizon/README.md](docs/horizon/README.md).
 - Each map's sky, far scenery (ranges, coasts, a far city, works, islands) and background life (aircraft, ships, trains, birds, searchlights) are a profile in `horizon/profiles.gd`. `sky/air.gd` attaches them one frame after the arena is built.
 - `horizon/sky.gdshader` is the one sky, and `weather/district_weather.gd` and `dustbowl_sky.gd` drive it. Haze over the far world is the place's own `clear` distance, not the arena's fog.
@@ -154,6 +160,8 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - Cosmetic only: keep it away from movement, vehicles and weapons.
 - The maps already have more lamps than the renderer shows at once, so add map lighting as spot lights.
 - Check with `tools/weather_check.gd`; look with `tools/weather_shot.gd` (always with `--screen 1`).
+
+**SHADOW FOG** (`weather/shadow_fog.gd`) is a WEATHER choice on every arena: Fogbound's air, thinner on big maps, lamps blooming warm. It is never in DYNAMIC and never in an outbreak; don't add it to a profile's odds or to zombie dressing.
 
 ### Open worlds: City to Moon and Crawling Out of Hell (first slice)
 
@@ -289,7 +297,7 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 
 ## Railways
 
-- [docs/rail/RAIL.md](docs/rail/RAIL.md): rideable trains in `rail/`. Neon Shores (Bayside monorail) and Kickflip District (Canal Line) run a real three-car train on a schedule taken from the match clock, with stops, doors, seats you can sit in, platforms and sound. Lowline's cellar shuttle is fitted out with `rail/fitout.gd`; Vice's metro is untouched. Redline, Midnight and Jurassic have no rideable train yet. Check: `tools/rail_check.gd`.
+- [docs/rail/RAIL.md](docs/rail/RAIL.md): rideable trains in `rail/`. Neon Shores (Bayside monorail) and Kickflip District (Canal Line) run a real three-car train on a schedule taken from the match clock, with stops, doors, seats you can sit in, platforms and sound. Neon Shores has three stations and Kickflip two, each with stairs from the street; keep them reachable on foot. Lowline's cellar shuttle is fitted out with `rail/fitout.gd`; Vice's metro is untouched. Redline, Midnight and Jurassic have no rideable train yet. Check: `tools/rail_check.gd`.
 
 ## Zombie Apocalypse
 

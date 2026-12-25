@@ -68,29 +68,6 @@ void fragment() {
 }
 """
 
-# The same eye set into a figure's face: the same fragment, with no billboard vertex, so it keeps the
-# rotation it was given. Its own constant rather than a slice of BILLBOARD: a fresh checkout has CRLF
-# line endings (`core.autocrlf`), so a slice cut on a "\n" needle found nothing there, the shader was
-# left without a fragment, and every published build drew a white plate where the face should be.
-const MOUNTED_CODE := """
-shader_type spatial;
-render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never, blend_mix;
-uniform float open = 1.0;
-uniform vec2 gaze = vec2(0.0);
-uniform float dilate = 0.4;
-uniform vec3 iris : source_color = vec3(0.55, 0.9, 0.75);
-uniform vec3 lid : source_color = vec3(0.07, 0.035, 0.1);
-uniform float glow = 1.0;
-%s
-void fragment() {
-	vec2 p = UV * 2.0 - 1.0;
-	p.y = -p.y;
-	vec4 made = draw_eye(p, open, gaze, dilate, iris, lid, TIME);
-	ALBEDO = made.rgb * glow;
-	ALPHA = made.a;
-}
-"""
-
 const SIGIL := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
@@ -199,28 +176,6 @@ static func eye(wide: float, iris: Color = Color(0.55, 0.9, 0.75), open: float =
 	node.custom_aabb = AABB(Vector3.ONE * -0.75, Vector3.ONE * 1.5)
 	return node
 
-# An eye set into a surface: faces its own +z, does not turn. Set its transform, then scale by `wide`.
-static func mounted(wide: float, iris: Color = Color(0.55, 0.9, 0.75), open: float = 1.0) -> MeshInstance3D:
-	# A material of its own, built with this shader from the start: swapping the shader on an eye already
-	# made came through as a blank white plate in exported builds, whatever the material said it held.
-	var material := ShaderMaterial.new()
-	material.shader = _shader("mounted", MOUNTED_CODE % EYE_CODE)
-	material.set_shader_parameter("iris", iris)
-	material.set_shader_parameter("open", open)
-	material.set_shader_parameter("lid", Color(0.055, 0.03, 0.07))
-	material.set_shader_parameter("glow", 1.0)
-	material.set_shader_parameter("dilate", 0.4)
-	material.set_shader_parameter("gaze", Vector2.ZERO)
-	var node := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE
-	node.mesh = quad
-	node.scale = Vector3.ONE * wide
-	node.material_override = material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.custom_aabb = AABB(Vector3.ONE * -0.75, Vector3.ONE * 1.5)
-	return node
-
 # The eye of something in the sky. Not a drawing of an eye: a wet ball seen through a gap in the storm.
 # The ball is worked out as a sphere, so the iris turns on it and foreshortens as it looks about; the iris
 # sits behind a clear dome (its floor shifts against its rim) and always fits inside the opening; the lids
@@ -235,6 +190,10 @@ uniform float dilate = 0.4;
 uniform vec3 iris : source_color = vec3(0.55, 0.95, 0.8);
 uniform float glow = 1.0;
 uniform bool set_in = false;     // held in something built: it keeps its own turn, and has no lids of cloud
+uniform bool fleshed = false;    // on a bare wall: it brings its own lids of flesh
+uniform float fill = 2.5;        // how much of the quad the eye leaves round itself
+uniform float day = 0.0;         // 1 in a bright sky: the cloud about it is paler and thinner, not a hole
+uniform vec3 lid : source_color = vec3(0.07, 0.035, 0.1);   // the flesh of a wall eye's lids
 %s
 float fbm(vec2 q) {
 	float v = 0.0; float a = 0.5;
@@ -257,7 +216,7 @@ void vertex() {
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	p.y = -p.y;
-	vec2 q = p * 2.5;
+	vec2 q = p * fill;
 	float t = TIME;
 	// The lids' edges, made a little ragged so nothing is a clean curve.
 	float rag = (fbm(vec2(q.x * 5.0, 2.0)) - 0.5) * 0.045;
@@ -354,10 +313,34 @@ void fragment() {
 	torn *= smoothstep(1.0, 0.62, length(p));                          // never as far as the quad's edge
 	float cover = max(torn * (0.62 + 0.38 * smoothstep(0.62, 0.0, off)), smoothstep(0.30, 0.05, off));
 
+	// By day the folds are lit from the whole sky and fade into it sooner; the ball stays as it is.
+	flesh = mix(flesh, vec3(0.36, 0.40, 0.52) * (0.55 + 0.7 * lit) * (1.0 - 0.45 * max(crease1, crease2)), day * smoothstep(0.02, 0.22, off));
+	cover *= mix(1.0, 0.35 + 0.65 * smoothstep(0.30, 0.05, off), day);
 	vec3 colour = mix(flesh * cover, ball, inside);
 	ALBEDO = colour * glow;
 	ALPHA = mix(cover, 1.0, inside);
-	if (set_in) {
+	if (set_in && fleshed) {
+		// Skin, not storm: two lids in the eye's own almond, with lashes, readable open or shut.
+		float across = clamp(abs(q.x) / 1.22, 0.0, 1.0);
+		float tall = (q.y > seam ? 0.80 : 0.68) * pow(max(0.0, 1.0 - across * across), 0.8) + 0.04;
+		float hide = smoothstep(0.05, -0.05, abs(q.y - seam * 0.5) - tall + (0.5 - cloud) * 0.06) * step(across, 0.999);
+		vec3 lids = mix(vec3(0.15, 0.11, 0.15), vec3(0.50, 0.40, 0.42), clamp(lit * 0.6 + cloud * 0.4, 0.0, 1.0)) + lid * 0.2;
+		lids *= 0.55 + 0.65 * sqrt(max(0.0, 1.0 - across * across - pow((q.y - seam * 0.5) / 0.95, 2.0)));   // the ball under them
+		lids *= 1.0 + 0.22 * smoothstep(-0.2, 0.45, q.y);                                             // lit from above
+		float fold = seam + 0.56 * (1.0 - across * across) + max(0.0, top - seam) * 0.35;
+		lids *= 1.0 - 0.55 * smoothstep(0.05, 0.005, abs(q.y - fold)) * step(across, 0.9);
+		lids = mix(lids, vec3(0.45, 0.14, 0.14), smoothstep(0.045, 0.008, off) * open);                // the wet rim
+		lids *= 1.0 - 0.75 * smoothstep(0.035, 0.008, abs(q.y - top)) * (1.0 - open) * step(abs(q.x), 1.0);
+		// Lashes: down over the lower lid when shut, up and out from the upper when open.
+		float away = (q.y - top) * mix(-1.0, 1.0, open);
+		float reach_to = 0.21 * (1.0 - across) * (0.55 + 0.9 * eye_noise(vec2(q.x * 17.0, 3.0))) + 0.02;
+		float along = away / reach_to;
+		float strand_at = abs(fract((q.x + sign(q.x) * away * 0.55) * 11.0) - 0.5);
+		float lash = step(0.0, along) * step(along, 1.0) * step(abs(q.x), 0.98) * smoothstep(0.24 * (1.0 - along) + 0.02, 0.0, strand_at);
+		ALBEDO = mix(lids * hide, ball, inside) * glow;
+		ALBEDO = mix(ALBEDO, vec3(0.015, 0.008, 0.012), lash * 0.95);
+		ALPHA = max(max(hide, inside), lash);
+	} else if (set_in) {
 		// Shut, the lid is the dark of the socket.
 		float hollow = smoothstep(1.06, 1.0, length(q * vec2(1.0, 1.55)));
 		ALBEDO = mix(vec3(0.012, 0.008, 0.016) * hollow, ball, inside) * glow;
@@ -376,6 +359,12 @@ static func celestial(wide: float, iris: Color = Color(0.55, 0.95, 0.8), open: f
 	body.set_shader_parameter("glow", 1.0)
 	body.set_shader_parameter("dilate", 0.4)
 	body.set_shader_parameter("gaze", Vector2.ZERO)
+	# Every uniform is set here: one left to the shader's default has come through white in an export.
+	body.set_shader_parameter("set_in", false)
+	body.set_shader_parameter("fleshed", false)
+	body.set_shader_parameter("fill", 2.5)
+	body.set_shader_parameter("day", 0.0)
+	body.set_shader_parameter("lid", Color(0.055, 0.03, 0.07))
 	var node := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
@@ -384,6 +373,16 @@ static func celestial(wide: float, iris: Color = Color(0.55, 0.95, 0.8), open: f
 	node.material_override = body
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.custom_aabb = AABB(Vector3.ONE * -0.75, Vector3.ONE * 1.5)
+	return node
+
+# An eye set into a surface: faces its own +z, does not turn. Set its transform, then scale by `wide`.
+# It is the sky's eye at wall size, in lids of its own flesh. The quad is the eye and its lids, `wide` across.
+static func mounted(wide: float, iris: Color = Color(0.55, 0.9, 0.75), open: float = 1.0) -> MeshInstance3D:
+	var node := celestial(wide, iris, open)
+	var material: ShaderMaterial = node.material_override
+	material.set_shader_parameter("set_in", true)
+	material.set_shader_parameter("fleshed", true)
+	material.set_shader_parameter("fill", 1.25)
 	return node
 
 # The same eye held in something built: `wide` is the eye itself, corner to corner. It looks out along its

@@ -2079,15 +2079,20 @@ func _play_page() -> void:
 			_choice("vehicles", "VEHICLES", "ON" if mp.vehicles_on else "OFF", func(_step):
 				rules.call(mp.frag_cap, mp.time_cap, not mp.vehicles_on), host)
 	# Jurassic Island keeps its own day and rain (jurassic/climate.gd) but takes the same two settings.
-	if Forecast.has(index) or index == MapCatalog.JURASSIC:
+	# Every other arena has its one sky, and SHADOW FOG to lay over it.
+	if not world:
 		var air := func(time_choice: int, weather_choice: int):
 			mp.set_air(time_choice, weather_choice)
 			game.settings.save()
 			open("play")
-		_choice("time_of_day", "TIME OF DAY", Forecast.TIMES[mp.env_time], func(step):
-			air.call(posmod(mp.env_time + step, Forecast.TIMES.size()), mp.env_weather), host)
-		_choice("weather", "WEATHER", Forecast.WEATHERS[mp.env_weather], func(step):
-			air.call(mp.env_time, posmod(mp.env_weather + step, Forecast.WEATHERS.size())), host)
+		if Forecast.has(index) or index == MapCatalog.JURASSIC:
+			_choice("time_of_day", "TIME OF DAY", Forecast.TIMES[mp.env_time], func(step):
+				air.call(posmod(mp.env_time + step, Forecast.TIMES.size()), mp.env_weather), host)
+			_choice("weather", "WEATHER", Forecast.WEATHERS[mp.env_weather], func(step):
+				air.call(mp.env_time, posmod(mp.env_weather + step, Forecast.WEATHERS.size())), host)
+		else:
+			_choice("weather", "WEATHER", "SHADOW FOG" if mp.env_weather == Forecast.SHADOW else "THE ARENA'S OWN", func(_step):
+				air.call(mp.env_time, 0 if mp.env_weather == Forecast.SHADOW else Forecast.SHADOW), host)
 	if not world and not survival and mp.teams_mode and mp.bot_count > 0:
 		_label(column, "CLICK A BOT TO SWAP ITS TEAM", 13, DIM, true)
 		var grid := GridContainer.new()

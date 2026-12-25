@@ -170,6 +170,11 @@ func _run():
 	await _walk("Palm Court end to end", _nodes(["k-125_0_-166", "k-139_0_-166", "k-168_0_-166", "k-206_0_-166", "k-240_0_-166"]))
 	await _walk("Palm Court stage", _nodes(["k-206_0_-166", "k-206_0_-155", "k-199_0_-155", "k-187_2_-155", "k-175_0_-155", "k-168_0_-166"]))
 	await _walk("the gardens round the water", _nodes(["k-125_0_-166", "k-111_0_-166", "k-96_0_-171", "k-78_0_-174", "k-60_0_-171", "k-60_0_-165", "k-51_0_-165", "k-30_0_-165", "k-9_0_-166", "k0_0_-166"]))
+	# The two further monorail stations: the street, four flights, the platform.
+	for row: Array in [["Coral Gardens", -149.0, -213.4], ["Starlite", 232.0, 167.6]]:
+		var a: float = row[1] + 2.2
+		var b: float = row[1] + 5.4
+		await _walk("%s station, ground to platform" % row[0], [Vector3(a, 0, -166), Vector3(a, 0.2, -169.2), Vector3(a, 6.45, -186.4), Vector3(b, 6.45, -186.4), Vector3(b, 12.7, -169.6), Vector3(a, 12.7, -169.6), Vector3(a, 18.95, -186.4), Vector3(b, 18.95, -186.4), Vector3(b, 25.2, -169.6), Vector3(b, 25.2, -164.4), Vector3(row[2] + 14.0, 25.2, -164.4)])
 	await _walk("the lookout, ground to top", _nodes(["k-37_0_-169", "k-37_3_-178", "k-37_6_-186", "k-34_6_-186", "k-34_13_-170", "k-37_13_-170", "k-37_19_-186", "k-34_19_-186", "k-34_25_-170", "k-34_25_-164", "k-62_25_-164", "k-90_25_-164"]))
 	await _walk("the interchange, stands and platform", _nodes(["k0_0_-166", "k14_0_-165", "k21_0_-172", "k57_0_-172", "k93_0_-172", "k104_0_-174", "k105_0_-175", "k105_5_-189", "k98_5_-184", "k51_5_-183", "k20_5_-183"]))
 	await _walk("the drive-in", _nodes(["k125_0_-166", "k133_0_-161", "k154_0_-160", "k170_0_-150", "k190_0_-148", "k230_0_-148", "k232_0_-160", "k250_0_-160"]))

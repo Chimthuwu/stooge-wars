@@ -91,7 +91,7 @@ var frag_cap := 0
 var time_cap := 0           # minutes
 var vehicles_on := true
 var env_time := 0           # DYNAMIC, MORNING, MIDDAY, SUNSET, NIGHT (weather/forecast.gd)
-var env_weather := 0        # DYNAMIC, CLEAR, OVERCAST, RAIN, THUNDERSTORM, FOG
+var env_weather := 0        # DYNAMIC, CLEAR, OVERCAST, RAIN, THUNDERSTORM, FOG, SHADOW FOG
 var admins: Array = []      # people the host has let change the map, the bots and the rules
 var cheats_on := false      # whether the console's cheats work for everyone in the room
 var match_clock := 0.0      # seconds played in this match; the host's is the truth
@@ -220,7 +220,7 @@ func set_difficulty(level: int, share: bool = true) -> void:
 # The hour and weather of the districts that have them. The host chooses for the room.
 func set_air(time_choice: int, weather_choice: int, share: bool = true) -> void:
 	env_time = clampi(time_choice, 0, 4)
-	env_weather = clampi(weather_choice, 0, 5)
+	env_weather = clampi(weather_choice, 0, 6)
 	if share and connected() and authority():
 		send({"t": "rules", "fl": frag_cap, "tl": time_cap, "vh": vehicles_on, "et": env_time, "ew": env_weather})
 	changed.emit()

@@ -68,6 +68,7 @@ var no_sky := false              # the map has a great eye of its own, built int
 var grounded := false            # Jurassic Island: the park watches through security cameras, not eyes
 static var _camera_parts := {}
 var age := 0.0
+var weather
 
 static func haunt(owner_game, parent: Node, map: int, open_world: bool):
 	var made = new()
@@ -83,6 +84,11 @@ static func haunt(owner_game, parent: Node, map: int, open_world: bool):
 	# Salvage Yard stands among towers on that side; the other side of its sky is open.
 	if map == MapCatalog.YARD:
 		made.sky_way = SKY_WAY.rotated(Vector3.UP, PI)
+	# Over the strip at Neon Shores, and up the pass at Midnight Interchange, where each has its landmarks.
+	elif map == MapCatalog.NEON_SHORES:
+		made.sky_way = Vector3(0.0, 0.52, -0.85).normalized()
+	elif map == MapCatalog.MIDNIGHT:
+		made.sky_way = Vector3(0.16, 0.42, -0.89).normalized()
 	parent.add_child(made)
 	return made
 
@@ -100,6 +106,7 @@ func _physics_process(delta: float) -> void:
 	# The one above hangs in the same quarter of the sky wherever you go.
 	sky.global_position = at + sky_way * 620.0
 	_watch(sky, camera, delta, 0.0)
+	_weather(delta)
 	var here := Vector3i((at / cell).floor())
 	if queue.is_empty():
 		for x in range(-reach, reach + 1):
@@ -124,6 +131,14 @@ func _physics_process(delta: float) -> void:
 			_track(node, camera, delta)
 		elif node:
 			_watch(node, camera, delta, 26.0)
+
+# In a bright sky the eye's cloud thins and pales; by night it is the dark it was.
+func _weather(_delta: float) -> void:
+	if not is_instance_valid(weather) and int(age * 10.0) % 10 == 0 and get_parent() != null:
+		weather = get_parent().find_child("DistrictWeather", true, false)
+	if is_instance_valid(weather):
+		var dark: float = float(weather.look.get("dark", 1.0))
+		(sky.material_override as ShaderMaterial).set_shader_parameter("day", 1.0 - clampf(dark * 1.6, 0.0, 1.0))
 
 # Looks at you, wider the nearer you are, and blinks.
 func _watch(node: MeshInstance3D, camera: Camera3D, delta: float, range_: float) -> void:

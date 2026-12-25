@@ -172,7 +172,7 @@ func ride(train) -> void:
 	var announced := false
 	var frame := 0
 	var guard := 0
-	while guard < 7200:
+	while guard < int(train.period * 60.0) + 600:
 		guard += 1
 		await physics_frame
 		var s: Dictionary = train.state(game.mp.match_clock)
@@ -230,6 +230,24 @@ func ride(train) -> void:
 	await frames(90)
 	Input.action_release("move_forward")
 	check((game.player.global_position.z - train.track_z) * side > 2.3 and game.player.global_position.y > floor_y - 0.1, "you step out onto the platform (%s)" % game.player.global_position)
+	# Every other station on the line: in through the door from its platform, and out again.
+	for i in range(1, train.stops.size()):
+		var here := float(train.stops[i].x)
+		var rest: Dictionary = train.segments.filter(func(seg): return seg.kind == "rest" and seg.stop == i)[0]
+		game.mp.match_clock = rest.t0 + 3.0
+		await frames(4)
+		place(Vector3(here + 4.8, floor_y + 0.05, train.track_z + side * float(line.offset)), 0.0 if side > 0.0 else PI)
+		await frames(12)
+		check(game.player.global_position.y > floor_y - 0.2, "%s: there is a platform to stand on" % train.stops[i].name)
+		Input.action_press("move_forward")
+		await frames(70)
+		Input.action_release("move_forward")
+		check(train.is_aboard(game.player.global_position), "%s: you board there" % train.stops[i].name)
+		game.player.rotation.y += PI
+		Input.action_press("move_forward")
+		await frames(90)
+		Input.action_release("move_forward")
+		check((game.player.global_position.z - train.track_z) * side > 2.3 and game.player.global_position.y > floor_y - 0.1, "%s: and you get off there" % train.stops[i].name)
 
 func _seat_near(train, point: Vector3) -> int:
 	var best := 0

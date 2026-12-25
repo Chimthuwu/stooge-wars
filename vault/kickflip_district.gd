@@ -302,13 +302,49 @@ static func _zone(s, whole: Node3D, name: String) -> Node3D:
 	s.root = zone
 	return zone
 
-# The commuter line's station. The owner's call: the train is scenery, so there is no way up to it (the long
-# flight, its landing and parapets, the walking paths and the two guns on the platform are gone). The platform
-# is still there for the train to stop at; what remains here is the wall that closes its open south side.
+# The commuter line's stations: each a long flight up from the south pavement to the viaduct's platform,
+# 24 degrees all the way and wide enough to be a street, a landing at the top and a parapet down the open
+# side. The train (rail/lines.gd, "kickflip") stops beside them. Entries are [name, where the train stops,
+# x of the top of the flight, x of its foot].
+const STATIONS := [["SKATEPARK", -120.0, -146.0, -94.0], ["KICKFLIP", 20.0, -6.0, 46.0]]
+const STAIR_Z := 141.2                       # the flights' centre line, between the viaduct and the frontage
+
 static func _station(s) -> void:
+	var stone := concrete(s, Color("a39a8e"))
 	var iron: StandardMaterial3D = s.m(Color("232831"))
-	var back_wall: StaticBody3D = B.add_box(s.root, "Platform back wall", Vector3(20.0, RAIL_Y + 1.4, RAIL_Z + 4.9), Vector3(52.0, 2.8, 0.2), iron)
-	back_wall.get_child(0).visible = false
+	var paint: StandardMaterial3D = s.m(Color("ff9a3c"), 0.0, 0.5, 0.7)
+	for row: Array in STATIONS:
+		var x_stop: float = row[1]
+		var top: float = row[2]
+		var foot: float = row[3]
+		s.flight("Station stairs", Vector3(foot, 0.0, STAIR_Z), Vector3(top, RAIL_Y, STAIR_Z), 4.4, stone)
+		# The top landing, level with the platform, closed at its west end and along the south side.
+		s.box(top - 4.0, top, RAIL_Z + 5.0, STAIR_Z + 2.2, 0.0, RAIL_Y, stone)
+		var slope := atan2(RAIL_Y, foot - top)
+		var mid_x := (foot + top) * 0.5
+		var run := sqrt(pow(foot - top, 2.0) + RAIL_Y * RAIL_Y)
+		# A solid parapet along the open south edge of the flight, tilted to the stair.
+		var rail: StaticBody3D = B.add_box(s.root, "Station parapet", Vector3(mid_x, RAIL_Y * 0.5 + 0.7, STAIR_Z + 2.28), Vector3(run, 1.4, 0.14), iron, Vector3(0, 0, slope))
+		rail.get_child(0).visible = true
+		B.add_box(s.root, "Landing parapet W", Vector3(top - 4.0, RAIL_Y + 0.7, RAIL_Z + 5.0 + (STAIR_Z + 2.2 - RAIL_Z - 5.0) * 0.5), Vector3(0.14, 1.4, STAIR_Z + 2.2 - RAIL_Z - 5.0), iron)
+		B.add_box(s.root, "Landing parapet S", Vector3(top - 2.0, RAIL_Y + 0.7, STAIR_Z + 2.28), Vector3(4.0, 1.4, 0.14), iron)
+		for k in 6:
+			var x := lerpf(top, foot, (k + 0.5) / 6.0)
+			var up: float = RAIL_Y * (1.0 - (x - top) / (foot - top))
+			s.trim(x - 0.6, x + 0.6, STAIR_Z - 2.1, STAIR_Z - 2.0, up + 2.0, up + 2.9, paint)
+		# The platform's open south side is a drop onto the flight: a solid wall, the one the station's
+		# back wall is drawn on.
+		var back_wall: StaticBody3D = B.add_box(s.root, "Platform back wall", Vector3((top + foot) * 0.5, RAIL_Y + 1.4, RAIL_Z + 4.9), Vector3(foot - top, 2.8, 0.2), iron)
+		back_wall.get_child(0).visible = false
+		Places.say(s, "%s STATION" % row[0], Vector3(foot - 2.0, 3.4, STAIR_Z + 2.4), 0.0, 0.7, Color("ffb648"))
+		# Walking: from the ring road down the pavement, up the flight, along the platform.
+		to_ring(s, Vector3(foot, 0.2, 128.0))
+		path(s, [Vector3(foot, 0.2, 128.0), Vector3(foot, 0.2, STAIR_Z)])
+		path(s, [Vector3(foot, 0.2, STAIR_Z), Vector3(mid_x, RAIL_Y * 0.5, STAIR_Z), Vector3(top + 0.4, RAIL_Y + 0.2, STAIR_Z)])
+		path(s, [Vector3(top + 0.4, RAIL_Y + 0.2, STAIR_Z), Vector3(top + 0.4, RAIL_Y + 0.2, RAIL_Z + 2.7), Vector3(x_stop + 22.0, RAIL_Y + 0.2, RAIL_Z + 2.7)])
+		s.pickups.append({"kind": "shotgun" if x_stop > 0.0 else "nailer", "pos": Vector3(x_stop - 6.0, RAIL_Y + 0.8, RAIL_Z + 2.7), "fixed": true})
+		s.pickups.append({"kind": "health", "pos": Vector3(x_stop + 11.0, RAIL_Y + 0.8, RAIL_Z + 2.7), "fixed": true})
+		s.spots.append_array([Vector3(x_stop + 3.0, RAIL_Y + 0.8, RAIL_Z + 2.7), Vector3(foot + 2.0, 0.8, STAIR_Z - 4.0)])
 
 static func _close(s) -> void:
 	tile_boxes(s.root)
