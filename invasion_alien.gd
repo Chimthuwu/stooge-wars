@@ -23,6 +23,10 @@ var hit_left := 0.0
 var think := randf() * 0.3
 var route_to := Vector3.INF # the next node on the way, or INF when it can see the player
 var speed := 5.0
+const SADDLE := 1.05      # how far above its steed's feet a rider stands
+var mount: InvasionAlien  # the steed this one rides, while both live
+var mounted := false
+var hull: CollisionShape3D
 var progress_origin := Vector3.INF
 var stalled_time := 0.0
 var stuck := 0.0
@@ -49,7 +53,7 @@ func setup(config: Dictionary, boss_of: InvasionDirector, at: Vector3, scale_hp:
 	var shape := CapsuleShape3D.new()
 	shape.radius = float(kind.radius)
 	shape.height = float(kind.height)
-	var hull := CollisionShape3D.new()
+	hull = CollisionShape3D.new()
 	hull.shape = shape
 	hull.position.y = float(kind.height) * 0.5
 	add_child(hull)
@@ -74,7 +78,65 @@ func setup(config: Dictionary, boss_of: InvasionDirector, at: Vector3, scale_hp:
 			if not name.is_empty() and anim.has_animation(name):
 				anim.get_animation(name).loop_mode = Animation.LOOP_LINEAR
 	position = at
+	if kind.get("built", "") == "hog" and kind.id in ["hog_steed", "hog_warsteed"]:
+		HogFolk.hooves(self)
 	_play("idle")
+
+## Puts a rider in the saddle. The two keep their own health and hulls.
+func ride(steed: InvasionAlien) -> void:
+	mount = steed
+	add_collision_exception_with(steed)
+	steed.add_collision_exception_with(self)
+	set_mounted(true)
+
+# In the saddle only the rider's upper body can be hit: the rest is behind the steed.
+func set_mounted(on: bool) -> void:
+	if mounted == on:
+		return
+	mounted = on
+	var shape := hull.shape as CapsuleShape3D
+	var tall := float(kind.height)
+	shape.radius = 0.36 if on else float(kind.radius)
+	shape.height = 0.95 if on else tall
+	hull.position.y = 1.38 if on else tall * 0.5
+	clip = ""
+
+# The steed does the walking; the rider only swings at whoever it passes.
+func _ride(delta: float) -> void:
+	global_position = mount.global_position + Vector3.UP * SADDLE
+	rotation.y = mount.rotation.y
+	velocity = mount.velocity
+	cooldown = maxf(0.0, cooldown - delta)
+	hit_left = maxf(0.0, hit_left - delta)
+	var target: Vector3 = director.target_point_for(self)
+	var to_target := target - mount.global_position if target != Vector3.INF else Vector3.INF
+	var near: bool = target != Vector3.INF and Vector2(to_target.x, to_target.z).length() <= float(kind.reach) and absf(to_target.y) < 2.6
+	if mode == "attack":
+		attack_left -= delta
+		if not attack_hit and attack_left <= float(kind.length) - float(kind.windup):
+			attack_hit = true
+			if near:
+				director.hit_player(self, int(kind.damage))
+		if attack_left <= 0.0:
+			mode = "chase"
+			cooldown = float(kind.rest)
+		return
+	if near and cooldown <= 0.0 and hit_left <= 0.0 and director.can_see(global_position + Vector3.UP * 1.3, target):
+		mode = "attack"
+		attack_hit = false
+		attack_left = float(kind.length)
+		clip = ""
+		_play("attack", 1.0, 0.1)
+		return
+	_play("idle")
+
+# Thrown: the steed is dead and the rider carries on, on foot.
+func _dismount() -> void:
+	set_mounted(false)
+	mount = null
+	mode = "chase"
+	velocity = Vector3(randf_range(-3.0, 3.0), 5.0, randf_range(-3.0, 3.0))
+	think = 0.0
 
 func _play(key: String, rate: float = 1.0, blend: float = 0.2) -> void:
 	if anim == null:
@@ -111,6 +173,8 @@ func _die() -> void:
 	collision_layer = 0
 	collision_mask = 1
 	velocity = Vector3.ZERO
+	set_mounted(false)    # a dead rider drops off
+	mount = null
 	clip = ""
 	_play("death", 1.0, 0.08)
 	_topple()
@@ -124,6 +188,11 @@ func step(delta: float) -> void:
 	if mode == "dead":
 		decay_dead(delta)
 		return
+	if mounted:
+		if is_instance_valid(mount) and mount.alive:
+			_ride(delta)
+			return
+		_dismount()
 	motion_time += delta
 	if kind.get("hover",false):
 		model.position.y = 0.09*sin(motion_time*4.0)
@@ -237,6 +306,10 @@ func net_step(delta: float) -> void:
 	if kind.get("hover", false):
 		motion_time += delta
 		model.position.y = 0.09 * sin(motion_time * 4.0)
+	set_mounted(net_flags & 4 != 0)
+	if mounted and not net_flags & 1:
+		_play("idle")
+		return
 	if net_flags & 1:
 		_play("attack", 1.0, 0.1)
 		if kind.has("built") and model.tossing <= 0.0:

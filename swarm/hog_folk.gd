@@ -24,6 +24,22 @@ const KINDS := {
 	"hog_butcher": {"path": "res://zombie_art/zombie_butcher.scn", "dress": "butcher", "scale": 1.15, "lift": 0.0, "height": 2.15, "radius": 0.55,
 		"hp": 300.0, "speed": 3.4, "walk_speed": 1.3, "run_above": 99.0, "damage": 36, "reach": 2.2,
 		"length": 1.6, "windup": 0.9, "rest": 0.8, "heavy": true, "clips": FOLK_CLIPS},
+	# Hogback cavalry: a steed and its rider are two enemies, each with its own health.
+	"hog_steed": {"built": "hog", "scale": 1.3, "lift": 0.0, "height": 1.5, "radius": 0.65, "hp": 150.0,
+		"speed": 7.6, "walk_speed": 4.5, "run_above": 99.0, "damage": 18, "reach": 2.0,
+		"length": 0.8, "windup": 0.5, "rest": 0.9, "clips": NO_CLIPS},
+	"hog_warsteed": {"built": "hog", "armour": true, "scale": 1.4, "lift": 0.0, "height": 1.6, "radius": 0.72, "hp": 420.0,
+		"speed": 6.6, "walk_speed": 4.0, "run_above": 99.0, "damage": 26, "reach": 2.2,
+		"length": 0.85, "windup": 0.55, "rest": 1.0, "heavy": true, "clips": NO_CLIPS},
+	"hog_raider": {"path": "res://zombie_art/zombie_overalls.scn", "dress": "raider", "rides": "hog_steed", "scale": 1.0, "lift": 0.0, "height": 1.8, "radius": 0.4,
+		"hp": 80.0, "speed": 4.2, "walk_speed": 1.4, "run_above": 2.6, "damage": 16, "reach": 2.4,
+		"length": 1.4, "windup": 0.75, "rest": 0.7, "clips": FOLK_CLIPS},
+	"hog_lantern": {"path": "res://zombie_art/zombie_green_sweater.scn", "dress": "lantern", "rides": "hog_steed", "scale": 0.95, "lift": 0.0, "height": 1.7, "radius": 0.4,
+		"hp": 60.0, "speed": 4.6, "walk_speed": 1.6, "run_above": 2.6, "damage": 12, "reach": 2.4,
+		"length": 1.2, "windup": 0.65, "rest": 0.7, "clips": FOLK_CLIPS},
+	"hog_boss_rider": {"path": "res://zombie_art/zombie_butcher.scn", "dress": "butcher", "rides": "hog_warsteed", "scale": 1.05, "lift": 0.0, "height": 2.0, "radius": 0.5,
+		"hp": 260.0, "speed": 3.4, "walk_speed": 1.3, "run_above": 99.0, "damage": 30, "reach": 2.6,
+		"length": 1.5, "windup": 0.85, "rest": 0.9, "heavy": true, "clips": FOLK_CLIPS},
 }
 
 static func info(name: String) -> Dictionary:
@@ -56,6 +72,9 @@ func wave(number: int, count: int) -> Array:
 		out.append("hog_butcher")
 	for i in tuskers:
 		out.append("hog_tusker")
+	# Riders from wave 2; each brings its own steed on top of the count. One armoured pair from wave 5.
+	for i in mini(maxi(0, number - 1), maxi(1, count / 8)):
+		out.append("hog_boss_rider" if number >= 5 and i == 0 else "hog_lantern" if i % 3 == 2 else "hog_raider")
 	var turn := 0
 	while out.size() < count:
 		out.append(["hog_walker", "hog_feral", "hog_walker", "hog_feral", "hog_squealer" if number > 1 else "hog_walker"][turn % 5])
@@ -64,7 +83,50 @@ func wave(number: int, count: int) -> Array:
 	return out
 
 static func build(kind: Dictionary) -> Node3D:
-	return HogModel.new() if kind.get("built", "") == "hog" else null
+	if kind.get("built", "") != "hog":
+		return null
+	var hog: Node3D = HogModel.new()
+	if kind.get("armour", false):
+		var iron := _flat(Color("4a4440"), 0.35)
+		iron.metallic = 0.7
+		var box := BoxMesh.new()
+		box.size = Vector3.ONE
+		_part(hog, "BrowPlate", box, iron, Vector3(0, 1.12, -0.92), Vector3(0.5, 0.3, 0.08), Vector3(-0.5, 0, 0))
+		for d in [-1.0, 1.0]:
+			_part(hog, "Flank", box, iron, Vector3(d * 0.48, 0.86, -0.3), Vector3(0.07, 0.34, 0.62), Vector3(0, 0, d * 0.18))
+			_part(hog, "Haunch", box, iron, Vector3(d * 0.4, 0.86, 0.52), Vector3(0.06, 0.3, 0.36), Vector3(0, 0, d * 0.15))
+	return hog
+
+static var _thuds: AudioStreamWAV
+
+## Hoofbeats, heard before the steed is seen.
+static func hooves(steed: Node3D) -> void:
+	if _thuds == null:
+		var rate := 11025
+		var data := PackedByteArray()
+		data.resize(int(rate * 0.56) * 2)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		for beat: float in [0.0, 0.11, 0.24]:
+			var from := int(beat * rate)
+			for i in int(0.09 * rate):
+				var t := float(i) / rate
+				var v := (sin(TAU * 62.0 * t) * 0.8 + rng.randf_range(-0.3, 0.3)) * exp(-t * 42.0)
+				data.encode_s16((from + i) * 2, int(clampf(v, -1.0, 1.0) * 26000.0))
+		_thuds = AudioStreamWAV.new()
+		_thuds.format = AudioStreamWAV.FORMAT_16_BITS
+		_thuds.mix_rate = rate
+		_thuds.data = data
+		_thuds.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		_thuds.loop_end = data.size() / 2
+	var player := AudioStreamPlayer3D.new()
+	player.name = "Hooves"
+	player.stream = _thuds
+	player.bus = "SFX"
+	player.max_distance = 70.0
+	player.unit_size = 9.0
+	player.autoplay = true
+	steed.add_child(player)
 
 static func _flat(colour: Color, rough := 0.7, glow := 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -160,3 +222,17 @@ static func dress(model: Node3D, style: String) -> void:
 	# Upright and forward in the rest pose, sitting where the human head's middle is.
 	head.transform = Transform3D(rest.inverse().scaled(Vector3.ONE * shrink * size), rest.inverse() * Vector3(0, 0.11, 0.02) * shrink)
 	hold.add_child(head)
+	if style == "lantern":
+		var glass := _flat(Color("ffb347"), 0.3, 3.0)
+		var box := BoxMesh.new()
+		box.size = Vector3.ONE
+		_part(model, "Lantern", box, glass, Vector3(0.42, 1.25, 0.18), Vector3(0.14, 0.2, 0.14))
+		var light := OmniLight3D.new()
+		light.position = Vector3(0.42, 1.3, 0.25)
+		light.light_color = Color("ff9b35")
+		light.light_energy = 1.6
+		light.omni_range = 7.0
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = 45.0
+		light.distance_fade_length = 15.0
+		model.add_child(light)

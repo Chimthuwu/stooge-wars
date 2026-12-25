@@ -89,9 +89,9 @@ func run():
 		inv.wave = 7
 		inv._start_wave()
 		var heavy: int = inv.wave_mix.filter(func(k): return inv.kind_of(k).get("heavy",false)).size()
-		# Aliens: up to a quarter of the wave. Hogs: butchers and tuskers, fewer of both.
+		# Aliens: up to a quarter of the wave. Hogs: butchers, tuskers and one armoured rider.
 		var count8: int = inv.wave_size(8)
-		var want: int = mini(6, count8 / 8) + mini(5, count8 / 10) if inv.hogs() else mini(7, count8 / 4)
+		var want: int = mini(6, count8 / 8) + mini(5, count8 / 10) + 1 if inv.hogs() else mini(7, count8 / 4)
 		check(heavy==want, label+" wave eight mix (%d heavy of %d)" % [heavy, count8])
 		for kind in (inv.HogFolk.KINDS if inv.hogs() else InvasionDirector.KINDS):
 			check(inv._spawn_spot(inv.kind_of(kind))!=Vector3.INF, label+" room for "+kind)

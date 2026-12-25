@@ -73,6 +73,7 @@ var phase := "ready"        # ready (before wave 1), fight, break
 var phase_left := 0.0
 var spawn_left := 0.0
 var wave_mix: Array = []
+var saddled := false          # "saddle up" has been shouted this wave
 var aliens: Array = []
 var kills := 0
 var deaths := 0
@@ -411,7 +412,10 @@ func tick(delta: float) -> void:
 			# Requeue a fall without giving the player a kill or losing a wave slot.
 			alien.alive = false
 			alien.queue_free()
-			wave_mix[to_spawn] = alien.kind.id
+			if to_spawn < wave_mix.size():
+				wave_mix[to_spawn] = alien.kind.id
+			else:
+				wave_mix.append(alien.kind.id)
 			to_spawn += 1
 			continue
 		alien.step(delta)
@@ -518,6 +522,7 @@ func _start_wave() -> void:
 	to_spawn = wave_size(wave)
 	live_cap = at_once(wave)
 	spawn_left = 0.5
+	saddled = false
 	wave_mix = roster.wave(wave, to_spawn)
 	if is_instance_valid(game.hud_ui):
 		game.hud_ui.announce("WAVE %d" % wave, true)
@@ -568,22 +573,38 @@ func hurry() -> void:
 func _spawn_one() -> void:
 	var kind_name: String = wave_mix[to_spawn - 1]
 	var target := _pick_target()
-	var at := _spawn_spot(kind_of(kind_name), target, spawn_sector)
+	# A rider needs the room its steed needs.
+	var first: Dictionary = kind_of(kind_name)
+	var at := _spawn_spot(kind_of(first.get("rides", kind_name)), target, spawn_sector)
 	spawn_sector = (spawn_sector + 1) % SECTORS
 	if at == Vector3.INF:
 		spawn_left = 1.0
 		no_spot += 1
 		return
 	to_spawn -= 1
+	var growth := (1.0 + 0.07 * (wave - 1)) * (1.0 + 0.3 * difficulty)
+	var quick := minf((1.0 + 0.02 * (wave - 1)) * (1.0 + 0.08 * difficulty), 1.3)
+	var kind := kind_of(kind_name)
+	if not kind.has("rides"):
+		_add(kind, at, growth, quick, target)
+		return
+	# The steed goes in first, so the rider follows where it has just moved to.
+	var steed := _add(kind_of(kind.rides), at, growth, quick, target)
+	_add(kind, at + Vector3.UP * InvasionAlien.SADDLE, growth, quick, target).ride(steed)
+	if not saddled:
+		saddled = true
+		game._feedback("SADDLE UP, BOYS!", 2.5, 3)
+
+func _add(kind: Dictionary, at: Vector3, growth: float, quick: float, target: int) -> InvasionAlien:
 	var alien := InvasionAlien.new()
 	game.arena_root.add_child(alien)
-	var growth := (1.0 + 0.07 * (wave - 1)) * (1.0 + 0.3 * difficulty)
-	alien.setup(kind_of(kind_name), self, at, growth, minf((1.0 + 0.02 * (wave - 1)) * (1.0 + 0.08 * difficulty), 1.3))
+	alien.setup(kind, self, at, growth, quick)
 	alien.target_id = target
 	if game.mp.connected():
 		net_id_of[alien] = next_net_id
 		next_net_id += 1
 	aliens.append(alien)
+	return alien
 
 ## Who this new alien chases: the standing player with the fewest aliens after them, nearest first.
 func _pick_target() -> int:
@@ -773,6 +794,8 @@ func _bundle() -> Dictionary:
 			flags |= 1
 		if not alien.alive:
 			flags |= 2
+		if alien.mounted:
+			flags |= 4
 		list.append([int(net_id_of.get(alien, 0)), str(alien.kind.id), _packed3(alien.global_position),
 			snappedf(alien.rotation.y, 0.05), flags])
 	return {"t": "ia", "w": wave, "p": phase, "pl": snappedf(phase_left, 0.1), "ts": to_spawn,
