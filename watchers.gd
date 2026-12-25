@@ -169,7 +169,7 @@ func _place(key: Vector3i) -> MeshInstance3D:
 	for turn in 4:
 		var way := Vector3(cos(angle + turn * PI / 2), 0, sin(angle + turn * PI / 2))
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * cell * 1.4, 1))
-		if hit.is_empty() or not hit.collider is StaticBody3D or absf(hit.normal.y) > 0.15:
+		if hit.is_empty() or not hit.collider is StaticBody3D or hit.collider.has_meta("no_eyes") or absf(hit.normal.y) > 0.15:
 			continue
 		var wide := rng.randf_range(1.1, 2.4) * (1.0 if cell < 20.0 else 2.6)
 		var normal: Vector3 = hit.normal

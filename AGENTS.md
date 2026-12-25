@@ -120,7 +120,8 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - `bayou_poopies.gd` is the central restaurant and hog farm (the parody name is the one `BRAND` constant), `bayou_places.gd` the homestead, processing barn, chapel, fishing camp, levee and roadside, `bayou_flora.gd` the swamp, `bayou_butchery_live.gd` air, lamps and sound. Portraits come from `tools/make_bayou_art.py`.
 - The hogfolk hunt people to cook them. Keep all of it non-sexual.
 - Trees keep off dry ground, boardwalks and the levee top (`_room`). Check with `ONLY=18` `tools/arena_check.gd`.
-- Not built yet: the airboats are scenery, and there are no alligators, generator or flood.
+- HOGPOCALYPSE NOW! is the Invasion run on this map (its own entry on the Swarms page): `swarm/hog_folk.gd` is its roster, feral hogs and tuskers from `hog_model.gd` and pig-headed zombie-set bodies. Waves, down and co-op are `invasion.gd`'s. Check with `ONLY=18` `tools/invasion_maps_check.gd`.
+- Not built yet: riders, bosses, special waves, the supper bell's sound and lights, voices. The airboats are scenery, and there are no alligators, generator or flood.
 
 **Sky and horizon** (every outdoor arena) is `horizon/`. See [docs/horizon/README.md](docs/horizon/README.md).
 - Each map's sky, far scenery (ranges, coasts, a far city, works, islands) and background life (aircraft, ships, trains, birds, searchlights) are a profile in `horizon/profiles.gd`. `sky/air.gd` attaches them one frame after the arena is built.

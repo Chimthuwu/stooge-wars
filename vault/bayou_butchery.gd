@@ -145,6 +145,7 @@ static func _earth(s, kit) -> void:
 	# Nobody leaves: the forest beyond is only for looking at.
 	var edge := StaticBody3D.new()
 	edge.name = "Edge"
+	edge.set_meta("no_eyes", true)
 	earth.add_child(edge)
 	for spec in [[Vector3(HALF_X + 1, 15, 0), Vector3(2, 40, HALF_Z * 2)], [Vector3(-HALF_X - 1, 15, 0), Vector3(2, 40, HALF_Z * 2)],
 			[Vector3(0, 15, HALF_Z + 1), Vector3(HALF_X * 2, 40, 2)], [Vector3(0, 15, -HALF_Z - 1), Vector3(HALF_X * 2, 40, 2)]]:

@@ -21,13 +21,18 @@ func run():
 		return
 	var inv: InvasionDirector = g.invasion
 	for id in InvasionDirector.MAPS:
+		if OS.has_environment("ONLY") and int(OS.get_environment("ONLY")) != id:
+			continue
 		var label := MapCatalog.name_of(id)
 		g.mp.bot_count = 3
 		g.mp.set_rules(0,0,true,false)
 		g.screen.open("swarms")   # SINGLEPLAYER > SWARMS
-		g.screen.find_child("INVASION",true,false).pressed.emit()
-		check(g.screen.page == "invasion", label+" picker")
-		g.screen.find_child("inv_%s" % id,true,false).pressed.emit()
+		if id == MapCatalog.BAYOU:    # HOGPOCALYPSE has an entry of its own and starts straight away
+			g.screen.find_child("HOGS",true,false).pressed.emit()
+		else:
+			g.screen.find_child("INVASION",true,false).pressed.emit()
+			check(g.screen.page == "invasion", label+" picker")
+			g.screen.find_child("inv_%s" % id,true,false).pressed.emit()
 		for i in 600:
 			await physics_frame
 			if inv.active: break
@@ -60,7 +65,10 @@ func run():
 					alien.civilian_hurt(500, g.player.position)
 				elif frame % 900 == 899:
 					print("straggler ",alien.position," heading ",alien.route_to," goal ",inv.goal_node," player ",g.player.position)
-		check(inv.phase=="break" and inv.kills==9, label+" reached player, kills %d" % inv.kills)
+		for alien in inv.aliens:
+			if is_instance_valid(alien) and alien.alive:
+				print("left standing ",alien.kind.id," ",alien.position," heading ",alien.route_to," sees player ",inv.can_see(alien.position+Vector3.UP,g.player.position))
+		check(inv.phase=="break" and inv.kills==inv.wave_size(1), label+" reached player, kills %d of %d" % [inv.kills, inv.wave_size(1)])
 		if id==MapCatalog.DUSTBOWL:
 			var car = g.riding.manager.all()[0]
 			g.player.position = car.safe_exit(0)
@@ -80,9 +88,13 @@ func run():
 		check(not inv.down and g.health==100 and inv.grace>0,label+" protected respawn")
 		inv.wave = 7
 		inv._start_wave()
-		check(inv.wave_mix.filter(func(k): return inv.KINDS[k].get("heavy",false)).size()==7, label+" wave eight mix")
-		for kind in InvasionDirector.KINDS:
-			check(inv._spawn_spot(InvasionDirector.KINDS[kind])!=Vector3.INF, label+" room for "+kind)
+		var heavy: int = inv.wave_mix.filter(func(k): return inv.kind_of(k).get("heavy",false)).size()
+		# Aliens: up to a quarter of the wave. Hogs: butchers and tuskers, fewer of both.
+		var count8: int = inv.wave_size(8)
+		var want: int = mini(6, count8 / 8) + mini(5, count8 / 10) if inv.hogs() else mini(7, count8 / 4)
+		check(heavy==want, label+" wave eight mix (%d heavy of %d)" % [heavy, count8])
+		for kind in (inv.HogFolk.KINDS if inv.hogs() else InvasionDirector.KINDS):
+			check(inv._spawn_spot(inv.kind_of(kind))!=Vector3.INF, label+" room for "+kind)
 		g._go_to_menu()
 		await physics_frame
 		check(g.mp.bot_count==3 and not inv.active and g.arena_info.nav_nodes.size()==count, label+" arena restored")

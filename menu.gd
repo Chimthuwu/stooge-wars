@@ -719,11 +719,21 @@ func _swarms_page() -> void:
 	zombies.name = "ZOMBIE_ONLINE" if swarm_online else "ZOMBIE"
 	var aliens := _entry("ALIEN INVASION", "FOUR MAPS", func():
 		if swarm_online:
+			if new_map == MapCatalog.BAYOU:
+				new_map = -1
 			mp_kind = "coop"
 			open("multiplayer")
 		else:
 			open("invasion"), accent)
 	aliens.name = "CO-OP" if swarm_online else "INVASION"
+	var hogs := _entry("HOGPOCALYPSE NOW!", "BAYOU BUTCHERY", func():
+		if swarm_online:
+			mp_kind = "coop"
+			new_map = MapCatalog.BAYOU
+			open("multiplayer")
+		else:
+			_launch("BAYOU BUTCHERY", _start_invasion.bind(MapCatalog.BAYOU)), accent)
+	hogs.name = "HOGS_ONLINE" if swarm_online else "HOGS"
 	_gap(8)
 	_button(column, "BACK", func(): open("main"), 36, 17)
 	zombies.grab_focus()
@@ -1832,6 +1842,8 @@ func _invasion_page() -> void:
 	_label(column, "Clear each wave. If you fall, you return after 30 seconds.", 16, DIM)
 	_section("CHOOSE A MAP", ACID)
 	for id in InvasionDirector.MAPS:
+		if id == MapCatalog.BAYOU:
+			continue
 		var name_text := MapCatalog.name_of(id)
 		var button := _entry(name_text, InvasionDirector.MAPS[id], _launch.bind(name_text, _start_invasion.bind(id)), ACID)
 		button.name = "inv_%s" % id
@@ -2149,7 +2161,7 @@ func _coop_play_page() -> void:
 	if mp.connected():
 		_title("ROOM " + mp.room.to_upper(), 34, "%d %s HERE  •  %s" % [mp.player_count(), "PLAYER" if mp.player_count() == 1 else "PLAYERS", "YOU HOST" if host else "THE HOST SETS THE MATCH"], ACID)
 	else:
-		_title("ALIEN INVASION", 40, "Survive the waves together.", ACID)
+		_title("HOGPOCALYPSE NOW!" if index == MapCatalog.BAYOU else "ALIEN INVASION", 40, "Survive the waves together.", ACID)
 	if not note.is_empty():
 		_label(column, note, 16, ARENA)
 	_label(column, "INVASION CO-OP  •  WAVES THAT ONLY GROW  •  DOWN 30 SECONDS", 15, ACID.lightened(0.2), true)

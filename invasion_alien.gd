@@ -4,6 +4,7 @@ extends CharacterBody3D
 # model for looks. Guns find it through `civilian_hurt` and `alive`, the same hook the people of the
 # maps use, so every hitscan gun, flak pellet and bot bolt already works on it (game.gd `_is_enemy`).
 
+const HogFolk := preload("res://swarm/hog_folk.gd")
 const GRAVITY := 26.0
 const LAYER := 1 << 17     # shot at by every gun; the ground (bit 1) and other aliens stop it
 
@@ -52,13 +53,19 @@ func setup(config: Dictionary, boss_of: InvasionDirector, at: Vector3, scale_hp:
 	hull.shape = shape
 	hull.position.y = float(kind.height) * 0.5
 	add_child(hull)
-	model = (load(kind.path) as PackedScene).instantiate()
+	model = HogFolk.build(kind)
+	if model == null:
+		model = (load(kind.path) as PackedScene).instantiate()
 	if model.has_meta("motion"):
 		kind.merge(model.get_meta("motion"), true)
+	if kind.has("dress"):
+		HogFolk.fit(kind)
 	model.scale = Vector3.ONE * float(kind.scale)
 	model.position.y = float(kind.lift)
 	model.rotation.y = float(kind.get("yaw", PI))   # the models face +Z, the body forward is -Z
 	add_child(model)
+	if kind.has("dress"):
+		HogFolk.dress(model, kind.dress)
 	var players := model.find_children("*","AnimationPlayer",true,false)
 	anim = players.front() if not players.is_empty() else null
 	if anim:
@@ -106,6 +113,7 @@ func _die() -> void:
 	velocity = Vector3.ZERO
 	clip = ""
 	_play("death", 1.0, 0.08)
+	_topple()
 	director.note_death(self)
 	clean = 4.0 if not kind.clips.death.is_empty() else 1.8
 	if anim and kind.clips.get("death", "") != "" and anim.has_animation(kind.clips.death):
@@ -155,6 +163,8 @@ func step(delta: float) -> void:
 		attack_left = float(kind.length)
 		clip = ""
 		_play("attack", 1.0, 0.1)
+		if kind.has("built"):
+			model.toss()
 		return
 
 	# Recover an out-of-sight straggler without duplicating a kill, healing
@@ -229,6 +239,8 @@ func net_step(delta: float) -> void:
 		model.position.y = 0.09 * sin(motion_time * 4.0)
 	if net_flags & 1:
 		_play("attack", 1.0, 0.1)
+		if kind.has("built") and model.tossing <= 0.0:
+			model.toss()
 		return
 	var moved := (global_position - before).length() / maxf(delta, 0.001)
 	if moved > float(kind.run_above) and kind.clips.get("run", "") != "":
@@ -251,10 +263,20 @@ func net_die() -> void:
 	velocity = Vector3.ZERO
 	clip = ""
 	_play("death", 1.0, 0.08)
+	_topple()
 	clean = 4.0 if not kind.clips.death.is_empty() else 1.8
 	if anim and kind.clips.get("death", "") != "" and anim.has_animation(kind.clips.death):
 		clean += anim.get_animation(kind.clips.death).length
 	director.game._play_cue_3d("gore", global_position)
+
+# A hog has no death clip: it goes over on its side.
+func _topple() -> void:
+	if not kind.has("built"):
+		return
+	model.set_process(false)
+	var over := create_tween().set_parallel()
+	over.tween_property(model, "rotation:z", PI / 2 * (1.0 if randf() < 0.5 else -1.0), 0.35)
+	over.tween_property(model, "position:y", 0.45 * float(kind.scale), 0.35)
 
 ## What a dead body does while it is still on screen (shared with the host's death).
 func decay_dead(delta: float) -> void:
@@ -262,7 +284,7 @@ func decay_dead(delta: float) -> void:
 	velocity.x = 0.0
 	velocity.z = 0.0
 	move_and_slide()
-	if kind.clips.death.is_empty():
+	if kind.clips.death.is_empty() and not kind.has("built"):
 		model.scale.y = move_toward(model.scale.y, 0.08, delta * 2.0)
 	clean -= delta
 	if clean < 1.5:

@@ -13,11 +13,13 @@ extends Node
 const Navigation := preload("res://arena_navigation.gd")
 const Population := preload("res://swarm/population.gd")
 const Loot := preload("res://swarm/loot.gd")
+const HogFolk := preload("res://swarm/hog_folk.gd")
 const MAPS := {
 	MapCatalog.FOGBOUND: "MOTEL AND PIER",
 	MapCatalog.YARD: "CONTAINER LANES",
 	MapCatalog.FOUNDRY: "CLOSE QUARTERS",
 	MapCatalog.DUSTBOWL: "OPEN GROUND",
+	MapCatalog.BAYOU: "HOGPOCALYPSE NOW!",   # its own entry on the Swarms page
 }
 var selection := -1
 var saved_bots := -1
@@ -57,7 +59,7 @@ const BASE := {
 }
 
 static var KINDS := Roster.build(BASE)
-var roster: Roster
+var roster              # deals each wave: the alien Roster, or HogFolk on the bayou
 var game
 var active := false
 var armed := false          # set by the menu; _start_match turns it into a running Invasion
@@ -113,7 +115,7 @@ func begin() -> void:
 	best_wave = 0
 	phase = "ready"
 	phase_left = FIRST_WAIT
-	roster = Roster.new(KINDS)
+	roster = HogFolk.new() if hogs() else Roster.new(KINDS)
 	loot = Loot.new(game)
 	supplied = 0
 	no_spot = 0
@@ -131,8 +133,15 @@ func begin() -> void:
 		_graph()
 		_bake_paths()
 	if is_instance_valid(game.hud_ui):
-		game.hud_ui.announce("ALIEN INVASION", true)
-	game._feedback("THEY ARE COMING — HOLD OUT", 3.0, 3)
+		game.hud_ui.announce("HOGPOCALYPSE NOW!" if hogs() else "ALIEN INVASION", true)
+	game._feedback("SOMEBODY RANG THE SUPPER BELL — HOLD OUT" if hogs() else "THEY ARE COMING — HOLD OUT", 3.0, 3)
+
+# Bayou Butchery sends hogs and hogfolk instead of aliens.
+func hogs() -> bool:
+	return game.arena_choice == MapCatalog.BAYOU
+
+func kind_of(name: String) -> Dictionary:
+	return HogFolk.info(name) if HogFolk.KINDS.has(name) else KINDS[name]
 
 func stop() -> void:
 	if loot: loot.clear()
@@ -559,7 +568,7 @@ func hurry() -> void:
 func _spawn_one() -> void:
 	var kind_name: String = wave_mix[to_spawn - 1]
 	var target := _pick_target()
-	var at := _spawn_spot(KINDS[kind_name], target, spawn_sector)
+	var at := _spawn_spot(kind_of(kind_name), target, spawn_sector)
 	spawn_sector = (spawn_sector + 1) % SECTORS
 	if at == Vector3.INF:
 		spawn_left = 1.0
@@ -569,7 +578,7 @@ func _spawn_one() -> void:
 	var alien := InvasionAlien.new()
 	game.arena_root.add_child(alien)
 	var growth := (1.0 + 0.07 * (wave - 1)) * (1.0 + 0.3 * difficulty)
-	alien.setup(KINDS[kind_name], self, at, growth, minf((1.0 + 0.02 * (wave - 1)) * (1.0 + 0.08 * difficulty), 1.3))
+	alien.setup(kind_of(kind_name), self, at, growth, minf((1.0 + 0.02 * (wave - 1)) * (1.0 + 0.08 * difficulty), 1.3))
 	alien.target_id = target
 	if game.mp.connected():
 		net_id_of[alien] = next_net_id
@@ -825,7 +834,7 @@ func net_apply(m: Dictionary, stamp_ms: int) -> void:
 			by_net_id.erase(id)
 
 func _net_spawn(id: int, kind_name: String, packed) -> InvasionAlien:
-	var kind: Dictionary = KINDS.get(kind_name, _fallback_kind(kind_name))
+	var kind: Dictionary = HogFolk.info(kind_name) if HogFolk.KINDS.has(kind_name) else KINDS.get(kind_name, _fallback_kind(kind_name))
 	var alien := InvasionAlien.new()
 	game.arena_root.add_child(alien)
 	alien.setup(kind, self, mp_vector(packed), 1.0, 1.0)

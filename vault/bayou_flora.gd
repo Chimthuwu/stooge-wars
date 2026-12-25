@@ -232,6 +232,7 @@ static func grow(s, half_x: float, half_z: float, water: float, dry: Callable, h
 	rng.seed = 90125
 	var trunks := StaticBody3D.new()
 	trunks.name = "CypressTrunks"
+	trunks.set_meta("no_eyes", true)    # a tree is not a wall: an eye on one hangs in the air
 	s.root.add_child(trunks)
 	var trees := [[], [], []]
 	var snags := []
