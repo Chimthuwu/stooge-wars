@@ -543,13 +543,14 @@ func hurt(attacker: int, body, amount: int, origin: Vector3, directional: bool =
 	if game.riding and game.riding.is_vehicle(body):
 		game.riding.hit(body, amount, attacker, origin)
 		return
-	# In a race only the cars take damage.
-	if game.race.active:
-		return
-	# The people who live in the map: hurt like anyone, but no score, no frag, no team.
+	# The people who live in the map (and the furniture, which answers the same way): hurt like anyone,
+	# but no score, no frag, no team. In a race too: run someone over and they go down.
 	if body != null and body.has_method("civilian_hurt"):
 		if attacker != 0 and "credit" in body: body.credit = attacker   # a zombie's killer, for the score
 		body.civilian_hurt(amount, origin, head)
+		return
+	# Otherwise a race damages only the cars: no racer is hurt on foot.
+	if game.race.active:
 		return
 	if body != null and body is Node3D and body.get_meta("hellhog", false):
 		game.hellhogs.hurt(body, amount, attacker)
