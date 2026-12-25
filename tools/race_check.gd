@@ -96,7 +96,7 @@ func _run() -> void:
 	var race = game.race
 	var ai_bots: int = game.mp.bot_count
 	var teams: bool = game.mp.teams_mode
-	race.config = {"laps": 2, "bots": 5, "skill": 2, "combat": true, "track": 3}
+	race.config = {"laps": 2, "bots": 5, "skill": 2, "track": 3}
 	race.kind = "car"
 	race.armed = true
 	game._start_match()

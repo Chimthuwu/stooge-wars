@@ -676,7 +676,7 @@ func _main_page() -> void:
 		swarm_online = true
 		open("swarms"), ARENA)
 	swarms_room.name = "SWARMS_ONLINE"
-	var race_room := _entry("RACING", "STREET OR COMBAT  •  WITH FRIENDS", func():
+	var race_room := _entry("RACING", "COMBAT RACING  •  WITH FRIENDS", func():
 		mp_kind = "race"
 		open("multiplayer"), ARENA)
 	race_room.name = "RACING_ONLINE"
@@ -1895,8 +1895,6 @@ func _race_page() -> void:
 		open(page)
 	_choice("race_track", "TRACK", chosen.name, func(step):
 		change.call("track", posmod(int(config.track) + step, RaceTracks.LIST.size())), host, ARENA)
-	_choice("race_rules", "RULES", "COMBAT RACE" if config.combat else "STREET RACE", func(_step):
-		change.call("combat", not config.combat), host, ARENA if config.combat else ACID)
 	var kinds: Array = RaceVehicles.SPECS.keys()
 	_choice("race_car", "YOUR VEHICLE", RaceVehicles.SPECS[race.kind].name + ("  (CAR)" if race.kind == "car" else "  (BIKE)"), func(step):
 		race.kind = kinds[posmod(kinds.find(race.kind) + step, kinds.size())]
@@ -1910,7 +1908,7 @@ func _race_page() -> void:
 		change.call("bots", least + posmod(int(config.bots) + step - least, 10 - least)), host)
 	_choice("race_skill", "DIFFICULTY", RaceDriver.LEVELS[config.skill].name, func(step):
 		change.call("skill", posmod(int(config.skill) + step, RaceDriver.LEVELS.size())), host and int(config.bots) > 0)
-	_label(column, "Cannon on FIRE, rockets on RIGHT CLICK. Grab rockets, shields, repairs and boost off the road." if config.combat else "No weapons. Boost cells on the road.", 14, DIM, true)
+	_label(column, "Cannon on FIRE, rockets on RIGHT CLICK. Grab rockets, shields, repairs and boost off the road. Ram and run down whatever is in the way.", 14, DIM, true)
 	_gap(2)
 	if host:
 		var go := _primary("START RACE", func():
@@ -1931,7 +1929,7 @@ const GOLD_WAIT := Color(1.0, 0.82, 0.2)
 
 func _race_results_page() -> void:
 	var race = game.race
-	_title("RESULTS", 56, RaceTracks.entry(int(race.config.track)).name + "  •  %s" % ("COMBAT RACE" if race.config.combat else "STREET RACE"), GOLD_WAIT)
+	_title("RESULTS", 56, RaceTracks.entry(int(race.config.track)).name + "  •  COMBAT RACE", GOLD_WAIT)
 	_label(column, "PLACE    RACER    TIME    /    BEST LAP", 13, DIM, true)
 	for row in race.results():
 		_label(column, "%s    %s    %s    /    %s" % [row[0], row[1], row[2], row[3]], 18, GOLD_WAIT if row[4] else BONE, true)
@@ -2663,7 +2661,7 @@ func _pause_page() -> void:
 	_title("PAUSED", 56, note)
 	_label(column, ("ROOM %s  •  " % mp.room.to_upper() if mp.connected() else "") + map_label(game.arena_choice), 15, kind_color(world).lightened(0.25), true)
 	if game.race.active:
-		_label(column, "%s   /   %s   /   %d %s" % ["COMBAT RACE" if game.race.config.combat else "STREET RACE", RaceTracks.entry(int(game.race.config.track)).name, int(game.race.config.laps), "LAP" if int(game.race.config.laps) == 1 else "LAPS"], 16, ACID, true)
+		_label(column, "%s   /   %s   /   %d %s" % ["COMBAT RACE", RaceTracks.entry(int(game.race.config.track)).name, int(game.race.config.laps), "LAP" if int(game.race.config.laps) == 1 else "LAPS"], 16, ACID, true)
 	elif game.invasion.active:
 		_label(column, "INVASION   /   WAVE %d   /   %d KILLS" % [maxi(1, game.invasion.wave), game.invasion.kills], 16, ACID, true)
 	elif not world:

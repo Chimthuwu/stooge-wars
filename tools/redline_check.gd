@@ -1,6 +1,6 @@
 extends SceneTree
 # Redline City: nothing stands on any of the three racing lines and there is road under every lane;
-# computer drivers complete each circuit (one of them as a combat race); and as an ordinary arena it
+# computer drivers complete each circuit (with weapons on); and as an ordinary arena it
 # has its cars, flight, pickups and no trace of the race.
 
 var game: Node
@@ -75,11 +75,11 @@ func _road(index: int) -> void:
 	_check(blocked == 0 and holes == 0, "%s: %d m of road, clear (%d in the way) and whole (%d holes)" % [name, int(track.length), blocked, holes])
 	_check(track.length > 1400.0 and tight > 12.0 and steep < 0.2, "%s: tightest bend %.0f m, steepest slope %.0f%%" % [name, tight, steep * 100.0])
 
-func _race(index: int, combat: bool) -> void:
+func _race(index: int) -> void:
 	var Circuits = load("res://racing/circuits.gd")
 	var race = game.race
 	var name: String = Circuits.LIST[index].name
-	race.config = {"laps": 1, "bots": 7, "skill": 1, "combat": combat, "track": index}
+	race.config = {"laps": 1, "bots": 7, "skill": 1, "track": index}
 	race.armed = true
 	game._start_match()
 	if not await _until(func(): return race.active and race.phase == "racing", 90.0):
@@ -108,8 +108,8 @@ func _race(index: int, combat: bool) -> void:
 		recoveries += int(race.cars[entry[0]].rec_n)
 		if r.finish >= 0.0:
 			winner = minf(winner, r.finish)
-	var allowed := 20 if combat else 6
-	_check(done and finished >= (6 if combat else 8) and recoveries <= allowed, "%s%s: %d of 8 finish, winner %.0f s, %d recoveries" % [name, " (combat)" if combat else "", finished, winner, recoveries])
+	var allowed := 20
+	_check(done and finished >= 6 and recoveries <= allowed, "%s: %d of 8 finish, winner %.0f s, %d recoveries" % [name, finished, winner, recoveries])
 
 # On foot, with the real controller and nothing but "forward".
 func _walk(what: String, points: Array, seconds := 20.0) -> void:
@@ -178,7 +178,7 @@ func _run() -> void:
 	for i in 3:
 		if not _part("race%d" % i):
 			continue
-		await _race(i, i == 0)
+		await _race(i)
 		game._go_to_menu()
 		await _until(func(): return false, 0.5)
 

@@ -47,13 +47,11 @@ static func draw(hud, race) -> void:
 		var health: float = v.health / v.max_health if v.alive else 0.0
 		hud._text(Vector2(40, size.y - 100), "%s HULL" % v.spec.name, 18, Color(0.8, 0.85, 0.9))
 		_bar(hud, Rect2(40, size.y - 90, 228, 16), health, Color(0.25, 0.9, 0.4) if health > 0.35 else Color(1.0, 0.3, 0.2))
-		if bool(race.config.combat):
-			hud._text(Vector2(40, size.y - 52), "CANNON  FIRE", 17, Color.WHITE)
-			hud._text(Vector2(40, size.y - 30), "ROCKETS  %d   RIGHT CLICK" % kit.rockets, 17, Color(1.0, 0.45, 0.35) if kit.rockets > 0 else Color(0.55, 0.55, 0.55))
-			if kit.shield > 0.0:
-				hud._text(Vector2(268, size.y - 100), "SHIELD %d" % ceili(kit.shield), 18, Color(0.4, 0.75, 1.0), 2)
-		else:
-			hud._text(Vector2(40, size.y - 30), "%s  BACK ON THE ROAD" % game.riding._key("use"), 17, Color(0.7, 0.75, 0.8))
+		hud._text(Vector2(40, size.y - 52), "CANNON  FIRE", 17, Color.WHITE)
+		hud._text(Vector2(40, size.y - 30), "ROCKETS  %d   RIGHT CLICK" % kit.rockets, 17, Color(1.0, 0.45, 0.35) if kit.rockets > 0 else Color(0.55, 0.55, 0.55))
+		hud._text(Vector2(268, size.y - 30), "%s  BACK ON ROAD" % game.riding._key("use"), 14, Color(0.7, 0.75, 0.8), 2)
+		if kit.shield > 0.0:
+			hud._text(Vector2(268, size.y - 100), "SHIELD %d" % ceili(kit.shield), 18, Color(0.4, 0.75, 1.0), 2)
 		if v.alive:
 			_bend_warning(hud, race, r.s, v)
 
@@ -61,7 +59,7 @@ static func draw(hud, race) -> void:
 	if race.phase == "countdown":
 		var n := ceili(-race.clock)
 		hud._text(Vector2(mid, size.y * 0.36), str(n) if n <= 3 else "GET READY", 130 if n <= 3 else 54, Color(1.0, 0.35, 0.2) if n <= 3 else GOLD, 1)
-		hud._text(Vector2(mid, size.y * 0.36 + 60), "%d %s  •  %s" % [race.state.laps, "LAP" if race.state.laps == 1 else "LAPS", "COMBAT RACE" if race.config.combat else "STREET RACE"], 24, Color.WHITE, 1)
+		hud._text(Vector2(mid, size.y * 0.36 + 60), "%d %s  •  %s" % [race.state.laps, "LAP" if race.state.laps == 1 else "LAPS", "COMBAT RACE"], 24, Color.WHITE, 1)
 	elif race.phase == "racing" and race.clock < 1.2:
 		hud._text(Vector2(mid, size.y * 0.36), "GO!", 150, Color(0.35, 1.0, 0.4), 1)
 	if kit.pending > 0.0:

@@ -41,11 +41,11 @@ Another track is an entry in `racing/circuits.gd`: a map index and a way to make
 - First finisher starts a 45 s clock for everyone else.
 - **Flight is off** (`arena_vehicles.gd`, `no_flight`, enforced inside `drive()`). Drifting, boost and jumps are unchanged.
 - The use key puts you back on the road: a 2 s wait, from the last checkpoint you took, never further on. Wrecked cars come back the same way after 3.5 s. Nobody is eliminated.
-- Island pickups, traffic and weapons are put away, and animals near the road are hidden, until the race ends.
+- Island pickups, traffic and weapons are put away until the race ends. Animals stay where they are and can be run down; they do not hunt racers.
 
-## Street and combat
+## Combat racing
 
-Street race: boost cells only. Combat race adds a nose cannon (fire), rockets (right click, three per pickup, six held), a 6 s shield and a repair. Computer racers use the same weapons.
+Every race is a combat race: a nose cannon (fire), rockets (right click, three per pickup, six held), boost cells, a 6 s shield and a repair. Computer racers use the same weapons. There is no unarmed rule set. A vehicle drives, collides, rams and runs people over exactly as it does in an arena; the race only holds it on the grid and keeps it off the air.
 
 ## Rooms
 

@@ -77,11 +77,11 @@ func _road(index: int) -> void:
 	_check(blocked == 0 and holes == 0, "%s: %d m of road, clear (%d in the way) and whole (%d holes)" % [name, int(track.length), blocked, holes])
 	_check(track.length > 1400.0 and tight > 12.0 and steep < 0.22, "%s: tightest bend %.0f m, steepest slope %.0f%%" % [name, tight, steep * 100.0])
 
-func _race(index: int, combat: bool, laps := 1) -> void:
+func _race(index: int, laps := 1) -> void:
 	var Circuits = load("res://racing/circuits.gd")
 	var race = game.race
 	var name: String = Circuits.LIST[index].name
-	race.config = {"laps": laps, "bots": 7, "skill": 1, "combat": combat, "track": index}
+	race.config = {"laps": laps, "bots": 7, "skill": 1, "track": index}
 	race.armed = true
 	game._start_match()
 	if not await _until(func(): return race.active and race.phase == "racing", 90.0):
@@ -108,8 +108,8 @@ func _race(index: int, combat: bool, laps := 1) -> void:
 		recoveries += int(race.cars[entry[0]].rec_n)
 		if r.finish >= 0.0:
 			winner = minf(winner, r.finish)
-	var allowed := 20 if combat else 6
-	_check(done and finished >= (6 if combat else 8) and recoveries <= allowed, "%s%s: %d of 8 finish, winner %.0f s, %d recoveries" % [name, " (combat)" if combat else "", finished, winner, recoveries])
+	var allowed := 20
+	_check(done and finished >= 6 and recoveries <= allowed, "%s: %d of 8 finish, winner %.0f s, %d recoveries" % [name, finished, winner, recoveries])
 
 # On foot, with the real controller and nothing but "forward".
 func _walk(what: String, points: Array, seconds := 20.0) -> void:
@@ -180,7 +180,7 @@ func _run() -> void:
 		await _roads()
 	for i in 3:
 		if part in ["", "race%d" % i]:
-			await _race(4 + i, i == 0, 2 if i == 1 else 1)
+			await _race(4 + i, 2 if i == 1 else 1)
 			game._go_to_menu()
 			await _until(func(): return false, 0.5)
 	if part in ["", "walk"]:

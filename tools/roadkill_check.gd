@@ -66,11 +66,11 @@ func _run() -> void:
 	await _until(func(): return not game.warming and game.game_state == "title", 900.0)
 	# A race through Redline City.
 	var race = game.race
-	race.config = {"laps": 2, "bots": 1, "skill": 1, "combat": false, "track": 0}
+	race.config = {"laps": 2, "bots": 1, "skill": 1, "track": 0}
 	race.kind = "car"
 	race.armed = true
 	game._start_match()
-	_check(await _until(func(): return race.active and race.phase == "racing", 120.0), "a street race is under way")
+	_check(await _until(func(): return race.active and race.phase == "racing", 120.0), "a race is under way")
 	_check(not _crowd().is_empty(), "there are townspeople about during a race (%d)" % _crowd().size())
 	var car = race.my_car()
 	var lap_before: int = race.state.racers[game.mp.me()].lap
@@ -87,4 +87,34 @@ func _run() -> void:
 	var target = people[1][1]
 	game.mp.hurt(game.mp.me(), target, 500, car.global_position)
 	_check(not target.alive, "a shot in a race hurts a townsperson too")
+	await _island()
 	_finish()
+
+# The island's animals stay where they are for a race, and can be run down like anyone else.
+func _island() -> void:
+	var race = game.race
+	game._go_to_menu()
+	await _ticks(30)
+	race.config = {"laps": 2, "bots": 1, "skill": 1, "track": 3}
+	race.armed = true
+	game._start_match()
+	_check(await _until(func(): return race.active and race.phase == "racing", 180.0), "a race is under way on the island")
+	var animals: Array = game.arena_info.wildlife.animals.filter(func(a): return a.alive)
+	_check(not animals.is_empty() and animals.all(func(a): return a.visible and a.collision_layer != 0), "every animal is still there during the race")
+	animals.sort_custom(func(a, b): return a.spec[1] * a.spec[3] < b.spec[1] * b.spec[3])
+	var animal = animals[0]
+	var car = race.my_car()
+	var forward: Vector3 = -car.global_transform.basis.z
+	forward = Vector3(forward.x, 0, forward.z).normalized()
+	var spot: Vector3 = car.global_position + forward * 12.0
+	var health: float = animal.health
+	for i in 60:
+		if animal.health >= health:
+			animal.global_position = Vector3(spot.x, car.global_position.y - float(car.spec["half"].y), spot.z)
+		car.velocity = forward * 26.0
+		game.health = 100000
+		await physics_frame
+		if animal.health < health:
+			break
+	_check(animal.health < health, "a racing car runs an animal down (%d -> %d)" % [int(health), int(animal.health)])
+	_check(race.active and race.phase == "racing" and car.alive, "and the race goes on")

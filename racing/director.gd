@@ -29,12 +29,11 @@ const ROCKET_DAMAGE := 130.0
 const CANNON_DAMAGE := 6          # the drivers' forward gun, a shot
 const SHIELD_TIME := 6.0
 const BOT_TOP := 45.5             # computer riders do not use all of a bike, or they walk the race
-const DINO_CLEAR := 20.0          # no animal stands or walks closer to the line than this
 
 var game
 var armed := false               # the menu asked for the next start to be a race
 var active := false
-var config := {"laps": 3, "bots": 3, "skill": 1, "combat": false, "track": 0}
+var config := {"laps": 3, "bots": 3, "skill": 1, "track": 0}
 var kind := "car"                # what you drive
 var picks := {}                  # peer id -> their choice
 var looks := {}                  # peer id -> the livery they chose for it (cosmetic only)
@@ -121,7 +120,6 @@ func begin() -> void:
 	_place_items()
 	dressing = Dressing.new()
 	dressing.build(game.arena_root, track, state.gates, items, Circuits.branches(int(config.track)), Circuits.entry(int(config.track)).name)
-	_clear_animals()
 	_clear_road()
 	if game.arena_info.has("traffic"):
 		# The island's own drivers stand down: their cars are about to become the race's.
@@ -177,8 +175,6 @@ func _end() -> void:
 		if is_instance_valid(entry[0]):
 			entry[0].visible = true
 			entry[0].collision_layer = entry[1]
-			if entry[0].has_meta("race_hidden"):
-				entry[0].remove_meta("race_hidden")
 	_hidden.clear()
 	var vehicles = manager()
 	if vehicles != null:
@@ -205,16 +201,6 @@ func _end() -> void:
 		game.mp.teams_mode = saved.teams
 		saved.clear()
 
-func _clear_animals() -> void:
-	if not game.arena_info.has("wildlife"):
-		return
-	for animal in game.arena_info.wildlife.animals:
-		if animal is CollisionObject3D and track.project(animal.position).off < DINO_CLEAR + 4.0:
-			_hidden.append([animal, animal.collision_layer])
-			animal.visible = false
-			animal.collision_layer = 0
-			animal.set_meta("race_hidden", true)
-
 # Loose crates and bollards left standing on the line stand aside for the race.
 func _clear_road() -> void:
 	for body in game.arena_root.find_children("*", "StaticBody3D", true, false):
@@ -233,22 +219,13 @@ func _clear_road() -> void:
 			body.visible = false
 			body.collision_layer = 0
 
-# For the island's animals: is this too close to the race?
-func near_track(point: Vector3) -> bool:
-	return active and track.project(point).off < DINO_CLEAR
-
 func _place_items() -> void:
 	items.clear()
 	var rows := int(track.length / ITEM_EVERY)
 	for row in rows:
 		var s: float = 120.0 + row * track.length / rows
-		var kinds := ["boost"]
-		var lanes := [0.0]
-		if bool(config.combat):
-			kinds = ["rockets", "boost", "shield"] if row % 2 == 0 else ["rockets", "repair", "rockets"]
-			lanes = [-4.6, 0.0, 4.6]
-		else:
-			lanes = [[-4.5, 4.5, 0.0][row % 3]]
+		var kinds := ["rockets", "boost", "shield"] if row % 2 == 0 else ["rockets", "repair", "rockets"]
+		var lanes := [-4.6, 0.0, 4.6]
 		for i in kinds.size():
 			var pos: Vector3 = track.at(s) + track.right(s) * lanes[i]
 			items.append({"pos": pos, "kind": kinds[i], "off": 0.0})
@@ -436,12 +413,10 @@ func _run(delta: float) -> void:
 			# Off a deck or through the world: there is no driving back up.
 			if v.global_position.y < -4.0 or v.global_position.y < track.at(state.racers[id].s).y - 7.0:
 				request_recover(id)
-		if bool(config.combat) and phase == "racing":
+		if phase == "racing":
 			_take_items(id, v, info)
 			if drivers.has(id) and game.mp.bots.has(id):
 				_bot_weapons(id, v, info, delta)
-		elif phase == "racing":
-			_take_items(id, v, info)
 	for i in items.size():
 		items[i].off = maxf(0.0, items[i].off - delta)
 	if phase == "racing" and state.over(clock):
@@ -583,7 +558,7 @@ func _mine(delta: float) -> void:
 	if phase == "racing" and here.off > 60.0:
 		request_recover(me)
 	_fire_wait = maxf(0.0, _fire_wait - delta)
-	if bool(config.combat) and phase == "racing" and game.game_state == "playing" and record.finish < 0.0:
+	if phase == "racing" and game.game_state == "playing" and record.finish < 0.0:
 		if Input.is_action_just_pressed("alt_fire") and _fire_wait <= 0.0 and mine.rockets > 0:
 			_fire_wait = 0.45
 			if authority():
@@ -795,11 +770,12 @@ func _list(v: Vector3) -> Array:
 	return [snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)]
 
 func _config_list() -> Array:
-	return [int(config.laps), int(config.bots), int(config.skill), int(bool(config.combat)), int(config.track)]
+	# The fourth was Street or Combat: every race is a combat race now, and older builds read it as one.
+	return [int(config.laps), int(config.bots), int(config.skill), 1, int(config.track)]
 
 func _take_config(list) -> void:
 	if list is Array and list.size() == 5:
-		config = {"laps": clampi(int(list[0]), 1, 9), "bots": clampi(int(list[1]), 0, 9), "skill": clampi(int(list[2]), 0, 2), "combat": int(list[3]) == 1,
+		config = {"laps": clampi(int(list[0]), 1, 9), "bots": clampi(int(list[1]), 0, 9), "skill": clampi(int(list[2]), 0, 2),
 			"track": clampi(int(list[4]), 0, Circuits.LIST.size() - 1)}
 
 # In a racing room before the start: the host shares its rules, everyone else their vehicle.
@@ -846,7 +822,7 @@ func receive(m: Dictionary, from: int) -> void:
 		elif active and int(m.get("rid", -1)) == rid and cars.has(from):
 			if what == "recover":
 				request_recover(from)
-			elif what == "fire" and phase == "racing" and bool(config.combat):
+			elif what == "fire" and phase == "racing":
 				_fire_rocket(from)
 		return
 	if from != mp.host_id or authority():

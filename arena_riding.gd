@@ -480,7 +480,7 @@ func fire_cannon(delta: float) -> void:
 	if gun_wait > 0.0 or not Input.is_action_pressed("fire") or not ride.alive:
 		return
 	var racing: bool = game.race.active
-	if racing and (not game.race.config.combat or game.race.phase != "racing"):
+	if racing and game.race.phase != "racing":
 		return
 	var spec: Array = GUN.get(ride.kind, GUN.car)
 	gun_wait = float(spec[0])

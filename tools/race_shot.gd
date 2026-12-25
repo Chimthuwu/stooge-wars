@@ -37,7 +37,7 @@ func _run() -> void:
 	var race = game.race
 	game.screen.open("main"); await _shot("menu_main")
 	race.kind = kind
-	race.config = {"laps": 1, "bots": 7, "skill": 1, "combat": true, "track": 3}
+	race.config = {"laps": 1, "bots": 7, "skill": 1, "track": 3}
 	game.screen.open("racing"); await _shot("menu_race")
 	race.armed = true
 	game._start_match()

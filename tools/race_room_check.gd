@@ -56,7 +56,7 @@ func run():
 	var tag := "HOST" if host else "GUEST"
 	g.screen.open("play")
 	if host:
-		race.config = {"laps": 1, "bots": 2, "skill": 1, "combat": true, "track": chosen}
+		race.config = {"laps": 1, "bots": 2, "skill": 1, "track": chosen}
 		await _wait(4.0)
 		_check(race.picks.values().has("bike"), "the host hears the other player's vehicle")
 		race.armed = true
@@ -72,7 +72,7 @@ func run():
 	var other: int = mp.peers.keys().filter(func(id): return not mp.peers[id].bot)[0]
 	print("FIELD ", race.field, " LAPS ", race.state.laps)
 	_check(race.field.size() == 4 and race.slot_of(me) >= 0 and race.slot_of(other) >= 0, "%s sees a field of four" % tag)
-	_check(race.config.combat and race.state.laps == 1, "%s has the host's rules" % tag)
+	_check(race.state.laps == 1, "%s has the host's rules" % tag)
 	_check(g.riding.riding() and g.riding.manager.no_flight and race.my_car() != null, "%s is in a car that cannot fly" % tag)
 	var guest_id: int = other if host else me
 	_check(race.car(guest_id).spec.name == "WRAITH", "%s sees the guest on the bike" % tag)
