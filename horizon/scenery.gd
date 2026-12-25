@@ -74,7 +74,11 @@ static func ridge(bag, ctx: Dictionary, spec: Dictionary, salt: int) -> void:
 	var wave: float = spec.get("wave", 0.12)
 	var n := _noise(ctx, spec, salt, spec.get("frequency", 1.6))
 	var m := _noise(ctx, spec, salt + 7, 0.6)
-	var rows := 5
+	# Ridged noise for sharp crests and the spurs and gullies down a range's face.
+	var sharp := _noise(ctx, spec, salt + 13, spec.get("frequency", 1.6) * 2.3)
+	sharp.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	sharp.fractal_octaves = 4
+	var rows := 7
 	var grid := []
 	for s in segments + 1:
 		var bearing := TAU * s / segments
@@ -83,6 +87,9 @@ static func ridge(bag, ctx: Dictionary, spec: Dictionary, salt: int) -> void:
 		var arc := _in_arc(spec, bearing)
 		var crest := (n.get_noise_2d(cx * 3.0, cz * 3.0) * 0.5 + 0.5)
 		crest = pow(clampf(crest, 0.0, 1.0), peaks)
+		# Sharpen it: ridged detail rides on the big shape, more where the range is high.
+		var edge_detail := sharp.get_noise_2d(cx * 5.0, cz * 5.0) * 0.5 + 0.5
+		crest = clampf(crest * (0.82 + 0.34 * edge_detail) + 0.05 * edge_detail * crest, 0.0, 1.15)
 		var h := lerpf(lo, hi, crest) * arc
 		var reach := (_edge(ctx, bearing) + out) * (1.0 + wave * m.get_noise_2d(cx * 2.0, cz * 2.0))
 		var column := []
@@ -92,7 +99,10 @@ static func ridge(bag, ctx: Dictionary, spec: Dictionary, salt: int) -> void:
 			var y: float
 			if k <= rows:
 				radius = reach - depth * (1.0 - t)
-				y = base + h * pow(t, 0.85) * (1.0 + 0.1 * n.get_noise_2d(cx * 6.0 + t * 2.0, cz * 6.0))
+				# Spurs stand out of the face and gullies cut back into it.
+				var spur := sharp.get_noise_2d(cx * 14.0, cz * 14.0 + t * 1.3)
+				radius -= depth * 0.18 * spur * sin(t * PI)
+				y = base + h * pow(t, 0.85) * (1.0 + 0.1 * n.get_noise_2d(cx * 6.0 + t * 2.0, cz * 6.0) + 0.08 * spur * (1.0 - t))
 			else:
 				radius = reach + depth * 0.6
 				y = base - 40.0
@@ -264,29 +274,86 @@ static func city(bag, ctx: Dictionary, spec: Dictionary, salt: int) -> Array:
 		var col: Color = palette[rng.randi() % palette.size()]
 		col = col.lerp(col.lightened(0.2), rng.randf()).lerp(col.darkened(0.25), rng.randf() * 0.6)
 		var u0 := rng.randf() * 400.0
-		var y := 0.0
+		var foot := at
+		var top := at
 		var tw := w
 		var td := d
-		var tiers := 1 if h < 60.0 else rng.randi_range(1, 3)
-		for t in tiers:
-			var th: float = h * [1.0, 0.62, 0.48][tiers - 1] if t == 0 else (h - y) / (tiers - t)
-			bag.box(at + Vector3.UP * y, tw, td, th, yaw, col, Bag.WALL, u0)
-			y += th
-			tw *= rng.randf_range(0.62, 0.82)
-			td *= rng.randf_range(0.62, 0.82)
-		var top := at + Vector3.UP * y
-		# What stands on the roof.
+		var crown_c := col.darkened(0.35)
+		bag.style = rng.randf()
+		# Tall towers lean to curtain wall, low blocks to punched windows (far.gdshader's styles).
+		if h > 110.0 and rng.randf() < 0.5:
+			bag.style = rng.randf_range(0.62, 0.8)
+		elif h < 30.0 and rng.randf() < 0.6:
+			bag.style = rng.randf_range(0.32, 0.6)
+		var form := rng.randf()
+		if h >= 90.0 and form < 0.14:
+			# Twin towers on a shared podium.
+			var pod := minf(h * 0.16, 22.0)
+			var side := Basis(Vector3.UP, yaw).x * (w * 0.44)
+			var h2 := h * rng.randf_range(0.74, 0.94)
+			bag.box(at, w * 1.5, d, pod, yaw, col.lightened(0.08), Bag.WALL, u0)
+			bag.box(at + side + Vector3.UP * pod, w * 0.56, d * 0.72, h2 - pod, yaw, col, Bag.WALL, u0 + 91.0)
+			_roof_kit(bag, rng, at + side + Vector3.UP * h2, w * 0.56, d * 0.72, yaw, col, h2)
+			foot = at - side
+			tw = w * 0.56
+			td = d * 0.72
+			bag.box(foot + Vector3.UP * pod, tw, td, h - pod, yaw, col, Bag.WALL, u0 + 37.0)
+			top = foot + Vector3.UP * h
+		elif h >= 70.0 and form < 0.27:
+			# A round tower, its top set back.
+			var r := minf(w, d) * 0.5
+			bag.lathe(at, [[r, 0.0], [r, h * 0.72], [r * 0.84, h * 0.72], [r * 0.84, h]], 12, col, Bag.WALL)
+			bag.lathe(at + Vector3.UP * h, [[r * 0.84, 0.0], [0.01, 0.4]], 12, col.darkened(0.25), Bag.GROUND)
+			tw = r * 1.1
+			td = r * 1.1
+			top = at + Vector3.UP * h
+		elif h >= 38.0 and form < 0.45:
+			# A podium, and a slab standing back on it.
+			var pod := rng.randf_range(8.0, 16.0)
+			bag.box(at, w * 1.35, d * 1.35, pod, yaw, col.lightened(0.12), Bag.WALL, u0)
+			tw = w * rng.randf_range(0.55, 0.78)
+			td = d * rng.randf_range(0.5, 0.8)
+			bag.box(at + Vector3.UP * pod, tw, td, h - pod, yaw, col, Bag.WALL, u0 + 53.0)
+			top = at + Vector3.UP * h
+		else:
+			# Setbacks: up to four tiers, more the taller it is.
+			var y := 0.0
+			var tiers := 1 if h < 45.0 else rng.randi_range(1, 2 if h < 90.0 else 4)
+			var share: float = [1.0, 0.64, 0.52, 0.46][tiers - 1]
+			for t in tiers:
+				var th: float = h * share if t == 0 else (h - y) / (tiers - t)
+				bag.box(at + Vector3.UP * y, tw, td, th, yaw, col, Bag.WALL, u0 + t * 13.0)
+				y += th
+				if t < tiers - 1:
+					tw *= rng.randf_range(0.64, 0.84)
+					td *= rng.randf_range(0.64, 0.84)
+			top = at + Vector3.UP * y
+		# The crown: a pointed top, a mast, or the plant and clutter of an ordinary roof.
 		var roll := rng.randf()
-		if h > 70.0 and roll < spires:
+		if h > 110.0 and roll < 0.16:
+			var ph := minf(tw, td) * rng.randf_range(0.5, 1.2)
+			bag.pyramid(top, tw, td, ph, yaw, col.darkened(0.12))
+			var mast := rng.randf_range(8.0, 26.0)
+			bag.bar(top + Vector3.UP * ph * 0.8, top + Vector3.UP * (ph + mast), 0.9, crown_c)
+			bag.lamp(top + Vector3.UP * (ph + mast), Color(1.0, 0.1, 0.06), Bag.BEACON, rng.randf())
+		elif h > 70.0 and roll < 0.16 + spires:
 			var mast := rng.randf_range(12.0, 40.0)
-			bag.bar(top, top + Vector3.UP * mast, 1.4, col.darkened(0.3))
+			bag.box(top, tw * 0.4, td * 0.4, 4.0, yaw, crown_c, Bag.GROUND)
+			bag.bar(top, top + Vector3.UP * mast, 1.4, crown_c)
 			bag.lamp(top + Vector3.UP * mast, Color(1.0, 0.1, 0.06), Bag.BEACON, rng.randf())
 			if h > 120.0:
 				bag.lamp(top + Vector3.UP * mast * 0.5, Color(1.0, 1.0, 1.0), Bag.STROBE, rng.randf())
-		elif roll < 0.55:
-			bag.box(top, tw * 0.45, td * 0.35, rng.randf_range(2.5, 6.0), yaw, col.darkened(0.35), Bag.GROUND)
+		else:
+			_roof_kit(bag, rng, top, tw, td, yaw, col, h)
 		if h > 55.0:
 			bag.lamp(top + Vector3.UP * 1.0, Color(1.0, 0.12, 0.08), Bag.BEACON, rng.randf())
+		if h > 150.0:
+			# Obstruction lights on the corners of the tallest.
+			var b := Basis(Vector3.UP, yaw)
+			for k in 4:
+				var corner := top + b.x * tw * (0.48 if k % 2 == 0 else -0.48) + b.z * td * (0.48 if k < 2 else -0.48)
+				bag.lamp(corner, Color(1.0, 0.16, 0.1), Bag.BEACON, rng.randf())
+		at = foot
 		if rng.randf() < ads and h > 30.0:
 			var face := Basis(Vector3.UP, yaw)
 			var out := face.z * (d * 0.5 + 0.6)
@@ -299,6 +366,30 @@ static func city(bag, ctx: Dictionary, spec: Dictionary, salt: int) -> Array:
 		tops.append(top)
 		placed += 1
 	return tops
+
+# What stands on an ordinary roof: a plant room, units, a water tank on legs, a cluster of aerials.
+static func _roof_kit(bag, rng: RandomNumberGenerator, top: Vector3, w: float, d: float, yaw: float, col: Color, h: float) -> void:
+	var b := Basis(Vector3.UP, yaw)
+	var dark := col.darkened(0.35)
+	if rng.randf() < 0.6:
+		var off := b.x * rng.randf_range(-0.2, 0.2) * w + b.z * rng.randf_range(-0.2, 0.2) * d
+		bag.box(top + off, w * rng.randf_range(0.25, 0.45), d * rng.randf_range(0.2, 0.4), rng.randf_range(2.5, 5.5), yaw, dark, Bag.GROUND)
+	for k in rng.randi_range(0, 3):
+		var off := b.x * rng.randf_range(-0.38, 0.38) * w + b.z * rng.randf_range(-0.38, 0.38) * d
+		bag.box(top + off, rng.randf_range(1.6, 3.4), rng.randf_range(1.6, 3.4), rng.randf_range(1.0, 2.2), yaw, dark.lightened(0.12), Bag.GROUND)
+	if h < 70.0 and rng.randf() < 0.22:
+		# A timber water tank on legs, the old city's mark.
+		var at := top + b.x * rng.randf_range(-0.3, 0.3) * w + b.z * rng.randf_range(-0.3, 0.3) * d
+		var legs := rng.randf_range(3.0, 5.0)
+		for k in 4:
+			var leg := at + b.x * (1.6 if k % 2 == 0 else -1.6) + b.z * (1.6 if k < 2 else -1.6)
+			bag.bar(leg, leg + Vector3.UP * legs, 0.35, dark)
+		var tank := Color("5a4636").lerp(col, 0.3)
+		bag.lathe(at + Vector3.UP * legs, [[2.4, 0.0], [2.4, 4.2], [0.2, 6.0]], 8, tank, Bag.GROUND)
+	if rng.randf() < 0.3:
+		for k in rng.randi_range(1, 4):
+			var at := top + b.x * rng.randf_range(-0.4, 0.4) * w + b.z * rng.randf_range(-0.4, 0.4) * d
+			bag.bar(at, at + Vector3.UP * rng.randf_range(3.0, 13.0), 0.3, dark)
 
 # ---------------------------------------------------------------- industry
 
@@ -464,7 +555,9 @@ static func islands(bag, ctx: Dictionary, spec: Dictionary, salt: int) -> Array:
 		var height := radius * (0.85 if volcano else rng.randf_range(0.22, 0.6))
 		# A second summit off the middle, so few islands are a single cone.
 		var peak2 := Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.5)) * radius
-		var sides := 56
+		var stretch := 0.0 if volcano else rng.randf_range(0.1, 0.38)
+		var lean := rng.randf() * PI
+		var sides := 72
 		var rings := 14
 		var pts := []
 		var tints := []
@@ -474,7 +567,10 @@ static func islands(bag, ctx: Dictionary, spec: Dictionary, salt: int) -> Array:
 			var tint := []
 			for s in sides:
 				var a := TAU * s / sides
+				# Headlands and bays: the broad wobble, a finer one, and the island drawn out along one axis.
 				var wob := 1.0 + 0.4 * n.get_noise_2d(cos(a) * 160.0 + i * 977.0, sin(a) * 160.0)
+				wob += 0.16 * n.get_noise_2d(cos(a) * 700.0 + i * 311.0, sin(a) * 700.0) * (1.0 - t * 0.6)
+				wob *= 1.0 + stretch * cos(2.0 * (a - lean))
 				var r := radius * (1.0 - t) * wob
 				var x := sin(a) * r
 				var z := cos(a) * r

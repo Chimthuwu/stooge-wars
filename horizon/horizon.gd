@@ -16,6 +16,7 @@ const Life := preload("res://horizon/life.gd")
 const SKY_SHADER := preload("res://horizon/sky.gdshader")
 const FAR_SHADER := preload("res://horizon/far.gdshader")
 const SEA_SHADER := preload("res://horizon/sea.gdshader")
+const Shafts := preload("res://horizon/shafts.gd")
 const PLUME_SHADER := preload("res://horizon/plume.gdshader")
 const TRAFFIC_SHADER := preload("res://horizon/traffic.gdshader")
 
@@ -25,6 +26,10 @@ var profile: Dictionary = {}
 var ctx: Dictionary = {}
 var far_material := ShaderMaterial.new()
 var sea_material: ShaderMaterial
+# The map's own lakes and canals (vault/lake_surface.gdshader): given the sky to reflect, found on the first tick.
+var lakes: Array = []
+var lakes_found := false
+var shafts: Node = null     # horizon/shafts.gd, on the maps whose profile asks for "shafts"
 var traffic_material: ShaderMaterial
 var plume_materials: Array = []
 var static_sky: ShaderMaterial       # the sky this node owns, when nothing else drives one
@@ -59,6 +64,10 @@ func _ready() -> void:
 	life.name = "Life"
 	life.setup(self, ctx, profile.get("life", {}), far_material)
 	add_child(life)
+	if profile.has("shafts"):
+		shafts = Shafts.new()
+		shafts.setup(ctx, profile.shafts, map)
+		add_child(shafts)
 	_tick()
 	stats.build_ms = (Time.get_ticks_usec() - started) / 1000.0
 	if OS.is_debug_build() and OS.get_environment("HORIZON_LOG") != "":
@@ -76,6 +85,9 @@ func _exit_tree() -> void:
 		env.sky.radiance_size = saved.size
 	if env and saved.has("fog_sky"):
 		env.fog_sky_affect = saved.fog_sky
+	for lm: ShaderMaterial in lakes:
+		if is_instance_valid(lm):
+			lm.set_shader_parameter("sky_amount", 0.0)
 
 func _env() -> Environment:
 	if not is_instance_valid(game) or not game.world_environment:
@@ -404,6 +416,19 @@ func _tick() -> void:
 	far_material.set_shader_parameter("ground_y", ctx.ground)
 	if sky_material:
 		far_material.set_shader_parameter("flash", _f(sky_material, "flash"))
+	if not lakes_found:
+		lakes_found = true
+		for node: Node in get_parent().find_children("*", "MeshInstance3D", true, false):
+			var lm := (node as MeshInstance3D).material_override as ShaderMaterial
+			if lm and lm.shader and lm.shader.resource_path == "res://vault/lake_surface.gdshader" and not lm in lakes:
+				lakes.append(lm)
+	for lm: ShaderMaterial in lakes:
+		var lit_sun := sun * (1.0 - night * 0.85)
+		lm.set_shader_parameter("sky_zenith", Vector3(zenith_c.r, zenith_c.g, zenith_c.b))
+		lm.set_shader_parameter("sky_horizon", Vector3(horizon_c.r, horizon_c.g, horizon_c.b))
+		lm.set_shader_parameter("sky_sun_dir", toward)
+		lm.set_shader_parameter("sky_sun", Vector3(lit_sun.r, lit_sun.g, lit_sun.b))
+		lm.set_shader_parameter("sky_amount", float(profile.get("lake_sky", 0.55)))
 	if sea_material:
 		sea_material.set_shader_parameter("zenith", Vector3(zenith_c.r, zenith_c.g, zenith_c.b))
 		sea_material.set_shader_parameter("sun_colour", Vector3(sun.r, sun.g, sun.b))
@@ -412,3 +437,5 @@ func _tick() -> void:
 		m.set_shader_parameter("lit", Vector3(lit.r, lit.g, lit.b))
 	if life:
 		life.light(haze, night, toward, sun)
+	if shafts:
+		shafts.light(toward, key.light_color * clampf(energy, 0.0, 1.6) * float(profile.shafts.get("tint", 0.35)), night, _f(sky_material, "cloud") if sky_material else 0.4)

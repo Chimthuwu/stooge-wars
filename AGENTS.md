@@ -68,7 +68,7 @@ This is the source of truth for the current state. Where an older document disag
 
 ## The eye (owner's direction, the whole game)
 
-The watching eye is the game's key image. Outside Journey, `watchers.gd` puts eyes on walls near wherever you are (which wall is fixed per cell and map; no collision) and a large one in the sky, in every arena and the city. The main menu has a large eye that follows the pointer. Give new maps and screens somewhere for it to watch from.
+The watching eye is the game's key image. Outside Journey, `watchers.gd` puts eyes on walls near wherever you are (which wall is fixed per cell and map; no collision) and a large one in the sky, in every arena and the city. Jurassic Island is the exception: it stays grounded, with no sky eye, and its walls carry the park's security cameras instead (`watchers.gd` `grounded`). The main menu has a large eye that follows the pointer. Give new maps and screens somewhere for it to watch from.
 
 Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the material rather than trusting the shader's defaults: a *mounted* eye has its shader swapped in after the material is made, and anything left to a default came back white there, which put a blank white plate over the hooded figures' faces. `journey_check` fails if any of them is left unset again.
 
@@ -115,6 +115,7 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 **Sky and horizon** (every outdoor arena) is `horizon/`. See [docs/horizon/README.md](docs/horizon/README.md).
 - Each map's sky, far scenery (ranges, coasts, a far city, works, islands) and background life (aircraft, ships, trains, birds, searchlights) are a profile in `horizon/profiles.gd`. `sky/air.gd` attaches them one frame after the arena is built.
 - `horizon/sky.gdshader` is the one sky, and `weather/district_weather.gd` and `dustbowl_sky.gd` drive it. Haze over the far world is the place's own `clear` distance, not the arena's fog.
+- The vault maps' own water (`vault/lake_surface.gdshader`) reflects the horizon sky through `sky_amount`, which only the horizon sets. Sunlight shafts in the air (`horizon/shafts.gd`) are on the maps whose profile asks for them.
 - No collision and no navigation in any of it. Helix, Deck 16 and the open worlds are left out.
 - Check with `tools/horizon_check.gd`; look with `tools/horizon_shot.gd` (`--screen 1`).
 
@@ -288,8 +289,8 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 
 ## Zombie Apocalypse
 
-- [docs/zombie/README.md](docs/zombie/README.md): the wave loop, the five kinds, the supported maps (and why Jurassic, Midnight and the open worlds are left out), the gaits and the assets. The director is `zombie_director.gd`, one zombie `zombie_actor.gd`, the rest is in `zombie/`.
-- The look of an outbreak is `zombie/dressing.gd`, built only by the mode and undone by its `cleanup()`; never change a map's own materials or lamps for it. Checks: `tools/zombie_vice_check.gd`, `tools/zombie_maps_check.gd`, `python tools/local_room_check.py`.
+- [docs/zombie/README.md](docs/zombie/README.md): the wave loop, the eight kinds, limbs, errands, the survival map, going down in co-op, what it costs, the supported maps (and why Jurassic, Midnight and the open worlds are left out), the gaits and the assets. The director is `zombie_director.gd`, one zombie `zombie_actor.gd`, the rest is in `zombie/`.
+- The look of an outbreak is `zombie/dressing.gd`, built only by the mode and undone by its `cleanup()`; never change a map's own materials or lamps for it. Checks: `tools/zombie_vice_check.gd`, `tools/zombie_maps_check.gd`, `tools/zombie_body_check.gd`, `python tools/local_room_check.py`; measure with `tools/zombie_play.gd` and `tools/zombie_perf.gd`, look with `tools/zombie_shot.gd` (`--screen 1`).
 
 ## Vehicles
 

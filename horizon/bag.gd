@@ -16,6 +16,8 @@ var colours := PackedColorArray()
 var uvs := PackedVector2Array()
 var uv2s := PackedVector2Array()
 var index := PackedInt32Array()
+# The window style of the building being poured (0..1, horizon/far.gdshader picks the facade from it).
+var style := 0.0
 
 func size() -> int:
 	return verts.size()
@@ -33,10 +35,11 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, kind: floa
 	if n == Vector3.ZERO:
 		n = (b - a).cross(d - a).normalized()
 	var k := Color(col.r, col.g, col.b, kind)
-	var i := _v(a, n, k, uva)
-	_v(b, n, k, Vector2(uvc.x, uva.y))
-	_v(c, n, k, uvc)
-	_v(d, n, k, Vector2(uva.x, uvc.y))
+	var s2 := Vector2(style, 0.0) if kind == WALL else Vector2.ZERO
+	var i := _v(a, n, k, uva, s2)
+	_v(b, n, k, Vector2(uvc.x, uva.y), s2)
+	_v(c, n, k, uvc, s2)
+	_v(d, n, k, Vector2(uva.x, uvc.y), s2)
 	index.append_array([i, i + 1, i + 2, i, i + 2, i + 3])
 
 # A quad with a normal and a colour at each corner, for smooth ground (ridges, islands).
@@ -119,7 +122,17 @@ func lathe(foot: Vector3, rings: Array, sides: int, col: Color, kind := GROUND, 
 			var p2 := foot + Vector3(sin(a1) * r1, y1, cos(a1) * r1)
 			var p3 := foot + Vector3(sin(a0) * r1, y1, cos(a0) * r1)
 			var n := Vector3(sin((a0 + a1) * 0.5), (r0 - r1) / maxf(y1 - y0, 0.01), cos((a0 + a1) * 0.5)).normalized()
-			quad(p0, p1, p2, p3, c, kind, Vector2(TAU * r0 * s / sides, y0), Vector2(TAU * r0 * (s + 1) / sides, y1), n)
+			quad(p0, p1, p2, p3, c, kind, Vector2(TAU * r0 * s / sides + 0.0, y0), Vector2(TAU * r0 * (s + 1) / sides, y1), n)
+
+# A four-sided pyramid on a roof (yaw-turned), for crowns.
+func pyramid(foot: Vector3, w: float, d: float, h: float, yaw: float, col: Color) -> void:
+	var b := Basis(Vector3.UP, yaw)
+	var x := b.x * (w * 0.5)
+	var z := b.z * (d * 0.5)
+	var c := [foot - x - z, foot + x - z, foot + x + z, foot - x + z]
+	var apex := foot + Vector3.UP * h
+	for i in 4:
+		tri(c[(i + 1) % 4], c[i], apex, col)
 
 # A thin bar from a to b, square in section: masts, jibs, pylons.
 func bar(a: Vector3, b: Vector3, width: float, col: Color) -> void:

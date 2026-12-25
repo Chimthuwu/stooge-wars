@@ -89,17 +89,30 @@ void fragment() {
 		if (kind > 0.1 && kind < 0.3) {
 			// Windows: a grid in metres on the wall, lit at random after dark, faded to their average
 			// where a floor is smaller than a pixel so nothing shimmers.
-			vec2 g = UV / vec2(3.1, 3.5);
+			// The building's style (bag.style in UV2.x): ribbon offices, punched flats, curtain glass, the old grid.
+			float st = UV2.x;
+			vec2 cellm = vec2(3.1, 3.5);
+			vec4 box = vec4(0.2, 0.8, 0.28, 0.82);         // pane: x from, x to, y from, y to
+			float glass = 0.0;
+			if (st < 0.3) { cellm = vec2(3.0, 3.7); box = vec4(0.04, 0.96, 0.34, 0.86); }
+			else if (st < 0.6) { cellm = vec2(2.7, 3.0); box = vec4(0.3, 0.72, 0.22, 0.8); }
+			else if (st < 0.8) { cellm = vec2(1.6, 3.9); box = vec4(0.04, 0.96, 0.06, 0.94); glass = 1.0; }
+			vec2 g = UV / cellm;
 			vec2 id = floor(g);
 			vec2 c = fract(g);
-			float pane = step(0.2, c.x) * step(c.x, 0.8) * step(0.28, c.y) * step(c.y, 0.82);
-			float pick = hash12(id);
+			float pane = step(box.x, c.x) * step(c.x, box.y) * step(box.z, c.y) * step(c.y, box.w);
+			// Offices light whole floors together, flats a room at a time.
+			float pick = st < 0.3 || glass > 0.5 ? mix(hash12(vec2(id.y, floor(st * 977.0))), hash12(id), 0.25) : hash12(id);
 			float share = mix(window_day, window_share, night);
 			float on = step(pick, share) * pane;
 			float detail = 1.0 - smoothstep(0.35, 0.9, max(fwidth(g.x), fwidth(g.y)));
-			float lamp = mix(share * 0.36, on, detail);
+			float lamp = mix(share * 0.36 * (box.y - box.x) * (box.w - box.z) * 2.6, on, detail);
 			vec3 tint = mix(window_colour, window_cool, step(0.7, hash12(id + 17.0)));
+			if (glass > 0.5) tint = mix(tint, window_cool, 0.4);
 			lit = mix(lit, lit * 0.55 + air * 0.12, pane * detail * (1.0 - night) * 0.6);
+			// Curtain glass gives back the sky above the horizon by day, more at a glancing angle.
+			float graze = pow(1.0 - abs(dot(n, dir)), 2.0);
+			lit = mix(lit, haze_high * 0.9 + sun_colour * 0.08, glass * (0.25 + 0.45 * graze) * (1.0 - night * 0.8));
 			glow = tint * lamp * (0.25 + 0.95 * night) * 1.1;
 		} else if (kind > 0.9) {
 			// An advertising panel: two colours chasing each other, slower stripes behind.

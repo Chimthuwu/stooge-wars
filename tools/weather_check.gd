@@ -120,12 +120,12 @@ func _process(_delta: float) -> bool:
 		step = 3
 		waited = 0
 	elif step == 3 and waited > 3:
-		# Bridgeworks' own sky is its horizon sky (horizon/) when it has one, else the arena panorama.
-		var own_sky = game.arena_sky_material
+		# Bridgeworks is profiled in horizon/, so its own sky is the static horizon sky made for it: not the
+		# district's weather sky left behind, and not the bare arena panorama (the horizon failing to attach).
 		var horizon = game.arena_root.get_node_or_null("Horizon")
-		if horizon and horizon.static_sky:
-			own_sky = horizon.static_sky
-		check(game.arena_root.get_node_or_null("DistrictWeather") == null and game.world_environment.environment.sky.sky_material == own_sky, "%s: Bridgeworks has its own sky back and no weather" % name)
+		var sky_now = game.world_environment.environment.sky.sky_material
+		var made_here: bool = horizon != null and horizon.static_sky != null and sky_now == horizon.static_sky and int(sky_now.get_meta("horizon_place", -1)) == MapCatalog.BRIDGEWORKS
+		check(game.arena_root.get_node_or_null("DistrictWeather") == null and made_here, "%s: Bridgeworks has its own sky back and no weather" % name)
 		check(glows.all(func(g): return not is_instance_valid(g[0]) or is_equal_approx(g[0].emission_energy_multiplier, g[1])), "%s: cached glowing materials are as they were" % name)
 		_next()
 	return false

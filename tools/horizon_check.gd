@@ -77,6 +77,28 @@ func run() -> void:
 				if node.get("no_sky") != null and not node.no_sky:
 					eyes += 1
 			check(eyes == 0, "Jurassic Island: no great eye in its sky")
+		# The wall eyes: on Jurassic Island they are the park's security cameras, everywhere else eyes.
+		var watcher: Node = g.arena_root.get_node_or_null("Watchers")
+		if watcher:
+			for i in 90:
+				await process_frame
+			var odd := 0
+			var cams := 0
+			for child in watcher.get_children():
+				if child == watcher.sky:
+					continue
+				if child.name.begins_with("SecurityCamera"):
+					cams += 1
+				else:
+					odd += 1
+			if choice == MapCatalog.JURASSIC:
+				check(watcher.grounded and odd == 0, "Jurassic Island: no supernatural eye on its walls (%d cameras)" % cams)
+			else:
+				check(not watcher.grounded and cams == 0, "%s: the wall eyes are eyes" % name)
+		# Lakes and harbours of the map's own give back its sky.
+		var lakes: Array = horizon.get("lakes")
+		if lakes and not lakes.is_empty():
+			check(lakes.all(func(m): return float(m.get_shader_parameter("sky_amount")) > 0.1), "%s: its own water reflects the sky (%d)" % [name, lakes.size()])
 	# A map with no far world: the same air built fresh and straight after one that had one.
 	if only.is_empty():
 		var plain = await _build(MapCatalog.HELIX)

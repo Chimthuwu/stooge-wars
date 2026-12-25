@@ -53,6 +53,7 @@ const MAPS := {
 	# The foundry's own fire under a lid of ash: cooling towers lit orange from below, stacks with flame at
 	# their mouths, a scorched plain and a broken volcanic range behind.
 	MapCatalog.FOUNDRY: {
+		"shafts": {"count": 8, "power": 0.3, "tint": 0.3},
 		"clear": 2000.0,
 		"sky": "own", "moonlit": true,
 		"zenith": Color(0.03, 0.018, 0.02), "horizon": Color(0.34, 0.12, 0.05), "night": 1.0, "cloud": 0.86,
@@ -114,6 +115,7 @@ const MAPS := {
 	# An open-pit quarry at dusk in hill country: the land rolls away to wooded ridges and a snow range,
 	# a haul town's lights come on, cirrus burns pink over the setting sun.
 	MapCatalog.QUARRY: {
+		"shafts": {"count": 10, "power": 0.55, "tint": 0.4},
 		"clear": 4500.0,
 		"sky": "own",
 		"zenith": Color(0.09, 0.11, 0.22), "horizon": Color(0.78, 0.42, 0.26), "sun_colour": Color(1.0, 0.62, 0.38), "night": 0.3, "cloud": 0.42,
@@ -135,6 +137,7 @@ const MAPS := {
 	# Badlands under a big sky: mesas and buttes in red bands, dust lifting off the plain, a thunderhead
 	# far off and vultures on the thermals. Dustbowl's own clock drives the day.
 	MapCatalog.DUSTBOWL: {
+		"shafts": {"count": 12, "power": 0.6, "tint": 0.45},
 		"clear": 5000.0,
 		"sky": "driven", "moon_follows_key": true,
 		"cumulus": 0.6, "alto": 0.3, "cirrus": 0.6, "towers": 1.0, "storm": 0.5, "storm_dir": Vector3(0.9, 0, 0.4), "rays": 0.7,
@@ -154,12 +157,13 @@ const MAPS := {
 	# A working city beyond the expressway: blocks of flats to the hills, a power station and its towers,
 	# rail and road viaducts with their traffic, a flight path overhead. The weather drives the day.
 	MapCatalog.LOWLINE: {
+		"shafts": {"count": 8, "power": 0.35},
 		"clear": 2000.0,
 		"sky": "driven", "skyline": 0.0,
 		"cumulus": 1.0, "alto": 0.5, "cirrus": 0.4, "towers": 0.3, "rays": 0.5, "glow": Color(0.3, 0.18, 0.1),
 		"stars": 0.8, "moon_phase": 0.5, "moon_dir": Vector3(0.4, 0.5, 0.75), "seed": 8.0, "far_fog": 0.7,
 		"layers": [
-			{"type": "plain", "y": -7.0, "colours": [Color("2e2c2a"), Color("34302c"), Color("2a2c2e")]},
+			{"type": "plain", "y": -7.0, "colours": [Color("5a5854"), Color("625e58"), Color("56585a")]},
 			{"type": "city", "out": [30.0, 1700.0], "count": 460, "height": [9.0, 70.0], "y": -7.0, "downtowns": 3, "spires": 0.05,
 				"palette": [Color("6a4a3c"), Color("5a5048"), Color("7a6a58"), Color("4a4c52"), Color("8a5a44")]},
 			{"type": "city", "out": [1500.0, 2200.0], "count": 70, "height": [60.0, 200.0], "y": -7.0, "downtowns": 1, "arcs": [[300.0, 40.0]], "spires": 0.3,
@@ -235,12 +239,13 @@ const MAPS := {
 	# The skate quarter's city: warehouses and works to one side, mid-rise flats and a downtown on the
 	# other, cranes over new blocks, the freight line and a road viaduct, a flight path. Weather drives it.
 	MapCatalog.KICKFLIP_DISTRICT: {
+		"shafts": {"count": 10, "power": 0.45},
 		"clear": 2800.0,
 		"sky": "driven", "skyline": 0.0,
 		"cumulus": 1.0, "alto": 0.6, "cirrus": 0.8, "towers": 0.6, "rays": 0.8, "glow": Color(0.3, 0.17, 0.12),
 		"stars": 0.9, "moon_phase": 0.25, "moon_dir": Vector3(-0.6, 0.45, -0.65), "seed": 12.0, "far_fog": 0.8,
 		"layers": [
-			{"type": "plain", "y": -8.0, "colours": [Color("3a3632"), Color("34322e"), Color("403a34")]},
+			{"type": "plain", "y": -8.0, "colours": [Color("7a7064"), Color("6e665c"), Color("82786a")]},
 			{"type": "sheds", "count": 110, "out": [30.0, 900.0], "palette": [Color("6a5a4a"), Color("5a5a58"), Color("7a6248")], "tanks": 0.2, "arcs": [[180.0, 330.0]]},
 			{"type": "city", "out": [60.0, 1900.0], "count": 380, "height": [12.0, 90.0], "y": -8.0, "downtowns": 1, "arcs": [[320.0, 190.0]],
 				"palette": [Color("7a5a48"), Color("6a6460"), Color("8a7a68"), Color("5a5c64")]},
@@ -258,13 +263,14 @@ const MAPS := {
 	# The resort city on its bay: the sea runs out south to islands and a lighthouse, ferries and freighters
 	# cross the horizon, the coast climbs to mountains in the north behind a waterfront of towers.
 	MapCatalog.NEON_SHORES: {
+		"shafts": {"count": 12, "power": 0.45, "tint": 0.4},
 		"clear": 3400.0,
 		"sky": "driven", "skyline": 0.0,
 		"cumulus": 1.0, "alto": 0.5, "cirrus": 0.9, "towers": 0.9, "rays": 0.9, "glow": Color(0.42, 0.18, 0.34),
 		"stars": 1.0, "moon_phase": 0.2, "moon_dir": Vector3(0.7, 0.3, 0.6), "moon_day": 0.4, "seed": 13.0, "far_fog": 0.7, "far": 6000.0,
 		"layers": [
 			{"type": "sea", "y": -1.35, "out": 0.0, "arcs": [[95.0, 265.0, 8.0]], "deep": Color("0d4e5e"), "shallow": Color("138a94"), "inner_tint": Color("138a94"), "rough": 0.6},
-			{"type": "plain", "y": -1.0, "arcs": [[262.0, 98.0, 4.0]], "colours": [Color("5a4a48"), Color("4a4848"), Color("54504a")]},
+			{"type": "plain", "y": -1.0, "arcs": [[262.0, 98.0, 4.0]], "colours": [Color("9c8068"), Color("8a7866"), Color("a08872")]},
 			{"type": "city", "out": [40.0, 1500.0], "count": 420, "height": [14.0, 240.0], "downtowns": 3, "arcs": [[255.0, 105.0]], "ads": 0.06, "spires": 0.2,
 				"palette": [Color("8a6a70"), Color("7a6a80"), Color("b0928a"), Color("6a6a7a"), Color("a08aa0")]},
 			{"type": "ridge", "out": 1400.0, "height": [180.0, 520.0], "foot": Color("3a4a3a"), "top": Color("5a6058"), "depth": 700.0, "arcs": [[250.0, 110.0, 25.0]], "peaks": 1.8},
@@ -297,6 +303,7 @@ const MAPS := {
 	# A tropical island chain: volcanic islands rising out of the haze, cumulus towering over them, rain
 	# falling from one or two, seabirds over the shore, and the park's helicopter on its rounds.
 	MapCatalog.JURASSIC: {
+		"shafts": {"count": 14, "power": 0.6, "tint": 0.4},
 		"clear": 1500.0,
 		"sky": "own",
 		"zenith": Color(0.12, 0.36, 0.72), "horizon": Color(0.74, 0.86, 0.9), "sun_colour": Color(1.0, 0.94, 0.8), "night": 0.0, "cloud": 0.46,
@@ -315,6 +322,7 @@ const MAPS := {
 	# The racing district in its sprawl: motorway interchanges carrying streams of lights, a skyline of
 	# commercial towers with one landmark mast, industrial suburbs, cranes over the next development.
 	MapCatalog.REDLINE_CITY: {
+		"shafts": {"count": 10, "power": 0.4},
 		"clear": 3000.0,
 		"sky": "driven", "skyline": 0.0,
 		"cumulus": 1.0, "alto": 0.6, "cirrus": 0.7, "towers": 0.5, "rays": 0.7, "glow": Color(0.45, 0.2, 0.25),
