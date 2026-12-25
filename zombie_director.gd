@@ -25,6 +25,8 @@ const Score = preload("res://zombie/score.gd")
 const Haunt = preload("res://zombie/haunt.gd")
 const Objective = preload("res://zombie/objective.gd")
 const Chart = preload("res://zombie/survival_map.gd")
+const Population = preload("res://swarm/population.gd")
+const Loot = preload("res://swarm/loot.gd")
 
 const OPENING := 6.0         # seconds before the first wave's main body arrives
 const PREP := 25.0           # seconds between waves
@@ -124,6 +126,7 @@ var _turn := 0
 var _away := []              # the people put away for the outbreak: [person, hours, fair]
 var _ease := 1.0
 var _supplied := 0           # a client: the wave its drop was put down for
+var loot                     # what the dead leave behind (swarm/loot.gd)
 
 func start(id):
 	if not id in Maps.enabled_ids(): return
@@ -142,6 +145,8 @@ func stop():
 		crowd.run_speed = 4.5
 	_crowd_back()
 	_clear_drops()
+	if loot: loot.clear()
+	loot = null
 	for body in corpses:
 		if is_instance_valid(body): body.queue_free()
 	corpses.clear()
@@ -191,6 +196,7 @@ func begin():
 	provider = Maps.provider_for(game.mp.zombie_id)
 	if not provider or game.arena_choice != provider.catalog_index: return
 	provider.bind(game)
+	loot = Loot.new(game)
 	# The streets have gone dark: you come in with your torch on (F still puts it out).
 	if is_instance_valid(game.flashlight):
 		game.flashlight.visible = true
@@ -397,17 +403,17 @@ func _players() -> Array:
 func wave_size(n: int) -> int:
 	var people: int = maxi(1, game.mp.fighters().size())
 	var base := 11.0 + 6.0 * n + 0.7 * n * n
-	var k: float = float(rules.get("scale", 1.0)) * (1.0 + 0.55 * (people - 1)) * [1.0, 1.3, 1.65][difficulty()]
+	var k: float = [1.0, 1.3, 1.65][difficulty()]
 	k *= float(Kinds.MOODS[Kinds.mood(n, int(game.mp.match_id))].get("size", 1.0))
-	return maxi(4, roundi(base * k))
+	return Population.wave(base * k, int(rules.index), people)
 
 func alive_cap() -> int:
 	var people: int = maxi(1, game.mp.fighters().size())
-	var room := float(rules.cap) * minf(1.45, 0.8 + 0.09 * maxi(1, wave)) * float(Kinds.MOODS[mood].get("cap", 1.0))
+	var room := 30.0 * minf(1.45, 0.8 + 0.09 * maxi(1, wave)) * float(Kinds.MOODS[mood].get("cap", 1.0))
 	# A machine that is falling behind gets the same wave in smaller helpings.
 	var pace := Engine.get_frames_per_second()
 	if DisplayServer.get_name() != "headless" and elapsed > 12.0 and pace > 0.0: _ease = move_toward(_ease, clampf(pace / 40.0, 0.55, 1.0), 0.002)
-	return mini(84, roundi((room + 5 * (people - 1)) * _ease))
+	return maxi(4, roundi(Population.at_once(room, int(rules.index), people, Population.ZOMBIES_AT_ONCE) * _ease))
 
 func wave_left() -> int:
 	return maxi(0, wave_total - wave_killed)
@@ -494,7 +500,7 @@ func _open_outbreak() -> void:
 		a.state = "WANDER"
 		a.goal = rally + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4))
 		a.memory = 3.0
-	_seed_sleepers(int(rules.get("ambient", 4)) * 3)
+	_seed_sleepers(_ambient_most())
 	phase = "opening"
 	phase_left = OPENING
 
@@ -504,14 +510,23 @@ func _seed_sleepers(count: int) -> void:
 	var places := entries.filter(func(e): return e.position.distance_to(rally) > 24.0 and not _seen_from_player(e.position) and reachable(e.position))
 	var players := _players()
 	places = places.filter(func(e): return players.all(func(b): return b.global_position.distance_to(e.position) > 24.0))
+	var most := _ambient_most()
+	var held := {}
+	for a in actors.values():
+		if a.alive and a.origin == "ambient": held[_district(a.position)] = true
 	for k in count:
-		if places.is_empty() or _asleep() >= int(rules.get("ambient", 4)) * 3: return
+		if places.is_empty() or _asleep() >= most: return
 		# Twice out of three, somewhere under a roof or below ground, if the map has any.
 		var pick = places[rng.randi() % places.size()]
 		if k % 3 != 0:
 			for tries in 6:
 				if str(pick.get("zone", "")) in ["interior", "underground"]: break
 				pick = places[rng.randi() % places.size()]
+		# A district with nobody in it gets the next pack, so a big map is not all in one corner.
+		for tries in 10:
+			if not held.has(_district(pick.position)): break
+			pick = places[rng.randi() % places.size()]
+		held[_district(pick.position)] = true
 		places.erase(pick)
 		for n in 1 + rng.randi() % 3:
 			var at: Vector3 = pick.position + Vector3(rng.randf_range(-1.5, 1.5), 0.1, rng.randf_range(-1.5, 1.5)) * float(n > 0)
@@ -519,6 +534,12 @@ func _seed_sleepers(count: int) -> void:
 			var roll := rng.randf()
 			var a = create(serial + 1, at, "crawler" if roll < 0.22 else "wretch" if roll > 0.9 and wave > 1 else "shambler", "ambient")
 			a.state = "DORMANT"
+
+func _ambient_most() -> int:
+	return roundi(int(rules.get("ambient", 4)) * 3 * Population.size(int(rules.index)))
+
+func _district(at: Vector3) -> Vector2i:
+	return Vector2i(floori(at.x / 80.0), floori(at.z / 80.0))
 
 func _asleep() -> int:
 	var n := 0
@@ -990,6 +1011,8 @@ func bite(a, id, damage := 24, shove := 0.0):
 				game.player.velocity += away.normalized() * shove + Vector3.UP * 3.0
 
 func died(a, head := false) -> void:
+	# Every machine sees the body fall, and works out for itself what it leaves.
+	if loot: loot.fell(a.number, a.position, a.kind_name in ["brute", "bloater", "armoured"], Loot.ZOMBIE_TABLE, wave, game.mp.fighters().size())
 	if not game.mp.authority(): return
 	if a.origin == "wave": wave_killed += 1
 	var by: int = a.credit
@@ -1168,6 +1191,7 @@ func tick(dt):
 		_panic_wait = 0.5
 		_panic_people()
 	if sound: sound.tick(dt)
+	if loot: loot.tick(dt)
 	_tumble(dt)
 	grace = maxf(0.0, grace - dt)
 	helping = 0
@@ -1343,6 +1367,11 @@ func _run_waves(dt) -> void:
 				phase = "wave"
 				_announce_wave()
 
+# The prep time is for getting ready. Whoever runs the outbreak can call the next wave early.
+func hurry() -> void:
+	if active and phase == "prep" and game.mp.authority():
+		phase_left = minf(phase_left, 0.5)
+
 func _announce_wave() -> void:
 	var from := ""
 	var zones := {}
@@ -1374,7 +1403,7 @@ func _end_wave() -> void:
 			actors.erase(id)
 	supply_drop()
 	_restock()
-	_seed_sleepers(4 + wave)
+	_seed_sleepers(roundi((4 + wave) * Population.size(int(rules.index))))
 
 # ---------------------------------------------------------------- supplies
 

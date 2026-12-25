@@ -27,7 +27,7 @@ a death spends one of the group's lives and you respawn.
 1. **Opening** (6 s): you start at the map's rally point (the spawn with most ways out and guns
    near it). About 60% of wave 1 stands in a ring 16-40 m out, one on every side that has ground,
    none in view closer than 26 m. Two civilians more than 20 m off have already turned.
-2. **Wave**: size `(11 + 6n + 0.7n^2)` x map scale x players x difficulty. They come in knots, in surges
+2. **Wave**: size `(11 + 6n + 0.7n^2)` x map size x players x difficulty (map size and players: `swarm/population.gd`). They come in knots, in surges
    from two sides at a time, out of sight, on ground the walking graph joins to you; later waves come in
    closer, and from the third some are sent to where you are running. A zombie knows roughly where you
    are, not exactly: it sees ahead of it, hears guns and engines, loses you and searches.

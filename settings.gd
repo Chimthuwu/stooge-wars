@@ -17,6 +17,7 @@ const ACTIONS := [
 	["alt_fire", "ALT FIRE", "m", MOUSE_BUTTON_RIGHT],
 	["aim", "AIM (TOGGLE)", "m", MOUSE_BUTTON_MIDDLE],
 	["flashlight", "FLASHLIGHT", "k", KEY_F],
+	["next_wave", "CALL THE NEXT WAVE", "k", KEY_ENTER],
 	["camp", "SURVIVAL / BUILD FIRE", "k", KEY_H],
 	["eat", "SURVIVAL / EAT OR COOK", "k", KEY_J],
 	["drink", "SURVIVAL / DRINK", "k", KEY_K],

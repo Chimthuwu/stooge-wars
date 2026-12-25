@@ -17,7 +17,7 @@ static func draw(hud, z) -> void:
 		"prep":
 			hud._text(Vector2(middle, 34), "WAVE %d SURVIVED" % z.wave, 18, BONE, 1)
 			_bar(hud, middle, 44, half, clampf(z.phase_left / z.PREP, 0.0, 1.0), Color(BONE, 0.85))
-			hud._text(Vector2(middle, 70), "NEXT IN %d    —    RESUPPLY" % ceili(maxf(0.0, z.phase_left)), 13, Color(BONE, 0.8), 1)
+			hud._text(Vector2(middle, 70), "NEXT IN %d    —    RESUPPLY, ENTER WHEN READY" % ceili(maxf(0.0, z.phase_left)), 13, Color(BONE, 0.8), 1)
 		_:
 			var title := "WAVE %d" % z.wave
 			if z.mood != "": title += "    —    " + str(z.Kinds.MOODS[z.mood].call)

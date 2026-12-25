@@ -11,6 +11,8 @@ extends Node
 # (`ih`/`is`) instead of touching health. Down and respawn stay on each player's own machine.
 
 const Navigation := preload("res://arena_navigation.gd")
+const Population := preload("res://swarm/population.gd")
+const Loot := preload("res://swarm/loot.gd")
 const MAPS := {
 	MapCatalog.FOGBOUND: "MOTEL AND PIER",
 	MapCatalog.YARD: "CONTAINER LANES",
@@ -32,7 +34,7 @@ func restore_bots() -> void:
 
 const RESPAWN := 30.0
 const FIRST_WAIT := 6.0
-const BREAK := 7.0
+const BREAK := 20.0          # time to restock and move; Enter brings the next wave early
 const ART := "res://invasion_art/"
 
 # Native sizes were measured in the lab (tools/invasion_asset_gallery.gd): `scale` brings the model to
@@ -61,6 +63,8 @@ var active := false
 var armed := false          # set by the menu; _start_match turns it into a running Invasion
 var down := false
 var down_left := 0.0
+var loot                     # what the dead leave behind (swarm/loot.gd)
+var supplied := 0            # the wave whose supplies are down
 var wave := 0
 var to_spawn := 0
 var phase := "ready"        # ready (before wave 1), fight, break
@@ -110,6 +114,8 @@ func begin() -> void:
 	phase = "ready"
 	phase_left = FIRST_WAIT
 	roster = Roster.new(KINDS)
+	loot = Loot.new(game)
+	supplied = 0
 	no_spot = 0
 	field_left = 0.0
 	grace = 0.0
@@ -129,6 +135,8 @@ func begin() -> void:
 	game._feedback("THEY ARE COMING — HOLD OUT", 3.0, 3)
 
 func stop() -> void:
+	if loot: loot.clear()
+	loot = null
 	active = false
 	shooter = null
 	shot_wait = 0.0
@@ -362,6 +370,10 @@ func tick(delta: float) -> void:
 	if not active:
 		return
 	grace = maxf(0, grace - delta)
+	if loot: loot.tick(delta)
+	if phase == "break" and supplied != wave:
+		supplied = wave
+		_resupply()
 	net_lock = maxf(0.0, net_lock - delta)
 	aliens = aliens.filter(func(a): return is_instance_valid(a))
 	# Drop the net ids of aliens this tick removed, so the id map cannot grow forever.
@@ -404,7 +416,8 @@ func tick(delta: float) -> void:
 		"fight":
 			spawn_left -= delta
 			if to_spawn > 0 and spawn_left <= 0.0 and alive_count() < live_cap:
-				spawn_left = maxf(0.35, 1.2 - wave * 0.07)
+				# A bigger wave comes in faster, or a big map would take all night to fill.
+				spawn_left = maxf(0.35, 1.2 - wave * 0.07) / maxf(1.0, Population.size(game.arena_choice) * _people())
 				_spawn_one()
 			if to_spawn == 0 and alive_count() == 0:
 				phase = "break"
@@ -493,13 +506,55 @@ func _start_wave() -> void:
 	wave += 1
 	best_wave = wave
 	phase = "fight"
-	to_spawn = 6 + wave * 3
-	live_cap = mini(8 + wave * 2, 30)
+	to_spawn = wave_size(wave)
+	live_cap = at_once(wave)
 	spawn_left = 0.5
 	wave_mix = roster.wave(wave, to_spawn)
 	if is_instance_valid(game.hud_ui):
 		game.hud_ui.announce("WAVE %d" % wave, true)
 	game._play_cue("growl")
+
+# How many are playing, for the size of the swarm: this machine and everyone in the match, down or not.
+func _people() -> int:
+	var n := 1
+	if game.mp.connected():
+		for id in game.mp.peers:
+			if game.mp.peers[id].playing and not game.mp.peers[id].bot and int(id) != game.mp.me():
+				n += 1
+	return n
+
+func wave_size(n: int) -> int:
+	return Population.wave(6.0 + 3.0 * n, game.arena_choice, _people())
+
+func at_once(n: int) -> int:
+	return Population.at_once(mini(8 + n * 2, 30), game.arena_choice, _people(), Population.ALIENS_AT_ONCE)
+
+# Between waves: the health about the map comes back, and a pack and a little more is put down nearby.
+# Pickups are each machine's own, so everyone gets theirs.
+func _resupply() -> void:
+	for i in game.pickups.size():
+		if game.pickups[i].kind == "health" and game.pickups[i].timer > 0.0:
+			game.pickups[i].timer = 0.0
+			game.pickup_nodes[i].visible = true
+	var me: Vector3 = game.player.global_position
+	var near: Array = game.arena_info.get("nav_nodes", {}).values().filter(func(p):
+		var gap: float = p.distance_to(me)
+		return gap > 6.0 and gap < 30.0 and absf(p.y - me.y) < 3.0)
+	near.sort_custom(func(a, b): return a.distance_to(me) < b.distance_to(me))
+	var kinds: Array = ["health", "tonic"]
+	if wave % 2 == 0:
+		kinds.append(Loot.POWERS[(wave / 2) % Loot.POWERS.size()])
+	var next := 0
+	for kind in kinds:
+		while next < near.size():
+			next += 1
+			if loot.put(kind, near[next - 1]):
+				break
+
+# The break is for getting ready. Whoever runs the swarm can call the next wave early.
+func hurry() -> void:
+	if active and phase == "break" and (not game.mp.connected() or game.mp.authority()):
+		phase_left = minf(phase_left, 0.5)
 
 func _spawn_one() -> void:
 	var kind_name: String = wave_mix[to_spawn - 1]
@@ -601,9 +656,19 @@ func _spawn_spot(kind: Dictionary, target_id: int = 0, sector: int = -1) -> Vect
 func note_hit(_alien, _head: bool) -> void:
 	game._trigger_hitmarker()
 
-func note_death(_alien) -> void:
+func note_death(alien) -> void:
 	kills += 1
 	game._play_cue("gore")
+	leave_loot(alien)
+
+# Every machine works out for itself what a dead alien leaves (the number is the room's own for it).
+func leave_loot(alien) -> void:
+	if loot == null:
+		return
+	var number: int = alien.get_instance_id()
+	if game.mp.connected():
+		number = int(net_id_of.get(alien, alien.net_id))
+	loot.fell(number, alien.global_position, float(alien.kind.hp) >= 150.0, Loot.ALIEN_TABLE, wave, _people())
 
 func hit_player(alien: InvasionAlien, amount: int) -> void:
 	# The bite lands on the player this alien chases. Each machine owns its own down and
@@ -839,8 +904,8 @@ func host_migration() -> void:
 	by_net_id.clear()
 	net_id_of.clear()
 	seen_dead.clear()
-	to_spawn = 6 + wave * 3
-	live_cap = mini(8 + wave * 2, 30)
+	to_spawn = wave_size(wave)
+	live_cap = at_once(wave)
 	spawn_left = 0.5
 	wave_mix = roster.wave(wave, to_spawn)
 	phase = "fight"

@@ -417,7 +417,7 @@ func _draw_invasion() -> void:
 	_slab(Rect2(middle - 150, 10, 300, 54), Color(ACID, 0.7), 10.0)
 	_text(Vector2(middle, 38), "WAVE %d" % maxi(1, inv.wave), 28, BONE, 1, digits)
 	var left: int = inv.alive_count() + inv.to_spawn
-	var line := "%d ALIEN%s LEFT" % [left, "" if left == 1 else "S"] if inv.phase == "fight" else ("FIRST WAVE IN %d" % ceili(inv.phase_left) if inv.phase == "ready" else "NEXT WAVE IN %d" % ceili(inv.phase_left))
+	var line := "%d ALIEN%s LEFT" % [left, "" if left == 1 else "S"] if inv.phase == "fight" else ("FIRST WAVE IN %d" % ceili(inv.phase_left) if inv.phase == "ready" else "NEXT WAVE IN %d    —    ENTER WHEN READY" % ceili(inv.phase_left))
 	_text(Vector2(middle, 58), line, 13, Color(BONE, 0.8), 1)
 	_text(Vector2(middle - 160, 38), "KILLS %d" % inv.kills, 15, ACID, 2)
 	_text(Vector2(middle + 160, 38), "DOWNS %d" % inv.deaths, 15, HURT)

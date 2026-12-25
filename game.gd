@@ -1768,6 +1768,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			arena_info.wildlife.rescue.request("eat")
 		elif mp.surviving() and event.is_action_pressed("drink"):
 			arena_info.wildlife.rescue.request("drink")
+		elif event.is_action_pressed("next_wave") and (zombie.active or invasion.active):
+			if invasion.active:
+				invasion.hurry()
+			else:
+				zombie.hurry()
 		elif event.is_action_pressed("flashlight"):
 			if mp.surviving(): arena_info.wildlife.rescue.request("flashlight")
 			else: flashlight.visible = not flashlight.visible

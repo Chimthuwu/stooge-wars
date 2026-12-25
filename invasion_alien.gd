@@ -245,6 +245,7 @@ func net_die() -> void:
 		return
 	alive = false
 	mode = "dead"
+	director.leave_loot(self)
 	collision_layer = 0
 	collision_mask = 1
 	velocity = Vector3.ZERO
