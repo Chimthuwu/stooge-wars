@@ -376,7 +376,7 @@ func _thump(from: Vector3, forward: Vector3, mine: bool) -> void:
 		return
 	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
 	var bodies: Array = game.mp.bodies().map(func(body): return body.get_rid())
-	for enemy in game._enemies():
+	for enemy in game._foes():
 		if not is_instance_valid(enemy):
 			continue
 		var chest: Vector3 = enemy.global_position + Vector3.UP * 0.8
@@ -384,7 +384,7 @@ func _thump(from: Vector3, forward: Vector3, mine: bool) -> void:
 		if d > THUMP_REACH or d < 0.01 or forward.angle_to(chest - from) > THUMP_CONE:
 			continue
 		var query := PhysicsRayQueryParameters3D.create(from, chest)
-		query.exclude = bodies
+		query.exclude = bodies + [enemy.get_rid()]
 		if not space.intersect_ray(query).is_empty():
 			continue
 		game._damage_enemy(enemy, int(THUMP_DAMAGE * (1.0 - 0.6 * d / THUMP_REACH)), from, true)
@@ -451,7 +451,7 @@ func _arc_on(struck: Dictionary, from: Vector3, count: int = 1, reach: float = 9
 	for jump in count:
 		var best = null
 		var best_d := reach
-		for enemy in game._enemies():
+		for enemy in game._foes():
 			if not is_instance_valid(enemy) or done.has(enemy.get_instance_id()):
 				continue
 			var d: float = at.distance_to(enemy.global_position + Vector3.UP * 0.8)
@@ -595,7 +595,7 @@ func _step_mine(b: Dictionary, node: Node3D, delta: float) -> bool:
 		return true
 	var at := node.global_position
 	# Yours watch for your enemies. Someone else's only matters when it is you who walks up to it.
-	var near: Array = game._enemies() if b.mine else [game.player]
+	var near: Array = game._foes() if b.mine else [game.player]
 	for body in near:
 		if is_instance_valid(body) and at.distance_to(body.global_position + Vector3.UP * 0.8) < STICKY_REACH:
 			_blast(at, b)
@@ -629,7 +629,7 @@ func _step_glaive(b: Dictionary, node: Node3D, delta: float) -> bool:
 			b.back = true
 			b.hits = {}
 	if b.mine:
-		for enemy in game._enemies():
+		for enemy in game._foes():
 			if not is_instance_valid(enemy) or b.hits.has(enemy.get_instance_id()):
 				continue
 			var chest: Vector3 = enemy.global_position + Vector3.UP * 0.8
@@ -789,7 +789,7 @@ func _thump_radial(from: Vector3, mine: bool) -> void:
 		return
 	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
 	var bodies: Array = game.mp.bodies().map(func(body): return body.get_rid())
-	for enemy in game._enemies():
+	for enemy in game._foes():
 		if not is_instance_valid(enemy):
 			continue
 		var chest: Vector3 = enemy.global_position + Vector3.UP * 0.8
@@ -797,7 +797,7 @@ func _thump_radial(from: Vector3, mine: bool) -> void:
 		if d > 7.0 or d < 0.01:
 			continue
 		var query := PhysicsRayQueryParameters3D.create(from, chest)
-		query.exclude = bodies
+		query.exclude = bodies + [enemy.get_rid()]
 		if not space.intersect_ray(query).is_empty():
 			continue
 		game._damage_enemy(enemy, int(45.0 * (1.0 - 0.55 * d / 7.0)), from, true)
@@ -830,7 +830,7 @@ func _step_saw_denial(b: Dictionary, node: Node3D, delta: float) -> bool:
 	var pulse: float = 1.0 + 0.12 * sin(b.life * 18.0)
 	node.scale = Vector3.ONE * pulse
 	if b.mine:
-		for enemy in game._enemies():
+		for enemy in game._foes():
 			if not is_instance_valid(enemy) or b.hits.has(enemy.get_instance_id()):
 				continue
 			var chest: Vector3 = enemy.global_position + Vector3.UP * 0.8

@@ -69,3 +69,26 @@ Interchange (still being built), and City to Moon and Journey (open worlds, not 
 | OpenGameArt "Zombie - Fully Animated" | CC0 | 2D sprites: not used for 3D actors |
 | KAG3D itch.io, CGTrader | Paid or unclear | Not used |
 | Kenney Car Kit 3.1 | CC0 | Wrecks, cones and debris |
+
+## Second overhaul: audit and state (2026-12-25, in progress)
+
+`tools/zombie_play.gd` is a computer survivor that plays the mode with the real controls (`ID=`, `POLICY=move|hold`,
+`SECS=`, `LEVEL=`; run with `--headless --fixed-fps 60`). What it measured before any change, 150 s on six maps:
+0-20 damage taken, no deaths, wave 1 never over in under 81 s and unfinished at 150 s on three maps.
+
+Defects found, not yet fixed:
+- Zombies stop dead against geometry (speed 0 in CHASE), so the last few of a wave can take a minute or two to arrive.
+- Too few and too slow to threaten: rarely more than 5 within 12 m.
+- `prey()` senses players by radius; there is no sight, last-seen place or search.
+- A player in a vehicle cannot be bitten, and running zombies down costs the vehicle nothing.
+- Guns are unlimited and health packs return in 8 s, so nothing has to be managed.
+- `gore.gd` stops laying stains for good at 9600 in a match.
+- A crawler's hull is an upright capsule, shorter than the body it stands for.
+
+Done: thumper, glaive, arc and lightning chains, sticky mines and lodged saws now find zombies (`game._foes`);
+the models have levels of detail.
+
+Made and **not yet used by the game**: `zombie_art/parts/` (heads and limbs cut from every model by
+`tools/zombie_parts.gd`, for dismemberment; the rigs have no scale tracks, so a lost limb can be a collapsed bone
+plus a stump), `zombie/audio/` (47 sounds and four music loops, `tools/make_zombie_audio.py`) and `zombie/art/`
+(decals, `tools/make_zombie_art.py`). All original.

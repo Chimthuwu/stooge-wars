@@ -4671,6 +4671,15 @@ func _remote_bolt(from: Vector3, forward: Vector3) -> void:
 func _enemies() -> Array:
 	return mp.enemies_of(mp.me())
 
+# The same and the dead of a Zombie Apocalypse, for weapons that look for bodies near them (blasts
+# reach zombies through zombie.splash instead).
+func _foes() -> Array:
+	var list := _enemies()
+	if zombie.active:
+		for z in zombie.actors.values():
+			if is_instance_valid(z) and z.alive: list.append(z)
+	return list
+
 func _is_enemy(body) -> bool:
 	if body != null and body is Node3D and body.get_meta("hellhog", false):
 		return true
