@@ -165,14 +165,19 @@ func humans() -> Array:
 
 # A change to the running match. The host makes it; anyone with controls asks the host to.
 func admin(op: String, value = null) -> void:
-	if game.race.active:
-		return   # a race is set up from its own page
+	if game.race.active and op != "air":
+		return   # a race is set up from its own page; only its weather changes under way
 	if authority():
 		_do_admin(op, value)
 	elif my_id in admins:
 		send({"t": "adm", "to": host_id, "op": op, "v": value})
 
 func _do_admin(op: String, value) -> void:
+	# Weather and the hour are only looks: any match but an outbreak, which dresses its own, takes them live.
+	if op == "air":
+		if not zombie and value is Array and value.size() == 2:
+			set_air(int(value[0]), int(value[1]))
+		return
 	if (zombie or surviving()) and op not in ["restart", "end"]: return
 	var number := int(value) if (value is int or value is float or value is bool) else 0
 	# An invasion runs as it runs: no map, bot or rule change under it, only restart and end.

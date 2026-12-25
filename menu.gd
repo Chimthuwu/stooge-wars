@@ -2095,14 +2095,7 @@ func _play_page() -> void:
 			mp.set_air(time_choice, weather_choice)
 			game.settings.save()
 			open("play")
-		if Forecast.has(index) or index == MapCatalog.JURASSIC:
-			_choice("time_of_day", "TIME OF DAY", Forecast.TIMES[mp.env_time], func(step):
-				air.call(posmod(mp.env_time + step, Forecast.TIMES.size()), mp.env_weather), host)
-			_choice("weather", "WEATHER", Forecast.WEATHERS[mp.env_weather], func(step):
-				air.call(mp.env_time, posmod(mp.env_weather + step, Forecast.WEATHERS.size())), host)
-		else:
-			_choice("weather", "WEATHER", "SHADOW FOG" if mp.env_weather == Forecast.SHADOW else "THE ARENA'S OWN", func(_step):
-				air.call(mp.env_time, 0 if mp.env_weather == Forecast.SHADOW else Forecast.SHADOW), host)
+		_air_rows("", index, air, host)
 	if not world and not survival and mp.teams_mode and mp.bot_count > 0:
 		_label(column, "CLICK A BOT TO SWAP ITS TEAM", 13, DIM, true)
 		var grid := GridContainer.new()
@@ -2671,8 +2664,9 @@ func _pause_page() -> void:
 		_label(column, "XYZ   X %0.1f   Y %0.1f   Z %0.1f" % [position.x, position.y, position.z], 14, DIM, true)
 	_gap(6)
 	_primary("RESUME", game._overlay_primary).grab_focus()
-	if not world and not game.race.active and not game.invasion.active and not game.zombie.active and mp.can_admin():
-		_button(column, "MATCH CONTROLS  •  MAP, BOTS, RULES", func(): open("match")).name = "match_controls"
+	if not world and not game.zombie.active and mp.can_admin():
+		var plain: bool = not game.race.active and not game.invasion.active
+		_button(column, "MATCH CONTROLS  •  " + ("MAP, BOTS, RULES, WEATHER" if plain else "WEATHER"), func(): open("match")).name = "match_controls"
 	# Only the host (or a player alone) restarts or ends a match; everyone else follows.
 	if mp.can_control_match():
 		if world:
@@ -2687,6 +2681,18 @@ func _pause_page() -> void:
 	if not OS.has_feature("web"):
 		_button(column, "QUIT", func(): get_tree().quit())
 
+# TIME OF DAY and WEATHER where the arena has its own sky to change, SHADOW FOG alone where it has not.
+func _air_rows(prefix: String, index: int, apply: Callable, host: bool) -> void:
+	var mp = game.mp
+	if Forecast.has(index) or index == MapCatalog.JURASSIC:
+		_choice(prefix + "time_of_day", "TIME OF DAY", Forecast.TIMES[mp.env_time], func(step):
+			apply.call(posmod(mp.env_time + step, Forecast.TIMES.size()), mp.env_weather), host)
+		_choice(prefix + "weather", "WEATHER", Forecast.WEATHERS[mp.env_weather], func(step):
+			apply.call(mp.env_time, posmod(mp.env_weather + step, Forecast.WEATHERS.size())), host)
+	else:
+		_choice(prefix + "weather", "WEATHER", "SHADOW FOG" if mp.env_weather == Forecast.SHADOW else "THE ARENA'S OWN", func(_step):
+			apply.call(mp.env_time, 0 if mp.env_weather == Forecast.SHADOW else Forecast.SHADOW), host)
+
 # The running match, changed from inside it: for the host and anyone the host has given controls.
 func _match_page() -> void:
 	var mp = game.mp
@@ -2697,6 +2703,16 @@ func _match_page() -> void:
 	if not mp.changed.is_connected(_match_changed):
 		mp.changed.connect(_match_changed)
 	_title("MATCH CONTROLS", 38, "You are the host." if mp.authority() else "The host has given you these.")
+	var air := func(time_choice: int, weather_choice: int):
+		mp.admin("air", [time_choice, weather_choice])   # for this sitting: saving here would keep a race's map and bots
+	# A race and an invasion run by their own rules: their weather is all that changes under way.
+	if game.race.active or game.invasion.active:
+		_air_rows("match_", game.arena_choice, air, true)
+		_gap(4)
+		_button(column, "BACK", func(): open("pause"), 34, 16).grab_focus()
+		return
+	_air_rows("match_", game.arena_choice, air, true)
+	_gap(4)
 	_label(column, "MAP  •  PICKING ONE MOVES EVERYBODY AND STARTS OVER", 13, DIM, true)
 	var grid := GridContainer.new()
 	grid.columns = 2

@@ -195,5 +195,47 @@ func _shadow() -> void:
 			await process_frame
 		var after := [env.fog_density, env.adjustment_saturation, game.arena_key_light.light_energy, env.ambient_light_color]
 		check(not fog.on and absf(after[0] - before[0]) < 0.001 and is_equal_approx(after[1], before[1]) and absf(after[2] - before[2]) < 0.05 and fog.blooms == null, "%s: switched off, the arena is as it was (%s against %s)" % [label, after, before])
+	# From the pause menu in a running match: the weather changes and the arena is not rebuilt.
+	for race in [false, true]:
+		var mode := "a race" if race else "a match"
+		game._go_to_menu()
+		for i in 20:
+			await process_frame
+		mp.env_weather = 0
+		if race:
+			game.race.config = {"laps": 1, "bots": 1, "skill": 1, "track": 0}
+			game.race.armed = true
+		else:
+			game._set_arena(MapCatalog.NEON_SHORES)
+		game._start_match()
+		var left := 6000
+		while left > 0 and (game.warming or game.loading_match or game.game_state != "playing"):
+			await process_frame
+			left -= 1
+		var root_before: Node = game.arena_root
+		var clock: float = mp.match_clock
+		game.game_state = "paused"
+		game.screen.open("pause")
+		await process_frame
+		var controls: Node = game.screen.find_child("match_controls", true, false)
+		check(controls != null, "%s: match controls are offered while paused" % mode)
+		if controls == null:
+			continue
+		controls.pressed.emit()
+		await process_frame
+		var forward: Node = game.screen.find_child("match_weather_forward", true, false)
+		check(forward != null, "%s: they have the weather" % mode)
+		var presses := 0
+		while forward != null and mp.env_weather != Forecast.SHADOW and presses < 8:
+			forward.pressed.emit()
+			presses += 1
+			await process_frame
+			await process_frame
+			forward = game.screen.find_child("match_weather_forward", true, false)
+		for i in 10:
+			await process_frame
+		check(mp.env_weather == Forecast.SHADOW and game.arena_root.get_node("ShadowFog").on, "%s: SHADOW FOG comes down over it" % mode)
+		check(game.arena_root == root_before and mp.match_clock >= clock and game.race.active == race, "%s: nothing is rebuilt or restarted" % mode)
+		mp.env_weather = 0
 	print("RESULT weather_check passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed > 0 or passed == 0 else 0)
