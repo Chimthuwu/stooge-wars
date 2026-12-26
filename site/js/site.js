@@ -20,11 +20,9 @@
   }, { rootMargin: "-45% 0px -50% 0px" });
   links.forEach((a) => { const s = $(a.hash); if (s) spy.observe(s); });
 
-  /* ---------- entrances ---------- */
-  const seen = new IntersectionObserver((entries) => {
-    for (const e of entries) if (e.isIntersecting) { e.target.classList.add("seen"); seen.unobserve(e.target); }
-  }, { threshold: 0.08 });
-  $$(".reveal").forEach((el) => seen.observe(el));
+  /* ---------- UI Vibe Forge motion library (motion.js) ---------- */
+  $$(".head h2, .get h2").forEach((h) => FX.wordRise(h));
+  FX.wordScrub($("#creed"));
 
   /* ---------- video: fetched and played only when it is on screen ---------- */
   const load = (v) => {
@@ -52,19 +50,59 @@
   };
   hero.addEventListener("playing", () => hero.classList.add("on"));
   // Reduced motion or data saving: the still picture stays until the visitor asks for the footage.
-  if (still || thrifty) holdHero(true); else { pause.innerHTML = icon(true); player.observe(hero); }
+  const startHero = () => {
+    if (still || thrifty) holdHero(true); else { pause.innerHTML = icon(true); player.observe(hero); }
+  };
   pause.addEventListener("click", () => holdHero(!hero.dataset.held));
-  $$("video.clip").forEach((v) => {
-    if (still || thrifty) { v.controls = true; v.preload = "none"; v.src = v.dataset.src; }
-    else player.observe(v);
+  // The arena named on screen follows the cut that is playing.
+  const cuts = $$("#cuts li"), nowArena = $("#now-arena");
+  hero.addEventListener("timeupdate", () => {
+    const cut = cuts.filter((c) => Number(c.dataset.t) <= hero.currentTime).pop();
+    if (cut && nowArena.textContent !== cut.textContent) nowArena.textContent = cut.textContent;
   });
 
+  /* ---------- the intro, then the page ---------- */
+  const intro = $("#intro");
+  if (document.documentElement.classList.contains("fx-intro-on")) {
+    const film = $("video", intro);
+    film.src = film.dataset.src;
+    FX.intro(intro, { once: "sw-intro", onDone: startHero });
+  } else {
+    intro.remove();
+    startHero();
+  }
+
+  /* ---------- mode panels: play the one on top, pause the ones it covers ---------- */
+  const panels = $$(".panel"), films = panels.map((p) => $("video", p));
+  if (still || thrifty) {
+    films.forEach((v) => { if (v) { v.controls = true; v.preload = "none"; v.src = v.dataset.src; } });
+  } else {
+    let queued = false;
+    const update = () => {
+      queued = false;
+      const boxes = panels.map((p) => p.getBoundingClientRect());
+      films.forEach((v, i) => {
+        if (!v) return;
+        const box = boxes[i], next = boxes[i + 1];
+        const seen = box.top < innerHeight * 0.75 && box.bottom > innerHeight * 0.25;
+        const covered = next && next.top < box.top + box.height * 0.2;
+        if (seen && !covered) { load(v); if (v.paused) v.play().catch(() => {}); }
+        else if (!v.paused) v.pause();
+      });
+    };
+    const request = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+    addEventListener("scroll", request, { passive: true });
+    addEventListener("resize", request);
+    update();
+  }
+
   /* ---------- arena terminal ---------- */
-  const MODE = { arena: "Arena Match", vehicles: "Vehicles", zombie: "Zombie Apocalypse", invasion: "Alien Invasion", race: "Racing" };
+  const MODE = { arena: "Arena Match", vehicles: "Vehicles", zombie: "Zombie Apocalypse", invasion: "Alien Invasion", race: "Racing", hog: "Hogs" };
   const A = (id, name, about, modes) => ({ id, name, about, modes: ["arena", ...modes] });
   const ARENAS = [
     A("vice", "Vice District", "Neon boulevard, casino strip and an underground bypass: three ways to run.", ["vehicles", "zombie"]),
     A("neon", "Neon Shores", "Run the port checkpoint. Cross the aquarium roof beneath the eclipse.", ["vehicles", "zombie"]),
+    A("bayou", "Bayou Butchery", "A swamp arena with deep water, mud and a lot of room to run.", ["vehicles", "hog"]),
     A("jurassic", "Jurassic Island", "Take the jungle loop from the falls to East Dock. Watch the treeline.", ["vehicles", "race"]),
     A("redline", "Redline City", "Expressways, a car park, workshops and a club: a district built for racing and for a fight.", ["vehicles", "race", "zombie"]),
     A("midnight", "Midnight Interchange", "A mountain pass, a shrine village and a stacked night expressway. Drift it or fight through it.", ["vehicles", "race"]),
@@ -168,6 +206,7 @@
   let x0 = null;
   const stage = $(".box-stage", box);
   stage.addEventListener("pointerdown", (e) => { x0 = e.clientX; });
+  stage.addEventListener("pointercancel", () => { x0 = null; });
   stage.addEventListener("pointerup", (e) => {
     if (x0 === null || box.classList.contains("reel")) return;
     const dx = e.clientX - x0; x0 = null;

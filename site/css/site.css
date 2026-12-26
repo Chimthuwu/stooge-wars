@@ -92,17 +92,55 @@ section{padding:clamp(72px,10vw,150px) 0;position:relative}
 .head .lede{margin:0 0 6px}
 .slab{background:var(--steel);border-block:1px solid var(--line)}
 
-/* ---------- modes: alternating picture rows, not a card grid ---------- */
-.mode{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,4fr);gap:var(--gap);align-items:center;margin-top:clamp(36px,6vw,84px)}
-.mode:first-of-type{margin-top:0}
-.mode:nth-of-type(even){grid-template-columns:minmax(0,4fr) minmax(0,7fr)}
-.mode:nth-of-type(even) .shot{order:2}
-.shot{position:relative;background:var(--plate);aspect-ratio:16/9;clip-path:polygon(0 0,calc(100% - 28px) 0,100% 28px,100% 100%,28px 100%,0 calc(100% - 28px))}
-.shot video,.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.mode h3 small{display:block;font:700 14px/1.4 var(--label);letter-spacing:.22em;color:var(--blaze);margin-bottom:8px}
-.mode p{color:var(--dim);margin-top:14px}
-.facts{list-style:none;padding:0;margin:18px 0 0;border-top:1px solid var(--line)}
-.facts li{padding:9px 0;border-bottom:1px solid var(--line);font:600 16px/1.3 var(--label);letter-spacing:.08em;text-transform:uppercase}
+/* ---------- intro: motion.css times it, this dresses it ---------- */
+.fx-intro>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:contrast(1.15) saturate(1.2) brightness(.9)}
+.fx-intro .beat,.fx-intro .slam{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;
+  font:400 clamp(54px,13vw,210px)/.9 var(--display);text-transform:uppercase;color:var(--cream);text-shadow:.04em .05em 0 var(--oxblood)}
+.fx-intro .beat{font-weight:400;padding:0 4vw}
+.fx-intro .beat.hot{color:var(--arena)}
+.fx-intro .slam{font-size:clamp(96px,min(22vw,34vh),330px);line-height:.84;background:radial-gradient(70% 60% at 50% 50%,rgba(8,6,10,.35),rgba(8,6,10,.82))}
+.fx-intro .slam span+span{color:var(--blaze)}
+.fx-intro .slam.fx-on{animation:fx-slam .38s cubic-bezier(.16,1,.3,1) both,shake .32s .16s linear}
+.fx-intro .bars::before,.fx-intro .bars::after{content:"";position:absolute;left:0;right:0;height:max(3.4vh,14px);
+  background:repeating-linear-gradient(-55deg,var(--blaze) 0 22px,var(--ink) 22px 44px)}
+.fx-intro .bars::before{top:0}.fx-intro .bars::after{bottom:0}
+.fx-skip{position:absolute;right:16px;bottom:calc(max(3.4vh,14px) + 12px);z-index:2;min-height:44px;padding:8px 18px;background:rgba(8,6,10,.85);
+  border:1px solid var(--line);color:var(--bone);font:700 14px/1 var(--label);letter-spacing:.18em;text-transform:uppercase;cursor:pointer}
+.fx-skip:focus-visible{outline-width:1px;outline-offset:2px}
+@keyframes shake{20%{translate:-14px 8px}40%{translate:11px -9px}60%{translate:-7px -4px}80%{translate:4px 3px}}
+.fx-intro-on .title span{animation-play-state:paused}
+
+/* ---------- hero furniture ---------- */
+.now{position:absolute;top:84px;right:clamp(16px,4vw,48px);display:flex;align-items:center;gap:10px;font:600 13px/1 var(--label);letter-spacing:.2em;
+  text-transform:uppercase;color:var(--dim);background:rgba(8,6,10,.78);padding:9px 14px;border:1px solid var(--line)}
+.now span{color:var(--cream);font-weight:700}
+.now i{width:9px;height:9px;background:var(--arena);animation:blink 1.4s steps(2,start) infinite}
+@keyframes blink{to{visibility:hidden}}
+
+/* ---------- the line that lights as you read it (motion library: wordScrub) ---------- */
+section.creed{padding:0;--fx-hold:230vh}
+.creed .fx-stage{isolation:isolate;overflow:hidden}
+.creed img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;opacity:.32}
+.creed .fx-stage::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(var(--ink),rgba(8,6,10,.35) 40%,rgba(8,6,10,.35) 60%,var(--ink))}
+.creed h2{font-size:clamp(34px,min(6.4vw,10vh),100px);line-height:1.08;max-width:20ch}
+.creed em{font-style:normal;color:var(--blaze)}
+.creed .fx-caption{margin-top:28px;font:700 16px/1.4 var(--label);letter-spacing:.18em;text-transform:uppercase;color:var(--acid)}
+
+/* ---------- modes: full-screen panels that stack as you scroll (native scroll, position:sticky) ---------- */
+#modes{padding-bottom:0}
+.panel{position:sticky;top:64px;height:calc(100svh - 64px);min-height:540px;display:flex;align-items:flex-end;overflow:hidden;isolation:isolate;
+  background:var(--ink);border-top:4px solid var(--blaze);box-shadow:0 -24px 60px rgba(0,0,0,.6)}
+.panel .media{position:absolute;inset:0;z-index:-2}
+.panel video,.panel .media>img{width:100%;height:100%;object-fit:cover}
+.panel::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(to top,rgba(8,6,10,.96) 4%,rgba(8,6,10,.55) 34%,rgba(8,6,10,0) 62%),linear-gradient(to right,rgba(8,6,10,.7),rgba(8,6,10,0) 60%)}
+.panel .wrap{padding-bottom:clamp(24px,5vh,64px);pointer-events:none}
+.panel .say{max-width:640px}
+.panel h3{font-size:clamp(46px,min(8vw,12vh),124px)}
+.panel h3 small{display:block;font:700 15px/1.4 var(--label);letter-spacing:.24em;color:var(--blaze);margin-bottom:10px}
+.panel p{color:#d3d0d8;margin-top:14px;max-width:56ch}
+.facts{list-style:none;padding:0;margin:18px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+.facts li{padding:8px 12px;background:rgba(8,6,10,.82);border-left:4px solid var(--acid);font:700 14px/1.3 var(--label);letter-spacing:.12em;text-transform:uppercase}
 
 /* ---------- arena terminal ---------- */
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
@@ -150,7 +188,7 @@ section{padding:clamp(72px,10vw,150px) 0;position:relative}
 .gallery button:hover img,.gallery button:focus-visible img{transform:scale(1.05)}
 .gallery span{position:absolute;left:0;bottom:0;padding:5px 12px;background:rgba(8,6,10,.88);font:700 13px/1.4 var(--label);letter-spacing:.14em;text-transform:uppercase}
 
-dialog.box{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgba(5,3,7,.97);color:var(--bone)}
+dialog.box{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgba(5,3,7,.97);color:var(--bone);touch-action:pan-y;overscroll-behavior:contain}
 dialog.box::backdrop{background:#000}
 .box[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 .box-bar{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 16px;font:700 16px/1.3 var(--label);letter-spacing:.14em;text-transform:uppercase}
@@ -158,7 +196,7 @@ dialog.box::backdrop{background:#000}
 .box button:hover{background:var(--bone);color:var(--ink)}
 .box button svg,.rack-nav svg{width:22px;height:22px}
 .box-stage{display:grid;place-items:center;min-height:0;padding:0 12px;touch-action:pan-y}
-.box-stage img,.box-stage video{max-width:100%;max-height:100%;object-fit:contain;min-height:0}
+.box-stage img,.box-stage video{max-width:100%;max-height:100%;object-fit:contain;min-height:0;touch-action:pan-y}
 .box-stage>*{grid-area:1/1}
 .box-foot{display:flex;justify-content:center;gap:12px;padding:12px}
 .box.reel .box-foot{display:none}
@@ -190,8 +228,6 @@ footer{border-top:1px solid var(--line);padding:56px 0 40px;color:var(--dim);fon
 
 /* ---------- entrance, only when motion is welcome ---------- */
 @media (prefers-reduced-motion:no-preference){
-  .js .reveal{opacity:0;transform:translateY(28px);transition:opacity .5s ease,transform .6s cubic-bezier(.2,.7,.2,1)}
-  .js .reveal.seen{opacity:1;transform:none}
   .title span{animation:slam .55s cubic-bezier(.16,.9,.2,1) backwards}
   .title span+span{animation-delay:.09s}
   @keyframes slam{from{opacity:0;transform:translateX(-5vw) skewX(-9deg)}}
@@ -203,6 +239,8 @@ footer{border-top:1px solid var(--line);padding:56px 0 40px;color:var(--dim);fon
 
 @media (max-height:780px) and (min-width:721px){
   .strap{margin-top:12px;font-size:28px}
+  .panel p{margin-top:8px}
+  .facts{margin-top:10px}
   .actions{margin-top:16px}
   .sublinks{margin-top:10px}
   .hud{margin-top:12px}
@@ -213,14 +251,13 @@ footer{border-top:1px solid var(--line);padding:56px 0 40px;color:var(--dim);fon
 @media (max-width:1020px){
   .top nav{display:none}
   .top .btn{margin-left:auto}
-  .mode,.mode:nth-of-type(even){grid-template-columns:minmax(0,1fr)}
-  .mode:nth-of-type(even) .shot{order:0}
   .get-grid,.foot{grid-template-columns:minmax(0,1fr)}
   .gallery li{grid-column:span 4}
   .gallery li.wide{grid-column:span 12}
 }
 @media (max-width:720px){
   body{font-size:16px}
+  .now{display:none}
   .terminal{grid-template-columns:minmax(0,1fr)}
   .arena-list{display:flex;max-height:none;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);order:2;border-top:1px solid var(--line)}
   .arena-list li{flex:none}
@@ -233,4 +270,18 @@ footer{border-top:1px solid var(--line);padding:56px 0 40px;color:var(--dim);fon
   .spec div{border-right:0;border-bottom:1px solid var(--line)}
   .actions .btn{flex:1 1 100%}
   .brand{font-size:19px}
+}
+
+/* Phones, short screens and reduced motion: the panels are ordinary blocks, picture then words. */
+@media (max-width:720px),(max-height:600px),(prefers-reduced-motion:reduce){
+  .panel{position:relative;top:0;height:auto;min-height:0;display:block;border-top-width:3px}
+  .panel .media{position:relative;inset:auto;z-index:0;aspect-ratio:16/9}
+  .panel::after{display:none}
+  .panel .wrap{padding:20px 0 44px;pointer-events:auto}
+}
+
+.hero-media img,.hero-media video{filter:brightness(1.14) saturate(1.1)}
+@media (max-width:720px){
+  .hero-media img,.hero-media video{filter:brightness(.9)}
+  .hero::before{background:linear-gradient(to top,var(--ink) 4%,rgba(8,6,10,.86) 52%,rgba(8,6,10,.25) 82%,rgba(8,6,10,.4))}
 }

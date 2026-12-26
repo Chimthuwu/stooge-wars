@@ -4,19 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stooge Wars: free arena shooter for Windows</title>
-<meta name="description" content="A free, fast arena FPS for Windows: 22 guns, 18 arenas, bots, online rooms, zombie and alien swarms, racing and a grappling hook. Made with Godot.">
+<meta name="description" content="A free, fast arena FPS for Windows: 22 guns, 19 arenas, bots, online rooms, zombie, alien and hog swarms, racing and a grappling hook. Made with Godot.">
 <link rel="canonical" href="https://stooge-wars.pages.dev/">
 <meta name="theme-color" content="#08060a">
+<script>try{var q=/[?&]intro/.test(location.search);if(q)sessionStorage.removeItem('sw-intro');if((q||(!sessionStorage.getItem('sw-intro')&&!location.hash))&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!(navigator.connection&&navigator.connection.saveData))document.documentElement.classList.add('fx-intro-on')}catch(e){}</script>
 <link rel="icon" href="img/icon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://stooge-wars.pages.dev/">
 <meta property="og:title" content="Stooge Wars — No rules. No mercy. Just mayhem.">
-<meta property="og:description" content="A free, fast arena shooter for Windows. Grapple, double jump and glide through 18 arenas with 22 guns. Fight bots or friends, survive zombie and alien swarms, or race armed hover vehicles.">
+<meta property="og:description" content="A free arena shooter for Windows with 19 arenas, 22 guns and online matches. Fight bots or friends, survive zombie, alien or hog swarms, or race armed hover vehicles.">
+<meta property="og:image" content="https://stooge-wars.pages.dev/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Stooge Wars arena shooter gameplay">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Stooge Wars — No rules. No mercy. Just mayhem.">
-<meta name="twitter:description" content="A free, fast arena shooter for Windows. 22 guns, 18 arenas, swarms, racing and online matches.">
+<meta name="twitter:description" content="A free, fast arena shooter for Windows. 22 guns, 19 arenas, swarms, racing and online matches.">
 <meta name="twitter:image" content="https://stooge-wars.pages.dev/img/share.jpg">
 <script id="discord:component-embed" type="application/json">
 {
@@ -29,7 +33,7 @@
         "components": [
           {
             "type": 10,
-            "content": "# STOOGE WARS\n**No rules. No mercy. Just mayhem.**\nA free, fast arena shooter for Windows. Grapple, double jump and glide through **18 arenas** with **22 guns**. Take on bots, jump into online rooms, survive zombie and alien swarms, or race armed hover vehicles."
+            "content": "# STOOGE WARS\n**No rules. No mercy. Just mayhem.**\nA free arena shooter for Windows with **19 arenas** and **22 guns**. Take on bots, jump into online rooms, survive zombie, alien or hog swarms, or race armed hover vehicles."
           }
         ],
         "accessory": {
@@ -41,7 +45,7 @@
       { "type": 14, "spacing": 1 },
       {
         "type": 10,
-        "content": "### FOUR WAYS TO CAUSE TROUBLE\n⚔️ **Arena:** free-for-all or teams against bots and friends\n🧟 **Swarms:** zombie outbreak or six-player alien co-op\n🏁 **Racing:** armed hover cars, bikes and seven circuits\n🌆 **Explore:** living city streets, rideable trains and Jurassic Island"
+        "content": "### FOUR WAYS TO CAUSE TROUBLE\n⚔️ **Arena:** free-for-all or teams against bots and friends\n🧟 **Swarms:** zombie outbreak, alien co-op or hog swarms\n🏁 **Racing:** armed hover cars, bikes and seven circuits\n🌆 **Explore:** living city streets, rideable trains and Jurassic Island"
       },
       { "type": 14, "spacing": 1 },
       {
@@ -55,24 +59,30 @@
   }
 }
 </script>
-<meta property="og:image" content="https://stooge-wars.pages.dev/img/share.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="preload" href="fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/barlow-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/motion.css">
 <link rel="stylesheet" href="css/site.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"VideoGame","name":"Stooge Wars","url":"https://stooge-wars.pages.dev/","image":"https://stooge-wars.pages.dev/img/share.jpg","gamePlatform":"Windows","operatingSystem":"Windows","applicationCategory":"Game","genre":["First-person shooter","Arena shooter"],"author":{"@type":"Person","name":"Chimthuwu"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
+<script src="js/motion.js" defer></script>
 <script src="js/site.js" defer></script>
 </head>
 <body>
+<div class="fx-intro" id="intro" data-end="3600">
+  <video muted playsinline preload="none" poster="img/intro.webp" data-src="video/intro.mp4" aria-hidden="true" tabindex="-1"></video>
+  <b class="beat" data-at="0" data-until="700">No rules.</b>
+  <b class="beat" data-at="700" data-until="1400">No mercy.</b>
+  <b class="beat hot" data-at="1400" data-until="2100">Just mayhem.</b>
+  <div class="slam" data-at="2100"><span>Stooge</span> <span>Wars</span></div>
+  <i class="bars" aria-hidden="true"></i>
+  <button type="button" class="fx-skip">Skip intro</button>
+</div>
 <a class="skip" href="#main">Skip to content</a>
 <div id="sentinel"></div>
 <header class="top">
@@ -91,12 +101,14 @@
     <img src="img/hero-1280.webp" srcset="img/hero-640.webp 640w, img/hero-1280.webp 1280w, img/hero-1920.webp 1920w" sizes="100vw" alt="" width="1920" height="1080" fetchpriority="high">
     <video id="hero-video" muted loop playsinline preload="none" data-src="video/hero.mp4" data-small="video/hero-small.mp4" tabindex="-1"></video>
   </div>
+  <p class="now" aria-hidden="true"><i></i>Recorded in <span id="now-arena">Salvage Yard</span></p>
+  <ol id="cuts" hidden><!--cuts--><li data-t="0.00">Salvage Yard</li><li data-t="0.47">Vice District</li><li data-t="1.60">Redline City</li><li data-t="2.77">Bridgeworks</li><li data-t="4.27">Reactor Foundry</li><li data-t="5.33">Neon Shores</li><li data-t="6.33">Lowline</li><li data-t="7.13">Reactor Foundry</li><li data-t="8.33">Fogbound</li><!--/cuts--></ol>
   <div class="wrap">
     <h1 class="title"><span>Stooge</span> <span>Wars</span></h1>
     <p class="strap">No rules. No mercy. <em>Just mayhem.</em></p>
-    <p class="what">A free, fast arena shooter for Windows. Grapple, double jump and glide through 18 arenas with 22 guns, against bots or your friends.</p>
+    <p class="what">A free arena shooter for Windows with 19 arenas, 22 guns and online matches.</p>
     <div class="actions">
-      <a class="btn btn-go" data-download href="https://github.com/Chimthuwu/stooge-wars/releases/download/build-372-e3f2cce/StoogeWars-windows.zip">
+      <a class="btn btn-go" data-download href="https://github.com/Chimthuwu/stooge-wars/releases/download/build-409-0c92f5c/StoogeWars-windows.zip">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 3h4v9h4l-6 7-6-7h4zM4 20h16v2H4z"/></svg>Download Stooge Wars — Free</a>
       <button type="button" class="btn btn-alt" id="watch">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4l13 8-13 8z"/></svg>Watch the mayhem</button>
@@ -108,55 +120,56 @@
     <dl class="hud">
       <div><dt>Platform</dt><dd>Windows</dd></div>
       <div><dt>Price</dt><dd>Free</dd></div>
-      <div><dt>Size</dt><dd data-size><!--size-->406 MB<!--/size--></dd></div>
-      <div><dt>Version</dt><dd data-version><!--version-->build 372<!--/version--></dd></div>
+      <div><dt>Size</dt><dd data-size><!--size-->410 MB<!--/size--></dd></div>
+      <div><dt>Version</dt><dd data-version><!--version-->build 409<!--/version--></dd></div>
     </dl>
   </div>
   <button type="button" class="pause" id="hero-pause" aria-label="Pause background footage"></button>
 </div>
 
+
+<section class="fx-chapter creed" id="creed" aria-label="What it is like">
+  <div class="fx-stage">
+    <img src="img/g-iris-1920.webp" alt="" width="1920" height="1080" loading="lazy">
+    <div class="wrap">
+      <h2>Every arena is a mess you made.</h2>
+      <p class="fx-caption">Free for Windows. Bots if you're alone, rooms if you're not.</p>
+    </div>
+  </div>
+</section>
+
 <section id="modes" aria-labelledby="modes-h">
   <div class="wrap">
     <div class="head">
       <div><p class="tag">Ways to cause trouble</p><h2 id="modes-h">Pick your poison</h2></div>
-      <p class="lede">Every clip on this page was recorded inside the game, with computer fighters doing their worst.</p>
+      <p class="lede">Every picture and clip on this page comes out of the game itself.</p>
     </div>
-
-    <div class="mode reveal">
-      <div class="shot"><video class="clip" muted loop playsinline preload="none" poster="img/c-combat.webp" data-src="video/combat.mp4" aria-label="Arena combat footage"></video></div>
-      <div>
+  </div>
+  <div class="stack">
+    <article class="panel">
+      <div class="media"><video class="clip" muted loop playsinline preload="none" poster="img/c-combat.webp" data-src="video/combat.mp4" aria-label="Arena combat footage"></video></div>
+      <div class="wrap"><div class="say">
         <h3><small>Arena match</small>Frag everyone</h3>
         <p>Free-for-all or two teams, against up to ten computer fighters or people in an online room. Jump pads, portals, a 140&nbsp;m grappling hook and no ammo to count.</p>
-        <ul class="facts"><li>18 arenas</li><li>22 guns</li><li>Set your own frag and time limits</li></ul>
-      </div>
-    </div>
-
-    <div class="mode reveal">
-      <div class="shot"><video class="clip" muted loop playsinline preload="none" poster="img/c-swarm.webp" data-src="video/swarm.mp4" aria-label="Swarm mode footage"></video></div>
-      <div>
-        <h3><small>Swarms</small>Hold the line</h3>
-        <p>Zombie Apocalypse turns an arena into an outbreak. Alien Invasion drops wave after wave on you and up to five friends.</p>
-        <ul class="facts"><li>Zombie Apocalypse</li><li>Alien Invasion, co-op for 1 to 6</li></ul>
-      </div>
-    </div>
-
-    <div class="mode reveal">
-      <div class="shot"><video class="clip" muted loop playsinline preload="none" poster="img/c-race.webp" data-src="video/race.mp4" aria-label="Combat racing footage"></video></div>
-      <div>
+        <ul class="facts"><li>19 arenas</li><li>22 guns</li><li>Set your own frag and time limits</li></ul>
+      </div></div>
+    </article>
+    <article class="panel">
+      <div class="media"><video class="clip" muted loop playsinline preload="none" poster="img/c-island.webp" data-src="video/island.mp4" aria-label="Jurassic Island footage"></video></div>
+      <div class="wrap"><div class="say">
+        <h3><small>Living worlds</small>Something is watching</h3>
+        <p>Streets with people and traffic, trains you can ride, street furniture that breaks, weather that changes mid-match, and an island where the neighbours are dinosaurs.</p>
+        <ul class="facts"><li>Dinosaurs on Jurassic Island</li><li>Time of day, weather and shadow fog</li><li>Make your own fighter</li></ul>
+      </div></div>
+    </article>
+    <article class="panel">
+      <div class="media"><video class="clip" muted loop playsinline preload="none" poster="img/c-race.webp" data-src="video/race.mp4" aria-label="Combat racing footage"></video></div>
+      <div class="wrap"><div class="say">
         <h3><small>Racing</small>Drive it like you stole it</h3>
         <p>Combat racing in hover vehicles: cannon on the trigger, rockets on the other one, shields and boost off the road. Seven circuits from city streets to a mountain pass.</p>
         <ul class="facts"><li>Interceptor car and Wraith bike</li><li>7 circuits</li><li>Liveries for your ride</li></ul>
-      </div>
-    </div>
-
-    <div class="mode reveal">
-      <div class="shot"><video class="clip" muted loop playsinline preload="none" poster="img/c-island.webp" data-src="video/island.mp4" aria-label="Jurassic Island footage"></video></div>
-      <div>
-        <h3><small>Living worlds</small>Something is watching</h3>
-        <p>Streets with people and traffic, trains you can ride, weather that changes mid-match, and an island where the neighbours are dinosaurs. Free Roam opens a whole city with a climb to the moon.</p>
-        <ul class="facts"><li>Dinosaurs on Jurassic Island</li><li>Time of day and weather</li><li>Make your own fighter</li></ul>
-      </div>
-    </div>
+      </div></div>
+    </article>
   </div>
 </section>
 
@@ -172,6 +185,7 @@
       <button type="button" data-mode="zombie" aria-pressed="false">Zombies</button>
       <button type="button" data-mode="invasion" aria-pressed="false">Aliens</button>
       <button type="button" data-mode="race" aria-pressed="false">Racing</button>
+      <button type="button" data-mode="hog" aria-pressed="false">Hogs</button>
     </div>
     <p class="sr" id="arena-count" role="status"></p>
     <noscript><p>The arena browser needs JavaScript. The gallery below shows the arenas without it.</p></noscript>
@@ -252,15 +266,15 @@
     <h2 id="get-h">Ready to cause <span>some mayhem?</span></h2>
     <div class="get-grid">
       <div>
-        <a class="btn btn-go" data-download href="https://github.com/Chimthuwu/stooge-wars/releases/download/build-372-e3f2cce/StoogeWars-windows.zip">
+        <a class="btn btn-go" data-download href="https://github.com/Chimthuwu/stooge-wars/releases/download/build-409-0c92f5c/StoogeWars-windows.zip">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 3h4v9h4l-6 7-6-7h4zM4 20h16v2H4z"/></svg>Download Stooge Wars</a>
         <dl class="spec">
-          <div><dt>Version</dt><dd data-version><!--version-->build 372<!--/version--></dd></div>
-          <div><dt>Download size</dt><dd data-size><!--size-->406 MB<!--/size--></dd></div>
-          <div><dt>Released</dt><dd data-date><!--date-->2026-12-25<!--/date--></dd></div>
+          <div><dt>Version</dt><dd data-version><!--version-->build 409<!--/version--></dd></div>
+          <div><dt>Download size</dt><dd data-size><!--size-->410 MB<!--/size--></dd></div>
+          <div><dt>Released</dt><dd data-date><!--date-->2026-12-26<!--/date--></dd></div>
         </dl>
         <div class="links">
-          <a data-notes href="https://github.com/Chimthuwu/stooge-wars/releases/tag/build-372-e3f2cce">Release notes</a>
+          <a data-notes href="https://github.com/Chimthuwu/stooge-wars/releases/tag/build-409-0c92f5c">Release notes</a>
           <a href="https://github.com/Chimthuwu/stooge-wars/releases">All releases</a>
           <a href="https://github.com/Chimthuwu/stooge-wars">Source on GitHub</a>
         </div>
@@ -287,13 +301,14 @@
         <p>The source is public on GitHub. No licence file is published for it; third-party assets keep their own licences.</p>
       </div>
       <div><h2>Game</h2><ul>
-        <li><a data-download href="https://github.com/Chimthuwu/stooge-wars/releases/download/build-372-e3f2cce/StoogeWars-windows.zip">Download for Windows</a></li>
+        <li><a data-download href="https://github.com/Chimthuwu/stooge-wars/releases/download/build-409-0c92f5c/StoogeWars-windows.zip">Download for Windows</a></li>
         <li><a href="https://github.com/Chimthuwu/stooge-wars/releases">Releases</a></li>
         <li><a href="https://github.com/Chimthuwu/stooge-wars">Repository</a></li>
       </ul></div>
       <div><h2>Contact</h2><ul>
         <li><a href="https://github.com/Chimthuwu/stooge-wars/issues">Report a bug</a></li>
         <li><a href="https://github.com/Chimthuwu#contact--support">Contact the developer</a></li>
+        <li><a href="?intro">Replay the intro</a></li>
       </ul></div>
     </div>
   </div>
@@ -303,7 +318,7 @@
   <div class="box-bar"><span id="box-caption"></span>
     <button type="button" id="box-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-width="3" d="M5 5l14 14M19 5L5 19"/></svg></button></div>
   <div class="box-stage">
-    <img id="box-img" alt="" hidden>
+    <img id="box-img" alt="" draggable="false" hidden>
     <video id="box-video" controls playsinline data-src="video/reel.mp4" hidden></video>
   </div>
   <div class="box-foot">
