@@ -227,6 +227,7 @@ func begin():
 	groan.max_distance = 52.
 	groan.unit_size = 11.
 	groan.stream = voice()
+	groan.pitch_scale = Voices.DEEP
 	scene.add_child(groan)
 	scream = AudioStreamPlayer3D.new()
 	scream.bus = "Ambient"
@@ -1009,7 +1010,7 @@ func screamed(a) -> void:
 	if scream and _scream_wait <= 0.0:
 		_scream_wait = 2.0
 		scream.position = a.position + Vector3.UP * 1.6
-		scream.pitch_scale = 0.55 + 0.1 * (a.number % 4)
+		scream.pitch_scale = (0.55 + 0.1 * (a.number % 4)) * Voices.DEEP
 		scream.play()
 	report_noise(a.position, 18.0)
 

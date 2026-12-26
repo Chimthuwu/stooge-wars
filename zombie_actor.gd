@@ -288,6 +288,8 @@ func blasted(amount: float, at: Vector3) -> void:
 func take(amount: float, at: Vector3, zone: String) -> void:
 	if not alive: return
 	if not director.game.mp.authority():
+		var mine = director.game.riding.gore if director.game.riding else null
+		if mine: mine.hit(position + Vector3.UP * (0.4 if kind.get("low", false) else 1.1), position - at, amount)
 		director.request(number, amount, zone)
 		return
 	var away := position - at

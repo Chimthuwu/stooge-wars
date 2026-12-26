@@ -7,7 +7,8 @@ const Riding := preload("res://arena_riding.gd")
 
 var persistent := true
 const MAX_STAINS := 9600
-const MAX_DROPS := 420
+const MAX_DROPS := 900
+const MAX_PUFFS := 72         # bursts at a wound, gone in a moment
 const MAX_CHUNKS := 540
 const MAX_CORPSES := 6
 const CORPSE_TIME := 12.0
@@ -22,6 +23,9 @@ var stain_count := 0            # stains laid since the last clear (tests read t
 
 var _stains: MultiMeshInstance3D
 var _drops: MultiMeshInstance3D
+var _puffs: MultiMeshInstance3D
+var _fading: Array = []
+var _next_puff := 0
 var _chunks: MultiMeshInstance3D
 var _next_stain := 0
 var _flying: Array = []         # droplets and chunks in the air
@@ -39,7 +43,7 @@ func _ready() -> void:
 	_rng.randomize()
 	var splat := StandardMaterial3D.new()
 	splat.albedo_texture = _splat_texture()
-	splat.albedo_color = Color(0.55, 0.0, 0.015)
+	splat.albedo_color = Color(0.36, 0.0, 0.01)
 	splat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	splat.vertex_color_use_as_albedo = true
 	splat.roughness = 0.2
@@ -48,10 +52,10 @@ func _ready() -> void:
 	quad.material = splat
 	_stains = _batch("Stains", quad, MAX_STAINS)
 	var wet := StandardMaterial3D.new()
-	wet.albedo_color = Color(0.45, 0.0, 0.01)
-	wet.roughness = 0.25
+	wet.albedo_color = Color(0.33, 0.0, 0.008)
+	wet.roughness = 0.2
 	wet.emission_enabled = true
-	wet.emission = Color(0.12, 0.0, 0.0)
+	wet.emission = Color(0.05, 0.0, 0.0)
 	var drop := SphereMesh.new()
 	drop.radius = 0.5
 	drop.height = 1.0
@@ -62,7 +66,22 @@ func _ready() -> void:
 	var meat := StandardMaterial3D.new()
 	meat.albedo_color = Color(0.36, 0.035, 0.04)
 	meat.roughness = 0.4
-	_chunks = _batch("Chunks", _flesh_mesh(), MAX_CHUNKS)
+	meat.albedo_color = Color.WHITE
+	meat.vertex_color_use_as_albedo = true      # each lump its own shade of red
+	var lump := _flesh_mesh()
+	lump.surface_set_material(0, meat)
+	_chunks = _batch("Chunks", lump, MAX_CHUNKS)
+	var mist := StandardMaterial3D.new()
+	mist.albedo_texture = _splat_texture()
+	mist.albedo_color = Color(0.42, 0.0, 0.01, 0.92)
+	mist.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mist.vertex_color_use_as_albedo = true
+	mist.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mist.billboard_keep_scale = true
+	mist.roughness = 0.6
+	var puff := QuadMesh.new()
+	puff.material = mist
+	_puffs = _batch("Puffs", puff, MAX_PUFFS)
 	clear()
 
 func _batch(label: String, mesh: Mesh, amount: int) -> MultiMeshInstance3D:
@@ -151,7 +170,8 @@ func _flesh_color() -> Color:
 
 func clear() -> void:
 	var gone := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
-	for node in [_stains, _drops, _chunks]:
+	_fading.clear()
+	for node in [_stains, _drops, _chunks, _puffs]:
 		for i in node.multimesh.instance_count:
 			node.multimesh.set_instance_transform(i, gone)
 	_flying.clear()
@@ -168,7 +188,11 @@ func clear() -> void:
 	stain_count = 0
 
 func _outbreak() -> bool:
-	return game != null and game.zombie != null and game.zombie.active
+	if game == null:
+		return false
+	if game.zombie != null and game.zombie.active:
+		return true
+	return game.invasion != null and game.invasion.active and game.invasion.hogs()
 
 func _amount(full: int) -> int:
 	var share: float = game.settings.effects_scale() if game != null and game.settings != null else 1.0
@@ -179,6 +203,9 @@ func _amount(full: int) -> int:
 # ---------------------------------------------------------------- what spills
 
 func hit(at: Vector3, direction: Vector3, harm: float) -> void:
+	if _outbreak():
+		maul(at, direction, harm)
+		return
 	var heavy := clampf(harm / 30.0, 0.4, 2.5)
 	_spray(at, direction, _amount(int(26 * heavy)), 3.0, 10.0)
 	_floor_splat(at + direction * 0.6, _rng.randf_range(0.5, 1.1) * heavy)
@@ -196,9 +223,62 @@ func death(at: Vector3, direction: Vector3) -> void:
 		var ray := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.2, 0.7), _rng.randf_range(-1, 1)).normalized()
 		_splat_ray(centre, centre + ray * 5.0, _rng.randf_range(0.7, 2.0))
 
+# A blow into one of a horde: a burst at the wound, spurts out of the far side and back at whoever did
+# it, blood on the ground behind, and lumps of it when the blow is a heavy one.
+func maul(at: Vector3, away: Vector3, harm: float) -> void:
+	var heavy := clampf(harm / 25.0, 0.6, 2.5)
+	var flat := away.normalized() if away.length_squared() > 0.01 else Vector3.FORWARD
+	puff(at - flat * 0.2, 0.55 + 0.3 * heavy)
+	_spray(at, flat * 1.3 + Vector3.UP * 0.3, _amount(int(30 * heavy)), 3.0, 11.0)
+	_spray(at, -flat + Vector3.UP * 0.5, _amount(int(10 * heavy)), 1.5, 5.0)
+	_floor_splat(at + flat * 0.7, _rng.randf_range(0.8, 1.4) * heavy)
+	_floor_splat(at + flat * _rng.randf_range(1.2, 2.4), _rng.randf_range(0.4, 1.0))
+	if harm >= 14.0 or _rng.randf() < 0.2:
+		_gibs(at, flat * 2.5, _amount(int(1 + heavy)))
+	_splat_ray(at, at + flat * 3.5, _rng.randf_range(0.6, 1.2))
+
+# The end of one of them: torn open, a pool under it.
+func butcher(at: Vector3, away: Vector3) -> void:
+	var flat := away.normalized() if away.length_squared() > 0.01 else Vector3.FORWARD
+	for i in 3:
+		puff(at + Vector3(_rng.randf_range(-0.3, 0.3), _rng.randf_range(-0.2, 0.4), _rng.randf_range(-0.3, 0.3)), _rng.randf_range(1.0, 1.6))
+	_spray(at, flat + Vector3.UP * 0.9, _amount(90), 3.0, 12.0)
+	_gibs(at, flat * 2.5, _amount(8))
+	_floor_splat(at, _rng.randf_range(2.6, 3.6))
+	for i in _amount(9):
+		var out := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.4, 2.4)
+		_floor_splat(at + Vector3(out.x, 0, out.y), _rng.randf_range(0.6, 1.6))
+	for i in _amount(3):
+		var ray := (flat * 1.5 + Vector3(_rng.randf_range(-0.7, 0.7), _rng.randf_range(-0.1, 0.6), _rng.randf_range(-0.7, 0.7))).normalized()
+		_splat_ray(at, at + ray * 5.0, _rng.randf_range(0.8, 1.8))
+
+func puff(at: Vector3, size: float) -> void:
+	if _puffs == null:
+		return
+	var slot := _next_puff
+	_next_puff = (_next_puff + 1) % MAX_PUFFS
+	_fading = _fading.filter(func(p): return p.slot != slot)
+	_fading.append({"slot": slot, "at": at, "size": size, "age": 0.0})
+	_puffs.multimesh.set_instance_transform(slot, Transform3D(Basis.from_scale(Vector3.ONE * size * 0.5), at))
+	_puffs.multimesh.set_instance_color(slot, Color.WHITE)
+
+func _fade(delta: float) -> void:
+	for i in range(_fading.size() - 1, -1, -1):
+		var p: Dictionary = _fading[i]
+		p.age += delta
+		var t: float = p.age / 0.28
+		if t >= 1.0:
+			_puffs.multimesh.set_instance_transform(p.slot, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+			_fading.remove_at(i)
+			continue
+		_puffs.multimesh.set_instance_transform(p.slot, Transform3D(Basis.from_scale(Vector3.ONE * float(p.size) * (0.5 + 0.8 * sqrt(t))), p.at))
+		_puffs.multimesh.set_instance_color(p.slot, Color(1, 1, 1, 1.0 - t * t))
+
 # One of a horde going down: enough to read, not a whole body's worth (there are sixty of them).
 func fell(at: Vector3, away: Vector3) -> void:
-	_spray(at, away + Vector3.UP * 0.4, _amount(34), 2.0, 8.0)
+	puff(at, 1.4)
+	_spray(at, away + Vector3.UP * 0.4, _amount(80), 2.0, 9.0)
+	_gibs(at, away * 2.0, _amount(5))
 	_floor_splat(at, _rng.randf_range(1.6, 2.8))
 	for i in _amount(5):
 		var out := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.5, 1.8)
@@ -322,7 +402,7 @@ func _spray(at: Vector3, direction: Vector3, amount: int, slow: float, fast: flo
 			break
 		slot = _free_drops.pop_back()
 		var spread := Vector3(_rng.randf_range(-0.8, 0.8), _rng.randf_range(-0.2, 1.0), _rng.randf_range(-0.8, 0.8))
-		_flying.append({"slot": slot, "chunk": false, "pos": at, "age": 0.0, "size": _rng.randf_range(0.05, 0.14),
+		_flying.append({"slot": slot, "chunk": false, "pos": at, "age": 0.0, "size": _rng.randf_range(0.022, 0.065),
 			"vel": (axis + spread).normalized() * _rng.randf_range(slow, fast)})
 
 func _gibs(at: Vector3, push: Vector3, amount: int) -> void:
@@ -384,6 +464,7 @@ func _physics_process(delta: float) -> void:
 	_drag_tyres(delta)
 	_bleed_and_fall(delta)
 	_fly(delta)
+	_fade(delta)
 
 func _watch_fighters() -> void:
 	var mp = game.mp
@@ -453,7 +534,7 @@ func _fly(delta: float) -> void:
 		var found := _solid(from, to)
 		d.age += delta
 		if not found.is_empty():
-			stain(found.position, found.normal, _rng.randf_range(0.25, 0.8) if d.chunk else float(d.size) * _rng.randf_range(3.0, 8.0))
+			stain(found.position, found.normal, _rng.randf_range(0.25, 0.8) if d.chunk else float(d.size) * _rng.randf_range(6.0, 15.0))
 			if d.chunk and found.normal.y > 0.5:
 				node.multimesh.set_instance_transform(d.slot, Transform3D(Basis.from_euler(d.spin).scaled(Vector3.ONE * d.size), found.position + found.normal * d.size * 0.4))
 				_resting.append(d.slot)
@@ -469,7 +550,11 @@ func _fly(delta: float) -> void:
 			if d.chunk:
 				basis = Basis.from_euler(d.spin * d.age).scaled(Vector3.ONE * d.size)
 			else:
-				basis = Basis.from_scale(Vector3(d.size, d.size * 2.2, d.size))
+				# Drawn out along the way it is going: a spurt, not a bead.
+				var speed: float = d.vel.length()
+				var along: Vector3 = d.vel / speed if speed > 0.01 else Vector3.DOWN
+				var aside := along.cross(Vector3.RIGHT if absf(along.x) < 0.9 else Vector3.FORWARD).normalized()
+				basis = Basis(aside * float(d.size), along * float(d.size) * (1.4 + speed * 0.22), aside.cross(along) * float(d.size))
 			node.multimesh.set_instance_transform(d.slot, Transform3D(basis, to))
 			node.multimesh.set_instance_color(d.slot, d.get("color", Color.WHITE) if d.chunk else Color.WHITE)
 

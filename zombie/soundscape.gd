@@ -109,7 +109,7 @@ func tick(dt: float) -> void:
 		var bearing := rng.randf() * TAU
 		cry.position = here + Vector3(cos(bearing), 1.5, sin(bearing)) * rng.randf_range(40.0, 90.0)
 		cry.stream = [director.shriek(), Voices.clip("cry1"), Voices.clip("cry2"), Voices.clip("horde_far")][rng.randi() % 4]
-		cry.pitch_scale = rng.randf_range(0.8, 1.15)
+		cry.pitch_scale = rng.randf_range(0.8, 1.15) * Voices.DEEP
 		cry.play()
 
 func wave_starts(_n: int) -> void:

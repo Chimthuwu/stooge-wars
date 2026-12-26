@@ -3,6 +3,7 @@ extends Node3D
 # and most urgent win, the far ones are left to the distant-horde loop. Each kind has its own voice, so
 # you can tell by ear what is behind you. Sounds: tools/make_zombie_audio.py.
 const POOL := 14
+const DEEP := 0.46     # the recordings played low: a little over an octave down
 const SETS := {
 	"idle": ["groan1", "groan2", "groan3", "groan4", "groan5"], "chase": ["snarl1", "snarl2", "groan4", "groan2"],
 	"attack": ["snarl1", "snarl2", "snarl3"], "pain": ["pain1", "pain2"], "death": ["death1", "death2", "death3"],
@@ -52,6 +53,7 @@ func say(kind: String, at: Vector3, loud := 0.5, pitch := 1.0, urgent := 0.0) ->
 	p.stream = clip(names[rng.randi() % names.size()])
 	p.unit_size = lerpf(3.0, 14.0, loud)
 	p.max_distance = reach
-	p.pitch_scale = clampf(pitch * rng.randf_range(0.92, 1.08), 0.4, 2.0)
+	var deep := 1.0 if kind in ["clank", "thud"] else DEEP      # throats, not ironwork
+	p.pitch_scale = clampf(pitch * deep * rng.randf_range(0.92, 1.08), 0.2, 2.0)
 	p.global_position = at
 	p.play()

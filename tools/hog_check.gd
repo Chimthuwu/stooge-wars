@@ -193,6 +193,18 @@ func run():
 	var whole: float = blown.health
 	g.extras._blast(spot + Vector3.UP, {"kind": "grenade", "mine": true})
 	check(blown.health < whole, "a grenade's blast reaches a hog (%d -> %d)" % [int(whole), int(blown.health)])
+	for kind_name: String in ["hog_feral", "hog_walker"]:
+		var gore = g.riding.gore
+		var hit = inv._add(inv.kind_of(kind_name), spot, 1.0, 1.0, 0)
+		var stains: int = gore.stain_count
+		hit.civilian_hurt(20.0, spot + Vector3.UP)
+		await physics_frame
+		var coated: bool = hit.model.find_children("*", "MeshInstance3D", true, false).any(func(m): return m.material_overlay != null)
+		check(gore.stain_count > stains and coated, "a shot %s bleeds on the ground and on itself" % kind_name)
+		stains = gore.stain_count
+		hit.civilian_hurt(99999.0, spot)
+		await physics_frame
+		check(gore.stain_count >= stains + 8, "a killed %s leaves a pool (%d splashes)" % [kind_name, gore.stain_count - stains])
 	g._go_to_menu()
 	await physics_frame
 	check(g._vehicles_wanted(MapCatalog.BAYOU), "the arena match on the bayou keeps its vehicles")

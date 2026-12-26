@@ -24,7 +24,11 @@ var think := randf() * 0.3
 var route_to := Vector3.INF # the next node on the way, or INF when it can see the player
 var speed := 5.0
 const SADDLE := 1.05      # how far above its steed's feet a rider stands
+const Blood = preload("res://swarm/blood.gd")
 const BACK := 1.42        # where a rider's hips go, over a hog of scale 1
+var hurt_taken := 0.0     # what this machine has seen done to it, for how bloody it is drawn
+var spurt_after := 0
+var drip_in := 0.5
 var posture: Node         # swarm/mutant_pose.gd, on one of the bayou's family
 var seat := 1.85          # how high above the steed's feet this rider sits
 var ride_stride := 0.0
@@ -189,7 +193,7 @@ func _play(key: String, rate: float = 1.0, blend: float = 0.2) -> void:
 func civilian_hurt(amount: float, _origin: Vector3, head: bool = false) -> void:
 	if not alive:
 		return
-	_recoil(health <= amount)
+	_recoil(health <= amount, _origin, amount)
 	# A client does not own the aliens' health: its shot is told to the host, and the
 	# hitmarker it saw was drawn by the gun. The host's copy here is the real one.
 	if director != null and director.game.mp.connected() and not director.game.mp.authority():
@@ -206,7 +210,8 @@ func civilian_hurt(amount: float, _origin: Vector3, head: bool = false) -> void:
 		_play("hit", 1.0, 0.05)
 
 # What being shot looks and sounds like, on whoever fired.
-func _recoil(killing: bool) -> void:
+func _recoil(killing: bool, at := Vector3.INF, amount := 0.0) -> void:
+	_bleed_from(at, amount)
 	if model.has_method("flinch"):
 		model.flinch()
 	if posture != null:
@@ -214,7 +219,58 @@ func _recoil(killing: bool) -> void:
 	if not killing and str(kind.id).begins_with("hog_"):
 		HogFolk.squeal(self, false)
 
+# The family and their hogs are flesh: they bleed where they are hit, and it shows on them after.
+func _gore():
+	if not str(kind.id).begins_with("hog_") or director == null or director.game.riding == null:
+		return null
+	var gore = director.game.riding.gore
+	return gore if gore != null and gore.is_inside_tree() else null
+
+func _away() -> Vector3:
+	var away: Vector3 = global_position - director.game.player.global_position
+	away.y = 0.0
+	return away.normalized() if away.length() > 0.1 else -global_basis.z
+
+func _bleed_from(at: Vector3, amount: float) -> void:
+	var gore = _gore()
+	if gore == null:
+		return
+	hurt_taken += amount
+	var share := hurt_taken / maxf(1.0, float(kind.hp))
+	Blood.wet(model, 3 if share > 0.6 else 2 if share > 0.3 else 1)
+	# A beam bites many times a second: it need not spurt for every one.
+	var now := Time.get_ticks_msec()
+	if now < spurt_after:
+		return
+	spurt_after = now + 70
+	var tall: float = float(kind.height)
+	# A blast reports where it went off, not where it struck.
+	if at == Vector3.INF or Vector2(at.x - global_position.x, at.z - global_position.z).length() > 1.6:
+		at = global_position + Vector3.UP * tall * 0.55
+	at.y = clampf(at.y, global_position.y + tall * 0.2, global_position.y + tall)
+	gore.maul(at, _away(), maxf(amount, 8.0))
+
+func _torn_open() -> void:
+	var gore = _gore()
+	if gore == null:
+		return
+	Blood.wet(model, 3)
+	gore.butcher(global_position + Vector3.UP * float(kind.height) * 0.5, _away())
+
+# Badly hurt, it leaves a trail.
+func _drip(delta: float) -> void:
+	if hurt_taken < float(kind.hp) * 0.35:
+		return
+	drip_in -= delta * (0.4 + Vector2(velocity.x, velocity.z).length() * 0.35)
+	if drip_in > 0.0:
+		return
+	drip_in = 0.5
+	var gore = _gore()
+	if gore != null and global_position.distance_squared_to(director.game.player.global_position) < 45.0 * 45.0:
+		gore.drip(global_position + Vector3.UP * 0.6, 0.7)
+
 func _die() -> void:
+	_torn_open()
 	if str(kind.id).begins_with("hog_"):
 		HogFolk.squeal(self, true)
 	alive = false
@@ -242,6 +298,7 @@ func step(delta: float) -> void:
 			_ride(delta)
 			return
 		_dismount()
+	_drip(delta)
 	motion_time += delta
 	if kind.get("hover",false):
 		model.position.y = 0.09*sin(motion_time*4.0)
@@ -366,6 +423,7 @@ func net_step(delta: float) -> void:
 	if net_flags & 2:
 		net_die()
 		return
+	_drip(delta)
 	var before := global_position
 	if global_position.distance_to(net_pos) > 8.0:
 		global_position = net_pos   # a recovery teleport, not a walk
@@ -401,6 +459,7 @@ func net_die() -> void:
 		return
 	alive = false
 	mode = "dead"
+	_torn_open()
 	director.leave_loot(self)
 	if str(kind.id).begins_with("hog_"):
 		HogFolk.squeal(self, true)

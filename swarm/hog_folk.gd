@@ -129,6 +129,8 @@ static func build(kind: Dictionary) -> Node3D:
 
 # ---------------------------------------------------------------- voices
 
+const DEEP := 0.46     # everything they say is played a little over an octave down
+
 static var _voices := {}
 static var _speak_in := 2.0
 
@@ -198,7 +200,7 @@ static func chatter(director, delta: float) -> void:
 	player.max_distance = 48.0
 	player.unit_size = 5.0
 	player.volume_db = -3.0
-	player.pitch_scale = randf_range(0.72, 1.18) * (0.75 if who.kind.get("heavy", false) else 1.0)
+	player.pitch_scale = randf_range(0.72, 1.18) * (0.75 if who.kind.get("heavy", false) else 1.0) * DEEP
 	player.autoplay = true
 	player.finished.connect(player.queue_free)
 	who.add_child(player)
@@ -251,7 +253,7 @@ static func squeal(from: Node3D, dying: bool) -> void:
 	player.bus = "SFX"
 	player.max_distance = 60.0
 	player.unit_size = 7.0
-	player.pitch_scale = randf_range(0.8, 1.25)
+	player.pitch_scale = randf_range(0.8, 1.2) * DEEP * 0.85      # a big animal's scream, not a bird's
 	player.autoplay = true
 	player.finished.connect(player.queue_free)
 	from.get_parent().add_child(player)
