@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://stooge-wars.pages.dev/sitemap.xml

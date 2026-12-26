@@ -11,7 +11,7 @@ extends CanvasLayer
 
 const API := "https://api.github.com/repos/Chimthuwu/stooge-wars/releases/latest"
 const ASSET := "StoogeWars-windows.zip"
-const PAGE := "https://stooj-wars.pages.dev"
+const PAGE := "https://stooge-wars.pages.dev"
 
 var version := 0
 var exe := ""

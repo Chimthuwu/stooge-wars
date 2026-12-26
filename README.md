@@ -2,7 +2,7 @@
 
 A Quake / Unreal Tournament style arena shooter and open-world grappling game made with Godot 4.7.
 
-Windows download: https://stooge-wars.pages.dev or https://stooj-wars.pages.dev — both serve the same download page, whose button fetches the latest release (https://github.com/Chimthuwu/stooge-wars/releases/latest). There is no browser build; the desktop game updates itself.
+Windows download and website: https://stooge-wars.pages.dev — its button fetches the newest release (https://github.com/Chimthuwu/stooge-wars/releases/latest). There is no browser build; the desktop game updates itself.
 
 ## Playing
 
@@ -77,8 +77,11 @@ The soundtrack is the author's own and is not in this repository. Put `track01.m
 ## Building and publishing
 
     godot --headless --path . --export-release "Windows Desktop"
-    godot --headless --path . --export-release "Web"
-    node server/publish-web.js "../Arena PewPew builds/web"
-    npx wrangler pages deploy "../Arena PewPew builds/web" --project-name stooge-wars --branch main
+
+Releases are published with `bash tools/release.sh "notes"`. The website is the static folder `site/`,
+separate from the game build (see `tools/media/README.md` for its pictures, clips and release stamp):
+
+    python tools/media/build.py --only release
+    npx wrangler pages deploy site --project-name stooge-wars --branch main
 
 The room server is `server/worker.js` (deploy with `npx wrangler deploy` from `server/`).

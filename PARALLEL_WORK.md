@@ -117,3 +117,17 @@ Not touching: `game.gd`, `mp.gd`, `map_catalog.gd`, `zombie_*`, `vice_zombie_pro
 - Agent A: `ONLY=16 arena_play` (Redline City) does not reach the far corner. Not touched by me; worth a look at its nav graph.
 - Journey: `hell_play` fails at landing 14 ("could not regain") in the code from before my work too.
 - Temporary runtime changes: none.
+
+---
+
+## Agent E: website and promo media
+
+**Task:** marketing site for stooge-wars.pages.dev, gameplay screenshots and clips, GitHub profile GIFs.
+
+**My own files (please leave):** `site/`, `tools/media/`.
+
+**Shared files I am changing:** `README.md` (download/publishing text), this file. `updater.gd` (the `PAGE` address only, now `stooge-wars.pages.dev`; no export made).
+
+Capture runs used a copy of release `e3f2cce` outside this folder, with its own settings folder.
+
+**Status:** site and media committed; no locks or files held.

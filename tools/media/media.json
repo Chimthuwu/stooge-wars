@@ -1,0 +1,356 @@
+{
+  "hero_poster": "fly-neon-night:20",
+  "arenas": {
+    "vice": "vice-e",
+    "neon": "neon-boulevard",
+    "jurassic": "jurassic-herd",
+    "redline": "redline-night",
+    "midnight": "midnight-village",
+    "lowline": "lowline",
+    "kickflip": "kickflip-park",
+    "fogbound": "fogbound-arcade",
+    "bridge": "bridgeworks",
+    "foundry": "foundry-a",
+    "helix": "chase-helix:8",
+    "yard": "fps-yard:12",
+    "basin": "basin",
+    "orbital": "orbital-iris",
+    "quarry": "quarry",
+    "dustbowl": "dustbowl",
+    "blackwater": "blackwater-a"
+  },
+  "gallery": [
+    {
+      "id": "island",
+      "from": "jurassic-herd",
+      "caption": "Jurassic Island",
+      "alt": "Long-necked dinosaurs grazing by the water on Jurassic Island",
+      "wide": true
+    },
+    {
+      "id": "race",
+      "from": "act-race:40",
+      "caption": "Redline City race",
+      "alt": "Hover cars and bikes racing down a sunset boulevard"
+    },
+    {
+      "id": "neon",
+      "from": "neon-boulevard",
+      "caption": "Neon Shores",
+      "alt": "The neon boulevard of Neon Shores at night"
+    },
+    {
+      "id": "aquarium",
+      "from": "neon-aquarium",
+      "caption": "Neon Shores aquarium",
+      "alt": "A glass tunnel through the aquarium"
+    },
+    {
+      "id": "frag",
+      "from": "act-yard:14",
+      "caption": "Salvage Yard",
+      "alt": "A first-person fight in the Salvage Yard"
+    },
+    {
+      "id": "iris",
+      "from": "orbital-iris",
+      "caption": "Orbital Siege",
+      "alt": "A giant mechanical eye above the orbital relay",
+      "wide": true
+    },
+    {
+      "id": "kickflip",
+      "from": "kickflip-park",
+      "caption": "Kickflip District",
+      "alt": "The skate bowls of Kickflip District at sunset"
+    },
+    {
+      "id": "triple",
+      "from": "act-vice:2",
+      "caption": "Triple kill",
+      "alt": "A triple kill in Vice District"
+    },
+    {
+      "id": "redline",
+      "from": "redline-night",
+      "caption": "Redline City",
+      "alt": "A lit city street at night in Redline City"
+    },
+    {
+      "id": "basin",
+      "from": "basin",
+      "caption": "Psychosis Basin",
+      "alt": "Platforms over a violet lake watched by giant eyes"
+    },
+    {
+      "id": "fogbound",
+      "from": "fogbound-arcade",
+      "caption": "Fogbound",
+      "alt": "A rain-soaked street outside the Last Credit arcade"
+    },
+    {
+      "id": "rex",
+      "from": "jurassic-rex",
+      "caption": "Park gate",
+      "alt": "A dinosaur behind the fence beside a jungle road"
+    },
+    {
+      "id": "foundry",
+      "from": "foundry-a",
+      "caption": "Reactor Foundry",
+      "alt": "A channel of molten metal across the foundry floor"
+    },
+    {
+      "id": "quarry",
+      "from": "quarry",
+      "caption": "Stone Quarry",
+      "alt": "The open-pit quarry at dusk"
+    },
+    {
+      "id": "village",
+      "from": "midnight-village",
+      "caption": "Midnight Interchange",
+      "alt": "The mountain village under the expressway"
+    },
+    {
+      "id": "bridge",
+      "from": "bridgeworks",
+      "caption": "Bridgeworks",
+      "alt": "Decks and overhead trusses in Bridgeworks"
+    },
+    {
+      "id": "swarm",
+      "from": "act-swarm:10",
+      "caption": "Alien Invasion",
+      "alt": "An armoured alien closing in on the foundry floor"
+    },
+    {
+      "id": "dustbowl",
+      "from": "dustbowl",
+      "caption": "Dustbowl Divide",
+      "alt": "Two desert bases across a dry riverbed"
+    }
+  ],
+  "guns": [
+    {
+      "id": "rifle",
+      "from": "gun-rifle:9",
+      "name": "Rifle",
+      "text": "The starter gun. Alt fire sends a three-round burst."
+    },
+    {
+      "id": "launcher",
+      "from": "gun-launcher:1",
+      "name": "Launcher",
+      "text": "Rockets. Alt fire airbursts them or detonates."
+    },
+    {
+      "id": "flak",
+      "from": "gun-flak:1",
+      "name": "Flak",
+      "text": "Shards bounce off walls, and can come back for you."
+    },
+    {
+      "id": "glaive",
+      "from": "gun-glaive:6",
+      "name": "Glaive",
+      "text": "Throw the blades. Alt fire calls every one of them home."
+    },
+    {
+      "id": "saw",
+      "from": "gun-saw:13",
+      "name": "Sawblade",
+      "text": "Alt fire leaves a disc lodged to deny the doorway."
+    },
+    {
+      "id": "flame",
+      "from": "gun-flame:6",
+      "name": "Flamethrower",
+      "text": "Sets people and creatures alight. Fire spreads by touch."
+    },
+    {
+      "id": "lightning",
+      "from": "gun-lightning:9",
+      "name": "Lightning Gun",
+      "text": "A live arc. Alt fire chains to a second target."
+    },
+    {
+      "id": "shrink",
+      "from": "gun-shrink:6",
+      "name": "Shrinker",
+      "text": "Shrinks them to 40% for eight seconds. Then walk on them."
+    },
+    {
+      "id": "beam",
+      "from": "gun-beam:9",
+      "name": "Hellion Beam Cannon",
+      "text": "A continuous beam that runs on heat, not ammo."
+    }
+  ],
+  "hero": [
+    {
+      "from": "fly-neon-night",
+      "frames": 66
+    },
+    {
+      "from": "act-race",
+      "start": 10,
+      "frames": 66
+    },
+    {
+      "from": "fly-jurassic",
+      "frames": 66
+    },
+    {
+      "from": "act-vice",
+      "frames": 34
+    },
+    {
+      "from": "fly-orbital",
+      "frames": 55
+    },
+    {
+      "from": "act-swarm",
+      "start": 30,
+      "frames": 60
+    }
+  ],
+  "reel": [
+    {
+      "from": "fly-neon",
+      "frames": 60
+    },
+    {
+      "from": "act-vice",
+      "frames": 34
+    },
+    {
+      "from": "act-foundry",
+      "frames": 105
+    },
+    {
+      "from": "fly-kickflip",
+      "frames": 60
+    },
+    {
+      "from": "act-chase2",
+      "frames": 90
+    },
+    {
+      "from": "act-race",
+      "frames": 105
+    },
+    {
+      "from": "act-zombie",
+      "frames": 105
+    },
+    {
+      "from": "fly-jurassic",
+      "frames": 70
+    },
+    {
+      "from": "act-swarm",
+      "frames": 105
+    },
+    {
+      "from": "act-race2",
+      "frames": 105
+    },
+    {
+      "from": "fly-orbital",
+      "frames": 75
+    }
+  ],
+  "clips": {
+    "combat": [
+      {
+        "from": "act-vice",
+        "frames": 34
+      },
+      {
+        "from": "act-foundry",
+        "frames": 105
+      },
+      {
+        "from": "act-chase2",
+        "frames": 90
+      }
+    ],
+    "swarm": [
+      {
+        "from": "act-zombie",
+        "frames": 105
+      },
+      {
+        "from": "act-swarm",
+        "frames": 105
+      }
+    ],
+    "race": [
+      {
+        "from": "act-race",
+        "frames": 105
+      },
+      {
+        "from": "act-race2",
+        "frames": 105
+      }
+    ],
+    "island": [
+      {
+        "from": "fly-jurassic",
+        "frames": 70
+      },
+      {
+        "from": "fly-rex",
+        "start": 40,
+        "frames": 35
+      }
+    ]
+  },
+  "gif": [
+    {
+      "from": "fly-neon-night",
+      "start": 0,
+      "every": 3,
+      "frames": 20,
+      "title": true
+    },
+    {
+      "from": "fly-orbital",
+      "start": 8,
+      "every": 3,
+      "frames": 15,
+      "label": "18 ARENAS"
+    },
+    {
+      "from": "act-vice",
+      "start": 0,
+      "every": 2,
+      "frames": 17,
+      "label": "22 GUNS",
+      "top": true
+    },
+    {
+      "from": "act-race",
+      "start": 20,
+      "every": 3,
+      "frames": 18,
+      "label": "COMBAT RACING"
+    },
+    {
+      "from": "act-zombie",
+      "start": 20,
+      "every": 3,
+      "frames": 16,
+      "label": "HOLD THE LINE"
+    },
+    {
+      "from": "fly-jurassic",
+      "start": 0,
+      "every": 3,
+      "frames": 18,
+      "label": "FREE FOR WINDOWS"
+    }
+  ]
+}
