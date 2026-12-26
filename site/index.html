@@ -11,12 +11,63 @@
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://stooge-wars.pages.dev/">
-<meta property="og:title" content="Stooge Wars: no rules, no mercy, just mayhem">
-<meta property="og:description" content="A free arena shooter for Windows. Bots, online rooms, swarms, racing and very large guns.">
+<meta property="og:title" content="Stooge Wars — No rules. No mercy. Just mayhem.">
+<meta property="og:description" content="A free, fast arena shooter for Windows. Grapple, double jump and glide through 18 arenas with 22 guns. Fight bots or friends, survive zombie and alien swarms, or race armed hover vehicles.">
 <meta property="og:image" content="https://stooge-wars.pages.dev/img/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Stooge Wars arena shooter gameplay">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Stooge Wars — No rules. No mercy. Just mayhem.">
+<meta name="twitter:description" content="A free, fast arena shooter for Windows. 22 guns, 18 arenas, swarms, racing and online matches.">
+<meta name="twitter:image" content="https://stooge-wars.pages.dev/img/share.jpg">
+<script id="discord:component-embed" type="application/json">
+{
+  "component": {
+    "type": 17,
+    "accent_color": 16728644,
+    "components": [
+      {
+        "type": 9,
+        "components": [
+          {
+            "type": 10,
+            "content": "# STOOGE WARS\n**No rules. No mercy. Just mayhem.**\nA free, fast arena shooter for Windows. Grapple, double jump and glide through **18 arenas** with **22 guns**. Take on bots, jump into online rooms, survive zombie and alien swarms, or race armed hover vehicles."
+          }
+        ],
+        "accessory": {
+          "type": 11,
+          "media": { "url": "https://stooge-wars.pages.dev/img/share.jpg" },
+          "description": "Stooge Wars gameplay"
+        }
+      },
+      { "type": 14, "spacing": 1 },
+      {
+        "type": 10,
+        "content": "### FOUR WAYS TO CAUSE TROUBLE\n⚔️ **Arena:** free-for-all or teams against bots and friends\n🧟 **Swarms:** zombie outbreak or six-player alien co-op\n🏁 **Racing:** armed hover cars, bikes and seven circuits\n🌆 **Explore:** living city streets, rideable trains and Jurassic Island"
+      },
+      { "type": 14, "spacing": 1 },
+      {
+        "type": 1,
+        "components": [
+          {
+            "type": 2,
+            "style": 5,
+            "url": "https://github.com/Chimthuwu/stooge-wars/releases/latest",
+            "label": "Download free for Windows"
+          },
+          {
+            "type": 2,
+            "style": 5,
+            "url": "https://stooge-wars.pages.dev/",
+            "label": "See the game"
+          }
+        ]
+      }
+    ]
+  }
+}
+</script>
 <link rel="preload" href="fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
@@ -31,243 +82,3 @@
 <script src="js/site.js" defer></script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<div id="sentinel"></div>
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="#main"><img src="img/icon-64.png" alt="" width="34" height="34">Stooge <b>Wars</b></a>
-    <nav aria-label="Sections">
-      <a href="#modes">Modes</a><a href="#arenas">Arenas</a><a href="#arsenal">Arsenal</a><a href="#gallery-section">Gallery</a><a href="#download">Download</a>
-    </nav>
-    <a class="btn btn-go" href="#download">Get the game</a>
-  </div>
-</header>
-
-<main id="main">
-<div class="hero">
-  <div class="hero-media" aria-hidden="true">
-    <img src="img/hero-1280.webp" srcset="img/hero-640.webp 640w, img/hero-1280.webp 1280w, img/hero-1920.webp 1920w" sizes="100vw" alt="" width="1920" height="1080" fetchpriority="high">
-    <video id="hero-video" muted loop playsinline preload="none" data-src="video/hero.mp4" data-small="video/hero-small.mp4" tabindex="-1"></video>
-  </div>
-  <div class="wrap">
-    <h1 class="title"><span>Stooge</span> <span>Wars</span></h1>
-    <p class="strap">No rules. No mercy. <em>Just mayhem.</em></p>
-    <p class="what">A free, fast arena shooter for Windows. Grapple, double jump and glide through 18 arenas with 22 guns, against bots or your friends.</p>
-    <div class="actions">
-      <a class="btn btn-go" data-download href="https://github.com/Chimthuwu/stooge-wars/releases/download/build-372-e3f2cce/StoogeWars-windows.zip">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 3h4v9h4l-6 7-6-7h4zM4 20h16v2H4z"/></svg>Download Stooge Wars — Free</a>
-      <button type="button" class="btn btn-alt" id="watch">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4l13 8-13 8z"/></svg>Watch the mayhem</button>
-    </div>
-    <div class="sublinks">
-      <a href="#arenas">Explore the arenas</a>
-      <a href="https://github.com/Chimthuwu/stooge-wars">View on GitHub</a>
-    </div>
-    <dl class="hud">
-      <div><dt>Platform</dt><dd>Windows</dd></div>
-      <div><dt>Price</dt><dd>Free</dd></div>
-      <div><dt>Size</dt><dd data-size><!--size-->406 MB<!--/size--></dd></div>
-      <div><dt>Version</dt><dd data-version><!--version-->build 372<!--/version--></dd></div>
-    </dl>
-  </div>
-  <button type="button" class="pause" id="hero-pause" aria-label="Pause background footage"></button>
-</div>
-
-<section id="modes" aria-labelledby="modes-h">
-  <div class="wrap">
-    <div class="head">
-      <div><p class="tag">Ways to cause trouble</p><h2 id="modes-h">Pick your poison</h2></div>
-      <p class="lede">Every clip on this page was recorded inside the game, with computer fighters doing their worst.</p>
-    </div>
-
-    <div class="mode reveal">
-      <div class="shot"><video class="clip" muted loop playsinline preload="none" poster="img/c-combat.webp" data-src="video/combat.mp4" aria-label="Arena combat footage"></video></div>
-      <div>
-        <h3><small>Arena match</small>Frag everyone</h3>
-        <p>Free-for-all or two teams, against up to ten computer fighters or people in an online room. Jump pads, portals, a 140&nbsp;m grappling hook and no ammo to count.</p>
-        <ul class="facts"><li>18 arenas</li><li>22 guns</li><li>Set your own frag and time limits</li></ul>
-      </div>
-    </div>
-
-    <div class="mode reveal">
-      <div class="shot"><video class="clip" muted loop playsinline preload="none" poster="img/c-swarm.webp" data-src="video/swarm.mp4" aria-label="Swarm mode footage"></video></div>
-      <div>
-        <h3><small>Swarms</small>Hold the line</h3>
-        <p>Zombie Apocalypse turns an arena into an outbreak. Alien Invasion drops wave after wave on you and up to five friends.</p>
-        <ul class="facts"><li>Zombie Apocalypse</li><li>Alien Invasion, co-op for 1 to 6</li></ul>
-      </div>
-    </div>
-
-    <div class="mode reveal">
-      <div class="shot"><video class="clip" muted loop playsinline preload="none" poster="img/c-race.webp" data-src="video/race.mp4" aria-label="Combat racing footage"></video></div>
-      <div>
-        <h3><small>Racing</small>Drive it like you stole it</h3>
-        <p>Combat racing in hover vehicles: cannon on the trigger, rockets on the other one, shields and boost off the road. Seven circuits from city streets to a mountain pass.</p>
-        <ul class="facts"><li>Interceptor car and Wraith bike</li><li>7 circuits</li><li>Liveries for your ride</li></ul>
-      </div>
-    </div>
-
-    <div class="mode reveal">
-      <div class="shot"><video class="clip" muted loop playsinline preload="none" poster="img/c-island.webp" data-src="video/island.mp4" aria-label="Jurassic Island footage"></video></div>
-      <div>
-        <h3><small>Living worlds</small>Something is watching</h3>
-        <p>Streets with people and traffic, trains you can ride, weather that changes mid-match, and an island where the neighbours are dinosaurs. Free Roam opens a whole city with a climb to the moon.</p>
-        <ul class="facts"><li>Dinosaurs on Jurassic Island</li><li>Time of day and weather</li><li>Make your own fighter</li></ul>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section id="arenas" class="slab" aria-labelledby="arenas-h">
-  <div class="wrap">
-    <div class="head">
-      <div><p class="tag">Arena terminal</p><h2 id="arenas-h">Choose a battlefield</h2></div>
-      <p class="lede">Filter by what you want to do there. Arrow keys move through the list.</p>
-    </div>
-    <div class="filters" role="group" aria-label="Filter arenas by mode">
-      <button type="button" data-mode="all" aria-pressed="true">All</button>
-      <button type="button" data-mode="vehicles" aria-pressed="false">Vehicles</button>
-      <button type="button" data-mode="zombie" aria-pressed="false">Zombies</button>
-      <button type="button" data-mode="invasion" aria-pressed="false">Aliens</button>
-      <button type="button" data-mode="race" aria-pressed="false">Racing</button>
-    </div>
-    <p class="sr" id="arena-count" role="status"></p>
-    <noscript><p>The arena browser needs JavaScript. The gallery below shows the arenas without it.</p></noscript>
-    <div class="terminal">
-      <ul class="arena-list" id="arena-list"></ul>
-      <div class="arena-view">
-        <figure><img id="arena-shot" src="img/a-vice-1280.webp" sizes="(max-width:720px) 100vw, 1000px" alt="Vice District in Stooge Wars" width="1280" height="720" loading="lazy"></figure>
-        <div class="arena-info" aria-live="polite">
-          <h3 id="arena-name">Vice District</h3>
-          <p id="arena-about">Neon boulevard, casino strip and an underground bypass: three ways to run.</p>
-          <ul class="chips" id="arena-modes"></ul>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section id="arsenal" aria-labelledby="arsenal-h">
-  <div class="wrap">
-    <div class="head">
-      <div><p class="tag">Arsenal</p><h2 id="arsenal-h">22 bad ideas</h2></div>
-      <div class="rack-nav">
-        <button type="button" data-step="-1" aria-label="Scroll weapons left"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15 4l-9 8 9 8z"/></svg></button>
-        <button type="button" data-step="1" aria-label="Scroll weapons right"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 4l9 8-9 8z"/></svg></button>
-      </div>
-    </div>
-    <div class="rack" id="rack" tabindex="0" role="group" aria-label="Weapons">
-<!--guns-->
-      <figure class="gun"><img src="img/gun-rifle.webp" alt="Rifle firing in first person" width="720" height="450" loading="lazy"><figcaption><b>Rifle</b><span>The starter gun. Alt fire sends a three-round burst.</span></figcaption></figure>
-      <figure class="gun"><img src="img/gun-launcher.webp" alt="Launcher firing in first person" width="720" height="450" loading="lazy"><figcaption><b>Launcher</b><span>Rockets. Alt fire airbursts them or detonates.</span></figcaption></figure>
-      <figure class="gun"><img src="img/gun-flak.webp" alt="Flak firing in first person" width="720" height="450" loading="lazy"><figcaption><b>Flak</b><span>Shards bounce off walls, and can come back for you.</span></figcaption></figure>
-      <figure class="gun"><img src="img/gun-glaive.webp" alt="Glaive firing in first person" width="720" height="450" loading="lazy"><figcaption><b>Glaive</b><span>Throw the blades. Alt fire calls every one of them home.</span></figcaption></figure>
-      <figure class="gun"><img src="img/gun-saw.webp" alt="Sawblade firing in first person" width="720" height="450" loading="lazy"><figcaption><b>Sawblade</b><span>Alt fire leaves a disc lodged to deny the doorway.</span></figcaption></figure>
-      <figure class="gun"><img src="img/gun-flame.webp" alt="Flamethrower firing in first person" width="720" height="450" loading="lazy"><figcaption><b>Flamethrower</b><span>Sets people and creatures alight. Fire spreads by touch.</span></figcaption></figure>
-      <figure class="gun"><img src="img/gun-lightning.webp" alt="Lightning Gun firing in first person" width="720" height="450" loading="lazy"><figcaption><b>Lightning Gun</b><span>A live arc. Alt fire chains to a second target.</span></figcaption></figure>
-      <figure class="gun"><img src="img/gun-shrink.webp" alt="Shrinker firing in first person" width="720" height="450" loading="lazy"><figcaption><b>Shrinker</b><span>Shrinks them to 40% for eight seconds. Then walk on them.</span></figcaption></figure>
-      <figure class="gun"><img src="img/gun-beam.webp" alt="Hellion Beam Cannon firing in first person" width="720" height="450" loading="lazy"><figcaption><b>Hellion Beam Cannon</b><span>A continuous beam that runs on heat, not ammo.</span></figcaption></figure>
-<!--/guns-->
-    </div>
-    <p class="roster">Also in the racks: Sniper · Pulse Rifle · Nailgun · Nailer · Super Nailgun · Arc Rifle · Grenadier · Plasma Cannon · Sticky Mines · Thumper · Portal Gun · Pump Shotgun · Freezer</p>
-  </div>
-</section>
-
-<section id="gallery-section" class="slab" aria-labelledby="gallery-h">
-  <div class="wrap">
-    <div class="head">
-      <div><p class="tag">Straight from the game</p><h2 id="gallery-h">Evidence</h2></div>
-      <p class="lede">Select a picture to see it full screen. Arrow keys or swipe to move.</p>
-    </div>
-    <ul class="gallery" id="gallery">
-<!--gallery-->
-      <li class="wide"><button type="button" data-full="img/g-island-1920.webp" data-caption="Jurassic Island"><img src="img/g-island-640.webp" srcset="img/g-island-640.webp 640w, img/g-island-1920.webp 1920w" sizes="(max-width:720px) 100vw, 660px" alt="Long-necked dinosaurs grazing by the water on Jurassic Island" width="640" height="360" loading="lazy"><span>Jurassic Island</span></button></li>
-      <li><button type="button" data-full="img/g-race-1920.webp" data-caption="Redline City race"><img src="img/g-race-640.webp" srcset="img/g-race-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="Hover cars and bikes racing down a sunset boulevard" width="640" height="360" loading="lazy"><span>Redline City race</span></button></li>
-      <li><button type="button" data-full="img/g-neon-1920.webp" data-caption="Neon Shores"><img src="img/g-neon-640.webp" srcset="img/g-neon-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="The neon boulevard of Neon Shores at night" width="640" height="360" loading="lazy"><span>Neon Shores</span></button></li>
-      <li><button type="button" data-full="img/g-aquarium-1920.webp" data-caption="Neon Shores aquarium"><img src="img/g-aquarium-640.webp" srcset="img/g-aquarium-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="A glass tunnel through the aquarium" width="640" height="360" loading="lazy"><span>Neon Shores aquarium</span></button></li>
-      <li><button type="button" data-full="img/g-frag-1920.webp" data-caption="Salvage Yard"><img src="img/g-frag-640.webp" srcset="img/g-frag-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="A first-person fight in the Salvage Yard" width="640" height="360" loading="lazy"><span>Salvage Yard</span></button></li>
-      <li class="wide"><button type="button" data-full="img/g-iris-1920.webp" data-caption="Orbital Siege"><img src="img/g-iris-640.webp" srcset="img/g-iris-640.webp 640w, img/g-iris-1920.webp 1920w" sizes="(max-width:720px) 100vw, 660px" alt="A giant mechanical eye above the orbital relay" width="640" height="360" loading="lazy"><span>Orbital Siege</span></button></li>
-      <li><button type="button" data-full="img/g-kickflip-1920.webp" data-caption="Kickflip District"><img src="img/g-kickflip-640.webp" srcset="img/g-kickflip-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="The skate bowls of Kickflip District at sunset" width="640" height="360" loading="lazy"><span>Kickflip District</span></button></li>
-      <li><button type="button" data-full="img/g-triple-1920.webp" data-caption="Triple kill"><img src="img/g-triple-640.webp" srcset="img/g-triple-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="A triple kill in Vice District" width="640" height="360" loading="lazy"><span>Triple kill</span></button></li>
-      <li><button type="button" data-full="img/g-redline-1920.webp" data-caption="Redline City"><img src="img/g-redline-640.webp" srcset="img/g-redline-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="A lit city street at night in Redline City" width="640" height="360" loading="lazy"><span>Redline City</span></button></li>
-      <li><button type="button" data-full="img/g-basin-1920.webp" data-caption="Psychosis Basin"><img src="img/g-basin-640.webp" srcset="img/g-basin-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="Platforms over a violet lake watched by giant eyes" width="640" height="360" loading="lazy"><span>Psychosis Basin</span></button></li>
-      <li><button type="button" data-full="img/g-fogbound-1920.webp" data-caption="Fogbound"><img src="img/g-fogbound-640.webp" srcset="img/g-fogbound-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="A rain-soaked street outside the Last Credit arcade" width="640" height="360" loading="lazy"><span>Fogbound</span></button></li>
-      <li><button type="button" data-full="img/g-rex-1920.webp" data-caption="Park gate"><img src="img/g-rex-640.webp" srcset="img/g-rex-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="A dinosaur behind the fence beside a jungle road" width="640" height="360" loading="lazy"><span>Park gate</span></button></li>
-      <li><button type="button" data-full="img/g-foundry-1920.webp" data-caption="Reactor Foundry"><img src="img/g-foundry-640.webp" srcset="img/g-foundry-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="A channel of molten metal across the foundry floor" width="640" height="360" loading="lazy"><span>Reactor Foundry</span></button></li>
-      <li><button type="button" data-full="img/g-quarry-1920.webp" data-caption="Stone Quarry"><img src="img/g-quarry-640.webp" srcset="img/g-quarry-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="The open-pit quarry at dusk" width="640" height="360" loading="lazy"><span>Stone Quarry</span></button></li>
-      <li><button type="button" data-full="img/g-village-1920.webp" data-caption="Midnight Interchange"><img src="img/g-village-640.webp" srcset="img/g-village-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="The mountain village under the expressway" width="640" height="360" loading="lazy"><span>Midnight Interchange</span></button></li>
-      <li><button type="button" data-full="img/g-bridge-1920.webp" data-caption="Bridgeworks"><img src="img/g-bridge-640.webp" srcset="img/g-bridge-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="Decks and overhead trusses in Bridgeworks" width="640" height="360" loading="lazy"><span>Bridgeworks</span></button></li>
-      <li><button type="button" data-full="img/g-swarm-1920.webp" data-caption="Alien Invasion"><img src="img/g-swarm-640.webp" srcset="img/g-swarm-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="An armoured alien closing in on the foundry floor" width="640" height="360" loading="lazy"><span>Alien Invasion</span></button></li>
-      <li><button type="button" data-full="img/g-dustbowl-1920.webp" data-caption="Dustbowl Divide"><img src="img/g-dustbowl-640.webp" srcset="img/g-dustbowl-640.webp 640w" sizes="(max-width:720px) 50vw, 330px" alt="Two desert bases across a dry riverbed" width="640" height="360" loading="lazy"><span>Dustbowl Divide</span></button></li>
-<!--/gallery-->
-    </ul>
-  </div>
-</section>
-
-<section id="download" class="get" aria-labelledby="get-h">
-  <div class="wrap">
-    <p class="tag">Windows desktop game</p>
-    <h2 id="get-h">Ready to cause <span>some mayhem?</span></h2>
-    <div class="get-grid">
-      <div>
-        <a class="btn btn-go" data-download href="https://github.com/Chimthuwu/stooge-wars/releases/download/build-372-e3f2cce/StoogeWars-windows.zip">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 3h4v9h4l-6 7-6-7h4zM4 20h16v2H4z"/></svg>Download Stooge Wars</a>
-        <dl class="spec">
-          <div><dt>Version</dt><dd data-version><!--version-->build 372<!--/version--></dd></div>
-          <div><dt>Download size</dt><dd data-size><!--size-->406 MB<!--/size--></dd></div>
-          <div><dt>Released</dt><dd data-date><!--date-->2026-12-25<!--/date--></dd></div>
-        </dl>
-        <div class="links">
-          <a data-notes href="https://github.com/Chimthuwu/stooge-wars/releases/tag/build-372-e3f2cce">Release notes</a>
-          <a href="https://github.com/Chimthuwu/stooge-wars/releases">All releases</a>
-          <a href="https://github.com/Chimthuwu/stooge-wars">Source on GitHub</a>
-        </div>
-      </div>
-      <div>
-        <ol class="steps">
-          <li><span>Download <strong>StoogeWars-windows.zip</strong>, then right-click it and choose <strong>Extract All</strong>.</span></li>
-          <li><span>Open the folder and run <strong>StoogeWars.exe</strong>.</span></li>
-          <li><span>Windows may warn you because the game is not code-signed. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</span></li>
-        </ol>
-        <p class="note">The game updates itself from new releases. Everyone in an online room needs the same version. Move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, jump twice and glide with <kbd>Space</kbd>, grapple with <kbd>Q</kbd>.</p>
-      </div>
-    </div>
-  </div>
-</section>
-</main>
-
-<footer>
-  <div class="wrap">
-    <div class="foot">
-      <div>
-        <h2>Stooge Wars</h2>
-        <p>Made by <a href="https://github.com/Chimthuwu">Chimthuwu</a> with the <a href="https://godotengine.org">Godot Engine</a>. Surface textures from <a href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
-        <p>The source is public on GitHub. No licence file is published for it; third-party assets keep their own licences.</p>
-      </div>
-      <div><h2>Game</h2><ul>
-        <li><a data-download href="https://github.com/Chimthuwu/stooge-wars/releases/download/build-372-e3f2cce/StoogeWars-windows.zip">Download for Windows</a></li>
-        <li><a href="https://github.com/Chimthuwu/stooge-wars/releases">Releases</a></li>
-        <li><a href="https://github.com/Chimthuwu/stooge-wars">Repository</a></li>
-      </ul></div>
-      <div><h2>Contact</h2><ul>
-        <li><a href="https://github.com/Chimthuwu/stooge-wars/issues">Report a bug</a></li>
-        <li><a href="https://github.com/Chimthuwu#contact--support">Contact the developer</a></li>
-      </ul></div>
-    </div>
-  </div>
-</footer>
-
-<dialog class="box" id="box" aria-labelledby="box-caption">
-  <div class="box-bar"><span id="box-caption"></span>
-    <button type="button" id="box-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-width="3" d="M5 5l14 14M19 5L5 19"/></svg></button></div>
-  <div class="box-stage">
-    <img id="box-img" alt="" hidden>
-    <video id="box-video" controls playsinline data-src="video/reel.mp4" hidden></video>
-  </div>
-  <div class="box-foot">
-    <button type="button" id="box-prev" aria-label="Previous picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15 4l-9 8 9 8z"/></svg></button>
-    <button type="button" id="box-next" aria-label="Next picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 4l9 8-9 8z"/></svg></button>
-  </div>
-</dialog>
-</body>
-</html>
