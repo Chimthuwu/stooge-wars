@@ -35,20 +35,15 @@ writing and drift; search for the function names.
 
 **Done and published 8 December:** first pass of items 1, 2, 3 and 10. Not yet playtested.
 
-**Publish routine (owner expects it after every change):** commit and push `main`; export
-"Windows Desktop" to `Z:\GITHUB\Arena PewPew builds\IonCircuit.exe` (the desktop shortcut
-`Stooge Wars.lnk` points there; a running copy can be renamed first); export "Web", run
-`node server/publish-web.js "<builds>/web"`, then
-`npx wrangler@4 pages deploy "<builds>/web" --project-name stooge-wars --branch main`.
-Redeploy `server/` with `npx wrangler@4 deploy` only if it changed. Test in a window:
-headless runs hide shader errors.
+**Publish routine (owner expects it after every change):** commit and push `main`, then
+`bash tools/release.sh "notes"` (it exports, tags and uploads the Windows ZIP). Redeploy `server/`
+with `npx wrangler@4 deploy` only if it changed. Test in a window: headless runs hide shader errors.
 
-**Desktop download (do this with every publish too):** friends download from
-https://stooj-wars.pages.dev (Pages project `stooj-wars`, page in `server/download/`). Its button
-points at the **latest GitHub release** asset `StoogeWars-windows.zip`, so each update needs: zip
-`IonCircuit.exe` as `StoogeWars/StoogeWars.exe` into `StoogeWars-windows.zip`, then
-`gh release create <new tag> <zip>` (the page itself needs no redeploy). Desktop is the
-recommended way to play.
+**Website (stooge-wars.pages.dev, updated 26 December):** the page is `site/`; see
+`tools/media/README.md`. After a release: `python tools/media/build.py --only release`, then
+`npx wrangler pages deploy site --project-name stooge-wars --branch main`. **Never deploy a web
+export or `server/download/` to the `stooge-wars` project: it replaces the website.** The browser
+build is retired.
 
 **Browser freezes (flashlight confirmed fixed by owner, 9 December, commit 7b57bfa):** the loading screen now visits every map
 (long first load is accepted by the owner). Still stalling in a test: first flashlight use up to

@@ -105,7 +105,7 @@
 - Launcher: `tools/launch-stooge-wars.cmd` starts `Z:\GITHUB\Arena PewPew builds\IonCircuit.exe` with that working directory. Desktop shortcut `C:\Users\Serge\Desktop\Stooge Wars.lnk` → `cmd.exe /c "Z:\github\Stooge Wars\tools\launch-stooge-wars.cmd"`, working dir `Z:\GITHUB\Arena PewPew builds`; target file exists.
 - Release: `bash tools/release.sh "notes"` requires clean pushed `main`, stamps `version.txt` from commit count, exports Windows+Web from a clean archive, runs `load_check`, swaps `IonCircuit.exe`/`IonCircuit-previous.exe`, runs `server/publish-web.js`, deploys web with wrangler, zips Windows build, creates GitHub release tag `build-<count>-<sha>`.
 - Self-update: `updater.gd` polls `https://api.github.com/repos/Chimthuwu/stooge-wars/releases/latest`, asset `StoogeWars-windows.zip`, checks SHA-256, unpacks to `<exe>.new`, swaps on exit/menu restart. Only runs on Windows non-editor non-headless with `version.txt` present.
-- **Suspected bug:** `updater.gd:14` `PAGE := "https://stooj-wars.pages.dev"` looks like a typo for `stooge-wars.pages.dev` (README says `https://stooge-wars.pages.dev`). This only affects the fallback "get it from …" message, not auto-update.
+- **Fixed 2026-12-26:** `updater.gd` `PAGE` pointed at a misspelled address; it is now `https://stooge-wars.pages.dev`. Releases built before that still print the old one in their fallback message.
 
 ## 9. Main risks, drift, and unknowns
 

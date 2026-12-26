@@ -414,7 +414,7 @@ There is no measured cost for the five-arena roster yet: the last arena measurem
 
 ## Releases and self-update
 
-The Windows game updates itself (`updater.gd`) from the latest GitHub release. **Publish only with `bash tools/release.sh "notes"`** from a pushed main: it stamps `version.txt`, tags `build-<commit count>-<sha>`, exports Windows and uploads `StoogeWars-windows.zip`. The browser build is retired: `stooge-wars.pages.dev` and `stooj-wars.pages.dev` both serve `server/download/` (redeploy that folder by hand if the page itself changes — its button follows the latest release, so a normal release needs no deploy). A release made by hand without that tag and stamp is ignored by friends' games.
+The Windows game updates itself (`updater.gd`) from the latest GitHub release. **Publish only with `bash tools/release.sh "notes"`** from a pushed main: it stamps `version.txt`, tags `build-<commit count>-<sha>`, exports Windows and uploads `StoogeWars-windows.zip`. The browser build is retired. `stooge-wars.pages.dev` is the website in `site/` (rebuild and deploy: `tools/media/README.md`); never deploy `server/download/` or a web export to that project, it replaces the site. The download button follows the latest release, so a normal release needs no deploy (`python tools/media/build.py --only release` refreshes the printed version and size). A release made by hand without that tag and stamp is ignored by friends' games.
 
 ## Windows Desktop Build & Shortcut — Required
 
