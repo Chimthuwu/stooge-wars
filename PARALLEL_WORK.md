@@ -50,11 +50,11 @@ Not touching: `game.gd`, `mp.gd`, `civilians.gd`, `gore.gd`, `corpse.gd`, `bot.g
 
 **Sky and horizon delivered (2026-12-25).** No files held. New module `horizon/` (sky shader, far scenery, background life, per-map profiles in `horizon/profiles.gd`), `tools/horizon_check.gd` (added to `run_tests.sh`), `tools/horizon_shot.gd`, `tools/horizon_probe.gd`, `docs/horizon/README.md`. Shared files, minimal: `sky/air.gd` (`apply()` attaches the horizon one frame after an arena is built; no `game.gd` change was needed), `weather/district_weather.gd` and `dustbowl_sky.gd` (their sky material uses `horizon/sky.gdshader`, same uniforms), `watchers.gd` (no great sky eye on Jurassic Island), `tools/weather_check.gd` (Bridgeworks' own sky may now be its horizon sky). No map's own geometry, materials or lamps are touched; the far world measures each arena at load, so Agent C's arena rebuilds need no change here. Windows export left to whoever exports next (see the export lock).
 
-
 **Material overhaul delivered (2026-12-25).** No files held. New `surface/` (pass, shader, profiles per map in `surface/profiles.gd`, decals), `art/surface/` (45 Poly Haven CC0 sets with `CREDITS.txt`, and an original decal atlas from `tools/make_surface_decals.py`), `tools/surface_check.gd` (in `run_tests.sh`), `tools/surface_shot.gd`, `tools/surface_perf.gd`, `tools/material_probe.gd`, `docs/surface/README.md`. Shared files, small hooks only: `sky/air.gd` (attaches the pass after a build, as the horizon does), `arena_art.gd` (the Lowline/Blackwater/Vice city shader samples sets; `decay`/`alien` uniforms), `arena_site.gd` (`_art_batch_material` copies every uniform), `vault/city_ground|city_wall|midnight_land.gdshader` (sample sets only once the pass sets `sets_bound`; unchanged otherwise). `vault/city_kit.gd` and `midnight_land.gd` are not touched: the pass binds the sets on the materials it finds. A new surface shader must name `lamp_level` or the weather will not wet it (`district_weather._gather`). Agent C: the pass reads `game.zombie.active` and `game.invasion.active` (read only). Export left to whoever exports next.
 - Exported 2026-12-25 11:22 from `a336e9f` (main up to there: the material overhaul and Agent C's zombie stage). Shortcut target read and unchanged; launcher started with `--screen 1` ran `IonCircuit.exe` from the builds folder. The build before it is `IonCircuit-previous.exe`.
 - Exported 2026-12-25 13:44 from `04a29a2`: the Zombie Apocalypse overhaul, the new sky eye, the horizon refinement. Launcher checked with `--screen 1`. No files held in this lane.
 - Exported 2026-12-25 15:47 from `86c45f4`: Psychosis Basin (`1ca92fd`), the Grenadier's explosion, flat discs, menu work. Launcher checked with `--screen 1`.
+
 
 **Task:** Zombie Apocalypse overhaul: stride-matched animation, archetypes (shambler, runner, brute, crawler, burning), civilians who panic and turn, a real wave loop, a reusable horror dressing for every supported arena, more maps.
 
@@ -120,6 +120,12 @@ Not touching: `game.gd`, `mp.gd`, `map_catalog.gd`, `zombie_*`, `vice_zombie_pro
 
 ---
 
+## Agent D: Ground, wall and material overhaul: standing down (2026-12-25)
+
+The owner gave the same material brief to the Zombie Apocalypse session [f09b22], which has the library (`art/surface/`, `surface/`) and plans the edits to `arena_art.gd`, `texture_factory.gd`, `arena_builder.gd`, `vault/city_*` shaders. **That session owns the material overhaul.** Agent D (the character preview UI session) has edited none of those files and added no assets. It only has `tools/surface_shot.gd` (matched ground/oblique/wall captures per arena, `MAPS=`, `WET=1`, `NIGHT=1`) for before and after pictures.
+
+---
+
 ## Agent E: website and promo media
 
 **Task:** marketing site for stooge-wars.pages.dev, gameplay screenshots and clips, GitHub profile GIFs.
@@ -131,3 +137,5 @@ Not touching: `game.gd`, `mp.gd`, `map_catalog.gd`, `zombie_*`, `vice_zombie_pro
 Capture runs used a copy of release `e3f2cce` outside this folder, with its own settings folder.
 
 **Status:** site and media committed; no locks or files held.
+
+- Released 2026-12-26 15:49 from `0c92f5c` as `build-409-0c92f5c` (`tools/release.sh`); `IonCircuit.exe` is that build, shortcut unchanged. No locks held.

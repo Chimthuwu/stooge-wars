@@ -39,7 +39,15 @@ def fit(image: Image.Image, width: int, height: int) -> Image.Image:
 
 
 def picture(raw: Path, name: str) -> Image.Image:
-    """A capture by name: a still, or frame N of a clip written as name:N."""
+    """A capture by name: a still, or frame N of a clip written as name:N.
+    `repo:path#x,y,w,h` takes a picture the repository already has, or a part of it."""
+    if name.startswith("repo:"):
+        path, _, box = name[5:].partition("#")
+        image = Image.open(HERE.parents[1] / path).convert("RGB")
+        if box:
+            x, y, w, h = map(int, box.split(","))
+            image = image.crop((x, y, x + w, y + h))
+        return image
     name, _, frame = name.partition(":")
     file = raw / (f"{name}_{int(frame):04d}.jpg" if frame else f"{name}.jpg")
     return Image.open(file).convert("RGB")
@@ -98,6 +106,9 @@ def stills(raw: Path) -> None:
         )
     stamp("guns", "\n" + "\n".join(guns) + "\n")
 
+    for entry in PLAN["hogs"]:
+        webp(picture(raw, entry["from"]), f"hog-{entry['id']}", 640, 80)
+
     hero = picture(raw, PLAN["hero_poster"])
     for width in (640, 1280, 1920):
         webp(hero, "hero", width, 72)
@@ -145,11 +156,13 @@ def montage(raw: Path, parts: list[dict], out: Path, width: int, height: int, cr
             lengths.append(segment(raw, part, width, height, files[-1]))
         inputs = [a for f in files for a in ("-i", str(f))]
         chain, last, offset = [], "0:v", 0.0
-        for i in range(1, len(files)):
+        for i in range(1, len(files) if fade else 1):
             offset += lengths[i - 1] - fade
             chain.append(f"[{last}][{i}:v]xfade=transition=fade:duration={fade}:offset={offset:.3f}[v{i}]")
             last = f"v{i}"
         graph = ["-filter_complex", ";".join(chain), "-map", f"[{last}]"] if chain else []
+        if not fade and len(files) > 1:  # hard cuts
+            graph = ["-filter_complex", "".join(f"[{i}:v]" for i in range(len(files))) + f"concat=n={len(files)}:v=1[v]", "-map", "[v]"]
         run("ffmpeg", "-y", "-loglevel", "error", *inputs, *graph, "-an", "-c:v", "libx264", "-preset", "slow",
             "-crf", str(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out))
 
@@ -157,14 +170,23 @@ def montage(raw: Path, parts: list[dict], out: Path, width: int, height: int, cr
 def videos(raw: Path) -> None:
     out = SITE / "video"
     out.mkdir(exist_ok=True)
-    montage(raw, PLAN["hero"], out / "hero.mp4", 1280, 720, 31)
-    montage(raw, PLAN["hero"], out / "hero-small.mp4", 640, 360, 32)
+    montage(raw, PLAN["hero"], out / "hero.mp4", 1280, 720, 30, fade=0)
+    montage(raw, PLAN["hero"], out / "hero-small.mp4", 640, 360, 32, fade=0)
+    # The page names the arena on screen: when each cut starts.
+    at, cuts = 0, []
+    for part in PLAN["hero"]:
+        cuts.append(f'<li data-t="{at / 30:.2f}">{html.escape(part["arena"])}</li>')
+        at += part["frames"]
+    stamp("cuts", "".join(cuts))
+    montage(raw, PLAN["intro"], out / "intro.mp4", 960, 540, 28, fade=0)
+    first = PLAN["intro"][0]
+    fit(picture(raw, f"{first['from']}:{first.get('start', 0)}"), 960, 540).save(SITE / "img" / "intro.webp", quality=72, method=6)
     montage(raw, PLAN["reel"], out / "reel.mp4", 1280, 720, 30)
     for name, parts in PLAN["clips"].items():
-        montage(raw, parts, out / f"{name}.mp4", 960, 540, 30)
+        montage(raw, parts, out / f"{name}.mp4", 1280, 720, 31)
         first = parts[0]
         webp_frame = picture(raw, f"{first['from']}:{first.get('start', 0)}")
-        fit(webp_frame, 960, 540).save(SITE / "img" / f"c-{name}.webp", quality=74, method=6)
+        fit(webp_frame, 1280, 720).save(SITE / "img" / f"c-{name}.webp", quality=74, method=6)
 
 
 def gif(raw: Path, target: Path) -> None:

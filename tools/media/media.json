@@ -1,5 +1,5 @@
 {
-  "hero_poster": "fly-neon-night:20",
+  "hero_poster": "act-yard:4",
   "arenas": {
     "vice": "vice-e",
     "neon": "neon-boulevard",
@@ -17,7 +17,8 @@
     "orbital": "orbital-iris",
     "quarry": "quarry",
     "dustbowl": "dustbowl",
-    "blackwater": "blackwater-a"
+    "blackwater": "blackwater-a",
+    "bayou": "repo:art/maps/bayou.jpg"
   },
   "gallery": [
     {
@@ -47,7 +48,7 @@
     },
     {
       "id": "frag",
-      "from": "act-yard:14",
+      "from": "act-yard:4",
       "caption": "Salvage Yard",
       "alt": "A first-person fight in the Salvage Yard"
     },
@@ -189,75 +190,129 @@
   ],
   "hero": [
     {
-      "from": "fly-neon-night",
-      "frames": 66
-    },
-    {
-      "from": "act-race",
-      "start": 10,
-      "frames": 66
-    },
-    {
-      "from": "fly-jurassic",
-      "frames": 66
+      "from": "act-yard",
+      "start": 0,
+      "frames": 14,
+      "arena": "Salvage Yard"
     },
     {
       "from": "act-vice",
-      "frames": 34
+      "start": 0,
+      "frames": 34,
+      "arena": "Vice District"
     },
     {
-      "from": "fly-orbital",
-      "frames": 55
+      "from": "act-redline",
+      "start": 10,
+      "frames": 35,
+      "arena": "Redline City"
     },
     {
-      "from": "act-swarm",
+      "from": "act-chase2",
       "start": 30,
-      "frames": 60
+      "frames": 45,
+      "arena": "Bridgeworks"
+    },
+    {
+      "from": "act-chase",
+      "start": 40,
+      "frames": 32,
+      "arena": "Reactor Foundry"
+    },
+    {
+      "from": "act-neon",
+      "start": 35,
+      "frames": 30,
+      "arena": "Neon Shores"
+    },
+    {
+      "from": "fps-lowline",
+      "start": 0,
+      "frames": 24,
+      "arena": "Lowline"
+    },
+    {
+      "from": "act-foundry",
+      "start": 24,
+      "frames": 36,
+      "arena": "Reactor Foundry"
+    },
+    {
+      "from": "act-fog",
+      "start": 0,
+      "frames": 14,
+      "arena": "Fogbound"
     }
   ],
   "reel": [
     {
-      "from": "fly-neon",
-      "frames": 60
+      "from": "act-yard",
+      "start": 0,
+      "frames": 14
     },
     {
       "from": "act-vice",
+      "start": 0,
       "frames": 34
     },
     {
-      "from": "act-foundry",
-      "frames": 105
-    },
-    {
-      "from": "fly-kickflip",
-      "frames": 60
+      "from": "act-redline",
+      "start": 0,
+      "frames": 75
     },
     {
       "from": "act-chase2",
+      "start": 0,
       "frames": 90
     },
     {
+      "from": "act-foundry",
+      "start": 0,
+      "frames": 90
+    },
+    {
+      "from": "fly-neon",
+      "start": 0,
+      "frames": 60
+    },
+    {
+      "from": "act-neon",
+      "start": 20,
+      "frames": 70
+    },
+    {
+      "from": "act-chase",
+      "start": 20,
+      "frames": 70
+    },
+    {
       "from": "act-race",
+      "start": 0,
       "frames": 105
     },
     {
       "from": "act-zombie",
-      "frames": 105
+      "start": 0,
+      "frames": 75
     },
     {
       "from": "fly-jurassic",
+      "start": 0,
       "frames": 70
     },
     {
       "from": "act-swarm",
-      "frames": 105
+      "start": 0,
+      "frames": 75
     },
     {
       "from": "act-race2",
-      "frames": 105
+      "start": 0,
+      "frames": 90
     },
     {
       "from": "fly-orbital",
+      "start": 0,
       "frames": 75
     }
   ],
@@ -265,15 +320,23 @@
     "combat": [
       {
         "from": "act-vice",
+        "start": 0,
         "frames": 34
       },
       {
-        "from": "act-foundry",
-        "frames": 105
+        "from": "act-redline",
+        "start": 0,
+        "frames": 75
       },
       {
         "from": "act-chase2",
-        "frames": 90
+        "start": 30,
+        "frames": 60
+      },
+      {
+        "from": "act-foundry",
+        "start": 0,
+        "frames": 60
       }
     ],
     "swarm": [
@@ -310,18 +373,11 @@
   },
   "gif": [
     {
-      "from": "fly-neon-night",
+      "from": "act-yard",
       "start": 0,
-      "every": 3,
-      "frames": 20,
+      "every": 1,
+      "frames": 14,
       "title": true
-    },
-    {
-      "from": "fly-orbital",
-      "start": 8,
-      "every": 3,
-      "frames": 15,
-      "label": "18 ARENAS"
     },
     {
       "from": "act-vice",
@@ -332,6 +388,21 @@
       "top": true
     },
     {
+      "from": "fly-orbital",
+      "start": 8,
+      "every": 3,
+      "frames": 14,
+      "label": "19 ARENAS"
+    },
+    {
+      "from": "act-redline",
+      "start": 10,
+      "every": 2,
+      "frames": 16,
+      "label": "NO MERCY",
+      "top": true
+    },
+    {
       "from": "act-race",
       "start": 20,
       "every": 3,
@@ -339,11 +410,11 @@
       "label": "COMBAT RACING"
     },
     {
-      "from": "act-zombie",
-      "start": 20,
-      "every": 3,
-      "frames": 16,
-      "label": "HOLD THE LINE"
+      "from": "act-chase2",
+      "start": 34,
+      "every": 2,
+      "frames": 18,
+      "label": "BOTS OR FRIENDS"
     },
     {
       "from": "fly-jurassic",
@@ -351,6 +422,42 @@
       "every": 3,
       "frames": 18,
       "label": "FREE FOR WINDOWS"
+    }
+  ],
+  "intro": [
+    {
+      "from": "act-vice",
+      "start": 0,
+      "frames": 21
+    },
+    {
+      "from": "act-chase2",
+      "start": 42,
+      "frames": 21
+    },
+    {
+      "from": "act-chase",
+      "start": 42,
+      "frames": 21
+    },
+    {
+      "from": "act-redline",
+      "start": 10,
+      "frames": 66
+    }
+  ],
+  "hogs": [
+    {
+      "id": "swarm",
+      "from": "repo:docs/bayou/enemies_before_after.jpg#640,3626,640,334"
+    },
+    {
+      "id": "rider",
+      "from": "repo:docs/bayou/enemies_before_after.jpg#640,3266,640,334"
+    },
+    {
+      "id": "butcher",
+      "from": "repo:docs/bayou/enemies_before_after.jpg#640,1466,640,334"
     }
   ]
 }
