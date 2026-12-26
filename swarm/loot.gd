@@ -6,7 +6,7 @@ extends RefCounted
 # finds the same thing in the same place and nobody can take another's.
 
 const LIFE := 30.0            # seconds a drop lies there
-const MOST := 6               # drops lying about at once; past that nothing new falls
+const MOST := 6               # drops lying about at once for one player, two more for each other
 const NEAR := 60.0            # further than this from you, there is nothing for you to find
 const APART := 3.0            # not on top of another pickup
 
@@ -47,7 +47,7 @@ func roll(number: int, tough: bool, table: Dictionary, wave: int, people: int) -
 
 # An enemy died at `at`: leave what it leaves, on the floor under it.
 func fell(number: int, at: Vector3, tough: bool, table: Dictionary, wave: int, people: int) -> void:
-	if game.player == null or lying.size() >= MOST or game.player.global_position.distance_to(at) > NEAR:
+	if game.player == null or lying.size() >= MOST + 2 * (people - 1) or game.player.global_position.distance_to(at) > NEAR:
 		return
 	var kind := roll(number, tough, table, wave, people)
 	if kind != "":

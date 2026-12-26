@@ -13,6 +13,7 @@ extends Node
 const Navigation := preload("res://arena_navigation.gd")
 const Population := preload("res://swarm/population.gd")
 const Loot := preload("res://swarm/loot.gd")
+const Armoury := preload("res://swarm/armoury.gd")
 const Rally := preload("res://swarm/rally.gd")
 const Chart := preload("res://zombie/survival_map.gd")
 const HogFolk := preload("res://swarm/hog_folk.gd")
@@ -70,6 +71,7 @@ var down := false
 var down_left := 0.0
 var loot                     # what the dead leave behind (swarm/loot.gd)
 var supplied := 0            # the wave whose supplies are down
+var armoury                   # the guns laid out round the stand (swarm/armoury.gd)
 var wave := 0
 var to_spawn := 0
 var phase := "ready"        # ready (before wave 1), fight, break
@@ -131,6 +133,7 @@ func begin() -> void:
 	phase_left = FIRST_WAIT
 	roster = HogFolk.new() if hogs() else Roster.new(KINDS)
 	loot = Loot.new(game)
+	armoury = Armoury.new(game)
 	supplied = 0
 	if hogs(): HogFolk.prepare(self)
 	no_spot = 0
@@ -211,6 +214,7 @@ func stop() -> void:
 		chart.queue_free()
 	chart = null
 	if loot: loot.clear()
+	if armoury: armoury.clear()
 	loot = null
 	active = false
 	shooter = null
@@ -471,6 +475,8 @@ func tick(delta: float) -> void:
 		return
 	grace = maxf(0, grace - delta)
 	if loot: loot.tick(delta)
+	# You start with the glaive and the laser already, so they are not laid out.
+	if armoury: armoury.tick(rally, ["glaive", "laser"], [])
 	if is_instance_valid(chart): chart.tick(delta)
 	if hogs(): HogFolk.chatter(self, delta)
 	if phase == "break" and supplied != wave:
@@ -644,12 +650,7 @@ func _start_wave() -> void:
 
 # How many are playing, for the size of the swarm: this machine and everyone in the match, down or not.
 func _people() -> int:
-	var n := 1
-	if game.mp.connected():
-		for id in game.mp.peers:
-			if game.mp.peers[id].playing and not game.mp.peers[id].bot and int(id) != game.mp.me():
-				n += 1
-	return n
+	return Armoury.people(game)
 
 func wave_size(n: int) -> int:
 	return Population.wave((20.0 + 8.0 * n + 0.6 * n * n) * [1.0, 1.3, 1.65][difficulty], game.arena_choice, _people())
@@ -669,7 +670,9 @@ func _resupply() -> void:
 		var gap: float = p.distance_to(me)
 		return gap > 6.0 and gap < 30.0 and absf(p.y - me.y) < 3.0)
 	near.sort_custom(func(a, b): return a.distance_to(me) < b.distance_to(me))
-	var kinds: Array = ["health", "tonic"]
+	var kinds: Array = []
+	for i in Armoury.helpings(_people()):
+		kinds.append_array(["health", "tonic"])
 	if wave % 2 == 0:
 		kinds.append(Loot.POWERS[(wave / 2) % Loot.POWERS.size()])
 	var next := 0

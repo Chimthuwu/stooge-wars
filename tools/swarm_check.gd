@@ -4,6 +4,7 @@ extends SceneTree
 #   godot --headless --path . --script res://tools/swarm_check.gd
 const Population := preload("res://swarm/population.gd")
 const Loot := preload("res://swarm/loot.gd")
+const Armoury := preload("res://swarm/armoury.gd")
 var game: Node
 var passes := 0
 var fails := 0
@@ -58,6 +59,27 @@ func _run() -> void:
 	var inv = game.invasion
 	_check(await _until(func(): return inv.active, 120.0), "an invasion starts on a big map")
 	_check(inv.wave_size(1) > 9, "its first wave is more than a small map's (%d)" % inv.wave_size(1))
+
+	# The stand is stocked, and a fuller room finds more of everything.
+	_check(await _until(func(): return not inv.armoury.nodes.is_empty(), 20.0), "guns are laid out at the start")
+	var armoury = inv.armoury
+	_check(armoury.nodes.size() == Armoury.guns_for(1), "one player, %d guns within reach" % armoury.nodes.size())
+	_check(armoury.nodes.all(func(node): return node.position.distance_to(inv.rally) < Armoury.FARTHEST + 1.0), "all of them round the stand")
+	var alone: int = armoury.nodes.size()
+	var alone_wave: int = inv.wave_size(1)
+	var alone_up: int = inv.at_once(1)
+	# A room of four: the host's side of it, three others in the match.
+	game.mp.my_id = 3
+	game.mp.host_id = 3
+	for id in [4, 5, 6]:
+		game.mp.peers[id] = {"playing": true, "bot": false, "down": false, "grace": 0.0}
+	_check(inv._people() == 4 and inv.wave_size(1) >= alone_wave * 4 - 4 and inv.at_once(1) > alone_up * 2, "four players: waves of %d for %d, %d at once for %d" % [inv.wave_size(1), alone_wave, inv.at_once(1), alone_up])
+	armoury.tick(inv.rally, ["glaive", "laser"], [])
+	_check(armoury.nodes.size() == Armoury.guns_for(4) and armoury.nodes.size() > alone, "and %d guns for them" % armoury.nodes.size())
+	_check(Armoury.helpings(4) > Armoury.helpings(1), "and more helpings of supplies")
+	game.mp.peers.clear()
+	game.mp.my_id = 0
+	game.mp.host_id = 0
 
 	# Loot: decided by the enemy's number alone, never everything, never nothing, never far away.
 	var loot = inv.loot

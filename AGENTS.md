@@ -320,6 +320,7 @@ Journey's eyes (`sky/eyes.gd`) set every colour and shape uniform on the materia
 - **The map and compass** (`zombie/survival_map.gd`) are shared by both modes: every living enemy (clumped when thick), pickups, team, toxic water.
 - **Cost:** what is near the player is what costs. Invasion aliens walk on a ground ray (`InvasionAlien._glide`), coast on alternate steps when far, and hogs are one mesh past `HogModel.DETAIL`. Measured ceiling on the owner's PC: about 130 alive.
 - **Both swarm modes get their numbers from `swarm/population.gd`**: each arena's walkable floor (measured by `tools/arena_survey.gd`; run it again after a map grows) and the number of players, about ×2 for two and ×3 for three. Don't put enemy counts or caps back into per-map tables.
+- `swarm/armoury.gd` stocks the stand (owner: enough weapons at spawn, everything scaled by humans playing): 5 + players guns within 23 m, 1 + players/2 helpings of supplies; it lays them again if the map relays its pickups or somebody joins. `Armoury.people` is the one count of humans.
 - `swarm/loot.gd` is what the dead leave and what is put down between waves. A drop is decided by the match and the enemy's number, so every machine finds its own copy and nothing is sent.
 - Breaks are sized by the arena (`Rally.rest_time`, 18-45 s). Enter (`next_wave`) skips a break alone; in a room it readies you up, and the wave comes early when everyone has.
 - The bayou's hogs are `HogModel.variant` 1-7 (boar, sick, rotback, tusker, mother, wrong, squealer); 0 is the hellhog with fire in its hide.

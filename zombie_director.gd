@@ -28,6 +28,7 @@ const Objective = preload("res://zombie/objective.gd")
 const Chart = preload("res://zombie/survival_map.gd")
 const Population = preload("res://swarm/population.gd")
 const Loot = preload("res://swarm/loot.gd")
+const Armoury = preload("res://swarm/armoury.gd")
 
 const OPENING := 6.0         # seconds before the first wave's main body arrives
 const PREP := 25.0           # seconds between waves on a middling map
@@ -131,6 +132,7 @@ var _away := []              # the people put away for the outbreak: [person, ho
 var _ease := 1.0
 var _supplied := 0           # a client: the wave its drop was put down for
 var loot                     # what the dead leave behind (swarm/loot.gd)
+var armoury                  # the guns and supplies laid out round the stand (swarm/armoury.gd)
 
 func start(id):
 	if not id in Maps.enabled_ids(): return
@@ -151,6 +153,8 @@ func stop():
 	_clear_drops()
 	if loot: loot.clear()
 	loot = null
+	if armoury: armoury.clear()
+	armoury = null
 	for body in corpses:
 		if is_instance_valid(body): body.queue_free()
 	corpses.clear()
@@ -201,6 +205,7 @@ func begin():
 	if not provider or game.arena_choice != provider.catalog_index: return
 	provider.bind(game)
 	loot = Loot.new(game)
+	armoury = Armoury.new(game)
 	prep = Rally.rest_time(game, PREP)
 	readied = false
 	# The streets have gone dark: you come in with your torch on (F still puts it out).
@@ -408,14 +413,14 @@ func _players() -> Array:
 	return out
 
 func wave_size(n: int) -> int:
-	var people: int = maxi(1, game.mp.fighters().size())
+	var people: int = Armoury.people(game)
 	var base := 24.0 + 10.0 * n + 1.1 * n * n
 	var k: float = [1.0, 1.3, 1.65][difficulty()]
 	k *= float(Kinds.MOODS[Kinds.mood(n, int(game.mp.match_id))].get("size", 1.0))
 	return Population.wave(base * k, int(rules.index), people)
 
 func alive_cap() -> int:
-	var people: int = maxi(1, game.mp.fighters().size())
+	var people: int = Armoury.people(game)
 	var room := 48.0 * minf(1.6, 0.8 + 0.1 * maxi(1, wave)) * float(Kinds.MOODS[mood].get("cap", 1.0))
 	# A machine that is falling behind gets the same wave in smaller helpings.
 	var pace := Engine.get_frames_per_second()
@@ -997,7 +1002,7 @@ func bite(a, id, damage := 24, shove := 0.0):
 
 func died(a, head := false) -> void:
 	# Every machine sees the body fall, and works out for itself what it leaves.
-	if loot: loot.fell(a.number, a.position, a.kind_name in ["brute", "bloater", "armoured"], Loot.ZOMBIE_TABLE, wave, game.mp.fighters().size())
+	if loot: loot.fell(a.number, a.position, a.kind_name in ["brute", "bloater", "armoured"], Loot.ZOMBIE_TABLE, wave, Armoury.people(game))
 	if not game.mp.authority(): return
 	if a.origin == "wave": wave_killed += 1
 	var by: int = a.credit
@@ -1177,6 +1182,7 @@ func tick(dt):
 		_panic_people()
 	if sound: sound.tick(dt)
 	if loot: loot.tick(dt)
+	if armoury: armoury.tick(rally, [], ["health", "ammo"])
 	if phase != "prep":
 		readied = false
 	elif game.mp.connected() and game.mp.authority():
@@ -1418,7 +1424,10 @@ func supply_drop() -> void:
 		if d > 7.0 and d < 26.0 and absf(p.y - me.y) < 3.0: picks.append(p)
 	if picks.is_empty(): return
 	picks.sort_custom(func(a, b): return a.distance_to(me) < b.distance_to(me))
-	var specs := [{"pos": picks[0] + Vector3.UP * 0.9, "kind": "health", "fixed": true}]
+	# A health pack and a box of rounds for a player or two, more for a fuller room.
+	var specs := []
+	for i in mini(Armoury.helpings(Armoury.people(game)) * 2, picks.size()):
+		specs.append({"pos": picks[i] + Vector3.UP * 0.9, "kind": "health" if i % 2 == 0 else "ammo", "fixed": true})
 	if wave % 2 == 0 and picks.size() > 2:
 		var guns: Array = rules.get("drop_guns", ["shotgun", "launcher", "flame", "sniper"])
 		specs.append({"pos": picks[picks.size() / 2] + Vector3.UP * 0.9, "kind": guns[(wave / 2) % guns.size()], "fixed": true})
@@ -1437,7 +1446,7 @@ func _lay_caches() -> void:
 	pick.seed = hash([int(game.mp.match_id), provider.catalog_index, 77])
 	var places := entries.filter(func(e): return reachable(e.position))
 	if places.is_empty(): return
-	var want := clampi(entries.size() / 12, 4, 16)
+	var want := roundi(clampi(entries.size() / 12, 4, 16) * (1.0 + 0.25 * (Armoury.people(game) - 1)))
 	var specs := []
 	var placed := []
 	for tries in want * 14:
