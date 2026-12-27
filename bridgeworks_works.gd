@@ -17,6 +17,11 @@ static func build(root: Node3D) -> Array:
 	Yard.bounce(root, Vector3(35, -20, 0), Color(0.95, 0.72, 0.50), 0.22)
 	for end in [-1.0, 1.0]:
 		_tower(k, end)
+		# One hanging flood per service ramp, from the near truss.
+		var lamp := Vector3(22 * end, 11.9, 22 * end)
+		k.box("metal", lamp, Vector3(2.8, 0.42, 0.78), Yard.DARK, false)
+		k.box("glow", lamp + Vector3.DOWN * 0.22, Vector3(2.5, 0.08, 0.55), Color(1.0, 0.86, 0.57), false)
+		k.light(lamp + Vector3.DOWN * 0.3, Vector3(22 * end, 1, 26 * end), 21, 10, Color(1, 0.7, 0.38), 38)
 		_anchorage(k, B, root, end)
 	_cables(k)
 	k.commit()
@@ -33,6 +38,13 @@ static func _tower(k, end: float) -> void:
 		k.box("plate", Vector3(s * 9.0, TOWER_TOP * 0.5, z), Vector3(1.9, TOWER_TOP, 2.4), OXIDE)
 		for y in range(3, 35, 4):
 			k.box("plate", Vector3(s * 9.0, y, z), Vector3(2.1, 0.22, 2.6), OXIDE * 0.75, false)
+		# Grazing light up the oxide towers and a pair of inset vertical strips.
+		var at := Vector3(s * 9.0, 6.1, z - end * 1.5)
+		k.box("metal", at, Vector3(1.6, 0.28, 0.75), Yard.DARK, false)
+		k.box("glow", at + Vector3.UP * 0.15, Vector3(1.3, 0.05, 0.52), Color(1, 0.6, 0.25), false)
+		k.light(at + Vector3(0, 0.3, -end * 0.35), Vector3(at.x, 17, z), 24, 12, Color(1, 0.46, 0.18), 28)
+		for h in [9, 13, 17, 21, 25, 29, 33]:
+			k.box("glow", Vector3(at.x + s * 0.76, h, z - end * 1.22), Vector3(0.1, 3.45, 0.08), Color(1, 0.49, 0.15), false)
 		# The saddle the cable rides over, and a red lamp for aircraft.
 		k.box("metal", Vector3(s * 9.0, TOWER_TOP + 0.5, z), Vector3(1.3, 1.0, 3.6), Yard.DARK * 1.4, false)
 		k.box("glow", Vector3(s * 9.0, TOWER_TOP + 1.6, z), Vector3(0.4, 0.5, 0.4), Color(1.0, 0.12, 0.05), false)
@@ -63,6 +75,7 @@ static func _cables(k) -> void:
 			var z := -24.0 + i * 4.0
 			k.tube("metal", Vector3(x, _cable_y(z), z), Vector3(s * 7.0, 7.6, z), 0.05, Yard.STEEL, false, 5)
 			k.box("plate", Vector3(x, _cable_y(z), z), Vector3(0.7, 0.34, 0.5), OXIDE, false)
+			k.box("glow", Vector3(x, _cable_y(z) + 0.2, z), Vector3(0.74, 0.21, 0.34), Color(1, 0.78, 0.4), false)
 		for end in [-1.0, 1.0]:
 			k.tube("metal", Vector3(x, TOWER_TOP + 0.9, end * TOWER_Z), Vector3(x, ROOF + 0.6, end * 49.0), 0.26, Yard.DARK * 1.7, true, 10)
 

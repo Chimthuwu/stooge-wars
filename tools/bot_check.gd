@@ -50,7 +50,7 @@ func _process(_delta: float) -> bool:
 		return false
 	frame += 1
 	if frame == 2:
-		game.arena_choice = 0
+		game.arena_choice = MapCatalog.BRIDGEWORKS
 		game.mp.bot_count = 1
 		game.mp.skill = 3
 		game._build_arena()
@@ -84,7 +84,7 @@ func _physics_process(_delta: float) -> bool:
 		0:
 			# Park the player far off so the bot has nobody close, and put a launcher on the bot's feet.
 			if step_frame == 1:
-				game.arena_choice = 0
+				game.arena_choice = MapCatalog.BRIDGEWORKS
 				game.player.global_position = body.global_position + Vector3(0, 400, 0)
 				game.player.velocity = Vector3.ZERO
 				floor_y = body.global_position.y
@@ -159,7 +159,11 @@ func _physics_process(_delta: float) -> bool:
 		5:
 			# The grapple: a pull toward an anchor overhead, and the let-go.
 			if step_frame == 1:
+				# The pickup search can end under a 3 m catwalk. Test the
+				# upward pull in the clear lane outside the east catwalk.
 				bot._end_hook()
+				body.global_position = Vector3(36, 0.1, 6)
+				body.velocity = Vector3.ZERO
 				start_y = body.global_position.y
 				bot.hook_anchor = body.global_position + Vector3(3, 18, 0)
 				bot.hook_time = 1.8
@@ -193,6 +197,24 @@ func _physics_process(_delta: float) -> bool:
 			if hooks_seen > 0 or step_frame > 60 * 30:
 				w_root().get_node("TestCeiling").queue_free()
 				_check("a bot with a target well above it throws a hook (%d frames hooked)" % hooks_seen, hooks_seen > 0)
+				_check_hit_feedback(body)
 				_finish()
 				return true
 	return false
+
+func _check_hit_feedback(body: CharacterBody3D) -> void:
+	var hud = game.hud_ui
+	game.health = 100
+	hud.clear_damage()
+	var impact: Vector3 = game.player.global_position + Vector3.RIGHT * 0.3
+	var shooter: int = game.mp.id_of(body)
+	game.mp.hurt(shooter, game.player, 5, impact, true)
+	_check("a bolt points back to the bot, not to its impact on the player", hud.bearings.size() == 1 and hud.bearings[0].dir.is_equal_approx(Vector2.LEFT))
+	game.mp.hurt(shooter, game.player, 5, impact, true)
+	_check("successive hits refresh a single bearing", hud.bearings.size() == 1)
+	game._player_damage(5, game.player.global_position + Vector3.FORWARD * 3, true)
+	_check("crossfire leaves two bearings", hud.bearings.size() == 2)
+	game._reset_player_jump()
+	_check("respawn clears recent damage", hud.bearings.is_empty() and hud.shock == 0.0)
+	game._player_damage(5)
+	_check("environmental damage flashes without inventing a direction", hud.bearings.is_empty() and hud.shock > 0.0)

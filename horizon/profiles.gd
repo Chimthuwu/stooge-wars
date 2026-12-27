@@ -31,11 +31,11 @@ const MAPS := {
 	MapCatalog.BRIDGEWORKS: {
 		"clear": 2200.0,
 		"sky": "own", "moonlit": true,
-		"zenith": Color(0.028, 0.034, 0.055), "horizon": Color(0.22, 0.14, 0.09), "night": 1.0, "cloud": 0.68,
-		"glow": Color(0.42, 0.2, 0.08), "cumulus": 1.0, "alto": 0.35, "cirrus": 0.15, "cloud_scale": 1.1,
+		"zenith": Color(0.045, 0.08, 0.17), "horizon": Color(0.3, 0.18, 0.12), "night": 1.0, "cloud": 0.68,
+		"glow": Color(0.29, 0.14, 0.065), "cumulus": 1.0, "alto": 0.35, "cirrus": 0.15, "cloud_scale": 1.1,
 		"storm": 0.8, "storm_dir": Vector3(0.8, 0, -0.6), "stars": 0.8, "moon_phase": 0.62, "moon_size": 0.016, "meteors": 0.25, "seed": 1.0,
 		"wind": Vector2(1.0, 0.25),
-		"fog": 0.0021, "fog_colour": Color(0.13, 0.085, 0.06), "far_fog": 0.8,
+		"fog": 0.0036, "fog_colour": Color(0.18, 0.25, 0.36), "far_fog": 0.48,
 		"layers": [
 			{"type": "plain", "y": -8.0, "colours": [Color("1a1816"), Color("201c18"), Color("16171a")]},
 			{"type": "city", "out": [40.0, 1500.0], "count": 360, "height": [10.0, 120.0], "y": -8.0, "downtowns": 2,

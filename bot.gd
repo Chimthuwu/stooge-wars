@@ -1215,30 +1215,14 @@ func _end_hook() -> void:
 	hook_line = null
 
 func _make_hook_line() -> void:
-	hook_line = Node3D.new()
-	hook_line.name = "BotGrappleLine"
-	game.add_child(hook_line)
-	var beam := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.07, 0.07, 1.0)
-	beam.mesh = box
-	var material := ArenaBuilder.palette_material("cyan")
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam.material_override = material
-	hook_line.add_child(beam)
+	hook_line = game.make_grapple_line("BotGrappleLine")
 	_update_hook_line()
 
 func _update_hook_line() -> void:
 	if not is_instance_valid(hook_line):
 		return
 	var start: Vector3 = bot.global_position + Vector3.UP * 1.2
-	var span := start.distance_to(hook_anchor)
-	if span < 0.05:
-		return
-	hook_line.global_position = (start + hook_anchor) * 0.5
-	var dir := (hook_anchor - start).normalized()
-	hook_line.look_at(hook_anchor, Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT)
-	hook_line.scale = Vector3(1, 1, span)
+	game.stretch_grapple_line(hook_line, start, hook_anchor)
 
 func _bot_fire_plasma_bolt(amount: int, speed: float, wild: float, bulk: float) -> void:
 	var muzzle_pos: Vector3

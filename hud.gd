@@ -21,6 +21,10 @@ var kills: Array[Dictionary] = []
 var shown_health := 100.0
 var lagging_health := 100.0
 var clock := 0.0
+const HOOK := Color(0.23, 0.93, 1.0)
+const HIT_TIME := 0.95
+var bearings: Array[Dictionary] = []
+var shock := 0.0
 var held := -1
 var flash := 0.0
 var announce_text := ""
@@ -67,6 +71,12 @@ func _process(delta: float) -> void:
 	if gun != held or not was_visible:
 		held = gun
 		flash = NAME_FLASH
+	if game.game_state == "playing":
+		shock = maxf(0.0, shock - delta * 2.6)
+		for i in range(bearings.size() - 1, -1, -1):
+			bearings[i].left -= delta
+			if bearings[i].left <= 0.0:
+				bearings.remove_at(i)
 	flash = maxf(0.0, flash - delta)
 	shown_health = move_toward(shown_health, float(game.health), delta * 220.0)
 	# The pale trail shows what you just lost.
@@ -174,10 +184,13 @@ func _draw_hud() -> void:
 	if game.race.active:
 		RaceHud.draw(self, game.race)
 		return
+	_draw_damage()
 	_draw_danger()
 	_draw_toxic()
 	if game.scoped:
 		_draw_sight()
+	elif game.game_state == "playing" and game.grapple_unlocked and not game.riding.riding() and not game.driving and not game.laid_low():
+		_draw_hook()
 	_draw_vitals()
 	_draw_vehicle()
 	_draw_weapon()
@@ -213,6 +226,77 @@ func _draw_announce() -> void:
 	var at := Vector2(size.x * 0.5, size.y * 0.24)
 	draw_string_outline(words, at - Vector2(_width(announce_text, words, font_size) * 0.5, 0), announce_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0, 0, 0, alpha * 0.85))
 	draw_string(words, at - Vector2(_width(announce_text, words, font_size) * 0.5, 0), announce_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1.0, 0.85, 0.25, alpha))
+
+# Keep a short history of distinct directions. A burst from one side refreshes
+# that mark, while crossfire still reads as separate attacks.
+func took_damage(amount: int, offset: Vector3) -> void:
+	var power := clampf(amount / 40.0, 0.0, 1.0)
+	shock = maxf(shock, 0.6 + 0.4 * power)
+	var dir := Vector2(offset.x, offset.z)
+	if dir.length_squared() < 0.01:
+		return
+	dir = dir.normalized()
+	for i in bearings.size():
+		if bearings[i].dir.dot(dir) > 0.94:
+			bearings.remove_at(i)
+			break
+	bearings.push_front({"dir": dir, "left": HIT_TIME, "power": power})
+	if bearings.size() > 5:
+		bearings.pop_back()
+
+func clear_damage() -> void:
+	bearings.clear()
+	shock = 0.0
+
+func _draw_damage() -> void:
+	if shock > 0.0:
+		# Four gradients share their corner seams and leave the centre clear.
+		var corners := PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)])
+		var red := Color(0.9, 0.025, 0.06, shock * 0.56)
+		var fade := Color(red, 0)
+		var colors := PackedColorArray([red, red, fade, fade])
+		for i in 4:
+			var a := corners[i]
+			var b := corners[(i + 1) % 4]
+			draw_polygon(PackedVector2Array([a, b, b.lerp(size * 0.5, 0.36), a.lerp(size * 0.5, 0.36)]), colors)
+	if bearings.is_empty() or game.laid_low():
+		return
+	var right: Vector3 = game.camera.global_basis.x
+	var yaw := Vector2(right.x, right.z).angle()
+	var center := size * 0.5
+	for hit in bearings:
+		var angle: float = hit.dir.angle() - yaw
+		var dir := Vector2.from_angle(angle)
+		var side := dir.orthogonal()
+		var fade := smoothstep(0.0, 0.55, hit.left)
+		var radius := size.y * 0.17 + 12.0 * exp(-18.0 * (HIT_TIME - hit.left))
+		var sweep: float = 0.19 + hit.power * 0.14
+		var tip := center + dir * radius
+		draw_arc(center, radius, angle - sweep, angle + sweep, 24, Color(INK, fade * 0.85), 9.0, true)
+		draw_arc(center, radius, angle - sweep, angle + sweep, 24, Color(BLOOD, fade), 5.0, true)
+		draw_colored_polygon(PackedVector2Array([tip + side * 10, tip + dir * 12, tip - side * 10]), Color(BLOOD, fade))
+		draw_line(tip - side * 7, tip + side * 7, Color(1, 0.85, 0.65, fade), 2.0, true)
+
+func _draw_hook() -> void:
+	var center := size * 0.5
+	if game.grapple_cooldown_left > 0.0:
+		var start := 0.25 * PI
+		var progress: float = 1.0 - game.grapple_cooldown_left / game.hook_recovery
+		draw_arc(center, 21, start, PI - start, 20, INK, 5.0, true)
+		draw_arc(center, 21, start, start + PI * 0.5 * progress, 20, HOOK, 2.5, true)
+		return
+	if not game.hook_ready and not game.grapple_attached:
+		return
+	# Side brackets stay out of the diagonal hit ticks. Close in when latched.
+	var locked: bool = game.grapple_attached
+	for angle in [0.0, PI]:
+		var radius := 18.0 if locked else 22.0
+		var span := 0.58 if locked else 0.32
+		draw_arc(center, radius, angle - span, angle + span, 12, INK, 4.5, true)
+		draw_arc(center, radius, angle - span, angle + span, 12, HOOK, 2.0, true)
+	if locked:
+		var distance: float = game.player.global_position.distance_to(game.grapple_anchor)
+		_text(center + Vector2(0, -30), "%d m" % roundi(distance), 14, HOOK, 1)
 
 func _draw_danger() -> void:
 	if game.health > 35:
@@ -326,12 +410,16 @@ func _draw_weapon() -> void:
 		_text(at + Vector2(150, 50), str(rounds), 52, color if rounds > (20 if gun == 4 else 3) else BLOOD.lightened(0.2 + 0.2 * sin(clock * 9.0)), 2, digits)
 	# One pip per gun you carry, in slot order.
 	var x := at.x + 14
+	var strip_width := 140.0
+	if gun == 12:
+		strip_width = 86.0   # leave room for the three flying blade indicators
+	var step := minf(16.0, (strip_width - 12.0) / maxi(1, game.owned.count(true)))
 	for i in range(game.owned.size()):
 		if not game.owned[i]:
 			continue
 		var picked := i == gun
-		_slant(x, at.y + 54, 22 if picked else 10, 5, GUN_COLORS[i] if picked else Color(GUN_COLORS[i], 0.4))
-		x += 28 if picked else 16
+		_slant(x, at.y + 54, step * 0.62 + (12 if picked else 0), 5, GUN_COLORS[i] if picked else Color(GUN_COLORS[i], 0.4))
+		x += step + (12 if picked else 0)
 	_text(at + Vector2(14, 28), str(gun + 1), 16, Color(BONE, 0.55), 0, digits)
 	if game.has_portal:
 		_draw_portals(at + Vector2(-34, 22), gun == game.PORTAL_GUN)

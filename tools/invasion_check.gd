@@ -148,6 +148,10 @@ func _process(_delta: float) -> bool:
 				for a in inv.aliens:
 					if is_instance_valid(a):
 						target = a
+				# The spawn is raised. By the time we shoot the drone has
+				# dropped to the road, below a level ray from the player's eye.
+				if is_instance_valid(target):
+					game.camera.look_at(target.hull.global_position)
 				game.fire_wait = 0.0
 				game._fire_selected()
 				wait = frame - 100

@@ -573,7 +573,6 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 	# the thing you hook, and nothing new blocks a jump, a shot or a player.
 	for z in [-22.0, -11.0, 0.0, 11.0, 22.0]:
 		add_grapple_box(root, "OverheadTruss", Vector3(0, 12.5, z), Vector3(64.0, 0.8, 0.8), dark_carbon)
-		add_detail(root, "TrussGlow", Vector3(0, 12.1, z), Vector3(48.0, 0.15, 0.25), cyan_conduit)
 
 	# 6. Tactical Ground Cover
 	for pos in [
@@ -601,8 +600,8 @@ static func build_bridgeworks(root: Node3D) -> Dictionary:
 	for pos in [Vector3(-22, 6.0, 0), Vector3(22, 6.0, 0), Vector3(0, 9.5, -24), Vector3(0, 9.5, 24)]:
 		var beacon := OmniLight3D.new()
 		beacon.position = pos
-		beacon.light_color = CYAN
-		beacon.light_energy = 1.5
+		beacon.light_color = Color(0.38, 0.76, 1.0) if pos.z == 0 else Color(1.0, 0.55, 0.22)
+		beacon.light_energy = 2.8
 		beacon.omni_range = 14.0
 		root.add_child(beacon)
 	for pos in [Vector3(-22, 11, -12), Vector3(22, 11, 12), Vector3(0, 14, 0)]:
@@ -1298,6 +1297,26 @@ static func _skyline(kit: Kit, inner: float, floor_y: float, top: Vector2, count
 			kit.tube(at + Vector3(3, high, 0), at + Vector3(3, high + 7.0, 0), 1.3, "tower")
 			kit.tube(at + Vector3(3, high + 6.8, 0), at + Vector3(3, high + 7.3, 0), 1.45, "window")
 
+# Recessed running lights. The marks face uphill and share the dressing
+# batches. They never change the ramp collider or the landing height.
+static func _ramp_lights(kit: Kit, foot: Vector3, top: Vector3, width: float) -> void:
+	var along := (top - foot).normalized()
+	var across := along.cross(Vector3.UP).normalized()
+	var normal := across.cross(along)
+	var turn := Basis(across, normal, -along)
+	var length := foot.distance_to(top)
+	for side: int in [-1, 1]:
+		var edge := across * side * (width * 0.5 - 0.62)
+		var mid := foot.lerp(top, 0.5) + edge
+		kit.box(mid + normal * 0.015, Vector3(0.22, 0.03, length), "dark", turn.get_euler())
+		for i in 6:
+			var at := foot.lerp(top, (i + 0.5) / 6.0) + edge
+			kit.box(at + normal * 0.04, Vector3(0.11, 0.04, length * 0.1), "amber", turn.get_euler())
+		for i in 2:
+			var at := foot + along * (1.15 + i * 0.72) + normal * 0.05
+			var wing := across * side * 0.48
+			kit.box(at + wing * 0.5, Vector3(0.59, 0.03, 0.13), "amber", turn.rotated(normal, -0.6 * side).get_euler())
+
 static func _dress_bridgeworks(root: Node3D) -> void:
 	var kit := _kit(root, 11)
 	var bay := 0
@@ -1318,6 +1337,11 @@ static func _dress_bridgeworks(root: Node3D) -> void:
 			var u := -49.5 + i * 9.0
 			kit.box(Vector3(side * 53.0, 14.5, u), Vector3(0.3, 0.35, 0.3), "amber")
 			kit.box(Vector3(u, 14.5, side * 53.0), Vector3(0.3, 0.35, 0.3), "amber")
+	for end in [-1, 1]:
+		_ramp_lights(kit, Vector3(end * 22, 0, end * 29), Vector3(end * 22, 3.5, end * 18), 5)
+		_ramp_lights(kit, Vector3(0, 7, end * 14), Vector3(0, 9, end * 20), 6)
+		_ramp_lights(kit, Vector3(0, 6.3, end * 43), Vector3(0, 9, end * 28), 4.6)
+		_ramp_lights(kit, Vector3(end * 28.8, 0, end * 47), Vector3(end * 13, 6.3, end * 47), 4.2)
 	# Box girders seat on pairs of bolted saddles. Keep the rail in the
 	# existing kerb footprint and the attachment plates on the grapple span.
 	for side in [-1.0, 1.0]:
@@ -1332,7 +1356,12 @@ static func _dress_bridgeworks(root: Node3D) -> void:
 		for z in [-22.0, -11.0, 0.0, 11.0, 22.0]:
 			for span in [5.0, 18.0, 31.0]:
 				kit.box(Vector3(side * span, 12.86, z), Vector3(1.7, 1.16, 0.73), "metal")
-				kit.box(Vector3(side * span, 12.53, z), Vector3(1.4, 0.12, 0.77), "cyan")
+				# Wrap both faces and the soffit so the mark is visible from the floor.
+				var x_mark: float = side * span
+				kit.box(Vector3(x_mark, 12.52, z), Vector3(1.4, 0.16, 0.84), "cyan")
+				kit.box(Vector3(x_mark, 12.08, z), Vector3(1.4, 0.08, 0.36), "cyan")
+				for off in [-0.9, 0.9]:
+					kit.box(Vector3(x_mark + off, 12.47, z), Vector3(0.1, 0.84, 0.86), "cyan")
 	# Under the catwalks and the bridge.
 	for x in [-22.0, 22.0]:
 		for off in [-4.5, -3.8, 4.2]:
@@ -1362,6 +1391,8 @@ static func _dress_bridgeworks(root: Node3D) -> void:
 				kit.cable(Vector3(x, 5.8, z), Vector3(x, 5.8, z + 20.0), 1.4)
 	for z in [-22.0, -11.0, 0.0, 11.0, 22.0]:
 		_truss_work(kit, z, 12.6)
+		for i in 5:
+			kit.box(Vector3((i - 2) * 13, 12.08, z), Vector3(7.8, 0.06, 0.11), "cyan")
 	for spot in [Vector2(-12, -28), Vector2(12, -28), Vector2(-12, 28), Vector2(12, 28), Vector2(-28, -12), Vector2(-28, 12), Vector2(28, -12), Vector2(28, 12), Vector2(-38, -14), Vector2(-38, 14), Vector2(38, -14), Vector2(38, 14)]:
 		_crate_face(kit, Vector3(spot.x, 1.25, spot.y), 3.2, "acid" if spot.x * spot.y > 0.0 else "amber")
 	_floor_wear(kit, 50.0, 90, func(at: Vector3) -> bool: return absf(at.x) < 8.0 and absf(at.z) < 3.0)

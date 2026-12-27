@@ -363,15 +363,43 @@ func _check_bridgeworks_grapple() -> void:
 	# Nothing else up there answers the hook: the cyan glow strip beside the beam has no collider.
 	var deco := _ray(Vector3(0, 11.6, 0), Vector3(0, 11.9, 0), 1 | game.ArenaBuilder.GRAPPLE_LAYER)
 	_check("BRIDGEWORKS the glow under a beam is not a grapple target", deco.is_empty())
-	# The hook really attaches and really lets go.
+	# Under the bridge, the deck is closer than the automatic release radius.
 	game.grapple_unlocked = true
 	game.player.global_position = Vector3(0, 4.0, -6.0)
 	game.player.velocity = Vector3.ZERO
-	game.camera.look_at(Vector3(0, 12.5, -6.0), Vector3.UP)
+	game.camera.look_at(Vector3(0, 12.5, -6.0), Vector3.RIGHT)
 	game.grapple_cooldown_left = 0.0
 	game.grapple_attached = false
 	game._toggle_grapple()
-	_check("BRIDGEWORKS the hook attaches to the truss", game.grapple_attached)
+	_check("BRIDGEWORKS a close deck cannot give an instant release boost", not game.grapple_attached and game._hook_target().get("blocked") == "TOO CLOSE")
+	game.player.global_position = Vector3(24, 3.6, -6)
+	game.camera.look_at(Vector3(24, 12.5, 0))
+	game.grapple_cooldown_left = 0.0
+	game._update_hook_request()
+	var target: Dictionary = game._hook_target()
+	_check("BRIDGEWORKS the sight picks the grapple-only beam", game.hook_ready and target.has("collider") and target.collider.has_meta("grapple"))
+	game._toggle_grapple()
+	_check("BRIDGEWORKS the hook attaches exactly where previewed", game.grapple_attached and game.grapple_anchor.is_equal_approx(target.position))
 	if game.grapple_attached:
 		game._release_grapple()
 		_check("BRIDGEWORKS releasing the hook lets go", not game.grapple_attached)
+		Input.action_press("grapple")
+		game.grapple_requested = true
+		game._update_hook_request()
+		_check("a press too early in recovery is dropped", not game.grapple_requested)
+		game.grapple_cooldown_left = game.HOOK_BUFFER * 0.5
+		game.grapple_requested = true
+		game._update_hook_request()
+		_check("a late press waits for recovery", game.grapple_requested and not game.grapple_attached)
+		Input.action_release("grapple")
+		game._update_hook_request()
+		_check("releasing cancels a buffered press", not game.grapple_requested)
+		Input.action_press("grapple")
+		game.grapple_requested = true
+		game._update_hook_request()
+		game.grapple_cooldown_left = 0.0
+		game._update_hook_request()
+		_check("a held late press fires at recovery", game.grapple_attached and not game.grapple_requested)
+		Input.action_release("grapple")
+		game._release_grapple()
+		game._reset_movement()

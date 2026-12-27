@@ -141,7 +141,14 @@ var grapple_cooldown_left := 0.0
 var grapple_attached := false
 var grapple_anchor := Vector3.ZERO
 var grapple_line: Node3D
+var cable_mesh: CylinderMesh
 var grapple_requested := false
+const HOOK_BUFFER := 0.12
+const HOOK_RELEASE_RADIUS := 2.6
+const HOOK_RECOVERY := 0.25
+const HOOK_MISS := 0.35
+var hook_ready := false
+var hook_recovery := HOOK_RECOVERY
 var weapon_power := 1.0            # Journey: raised by each eye you give your weapon
 var grapple_unlocked := true   # open worlds can hold it back (Crawling Out of Hell, until platform 0)
 var glide_hold_time := 0.0
@@ -188,7 +195,6 @@ var rocket_value: Label
 var flak_value: Label
 var screen
 var muzzle_flash: Control
-var damage_vignette: Control
 var hitmarker: Control
 
 # 3D Viewmodels & Procedural Animation Rig
@@ -208,6 +214,8 @@ var viewmodel_recoil_pos := Vector3.ZERO
 var viewmodel_recoil_rot := 0.0
 var vm_bob_phase := 0.0
 var vm_bob_offset := Vector3.ZERO
+var vm_drift := Vector2.ZERO
+var vm_landing := 0.0
 var vm_sway_pos := Vector3.ZERO
 var vm_sway_rot := Vector3.ZERO
 
@@ -300,7 +308,6 @@ var settings
 var music
 var notice_time := 0.0
 var notice_tier := 0
-var damage_notice_left := 0.0
 var mouse_sensitivity := 0.002
 var game_state := "title"
 var flyover      # the rainy city flight behind the main menu
@@ -556,8 +563,6 @@ func _process(delta: float) -> void:
 		lock_grace = 0.0
 	if game_state == "playing":
 		camera.rotation.z = move_toward(camera.rotation.z, 0.0, delta * 0.35)
-		if grapple_attached:
-			_update_grapple_line()
 		fire_wait = maxf(0.0, fire_wait - delta)
 		rocket_wait = maxf(0.0, rocket_wait - delta)
 		flak_wait = maxf(0.0, flak_wait - delta)
@@ -575,6 +580,8 @@ func _process(delta: float) -> void:
 		_update_weapon_switching(delta)
 		_update_barrel_heat(delta)
 		_update_viewmodel_motion(delta)
+		if grapple_attached:
+			_update_grapple_line()
 		
 		_update_projectiles(delta)
 		_update_flak_pellets(delta)
@@ -611,7 +618,6 @@ func _process(delta: float) -> void:
 	_third_person_frame(delta)
 
 	notice_time = maxf(0.0, notice_time - delta)
-	damage_notice_left = maxf(0.0, damage_notice_left - delta)
 	if notice_time <= 0.0:
 		notice_tier = 0
 		if is_instance_valid(notice_label):
@@ -646,13 +652,25 @@ func _update_viewmodel_motion(delta: float) -> void:
 		vm_bob_offset = vm_bob_offset.move_toward(Vector3.ZERO, delta * 0.06)
 
 	# 3. Mouse look sway decay returning smoothly to resting position
-	vm_sway_pos = vm_sway_pos.lerp(Vector3.ZERO, delta * 8.5)
-	vm_sway_rot = vm_sway_rot.lerp(Vector3.ZERO, delta * 8.5)
+	var settle := 1.0 - exp(-8.5 * delta)
+	vm_sway_pos = vm_sway_pos.lerp(Vector3.ZERO, settle)
+	vm_sway_rot = vm_sway_rot.lerp(Vector3.ZERO, settle)
+
+	# The weapon trails a strafe or a rising swing and dips on landing.
+	# Only move the model. The camera and the firing ray stay on target.
+	var side := clampf(player.velocity.dot(player.global_basis.x) / 14.0, -1.0, 1.0)
+	var lift := 0.0 if player.is_on_floor() else clampf(player.velocity.y / 10.0, -1.0, 1.0)
+	vm_drift = vm_drift.lerp(Vector2(side, lift), settle)
+	vm_landing *= exp(-13.0 * delta)
+	var motion: float = (1.0 - aim_blend) * settings.effects_scale()
+	var dip := (vm_drift.y * 0.024 + vm_landing) * motion
 
 	# 4. Composite final viewmodel transform
 	var rest := VM_REST_POS.lerp(Vector3(0.0, -0.205, -0.36), aim_blend)
 	viewmodel_container.position = rest + viewmodel_recoil_pos + (vm_bob_offset + vm_sway_pos) * (1.0 - 0.75 * aim_blend) + Vector3(0, vm_switch_offset_y, 0)
 	viewmodel_container.rotation = Vector3(viewmodel_recoil_rot + vm_sway_rot.x + vm_switch_rot_x, vm_sway_rot.y, vm_sway_rot.z)
+	viewmodel_container.position += Vector3(-vm_drift.x * motion * 0.018, -dip, 0)
+	viewmodel_container.rotation += Vector3(-dip * 0.7, 0, vm_drift.x * motion * 0.07)
 	# Shrunk, the gun is as small as you are: it looks the same in your hands and stays out of the floor.
 	viewmodel_container.position *= _size()
 	viewmodel_container.scale = Vector3.ONE * _size()
@@ -1081,9 +1099,7 @@ func _physics_process(delta: float) -> void:
 		knot_used = null
 	else:
 		air_time += delta
-	if grapple_requested:
-		grapple_requested = false
-		_toggle_grapple()
+	_update_hook_request()
 	var hook_jump := grapple_attached and Input.is_action_just_pressed("jump")
 	if hook_jump:
 		_release_grapple(true)
@@ -1107,7 +1123,7 @@ func _physics_process(delta: float) -> void:
 		_release_grapple(true)
 	if grapple_attached:
 		var toward_anchor := grapple_anchor - (player.global_position + Vector3.UP * 1.2)
-		if toward_anchor.length() < 2.6:
+		if toward_anchor.length() < HOOK_RELEASE_RADIUS:
 			_release_grapple(true)
 		else:
 			# A pull, not a teleport: your own speed carries into the swing.
@@ -1482,30 +1498,55 @@ func _update_mantle(delta: float) -> void:
 		mantle_time = 0.0
 	player.velocity = Vector3.ZERO
 
-func _toggle_grapple() -> void:
+func _update_hook_request() -> void:
+	hook_ready = false
 	if grapple_attached or grapple_cooldown_left > 0.0:
+		# Only a fresh press during the last part of recovery may carry over.
+		# Holding the original shot never repeats it after an automatic release.
+		grapple_requested = grapple_requested and not grapple_attached and grapple_unlocked \
+			and grapple_cooldown_left <= HOOK_BUFFER and Input.is_action_pressed("grapple")
 		return
-	if not grapple_unlocked:
-		grapple_cooldown_left = 0.35
-		_feedback("GRAPPLE OFF FOR THIS MATCH" if arena_choice == MapCatalog.JURASSIC else "NO GRAPPLING HOOK YET", 0.8, 2)
-		return
-	_play_cue("grapple_fire")
+	if grapple_requested:
+		grapple_requested = false
+		if Input.is_action_pressed("grapple"):
+			_toggle_grapple()
+	elif grapple_unlocked and not scoped and not race.active:
+		hook_ready = _hook_target().has("position")
+
+func _hook_target() -> Dictionary:
 	var origin := camera.global_position
 	var query := PhysicsRayQueryParameters3D.create(origin, origin - camera.global_transform.basis.z * GRAPPLE_RANGE)
 	query.exclude = own_rids()
-	# The world, plus the grapple-only layer that hookable metal hangs on.
 	query.collision_mask = 1 | ArenaBuilder.GRAPPLE_LAYER
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty() or not (hit.collider is StaticBody3D) or hit.collider.has_meta("slick"):
-		grapple_cooldown_left = 0.35
-		_feedback("NOTHING TO HOOK", 0.8, 2)
+		return {}
+	# Inside this radius the pull would immediately let go and grant a free boost.
+	if hit.position.distance_to(player.global_position + Vector3.UP * 1.2) < HOOK_RELEASE_RADIUS:
+		return {"blocked": "TOO CLOSE"}
+	if hit.collider.has_meta("knot") and knot_used != null and knot_used != hit.collider:
+		return {"blocked": "LAND FIRST"}
+	return hit
+
+func _hook_missed(message: String) -> void:
+	hook_recovery = HOOK_MISS
+	grapple_cooldown_left = hook_recovery
+	_feedback(message, 0.8, 2)
+
+func _toggle_grapple() -> void:
+	if grapple_attached or grapple_cooldown_left > 0.0:
+		return
+	hook_ready = false
+	if not grapple_unlocked:
+		_hook_missed("NO GRAPPLING HOOK YET" if arena_choice == JOURNEY else "GRAPPLE OFF FOR THIS MATCH")
+		return
+	_play_cue("grapple_fire")
+	var hit := _hook_target()
+	if not hit.has("position"):
+		_hook_missed(hit.get("blocked", "NOTHING TO HOOK"))
 		return
 	# One knot per landing, or they could be swung from one to the next past the whole climb.
 	if hit.collider.has_meta("knot"):
-		if knot_used != null and knot_used != hit.collider:
-			grapple_cooldown_left = 0.35
-			_feedback("LAND FIRST", 0.8, 2)
-			return
 		knot_used = hit.collider
 	grapple_anchor = hit.position
 	grapple_attached = true
@@ -1515,22 +1556,30 @@ func _toggle_grapple() -> void:
 	_create_grapple_line()
 	_play_cue("grapple_attach")
 
+# Bots and the player share one cable mesh. Only the transform changes in flight.
+func make_grapple_line(label: String) -> Node3D:
+	if not cable_mesh:
+		cable_mesh = CylinderMesh.new()
+		cable_mesh.top_radius = 0.018
+		cable_mesh.bottom_radius = 0.018
+		cable_mesh.height = 1.0
+		cable_mesh.radial_segments = 10
+		cable_mesh.rings = 0
+		var material := ShaderMaterial.new()
+		material.shader = preload("res://grapple.gdshader")
+		cable_mesh.material = material
+	var line := Node3D.new()
+	line.name = label
+	add_child(line)
+	var cable := MeshInstance3D.new()
+	cable.mesh = cable_mesh
+	cable.rotation.x = -PI * 0.5
+	cable.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	line.add_child(cable)
+	return line
+
 func _create_grapple_line() -> void:
-	grapple_line = Node3D.new()
-	grapple_line.name = "GrappleLine"
-	add_child(grapple_line)
-	for width in [0.055, 0.16]:
-		var beam := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(width, width, 1.0)
-		beam.mesh = box
-		var material := ArenaBuilder.palette_material("cyan")
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		material.albedo_color.a = 0.9 if width < 0.1 else 0.22
-		beam.material_override = material
-		grapple_line.add_child(beam)
+	grapple_line = make_grapple_line("GrappleLine")
 	var head := _sprite_quad(grapple_line, "hook", Vector2.ONE * 0.5, false)
 	head.name = "HookHead"
 	head.top_level = true
@@ -1540,21 +1589,26 @@ func _create_grapple_line() -> void:
 func _update_grapple_line() -> void:
 	if not is_instance_valid(grapple_line):
 		return
-	var start := _get_rifle_muzzle_pos()
-	var distance := start.distance_to(grapple_anchor)
-	if distance < 0.01:
+	var start := player.to_global(Vector3(0.32, 1.28, -0.3) * _size()) if third_person else _get_rifle_muzzle_pos()
+	stretch_grapple_line(grapple_line, start, grapple_anchor)
+
+func stretch_grapple_line(line: Node3D, start: Vector3, anchor: Vector3) -> void:
+	var distance := start.distance_to(anchor)
+	line.visible = distance > 0.01
+	if not line.visible:
 		return
-	grapple_line.global_position = (start + grapple_anchor) * 0.5
-	var dir := (grapple_anchor - start).normalized()
-	grapple_line.look_at(grapple_anchor, Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT)
-	grapple_line.scale = Vector3(1, 1, distance)
+	var dir := (anchor - start) / distance
+	var up := Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT
+	var basis := Basis.looking_at(dir, up).scaled_local(Vector3(1, 1, distance))
+	line.global_transform = Transform3D(basis, (start + anchor) * 0.5)
 
 func _release_grapple(boost: bool = false) -> void:
 	if not grapple_attached:
 		return
 	grapple_attached = false
 	air_momentum = true
-	grapple_cooldown_left = 0.25
+	hook_recovery = HOOK_RECOVERY
+	grapple_cooldown_left = hook_recovery
 	if boost and not player.is_on_floor():
 		player.velocity.y += 4.0
 	# Letting go leaves you a double jump and a glide.
@@ -1566,6 +1620,8 @@ func _release_grapple(boost: bool = false) -> void:
 	_play_cue("grapple_release")
 
 func _reset_movement() -> void:
+	vm_drift = Vector2.ZERO
+	vm_landing = 0.0
 	sky_pad_side = 0.0
 	air_momentum = false
 	air_time = 0.0
@@ -1576,6 +1632,7 @@ func _reset_movement() -> void:
 	grapple_line = null
 	grapple_attached = false
 	grapple_requested = false
+	hook_ready = false
 	grapple_cooldown_left = 0.0
 	dodge_time_left = 0.0
 	dodge_cooldown_left = 0.0
@@ -1631,6 +1688,7 @@ func _air_control(open: int, direction: Vector3, pushing: bool, delta: float) ->
 
 # Most leftover speed goes into your knees, unless you meant to slide or hop on.
 func _touch_down(open: int, direction: Vector3, wish_speed: float, crouch_key: bool) -> void:
+	vm_landing = 0.05 * smoothstep(0.12, 1.0, air_time)
 	if crouch_key or slide_time > 0.0 or jump_buffer_left > 0.0 or Input.is_action_just_pressed("jump") or dodge_time_left > 0.0:
 		return
 	var flat := Vector3(player.velocity.x, 0, player.velocity.z)
@@ -1866,9 +1924,11 @@ func _apply_arena_grade(choice: int) -> void:
 	if choice < SKY:
 		arena_sky_material.panorama = TextureFactory.sky(choice)
 	environment.glow_hdr_threshold = 1.1
-	if choice == 0:
+	if choice == BRIDGEWORKS:
+		# Cool skylight separates the steel in shadow from the warm work lamps.
+		grade = {"identity": 0.9, "ambient_mul": 0.86, "key_mul": 0.78}
 		arena_sky_material.energy_multiplier = 1.0
-		environment.ambient_light_color = Color(0.568, 0.546, 0.508)
+		environment.ambient_light_color = Color(0.49, 0.62, 0.79)
 		environment.fog_light_color = Color(0.144, 0.138, 0.129)
 		environment.fog_density = 0.006
 		environment.ambient_light_energy = 1.2
@@ -1876,7 +1936,7 @@ func _apply_arena_grade(choice: int) -> void:
 		environment.glow_intensity = 0.50
 		arena_key_light.rotation_degrees = Vector3(-50, -35, 0)
 		arena_key_light.light_energy = 1.7
-		arena_key_light.light_color = Color(0.814, 0.783, 0.728)
+		arena_key_light.light_color = Color(1.0, 0.8, 0.62)
 	elif choice == 1:
 		arena_sky_material.energy_multiplier = 0.8
 		environment.ambient_light_color = Color(0.60, 0.44, 0.35)
@@ -1945,6 +2005,8 @@ func _apply_arena_grade(choice: int) -> void:
 	environment.fog_light_color = environment.fog_light_color.lerp(Color(haze, haze, haze * 0.95), 0.8 * (1.0 - identity * 0.7))
 	# The sky worlds have their own air, and this puts the arenas' sky back after them.
 	SkyAir.apply(self, choice)
+	if choice == BRIDGEWORKS:
+		environment.adjustment_saturation = 0.94
 	if MapCatalog.VAULT.has(choice) or choice == MapCatalog.JURASSIC:
 		environment.adjustment_saturation = 1.06
 		environment.ambient_light_sky_contribution = 0.18
@@ -3531,19 +3593,6 @@ func _build_hud() -> void:
 	hud = CanvasLayer.new()
 	add_child(hud)
 	
-	# Screen-edge crimson flash vignette overlay
-	damage_vignette = Control.new()
-	damage_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	damage_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	damage_vignette.modulate.a = 0.0
-	hud.add_child(damage_vignette)
-
-	var fill := ColorRect.new()
-	fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fill.color = Color(0.75, 0.12, 0.06, 0.16)
-	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	damage_vignette.add_child(fill)
-
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3958,7 +4007,6 @@ func _start_match() -> void:
 		mp.refresh()
 		mp.respawn_bots.call_deferred()
 	_clear_impact_effects()
-	damage_notice_left = 0.0
 	notice_time = 0.0
 	notice_label.text = ""
 	if not mp.connected():
@@ -4846,16 +4894,15 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 	_play_cue("damage")
 	if directional:
 		_play_cue_3d("impact", origin)
-	if damage_notice_left <= 0.0 and (notice_time <= 0.0 or notice_tier < 2 or not is_instance_valid(notice_label) or notice_label.text.is_empty()):
-		if is_instance_valid(notice_label):
-			_arena_notice("DAMAGE TAKEN", 1.0, 1)
-			damage_notice_left = 2.0
-
-	# Screen-edge crimson flash vignette fading via tween over 0.35s
-	if is_instance_valid(damage_vignette):
-		damage_vignette.modulate.a = 1.0
-		var tw := create_tween()
-		tw.tween_property(damage_vignette, "modulate:a", 0.0, 0.35)
+	if amount > 0 and is_instance_valid(hud_ui):
+		# Hitscan and bot bolts report the wound, not the muzzle. Freeze the
+		# bearing now so a moving attacker cannot be tracked through cover.
+		var source := origin
+		if attacker != 0 and attacker != mp.me():
+			var shooter = mp.body_of(attacker)
+			if is_instance_valid(shooter):
+				source = shooter.global_position
+		hud_ui.took_damage(amount, source - player.global_position if directional else Vector3.ZERO)
 
 	if health <= 0:
 		var was_paused := game_state == "paused"
@@ -5105,6 +5152,8 @@ func _spend(kind: int, rounds: int = 1) -> void:
 				return
 
 func _reset_player_jump() -> void:
+	if is_instance_valid(hud_ui):
+		hud_ui.clear_damage()
 	jumps_used = 0
 	coyote_left = 0.0
 	jump_buffer_left = 0.0
