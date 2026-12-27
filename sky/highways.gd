@@ -629,6 +629,14 @@ func update(delta: float, game) -> void:
 # The traffic car nearest a point within reach (on its deck), taken off the road for a while:
 # its place, heading and kind, for a drivable car to be made in its stead. Empty if none.
 func take_near(at: Vector3, within: float, away_for: float) -> Dictionary:
+	var best := near(at, within)
+	if best.is_empty():
+		return {}
+	best.gone = away_for
+	return {"pos": best.pos, "dir": best.dir, "kind": best.kind, "colour": PALETTE[best.colour], "speed": SPEED * float(best.pace)}
+
+# The prompt and the actual handoff must agree, including during Jungle.
+func near(at: Vector3, within: float) -> Dictionary:
 	var best := {}
 	if herd:
 		return best   # an animal is not a car to get into
@@ -641,15 +649,4 @@ func take_near(at: Vector3, within: float, away_for: float) -> Dictionary:
 			if d < best_d:
 				best = car
 				best_d = d
-	if best.is_empty():
-		return {}
-	best.gone = away_for
-	return {"pos": best.pos, "dir": best.dir, "kind": best.kind, "colour": PALETTE[best.colour], "speed": SPEED * float(best.pace)}
-
-# Whether any traffic car is within reach of a point, for the prompt.
-func near(at: Vector3, within: float) -> Dictionary:
-	for list in cars:
-		for car in list:
-			if float(car.get("gone", 0.0)) <= 0.0 and car.has("dir") and (car.pos as Vector3).distance_to(at) < within:
-				return car
-	return {}
+	return best

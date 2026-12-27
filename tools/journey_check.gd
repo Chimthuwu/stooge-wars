@@ -51,13 +51,15 @@ func _initialize() -> void:
 		for key in ["iris", "lid", "glow", "dilate", "gaze", "open"]:
 			if mat.get_shader_parameter(key) == null:
 				loose.append("%s.%s" % [pair[0], key])
-	var skin: Color = (Eyes.mounted(0.3).material_override as ShaderMaterial).get_shader_parameter("lid")
+		pair[1].free()
+	var test_eye := Eyes.mounted(0.3)
+	var skin: Color = (test_eye.material_override as ShaderMaterial).get_shader_parameter("lid")
 	_check("every eye colour is set on the material, not left to the shader's default (loose: %s)" % str(loose), loose.is_empty())
 	_check("the lid round the iris is dark, not white (%.2f)" % skin.get_luminance(), skin.get_luminance() < 0.2)
 	# A mounted eye must own its material: swapping the shader onto an eye already made came through as a
 	# blank white plate in exported builds, so the two never share one, and the mounted shader is its own.
-	var billboard: ShaderMaterial = Eyes.eye(0.3).material_override
-	var mounted: ShaderMaterial = Eyes.mounted(0.3).material_override
+	var mounted: ShaderMaterial = test_eye.material_override
+	test_eye.free()
 	_check("and it keeps the turn it is given, instead of turning to the camera", mounted.get_shader_parameter("set_in") == true)
 
 func _physics_process(_d: float) -> bool:
@@ -128,7 +130,9 @@ func _physics_process(_d: float) -> bool:
 				_check("walked %s (stuck at leg %d, %s)" % [label, leg, p.global_position - w.level.start], false)
 				route = []
 		3:
-			# The fits, in the hall, on purpose.
+			# The tunnel encounter can follow the walker home. Clear its real
+			# attackers before measuring damage from the visions in isolation.
+			w.critters.reset()
 			p.global_position = w.level.at(0, 0.1, 4)
 			p.velocity = Vector3.ZERO
 			p.rotation.y = 0.0

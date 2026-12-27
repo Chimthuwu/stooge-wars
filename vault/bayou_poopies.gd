@@ -37,6 +37,18 @@ static func _shell(s, kit, orange, red, cream) -> void:
 	for x in range(-14, 15, 4):
 		B.add_detail(s.root, "Awning", Vector3(x, 3.25, 6.75), Vector3(3.4, 0.08, 1.2), red if x % 8 else cream, Vector3(0.45, 0, 0))
 
+static func supper(s, kit) -> void:
+	# The family has turned the front awnings into a meat rail. Keep the
+	# centre aisle and high windows clear, with a drag trail to the pass.
+	for x in [-10.0, -3.85, 2.0, 10.0]:
+		var hook := Vector3(x, 2.85, 6.72)
+		B.add_detail_cylinder(s.root, "Hook", hook + Vector3.UP * 0.2, 0.024, 0.024, 0.44, kit.steel(s))
+		kit.carcass(s, hook, 0.91 if x < 0 else 1.05)
+		kit.stain(s, Vector3(x, 0, 6.72), 1.55)
+	for i in 12:
+		var z := 5.2 + i * 0.65
+		kit.stain(s, Vector3(-1.0 + sin(i * 0.35) * 0.85, 0.04 if z < 5.8 else 0.0, z), 1.35 - i * 0.073, i)
+
 static func _dining(s, kit, red, cream) -> void:
 	var seat: StandardMaterial3D = s.m(Color("6b1410"), 0.1, 0.6)
 	# The counter, its pass into the kitchen, and the menu over it.

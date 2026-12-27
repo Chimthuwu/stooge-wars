@@ -639,6 +639,7 @@ func _record(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF
 		if teams_mode:
 			team_scores[clampi(team_of(by), 0, 1)] += 1
 		if by == me():
+			game.hud_ui.confirm_kill(head)
 			game._feedback("%s ELIMINATED" % name_of(victim), 2.0, 3)
 			game._play_cue("elimination")
 	game.hud_ui.add_kill(name_of(by) if scored else "", color_of(by) if scored else Color.WHITE, name_of(victim), color_of(victim), head)

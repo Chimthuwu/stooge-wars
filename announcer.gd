@@ -32,6 +32,8 @@ func _ready() -> void:
 			clips[slug] = load(path)
 
 func reset() -> void:
+	if is_instance_valid(voice):
+		voice.stop()
 	first_blood = false
 	multis.clear()
 	sprees.clear()

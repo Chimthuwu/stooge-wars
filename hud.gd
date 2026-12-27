@@ -15,6 +15,8 @@ const GUN_COLORS := [Color(0.72, 1.0, 0.25), Color(1.0, 0.24, 0.42), Color(1.0, 
 	Color(1.0, 0.32, 0.18), Color(1.0, 0.85, 0.15), Color(0.95, 0.92, 0.85), Color(0.35, 0.55, 1.0), Color(0.95, 0.55, 0.2), Color(0.75, 1.0, 0.55),
 	Color(0.9, 0.62, 0.3), Color(1.0, 0.5, 0.1), Color(0.7, 1.0, 1.0), Color(0.5, 1.0, 0.75), Color(0.6, 0.85, 1.0), Color(1.0, 0.16, 0.45)]
 const NAME_FLASH := 1.6
+const IVORY := Color("ffe1bb")
+const RUST := Color("e85739")
 
 var game
 var kills: Array[Dictionary] = []
@@ -25,6 +27,12 @@ const HOOK := Color(0.23, 0.93, 1.0)
 const HIT_TIME := 0.95
 var bearings: Array[Dictionary] = []
 var shock := 0.0
+const HIT_PULSE := 0.21
+const KILL_PULSE := 0.36
+var pulse_left := 0.0
+var lethal := false
+var headshot := false
+var hit_sound_wait := 0.0
 var held := -1
 var flash := 0.0
 var announce_text := ""
@@ -57,13 +65,39 @@ func announce(text: String, big: bool = false) -> void:
 	announce_big = big
 	announce_left = 2.4 if big else 1.6
 
+func reset_round() -> void:
+	clear_damage()
+	kills.clear()
+	announce_text = ""
+	announce_left = 0.0
+	shown_health = 100.0
+	lagging_health = shown_health
+	held = -1
+
+# One pulse per impact, even when a salvo lands together. A scoring call can
+# arrive before the final pellet callback or later over the network.
+func confirm_hit() -> bool:
+	if lethal and pulse_left > KILL_PULSE - 0.14:
+		return false
+	lethal = false
+	pulse_left = HIT_PULSE
+	if hit_sound_wait > 0.0:
+		return false
+	hit_sound_wait = 0.055
+	return true
+
+func confirm_kill(head: bool) -> void:
+	lethal = true
+	headshot = head
+	pulse_left = KILL_PULSE
+
 func _process(delta: float) -> void:
 	clock += delta
 	var was_visible := visible
 	visible = game.game_state == "playing" or game.game_state == "paused"
 	_show_alight()
 	if game.crosshair:
-		game.crosshair.visible = game.game_state == "playing" and not game.scoped and not game.race.active
+		game.crosshair.visible = game.game_state == "playing" and not game.scoped and not game.race.active and not game.driving
 	if not visible:
 		held = -1
 		return
@@ -72,6 +106,8 @@ func _process(delta: float) -> void:
 		held = gun
 		flash = NAME_FLASH
 	if game.game_state == "playing":
+		pulse_left = maxf(0.0, pulse_left - delta)
+		hit_sound_wait = maxf(0.0, hit_sound_wait - delta)
 		shock = maxf(0.0, shock - delta * 2.6)
 		for i in range(bearings.size() - 1, -1, -1):
 			bearings[i].left -= delta
@@ -191,9 +227,12 @@ func _draw_hud() -> void:
 		_draw_sight()
 	elif game.game_state == "playing" and game.grapple_unlocked and not game.riding.riding() and not game.driving and not game.laid_low():
 		_draw_hook()
+	if pulse_left > 0.0 and game.game_state == "playing" and not game.driving and not game.laid_low():
+		_draw_hit()
 	_draw_vitals()
 	_draw_vehicle()
-	_draw_weapon()
+	if not game.driving:
+		_draw_weapon()
 	_draw_ping()
 	_draw_invasion()
 	# Down the sight, only what keeps you alive stays up.
@@ -225,7 +264,12 @@ func _draw_announce() -> void:
 	var font_size := int((44 if announce_big else 28) * punch)
 	var at := Vector2(size.x * 0.5, size.y * 0.24)
 	draw_string_outline(words, at - Vector2(_width(announce_text, words, font_size) * 0.5, 0), announce_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0, 0, 0, alpha * 0.85))
-	draw_string(words, at - Vector2(_width(announce_text, words, font_size) * 0.5, 0), announce_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1.0, 0.85, 0.25, alpha))
+	var ink := Color(1.0, 0.85, 0.25)
+	if game.invasion.active and game.invasion.hogs():
+		ink = IVORY
+		var start := at - Vector2(_width(announce_text, words, font_size) * 0.5, 0)
+		draw_string(words, start + Vector2(-2, 3), announce_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.55, 0.02, 0.01, alpha))
+	draw_string(words, at - Vector2(_width(announce_text, words, font_size) * 0.5, 0), announce_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(ink, alpha))
 
 # Keep a short history of distinct directions. A burst from one side refreshes
 # that mark, while crossfire still reads as separate attacks.
@@ -247,6 +291,8 @@ func took_damage(amount: int, offset: Vector3) -> void:
 func clear_damage() -> void:
 	bearings.clear()
 	shock = 0.0
+	pulse_left = 0.0
+	hit_sound_wait = 0.0
 
 func _draw_damage() -> void:
 	if shock > 0.0:
@@ -276,6 +322,26 @@ func _draw_damage() -> void:
 		draw_arc(center, radius, angle - sweep, angle + sweep, 24, Color(BLOOD, fade), 5.0, true)
 		draw_colored_polygon(PackedVector2Array([tip + side * 10, tip + dir * 12, tip - side * 10]), Color(BLOOD, fade))
 		draw_line(tip - side * 7, tip + side * 7, Color(1, 0.85, 0.65, fade), 2.0, true)
+
+func _draw_hit() -> void:
+	var center := size * 0.5
+	var age := (KILL_PULSE if lethal else HIT_PULSE) - pulse_left
+	var inner := 10.0 + 7.0 * pow(maxf(0.0, 1.0 - age / 0.09), 2.0)
+	var fade := smoothstep(0.0, 0.13, pulse_left)
+	var tint := Color.WHITE
+	if lethal:
+		tint = HURT if headshot else Color(1.0, 0.22, 0.29)
+	for i in 4:
+		var axis := Vector2.from_angle(PI * (0.25 + i * 0.5))
+		var a := center + axis * inner
+		var b := a + axis * (15.0 if lethal else 9.0)
+		draw_line(a, b, Color(INK, 0.95 * fade), 6.0, true)
+		draw_line(a, b, Color(tint, fade), 3.5 if lethal else 2.5, true)
+		if lethal:
+			draw_line(a, a + axis * 4.0, Color(Color.WHITE, fade), 2.5, true)
+			if headshot:
+				draw_circle(b + axis * 5.0, 3.0, Color(INK, fade))
+				draw_circle(b + axis * 5.0, 2.0, Color(tint, fade))
 
 func _draw_hook() -> void:
 	var center := size * 0.5
@@ -356,6 +422,18 @@ func _draw_vitals() -> void:
 			_slant(x, at.y + 16, 7 * fill, 24, color)
 		elif lagging_health / 10.0 - i > 0.0:
 			_slant(x, at.y + 16, 7, 24, Color(1, 0.9, 0.85, 0.5))
+	if game.gliding:
+		var budget := float(game.arena_info.get("glide_seconds", INF))
+		var left := 1.0 if is_inf(budget) else clampf(1.0 - game.glide_used / budget, 0.0, 1.0)
+		var wing := HURT if left < 0.25 else HOOK
+		_slant(at.x + 4, at.y - 49, 229, 24, INK)
+		_text(at + Vector2(17, -32), "GLIDE", 13, wing)
+		for i in 8:
+			var bar := at.x + 85 + i * 18
+			_slant(bar, at.y - 42, 14, 10, Color(wing, 0.2))
+			var fill := clampf(left * 8.0 - i, 0.0, 1.0)
+			if fill > 0.0:
+				_slant(bar, at.y - 42, 14 * fill, 10, wing)
 	# Sprint energy: one thin line.
 	var energy := ENERGY
 	var label := ""
@@ -372,6 +450,25 @@ func _draw_vitals() -> void:
 
 # In a vehicle: its name, your seat, its health and the boost left. On foot beside one: how to get in.
 func _draw_vehicle() -> void:
+	if game.driving:
+		var speed := absf(game.driving.speed())
+		var can_exit: bool = speed <= game.CITY_EXIT_SPEED
+		var tint := ACID if can_exit else HURT
+		var action := "[%s]  EXIT" % game.settings.key_name("use") if can_exit else "SLOW TO EXIT"
+		var corner := size - Vector2(290, 92)
+		_slab(Rect2(corner, Vector2(268, 70)), tint)
+		_text(corner + Vector2(84, 51), str(roundi(speed * 3.6)), 40, BONE, 2, digits)
+		_text(corner + Vector2(95, 28), "KM/H", 13, Color(BONE, 0.8))
+		_text(corner + Vector2(95, 51), action, 14, tint)
+		return
+	if game.sky_world and game.sky_world.vehicles:
+		var prompt: String = game.sky_world.vehicles.hint
+		if not prompt.is_empty():
+			var width := _width(prompt, words, 16) + 40
+			var center := Vector2(size.x * 0.5, size.y - 64)
+			_slab(Rect2(center - Vector2(width / 2, 18), Vector2(width, 36)), ACID, 8)
+			_text(center + Vector2(0, 6), prompt, 16, BONE, 1)
+		return
 	var riding = game.riding
 	if riding == null:
 		return
@@ -511,20 +608,56 @@ func _draw_portals(at: Vector2, in_hand: bool) -> void:
 			_text(middle + Vector2(-30, 6), "LR"[i], 14, Color(BONE, 0.8))
 
 # ALIEN INVASION: the wave, what is left of it, and the count while you are down.
+# A short, directional tell, only for the intended victim. The red wedge
+# points to the boar even when the fixed lane starts behind the player.
+func _draw_charge(hog) -> void:
+	if not is_instance_valid(hog) or not hog.alive or hog.charge.stage == 0:
+		return
+	if game.mp.connected():
+		var mine: int = 0 if game.mp.authority() else game.mp.me()
+		if hog.charge.victim != mine:
+			return
+	if hog.charge.stage == hog.HogCharge.STUN:
+		_text(size * 0.5 + Vector2(0, 119), "STUNNED   ×1.5", 15, HURT, 1)
+		return
+	if hog.charge.stage != hog.HogCharge.BRACE:
+		return
+	var offset: Vector3 = game.player.to_local(hog.global_position)
+	var dir := Vector2(offset.x, offset.z).normalized()
+	var mid := size * 0.5
+	var tip := mid + dir * 76
+	var side := dir.orthogonal()
+	var fill := clampf(hog.charge.left / hog.HogCharge.WARNING, 0.0, 1.0)
+	var tint := BLOOD.lerp(HURT, fill)
+	for i in [-1, 1]:
+		var end: Vector2 = tip - dir * 12 + side * i * 13
+		draw_line(tip, end, INK, 9, true)
+		draw_line(tip, end, tint, 4, true)
+	var at := mid + Vector2(0, 119)
+	_text(at, "SIDESTEP", 16, BONE, 1)
+	_slant(at.x - 61, at.y + 6, 122, 6, INK)
+	_slant(at.x - 60 * fill, at.y + 7, 120 * fill, 4, tint)
+
 func _draw_invasion() -> void:
 	var inv = game.invasion
 	if not inv.active or (is_instance_valid(inv.chart) and inv.chart.open):
 		return
 	var middle := size.x * 0.5
-	_slab(Rect2(middle - 150, 10, 300, 54), Color(ACID, 0.7), 10.0)
-	_text(Vector2(middle, 38), "WAVE %d" % maxi(1, inv.wave), 28, BONE, 1, digits)
+	var stampede: bool = inv.stampede() and inv.phase == "fight"
+	var title := "WAVE %d   /   STAMPEDE" % inv.wave if stampede else "WAVE %d" % maxi(1, inv.wave)
+	if inv.hogs() and not inv.down:
+		_draw_charge(inv.charger)
+	var accent := RUST if inv.hogs() else ACID
+	var lettering := IVORY if inv.hogs() else BONE
+	_slab(Rect2(middle - 150, 10, 300, 54), Color(BLOOD if stampede else accent, 0.85 if inv.hogs() else 0.7), 10.0)
+	_text(Vector2(middle, 38), title, 22 if stampede else 28, HURT if stampede else lettering, 1, digits)
 	var left: int = inv.alive_count() + inv.to_spawn
 	var line := "%d %s%s LEFT" % [left, "HOG" if inv.hogs() else "ALIEN", "" if left == 1 else "S"] if inv.phase == "fight" else ("FIRST WAVE IN %d" % ceili(inv.phase_left) if inv.phase == "ready" else "NEXT WAVE IN %d    —    ENTER WHEN READY" % ceili(inv.phase_left))
 	if inv.phase == "break" and game.mp.connected():
 		var said: Vector2i = inv.Rally.tally(game, inv.readied)
 		line += "  %d/%d" % [said.x, said.y]
 	_text(Vector2(middle, 58), line, 13, Color(BONE, 0.8), 1)
-	_text(Vector2(middle - 160, 38), "KILLS %d" % inv.kills, 15, ACID, 2)
+	_text(Vector2(middle - 160, 38), "KILLS %d" % inv.kills, 15, IVORY if inv.hogs() else ACID, 2)
 	_text(Vector2(middle + 160, 38), "DOWNS %d" % inv.deaths, 15, HURT)
 	if not inv.down and (is_instance_valid(inv.shooter) or inv.net_lock > 0.0):
 		_text(Vector2(middle, size.y * 0.36), "DRONE LOCK   /   MOVE", 21, HURT, 1, words)
@@ -541,7 +674,7 @@ func _draw_invasion() -> void:
 			else:
 				bearing = "BEHIND" if offset.z > 0 else "AHEAD"
 		if nearest < INF:
-			_text(Vector2(middle, 83), "%s   /   %d M" % [bearing, roundi(nearest)], 16, ACID, 1)
+			_text(Vector2(middle, 83), "%s   /   %d M" % [bearing, roundi(nearest)], 16, IVORY if inv.hogs() else ACID, 1)
 	if inv.down:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.35, 0.0, 0.02, 0.35))
 		_text(Vector2(middle, size.y * 0.42), "YOU ARE DOWN", 40, BLOOD, 1, words)

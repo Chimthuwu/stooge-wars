@@ -1510,10 +1510,19 @@ func _update_orbs(delta: float, chest: Vector3) -> void:
 		node.position = finish
 		node.rotate_y(delta * 9.0)
 		orb.life -= delta
-		var near: bool = Geometry3D.get_closest_point_to_segment(chest, start, finish).distance_to(chest) < orb.reach
+		var space := get_world_3d().direct_space_state
 		var query := PhysicsRayQueryParameters3D.create(start, finish, 1, [game.player.get_rid()])
-		var blocked := not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
-		if near or blocked or orb.life <= 0.0:
+		var wall := space.intersect_ray(query)
+		# Sweep only as far as the first wall. Check sideways reach too, so
+		# a shot skimming the other side of thin cover can't tag the player.
+		var stop: Vector3 = wall.get("position", finish)
+		var closest := Geometry3D.get_closest_point_to_segment(chest, start, stop)
+		var near: bool = closest.distance_to(chest) < orb.reach
+		if near and not closest.is_equal_approx(chest):
+			query.from = closest.move_toward(start, 0.005)
+			query.to = chest
+			near = space.intersect_ray(query).is_empty()
+		if near or not wall.is_empty() or orb.life <= 0.0:
 			node.queue_free()
 			orbs.remove_at(i)
 			if near:
@@ -1521,7 +1530,9 @@ func _update_orbs(delta: float, chest: Vector3) -> void:
 
 # Flak pellets bounce instead of bursting, so they are caught here.
 func _catch_pellets() -> void:
-	var monkeys: Array = get_tree().get_nodes_in_group("sky_creatures") if not game.flak_pellets.is_empty() else []
+	if game.flak_pellets.is_empty():
+		return
+	var monkeys := get_tree().get_nodes_in_group("sky_creatures")
 	for pellet in game.flak_pellets:
 		if pellet.life <= 0.0:
 			continue
@@ -1536,16 +1547,20 @@ func _catch_pellets() -> void:
 				pellet.life = 0.0
 				monkey.die()
 
+# Later weapons without their own bite value deal one standard bite.
+const BITES := [1.25, 1.0, 1.0, 7.0, 0.9, 9.0, 0.7, 3.0, 8.0, 14.0]
+
 # A shot landing at `at`. Rifle 1, laser 0.9 a bite, sniper 7, rocket 6 (half at the edge of its blast).
 func splash(at: Vector3, radius: float) -> void:
 	var rocket := radius > 2.0
 	var reach := radius if rocket else 0.35
+	var bite: float = BITES[game.selected_weapon] if game.selected_weapon >= 0 and game.selected_weapon < BITES.size() else 1.0
 	for entry in alive.duplicate():
 		var gap: float = entry.node.position.distance_to(at) - entry.kind.size
 		for spot in entry.get("spots", []):
 			gap = minf(gap, (spot as Vector3).distance_to(at) - 0.3)   # any plate of a centipede counts
 		if gap < reach:
-			var damage: float = (6.0 if gap < 1.5 else 3.0) if rocket else [1.25, 1.0, 1.0, 7.0, 0.9, 9.0, 0.7, 3.0, 8.0, 14.0][game.selected_weapon]
+			var damage: float = (6.0 if gap < 1.5 else 3.0) if rocket else bite
 			_damage(entry, damage)
 
 func _damage(entry: Dictionary, amount: float) -> void:

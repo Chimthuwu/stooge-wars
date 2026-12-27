@@ -72,6 +72,7 @@ void vertex() {
 	body = INSTANCE_CUSTOM;
 	deck_uv = VERTEX.xz;
 	vec3 point = VERTEX;
+	vec3 drawn = VERTEX;
 	// Each look is a push away from the plain shape, scaled by its weight, so a change of
 	// biome slides from one skyline to the next instead of snapping.
 	leafy = 0.0;
@@ -90,15 +91,22 @@ void vertex() {
 				up = min(d / tall, 0.45);
 				m = 1.45 * (1.0 + 0.3 * exp(-d / 45.0));
 			} else if (hv > 0.7) {
+				// Keep joined faces together by using the same seed at shared
+				// corners. Uneven boughs break up rows of identical crowns.
+				vec2 seed = MODEL_MATRIX[3].xz * 0.13;
+				float reach = hash(seed + VERTEX.xz * 4.0);
 				float d = (1.0 - hv) / 0.12 * 24.0;
-				up = max(1.0 - d / tall, 0.55);
-				m = mix(1.5, 2.7, smoothstep(0.0, 8.0, d)) * mix(1.0, 0.54, smoothstep(14.0, 24.0, d)) ;
+				up = max(1.0 - d * (0.85 + 0.5 * reach) / tall, 0.55);
+				float spread = 2.05 + 0.55 * hash(seed) + 0.62 * reach;
+				m = mix(1.35 + reach * 0.4, spread, smoothstep(0.0, 11.0, d));
+				m = mix(m, 1.45, smoothstep(12.0, 24.0, d));
 				leafy = 1.0 - smoothstep(18.0, 26.0, d);
 			}
 			float edge = max(abs(VERTEX.x), abs(VERTEX.z));
 			vec2 round_xz = length(VERTEX.xz) > 0.0001 ? normalize(VERTEX.xz) * edge * m : vec2(0.0);
 			vec3 tree = vec3(round_xz.x, up - 0.5, round_xz.y);
 			point = mix(VERTEX, tree, mixes.x);
+			drawn = point;
 		} else if (body.a < 0.5) {
 			vec3 trunk = VERTEX;
 			float height = clamp(VERTEX.y + 0.5, 0.0, 1.0);
@@ -133,7 +141,10 @@ void vertex() {
 	// and chunks still being built) the real one must win the depth test, or the two fight and
 	// the wall flickers between their looks. Slide every point back along its own line of sight:
 	// it lands on the same pixel, only deeper, so nothing moves on screen.
-	vec3 ray = real_at - CAMERA_POSITION_WORLD;
+	// Apply the crown to the silhouette itself, keeping the streaming cut
+	// in the original tower coordinates and the depth bias on the drawn ray.
+	VERTEX = drawn;
+	vec3 ray = (MODEL_MATRIX * vec4(drawn, 1.0)).xyz - CAMERA_POSITION_WORLD;
 	float away = max(length(ray), 0.001);
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * (ray / away) * (0.7 + away * 0.012);
 }
@@ -146,8 +157,16 @@ void fragment() {
 		discard;
 	}
 	vec3 silhouette = body.rgb;
-	silhouette = mix(silhouette, vec3(0.30, 0.20, 0.12), 0.85 * mixes.x);
-	silhouette = mix(silhouette, mix(vec3(0.12, 0.34, 0.07), vec3(0.32, 0.27, 0.08), step(0.7, hash(floor(at.xz * 0.07)))), leafy * mixes.x);
+	if (mixes.x > 0.001) {
+		// Deep, cool undersides keep bright paths legible across the canopy.
+		float sun = smoothstep(0.0, 18.0, 18.0 + high - size.y * 0.5);
+		float patch = hash(floor(at.xz * 0.22 + at.y * 0.13));
+		vec3 leaf = mix(vec3(0.045, 0.135, 0.080), vec3(0.17, 0.295, 0.078), sun * (0.48 + 0.52 * patch));
+		vec3 bark = mix(body.rgb, vec3(0.235, 0.155, 0.105), 0.90);
+		vec3 forest = mix(bark, leaf, leafy);
+		forest = mix(forest, vec3(0.12, 0.18, 0.165), 0.66 * smoothstep(90.0, 540.0, dist));
+		silhouette = mix(silhouette, forest, mixes.x);
+	}
 	if (mixes.y > 0.001) {
 		float stripe = step(0.5, fract(at.y * 0.025 + body.b));
 		silhouette = mix(silhouette, mix(vec3(0.14, 0.07, 0.13), vec3(0.07, 0.06, 0.08), stripe), 0.6 * mixes.y);

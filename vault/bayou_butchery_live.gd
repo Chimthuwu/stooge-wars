@@ -9,6 +9,19 @@ var flies: CPUParticles3D
 var squeal_in := 6.0
 var rng := RandomNumberGenerator.new()
 var squeals: Array = []
+const Builder := preload("res://arena_builder.gd")
+const Site := preload("res://arena_site.gd")
+const Forecast := preload("res://weather/forecast.gd")
+var hunt: Node3D
+var hunt_air: Environment
+var previous_air: Environment
+var pickup_tags := {}
+var yoke: Node3D
+var bell: AudioStreamPlayer3D
+var toll_wave := 0
+var toll_age := 0.0
+var doubled := false
+var alarm := 0.0
 
 static func grade() -> Dictionary:
 	return {"horizon": Color("56634f"), "sky": Color("070c0b"), "identity": 1.0, "ambient": Color("8ca08a"), "fog": Color("2b382d"),
@@ -94,7 +107,7 @@ func lamp(p: Vector3, tint: Color, radius: float, power: float, flicker := 0.0):
 	glow.modulate = Color(tint, 0.42)
 	glow.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(glow)
-	lamps.append([light, glow, light.light_energy, flicker, rng.randf() * 20.0])
+	lamps.append([light, glow, light.light_energy, flicker, rng.randf() * 20.0, tint])
 
 # Low sheets of mist that drift over the water.
 func _fog_banks():
@@ -213,14 +226,198 @@ func _radio(at: Vector3):
 	wave.loop_end = wave.data.size() / 2
 	_speaker(wave, at, 4.0, 38.0, -10.0).play()
 
+# Matches can reuse a built arena. Keep this dressing outside its collision,
+# baked paths and ordinary weather, and hand the camera back on stop.
+func set_hunt(on: bool) -> void:
+	if on:
+		if hunt and hunt.visible:
+			return
+		if not hunt:
+			hunt = Node3D.new()
+			hunt.name = "Supper"
+			add_child(hunt)
+			var site := Site.new()
+			site.root = hunt
+			var kit := preload("res://vault/bayou_kit.gd").new()
+			preload("res://vault/bayou_poopies.gd").supper(site, kit)
+			_rail(site, kit, Vector3(-10, 0, -67), PI / 2)
+			_rail(site, kit, Vector3(0, 0, -39), 0.0)
+			_rail(site, kit, Vector3(21, 0, 40), -PI / 2)
+			# Broken drag marks on the gravel, ending in pools under the rail.
+			for road: Vector3 in [Vector3(0, 0.025, -50), Vector3(-54, 0.025, -32), Vector3(52, 0.025, -46)]:
+				for i in 19:
+					var trail := Vector3(1.25 * sin(i * 0.34), 0, i * 0.64)
+					kit.stain(site, road + trail, 0.8 + i * 0.045, i)
+			for i in 7:
+				kit.stain(site, Vector3(-0.35 - 0.44 * i, 0.025, -67.4 - i * 0.41), 1.2, i)
+			Site.join_static(hunt, 90.0, false)
+			_hang_bell()
+		hunt.visible = true
+		# Near the rally, several labels cross the same sight line. Keep
+		# the coloured pedestals and bring their text closer to the guns.
+		for pickup in game.pickup_nodes:
+			for tag in pickup.get_children():
+				if tag is Label3D:
+					pickup_tags[tag] = [tag.pixel_size, tag.position.y, tag.modulate]
+					tag.pixel_size *= 0.68
+					tag.position.y -= 0.22
+					tag.modulate = tag.modulate.lerp(Color("ffe1bb"), 0.62)
+		previous_air = game.camera.environment
+		hunt_air = game.world_environment.environment.duplicate()
+		hunt_air.ambient_light_color = Color("79929b")
+		hunt_air.ambient_light_energy = 0.66
+		hunt_air.fog_light_color = Color("304147")
+		hunt_air.fog_sky_affect = 0.32
+		hunt_air.fog_density = 0.026
+		hunt_air.adjustment_saturation = 0.76
+		hunt_air.adjustment_contrast = 1.07
+		_hunt_weather()
+	elif hunt and hunt.visible:
+		hunt.visible = false
+		for tag in pickup_tags:
+			if is_instance_valid(tag):
+				var saved: Array = pickup_tags[tag]
+				tag.pixel_size = saved[0]
+				tag.position.y = saved[1]
+				tag.modulate = saved[2]
+		pickup_tags.clear()
+		game.camera.environment = previous_air
+		hunt_air = null
+		alarm = 0.0
+		toll_wave = 0
+		yoke.rotation.z = 0.0
+		if bell:
+			bell.stop()
+		for entry: Array in lamps:
+			entry[0].light_color = entry[5]
+			entry[0].light_energy = entry[2]
+			entry[1].modulate = Color(entry[5], 0.42)
+
+func _hunt_weather() -> void:
+	var air := previous_air if game.mp.env_weather == Forecast.SHADOW else hunt_air
+	if game.camera.environment != air:
+		game.camera.environment = air
+
+# The road out of the trailer camp and the two approaches to the restaurant.
+# Hang the sides at the edges, out of the way of traffic and the rifle sight.
+func _rail(s, kit, at: Vector3, yaw: float) -> void:
+	var rail := Node3D.new()
+	rail.position = at
+	rail.rotation.y = yaw
+	hunt.add_child(rail)
+	s.root = rail
+	var wood: StandardMaterial3D = kit.planks(s)
+	var iron: StandardMaterial3D = kit.rust(s)
+	for side in [-1.0, 1.0]:
+		Builder.add_detail(rail, "Post", Vector3(5.3 * side, 2.4, 0), Vector3(0.22, 7, 0.24), wood)
+		Builder.add_detail(rail, "Brace", Vector3(4.55 * side, 4.76, 0), Vector3(0.16, 2.2, 0.14), wood, Vector3(0, 0, side * 0.78))
+	Builder.add_detail(rail, "Rail", Vector3(0, 5.54, 0), Vector3(11.7, 0.25, 0.26), iron)
+	for x: float in [-4.0, -2.85, -1.2, 1.6, 2.64, 3.76]:
+		var drop := 0.95 + 0.53 * sin(x * 3.0 + at.z)
+		Builder.add_detail_cylinder(rail, "Chain", Vector3(x, 5.45 - drop * 0.5, 0), 0.026, 0.026, drop, iron)
+		if absf(x) > 2.0:
+			kit.carcass(s, Vector3(x, 5.45 - drop, 0), 1.06 + 0.18 * cos(x + at.x))
+		else:
+			Builder.add_detail(rail, "Hook", Vector3(x + 0.07, 5.45 - drop, 0), Vector3(0.24, 0.05, 0.06), iron, Vector3(0, 0, 0.45))
+	var bulb := Vector3(0, 5.14, 0)
+	Builder.add_detail_cylinder(rail, "Shade", bulb + Vector3.UP * 0.16, 0.14, 0.44, 0.26, iron)
+	Builder.add_detail_cylinder(rail, "Bulb", bulb, 0.12, 0.09, 0.26, kit.glow(s, Color("ff5526"), 4.0))
+	var light := OmniLight3D.new()
+	light.light_color = Color("ff391c")
+	light.light_energy = 5.6
+	light.omni_range = 11.0
+	light.omni_attenuation = 0.75
+	light.position = bulb + Vector3(0, -0.6, 1.1)
+	rail.add_child(light)
+	var bloom := Sprite3D.new()
+	bloom.texture = halo
+	bloom.position = bulb
+	bloom.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	bloom.modulate = Color(1.0, 0.12, 0.03, 0.75)
+	bloom.pixel_size = 0.12
+	rail.add_child(bloom)
+	s.root = hunt
+
+# Mounted outside the parapet, above the door. All the metal swings
+# from one pivot. No collision or grapple surface in the doorway.
+func _hang_bell() -> void:
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color("372221")
+	iron.metallic = 0.52
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color("c58b47")
+	brass.metallic = 0.61
+	brass.roughness = 0.38
+	yoke = Node3D.new()
+	yoke.position = Vector3(-1.0, 5.24, 7.2)
+	hunt.add_child(yoke)
+	Builder.add_detail(hunt, "Bracket", yoke.position - Vector3(0, 0, 0.55), Vector3(0.21, 0.20, 1.5), iron)
+	Builder.add_detail_cylinder(yoke, "Stem", Vector3.DOWN * 0.22, 0.09, 0.09, 0.44, iron)
+	Builder.add_detail_cylinder(yoke, "Shoulder", Vector3.DOWN * 0.40, 0.18, 0.36, 0.2, brass)
+	Builder.add_detail_cylinder(yoke, "Bell", Vector3.DOWN * 0.80, 0.36, 0.46, 0.6, brass)
+	Builder.add_detail_cylinder(yoke, "Lip", Vector3.DOWN * 1.21, 0.46, 0.66, 0.22, brass)
+	Builder.add_detail_cylinder(yoke, "Mouth", Vector3.DOWN * 1.33, 0.66, 0.64, 0.04, iron)
+	Builder.add_detail_cylinder(yoke, "Clapper", Vector3.DOWN * 1.45, 0.09, 0.14, 0.25, iron)
+	for part in yoke.get_children():
+		part.visibility_range_end = 85.0
+
+# A cracked iron bell over the restaurant. Inharmonic partials beat
+# against each other after the short clapper impact. One cached effect.
+static var clang: AudioStreamWAV
+
+func _supper(delta: float) -> void:
+	var inv = game.invasion
+	if not inv or not inv.active or not inv.hogs() or inv.phase != "fight":
+		toll_wave = 0
+		alarm = 0.0
+		if yoke:
+			yoke.rotation.z = 0.0
+		if bell and bell.playing:
+			bell.stop()
+		return
+	if game.game_state != "playing":
+		return
+	if toll_wave != inv.wave:
+		if not bell:
+			if clang == null:
+				clang = _wave(3.6, func(t: float):
+					var a := TAU * t
+					var iron := sin(a * 119.0) * 0.28 + sin(a * 122.2) * 0.22 + sin(a * 286.0) * 0.22
+					var crack := sin(a * 746.0) * 0.17 + sin(a * 1361.0) * 0.14 + sin(a * 2033.0) * 0.16
+					return (iron * exp(-1.6 * t) + crack * exp(-5.5 * t)) * minf(1.0, t * 500.0))
+			bell = _speaker(clang, yoke.position, 60.0, 240.0, -4.0)
+			bell.bus = "SFX"
+		toll_wave = inv.wave
+		toll_age = 0.0
+		doubled = false
+		bell.play()
+	toll_age += delta
+	var stampede: bool = inv.stampede()
+	if stampede and not doubled and toll_age >= 1.35:
+		doubled = true
+		bell.play()
+	var age := toll_age - (1.35 if doubled else 0.0)
+	yoke.rotation.z = 0.94 * sin(age * 9.0) * exp(-age * 1.25)
+	# A slow surge through the lamps. Leave enough light to pick a route.
+	alarm = maxf(0.28 if stampede else 0.0, smoothstep(0.0, 0.22, age) * (1.0 - smoothstep(0.55, 4.0, age)))
+
 func _process(delta):
 	super(delta)
+	var hunting := hunt != null and hunt.visible
+	var last_alarm := alarm
+	if hunting:
+		_hunt_weather()
+		_supper(delta)
 	for entry: Array in lamps:
-		if entry[3] > 0.0:
+		if hunting and (last_alarm != alarm or entry[0].light_color == entry[5]):
+			var tint: Color = entry[5].lerp(Color("ff481d"), 0.38 + alarm * 0.58)
+			entry[0].light_color = tint
+			entry[1].modulate = Color(tint, 0.42)
+		if entry[3] > 0.0 or alarm > 0.0 or last_alarm > 0.0:
 			var t: float = elapsed + entry[4]
 			var dip: float = 1.0 - entry[3] * maxf(0.0, sin(t * 13.0) * sin(t * 3.7) * sin(t * 0.9) * 3.0)
-			entry[0].light_energy = entry[2] * clampf(dip, 0.08, 1.0)
-			entry[1].modulate.a = 0.42 * clampf(dip, 0.1, 1.0)
+			entry[0].light_energy = entry[2] * clampf(dip, 0.08, 1.0) * (1.0 + alarm * 0.58)
+			entry[1].modulate.a = (0.42 + alarm * 0.31) * clampf(dip, 0.1, 1.0)
 	for bank: Array in banks:
 		bank[0].position.x = bank[1] + sin(elapsed * 0.07 + bank[2]) * 9.0
 	var camera := get_viewport().get_camera_3d()

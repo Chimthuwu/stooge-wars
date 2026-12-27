@@ -21,6 +21,7 @@ const RETURN := 30.0          # a hijacked highway car is back in the timetable 
 var world
 var drivable: Array = []
 var hint_wait := 0.0
+var hint := ""
 
 class Drive extends CharacterBody3D:
 	var truck := false
@@ -200,7 +201,8 @@ func _make_drive(at: Vector3, facing: float, truck: bool, colour: Color) -> Driv
 func _park(at: Vector3, facing: float, truck: bool, tint: int) -> void:
 	var car := _make_drive(at, facing, truck, (TRUCK_COLOURS if truck else CAR_COLOURS)[tint])
 	var label := Label3D.new()
-	label.text = "E  —  DRIVE"
+	label.text = "TRUCK" if truck else "CAR"
+	label.visibility_range_end = 50.0
 	label.font_size = 56
 	label.pixel_size = 0.012
 	label.modulate = Color(1.0, 0.85, 0.25)
@@ -223,17 +225,26 @@ func _physics_process(delta: float) -> void:
 				car.coast(delta)
 
 func _hint(delta: float) -> void:
-	hint_wait -= delta
-	if hint_wait > 0.0 or world.game.driving != null or world.game.game_state != "playing" or world.highways == null:
+	var game = world.game
+	if game.driving or game.game_state != "playing" or game.mp.connected():
+		hint = ""
+		hint_wait = 0.0
 		return
-	hint_wait = 0.25
-	var car: Dictionary = world.highways.near(world.game.player.global_position, REACH)
-	if not car.is_empty():
-		world.game._feedback("E  —  HIJACK THE %s" % ["CAR", "LORRY", "BUS"][int(car.kind)], 0.4, 1)
+	hint_wait -= delta
+	if hint_wait > 0.0:
+		return
+	hint_wait = 0.10
+	hint = ""
+	var at: Vector3 = game.player.global_position
+	var parked = _parked_near(at)
+	if parked:
+		hint = "[%s]  DRIVE %s" % [game.settings.key_name("use"), "TRUCK" if parked.truck else "CAR"]
+	elif world.highways:
+		var car: Dictionary = world.highways.near(at, REACH)
+		if not car.is_empty():
+			hint = "[%s]  HIJACK %s" % [game.settings.key_name("use"), ["CAR", "LORRY", "BUS"][int(car.kind)]]
 
-# The nearest car or truck the player can take: a parked or abandoned Drive, or a highway car,
-# which is turned into a Drive where it is, moving as it was.
-func nearest(at: Vector3):
+func _parked_near(at: Vector3):
 	var best = null
 	var best_d := REACH + 1.5
 	for car in drivable:
@@ -242,6 +253,11 @@ func nearest(at: Vector3):
 			if d < best_d:
 				best = car
 				best_d = d
+	return best
+
+# A parked or abandoned vehicle takes priority over passing traffic.
+func nearest(at: Vector3):
+	var best = _parked_near(at)
 	if best == null and world.highways:
 		var taken: Dictionary = world.highways.take_near(at, REACH, RETURN)
 		if not taken.is_empty():

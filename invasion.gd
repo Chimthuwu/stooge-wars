@@ -112,6 +112,9 @@ var net_id_of := {}        # alien (host) -> id sent in the bundle
 var by_net_id := {}        # id -> alien (client mirror)
 var net_wait := 0.0        # bundle cadence on the host
 var net_lock := 0.0        # client: a drone is locked on ME (HUD warning)
+var charger: InvasionAlien
+var charge_wait := 0.0
+var bayou: Node
 var announced_wave := 0    # client: to announce waves the host started before I joined
 var seen_dead := {}        # client: net ids whose death I have already played
 
@@ -135,7 +138,11 @@ func begin() -> void:
 	loot = Loot.new(game)
 	armoury = Armoury.new(game)
 	supplied = 0
-	if hogs(): HogFolk.prepare(self)
+	if hogs():
+		HogFolk.prepare(self)
+		bayou = game.arena_root.find_child("Live", true, false)
+		if bayou and bayou.has_method("set_hunt"):
+			bayou.set_hunt(true)
 	no_spot = 0
 	field_left = 0.0
 	grace = 0.0
@@ -158,11 +165,14 @@ func begin() -> void:
 		chart.setup(self)
 	if is_instance_valid(game.hud_ui):
 		game.hud_ui.announce("HOGPOCALYPSE NOW!" if hogs() else "ALIEN INVASION", true)
-	game._feedback("SOMEBODY RANG THE SUPPER BELL — HOLD OUT" if hogs() else "THEY ARE COMING — HOLD OUT", 3.0, 3)
+	game._feedback("THE BELL CALLS THEM TO FEED" if hogs() else "THEY ARE COMING — HOLD OUT", 3.0, 3)
 
 # Bayou Butchery sends hogs and hogfolk instead of aliens.
 func hogs() -> bool:
 	return game.arena_choice == MapCatalog.BAYOU
+
+func stampede() -> bool:
+	return hogs() and HogFolk.stampede(wave)
 
 func kind_of(name: String) -> Dictionary:
 	return HogFolk.info(name) if HogFolk.KINDS.has(name) else KINDS[name]
@@ -210,6 +220,9 @@ func map_supplies() -> Array:
 	return loot.lying.map(func(drop): return drop.node) if loot and phase == "break" else []
 
 func stop() -> void:
+	if is_instance_valid(bayou) and bayou.has_method("set_hunt"):
+		bayou.set_hunt(false)
+	bayou = null
 	if is_instance_valid(chart):
 		chart.queue_free()
 	chart = null
@@ -217,6 +230,9 @@ func stop() -> void:
 	if armoury: armoury.clear()
 	loot = null
 	active = false
+	charger = null
+	charge_wait = 0.0
+	_bitten = 0
 	shooter = null
 	shot_wait = 0.0
 	if down:
@@ -453,12 +469,13 @@ func next_hop(at: Vector3, target_id: int = 0) -> Vector3:
 
 func can_see(from: Vector3, to: Vector3) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(from, to + Vector3.UP * 0.8, 1)
-	query.exclude = [game.player.get_rid()]
+	var skip: Array[RID] = [game.player.get_rid()]
 	# Nobody's fighter body may shadow the sight line, theirs least of all.
 	for id in game.mp.peers:
 		var body = game.mp.peers[id].get("body")
 		if body != null and is_instance_valid(body):
-			query.exclude.append(body.get_rid())
+			skip.append(body.get_rid())
+	query.exclude = skip
 	return game.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 func alive_count() -> int:
@@ -478,7 +495,9 @@ func tick(delta: float) -> void:
 	# You start with the glaive and the laser already, so they are not laid out.
 	if armoury: armoury.tick(rally, ["glaive", "laser"], [])
 	if is_instance_valid(chart): chart.tick(delta)
-	if hogs(): HogFolk.chatter(self, delta)
+	if hogs():
+		charge_wait = maxf(0.0, charge_wait - delta)
+		HogFolk.chatter(self, delta)
 	if phase == "break" and supplied != wave:
 		supplied = wave
 		_resupply()
@@ -528,7 +547,7 @@ func tick(delta: float) -> void:
 			to_spawn += 1
 			continue
 		# Those further off take their turn every second, third or fourth tick and coast between.
-		var share := 1 if not alien.alive or alien.mounted or alien.mode == "attack" or alien.far < 10.0 else 2 if alien.far < 20.0 else 3 if alien.far < 36.0 else 4
+		var share := 1 if not alien.alive or alien.mounted or alien.mode == "attack" or (alien.charge and alien.charge.stage) or alien.far < 10.0 else 2 if alien.far < 20.0 else 3 if alien.far < 36.0 else 4
 		if share > 1 and (_turn + alien.get_index()) % share != 0:
 			alien.coast(delta)
 		else:
@@ -645,7 +664,7 @@ func _start_wave() -> void:
 	saddled = false
 	wave_mix = roster.wave(wave, to_spawn)
 	if is_instance_valid(game.hud_ui):
-		game.hud_ui.announce("WAVE %d" % wave, true)
+		game.hud_ui.announce("DODGE THE TUSKS" if stampede() else "WAVE %d" % wave, true)
 	game._play_cue("growl")
 
 # How many are playing, for the size of the swarm: this machine and everyone in the match, down or not.
@@ -948,8 +967,12 @@ func _bundle() -> Dictionary:
 			flags |= 2
 		if alien.mounted:
 			flags |= 4
-		list.append([int(net_id_of.get(alien, 0)), str(alien.kind.id), _packed3(alien.global_position),
-			snappedf(alien.rotation.y, 0.05), flags])
+		var row := [int(net_id_of.get(alien, 0)), str(alien.kind.id), _packed3(alien.global_position),
+			snappedf(alien.rotation.y, 0.05), flags]
+		if alien.charge and alien.charge.stage:
+			row[4] |= alien.charge.stage
+			row.append(alien.charge.victim)
+		list.append(row)
 	return {"t": "ia", "w": wave, "p": phase, "pl": snappedf(phase_left, 0.1), "ts": to_spawn,
 		"k": kills, "l": list}
 
@@ -957,13 +980,13 @@ func _bundle() -> Dictionary:
 func net_apply(m: Dictionary, stamp_ms: int) -> void:
 	if not active:
 		return
-	var new_wave := maxi(1, int(m.get("w", wave)))
+	var new_wave := maxi(0 if m.get("p") == "ready" else 1, int(m.get("w", wave)))
 	if new_wave != wave:
 		wave = new_wave
 		best_wave = maxi(best_wave, wave)
 		if announced_wave != wave and is_instance_valid(game.hud_ui):
 			announced_wave = wave
-			game.hud_ui.announce("WAVE %d" % wave, true)
+			game.hud_ui.announce("DODGE THE TUSKS" if stampede() else "WAVE %d" % wave, true)
 			game._play_cue("growl")
 	var new_phase := str(m.get("p", phase))
 	if new_phase != phase:
@@ -992,6 +1015,8 @@ func net_apply(m: Dictionary, stamp_ms: int) -> void:
 		alien.net_yaw = float(entry[3])
 		var flags := int(entry[4])
 		alien.net_flags = flags
+		if alien.charge and entry.size() > 5:
+			alien.charge.victim = int(entry[5])
 		if (flags & 2) and not seen_dead.has(id):
 			seen_dead[id] = true
 			alien.net_die()

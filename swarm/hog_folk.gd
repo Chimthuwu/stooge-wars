@@ -89,6 +89,9 @@ static func fit(kind: Dictionary) -> void:
 	kind.clips = clips
 
 ## The same call the alien roster answers: which kinds make up wave `number` of `count`.
+static func stampede(number: int) -> bool:
+	return number > 0 and number % 3 == 0
+
 func wave(number: int, count: int) -> Array:
 	var out := []
 	var butchers := mini(maxi(0, number - 2), count / 8)
@@ -100,6 +103,11 @@ func wave(number: int, count: int) -> Array:
 	# Riders from wave 2; each brings its own steed on top of the count. One armoured pair from wave 5.
 	for i in mini(maxi(0, number - 1), maxi(1, count / 8)):
 		out.append("hog_boss_rider" if number >= 5 and i == 0 else "hog_lantern" if i % 3 == 2 else "hog_raider")
+	# Stampedes trade foot soldiers for boars inside the normal wave budget.
+	if stampede(number) and out.size() < count:
+		out.append("hog_tusker")
+		while out.size() < count:
+			out.append("hog_squealer" if out.size() % 4 == 0 else "hog_feral")
 	var turn := 0
 	while out.size() < count:
 		out.append(["hog_walker", "hog_feral", "hog_walker", "hog_feral", "hog_squealer" if number > 1 else "hog_walker"][turn % 5])
