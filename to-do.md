@@ -623,3 +623,49 @@ Lifts removed and a real climb to the moon; weapon pickups and the sniper; the n
 small platform number; the portal module; more creatures; underground and hell to -1000;
 Mars to Osis; the enemy ladder and 8 bosses; a frame-rate pass; shared creatures and bosses
 in multiplayer; checkpointed arena/world visuals; and the uncommitted biome ground/backdrop follow-up.
+
+## Owner feedback pass, 28 December (the Gemini export: Zombie-Hogpocalypse-Redesign)
+
+From the owner's playtest, recorded in `C:\Users\Serge\Desktop\Zombie-Hogpocalypse-Redesign-Google-Gemini.md`
+with three evidence screenshots. What was done this pass, all checked headless (surface_check 163,
+invasion_check 22, gore_check 13, hog_check 30, menu_check 142, stampede_check 17, pickup_check 40,
+first_play_check 20 - all passing):
+
+- **Invasion gore.** `_gore()` in `invasion_alien.gd` only let hogs bleed - the hog_ prefix gate is
+  gone, so every alien bleeds, spurts, drips and leaves a pool now (the owner's ask overrides the
+  old "aliens do not bleed" idea).
+- **The green crap (invasion).** The Invasion's surface variant painted glowing green veins over
+  every material (`alien` uniform in surface.gdshader) plus glossy green ALIEN residue decals. The
+  owner hated it ("what the fuck is that"). Removed entirely: the shader uniform and vein block, the
+  alien wiring in `surface.gd`, the invasion decal layer in `decals.gd`, and the alien assertions in
+  `tools/surface_check.gd`. The zombie decay variant is untouched.
+- **Grapple hard-locked in invasion.** `_grapple_switched()` excluded invasion, which forced grapple
+  permanently on with no toggle. Now a solo invasion follows the switch, and the invasion page has
+  GRAPPLE and DIFFICULTY rows (`game.settings.invasion_difficulty`, saved; `_start_invasion` applies
+  it). Rooms and zombie mode keep the map's own, as before.
+- **Roof ledge-spill.** An enemy wedged above its prey (rooftop rail between) hops twice, then
+  vaults over the edge towards the player and takes the fall: new `_fall_hurt()` in
+  `invasion_alien.gd`, scaled down for heavy/tall kinds (brutes shrug, spiders splat).
+- **No more conga line.** Each alien now has its own `flank` side-bias (bearing off the direct line,
+  easing back within ~14 m of striking range) and a per-alien pace jitter (0.9-1.1x), so packs fan
+  out instead of queueing single-file behind one another.
+- **Pickup tags shrunk forever after a Bayou hunt.** `set_hunt(false)` restored the shifted labels,
+  but `_update_pickups` bobbled them straight back from an origin captured mid-hunt. Labels are no
+  longer spun or bobbed (they are read, not admired), so the restore sticks. Found by the new
+  stampede_check's "pickup size, position and colour restored" failing.
+
+**Not a bug (checked, leave alone):** "the lights come on when the wave starts" is Fogbound's own
+ferry-terminal lamp cycle - lamps flip warm every 30 s (`vault/fogbound_live.gd`, `int(t/30.0)%2`),
+and shadow fog blooms the halos so the flip is loud. It coincides with wave timing by chance. The
+owner thought it was "kind of cool"; no change made.
+
+**Next: the big merge (multi-session, the owner's explicit direction).** One world named
+**Zombie Hogpocalypse** replacing the separate Hogpocalypse (Bayou) and Zombie Apocalypse modes:
+- Fogbound as the small suburban base town inside a larger world.
+- A "mainish city" zone between Fogbound and the swamplands.
+- Bayou Butchery relocated far out in the swamplands as the deep-end destination.
+- Zombie variety from the owner's notes: mostly docile shamblers at several speeds, but occasionally
+  one fast "kid" zombie inside a group, or a huge buff mini-boss about twice player height (the
+  invasion's sprinter/brute roster and HogFolk variants are the material to build from).
+- Enemies must stay unpredictable in the merged mode: keep the flanking/pacing spread, extend it to
+  the zombie director.

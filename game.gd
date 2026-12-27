@@ -151,9 +151,11 @@ var hook_ready := false
 var hook_recovery := HOOK_RECOVERY
 var weapon_power := 1.0            # Journey: raised by each eye you give your weapon
 var grapple_unlocked := true   # open worlds can hold it back (Crawling Out of Hell, until platform 0)
+const GLIDE_HOLD_TIME := 0.15
 var glide_hold_time := 0.0
 var glide_used := 0.0
 var sky_world
+const CITY_EXIT_SPEED := 9.0
 var driving = null
 var gliding := false
 var mantle_cooldown_left := 0.0
@@ -195,7 +197,6 @@ var rocket_value: Label
 var flak_value: Label
 var screen
 var muzzle_flash: Control
-var hitmarker: Control
 
 # 3D Viewmodels & Procedural Animation Rig
 var viewmodel_container: Node3D
@@ -573,11 +574,10 @@ func _process(delta: float) -> void:
 		mayhem_time = maxf(0.0, mayhem_time - delta)
 		fury_time = maxf(0.0, fury_time - delta)
 		leap_time = maxf(0.0, leap_time - delta)
+		_update_weapon_switching(delta)
 		if not laid_low():
 			_hold_to_fire()
 			_update_alt_fire(delta)
-		
-		_update_weapon_switching(delta)
 		_update_barrel_heat(delta)
 		_update_viewmodel_motion(delta)
 		if grapple_attached:
@@ -629,7 +629,7 @@ func _update_viewmodel_motion(delta: float) -> void:
 	if not is_instance_valid(viewmodel_container) or not is_instance_valid(player):
 		return
 	
-	viewmodel_container.visible = game_state == "playing" and not laid_low()
+	viewmodel_container.visible = game_state == "playing" and not laid_low() and not driving
 	if not viewmodel_container.visible:
 		return
 
@@ -689,8 +689,10 @@ func _update_weapon_switching(delta: float) -> void:
 			_play_cue("switch")
 			_update_hud()
 			switch_state = SwitchState.RAISING
+			# Carry the remainder of this frame through the midpoint.
+			delta = -switch_timer
 			switch_timer = SWITCH_RISE_TIME
-	elif switch_state == SwitchState.RAISING:
+	if switch_state == SwitchState.RAISING:
 		switch_timer -= delta
 		var progress := clampf(switch_timer / SWITCH_RISE_TIME, 0.0, 1.0)
 		var curve := progress * progress
@@ -720,7 +722,7 @@ func _request_weapon_switch(new_weapon: int, queue_fire: bool = false) -> void:
 			switch_state = SwitchState.RAISING
 			var curr := 1.0 - clampf(switch_timer / SWITCH_DROP_TIME, 0.0, 1.0)
 			switch_timer = SWITCH_RISE_TIME * curr
-			return
+		return
 
 	target_weapon = new_weapon
 	if switch_state == SwitchState.NONE:
@@ -1011,7 +1013,7 @@ func _update_stance(delta: float) -> void:
 	# while its alternate-fire button (right mouse by default) is held.
 	if portal_ready() or driving:
 		aim_toggled = false
-	aiming = game_state == "playing" and not portal_ready() and (aim_toggled or (selected_weapon == 3 and Input.is_action_pressed("alt_fire")))
+	aiming = game_state == "playing" and not driving and not portal_ready() and (aim_toggled or (selected_weapon == 3 and Input.is_action_pressed("alt_fire")))
 	aim_blend = move_toward(aim_blend, 1.0 if aiming else 0.0, delta * 7.0)
 	var running := Vector2(player.velocity.x, player.velocity.z).length() > MAX_SPEED + 0.5
 	var wide := HIP_FOV + (6.0 if running and player.is_on_floor() else 0.0)
@@ -1160,20 +1162,7 @@ func _physics_process(delta: float) -> void:
 			_air_control(open, direction, input_dir.length_squared() > 0.001, delta)
 		player.velocity.y -= gravity * delta
 
-	if grounded or grapple_attached:
-		glide_used = 0.0
-	if grounded or not Input.is_action_pressed("jump") or grapple_attached or jumps_used != 2 or player.velocity.y >= 0.0 or glide_used >= float(arena_info.get("glide_seconds", INF)):
-		glide_hold_time = 0.0
-		gliding = false
-	else:
-		glide_hold_time += delta
-		if glide_hold_time >= 0.15:
-			gliding = true
-		if gliding:
-			glide_used += delta
-			var fall := float(arena_info.get("glide_fall", 3.5))
-			if player.velocity.y < -fall:
-				player.velocity.y = move_toward(player.velocity.y, -fall, maxf(18.0, gravity * 1.6) * delta)
+	_update_glide(grounded, gravity, delta)
 
 	if not grounded and not grapple_attached and input_dir.y < -0.1:
 		_try_mantle()
@@ -1367,6 +1356,10 @@ func host_changed() -> void:
 
 func _enter_vehicle(car) -> void:
 	_release_grapple()
+	_reset_movement()
+	jump_buffer_left = 0.0
+	_cancel_weapon_actions()
+	camera.position = Vector3(0, STAND_EYE, 0)
 	driving = car
 	car.set_driver(true)
 	# The body steps out of the world while it drives: no collision, no gravity, no hits.
@@ -1378,23 +1371,29 @@ func _enter_vehicle(car) -> void:
 	camera.rotation.x = -0.18
 	if is_instance_valid(viewmodel_container):
 		viewmodel_container.visible = false
-	_feedback("DRIVING  •  W/S GO AND BRAKE  •  A/D STEER  •  E GET OUT", 3.0, 2)
+
+# Map changes and respawns must detach even if there's nowhere safe to stand.
+func _leave_city_vehicle() -> void:
+	if driving == null:
+		return
+	if is_instance_valid(driving):
+		driving.set_driver(false)
+	driving = null
+	player.collision_layer = 1
+	player.collision_mask = 1
 
 func _exit_vehicle() -> void:
 	var car = driving
 	if is_instance_valid(car):
-		if absf(car.speed()) > 9.0:
+		if absf(car.speed()) > CITY_EXIT_SPEED:
 			_feedback("SLOW DOWN TO GET OUT", 1.2, 2)
 			return
 		var spot: Vector3 = car.safe_exit()
 		if spot == Vector3.INF:
 			_feedback("NO ROOM TO GET OUT HERE", 1.2, 2)
 			return
-		car.set_driver(false)
 		player.global_position = spot - Vector3(0, 1.3, 0)
-	driving = null
-	player.collision_layer = 1
-	player.collision_mask = 1
+	_leave_city_vehicle()
 	player.velocity = Vector3.ZERO
 	camera.rotation.x = 0.0
 	if is_instance_valid(viewmodel_container):
@@ -1619,7 +1618,26 @@ func _release_grapple(boost: bool = false) -> void:
 	grapple_line = null
 	_play_cue("grapple_release")
 
+# Count a held second jump on the way up. Only descent spends the glide budget.
+func _update_glide(grounded: bool, gravity: float, delta: float) -> void:
+	if grounded or grapple_attached:
+		glide_used = 0.0
+	var budget := float(arena_info.get("glide_seconds", INF))
+	if grounded or grapple_attached or jumps_used != 2 or glide_used >= budget or not Input.is_action_pressed("jump"):
+		glide_hold_time = 0.0
+		gliding = false
+		return
+	glide_hold_time += delta
+	gliding = player.velocity.y < 0.0 and glide_hold_time >= GLIDE_HOLD_TIME
+	if gliding:
+		var step := minf(delta, budget - glide_used)
+		glide_used += step
+		var fall := float(arena_info.get("glide_fall", 3.5))
+		if player.velocity.y < -fall:
+			player.velocity.y = move_toward(player.velocity.y, -fall, maxf(18.0, gravity * 1.6) * step)
+
 func _reset_movement() -> void:
+	glide_used = 0.0
 	vm_drift = Vector2.ZERO
 	vm_landing = 0.0
 	sky_pad_side = 0.0
@@ -2205,15 +2223,8 @@ func _feedback(message: String, duration: float = 1.35, tier: int = 1) -> void:
 	notice_tier = tier
 
 func _trigger_hitmarker() -> void:
-	if not is_instance_valid(hitmarker):
-		return
-	hitmarker.modulate.a = 1.0
-	hitmarker.scale = Vector2(1.35, 1.35)
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(hitmarker, "modulate:a", 0.0, 0.22)
-	tw.tween_property(hitmarker, "scale", Vector2.ONE, 0.22)
-	_play_cue("hitmarker")
+	if is_instance_valid(hud_ui) and hud_ui.confirm_hit():
+		_play_cue("hitmarker")
 
 func _blast_exposed(impact: Vector3, target: Vector3, target_body: CollisionObject3D, impact_normal: Vector3 = Vector3.ZERO) -> bool:
 	var toward_target := target - impact
@@ -2576,11 +2587,7 @@ func _build_arena() -> void:
 	BuildClock.begin("arena:whole")
 	BuildClock.begin("retire previous")
 	riding.forget()
-	if driving:
-		driving = null
-		if is_instance_valid(player):
-			player.collision_layer = 1
-			player.collision_mask = 1
+	_leave_city_vehicle()
 	sky_world = null
 	weapon_power = 1.0
 	sky_portal_spot = Vector3.INF
@@ -3630,21 +3637,6 @@ func _build_hud() -> void:
 	root.add_child(scope_overlay)
 	root.move_child(scope_overlay, 0)
 
-	# Animated center crosshair hitmarker ticks
-	hitmarker = Control.new()
-	hitmarker.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	hitmarker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hitmarker.pivot_offset = Vector2.ZERO
-	hitmarker.modulate.a = 0.0
-	root.add_child(hitmarker)
-
-	for dir in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		var tick := Line2D.new()
-		tick.points = PackedVector2Array([dir * 7.0, dir * 16.0])
-		tick.width = 2.5
-		tick.default_color = ArenaBuilder.AMBER.lightened(0.45)
-		hitmarker.add_child(tick)
-
 	notice_plate = _combat_panel(root, Control.PRESET_CENTER_TOP, Vector2(-170, 78), Vector2(340, 28), Color(0.72, 1.0, 0.25))
 	notice_plate.visible = false
 	notice_label = _label(notice_plate, Vector2(6, 3), 328, 22, "", Color(0.95, 0.95, 1.0))
@@ -3749,6 +3741,8 @@ func _show_menu(page: String, note: String = "", title: String = "") -> void:
 	screen.open(page, note, title)
 
 func _go_to_menu() -> void:
+	_leave_city_vehicle()
+	announcer.reset()
 	shrinking.reset()
 	burning.reset()
 	race.stop()
@@ -3797,6 +3791,8 @@ func _set_arena(choice: int) -> void:
 # Play again / restart: the host (or a player alone) starts everyone over. A client in a room cannot
 # restart the host's match; it goes back to playing the one that is running.
 func _play_again() -> void:
+	if loading_match:
+		return
 	invasion.armed = invasion.active
 	race.armed = race.active
 	if not mp.can_control_match():
@@ -3914,10 +3910,12 @@ var hunting := false        # a solo Invasion is being started or played
 func _vehicles_wanted(index: int) -> bool:
 	return mp.vehicles_on and not (index == MapCatalog.BAYOU and (hunting or (mp.connected() and mp.coop)))
 
-# Whether the arena page's GRAPPLE switch applies to what is being built: an ordinary arena match.
+# Whether the arena page's GRAPPLE switch applies to what is being built: an ordinary arena match,
+# or a solo Invasion (the owner asked for the toggle on the invasion page). Races, rooms and the
+# Zombie Apocalypse keep the map's own.
 func _grapple_switched() -> bool:
 	return MapCatalog.is_arena(arena_choice) and not mp.zombie and not mp.racing and not mp.coop and not race.armed \
-		and not invasion.armed and not invasion.active and not zombie.active
+		and not zombie.active
 
 func _start_match() -> void:
 	if warming or loading_match:
@@ -4015,7 +4013,7 @@ func _start_match() -> void:
 	elif mp.authority() and mp.match_over:
 		# A host starting from the menu after a finished match starts everyone's next one.
 		mp.restart_match()
-	hud_ui.kills.clear()
+	hud_ui.reset_round()
 	_reset_vehicles()
 	selected_weapon = 0
 	target_weapon = 0
@@ -4484,6 +4482,15 @@ func _fire_flak() -> void:
 	_update_hud()
 
 func _update_flak_pellets(delta: float) -> void:
+	if flak_pellets.is_empty():
+		return
+	# Share exclusions across this frame's shards. Only fresh shots skip the shooter.
+	var allies := []
+	for id in mp.fighters():
+		if id != mp.me() and not mp.hostile(mp.me(), id):
+			allies.append(mp.body_of(id).get_rid())
+	var fresh := own_rids()
+	fresh.append_array(allies)
 	var impact_batch := false
 	var bot_feedback := false
 	for i in range(flak_pellets.size() - 1, -1, -1):
@@ -4499,14 +4506,7 @@ func _update_flak_pellets(delta: float) -> void:
 		var travel := minf(delta, float(data.life))
 		var finish := start + velocity * travel
 		var query := PhysicsRayQueryParameters3D.create(start, finish)
-		# Team mates are passed through. You are safe only until the first bounce.
-		var skip := []
-		for id in mp.fighters():
-			if id != mp.me() and not mp.hostile(mp.me(), id):
-				skip.append(mp.body_of(id).get_rid())
-		if data.bounces == 0:
-			skip.append_array(own_rids())
-		query.exclude = skip
+		query.exclude = fresh if data.bounces == 0 else allies
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		data.distance += start.distance_to(finish if hit.is_empty() else hit.position)
 		data.life -= delta
@@ -4927,6 +4927,7 @@ func _player_damage(amount: int, origin: Vector3 = Vector3.ZERO, directional: bo
 	_update_hud()
 
 func _restore_player_spawn() -> void:
+	_leave_city_vehicle()
 	riding.leave_now()
 	shrinking.clear(mp.me())
 	burning.clear(mp.me())
@@ -5086,6 +5087,16 @@ func _reset_weapons() -> void:
 	target_weapon = 0
 	switch_state = SwitchState.NONE
 	switch_timer = 0.0
+	_cancel_weapon_actions()
+	for rr in remote_rockets:
+		if is_instance_valid(rr.get("node")):
+			rr.node.queue_free()
+	remote_rockets.clear()
+	vm_switch_offset_y = 0.0
+	vm_switch_rot_x = 0.0
+	_switch_weapon_model(0)
+
+func _cancel_weapon_actions() -> void:
 	queued_rocket_fire = false
 	laser_charge = 0.0
 	aim_toggled = false
@@ -5094,13 +5105,6 @@ func _reset_weapons() -> void:
 	rifle_burst_t = 0.0
 	if is_instance_valid(charge_orb):
 		charge_orb.visible = false
-	for rr in remote_rockets:
-		if is_instance_valid(rr.get("node")):
-			rr.node.queue_free()
-	remote_rockets.clear()
-	vm_switch_offset_y = 0.0
-	vm_switch_rot_x = 0.0
-	_switch_weapon_model(0)
 
 func _cycle_weapon(from: int, step: int) -> void:
 	var count := WEAPON_NAMES.size()
@@ -5263,12 +5267,15 @@ func _update_pickups(delta: float) -> void:
 		# Animate only the artwork; the pickup's collection origin stays fixed.
 		var phase := Time.get_ticks_msec() * 0.001
 		for child in pickup_nodes[i].get_children():
-			if child is Node3D and child != pickup_nodes[i].get_child(0) and child != pickup_nodes[i].get_child(1):
-				if not child.has_meta("art_origin"):
-					child.set_meta("art_origin", child.position)
-				var art_origin: Vector3 = child.get_meta("art_origin")
-				child.rotation.y += delta * 0.7
-				child.position.y = art_origin.y + sin(phase * 2.0 + float(i)) * 0.09
+			# The label is read, not admired: it never spins or bobs, so the hunt's
+			# shift of it can be handed back exactly (and not re-captured as its origin).
+			if child is Label3D or not (child is Node3D) or child == pickup_nodes[i].get_child(0) or child == pickup_nodes[i].get_child(1):
+				continue
+			if not child.has_meta("art_origin"):
+				child.set_meta("art_origin", child.position)
+			var art_origin: Vector3 = child.get_meta("art_origin")
+			child.rotation.y += delta * 0.7
+			child.position.y = art_origin.y + sin(phase * 2.0 + float(i)) * 0.09
 
 		if not laid_low() and player.global_position.distance_to(pickup_nodes[i].global_position) < 1.6:
 			if WEAPON_KINDS.has(data.kind):

@@ -6,13 +6,12 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 // sampled twice, the second turned and shifted, and blended by a slow noise, so no tile repeats in
 // sight; regular sets (brick, tiles, planks, sheet) keep their courses. Over that: colour that drifts
 // at the scale of a building, grime in the cavities, rain streaks down walls, a damp foot, and the
-// place's own moss, dust and wet. The modes add their own through two uniforms the pass sets: decay (the
-// Zombie Apocalypse: soot, blood, neglect) and alien (the Invasion: veins of something growing).
+// place's own moss, dust and wet. The mode adds its own through one uniform the pass sets: decay
+// (the Zombie Apocalypse: soot, blood, neglect).
 
 // Named so the weather (weather/district_weather.gd _gather) counts these as solid ground and wets them.
 uniform float lamp_level = 1.0;
 uniform float decay = 0.0;               // set on every surface material while a Zombie Apocalypse runs
-uniform float alien = 0.0;               // and while an Invasion runs
 instance uniform float foot_y = -10000.0; // the bottom of this piece, where its walls meet their floor
 
 uniform vec3 tint = vec3(0.5);
@@ -247,16 +246,6 @@ void fragment() {
 		float spot = smoothstep(0.74, 0.8, fbm(wp.xz * 0.33 + 17.0)) * smoothstep(0.45, 0.6, vnoise(wp.xz * 0.05 + 3.0)) * up;
 		col = mix(col, vec3(0.16, 0.02, 0.015), spot * decay * 0.85);
 		rough = mix(rough, 0.35, spot * decay);
-	}
-	// The Invasion: veins of something alive across the floors and up the walls, softly lit.
-		if (alien > 0.0) {
-		vec2 q = up > 0.5 ? wp.xz : vec2(u_coord, wp.y * 1.4);
-		float vein = 1.0 - abs(fbm(q * 0.21 + 5.0) * 2.0 - 1.0);
-		vein = smoothstep(0.86, 0.97, vein) * smoothstep(0.35, 0.6, vnoise(q * 0.03 + 9.0));
-		vein *= max(up, (1.0 - smoothstep(0.0, 5.0, h)) * wall);
-		col = mix(col, vec3(0.08, 0.05, 0.09), vein * alien * 0.8);
-		rough = mix(rough, 0.2, vein * alien);
-		glow += vec3(0.35, 0.9, 0.55) * vein * alien * (0.18 + 0.12 * sin(TIME * 1.3 + wp.x * 0.2));
 	}
 
 	ALBEDO = clamp(col, vec3(0.0), vec3(1.0));

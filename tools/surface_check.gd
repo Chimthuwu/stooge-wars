@@ -1,7 +1,7 @@
 extends SceneTree
 # The ground and walls (surface/): every profiled arena dresses its own surfaces with the texture sets,
 # a bounded number of shared materials, every one with its textures bound; adds no collision; lays its
-# decals on real ground; Deck 16 (Epic's textures) is left alone. The modes' variants reach every
+# decals on real ground; Deck 16 (Epic's textures) is left alone. The zombie variant reaches every
 # surface material and the city shader, fade back out, and are gone after leaving: the next build starts
 # clean. The decal atlas and every set named by a profile exist. Strict: exits 1 on any failure.
 #   godot --headless --path . --script res://tools/surface_check.gd [-- map map ...]
@@ -137,13 +137,13 @@ func run() -> void:
 				if mi in weather.wet_meshes:
 					wetted += 1
 			check(weather.ready_to_rain and wetted == big, "%s: the rain still wets the dressed surfaces (%d of %d)" % [name, wetted, big])
-		# The modes: decay and alien reach every material and the city shader, then fade back out.
-		s.forced = Vector2(1, 1)
+		# The zombie variant reaches every material and the city shader, then fades back out.
+		s.forced = Vector2(1, 0)
 		for i in 300:
 			await process_frame
 			if s.decay >= 1.0:
 				break
-		var reached: bool = s.mats.all(func(m): return float(m.get_shader_parameter("decay")) > 0.99 and float(m.get_shader_parameter("alien")) > 0.99)
+		var reached: bool = s.mats.all(func(m): return float(m.get_shader_parameter("decay")) > 0.99)
 		reached = reached and s.shared.all(func(m): return float(m.get_shader_parameter("decay")) > 0.99)
 		check(reached, "%s: the modes' variants reach every surface (%d + %d city)" % [name, s.mats.size(), s.shared.size()])
 		city_mats.append_array(s.shared)
@@ -155,7 +155,7 @@ func run() -> void:
 	g._build_arena()
 	for i in 8:
 		await process_frame
-	var clean: bool = city_mats.all(func(m): return is_zero_approx(float(m.get_shader_parameter("decay"))) and is_zero_approx(float(m.get_shader_parameter("alien"))))
+	var clean: bool = city_mats.all(func(m): return is_zero_approx(float(m.get_shader_parameter("decay"))))
 	check(clean, "after leaving, the shared city shader has no variant left (%d)" % city_mats.size())
 	var s2: Node = g.arena_root.get_node_or_null("Surfaces")
 	check(s2 != null and s2.mats.all(func(m): return is_zero_approx(float(m.get_shader_parameter("decay")))), "a new build starts without the variants")

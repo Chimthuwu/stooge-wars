@@ -1838,8 +1838,18 @@ func _start_journey() -> void:
 	game._start_match()
 
 func _invasion_page() -> void:
+	var mp = game.mp
 	_title("ALIEN INVASION", 54, "SOLO SURVIVAL", ACID)
 	_label(column, "Clear each wave. If you fall, you return after 30 seconds.", 16, DIM)
+	_choice("inv_difficulty", "DIFFICULTY", ["STANDARD", "HARD", "BRUTAL"][game.settings.invasion_difficulty], func(step):
+		game.settings.invasion_difficulty = posmod(game.settings.invasion_difficulty + step, 3)
+		game.settings.save()
+		open("invasion"), true, ACID)
+	_choice("inv_grapple", "GRAPPLE", "ON" if mp.park_grapple else "OFF", func(step):
+		mp.set_park_rules(false, not mp.park_grapple)
+		game.settings.save()
+		open("invasion"), true, ACID)
+	_gap(4)
 	_section("CHOOSE A MAP", ACID)
 	for id in InvasionDirector.MAPS:
 		if id == MapCatalog.BAYOU:
@@ -1865,6 +1875,7 @@ func _start_invasion(id: int) -> void:
 		game.mp.leave()
 	game.invasion.saved_bots = game.mp.bot_count
 	game.mp.bot_count = 0
+	game.invasion.difficulty = game.settings.invasion_difficulty
 	game.invasion.armed = true
 	game.invasion.selection = id
 	game._start_match()

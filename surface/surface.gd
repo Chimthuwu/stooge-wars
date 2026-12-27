@@ -7,8 +7,8 @@ extends Node3D
 # (surface/profiles.gd) and projected in world space at the set's real size, with the place's own
 # weathering on top. It only swaps materials on the mesh instances (surface overrides), so nothing
 # shared is changed, no collision or navigation is touched, and the next build starts clean.
-# Decals (surface/decals.gd) are added once the materials are in. While a Zombie Apocalypse or an
-# Invasion runs, every surface material takes that mode's variant (decay / alien), faded in and out.
+# Decals (surface/decals.gd) are added once the materials are in. While a Zombie Apocalypse runs,
+# every surface material takes its variant (decay), faded in and out.
 
 const TextureFactory := preload("res://texture_factory.gd")
 const Sets := preload("res://surface/sets.gd")
@@ -38,9 +38,8 @@ var made := {}              # source material -> converted material, or null whe
 var mats: Array = []        # every material made here, for the modes' variants
 var by_key := {}
 var shared: Array = []      # the map's own shaders that know the modes too (the city shader), reset on leaving
-var _knows := {}            # shader -> whether it has the decay / alien uniforms
+var _knows := {}            # shader -> whether it has the decay uniform
 var decay := 0.0
-var alien := 0.0
 var passes := 0
 var clock := 0.0
 var stats := {"meshes": 0, "dressed": 0, "materials": 0, "skipped": {}}
@@ -65,9 +64,8 @@ static func attach(owner_game, root: Node3D, choice: int):
 	return made_node
 
 func _ready() -> void:
-	match OS.get_environment("SURFACE_MODE"):   # diagnostics: tools/surface_shot.gd pictures of the variants
+	match OS.get_environment("SURFACE_MODE"):   # diagnostics: tools/surface_shot.gd pictures of the variant
 		"zombie": forced = Vector2(1, 0)
-		"invasion": forced = Vector2(0, 1)
 	var started := Time.get_ticks_usec()
 	dress_now()
 	decals = Decals.build(self, get_parent(), map, profile)
@@ -82,18 +80,14 @@ func _process(delta: float) -> void:
 		passes += 1
 		dress_now()
 	var want_decay := 1.0 if game != null and game.get("zombie") != null and game.zombie.active else 0.0
-	var want_alien := 1.0 if game != null and game.get("invasion") != null and game.invasion.active else 0.0
 	if forced.x >= 0.0:
 		want_decay = forced.x
-		want_alien = forced.y
-	if not is_equal_approx(decay, want_decay) or not is_equal_approx(alien, want_alien):
+	if not is_equal_approx(decay, want_decay):
 		decay = move_toward(decay, want_decay, delta * 0.5)
-		alien = move_toward(alien, want_alien, delta * 0.5)
 		for m: ShaderMaterial in mats + shared:
 			m.set_shader_parameter("decay", decay)
-			m.set_shader_parameter("alien", alien)
 		if decals:
-			decals.call("set_mode", decay, alien)
+			decals.call("set_mode", decay)
 
 func dress_now() -> int:
 	var root := get_parent()
@@ -117,7 +111,6 @@ func dress_now() -> int:
 func _exit_tree() -> void:
 	for m: ShaderMaterial in shared:
 		m.set_shader_parameter("decay", 0.0)
-		m.set_shader_parameter("alien", 0.0)
 
 func _note_shared(mi: MeshInstance3D) -> void:
 	var list: Array = [mi.material_override]
@@ -338,7 +331,6 @@ func _material(rule: Dictionary, tint: Color, s: StandardMaterial3D, keep: Textu
 	m.set_shader_parameter("panels", rule.get("panels", 0.0))
 	m.set_shader_parameter("seed", profile.get("seed", 0.0))
 	m.set_shader_parameter("decay", decay)
-	m.set_shader_parameter("alien", alien)
 	if keep != null:
 		m.set_shader_parameter("keep_tex", true)
 		m.set_shader_parameter("keep_albedo", keep)

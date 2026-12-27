@@ -5,6 +5,9 @@ extends CharacterBody3D
 # maps use, so every hitscan gun, flak pellet and bot bolt already works on it (game.gd `_is_enemy`).
 
 const HogFolk := preload("res://swarm/hog_folk.gd")
+const HogCharge := preload("res://swarm/hog_charge.gd")
+var charge: HogCharge
+
 const GRAVITY := 26.0
 const LAYER := 1 << 17     # shot at by every gun; the ground (bit 1) and other aliens stop it
 
@@ -45,6 +48,10 @@ var no_gain := 0.0
 var last_spot := Vector3.INF
 var clean := 0.0
 var motion_time := 0.0
+var flank := randf_range(-1.0, 1.0)   # which side of its mark this one drifts to, so no queue forms
+var ledge_tries := 0                  # wedged hops since it last moved freely, before it vaults off
+var airborne := false
+var fall_peak := INF                  # the highest point of the current fall, for the landing
 
 # Online co-op. The host thinks for the alien; a client only copies where it is.
 var net_id := 0             # the id the host gave it (0 offline and on the host before sending)
@@ -59,9 +66,12 @@ func setup(config: Dictionary, boss_of: InvasionDirector, at: Vector3, scale_hp:
 	kind = config.duplicate()
 	if str(kind.get("id", "")).begins_with("hog_"):
 		HogFolk.cast(kind)
+		if kind.id in ["hog_feral", "hog_tusker"]:
+			charge = HogCharge.new()
 	director = boss_of
 	health = float(kind.hp) * scale_hp
-	speed = float(kind.speed) * scale_speed
+	# No two of the pack move at exactly the same pace: the group spreads as it comes.
+	speed = float(kind.speed) * scale_speed * randf_range(0.9, 1.1)
 	collision_layer = LAYER
 	# The ground only: enemies keep off each other by a gentle push (director.separation), which a
 	# crowd can afford and colliding bodies cannot.
@@ -199,6 +209,8 @@ func civilian_hurt(amount: float, _origin: Vector3, head: bool = false) -> void:
 	if director != null and director.game.mp.connected() and not director.game.mp.authority():
 		director.client_hit(self, amount, head)
 		return
+	if charge and charge.stage == HogCharge.STUN:
+		amount *= 1.5
 	health -= amount * (2.0 if head else 1.0)
 	director.note_hit(self, head)
 	if health <= 0.0:
@@ -219,9 +231,10 @@ func _recoil(killing: bool, at := Vector3.INF, amount := 0.0) -> void:
 	if not killing and str(kind.id).begins_with("hog_"):
 		HogFolk.squeal(self, false)
 
-# The family and their hogs are flesh: they bleed where they are hit, and it shows on them after.
+# Everything in the invasion is flesh: aliens and the family alike bleed where they are hit, and it
+# shows on them after.
 func _gore():
-	if not str(kind.id).begins_with("hog_") or director == null or director.game.riding == null:
+	if director == null or director.game.riding == null:
 		return null
 	var gore = director.game.riding.gore
 	return gore if gore != null and gore.is_inside_tree() else null
@@ -311,6 +324,8 @@ func step(delta: float) -> void:
 	var to_target := target - global_position if has_target else Vector3.ZERO
 	var flat := Vector2(to_target.x, to_target.z)
 	far = flat.length() if has_target else 40.0
+	if charge and charge.step(self, target, delta):
+		return
 	var reach: float = float(kind.reach)
 
 	if mode == "attack":
@@ -385,6 +400,11 @@ func step(delta: float) -> void:
 	var aim := Vector2(to_target.x, to_target.z)
 	if route_to != Vector3.INF:
 		aim = Vector2(route_to.x - global_position.x, route_to.z - global_position.z)
+	# The pack does not queue up behind one another: each one bears off towards its own side
+	# of the mark, easing back on course as it closes in so the last strides are honest.
+	if aim.length_squared() > 0.0025 and flat.length() > reach:
+		var turn := flank * (0.4 if route_to == Vector3.INF else 0.22)
+		aim = aim.rotated(turn * clampf((flat.length() - reach) / 14.0, 0.0, 1.0))
 	var move_speed := speed * (0.35 if hit_left > 0.0 else 1.0)
 	if flat.length() > reach * 0.8 or route_to != Vector3.INF:
 		_face(aim, delta, 8.0)
@@ -395,14 +415,23 @@ func step(delta: float) -> void:
 	else:
 		_move(Vector2.ZERO, delta)
 		_play("idle")
-	# Wedged against something: hop it.
+	# Wedged against something: hop it. Wedged above its prey (a rooftop rail between them),
+	# after a couple of hops it goes over the edge instead — and takes the fall with it.
 	if last_spot != Vector3.INF and global_position.distance_to(last_spot) < speed * delta * 0.25 and flat.length() > reach:
 		stuck += delta
 		if stuck > 0.7 and is_on_floor():
-			velocity.y = 8.0
 			stuck = 0.0
+			ledge_tries += 1
+			if to_target.y < -2.5 and ledge_tries >= 2:
+				var over := Vector2(to_target.x, to_target.z).normalized()
+				velocity = Vector3(over.x * speed, 4.0, over.y * speed)
+				ledge_tries = 0
+			else:
+				velocity.y = 8.0
 	else:
 		stuck = 0.0
+		if ledge_tries > 0:
+			ledge_tries -= 1
 	last_spot = global_position
 
 func _pick_route(target: Vector3) -> void:
@@ -433,6 +462,8 @@ func net_step(delta: float) -> void:
 	if kind.get("hover", false):
 		motion_time += delta
 		model.position.y = 0.09 * sin(motion_time * 4.0)
+	if charge:
+		charge.mirror(self, delta)
 	set_mounted(net_flags & 4 != 0)
 	if mounted and posture != null:
 		_seat()
@@ -478,6 +509,8 @@ func net_die() -> void:
 func _topple() -> void:
 	if not kind.has("built"):
 		return
+	if charge:
+		charge._change(self, 0)
 	model.die()
 	var over := create_tween().set_parallel()
 	over.tween_property(model, "rotation:z", PI / 2 * (1.0 if randf() < 0.5 else -1.0), 0.35)
@@ -518,6 +551,25 @@ func _move(wish: Vector2, delta: float) -> void:
 		return
 	velocity.y -= GRAVITY * delta
 	move_and_slide()
+	_fall_hurt()
+
+## A long drop off a ledge hurts — heavier bodies shrug more of it off. The director's machines
+## run this with the rest of the thinking; a client's mirrors never do.
+func _fall_hurt() -> void:
+	if not is_on_floor():
+		if velocity.y < -2.0:
+			fall_peak = global_position.y if not airborne else maxf(fall_peak, global_position.y)
+			airborne = true
+		return
+	if not airborne:
+		return
+	airborne = false
+	var drop := fall_peak - global_position.y
+	fall_peak = INF
+	if drop <= 4.0 or director == null:
+		return
+	var weight := 0.45 if kind.get("heavy", false) or float(kind.height) >= 2.5 else 1.0
+	civilian_hurt((drop - 3.5) * 9.0 * weight, global_position, false)
 
 # A collision sweep every tick for every body is more than a crowd can afford. On open ground, feel
 # for the floor ahead and step onto it; a wall, a drop or a kerb too tall hands the tick to the physics.

@@ -4,8 +4,8 @@ extends Node3D
 # pavements, stains under drips, posters and stickers on city walls, warning labels and rust runs on
 # works. Placed in clusters round the places people actually go (the map's nav nodes and spawns), each
 # one fitted to the real surface under all four of its corners, so nothing hangs in the air or over an
-# edge. One mesh for all of them (one draw), plus one each for the Zombie Apocalypse (blood, soot) and
-# the Invasion (residue), which only show while that mode runs. No collision; nothing else is touched.
+# edge. One mesh for all of them (one draw), plus one for the Zombie Apocalypse (blood, soot), which
+# only shows while that mode runs. No collision; nothing else is touched.
 # The atlas is drawn by tools/make_surface_decals.py.
 
 const ATLAS := preload("res://art/surface/decals.png")
@@ -112,10 +112,6 @@ func place(root: Node3D) -> void:
 			_floor_decal(BLOOD if rng.randf() < 0.7 else SOOT, hit.position + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2)), "zombie")
 		if rng.randf() < 0.3:
 			_wall_cluster(hit.position, {BLOOD: 1, SOOT: 2}, "zombie")
-		if rng.randf() < 0.5:
-			_floor_decal(ALIEN, hit.position + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2)), "invasion")
-		if rng.randf() < 0.25:
-			_wall_cluster(hit.position, {ALIEN: 1}, "invasion")
 	for layer in tools:
 		var st: SurfaceTool = tools[layer]
 		var mi := MeshInstance3D.new()
@@ -133,12 +129,11 @@ func place(root: Node3D) -> void:
 			mode_meshes[layer] = mi
 	set_meta("count", count)
 
-func set_mode(decay: float, alien: float) -> void:
+func set_mode(decay: float) -> void:
 	for layer in mode_meshes:
 		var mi: MeshInstance3D = mode_meshes[layer]
-		var s := decay if layer == "zombie" else alien
-		mi.visible = s > 0.01
-		(mi.material_override as ShaderMaterial).set_shader_parameter("strength", s * (0.7 if layer == "invasion" else 1.0))
+		mi.visible = decay > 0.01
+		(mi.material_override as ShaderMaterial).set_shader_parameter("strength", decay)
 
 func _pick(weights: Dictionary) -> int:
 	var total := 0
