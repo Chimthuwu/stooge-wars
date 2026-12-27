@@ -669,3 +669,33 @@ owner thought it was "kind of cool"; no change made.
   invasion's sprinter/brute roster and HogFolk variants are the material to build from).
 - Enemies must stay unpredictable in the merged mode: keep the flanking/pacing spread, extend it to
   the zombie director.
+
+## Merge kickoff, 28 December (later the same day): the world exists, the modes are one entry
+
+- **The merged world is built: `vault/hogpocalypse.gd` (RUNTIME, map 19 "ZOMBIE HOGPOCALYPSE").**
+  Fogbound is the base town (its own builder runs whole, lamp life and all); south of town the highway
+  runs out past a gas stop and a creek culvert into a three-avenue downtown; past the city a levee
+  causeway crosses open swamp water; at the far end sits Bayou Butchery - barn, pens, fryer shack with
+  its LAST POOPIES STANDING sign, the pits behind. One connected nav graph over all of it (58 nodes).
+  `hogpocalypse_live.gd` keeps the town's ferry/lamps and adds failing city signs, fires and causeway
+  mist. Dressing stats on the world: 21 wrecks, 10 barricades, 17 fires, 295 blood decals.
+- **Menu: one mode.** The swarms page's ZOMBIE APOCALYPSE and HOGPOCALYPSE NOW! are gone; one entry
+  ZOMBIE HOGPOCALYPSE remains (solo opens the outbreak page on the world; online opens the zombie room
+  list as before). The zombie page's map row still offers the other outbreak maps; the world is the
+  default. MapCatalog VERSION 16 to 17, legacy v16 migrate added, arena 19 inserted, open worlds moved.
+- **The owner's rare zombies are in: `kid` and `giant`.** In every outbreak wave a shambler has a 3%
+  chance to actually be a kid (small, 5.2-6.0 m/s, 35 hp - it breaks from a group and runs at you);
+  from wave 3 something enormous can stalk in instead, capped per wave (1, later 2). The giant is near
+  twice your height (brute model at ~1.9x), 800 hp, 60-damage shove, barely staggers, cannot be
+  flattened by vehicles, deep voice. Kind table notes: `height` is the model's own height (the hull is
+  height x scale - the giant taught us that the hard way: a 7.4 m capsule does not walk).
+- **Checks:** zombie_maps_check 166/166 (the world: outbreak starts, 37 entries, spawn ring on 4
+  sides, every zombie on reachable ground, fully dressed), menu_check 143/143, vault_check green.
+- **Next session - hogs in the outbreak (the mode's namesake):** the world and the entry exist; what
+  is missing is the herd. HogFolk (swarm/hog_folk.gd) plugs into the invasion director's actor
+  pipeline (`roster.wave(n,count)`, InvasionAlien actors, its own death/loot paths) and does NOT yet
+  plug into zombie_director's zombie_actor pipeline. Plan: host the hog wave inside the zombie
+  outbreak - every third wave or a "the herd is coming" call brings HogFolk stampedes across the
+  world (town streets, the causeway), keep hog charges from the existing uncommitted stampede work.
+  Also worth doing then: the butchery barn's interior hooks (a chest/freezer errand), and the zombie
+  variant pacing (kid/giant) respected by the flanking spread added to invasion_alien.gd.

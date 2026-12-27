@@ -224,7 +224,7 @@ func _advance(dt: float) -> void:
 
 func say(what: String, loud := 0.5, urgent := 0.0) -> void:
 	if director.voices == null: return
-	var pitch: float = {"brute": 0.72, "bloater": 0.8, "wretch": 1.05, "runner": 1.08, "crawler": 1.12}.get(kind_name, 1.0) * lerpf(0.88, 1.14, _hash(number))
+	var pitch: float = {"brute": 0.72, "bloater": 0.8, "wretch": 1.05, "runner": 1.08, "crawler": 1.12, "kid": 1.38, "giant": 0.58}.get(kind_name, 1.0) * lerpf(0.88, 1.14, _hash(number))
 	director.voices.say(what, position + Vector3.UP * (0.3 if kind.get("low", false) else 1.6), loud, pitch, urgent)
 
 func _call() -> void:
@@ -326,7 +326,7 @@ func take(amount: float, at: Vector3, zone: String) -> void:
 		return
 	if randf() < 0.35: say("pain", 0.4, 0.5)
 	if busy() and state != "ATTACK" or kind.get("low", false): return
-	if (amount >= 55.0 and zone != "head" or zone == "blast" and amount > 28.0) and kind_name not in ["brute", "bloater"]:
+	if (amount >= 55.0 and zone != "head" or zone == "blast" and amount > 28.0) and kind_name not in ["brute", "bloater", "giant"]:
 		knock_down()
 	elif hurt_sum >= float(kind.stagger) and state != "ATTACK" and clip_of(kind.hit) != "":
 		hurt_sum = 0.0
@@ -783,7 +783,7 @@ func _decide() -> void:
 	stumble -= think
 	if stumble <= 0.0 and not kind.get("low", false) and seen_speed > 0.4:
 		stumble = randf_range(25.0, 70.0)
-		if randf() < 0.3 and kind_name not in ["brute", "bloater"]: knock_down()
+		if randf() < 0.3 and kind_name not in ["brute", "bloater", "giant"]: knock_down()
 		elif clip_of(kind.hit) != "":
 			state = "STAGGER"
 			windup = 0.45

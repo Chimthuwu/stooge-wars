@@ -86,7 +86,7 @@ func _physics_process(delta: float) -> void:
 			for z in game.zombie.actors.values():
 				if z.alive and _run_down(vehicle,z,driver,harm):
 					# A body under the wheels costs way and metal; a big one is a wall.
-					var big: bool = z.kind_name in ["brute", "bloater"]
+					var big: bool = z.kind_name in ["brute", "bloater", "giant"]
 					vehicle.velocity *= 0.55 if big else 0.9
 					hit(vehicle, 45.0 if big else 7.0, 0, z.global_position)
 		if game.arena_info.has("wildlife"):

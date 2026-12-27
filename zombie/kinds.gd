@@ -83,6 +83,27 @@ const KINDS := {
 		"attack": {"clip": "attack", "at": 0.55, "damage": 22, "reach": 1.7, "rest": 1.2, "rate": 1.1},
 		"hit": "hit", "death": ["death_b"], "stagger": 34, "sense": 28.0,
 	},
+	# A kid, small and quick, that was hiding with the rest. It does not walk with the pack: once in a
+	# while one just breaks from a group and runs at you. It goes down easy and is worth taking seriously
+	# all the same, because it arrives before you expect anything to.
+	"kid": {
+		"hp": 35, "speed": [5.2, 6.0], "wander": 1.5, "scale": [0.66, 0.72],
+		"models": RUNNERS, "radius": 0.3, "height": 1.78, "weave": 1.2,
+		"idle": "idle", "move": [[0.7, "lurch_b"], [2.4, "run"]],
+		"attack": {"clip": "attack", "at": 0.5, "damage": 10, "reach": 1.5, "rest": 0.6, "rate": 1.9},
+		"hit": "hit", "death": ["death", "death_b"], "stagger": 10, "sense": 44.0,
+		"scream": "scream",
+	},
+	# Something that was already enormous and is now worse: near twice your height, it comes slowly and
+	# takes a whole magazine to put down. Not quite a boss; more a problem the street has now.
+	"giant": {
+		"hp": 800, "speed": [1.5, 1.85], "wander": 0.45, "scale": [1.85, 2.0],
+		"models": BRUTES, "radius": 0.75, "height": 1.85,
+		"idle": "idle", "move": [[0.3, "drag"], [0.9, "lurch"]],
+		"attack": {"clip": "headbutt", "at": 0.42, "damage": 60, "reach": 3.6, "rest": 2.0, "rate": 1.1, "shove": 15.0},
+		"hit": "", "death": ["death_b"], "stagger": 220, "sense": 34.0,
+		"scream": "scream",
+	},
 }
 
 # What a zombie becomes when a leg is gone, whatever it was: it drags itself.

@@ -37,7 +37,7 @@ var readied := false         # in a room: this machine has said it is ready
 const MAX_CONVERTED := 10    # risen people alive at once
 const CONVERT_PER_WAVE := 12
 const CORPSES := 40          # zombie bodies kept lying about
-const POINTS := {"shambler": 10, "runner": 15, "crawler": 12, "brute": 60, "burning": 20, "wretch": 18, "bloater": 50, "armoured": 35}
+const POINTS := {"shambler": 10, "runner": 15, "crawler": 12, "brute": 60, "burning": 20, "wretch": 18, "bloater": 50, "armoured": 35, "kid": 25, "giant": 120}
 const PHASES := ["opening", "wave", "prep"]
 const ORIGINS := ["wave", "ambient", "converted"]
 const LIVES := 3
@@ -62,6 +62,7 @@ var civilians := []          # [{person, position}]
 var elapsed := 0.0
 var surge_left := 0.0        # kept for the HUD and old callers: > 0 while a wave is pouring in
 var spawn_wait := 0.0
+var wave_giants := 0         # giants already sent this wave, so the rare one stays rare
 var send_wait := 0.0
 var serial := 0
 var scene: Node3D
@@ -264,6 +265,7 @@ func begin():
 	wave = 0
 	wave_total = 0
 	wave_spawned = 0
+	wave_giants = 0
 	wave_killed = 0
 	hunting = false
 	mood = ""
@@ -453,6 +455,7 @@ func _open_outbreak() -> void:
 	wave = 1
 	wave_total = wave_size(1)
 	wave_spawned = 0
+	wave_giants = 0
 	wave_killed = 0
 	var ring := mini(alive_cap() - actors.size(), maxi(6, roundi(wave_total * 0.6)))
 	# First one on every side that has ground for it, so you are surrounded; then the rest anywhere round.
@@ -667,7 +670,16 @@ func spawn():
 		if wave_spawned >= wave_total or _loose() >= alive_cap(): break
 		var at: Vector3 = spot + Vector3(rng.randf_range(-1.6, 1.6), 0, rng.randf_range(-1.6, 1.6)) * float(k > 0)
 		if k > 0 and _seen_from_player(at): at = spot
-		var a = create(serial + 1, at, Kinds.pick(wave, rng.randf(), mood), "wave")
+		# Mostly the wave is the plain mix. Now and then the street surprises you: one of a group
+		# breaks away small and fast, and from the third wave something enormous can stalk in -
+		# once a wave at most, so it stays an event and not wallpaper.
+		var kind := Kinds.pick(wave, rng.randf(), mood)
+		if kind == "shambler" and rng.randf() < 0.03:
+			kind = "kid"
+		elif wave >= 3 and wave_giants < mini(2, 1 + wave / 8) and rng.randf() < 0.012:
+			kind = "giant"
+			wave_giants += 1
+		var a = create(serial + 1, at, kind, "wave")
 		wave_spawned += 1
 		a.goal = rumour(a)
 		a.memory = 14.0
@@ -708,7 +720,7 @@ func recover(a) -> void:
 func map_enemies() -> Array:
 	var out := []
 	for a in actors.values():
-		if a.alive and a.state != "DORMANT": out.append([a.position, a.kind_name in ["brute", "bloater", "armoured"]])
+		if a.alive and a.state != "DORMANT": out.append([a.position, a.kind_name in ["brute", "bloater", "armoured", "giant"]])
 	return out
 
 func map_supplies() -> Array:
@@ -1002,7 +1014,7 @@ func bite(a, id, damage := 24, shove := 0.0):
 
 func died(a, head := false) -> void:
 	# Every machine sees the body fall, and works out for itself what it leaves.
-	if loot: loot.fell(a.number, a.position, a.kind_name in ["brute", "bloater", "armoured"], Loot.ZOMBIE_TABLE, wave, Armoury.people(game))
+	if loot: loot.fell(a.number, a.position, a.kind_name in ["brute", "bloater", "armoured", "giant"], Loot.ZOMBIE_TABLE, wave, Armoury.people(game))
 	if not game.mp.authority(): return
 	if a.origin == "wave": wave_killed += 1
 	var by: int = a.credit
@@ -1356,6 +1368,7 @@ func _run_waves(dt) -> void:
 				wave += 1
 				wave_total = wave_size(wave)
 				wave_spawned = 0
+				wave_giants = 0
 				wave_killed = 0
 				wave_clock = 0.0
 				converted_this_wave = 0
