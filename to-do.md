@@ -699,3 +699,19 @@ owner thought it was "kind of cool"; no change made.
   world (town streets, the causeway), keep hog charges from the existing uncommitted stampede work.
   Also worth doing then: the butchery barn's interior hooks (a chest/freezer errand), and the zombie
   variant pacing (kid/giant) respected by the flanking spread added to invasion_alien.gd.
+
+## Performance audit, 28 December (perf-audit.md)
+
+- Full audit written to perf-audit.md - measured, not guessed: windowed 720p
+  horde numbers on the three outbreak maps, plus city/menu/flashlight/surface
+  harness runs and an ad-hoc dressing isolation.
+- Headlines: the merged world is the cheapest outbreak map in a horde (57 fps,
+  950 draws); Vice District is the pig (19 fps, 2372 draws empty, draw-bound).
+- Ranked fixes: (1) merge/cull Vice's statics, (2) cap the dressing spread
+  multiplier + round-robin its per-frame lamp/label flicker (dressing was half
+  the frame on the big world, measured), (3) root-cause the ~2x per-actor cost
+  on the merged world with a real profiler session, (4) spread wave-transition
+  mood-flip side effects over 2-3 frames, (5) cache try_climb's sphere shape,
+  (6) de-hitch the flashlight toggle, (7) trim the 9.6 s menu boot.
+- Methodology lesson recorded: headless frame times serialise rendering and
+  read 2-6x worse than windowed play - headless is for pass/fail checks only.
