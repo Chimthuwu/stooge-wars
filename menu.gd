@@ -710,13 +710,14 @@ func _main_page() -> void:
 func _swarms_page() -> void:
 	_title("SWARMS", 54, "Together: one room, 1-6 players. Pick the swarm." if swarm_online else "Alone. Hold out for as long as you can.", ACID if not swarm_online else ARENA)
 	var accent := ARENA if swarm_online else ACID
-	var zombies := _entry("ZOMBIE APOCALYPSE", "WAVES OF THE DEAD", func():
+	var hordes := _entry("ZOMBIE HOGPOCALYPSE", "FOGBOUND, THE CITY, THE BUTCHERY", func():
 		if swarm_online:
 			mp_kind = "zombie"
 			open("multiplayer")
 		else:
+			zombie_map_id = "hogpocalypse"
 			open("zombie"), accent)
-	zombies.name = "ZOMBIE_ONLINE" if swarm_online else "ZOMBIE"
+	hordes.name = "HORDES_ONLINE" if swarm_online else "HOGPOCALYPSE"
 	var aliens := _entry("ALIEN INVASION", "FOUR MAPS", func():
 		if swarm_online:
 			if new_map == MapCatalog.BAYOU:
@@ -726,17 +727,9 @@ func _swarms_page() -> void:
 		else:
 			open("invasion"), accent)
 	aliens.name = "CO-OP" if swarm_online else "INVASION"
-	var hogs := _entry("HOGPOCALYPSE NOW!", "BAYOU BUTCHERY", func():
-		if swarm_online:
-			mp_kind = "coop"
-			new_map = MapCatalog.BAYOU
-			open("multiplayer")
-		else:
-			_launch("BAYOU BUTCHERY", _start_invasion.bind(MapCatalog.BAYOU)), accent)
-	hogs.name = "HOGS_ONLINE" if swarm_online else "HOGS"
 	_gap(8)
 	_button(column, "BACK", func(): open("main"), 36, 17)
-	zombies.grab_focus()
+	hordes.grab_focus()
 
 # Something over the city, looking at whoever is at the menu.
 func _watching_eye() -> void:
@@ -2006,7 +1999,7 @@ func _zombie_page() -> void:
 	if mp.connected(): zombie_map_id = mp.zombie_id
 	if not zombie_map_id in ids: zombie_map_id = ids[0]
 	var provider = maps.provider_for(zombie_map_id)
-	_title("ZOMBIE APOCALYPSE", 38, "Hold out. Survive the horde.", ACID)
+	_title("ZOMBIE HOGPOCALYPSE", 38, "One world: the town, the city, the butchery. Hold out.", ACID)
 	_choice("outbreak","MAP",MapCatalog.NAMES[provider.catalog_index],func(step):
 		zombie_map_id = ids[posmod(ids.find(zombie_map_id)+step,ids.size())]
 		open(page),ids.size()>1 and not mp.connected())

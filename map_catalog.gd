@@ -8,7 +8,7 @@ class_name MapCatalog
 
 # Bumped whenever the numbering below changes. Rooms compare it before they trust a map index
 # from the other end of the connection.
-const VERSION := 16  # Bayou Butchery; the open worlds moved up one again.
+const VERSION := 17  # Zombie Hogpocalypse: the merged world; the open worlds moved up one again.
 
 const BRIDGEWORKS := 0
 const FOUNDRY := 1
@@ -28,6 +28,7 @@ const FOGBOUND := 14
 const REDLINE_CITY := 16
 const MIDNIGHT := 17
 const BAYOU := 18
+const Z_HOG := 19
 const VAULT := {
 	ORBITAL_SIEGE: "orbital_siege",
 	KICKFLIP_DISTRICT: "kickflip_district",
@@ -36,10 +37,11 @@ const VAULT := {
 	REDLINE_CITY: "redline_city",
 	MIDNIGHT: "midnight_city",
 	BAYOU: "bayou_butchery",
+	Z_HOG: "hogpocalypse",
 }
 const JURASSIC := 15
-const CITY_TO_MOON := 19
-const JOURNEY := 20
+const CITY_TO_MOON := 20
+const JOURNEY := 21
 
 const ARENA_COUNT := CITY_TO_MOON
 const SKY := CITY_TO_MOON        # the open worlds start here
@@ -65,6 +67,7 @@ const NAMES := [
 	"REDLINE CITY",
 	"MIDNIGHT INTERCHANGE",
 	"BAYOU BUTCHERY",
+	"ZOMBIE HOGPOCALYPSE",
 	"CITY TO MOON",
 	"JOURNEY",
 ]
@@ -89,6 +92,7 @@ const ABOUT := [
 	"Expressways, a car park, workshops and a club: a district built for racing and for a fight. Vehicles.",
 	"A mountain pass, a shrine village and a stacked night expressway. Drift it or fight through it. Vehicles.",
 	"Swine Country: a swamp, a family and the last chicken restaurant standing. Vehicles.",
+	"Fogbound, the city and the butchery far out in the swamplands. One world, one outbreak.",
 	"Tower City's dense core, highways, landmarks and train, with a direct climb to the moon.",
 	"You wake at the bottom. Nothing is explained.",
 ]
@@ -116,6 +120,7 @@ const PREVIEWS := {
 	REDLINE_CITY: "res://art/maps/redline.jpg",
 	MIDNIGHT: "res://art/maps/midnight.jpg",
 	BAYOU: "res://art/maps/bayou.jpg",
+	Z_HOG: "res://art/maps/fogbound.jpg",
 	KICKFLIP_DISTRICT: "res://art/maps/kickflip_district.jpg",
 	NEON_SHORES: "res://art/maps/neon_shores.jpg",
 	FOGBOUND: "res://art/maps/fogbound.jpg",
@@ -235,6 +240,11 @@ static func migrate(old_index: int, from_version: int = 1) -> int:
 		if old_index == 18: return CITY_TO_MOON
 		if old_index == 19: return JOURNEY
 		if old_index > 19: return BRIDGEWORKS
+	# v16 had them at 19 and 20; Zombie Hogpocalypse took 19.
+	if from_version == 16:
+		if old_index == 19: return CITY_TO_MOON
+		if old_index == 20: return JOURNEY
+		if old_index > 20: return BRIDGEWORKS
 	if valid(old_index):
 		return old_index
 	return BRIDGEWORKS
