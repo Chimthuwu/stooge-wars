@@ -52,7 +52,10 @@ const KICKFLIP := {
 const LINES := {"neon": NEON, "kickflip": KICKFLIP}
 
 static func install(parent: Node3D, game, key: String) -> Node3D:
-	var cfg: Dictionary = LINES[key]
+	return install_config(parent,game,LINES[key],key)
+
+static func install_config(parent: Node3D, game, cfg: Dictionary, key := "") -> Node3D:
+	if key.is_empty(): key = cfg.name
 	var train = Train.new()
 	train.name = "Railway_" + key
 	parent.add_child(train)

@@ -138,6 +138,10 @@ func build(root,t):
 	for i in 160:
 		var p=Vector3(rng.randf_range(11,27)*(1 if i%2 else -1),32,rng.randf_range(182,211))
 		put(3,p,rng.randf_range(.8,1.43))
+	# Tree proxies take over at the same distance as the original grove.
+	var game = root.get_parent()
+	var modest: bool = game != null and "settings" in game and game.settings != null and game.settings.effects <= 1
+	var reach := [240,210,115,75] if modest else [430,360,165,95]
 	for key in groups:
 		var batch=MultiMeshInstance3D.new()
 		var mm=MultiMesh.new()
@@ -157,11 +161,12 @@ func build(root,t):
 			for j in copies.instance_count:
 				copies.set_instance_transform(j,groups[key][j])
 			far.multimesh=copies
-			far.visibility_range_begin=[420,350][key.z]
-			far.visibility_range_end=3000
+			far.visibility_range_begin=reach[key.z] - 8
+			far.visibility_range_end=1200 if modest else 3000
 			far.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(far)
-		batch.visibility_range_end=[430,360,165,95][key.z]
+		batch.visibility_range_end=reach[key.z]
+		if modest: batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(batch)
 
 func put(k,p,scale_factor):

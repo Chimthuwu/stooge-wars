@@ -142,7 +142,8 @@ func drive(a,dt):
 func can_move(a, point):
 	var h = a.herd
 	var gap = point.distance_to(h.centre)
-	if gap>h.radius and gap>=a.position.distance_to(h.centre): return false
+	if gap>h.radius and gap>=a.position.distance_to(h.centre) and not a.pursuing_fighter(): return false
+	if a.kind == 0 and point.distance_squared_to(Vector3(-750,90,-280)) < 42.0*42.0: return false
 	# Street packs can follow people inside. Large animals stay clear of interiors.
 	for site in [Vector3(0,32,0), Vector3(-369,32,5), Vector3(521,47.3,528)]:
 		if a.kind==1 and a.number>=47: break

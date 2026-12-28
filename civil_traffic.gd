@@ -301,7 +301,7 @@ func _place(car: Car, delta: float) -> void:
 	car.global_transform = Transform3D(Basis.looking_at(way) * Basis(Vector3.UP, -clampf(lean, -0.3, 0.3)), (nose + tail) * 0.5 + right * car.side)
 
 func wanted() -> bool:
-	return not (game.race.active or game.zombie.active or game.invasion.active)
+	return not (game.race.active or game.invasion.active or (game.zombie.active and game.arena_choice != MapCatalog.Z_HOG))
 
 func reset() -> void:
 	for car: Car in cars:

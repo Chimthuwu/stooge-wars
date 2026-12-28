@@ -59,7 +59,7 @@ static func _dining(s, kit, red, cream) -> void:
 	for i in 3:
 		var x := -14.5 + i * 5.4
 		s.trim(x - 2.3, x + 2.3, -3.98, -3.92, 3.05, 4.25, kit.glow(s, Color("ffb35a"), 0.5 if i != 1 else 0.12))
-		kit.say(s, ["THE FAMILY BOX\n8 PC  .  2 SIDES\nDONT ASK", "BISCUITS\nRED BEANS\nSLOP (LARGE)", "KIDS EAT\nWHAT THEY\nARE GIVEN"][i], Vector3(x, 3.65, -3.9), 0.0, 0.22, Color("2a0b05"))
+		kit.say(s, ["THE FAMILY BOX\n8 PC  .  2 SIDES\nDONT ASK", "BISCUITS\nRED BEANS\nSLOP (LARGE)", "KIDS EAT\nWHAT THEY\nARE GIVEN"][i], Vector3(x, 3.65, -3.9), 0.0)
 	for x in [-15.0, -11.0, -7.0]:
 		s.box(x - 0.35, x + 0.35, -4.1, -3.75, 1.18, 1.55, kit.dark(s))
 	# Booths down the front, some of them pushed over against the windows.
@@ -82,7 +82,7 @@ static func _dining(s, kit, red, cream) -> void:
 	for k in 3:
 		B.add_detail_cylinder(s.root, "Candle", Vector3(-16.3, 0.2 + k * 0.06, -3.2 + k * 0.4), 0.04, 0.05, 0.35, kit.glow(s, Color("ffc36a"), 2.2))
 	kit.picture(s, "portrait4", Vector3(-17.78, 2.6, -2.8), PI / 2, 0.9, 1.15)
-	kit.say(s, "WE DONT SERVE OUTSIDERS\nWE SERVE THEM", Vector3(-17.8, 2.4, 4.0), PI / 2, 0.3, Color("5c0d08"))
+	kit.say(s, "WE DONT SERVE OUTSIDERS\nWE SERVE THEM", Vector3(-17.8, 2.4, 4.0), PI / 2)
 	kit.stain(s, Vector3(-2.0, 0.04, 0.4), 1.6, 1)
 	kit.stain(s, Vector3(1.4, 0.04, -3.0), 1.0, 2)
 	kit.spots.append_array([Vector3(-10.0, 0.9, 0.0), Vector3(9.0, 0.9, 0.0)])
@@ -114,7 +114,7 @@ static func _kitchen(s, kit) -> void:
 		s.trim(x - 0.015, x + 0.015, -12.02, -11.98, 2.4, 3.3, steel)
 		if i % 2 == 0:
 			kit.carcass(s, Vector3(x, 2.4, -12.0), 0.55)
-	kit.say(s, "EMPLOYEES MUST\nWASH THE EVIDENCE", Vector3(5.82, 2.4, -12.5), -PI / 2, 0.26, Color("1c1a16"))
+	kit.say(s, "EMPLOYEES MUST\nWASH THE EVIDENCE", Vector3(5.82, 2.4, -12.5), -PI / 2)
 
 static func _back_rooms(s, kit, cream) -> void:
 	var tile: StandardMaterial3D = kit.tiles(s)
@@ -130,7 +130,7 @@ static func _back_rooms(s, kit, cream) -> void:
 		kit.stain(s, Vector3(15.2, 0.04, z), 1.0, 9 + i)
 	s.box(9.0, 12.5, 5.0, 5.8, 0.75, 0.95, tile)
 	s.trim(9.2, 12.3, 5.82, 5.85, 1.3, 2.4, s.m(Color("31393a"), 0.9, 0.08))
-	kit.say(s, "HE IS IN THE WALLS", Vector3(10.7, 1.9, 5.8), PI, 0.24, Color("5c0d08"))
+	kit.say(s, "HE IS IN THE WALLS", Vector3(10.7, 1.9, 5.8), PI)
 	# Storage.
 	for i in 3:
 		var x := 14.0 + i * 1.3
@@ -150,7 +150,7 @@ static func _back_rooms(s, kit, cream) -> void:
 		s.trim(x - 0.02, x + 0.02, -12.52, -12.48, 2.7, 3.5, steel)
 		kit.carcass(s, Vector3(x, 2.7, -12.5), 0.95)
 	s.box(6.4, 7.6, -15.6, -14.4, 0.0, 1.1, steel)
-	kit.say(s, "COUSINS", Vector3(12.0, 3.1, -15.66), 0.0, 0.4, Color("1c1a16"))
+	kit.say(s, "COUSINS", Vector3(12.0, 3.1, -15.66), 0.0)
 	s.pickups.append({"kind": "launcher", "pos": Vector3(16.6, 0.9, -14.6), "fixed": true})
 	s.pickups.append({"kind": "health", "pos": Vector3(12.0, 0.8, -3.0)})
 	kit.spots.append(Vector3(11.0, 0.9, 2.0))
@@ -170,8 +170,8 @@ static func _roof(s, kit, orange, red) -> void:
 		B.add_detail_cylinder(s.root, "Fan", spot + Vector3(0, 1.14, 0), 0.6, 0.6, 0.08, kit.dark(s))
 	# The roof board, half its tubes out.
 	s.box(-8.0, 8.0, 4.6, 5.0, top + 0.8, top + 3.4, red)
-	kit.say(s, BRAND, Vector3(0, top + 2.35, 5.05), 0.0, 1.6, Color("ffb02e"))
-	kit.say(s, SLOGAN, Vector3(0, top + 1.2, 5.05), 0.0, 0.55, Color("ffe6b4"))
+	kit.say(s, BRAND, Vector3(0, top + 2.35, 5.05), 0.0)
+	kit.say(s, SLOGAN, Vector3(0, top + 1.2, 5.05), 0.0)
 	for x in [-7.4, 7.4]:
 		s.trim(x - 0.1, x + 0.1, 4.7, 4.9, top, top + 0.8, kit.dark(s))
 	# Sandbags and a chair where somebody kept watch.
@@ -197,18 +197,18 @@ static func _lot(s, kit, orange, red, cream) -> void:
 	s.trim(-35.3, -26.7, 29.4, 29.45, 12.3, 16.1, kit.glow(s, Color("ff7a14"), 0.55))
 	s.trim(-35.3, -26.7, 28.55, 28.6, 12.3, 16.1, kit.glow(s, Color("ff7a14"), 0.55))
 	for face in [[29.5, 0.0], [28.5, PI]]:
-		kit.say(s, BRAND, Vector3(-31.0, 14.9, face[0]), face[1], 2.1, Color("fff3d6"))
-		kit.say(s, SLOGAN, Vector3(-31.0, 13.1, face[0]), face[1], 0.7, Color("3a0803"))
-	kit.say(s, "NOW SERVING: YOU", Vector3(-31.0, 11.4, 29.5), 0.0, 0.55, Color("c9ffd0"))
+		kit.say(s, BRAND, Vector3(-31.0, 14.9, face[0]), face[1])
+		kit.say(s, SLOGAN, Vector3(-31.0, 13.1, face[0]), face[1])
+	kit.say(s, "NOW SERVING: YOU", Vector3(-31.0, 11.4, 29.5), 0.0)
 	# The drive-through: speaker board and canopy over the window.
 	s.box(-27.4, -26.8, -5.0, -4.6, 0.0, 2.3, post)
 	s.box(-27.6, -26.6, -5.1, -4.5, 1.1, 2.3, red)
 	s.trim(-26.55, -26.5, -5.0, -4.6, 1.3, 2.1, kit.glow(s, Color("9dff8a"), 0.6))
-	kit.say(s, "ORDER HERE\nOR ELSE", Vector3(-26.48, 1.75, -4.8), PI / 2, 0.22, Color("041a06"))
+	kit.say(s, "ORDER HERE\nOR ELSE", Vector3(-26.48, 1.75, -4.8), PI / 2)
 	s.box(-21.4, -18.0, -12.4, -7.2, 3.1, 3.3, red)
 	s.box(-21.4, -21.2, -12.4, -12.2, 0.0, 3.1, post)
 	s.box(-21.4, -21.2, -7.4, -7.2, 0.0, 3.1, post)
-	kit.say(s, "DRIVE THRU\nDONT STOP", Vector3(-21.45, 3.65, -9.8), -PI / 2, 0.42, Color("ffd36b"))
+	kit.say(s, "DRIVE THRU\nDONT STOP", Vector3(-21.45, 3.65, -9.8), -PI / 2)
 	# What nobody came back for.
 	Streets.vehicle(s, "Pick_Up_1", Vector3(-10.0, 0.0, 17.5), 0.25)
 	Streets.vehicle(s, "Car_1_R", Vector3(8.5, 0.0, 19.0), PI - 0.5)
@@ -242,7 +242,7 @@ static func _farm(s, kit) -> void:
 		for k in 4:
 			s.trim(27.5 + k * 3.4, 29.6 + k * 3.4, z + 5.0, z + 7.6, 0.0, 0.07 + k * 0.01, straw)
 		kit.stain(s, Vector3(38.0, 0.02, z + 5.0), 2.0, row)
-	kit.say(s, "PEN 1: GOOD BOYS\nPEN 2: NEPHEWS", Vector3(25.8, 1.6, -15.5), -PI / 2, 0.3, Color("e8dcc0"))
+	kit.say(s, "PEN 1: GOOD BOYS\nPEN 2: NEPHEWS", Vector3(25.8, 1.6, -15.5), -PI / 2)
 	# The feed shed.
 	s.box(28.0, 42.0, 10.0, 10.3, 0.0, 3.6, tin)
 	s.box(41.7, 42.0, 10.3, 18.0, 0.0, 3.6, tin)
@@ -253,7 +253,7 @@ static func _farm(s, kit) -> void:
 		var mark := Props.begin(s)
 		B.add_box(s.root, "Sack", Vector3(30.0 + i * 2.1, 0.45, 11.4), Vector3(1.4, 0.9, 1.0), straw, Vector3(0, i * 0.4, 0))
 		Props.end(mark, "crate")
-	kit.say(s, "FEED\n(FORMERLY THE MANAGER)", Vector3(35.0, 2.7, 10.45), 0.0, 0.3, Color("e8dcc0"))
+	kit.say(s, "FEED\n(FORMERLY THE MANAGER)", Vector3(35.0, 2.7, 10.45), 0.0)
 	kit.spots.append(Vector3(36.0, 0.9, 14.0))
 	# The processing shed, west.
 	kit.wall(s, "z", -26.0, -42.0, -28.0, 0.0, 3.6, tin, [], [])

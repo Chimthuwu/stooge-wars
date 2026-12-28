@@ -18,8 +18,7 @@ const RUNTIME := true
 
 const FOG := preload("res://vault/fogbound.gd")
 
-const X_WALL := 140.0     # the world's side walls, south of town
-const Z_END := -555.0     # the south wall, behind the butchery
+const Z_END := -555.0     # the yard meets the refinery road
 
 static func build(s) -> Dictionary:
 	var tar = surface("Concrete_Barricade_Texture", "64717a", 6.0)
@@ -35,11 +34,11 @@ static func build(s) -> Dictionary:
 	var swamp = s.m(Color("0e2519"), 0.3, 0.3)
 
 	# The town first: geometry, spawns, nav and loot, exactly as Fogbound has always been.
-	FOG.build(s)
+	FOG.build(s, true)
 
 	# ---------------- the highway out of town (z -105 .. -165)
-	s.box(-140, 140, -156, -105, -4.2, 0, grass)
-	s.box(-140, 140, -165, -156, -4.2, 0, grass)
+	s.box(-140, 140, -156, -105, -4.2, -0.03, grass)
+	s.box(-140, 140, -165, -156, -4.2, -0.03, grass)
 	s.box(-9, 9, -165, -105, -4.05, 0, tar)                    # the road itself
 	for d in [-1, 1]:
 		s.box(d * 9, d * 9.4, -165, -105, 0, 0.8, rust)        # guard rails
@@ -69,12 +68,15 @@ static func build(s) -> Dictionary:
 	s.node("road_b", Vector3(0, 0, -134))
 	s.node("gas", Vector3(-24, 0, -128))
 	s.node("road_c", Vector3(0, 0, -165))
-	s.chain(["s", "road_a", "road_b", "road_c"])
+	# Through the arcade's rear door and between the railway piers.
+	s.node("underpass", Vector3(0, 0, -68))
+	s.node("rail_exit", Vector3(0, 0, -91))
+	s.chain(["alley", "underpass", "rail_exit", "road_a", "road_b", "road_c"])
 	s.chain(["road_b", "gas"])
 	s.chain(["road_c", "c_n"])
 
 	# ---------------- the city (z -175 .. -300)
-	s.box(-140, 140, -310, -165, -4.2, 0, grass)
+	s.box(-140, 140, -310, -165, -4.2, -0.03, grass)
 	s.box(-95, 95, -310, -165, -4.05, 0, tar)                  # the city ground: streets and blocks alike
 	# Avenues (east-west) at z -190, -230, -270; cross streets (north-south) at x -80, -27, 27, 80.
 	for z in [-190, -230, -270]:
@@ -88,37 +90,51 @@ static func build(s) -> Dictionary:
 		[-72, -34, -214, -196], [-20, -6, -214, -196], [6, 20, -214, -196], [34, 72, -214, -196],
 		[-72, -34, -254, -236], [-20, -6, -254, -236], [6, 20, -254, -236], [34, 72, -254, -236],
 	]
-	var shop_words := [["LIQUOR", "PAWN", "DINER", "PHARMACY"], ["BAIL BONDS", "PAWN", "MOTEL", "DINER"]]
+	# Each lot is [west, east, south, north]. Give both avenues a way
+	# through the shops, with the windows facing out towards the rally.
+	var pane: StandardMaterial3D = s.m(Color("17252a"), 0.3, 0.4)
+	var sick: StandardMaterial3D = s.m(Color("98c7b9"), 0.0, 0.3, 0.66)
 	for b in blocks.size():
 		var r: Array = blocks[b]
-		var depth: float = r[3] - r[1]
-		var rows: int = 2 if depth > 16 else 1
-		for row in rows:
-			var z0: float = r[1] + row * (depth / rows) + 0.6
-			var z1: float = r[1] + (row + 1) * (depth / rows) - 0.6
-			var x: float = r[0]
-			while x < r[2] - 2:
-				var wide: float = [10.0, 14.0, 18.0][int(x + b + row) % 3]
-				wide = minf(wide, r[2] - x - 1.0)
-				var high: float = 9.0 + float(int(x * 7 + b * 13 + row * 5) % 4) * 4.0   # 9 to 21 m
-				B.add_wall(s.root, "CityBuilding", "z", z0, z0 + 0.5, x, x + wide, 0, high,
-					[{"lo": x + 2, "hi": x + wide - 2, "top": 3.0}], tile)
-				s.box(x, x + wide, z0, z0 + 0.5, 3.0, high, tile)
-				s.box(x, x + wide, z1 - 0.5, z1, 0, high, tile)
-				s.box(x, x + 0.5, z0, z1, 0, high, tile)
-				s.box(x + wide - 0.5, x + wide, z0, z1, 0, high, tile)
-				s.box(x, x + wide, z0, z1, high, high + 0.6, rust)     # the roof lip
-				for wy in [5.0, 8.5, 12.0, 15.5, 18.5]:
-					if wy < high - 1.5:
-						frame_window(s, x + wide * 0.3, wy, z0 - 0.3, 2.4, 1.6, dark, s.m(Color("ffcf8a"), 0.0, 0.2, 0.9))
-						frame_window(s, x + wide * 0.7, wy, z0 - 0.3, 2.4, 1.6, dark, s.m(Color("2a3038"), 0.0, 0.2, 0.0))
-				x += wide + 2.0
+		var columns := 3 if r[1] - r[0] > 20 else 1
+		var step: float = (r[1] - r[0]) / float(columns)
+		var z0: float = r[2] + 0.6
+		var z1: float = r[3] - 0.6
+		for col in columns:
+			var x: float = r[0] + step * col
+			var end := x + step - 1.0
+			var mid := (x + end) * 0.5
+			var high := 10.0 + posmod(3 * b + 5 * col, 4) * 3.5
+			var doors := [{"lo": mid - 2.1, "hi": mid + 2.1, "top": 3.0}]
+			B.add_wall(s.root, "CityBuilding", "z", z0, z0 + 0.5, x, end, 0, high, doors, tile)
+			B.add_wall(s.root, "CityBuilding", "z", z1 - 0.5, z1, x, end, 0, high, doors, tile)
+			s.box(x, x + 0.5, z0, z1, 0, high, tile)
+			s.box(end - 0.5, end, z0, z1, 0, high, tile)
+			s.box(x, end, z0, z1, high, high + 0.6, rust)
+			s.trim(x, end, z1, z1 + 1.05, 3.1, 3.4, rust)
+			s.trim(x, end, z1, z1 + 0.2, 0, 0.12, dark)
+			s.trim(mid - 1.6, mid + 1.6, z1 + 0.78, z1 + 0.92, 3.01, 3.1, sick if b % 2 else red)
+			for side in [-1, 1]:
+				frame_window(s, mid + side * 3.9, 0.8, z1, 2.3, 1.6, dark, pane)
+				for j in 3:
+					var at := Vector3(mid + side * 3.9, 1.05 + j * 0.52, z1 + 0.34)
+					B.add_detail(s.root, "Boards", at, Vector3(3.1, 0.2, 0.1), wood, Vector3(0, 0, side * (j - 1) * 0.2))
+			for floor_index in 5:
+				var y := 5.0 + 3.5 * floor_index
+				if y + 1.8 > high: break
+				for w in 3:
+					var lit := posmod(b * 13 + col * 7 + floor_index * 5 + w, 8)
+					frame_window(s, mid + (w - 1) * 3.45, y, z1, 2.4, 1.6, dark, amber if lit == 0 else sick if lit == 3 else pane)
+				for wall in [x, end]:
+					for j in 4:
+						var z := z0 + 2.4 + j * 4.0
+						s.trim(wall - 0.1, wall + 0.1, z - 1.1, z + 1.1, y, y + 1.55, pane if (j + floor_index + b) % 5 else sick)
 	# Street furniture: lamps on the avenues, a few abandoned cars, litter drums, signs.
 	for z in [-190, -230, -270]:
 		for x in range(-84, 85, 24):
 			street_light(s, x, z + 3.4, Color("ffd9a0"))
 	var rides := ["Car_1_R", "Van_1", "Pick_Up_1"]
-	for c in [[-52, -180, 0], [14, -198, 1], [-40, -242, 2], [66, -224, 0], [-8, -282, 1], [44, -262, 2], [90, -186, 1], [-88, -266, 0]]:
+	for c in [[-52, -180, 0], [17, -188, 1], [-40, -226, 2], [66, -224, 0], [-8, -282, 1], [44, -262, 2], [90, -186, 1], [-88, -266, 0]]:
 		vehicle(s, rides[c[2]], Vector3(c[0] + 3.0, 0, c[1] + 1.0), 0.4 * (c[2] - 1.0))
 	for p in [[-60, -220], [30, -240], [-14, -276]]:
 		drum(s, Vector3(p[0], 0.5, p[1]), 0.4, 0.36, 1.0, rust)
@@ -156,15 +172,12 @@ static func build(s) -> Dictionary:
 	# ---------------- the causeway through the swamp (z -310 .. -450)
 	s.box(-140, 140, -450, -310, -4.6, -1.8, swamp)            # the water, both sides of the levee
 	s.box(-7, 7, -450, -310, -1.5, 0, dirt)                    # the levee road
-	s.box(-7.8, 7.8, -450, -310, 0, 0.5, wood)                 # the plank edges
+	for side in [-1, 1]:
+		s.box(side * 7, side * 7.8, -450, -310, -1.5, 0.5, wood)  # edges only, no step across the road
 	for z in range(-320, -449, -12):
 		for d in [-1, 1]:
 			s.box(d * 8.2, d * 8.6, z, z + 0.35, 0, 4.4, wood) # the dead pilings
-	# Dead trees standing in the water, and what the flood left on the road.
-	for t in [[-30, -322], [22, -334], [-44, -348], [38, -362], [-18, -376], [52, -388], [-58, -402], [26, -416], [-36, -430], [60, -442]]:
-		drum(s, Vector3(t[0], 2.2, t[1]), 0.22, 0.5, 8.0, dark)
-		drum(s, Vector3(t[0], 4.4, t[1]), 0.05, 0.24, 5.0, dark)
-		s.trim(t[0] - 2.4, t[0] + 2.4, t[1] - 0.22, t[1] + 0.22, 5.6, 6.0, dark)
+	preload("res://vault/bayou_flora.gd").causeway(s.root, -1.8)
 	for w in [[-4, -330], [5, -368], [-5, -406], [3, -440]]:
 		drum(s, Vector3(w[0], 0.7, w[1]), 1.6, 1.2, 1.2, rust)  # a flooded car's roof, just showing
 	s.node("lev_n", Vector3(0, 0, -310))
@@ -187,12 +200,15 @@ static func build(s) -> Dictionary:
 	B.add_wall(s.root, "BarnFront", "z", -492, -491.4, -26, 26, 0, 9,
 		[{"lo": -8, "hi": 8, "top": 6.0}, {"lo": 14, "hi": 20, "top": 3.2}], wood)
 	s.box(-26, 26, -491.4, -490.9, 6.0, 9, wood)
-	B.add_wall(s.root, "BarnBack", "z", -520, -519.4, -26, 26, 0, 9, [], wood)
+	B.add_wall(s.root, "BarnBack", "z", -520, -519.4, -26, 26, 0, 9, [{"lo": -2.5, "hi": 2.5, "top": 4.0}], wood)
 	for d in [-1, 1]:
-		B.add_wall(s.root, "BarnSide", "x", d * 26, d * 26 + d * 0.6, -519.4, -491.4, 0, 9, [{"lo": -508, "hi": -503, "top": 3.4}], wood)
+		B.add_wall(s.root, "BarnSide", "x", d * 26.3 - 0.3, d * 26.3 + 0.3, -519.4, -491.4, 0, 9, [{"lo": -508, "hi": -503, "top": 3.4}], wood)
 	s.box(-27, 27, -520.6, -490.8, 9, 10.4, rust)              # the roof
-	s.box(-6, 6, -492, -491, 0, 6, dark)                       # the door leaf, half open
+	s.box(-8, -2, -492, -491, 0, 6, dark)                       # the door leaf, half open
 	s.box(-20, 20, -516, -496, 0, 0.04, red)                   # the killing floor, what it is now
+	preload("res://vault/bayou_kit.gd").say(s, "BAYOU BUTCHERY", Vector3(0, 7.5, -490.75), 0.0)
+	for x in [-22, -17, -12, 11, 23]:
+		s.trim(x, x + 0.34, -491, -490.72, 0, 9.2, rust)
 	s.trim(-20, -19, -516, -496, 0.9, 1.0, tile)               # the gutter, still running
 	# The pens east of the barn: rails and mud, empty since the herd left.
 	for pen in 3:
@@ -206,8 +222,8 @@ static func build(s) -> Dictionary:
 	s.box(-64, -50, -470, -456, -0.1, 3.6, tile)
 	s.box(-64, -50, -470, -456, 3.6, 3.9, rust)
 	B.add_wall(s.root, "FryerShop", "z", -456, -455.6, -64, -50, 0, 3.6, [{"lo": -60, "hi": -54, "top": 2.4}], tile)
-	signboard(s, "BAYOU BUTCHERY", Vector3(-57, 5.2, -455.4), 1.8, Color("ffb52f"))
-	signboard(s, "LAST POOPIES STANDING", Vector3(-57, 2.6, -455.4), 0.9, Color("a8e06a"))
+	preload("res://vault/bayou_kit.gd").say(s, "BAYOU BUTCHERY", Vector3(-57, 5.2, -455.4), 0.0)
+	preload("res://vault/bayou_kit.gd").say(s, "LAST POOPIES STANDING", Vector3(-57, 2.6, -455.4), 0.0)
 	# The pits behind the barn, and the pyre they stopped using.
 	for p in [[-40, -530], [-30, -536], [-20, -531]]:
 		s.box(p[0] - 3, p[0] + 3, p[1] - 3, p[1] + 3, -0.14, -0.02, dark)
@@ -230,12 +246,8 @@ static func build(s) -> Dictionary:
 		{"pos": Vector3(20, 0.8, -512), "kind": "sniper", "fixed": true},
 		{"pos": Vector3(-57, 0.8, -452), "kind": "health"}])
 
-	# ---------------- the world's edges
-	for d in [-1, 1]:
-		s.box(d * X_WALL, d * X_WALL - d * 1.0, Z_END, -105, -4.6, 4, rust)
-	s.box(-140, 140, Z_END - 1.0, Z_END, -4.6, 4, rust)
-	s.box(-140, 140, -105, -104, -4.6, 0.001, grass)           # join the town's ground to the land south
-
+	preload("res://vault/fogbound_works.gd").extend(s)
+	var county := preload("res://vault/hog_county.gd").build(s)
 	tile_boxes(s.root)
-	s.join_static(s.root)
-	return {"large": true, "road_only": false, "portal_spot": Vector3(0, 0.8, 81)}
+	s.join_static(s.root, 90, false)
+	return county

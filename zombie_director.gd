@@ -17,6 +17,12 @@ class_name ZombieDirector
 const Rally := preload("res://swarm/rally.gd")
 const Maps = preload("zombie_maps.gd")
 const Actor = preload("zombie_actor.gd")
+const Feral := preload("res://zombie/feral.gd")
+const Supper := preload("res://swarm/supper.gd")
+var supper: Supper
+var charger: Feral
+var charge_wait := 0.0
+var herd_sent := 0
 const Kinds = preload("res://zombie/kinds.gd")
 const Sound = preload("res://zombie/soundscape.gd")
 const Nav = preload("arena_navigation.gd")
@@ -38,7 +44,8 @@ const MAX_CONVERTED := 10    # risen people alive at once
 const CONVERT_PER_WAVE := 12
 const CORPSES := 40          # zombie bodies kept lying about
 const POINTS := {"shambler": 10, "runner": 15, "crawler": 12, "brute": 60, "burning": 20, "wretch": 18, "bloater": 50, "armoured": 35, "kid": 25, "giant": 120}
-const PHASES := ["opening", "wave", "prep"]
+const PHASES := ["opening", "wave", "prep", "explore"]
+var county: RefCounted
 const ORIGINS := ["wave", "ambient", "converted"]
 const LIVES := 3
 const LIMBS := 60            # pieces lying about
@@ -69,6 +76,7 @@ var scene: Node3D
 var groan: AudioStreamPlayer3D
 var scream: AudioStreamPlayer3D
 var sound
+var _models: Dictionary[String, PackedScene] = {}
 var nav := {}
 var graph := {}
 var routes := {}
@@ -97,12 +105,15 @@ var corpses := []
 var drops := []              # supply-drop pickup nodes
 var _panic_wait := 0.0
 var _scream_wait := 0.0
+const EMPTY_CELL := []
 var _grid := {}
 var _grid_wait := 0.0
 var _sector_count := {}
 var voices
 var stars := []              # AStar3D per temper: the same graph, each with its own idea of the short way
 var star_id := {}            # nav node -> point id
+const FOOTHOLD_RANGE := 40.0
+var _foot_cells := {}
 var star_node := []          # point id -> nav node
 var mood := ""               # the wave's lean (Kinds.MOODS)
 var limbs := []              # [{node, v, spin, rest, low}]
@@ -143,9 +154,15 @@ func start(id):
 	if not active and not game.mp.connected(): game.mp.zombie = false
 
 func stop():
+	county = null
 	if active and is_instance_valid(game.flashlight):
 		game.flashlight.visible = false
 	active = false
+	_partial.clear()
+	supper = null
+	charger = null
+	charge_wait = 0.0
+	herd_sent = 0
 	if provider and provider.has_method("cleanup"): provider.cleanup()
 	for crowd in _crowds():
 		crowd.stray_limit = 14.0
@@ -165,6 +182,7 @@ func stop():
 	stars.clear()
 	star_id.clear()
 	star_node.clear()
+	_foot_cells.clear()
 	if is_instance_valid(chart):
 		chart.queue_free()
 		if is_instance_valid(game.notice_plate): game.notice_plate.position.y = 78.0
@@ -187,6 +205,7 @@ func stop():
 	for a in actors.values():
 		if is_instance_valid(a) and a.get_parent() == null: a.free()
 	actors.clear()
+	_models.clear()
 	used.clear()
 	conversions.clear()
 	graph.clear()
@@ -225,6 +244,12 @@ func begin():
 	scene.add_child(sound)
 	sound.setup(self, rules.get("sound", {}))
 	provider.dress(scene, game.arena_info.get("zombie_life"))
+	if game.arena_choice in [MapCatalog.Z_HOG, MapCatalog.BAYOU]:
+		var live = game.arena_root.find_child("Live", true, false)
+		if live:
+			supper = Supper.new()
+			scene.add_child(supper)
+			supper.build(live.halo, game.arena_choice == MapCatalog.Z_HOG, game.settings.effects > 0)
 	for crowd in _crowds():
 		crowd.stray_limit = 38.0
 		crowd.run_speed = 5.2
@@ -282,11 +307,20 @@ func begin():
 	active = true
 	build_graph()
 	rally = _rally_point()
-	_thin_crowd()
+	if game.arena_choice == MapCatalog.Z_HOG:
+		county = preload("res://zombie/county_population.gd").new()
+		phase = "explore"
+		phase_left = 0.0
+	else:
+		_thin_crowd()
 	chart = Chart.new()
 	game.hud_ui.add_child(chart)
 	chart.setup(self)
 	_place_player()
+	if county:
+		county.setup(self)
+		game._feedback("DOWNTOWN   /   COUNTY LINE TO THE NORTH", 4.0, 3)
+		return
 	game._feedback("OUTBREAK — SURVIVE", 4.0, 3)
 	if not game.mp.authority(): return
 	_open_outbreak()
@@ -342,7 +376,7 @@ func build_graph():
 	nav = provider.navigation_data()
 	for id in nav.nodes: graph[id] = []
 	for e in nav.edges:
-		if graph.has(e[0]) and graph.has(e[1]):
+		if e[0] != e[1] and graph.has(e[0]) and graph.has(e[1]):
 			graph[e[0]].append(e[1])
 			graph[e[1]].append(e[0])
 	var piece := 0
@@ -379,16 +413,21 @@ func _build_stars() -> void:
 	stars.clear()
 	star_id.clear()
 	star_node.clear()
+	_foot_cells.clear()
 	for id in nav.nodes:
 		star_id[id] = star_node.size()
 		star_node.append(id)
+		var cell := _foot_cell(nav.nodes[id])
+		if not _foot_cells.has(cell): _foot_cells[cell] = []
+		_foot_cells[cell].append(id)
 	for temper in 3:
 		var star := AStar3D.new()
 		star.reserve_space(maxi(1, star_node.size()))
 		for i in star_node.size():
 			star.add_point(i, nav.nodes[star_node[i]], 1.0 + (0.0 if temper == 0 else float(hash([i, temper]) % 100) / 70.0))
 		for id in graph:
-			for other in graph[id]: star.connect_points(star_id[id], star_id[other])
+			for other in graph[id]:
+				if star_id[id] < star_id[other]: star.connect_points(star_id[id], star_id[other])
 		stars.append(star)
 
 # ---------------------------------------------------------------- scaling
@@ -436,6 +475,7 @@ func wave_left() -> int:
 
 # Somewhere to make a stand, shared with the other swarm (swarm/rally.gd).
 func _rally_point() -> Vector3:
+	if game.arena_info.has("open_world_spawn"): return game.arena_info.open_world_spawn
 	return Rally.point(game)
 
 func _place_player() -> void:
@@ -556,11 +596,21 @@ func cast_for(kind: String) -> Array:
 	if folk.is_empty() or not kind in ["shambler", "crawler", "burning"]: return Kinds.KINDS[kind].models
 	return folk
 
+# Instances keep their meshes and animations alive, but not the packed
+# scene itself. Keep one copy per look until this outbreak ends.
+func new_model(pick: String) -> Node3D:
+	if not _models.has(pick):
+		_models[pick] = load(Kinds.scene_of(pick))
+	return _models[pick].instantiate()
+
 func armour_look() -> String:
 	return str(rules.get("armour", "riot"))
 
+func stampede() -> bool:
+	return game.arena_choice in [MapCatalog.Z_HOG, MapCatalog.BAYOU] and Feral.HogFolk.stampede(wave)
+
 func create(id, p, kind := "shambler", tag := "wave"):
-	var a = Actor.new()
+	var a = Feral.new() if kind == "hog_feral" else Actor.new()
 	scene.add_child(a)
 	a.add_to_group("zombies")
 	a.setup(self, id, p, kind, tag)
@@ -578,20 +628,23 @@ func _spawn_spot(focus: Vector3, near: float, far: float, sector: int, allow_see
 	var piece = parts.get(Nav.nearest_node(nav.nodes, focus), -1) if not nav.nodes.is_empty() else -1
 	var best = null
 	var cost := INF
+	var players := _players()
 	for e in entries:
 		var at: Vector3 = e.position
 		var gap := at.distance_to(focus)
 		if gap < near or gap > far * 1.6: continue
 		if absf(at.y - focus.y) > maxf(9.0, gap * 0.5): continue
 		if piece != -1 and e.node != null and parts.get(e.node, -2) != piece: continue
+		var bearing := posmod(int(round(atan2(at.z - focus.z, at.x - focus.x) / (PI / 4))), 8)
+		if strict and bearing != sector: continue
 		var too_close := false
-		for b in _players():
-			if b.global_position.distance_to(at) < near * 0.8: too_close = true
+		for b in players:
+			if b.global_position.distance_to(at) < near * 0.8:
+				too_close = true
+				break
 		if too_close: continue
 		var seen := _seen_from_player(at)
 		if seen and not (allow_seen and gap > 26.0): continue
-		var bearing := posmod(int(round(atan2(at.z - focus.z, at.x - focus.x) / (PI / 4))), 8)
-		if strict and bearing != sector: continue
 		var score_here := absf(gap - (near + far) * 0.5) + rng.randf() * 10.0
 		score_here += 0.0 if bearing == sector else 18.0 + 4.0 * mini(posmod(bearing - sector, 8), posmod(sector - bearing, 8))
 		if gap > far: score_here += (gap - far) * 2.0
@@ -674,7 +727,13 @@ func spawn():
 		# breaks away small and fast, and from the third wave something enormous can stalk in -
 		# once a wave at most, so it stays an event and not wallpaper.
 		var kind := Kinds.pick(wave, rng.randf(), mood)
-		if kind == "shambler" and rng.randf() < 0.03:
+		# A solitary scout follows the slow opening ring. Every third
+		# wave the herd breaks through between groups of infected.
+		var herd := stampede()
+		if game.arena_choice in [MapCatalog.Z_HOG, MapCatalog.BAYOU] and (herd_sent == 0 or (herd and wave_spawned % 6 == 0)):
+			kind = "hog_feral"
+			herd_sent += 1
+		elif kind == "shambler" and rng.randf() < 0.03:
 			kind = "kid"
 		elif wave >= 3 and wave_giants < mini(2, 1 + wave / 8) and rng.randf() < 0.012:
 			kind = "giant"
@@ -694,6 +753,7 @@ func _relocate(a) -> void:
 	var spot = _spawn_spot(focus.global_position, 20.0, 50.0, a.number % 8, false)
 	if spot == null: return
 	a.position = spot
+	a.fall_start = -INF
 	a.velocity = Vector3.ZERO
 	a.progress = 0.0
 	a.best_gap = INF
@@ -830,36 +890,52 @@ func line(a, b):
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 # Whether a body can walk straight from `a` to `b`: nothing at shin or chest height, and floor under it.
-func clear_walk(a: Vector3, b: Vector3) -> bool:
+func clear_walk(a: Vector3, b: Vector3, victim = null) -> bool:
 	var gap := a.distance_to(b)
 	if gap > 45.0: return false
 	if absf(a.y - b.y) > 0.6 + gap * 0.55: return false
 	var space := get_world_3d().direct_space_state
+	# The player's capsule shares layer 1 with walls. Its own endpoint
+	# must not make a clear road look blocked at chest or ankle height.
+	var ray := PhysicsRayQueryParameters3D.create(a, b, 1)
+	if victim is CollisionObject3D: ray.exclude = [victim.get_rid()]
 	for lift: float in [0.45, 1.2]:
-		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(a + Vector3.UP * lift, b + Vector3.UP * lift, 1)).is_empty(): return false
+		ray.from = a + Vector3.UP * lift
+		ray.to = b + Vector3.UP * lift
+		if not space.intersect_ray(ray).is_empty(): return false
 	var steps := mini(7, int(gap / 2.5))
 	for i in steps:
 		var p := a.lerp(b, float(i + 1) / (steps + 1)) + Vector3.UP * 0.5
-		if space.intersect_ray(PhysicsRayQueryParameters3D.create(p, p + Vector3.DOWN * 1.7, 1)).is_empty(): return false
+		ray.from = p
+		ray.to = p + Vector3.DOWN * 1.7
+		if space.intersect_ray(ray).is_empty(): return false
 	return true
 
-# The node to set off from: the nearest few, the first that can be walked to.
+static func _foot_cell(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x / FOOTHOLD_RANGE), floori(p.z / FOOTHOLD_RANGE))
+
+# The search radius is one cell. Only these nine cells can supply one
+# of the five nearest approaches, even across a negative coordinate seam.
 func _foothold(p: Vector3):
 	var rows := []
-	for id in nav.nodes:
-		var d: Vector3 = nav.nodes[id] - p
-		var far := Vector3(d.x, d.y * 2.5, d.z).length_squared()
-		if far < 1600.0: rows.append([far, id])
+	var cell := _foot_cell(p)
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			for id in _foot_cells.get(cell + Vector2i(x, z), EMPTY_CELL):
+				var d: Vector3 = nav.nodes[id] - p
+				d.y *= 2.5
+				var far := d.length_squared()
+				if far < FOOTHOLD_RANGE * FOOTHOLD_RANGE: rows.append([far, id])
 	if rows.is_empty(): return Nav.nearest_node(nav.nodes, p) if not nav.nodes.is_empty() else null
-	rows.sort_custom(func(a, b): return a[0] < b[0])
+	rows.sort_custom(func(a, b): return star_id[a[1]] < star_id[b[1]] if a[0] == b[0] else a[0] < b[0])
 	for k in mini(5, rows.size()):
 		if clear_walk(p, nav.nodes[rows[k][1]]): return rows[k][1]
 	return rows[0][1]
 
 # Where `a` should put its feet next to reach `goal`: straight there when it can, otherwise along the
 # graph by its own temper's way, cutting every corner it can see past.
-func way_for(a, goal: Vector3) -> Vector3:
-	if star_node.is_empty() or clear_walk(a.position, goal): return goal
+func way_for(a, goal: Vector3, victim = null) -> Vector3:
+	if star_node.is_empty() or clear_walk(a.position, goal, victim): return goal
 	if a.node_near == null or a.node_wait <= 0.0:
 		a.node_near = _foothold(a.position)
 		a.node_wait = 1.6
@@ -900,13 +976,14 @@ func prey(a):
 			if not sure or d > 9.0: continue
 		gap = d
 		target = b
+	if _crowd.is_empty(): return target
 	var people_reach := minf(14.0, gap * 0.6) if target != null else 16.0
 	# The living about it, nearest first, and only the nearest few are worth looking for.
 	var close := []
 	var key := Vector2i(floori(a.position.x / 16.0), floori(a.position.z / 16.0))
-	for dx in [-1, 0, 1]:
-		for dz in [-1, 0, 1]:
-			for p in _crowd.get(key + Vector2i(dx, dz), []):
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			for p in _crowd.get(key + Vector2i(dx, dz), EMPTY_CELL):
 				if not is_instance_valid(p) or not p.alive or not p.visible: continue
 				var d: float = a.position.distance_to(p.global_position)
 				if d < people_reach: close.append([d, p])
@@ -930,7 +1007,7 @@ func found(a, at: Vector3) -> void:
 	var key := Vector2i(floori(a.position.x / 3.0), floori(a.position.z / 3.0))
 	for dx in range(-4, 5):
 		for dz in range(-4, 5):
-			for other in _grid.get(key + Vector2i(dx, dz), []):
+			for other in _grid.get(key + Vector2i(dx, dz), EMPTY_CELL):
 				if other != a and is_instance_valid(other) and other.alive and other.state != "CHASE": other.hear(at, 90.0, true)
 
 # What the wave as a whole knows: roughly where one of the players is, better the longer it goes on.
@@ -954,9 +1031,9 @@ func look_about(a) -> Vector3:
 func crowd_round(a) -> int:
 	var key := Vector2i(floori(a.position.x / 3.0), floori(a.position.z / 3.0))
 	var n := 0
-	for dx in [-1, 0, 1]:
-		for dz in [-1, 0, 1]:
-			for other in _grid.get(key + Vector2i(dx, dz), []):
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			for other in _grid.get(key + Vector2i(dx, dz), EMPTY_CELL):
 				if is_instance_valid(other) and other.alive and other.position.distance_to(a.position) < 3.0: n += 1
 	return n
 
@@ -1013,6 +1090,7 @@ func bite(a, id, damage := 24, shove := 0.0):
 				game.player.velocity += away.normalized() * shove + Vector3.UP * 3.0
 
 func died(a, head := false) -> void:
+	if county and county.residents.has(a.number): county.residents[a.number].dead = true
 	# Every machine sees the body fall, and works out for itself what it leaves.
 	if loot: loot.fell(a.number, a.position, a.kind_name in ["brute", "bloater", "armoured", "giant"], Loot.ZOMBIE_TABLE, wave, Armoury.people(game))
 	if not game.mp.authority(): return
@@ -1096,6 +1174,7 @@ func keep_corpse(body: Node) -> void:
 		if is_instance_valid(old): old.queue_free()
 
 func wander_goal(a) -> Vector3:
+	if county and county.residents.has(a.number): return county.patrol(self,a)
 	if entries.is_empty(): return a.position
 	return entries[(a.number + int(elapsed / 8)) % entries.size()].route
 
@@ -1103,15 +1182,16 @@ func wander_goal(a) -> Vector3:
 func separation(a) -> Vector3:
 	var key := Vector2i(floori(a.position.x / 3.0), floori(a.position.z / 3.0))
 	var push := Vector3.ZERO
-	for dx in [-1, 0, 1]:
-		for dz in [-1, 0, 1]:
-			for other in _grid.get(key + Vector2i(dx, dz), []):
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			for other in _grid.get(key + Vector2i(dx, dz), EMPTY_CELL):
 				if other == a or not is_instance_valid(other) or not other.alive: continue
 				var d: Vector3 = a.position - other.position
 				d.y = 0.0
-				var gap := d.length()
+				var gap_sq := d.length_squared()
 				var room: float = float(a.kind.radius) + float(other.kind.radius) + 0.25
-				if gap < room and gap > 0.001:
+				if gap_sq < room * room and gap_sq > 0.000001:
+					var gap := sqrt(gap_sq)
 					push += d / gap * (room - gap) / room
 	return push.limit_length(1.0)
 
@@ -1181,6 +1261,7 @@ func _physics_process(dt):
 	tick(dt)
 
 func tick(dt):
+	charge_wait = maxf(0.0, charge_wait - dt)
 	elapsed += dt
 	_panic_wait -= dt
 	_scream_wait -= dt
@@ -1192,6 +1273,7 @@ func tick(dt):
 	if _panic_wait <= 0.0:
 		_panic_wait = 0.5
 		_panic_people()
+	if supper: supper.tick(dt, wave if phase == "wave" else 0, stampede())
 	if sound: sound.tick(dt)
 	if loot: loot.tick(dt)
 	if armoury: armoury.tick(rally, [], ["health", "ammo"])
@@ -1229,7 +1311,8 @@ func tick(dt):
 		return
 	_pressure(dt)
 	if graph.is_empty(): build_graph()
-	_run_waves(dt)
+	if county: county.update(self,dt)
+	else: _run_waves(dt)
 	for p in pending.duplicate():
 		p.left -= dt
 		if p.left <= 0.0:
@@ -1239,6 +1322,8 @@ func tick(dt):
 				turn_civilian(p.index)
 	# Those further off take their turn every second, third or fourth tick and coast between.
 	_turn += 1
+	# Relocation uses one roster for this tick. Targeting and damage still check live bodies.
+	var watchers := _players()
 	for id in actors.keys():
 		var a = actors[id]
 		var share := 1 if not a.alive or a.busy() or a.far < 8.0 else 2 if a.far < 17.0 else 4 if a.far < 32.0 else 6
@@ -1246,7 +1331,7 @@ func tick(dt):
 		else: a.step(dt + a.idle_since)
 		if a.alive:
 			a.progress += dt
-			_watch(a, dt)
+			_watch(a, watchers)
 		elif a.model == null:
 			actors.erase(id)
 			a.queue_free()
@@ -1257,7 +1342,7 @@ func tick(dt):
 	send_wait -= dt
 	if game.mp.connected() and send_wait <= 0:
 		send_wait = .05
-		game.mp.send(snapshot())
+		_send_swarm(snapshot())
 
 # Everyone about who is not asleep.
 func _loose() -> int:
@@ -1272,25 +1357,24 @@ func _converted_alive() -> int:
 		if a.alive and a.origin == "converted": n += 1
 	return n
 
-func _watch(a, dt) -> void:
-	if a.origin != "wave": return
-	var nearest := INF
-	for b in _players():
-		nearest = minf(nearest, a.position.distance_to(b.global_position))
-	if nearest == INF: return
-	var stuck: bool = (a.progress > (7.0 if hunting else 14.0) or a.blocked > 5.0) and nearest > 14.0
-	var lost_far: bool = nearest > float(rules.get("far", 62.0)) * 1.8
-	if (stuck or lost_far) and a.state != "CLIMB" and not _seen_from_player(a.position):
+func _watch(a, watchers: Array) -> void:
+	if a.origin != "wave" or watchers.is_empty() or a.state == "CLIMB": return
+	var stuck: bool = a.progress > (7.0 if hunting else 14.0) or a.blocked > 5.0
+	var limit := 14.0 if stuck else float(rules.get("far", 62.0)) * 1.8
+	for b in watchers:
+		if a.position.distance_squared_to(b.global_position) <= limit * limit: return
+	if not _seen_from_player(a.position):
 		_relocate(a)
 
 # How hard pressed the players are, and whether they have dug in. Pressure rises with every bite and
 # with the dead close by; past the top of it the wave eases for a few seconds, then comes on again.
 func _pressure(dt: float) -> void:
 	var near := 0
-	for b in _players():
+	var players := _players()
+	for b in players:
 		var key := Vector2i(floori(b.global_position.x / 3.0), floori(b.global_position.z / 3.0))
 		for dx in range(-3, 4):
-			for dz in range(-3, 4): near += _grid.get(key + Vector2i(dx, dz), []).size()
+			for dz in range(-3, 4): near += _grid.get(key + Vector2i(dx, dz), EMPTY_CELL).size()
 	if game.health < _last_health: strain = minf(1.0, strain + (_last_health - game.health) * 0.012)
 	_last_health = game.health
 	strain = move_toward(strain, clampf(near / 22.0, 0.0, 0.75), dt * 0.08)
@@ -1298,7 +1382,6 @@ func _pressure(dt: float) -> void:
 	if strain > 0.86 and relief <= 0.0 and not hunting:
 		relief = 9.0
 		strain = 0.45
-	var players := _players()
 	if not players.is_empty():
 		var at: Vector3 = players[0].global_position
 		if not _anchor.is_finite() or at.distance_to(_anchor) > 13.0:
@@ -1369,6 +1452,7 @@ func _run_waves(dt) -> void:
 				wave_total = wave_size(wave)
 				wave_spawned = 0
 				wave_giants = 0
+				herd_sent = 0
 				wave_killed = 0
 				wave_clock = 0.0
 				converted_this_wave = 0
@@ -1397,7 +1481,8 @@ func _announce_wave() -> void:
 		zones[str(e.get("zone", ""))] = int(zones.get(str(e.get("zone", "")), 0)) + 1
 	var line_text := "WAVE %d" % wave
 	var said: Array = rules.get("calls", [])
-	if mood != "": from = Kinds.MOODS[mood].call
+	if stampede(): from = "STAMPEDE — DODGE THE TUSKS"
+	elif mood != "": from = Kinds.MOODS[mood].call
 	elif not said.is_empty(): from = said[(wave - 1) % said.size()]
 	game._feedback(line_text + ("  —  " + from if from != "" else ""), 3.5, 3)
 	if sound: sound.wave_starts(wave)
@@ -1508,13 +1593,14 @@ func _panic_people() -> void:
 		var threat = null
 		for dx in range(-4, 5):
 			for dz in range(-4, 5):
-				for a in _grid.get(key + Vector2i(dx, dz), []):
+				for a in _grid.get(key + Vector2i(dx, dz), EMPTY_CELL):
 					if is_instance_valid(a) and a.alive and a.state != "DORMANT" and a.position.distance_to(at) < 12.0:
 						threat = a
 						break
 				if threat: break
 			if threat: break
 		if threat == null: continue
+		if p.has_meta("watch") and p.position.distance_squared_to(threat.position)>25: continue
 		if p.crowd.panic(p, threat.position) and _scream_wait <= 0.0 and scream:
 			_scream_wait = 2.5
 			scream.position = at + Vector3.UP * 1.6
@@ -1523,16 +1609,60 @@ func _panic_people() -> void:
 
 # ---------------------------------------------------------------- the wire
 
+# The room drops a message over 4096 characters. In a busy street even
+# the opening ring can exceed that. Apply only complete, ordered frames:
+# a missing row normally means the actor was killed.
+const ROWS_PER_PACKET := 56
+var _partial := []
+var _partial_clock := -1.0
+
+func _send_swarm(frame: Dictionary) -> void:
+	var rows: Array = frame.za
+	if rows.size() <= ROWS_PER_PACKET:
+		game.mp.send(frame)
+		return
+	frame.total = rows.size()
+	for start in range(0, rows.size(), ROWS_PER_PACKET):
+		frame.offset = start
+		frame.za = rows.slice(start, start + ROWS_PER_PACKET)
+		game.mp.send(frame)
+
+func _assembled(frame: Dictionary) -> bool:
+	if not frame.has("offset"):
+		_partial.clear()
+		return true
+	var offset := int(frame.offset)
+	if offset == 0:
+		_partial.clear()
+		_partial_clock = frame.clock
+	if _partial_clock != frame.clock or offset != _partial.size() or int(frame.total) > 512:
+		return false
+	_partial.append_array(frame.za)
+	if _partial.size() != int(frame.total):
+		return false
+	frame.za = _partial
+	_partial = []
+	return true
+
 func snapshot():
 	var rows = []
 	for a in actors.values():
 		if not a.alive: continue
 		var p = a.position
-		rows.append([a.number, roundi(p.x * 100), roundi(p.y * 100), roundi(p.z * 100), roundi(a.rotation.y * 100), roundi(a.health), a.code(), Kinds.KINDS.keys().find(a.kind_name), ORIGINS.find(a.origin), a.body.lost])
+		# Existing rooms see a runner if they do not read the optional
+		# herd fields. Regular infected retain the original ten fields.
+		var row := [a.number, roundi(p.x * 100), roundi(p.y * 100), roundi(p.z * 100), roundi(a.rotation.y * 100), roundi(a.health), a.code(), Kinds.KINDS.keys().find("runner" if a is Feral else a.kind_name), ORIGINS.find(a.origin), a.body.lost]
+		if a is Feral:
+			row.append_array(["hog_feral", a.charge.stage, a.charge.victim])
+		elif a.crawl_left > 0.0:
+			row.append("spill")
+		rows.append(row)
 	var board := {}
 	for id in kills: board[str(id)] = [kills[id], int(score.get(id, 0))]
-	return {"t": "ia", "za": rows, "mid": game.mp.match_id, "zc": conversions, "clock": elapsed, "surge": surge_left,
+	var frame := {"t": "ia", "za": rows, "mid": game.mp.match_id, "zc": conversions, "clock": elapsed, "surge": surge_left,
 		"zw": [PHASES.find(phase), wave, wave_left(), roundi(phase_left * 10), lives_left, lives_total, wave_total], "zk": board, "zo": task.wire() if task else []}
+	if county and not county.retired.is_empty(): frame["sleep"] = county.retired.keys()
+	return frame
 
 func request(id, damage, zone: String):
 	game.mp.send({"t": "ih", "za": id, "d": snappedf(damage, 0.1), "h": Anatomy.ZONES.find(zone), "to": game.mp.host_id, "mid": game.mp.match_id})
@@ -1548,15 +1678,15 @@ func receive(m, from):
 			var zone: String = Anatomy.ZONES[clampi(int(m.h), 0, Anatomy.ZONES.size() - 1)]
 			actors[id].take(clampf(float(m.d), 0.0, 300.0), body.global_position if body else actors[id].position, zone)
 		return
-	if from != game.mp.host_id or m.t != "ia": return
+	if from != game.mp.host_id or m.t != "ia" or not _assembled(m): return
 	elapsed = m.clock
 	surge_left = m.surge
 	if m.has("zw"):
 		var w: Array = m.zw
 		var was := wave
-		phase = PHASES[clampi(int(w[0]), 0, 2)]
+		phase = "explore" if county else PHASES[clampi(int(w[0]), 0, 2)]
 		wave = int(w[1])
-		mood = Kinds.mood(wave, int(game.mp.match_id))
+		mood = "" if county else Kinds.mood(wave, int(game.mp.match_id))
 		wave_total = maxi(int(w[6]) if w.size() > 6 else int(w[2]), int(w[2]))
 		wave_killed = wave_total - int(w[2])
 		phase_left = float(w[3]) * 0.1
@@ -1582,14 +1712,26 @@ func receive(m, from):
 		seen[id] = true
 		var p = Vector3(row[1], row[2], row[3]) * .01
 		var kind_name: String = Kinds.KINDS.keys()[clampi(int(row[7]), 0, Kinds.KINDS.size() - 1)] if row.size() > 7 else "shambler"
+		if game.arena_choice in [MapCatalog.Z_HOG, MapCatalog.BAYOU] and row.size() >= 13 and row[10] == "hog_feral":
+			kind_name = "hog_feral"
 		var a = actors[id] if actors.has(id) else create(id, p, kind_name, ORIGINS[clampi(int(row[8]), 0, 2)] if row.size() > 8 else "wave")
 		if not a.alive: continue
+		if a is Feral and row.size() >= 13:
+			a.net_flags = int(row[11])
+			a.charge.victim = int(row[12])
 		a.net = p
 		a.rotation.y = row[4] * .01
 		a.health = row[5]
 		if row.size() > 9: a.mirror_body(int(row[9]))
+		if row.size() > 10 and row[10] == "spill":
+			if a.crawl_left <= 0.0: a.start_spill()
+		elif a.crawl_left > 0.0:
+			a.end_spill()
 		var st = row[6]
 		a.state = Actor.STATES[clampi(int(st), 0, Actor.STATES.size() - 1)] if st is float or st is int else str(st)
 	for id in actors.keys():
 		if not seen.has(id) and actors[id].alive:
-			actors[id].die()
+			if county and id in m.get("sleep", []):
+				actors[id].queue_free()
+				actors.erase(id)
+			else: actors[id].die()

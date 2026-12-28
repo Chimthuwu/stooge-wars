@@ -59,7 +59,16 @@ func tick(rally: Vector3, given: Array, extras: Array) -> void:
 	var before: int = game.pickup_nodes.size()
 	game._spawn_pickups(specs)
 	for i in range(before, game.pickup_nodes.size()):
-		nodes.append(game.pickup_nodes[i])
+		var pickup: Node3D = game.pickup_nodes[i]
+		nodes.append(pickup)
+		# The rally guns sit close to the camera beneath the hanging sides.
+		# Keep their colour-coded rings and leave the animal silhouettes clear.
+		if (game.invasion.active and game.invasion.hogs()) or (game.zombie.active and game.arena_choice == MapCatalog.Z_HOG):
+			for tag in pickup.get_children():
+				if tag is Label3D:
+					tag.pixel_size *= 0.63
+					tag.position.y -= 0.33
+					tag.modulate = tag.modulate.lerp(Color("ffe1bb"), 0.62)
 
 # Flat, dry floor round the stand that can be walked to in a straight line, clear of other pickups.
 func spots(rally: Vector3, want: int) -> Array:
@@ -79,6 +88,9 @@ func spots(rally: Vector3, want: int) -> Array:
 				break
 			# Alternate rings are turned a little, so they do not line up in spokes.
 			var at := rally + Vector3(radius, 0, 0).rotated(Vector3.UP, TAU * (k * 5 % 16) / 16.0 + radius * 0.4)
+			# From downtown the road to the bell is also the herd's approach.
+			if game.arena_choice == MapCatalog.Z_HOG and at.z < rally.z and absf(at.x - rally.x) < 1.7:
+				continue
 			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.6, at + Vector3.DOWN * 2.5, 1))
 			if ground.is_empty() or (ground.normal as Vector3).y < 0.9 or not ground.collider is StaticBody3D:
 				continue

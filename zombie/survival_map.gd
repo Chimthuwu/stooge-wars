@@ -7,6 +7,11 @@ extends Control
 #
 # The director gives: game, rally, wave, phase, down, active, map_enemies() -> [[position, tough]] and
 # map_supplies() -> [node].
+const County := preload("res://vault/hog_county.gd")
+const TILE := 56.0
+var county := false
+var explored := {}
+var last_tile := Vector2i(-99,-99)
 const CELLS := 150           # the longest side
 const PER_FRAME := 260
 const CLUMP := 7.0           # metres: enemies closer than this are one mark
@@ -49,6 +54,11 @@ func setup(d) -> void:
 		var key := Vector2i(floori(p.x / 12.0), floori(p.z / 12.0))
 		if not levels.has(key): levels[key] = []
 		levels[key].append(p)
+	county = director.game.arena_info.has("county_bounds")
+	if county:
+		var bounds: Rect2 = director.game.arena_info.county_bounds
+		low = bounds.position
+		high = bounds.end
 	low -= Vector2(14, 14)
 	high += Vector2(14, 14)
 	step = maxf(0.8, maxf(high.x - low.x, high.y - low.y) / CELLS)
@@ -61,6 +71,7 @@ func setup(d) -> void:
 
 # The height people walk at near here: the lowest of the walking points close by that is at street level.
 func _level(x: float, z: float) -> float:
+	if county: return 0.0
 	var key := Vector2i(floori(x / 12.0), floori(z / 12.0))
 	var best := NAN
 	var cost := INF
@@ -106,6 +117,13 @@ func _survey() -> void:
 
 func tick(dt: float) -> void:
 	clock += dt
+	if county:
+		var at: Vector3 = director.game.player.global_position
+		var tile := Vector2i(((Vector2(at.x,at.z)-origin)/TILE).floor())
+		if tile != last_tile:
+			last_tile = tile
+			for x in range(-1,2):
+				for y in range(-1,2): explored[tile+Vector2i(x,y)] = true
 	if plan != null and not ready_at: _survey()
 	foes = director.map_enemies()
 	var game = director.game
@@ -129,6 +147,7 @@ func _draw() -> void:
 		var corner := (size - extent) * 0.5 + Vector2(0, 12)
 		draw_rect(Rect2(corner - Vector2(3, 3), extent + Vector2(6, 6)), Color(BONE, 0.25), false, 1.0)
 		draw_texture_rect(picture, Rect2(corner, extent), false)
+		if county: _county_plan(corner,extent,scale_to)
 		_marks(func(p: Vector2) -> Vector2: return corner + (p - origin) * scale_to, scale_to, Rect2(corner, extent), true)
 		_legend(corner, extent)
 	else:
@@ -235,7 +254,7 @@ func _marks(put: Callable, zoom: float, frame: Rect2, full: bool) -> void:
 	var r: Vector2 = put.call(Vector2(director.rally.x, director.rally.z))
 	if frame.has_point(r):
 		draw_arc(r, 7.0, 0, TAU, 20, Color(BONE, 0.7), 1.5)
-		if full: _word(r + Vector2(0, -11), "RALLY", 11, Color(BONE, 0.7), 1)
+		if full: _word(r + Vector2(0, -11), "START" if county else "RALLY", 11, Color(BONE, 0.7), 1)
 	var task = director.get("task")
 	if task != null and task.state == 1:
 		var tone: Color = task.KINDS[task.kind].color
@@ -259,8 +278,35 @@ func _marks(put: Callable, zoom: float, frame: Rect2, full: bool) -> void:
 		draw_colored_polygon(PackedVector2Array([p + f * 9.0, p - f * 5.0 + s * 5.5, p - f * 2.0, p - f * 5.0 - s * 5.5]), tone)
 		if full and not mine: _word(p + Vector2(0, -12), mp.name_of(id), 12, tone, 1)
 
+func _county_plan(corner: Vector2,extent: Vector2,zoom: float) -> void:
+	var span := TILE*zoom
+	for x in ceili(extent.x/span):
+		for y in ceili(extent.y/span):
+			var tile := Vector2i(x,y)
+			if explored.has(tile): continue
+			var start := Vector2(tile)*span
+			draw_rect(Rect2(corner+start,Vector2.ONE.min((extent-start)/span)*span),Color(0.03,0.06,0.09,0.61))
+	var ink := Color(0.77,0.75,0.64,0.45)
+	var gold := Color("ffbb55")
+	for side in [-1,1]:
+		for x in County.STREETS:
+			draw_line(corner+(Vector2(side*x,-610)-origin)*zoom,corner+(Vector2(side*x,186)-origin)*zoom,ink,1.2)
+		for z in County.AVENUES:
+			var start := 0 if z in [0,-610,186,-190,-230,-270] else 160
+			draw_line(corner+(Vector2(side*start,z)-origin)*zoom,corner+(Vector2(side*460,z)-origin)*zoom,ink,1.2)
+	draw_line(corner+(Vector2(0,0)-origin)*zoom,corner+(Vector2(0,-610)-origin)*zoom,ink,2)
+	draw_line(corner+(Vector2(-475,County.TRACK)-origin)*zoom,corner+(Vector2(475,County.TRACK)-origin)*zoom,gold,2)
+	for x in County.STOPS:
+		var pin := corner+(Vector2(x,County.TRACK)-origin)*zoom
+		draw_circle(pin,4,gold)
+		_word(pin+Vector2(0,-7),County.STOPS[x],10,gold,1)
+	for name in County.DISTRICTS:
+		var at: Vector2 = County.DISTRICTS[name]
+		if name=="DOWNTOWN": at.y -= 55
+		_word(corner+(at-origin)*zoom,name,11,BONE,1)
+
 func _legend(corner: Vector2, extent: Vector2) -> void:
-	_word(Vector2(size.x * 0.5, corner.y - 14), "%s    —    WAVE %d" % [str(preload("res://map_catalog.gd").NAMES[director.game.arena_choice]).to_upper(), director.wave], 20, BONE, 1)
+	_word(Vector2(size.x * 0.5, corner.y - 14), "HOGPOCALYPSE NOW    /    COUNTY LINE" if county else "%s    —    WAVE %d" % [str(preload("res://map_catalog.gd").NAMES[director.game.arena_choice]).to_upper(), director.wave], 20, BONE, 1)
 	var y := corner.y + extent.y + 22
 	var x := corner.x
 	for item in [["ENEMY", BLOOD], ["HEALTH", TONES.health], ["WEAPON", TONES.gun], ["AMMO", TONES.ammo], ["POWER-UP", TONES.power], ["UNDER A ROOF", Color(0.45, 0.39, 0.32)], ["TOXIC", Color(0.3, 0.55, 0.1)]]:

@@ -31,6 +31,13 @@ static var _skins := {}
 
 var director
 var number: int
+const Pursuit := preload("res://swarm/pursuit.gd")
+const Family := preload("res://swarm/hog_folk.gd")
+var family_face := ""
+var fall_start := -INF
+var crawl_left := 0.0
+var standing_kind: Dictionary
+var standing_speed := 0.0
 var kind_name := "shambler"
 var kind: Dictionary
 var origin := "wave"         # wave, ambient or converted: only wave zombies hold a wave open
@@ -91,8 +98,7 @@ var fresh := true
 func setup(d, id: int, point: Vector3, kind_id := "shambler", tag := "wave") -> void:
 	director = d
 	number = id
-	kind_name = kind_id if Kinds.KINDS.has(kind_id) else "shambler"
-	kind = Kinds.KINDS[kind_name]
+	_set_kind(kind_id)
 	origin = tag
 	position = point
 	net = point
@@ -120,9 +126,19 @@ func setup(d, id: int, point: Vector3, kind_id := "shambler", tag := "wave") -> 
 	shape.shape = CapsuleShape3D.new()
 	add_child(shape)
 	_fit_hull()
+	_build_model(id, h)
+
+func _set_kind(kind_id: String) -> void:
+	kind_name = kind_id if Kinds.KINDS.has(kind_id) else "shambler"
+	kind = Kinds.KINDS[kind_name]
+
+func _build_model(id: int, h: float) -> void:
 	var pool: Array = director.cast_for(kind_name) if director.has_method("cast_for") else kind.models
 	var pick: String = pool[(id * 5 + int(h * 97.0)) % pool.size()]
-	model = (load(Kinds.scene_of(pick)) as PackedScene).instantiate()
+	if director.game.arena_choice in [MapCatalog.Z_HOG, MapCatalog.BAYOU] and kind_name == "shambler" and id % 3 == 1:
+		family_face = "grinner" if id % 2 == 0 else "cletus"
+		pick = "zombie_" + Family.Mutant.CAST[family_face].body
+	model = director.new_model(pick)
 	# No two of the same model are quite the same build.
 	var build: Vector3 = kind.get("build", Vector3.ONE)
 	var broad := lerpf(0.92, 1.12, _hash(id * 11 + 5))
@@ -138,7 +154,8 @@ func setup(d, id: int, point: Vector3, kind_id := "shambler", tag := "wave") -> 
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		mesh.visibility_range_end = 150.0
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_tint(mesh, pick, id)
+		if family_face.is_empty(): _tint(mesh, pick, id)
+	if not family_face.is_empty(): Family.Mutant.dress(model, family_face)
 	if kind.has("plates"): body.dress(director.armour_look() if director.has_method("armour_look") else "riot")
 	if _hash(id * 13 + 1) > 0.45: body.bloody(int(_hash(id * 17) * 2.99))
 	if anim:
@@ -218,6 +235,12 @@ func _advance(dt: float) -> void:
 	if anim == null: return
 	anim_debt += dt
 	var every := 0.0 if far < 12.0 else 0.03 if far < 24.0 else (0.045 if far < 40.0 else 0.11)
+	# Save skeleton updates behind the camera. Keep close and combat
+	# poses at full cadence, and pay back the elapsed time on turning.
+	if alive and far > 6.0 and far < 40.0 and not busy():
+		var camera := get_viewport().get_camera_3d()
+		if camera and camera.is_position_behind(global_position + Vector3.UP):
+			every = 0.11
 	if anim_debt >= every:
 		anim.advance(anim_debt)
 		settling -= anim_debt * anim.speed_scale
@@ -229,6 +252,8 @@ func say(what: String, loud := 0.5, urgent := 0.0) -> void:
 	director.voices.say(what, position + Vector3.UP * (0.3 if kind.get("low", false) else 1.6), loud, pitch, urgent)
 
 func _call() -> void:
+	if not family_face.is_empty() and far < 24.0:
+		Family.squeal(self, false)
 	idle_left = randf_range(3.5, 9.0) if state == "CHASE" else randf_range(7.0, 18.0)
 	var own: String = kind.get("voice", "")
 	if own != "": say(own, 0.45, 0.4)
@@ -541,6 +566,9 @@ func step(dt: float) -> void:
 		_mirror_state(dt)
 		animate(dt)
 		return
+	if crawl_left > 0.0:
+		crawl_left = maxf(0.0, crawl_left - dt)
+		if crawl_left == 0.0: end_spill()
 	wait -= dt
 	memory -= dt
 	think -= dt
@@ -598,7 +626,8 @@ func step(dt: float) -> void:
 		elif speed < 2.0:
 			want = want.rotated(Vector3.UP, sin(director.elapsed * 0.9 + number * 1.7) * 0.22)
 		want *= speed
-	want += director.separation(self) * minf(speed, 1.2)
+	if speed > 0.0:
+		want += director.separation(self) * minf(speed, 1.2)
 	# Momentum: a zombie leans into a change of pace rather than snapping to it.
 	var flat := Vector3(velocity.x, 0, velocity.z)
 	var accel := 3.0 if speed < 2.0 else 9.0
@@ -614,6 +643,12 @@ func step(dt: float) -> void:
 	if is_on_floor() and velocity.y < 0.0:
 		velocity.y = -1.0
 	move_and_slide()
+	if is_on_floor():
+		if fall_start - position.y > 3.5: _land(fall_start - position.y)
+		fall_start = -INF
+		if not alive: return
+	elif velocity.y < 0.0:
+		fall_start = maxf(fall_start, from.y)
 	_measure(from, get_physics_process_delta_time())
 	_feel_round(dt, speed, dir)
 	if not director.game.sky_world and position.y < director.game.void_y:
@@ -621,6 +656,42 @@ func step(dt: float) -> void:
 		else: die()
 		return
 	animate(dt)
+
+func _land(drop: float) -> void:
+	var heavy := kind_name in ["brute", "bloater", "giant"]
+	var nimble := kind_name in ["kid", "runner", "hog_feral"]
+	var harm := (drop - 3.5) * (1.5 if nimble else 3.0 if heavy else 5.0)
+	health -= harm
+	if health <= 0.0:
+		die()
+	elif not nimble and not kind.get("low", false) and (heavy or health < max_health * 0.68 or drop > 6.0):
+		start_spill()
+	elif not nimble and not busy():
+		state = "STAGGER"
+		windup = 0.35
+		think = 0.0
+
+func start_spill() -> void:
+	if kind.get("low", false) or clip_of("crawl") == "": return
+	standing_kind = kind
+	standing_speed = cruise
+	_drop_to_crawl()
+	windup = 0.35
+	crawl_left = 2.65
+
+func end_spill() -> void:
+	crawl_left = 0.0
+	if standing_kind.is_empty() or body.legs() < 2: return
+	kind = standing_kind
+	standing_kind = {}
+	cruise = standing_speed
+	hull.collision_layer = 0
+	hull.queue_free()
+	hull = null
+	collision_layer = 1 << 11
+	_fit_hull()
+	gait = -1
+	think = 0.0
 
 # Pressed against something: up it if it is low enough, otherwise round one side, then the other.
 func _feel_round(dt: float, speed: float, dir: Vector3) -> void:
@@ -796,7 +867,18 @@ func _decide() -> void:
 			windup = 0.45
 			_play(kind.hit, 1.3, 0.1, true)
 		return
-	next = director.way_for(self, goal)
+	if state == "CHASE" or state == "INVESTIGATE":
+		if fall_start > -INF and next.y < position.y - 1.0: return
+		var landing := Pursuit.drop_point(self, goal, maxf(director.game.void_y, director.game.arena_info.get("toxic_y", -INF)))
+		if landing.is_finite():
+			next = landing
+			return
+		if crawl_left <= 0 and target is CharacterBody3D and absf(goal.y - position.y) < 1.5:
+			var flank := Pursuit.intercept(position, goal, target.velocity, number % 5 - 2)
+			if flank != goal and director.clear_walk(position, flank):
+				next = flank
+				return
+	next = director.way_for(self, goal, target)
 
 func _pace() -> float:
 	var pace := 0.0

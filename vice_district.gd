@@ -133,6 +133,10 @@ static func build(root: Node3D) -> Dictionary:
 	BuildClock.begin("occluders")
 	Architecture.occluders(root)
 	BuildClock.end()
+	# Each destructible kiosk owns its batches, so collapse and restore
+	# still toggle the whole storefront along with its collision.
+	for shop in life.shops:
+		Site.join_static(shop, 115.0, false)
 	Site.join_static(root, 115.0, false)
 	Undercity.build(s)      # after the join: its colours are in the vertices
 	BuildClock.begin("npc: life start")

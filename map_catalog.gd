@@ -67,7 +67,7 @@ const NAMES := [
 	"REDLINE CITY",
 	"MIDNIGHT INTERCHANGE",
 	"BAYOU BUTCHERY",
-	"ZOMBIE HOGPOCALYPSE",
+	"HOGPOCALYPSE NOW",
 	"CITY TO MOON",
 	"JOURNEY",
 ]
@@ -112,7 +112,7 @@ const LEGACY_MAPS_V5 := [0, 1, 2, 3, 4, DECK16, QUARRY, DUSTBOWL, CITY_TO_MOON, 
 # Reserved arena slots with no world behind them yet.
 const UPCOMING_ARENAS := []
 # The large arenas, built for the hover car and bike as well as on foot.
-const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE, BLACKWATER_LOCK, VICE_DISTRICT, KICKFLIP_DISTRICT, NEON_SHORES, JURASSIC, REDLINE_CITY, MIDNIGHT, BAYOU]
+const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE, BLACKWATER_LOCK, VICE_DISTRICT, KICKFLIP_DISTRICT, NEON_SHORES, JURASSIC, REDLINE_CITY, MIDNIGHT, BAYOU, Z_HOG]
 
 # Static captures from tools/arena_shot.gd. Missing art never triggers a build.
 const PREVIEWS := {
@@ -120,7 +120,7 @@ const PREVIEWS := {
 	REDLINE_CITY: "res://art/maps/redline.jpg",
 	MIDNIGHT: "res://art/maps/midnight.jpg",
 	BAYOU: "res://art/maps/bayou.jpg",
-	Z_HOG: "res://art/maps/fogbound.jpg",
+	Z_HOG: "res://art/maps/hogpocalypse.png",
 	KICKFLIP_DISTRICT: "res://art/maps/kickflip_district.jpg",
 	NEON_SHORES: "res://art/maps/neon_shores.jpg",
 	FOGBOUND: "res://art/maps/fogbound.jpg",

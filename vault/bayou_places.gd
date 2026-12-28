@@ -35,21 +35,21 @@ static func homestead(s, kit) -> void:
 		s.box(-121.15, -121.05, z, z + 7.6, floor_y + 0.85, floor_y + 0.95, post)
 	for z in [-33.0, -20.0]:
 		_rocker(s, kit, Vector3(-123.4, floor_y, z))
-	kit.say(s, "SOUTHERN DISCOMFORT", Vector3(-120.75, top - 0.05, -26.0), PI / 2, 0.42, Color("e8dcc0"))
+	kit.say(s, "SOUTHERN DISCOMFORT", Vector3(-120.75, top - 0.05, -26.0), PI / 2)
 	s.flight("Porch stairs", Vector3(-113.0, 0.0, -27.0), Vector3(-121.0, floor_y, -27.0), 3.4, pale)
 	s.flight("Back stairs", Vector3(-135.5, 0.0, -8.0), Vector3(-135.5, floor_y, -14.0), 2.6, pale)
 	# The family, on the wall, getting more like themselves every generation.
 	for i in 5:
 		var x := -134.2 + i * 1.7
 		kit.picture(s, "portrait%d" % i, Vector3(x, floor_y + 2.2, -35.82), 0.0, 1.05, 1.35)
-		kit.say(s, ["1889", "1921", "1954", "1987", "BABY"][i], Vector3(x, floor_y + 1.3, -35.8), 0.0, 0.18, Color("e8dcc0"))
+		kit.say(s, ["1889", "1921", "1954", "1987", "BABY"][i], Vector3(x, floor_y + 1.3, -35.8), 0.0)
 	kit.table(s, Vector3(-131.0, floor_y, -27.0), 2.8, 1.3)
 	for k in 4:
 		B.add_detail_cylinder(s.root, "Plate", Vector3(-132.0 + k * 0.7, floor_y + 0.87, -27.0 + (k % 2) * 0.3 - 0.15), 0.18, 0.18, 0.03, s.m(Color("b9b4a2"), 0.1, 0.3))
 	B.add_detail_cylinder(s.root, "Candle", Vector3(-131.0, floor_y + 1.05, -27.0), 0.05, 0.06, 0.4, kit.glow(s, Color("ffc36a"), 2.4))
 	_cradle(s, kit, Vector3(-141.0, floor_y, -22.0))
 	_cradle(s, kit, Vector3(-141.0, floor_y, -32.0))
-	kit.say(s, "BLESS THIS LITTER", Vector3(-143.8, floor_y + 2.6, -24.0), PI / 2, 0.3, Color("e8dcc0"))
+	kit.say(s, "BLESS THIS LITTER", Vector3(-143.8, floor_y + 2.6, -24.0), PI / 2)
 	_hoofprints(s, kit, Vector3(-131.0, floor_y + 0.01, -23.0), Vector3(-123.0, floor_y + 0.01, -27.0))
 	_hoofprints(s, kit, Vector3(-119.0, 0.02, -26.0), Vector3(-108.0, 0.02, -34.0))
 	# The yard: a garden gone to seed and the family's other bedrooms.
@@ -62,7 +62,7 @@ static func homestead(s, kit) -> void:
 	kit.fence(s, Vector3(-152, 0, -14), Vector3(-140, 0, -14))
 	kit.fence(s, Vector3(-140, 0, -2), Vector3(-140, 0, -8))
 	s.box(-151.0, -147.0, -5.0, -3.0, 0.0, 0.5, tin)
-	kit.say(s, "JUNIOR", Vector3(-139.85, 1.2, -5.0), PI / 2, 0.3, Color("e8dcc0"))
+	kit.say(s, "JUNIOR", Vector3(-139.85, 1.2, -5.0), PI / 2)
 	Streets.vehicle(s, "Pick_Up_1", Vector3(-116.0, 0.0, -44.0), 0.9)
 	kit.barrel(s, Vector3(-118.0, 0, -13.0))
 	s.pickups.append({"kind": "shotgun", "pos": Vector3(-140.0, floor_y + 0.8, -19.5)})
@@ -124,8 +124,8 @@ static func porkatory(s, kit) -> void:
 	kit.wall(s, "z", z0, x0, x1, 0.0, h, tin, [[144.0, 147.0]], [], 0.4)
 	s.box(x0 - 0.3, x1 + 0.3, z0 - 0.3, z1 + 0.3, h, h + 0.2, tin)
 	kit.gable(s, x0, x1, z0, z1, h + 0.2, 4.0, tin)
-	kit.say(s, "PORKATORY", Vector3(x0 - 0.25, 5.6, -30.0), -PI / 2, 1.3, Color("c8301c"))
-	kit.say(s, "ABANDON HOPE\nALL WHO ENTREE", Vector3(x0 - 0.25, 4.1, -37.0), -PI / 2, 0.5, Color("e8dcc0"))
+	kit.say(s, "PORKATORY", Vector3(x0 - 0.25, 5.6, -30.0), -PI / 2)
+	kit.say(s, "ABANDON HOPE\nALL WHO ENTREE", Vector3(x0 - 0.25, 4.1, -37.0), -PI / 2)
 	# The kill floor: a drain down the middle and everything that leads to it.
 	s.trim(x0 + 2.0, x1 - 2.0, -37.5, -36.5, 0.036, 0.042, kit.dark(s))
 	for i in 24:
@@ -175,7 +175,7 @@ static func porkatory(s, kit) -> void:
 	s.box(119.6, 134.4, -64.4, -58.2, 3.2, 3.35, tin)
 	for i in 4:
 		_cradle(s, kit, Vector3(122.2 + i * 2.6, 0, -62.6))
-	kit.say(s, "NURSERY\nWIPE YOUR TROTTERS", Vector3(134.25, 2.5, -61.0), PI / 2, 0.28, Color("e8dcc0"))
+	kit.say(s, "NURSERY\nWIPE YOUR TROTTERS", Vector3(134.25, 2.5, -61.0), PI / 2)
 	s.pickups.append({"kind": "launcher", "pos": Vector3(148.0, 4.4, -18.2), "fixed": true})
 	s.pickups.append({"kind": "nailer", "pos": Vector3(128.0, 0.8, -55.0)})
 	s.pickups.append({"kind": "health", "pos": Vector3(147.0, 0.8, -52.0)})
@@ -222,8 +222,8 @@ static func gospel(s, kit) -> void:
 	B.add_detail_cylinder(s.root, "Spire", Vector3(-112.0, h + 10.1, z0 + 1.4), 0.05, 2.8, 3.6, tin)
 	B.add_detail_cylinder(s.root, "Bell", Vector3(-112.0, h + 7.0, z0 + 1.4), 0.35, 0.95, 1.2, s.m(Color("6e5a22"), 0.8, 0.35))
 	_snout(s, kit, Vector3(-112.0, 5.0, z0 - 0.35), 0.8)
-	kit.say(s, "THE HOG GOSPEL", Vector3(-112.0, 3.7, z0 - 0.3), PI, 0.7, Color("e8dcc0"))
-	kit.say(s, "SUNDAY SERVICE . BRING A SIDE\nOR BE ONE", Vector3(-112.0, 3.0, z0 - 0.3), PI, 0.3, Color("c8301c"))
+	kit.say(s, "THE HOG GOSPEL", Vector3(-112.0, 3.7, z0 - 0.3), PI)
+	kit.say(s, "SUNDAY SERVICE . BRING A SIDE\nOR BE ONE", Vector3(-112.0, 3.0, z0 - 0.3), PI)
 	# Pews, some of them matchwood.
 	for row in 6:
 		var z := 96.0 + row * 2.6
@@ -260,7 +260,7 @@ static func gospel(s, kit) -> void:
 			B.add_detail_cylinder(s.root, "Crown", at + Vector3(0, 1.12, 0), 0.5, 0.5, 0.23, stone, Vector3(PI / 2, 0, 0))
 			Props.end(mark, "barrier")
 			s.trim(at.x - 0.6, at.x + 0.6, at.z + 0.3, at.z + 2.4, 0.0, 0.14, kit.mud(s))
-	kit.say(s, "HERE LIES MAMAW\nAND MOST OF PAWPAW", Vector3(-139.0, 0.75, 93.86), PI, 0.13, Color("141a10"))
+	kit.say(s, "HERE LIES MAMAW\nAND MOST OF PAWPAW", Vector3(-139.0, 0.75, 93.86), PI)
 	s.pickups.append({"kind": "rail", "pos": Vector3(-105.0, 0.8, 117.0), "fixed": true})
 	s.pickups.append({"kind": "health", "pos": Vector3(-119.0, 0.8, 93.0)})
 	s.pickups.append({"kind": "nailer", "pos": Vector3(-133.0, 0.8, 118.0)})
@@ -298,9 +298,9 @@ static func deliverance(s, kit) -> void:
 		kit.wall(s, "x", x1, z0, z1, 0.0, 3.4, wood, [[z0 + 2.5, z0 + 5.0]])
 		kit.gable(s, x0, x1, z0, z1, 3.4, 1.8, tin)
 		s.box(x0, x1, z0, z1, 3.4, 3.55, tin)
-		kit.say(s, spec[4], Vector3((x0 + x1) * 0.5, 3.0, z0 - 0.2), PI, 0.5, Color("e8dcc0"))
+		kit.say(s, spec[4], Vector3((x0 + x1) * 0.5, 3.0, z0 - 0.2), PI)
 		kit.table(s, Vector3(x0 + 3.0, 0, z1 - 2.0), 2.0, 0.9)
-	kit.say(s, "DELIVERANCE\nBAIT . AIRBOATS . NO REFUNDS", Vector3(96.0, 5.6, 98.0), PI, 0.8, Color("ffc36a"))
+	kit.say(s, "DELIVERANCE\nBAIT . AIRBOATS . NO REFUNDS", Vector3(96.0, 5.6, 98.0), PI)
 	for x in [88.0, 104.0]:
 		s.box(x - 0.15, x + 0.15, 97.9, 98.2, 0.0, 6.6, post)
 	s.box(87.0, 105.0, 98.1, 98.25, 4.7, 6.5, kit.planks(s, Color(0.30, 0.20, 0.14)))
@@ -394,7 +394,7 @@ static func hills(s, kit) -> void:
 		kit.walks.append([Vector3(spot.x, top + 0.2, -125), Vector3(spot.x + 1.0, top + 0.2, -132)])
 	s.pickups.append({"kind": "shotgun", "pos": Vector3(-90.0, top + 0.8, -125.0)})
 	s.pickups.append({"kind": "rail", "pos": Vector3(20.0, top + 0.8, -125.0), "fixed": true})
-	kit.say(s, "THE HILLS HAVE HOGS", Vector3(-8.0, 8.4, -130.4), 0.0, 0.8, Color("e8dcc0"))
+	kit.say(s, "THE HILLS HAVE HOGS", Vector3(-8.0, 8.4, -130.4), 0.0)
 	for x in [-14.0, -2.0]:
 		s.box(x - 0.14, x + 0.14, -130.7, -130.4, top, 9.2, post)
 	s.box(-14.2, -1.8, -130.6, -130.45, 7.7, 9.1, wood)
@@ -408,7 +408,7 @@ static func fuel(s, kit) -> void:
 	for x in [-68.0, -50.0]:
 		kit.wall(s, "x", x, 60.0, 68.0, 0.0, 3.8, pale)
 	s.box(-68.4, -49.6, 59.6, 68.4, 3.8, 4.1, kit.tin(s))
-	kit.say(s, "GAS . BAIT . AMMO . KIN", Vector3(-59.0, 3.4, 59.75), PI, 0.55, Color("5c1008"))
+	kit.say(s, "GAS . BAIT . AMMO . KIN", Vector3(-59.0, 3.4, 59.75), PI)
 	s.box(-66.0, -52.0, 49.0, 56.0, 4.4, 4.7, pale)
 	for x in [-65.0, -53.0]:
 		s.box(x - 0.18, x + 0.18, 52.3, 52.7, 0.0, 4.4, post)
@@ -428,7 +428,7 @@ static func diner(s, kit) -> void:
 	for x in [34.0, 56.0]:
 		kit.wall(s, "x", x, 56.0, 68.0, 0.0, 3.6, pale, [[60.0, 63.0]])
 	s.box(33.6, 56.4, 55.6, 68.4, 3.6, 3.9, kit.tin(s))
-	kit.say(s, "CAJUN DINER\nTODAYS SPECIAL: TOURIST", Vector3(45.0, 4.6, 55.7), PI, 0.55, Color("ffd36b"))
+	kit.say(s, "CAJUN DINER\nTODAYS SPECIAL: TOURIST", Vector3(45.0, 4.6, 55.7), PI)
 	for i in 3:
 		kit.table(s, Vector3(38.0 + i * 6.5, 0, 60.0), 1.4, 1.4, i == 1)
 	s.box(36.0, 54.0, 65.0, 66.0, 0.0, 1.1, kit.planks(s))
@@ -446,7 +446,7 @@ static func tower(s, kit) -> void:
 	B.add_detail_cylinder(s.root, "Tank", Vector3(71.0, 18.0, -54.0), 5.6, 5.6, 6.0, kit.tin(s, Color(0.62, 0.62, 0.60)))
 	B.add_detail_cylinder(s.root, "Cap", Vector3(71.0, 22.2, -54.0), 0.3, 6.0, 2.4, post)
 	for face in [[Vector3(71.0, 18.4, -48.3), 0.0], [Vector3(65.3, 18.4, -54.0), -PI / 2]]:
-		kit.say(s, "SWINE\nCOUNTRY", face[0], face[1], 1.5, Color("5c1008"))
+		kit.say(s, "SWINE\nCOUNTRY", face[0], face[1])
 	kit.walks.append([Vector3(64, 0.2, -43), Vector3(71, 0.2, -54)])
 
 static func trailers(s, kit) -> void:
@@ -475,7 +475,7 @@ static func roadside(s, kit) -> void:
 		for dx in [-1.8, 1.8]:
 			B.add_box(s.root, "Leg", at + turn * Vector3(dx, 1.2, 0), Vector3(0.16, 2.4, 0.16), post)
 		B.add_box(s.root, "Board", at + Vector3(0, 2.8, 0), Vector3(4.4, 1.8, 0.12), kit.plaster(s, Color(0.20, 0.30, 0.18)), Vector3(0, yaw, 0))
-		kit.say(s, spec[2], at + turn * Vector3(0, 2.8, 0.09), yaw, 0.36, Color("e8dcc0"))
+		kit.say(s, spec[2], at + turn * Vector3(0, 2.8, 0.09), yaw)
 		Props.end(mark, "road_sign")
 	# Leaning poles and the wire between them, the length of the road.
 	var wire: StandardMaterial3D = kit.dark(s)

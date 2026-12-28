@@ -4,7 +4,7 @@ extends RefCounted
 const B := preload("res://arena_builder.gd")
 const D := preload("res://vault/kickflip_district.gd")
 const Props := preload("res://destruction/props.gd")
-const Places := preload("res://vault/kickflip_places.gd")
+const LETTERING := preload("res://art/bayou/lettering.res")
 const SURFACE := "res://art/surface/"
 
 var walks: Array = []
@@ -49,8 +49,53 @@ func blood(s) -> StandardMaterial3D:
 func glow(s, colour: Color, energy := 1.6) -> StandardMaterial3D:
 	return s.m(colour, 0.0, 0.5, energy)
 
-func say(s, text: String, at: Vector3, yaw: float, size: float, colour: Color) -> void:
-	Places.say(s, text, at, yaw, size, colour)
+# A shared atlas keeps the whole frontage batchable. Sizes are surveyed
+# in metres, independent of the typeface or number of lines on the board.
+static func say(s, text: String, at: Vector3, yaw: float) -> void:
+	var index: Dictionary = LETTERING.get_meta("boards")
+	if not index.has(text):
+		push_error("Missing Bayou lettering: " + text)
+		return
+	var row: Array = index[text]
+	var wide := float(row[2])
+	var high := float(row[3])
+	if text == "POOPIES" and high > 2.0 and at.y < 12.0:
+		wide = 15.7
+		high = 1.62
+	elif text == "LOUISIANA KITCHEN" and at.y < 12.0:
+		wide = 14.8
+		high = 0.64
+	var quad := QuadMesh.new()
+	quad.size = Vector2(wide, high)
+	var arrays := quad.surface_get_arrays(0)
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	for i in uv.size():
+		uv[i] = (Vector2(row[0]+3.0, row[1]+3.0) + uv[i] * Vector2(634, 186)) / LETTERING.get_size()
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var lit := text in ["POOPIES", "SOUTHERN DISCOMFORT", "CAJUN DINER\nTODAYS SPECIAL: TOURIST"]
+	var key := ["sign_paint", lit]
+	if not s.mats.has(key):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = LETTERING
+		mat.roughness_texture = preload("res://art/surface/weathered_planks_r.jpg")
+		mat.roughness = 0.87
+		mat.normal_enabled = true
+		mat.normal_texture = preload("res://art/surface/weathered_planks_n.jpg")
+		mat.normal_scale = 0.34
+		mat.emission_enabled = true
+		mat.emission_texture = LETTERING
+		mat.emission_energy_multiplier = 0.78 if lit else 0.19
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		s.mats[key] = mat
+	var board := MeshInstance3D.new()
+	board.name = "PaintedSign"
+	board.mesh = mesh
+	board.material_override = s.mats[key]
+	board.rotation.y = yaw
+	board.position = at + board.basis.z * 0.012
+	s.root.add_child(board)
 
 # A picture from art/bayou on a flat quad facing `yaw`.
 func picture(s, name: String, at: Vector3, yaw: float, wide: float, high: float) -> void:

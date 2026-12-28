@@ -221,6 +221,8 @@ func _circle(at: Vector3, with_dead: bool) -> void:
 	red.roughness = 0.08
 	Builder.add_detail_cylinder(node, "Blood", Vector3(0, 0.205, 0), 0.3, 0.3, 0.012, red)
 	dressing._fire(at + Vector3.UP * 0.2, 0.42)
+	dressing.batch_prop(node)
+	flames.visibility_range_end = 115.0
 	if with_dead:
 		var many := rng.randi_range(1, 2)
 		for k in many: _dead(node, rng.randf() * TAU + k * 2.4)
@@ -340,6 +342,7 @@ func _post(at: Vector3, yaw: float) -> void:
 	Builder.add_detail(node, "Lid", Vector3(1.35, 0.3, 1.18), Vector3(0.9, 0.05, 0.6), crate, Vector3(1.1, 0.2, 0))
 	dressing._solid(node, at + Basis(Vector3.UP, yaw) * Vector3(0.1, 0.4, 1.55), Vector3(2.9, 0.8, 0.8), Basis(Vector3.UP, yaw))
 	dressing._lamp(at + Basis(Vector3.UP, yaw) * Vector3(-0.4, 1.5, 1.4), Color(0.75, 0.9, 1.0), 1.8, 7.0, "tube", 10.0)
+	dressing.batch_prop(node)
 	stats.posts += 1
 
 # ---------------------------------------------------------------- what falls

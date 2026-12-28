@@ -110,6 +110,9 @@ func cut_of(zone: String) -> String:
 func sever(zone: String, fly: Vector3) -> void:
 	if has(BIT[zone]) or skeleton == null: return
 	lost |= BIT[zone]
+	if zone == "head":
+		var face := skeleton.get_node_or_null("Face") as Node3D
+		if face: face.visible = false
 	var part := cut_of(zone)
 	var b := bone(BONES[part])
 	if b < 0: return

@@ -90,6 +90,7 @@ func _batch(label: String, mesh: Mesh, amount: int) -> MultiMeshInstance3D:
 	multi.use_colors = true
 	multi.mesh = mesh
 	multi.instance_count = amount
+	multi.visible_instance_count = 0
 	var node := MultiMeshInstance3D.new()
 	node.name = label
 	node.multimesh = multi
@@ -168,15 +169,20 @@ func _flesh_color() -> Color:
 	var c := Color(0.42, 0.02, 0.03).lerp(Color(0.18, 0.008, 0.015), t)
 	return Color(c.r * bright, c.g * bright, c.b * bright, 1.0)
 
+# Allocate from slot zero up. A zero-scale transform still costs vertex
+# work, so keep the untouched tail of each pool out of the draw entirely.
+static func _show_slot(multi: MultiMesh, slot: int) -> void:
+	if multi.visible_instance_count <= slot:
+		multi.visible_instance_count = slot + 1
+
 func clear() -> void:
-	var gone := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
 	_fading.clear()
+	_next_puff = 0
 	for node in [_stains, _drops, _chunks, _puffs]:
-		for i in node.multimesh.instance_count:
-			node.multimesh.set_instance_transform(i, gone)
+		node.multimesh.visible_instance_count = 0
 	_flying.clear()
-	_free_drops.assign(range(MAX_DROPS))
-	_free_chunks.assign(range(MAX_CHUNKS))
+	_free_drops.assign(range(MAX_DROPS - 1, -1, -1))
+	_free_chunks.assign(range(MAX_CHUNKS - 1, -1, -1))
 	_resting.clear()
 	for c in corpses:
 		if is_instance_valid(c.body): c.body.queue_free()
@@ -261,8 +267,10 @@ func puff(at: Vector3, size: float) -> void:
 	_fading.append({"slot": slot, "at": at, "size": size, "age": 0.0})
 	_puffs.multimesh.set_instance_transform(slot, Transform3D(Basis.from_scale(Vector3.ONE * size * 0.5), at))
 	_puffs.multimesh.set_instance_color(slot, Color.WHITE)
+	_show_slot(_puffs.multimesh, slot)
 
 func _fade(delta: float) -> void:
+	if _fading.is_empty(): return
 	for i in range(_fading.size() - 1, -1, -1):
 		var p: Dictionary = _fading[i]
 		p.age += delta
@@ -273,6 +281,9 @@ func _fade(delta: float) -> void:
 			continue
 		_puffs.multimesh.set_instance_transform(p.slot, Transform3D(Basis.from_scale(Vector3.ONE * float(p.size) * (0.5 + 0.8 * sqrt(t))), p.at))
 		_puffs.multimesh.set_instance_color(p.slot, Color(1, 1, 1, 1.0 - t * t))
+	if _fading.is_empty():
+		_puffs.multimesh.visible_instance_count = 0
+		_next_puff = 0
 
 # One of a horde going down: enough to read, not a whole body's worth (there are sixty of them).
 func fell(at: Vector3, away: Vector3) -> void:
@@ -451,6 +462,7 @@ func stain(at: Vector3, normal: Vector3, size: float) -> void:
 	multi.set_instance_transform(_next_stain, Transform3D(basis, at + n * _rng.randf_range(0.012, 0.03)))
 	var shade := _rng.randf_range(0.6, 1.15)
 	multi.set_instance_color(_next_stain, Color(shade, shade, shade, 1.0))
+	_show_slot(multi, _next_stain)
 	_next_stain = _next_stain + 1 if persistent else (_next_stain + 1) % MAX_STAINS
 	stain_count += 1
 
@@ -525,6 +537,9 @@ func _drag_tyres(delta: float) -> void:
 			_floor_splat(car.global_position + car.global_transform.basis.x * half.x * side * 0.8, 0.4 + mark.left * 0.25)
 
 func _fly(delta: float) -> void:
+	if _flying.is_empty(): return
+	var drops_used := 0
+	var chunks_used := _chunks.multimesh.visible_instance_count
 	for i in range(_flying.size() - 1, -1, -1):
 		var d: Dictionary = _flying[i]
 		var node := _chunks if d.chunk else _drops
@@ -538,6 +553,7 @@ func _fly(delta: float) -> void:
 			if d.chunk and found.normal.y > 0.5:
 				node.multimesh.set_instance_transform(d.slot, Transform3D(Basis.from_euler(d.spin).scaled(Vector3.ONE * d.size), found.position + found.normal * d.size * 0.4))
 				_resting.append(d.slot)
+				chunks_used = maxi(chunks_used, d.slot + 1)
 			else:
 				_drop(node, d)
 			_flying.remove_at(i)
@@ -556,7 +572,12 @@ func _fly(delta: float) -> void:
 				var aside := along.cross(Vector3.RIGHT if absf(along.x) < 0.9 else Vector3.FORWARD).normalized()
 				basis = Basis(aside * float(d.size), along * float(d.size) * (1.4 + speed * 0.22), aside.cross(along) * float(d.size))
 			node.multimesh.set_instance_transform(d.slot, Transform3D(basis, to))
-			node.multimesh.set_instance_color(d.slot, d.get("color", Color.WHITE) if d.chunk else Color.WHITE)
+			if d.chunk:
+				chunks_used = maxi(chunks_used, d.slot + 1)
+			else:
+				drops_used = maxi(drops_used, d.slot + 1)
+	_drops.multimesh.visible_instance_count = drops_used
+	_chunks.multimesh.visible_instance_count = chunks_used
 
 func _drop(node: MultiMeshInstance3D, d: Dictionary) -> void:
 	node.multimesh.set_instance_transform(d.slot, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))

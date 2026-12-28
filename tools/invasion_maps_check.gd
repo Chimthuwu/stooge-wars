@@ -27,8 +27,13 @@ func run():
 		g.mp.bot_count = 3
 		g.mp.set_rules(0,0,true,false)
 		g.screen.open("swarms")   # SINGLEPLAYER > SWARMS
-		if id == MapCatalog.BAYOU:    # HOGPOCALYPSE has an entry of its own and starts straight away
-			g.screen.find_child("HOGS",true,false).pressed.emit()
+		if id == MapCatalog.BAYOU:
+			# The menu now launches the merged outbreak. Exercise the original
+			# Bayou director through its retained solo route.
+			g.screen.find_child("HOGPOCALYPSE",true,false).pressed.emit()
+			g.screen.find_child("hog_world", true, false).pressed.emit()
+			check(g.screen.page == "zombie" and g.screen.zombie_map_id == "hogpocalypse", "merged outbreak picker")
+			g.screen._start_invasion(id)
 		else:
 			g.screen.find_child("INVASION",true,false).pressed.emit()
 			check(g.screen.page == "invasion", label+" picker")

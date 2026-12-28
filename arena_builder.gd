@@ -407,6 +407,14 @@ static func add_detail_cylinder(parent: Node3D, label: String, pos: Vector3, top
 	cyl_mesh.top_radius = top_rad
 	cyl_mesh.bottom_radius = bot_rad
 	cyl_mesh.height = height
+	# Straight sides need only the two end rings. Keep broad rims smooth,
+	# but spend fewer segments on cables, chains and narrow prop details.
+	cyl_mesh.rings = 0
+	var radius := maxf(top_rad, bot_rad)
+	if radius <= 0.12:
+		cyl_mesh.radial_segments = 12
+	elif radius <= 0.5:
+		cyl_mesh.radial_segments = 24
 	mesh_inst.mesh = cyl_mesh
 	mesh_inst.material_override = mat
 	mesh_inst.position = pos

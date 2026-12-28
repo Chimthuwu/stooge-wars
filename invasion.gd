@@ -22,7 +22,7 @@ const MAPS := {
 	MapCatalog.YARD: "CONTAINER LANES",
 	MapCatalog.FOUNDRY: "CLOSE QUARTERS",
 	MapCatalog.DUSTBOWL: "OPEN GROUND",
-	MapCatalog.BAYOU: "HOGPOCALYPSE NOW!",   # its own entry on the Swarms page
+	MapCatalog.BAYOU: "BAYOU BUTCHERY",   # its own entry on the Swarms page
 }
 var selection := -1
 var saved_bots := -1
@@ -164,7 +164,7 @@ func begin() -> void:
 		game.hud_ui.add_child(chart)
 		chart.setup(self)
 	if is_instance_valid(game.hud_ui):
-		game.hud_ui.announce("HOGPOCALYPSE NOW!" if hogs() else "ALIEN INVASION", true)
+		game.hud_ui.announce("BAYOU BUTCHERY" if hogs() else "INVASION", true)
 	game._feedback("THE BELL CALLS THEM TO FEED" if hogs() else "THEY ARE COMING — HOLD OUT", 3.0, 3)
 
 # Bayou Butchery sends hogs and hogfolk instead of aliens.

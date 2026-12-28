@@ -35,7 +35,7 @@ const ROAMERS=[
 	[4,-180,920,"south"],[3,270,800,"south"],
 	# More predators across the whole island: rexes hold separate territories,
 	# raptors run in packs along the roads and in the wild.
-	[0,0,300,"rex_south_road"],[0,-420,560,"rex_west_road"],[0,-755,-255,"rex_aviary"],
+	[0,0,300,"rex_south_road"],[0,-420,560,"rex_west_road"],[0,-506,65,"rex_west_crossing"],
 	[0,-320,-400,"rex_northwest"],[0,360,-510,"rex_east_road"],[0,840,-470,"rex_far_east"],
 	[0,750,-140,"rex_northeast"],[0,-560,-460,"rex_west_valley"],[0,1190,220,"rex_dock"],
 	[0,-360,720,"rex_south_coast"],
@@ -141,14 +141,21 @@ func _physics_process(dt):
 	rescue.tick(self,dt)
 	if game.mp.match_over: return
 	barrier.position.y=move_toward(barrier.position.y,34 if sealed else 29,dt*3)
-	candidates=animals.duplicate()
+	candidates.assign(animals)
 	for id in game.mp.fighters():
 		var b=game.mp.body_of(id)
 		if b: candidates.append(b)
 	if game.riding.active():
 		for v in game.riding.manager.all():
 			if v.alive and v.velocity.length()>3: candidates.append(v)
+	var eye: Vector3 = game.camera.global_position
 	for a in animals:
+		# Meshes disappear at 420 m. Leave simulation running on both peers.
+		var range_sq: float = a.global_position.distance_squared_to(eye)
+		if a.anim.active and range_sq > 460.0*460.0:
+			a.anim.active = false
+		elif not a.anim.active and range_sq < 435.0*435.0:
+			a.anim.active = true
 		a.step(dt)
 	send_wait-=dt
 	if send_wait<=0:

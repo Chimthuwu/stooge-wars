@@ -266,17 +266,23 @@ func _motel(live) -> void:
 	for k in 3:
 		B.add_detail(s.root, "Case", Vector3(-90.0 + k * 0.8, 0.35, 44.4), Vector3(0.62, 0.7, 0.36), s.m([Color("5b3a34"), Color("3b4f56"), Color("7a6846")][k], 0.1, 0.8))
 	one("idle", Vector3(-90.6, 0, 52.4), SOUTH)
+	# Room 12, inside the west wall. Keep the cork and all the threads
+	# clear of the motel window and its opening.
+	var board := Vector3(-80.48, 2.35, 45.6)
+	B.add_detail(s.root, "CaseFrame", board, Vector3(0.12, 2.95, 6.1), wood)
+	B.add_detail(s.root, "Cork", board + Vector3.RIGHT * 0.07, Vector3(0.04, 2.76, 5.88), s.m(Color("784932"), 0.0, 0.95))
 	var pins: Array = []
 	for k in 14:
-		var at := Vector3(-79.4 + (k % 5) * 1.15 + rng.randf_range(-0.2, 0.2), 1.6 + (k / 5) * 0.85 + rng.randf_range(-0.12, 0.12), 33.53)
-		pins.append(at + Vector3.BACK * 0.03)
-		B.add_detail(s.root, "Note", at, Vector3(0.5, 0.62, 0.02), s.m(Color("cfc7ae"), 0.0, 0.95, 0.15), Vector3(0, 0, rng.randf_range(-0.15, 0.15)))
+		var at := board + Vector3(0.11, (k / 5 - 1) * 0.83 + rng.randf_range(-0.1, 0.1), (k % 5 - 2) * 1.13 + rng.randf_range(-0.16, 0.16))
+		pins.append(at + Vector3.RIGHT * 0.03)
+		B.add_detail(s.root, "Note", at, Vector3(0.02, 0.62, 0.5), s.m(Color("cfc7ae"), 0.0, 0.95, 0.15), Vector3(rng.randf_range(-0.15, 0.15), 0, 0))
+		B.add_detail(s.root, "Pin", pins.back(), Vector3(0.04, 0.06, 0.06), red)
 	for k in range(1, pins.size()):
 		var a: Vector3 = pins[k - 1]
 		var b: Vector3 = pins[(k * 5) % pins.size()]
 		if a.distance_to(b) > 0.1:
 			var string := B.add_detail(s.root, "String", (a + b) * 0.5, Vector3(0.015, 0.015, a.distance_to(b)), red)
-			string.basis = Basis.looking_at(b - a, Vector3.BACK)
+			string.basis = Basis.looking_at(b - a, Vector3.RIGHT)
 	one("idle", Vector3(-76.4, 0, 35.6), NORTH)
 	# 14: the same time, written until the wall ran out.
 	for row in 5:

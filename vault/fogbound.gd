@@ -1,5 +1,5 @@
 extends "res://vault/streets.gd"
-static func build(s) -> Dictionary:
+static func build(s, highway := false) -> Dictionary:
 	var tar = surface("Concrete_Barricade_Texture","64717a",6.0)
 	var rust = surface("Shed_Corrugated_Texture","ab7961",4.0)
 	var tile = surface("Concrete_Floor_Texture","b8ad95",5.0)
@@ -8,11 +8,20 @@ static func build(s) -> Dictionary:
 	var lake = s.m(Color("0b222d"),0.4,0.25)
 	s.box(-125,125,-105,86,-4,0,tar)
 	s.box(-125,125,86,105,-5,-1,lake)
-	for d in [-1,1]: s.box(d*125,d*126,-105,105,-1,3,rust)
-	s.box(-125,125,-106,-105,0,3,rust)
+	for d in [-1,1]:
+		if highway:
+			s.box(d*125,d*126,-105,-14,-1,3,rust)
+			s.box(d*125,d*126,14,58,-1,3,rust)
+			s.box(d*125,d*126,78,105,-1,3,rust)
+		else: s.box(d*125,d*126,-105,105,-1,3,rust)
+	if highway:
+		s.box(-125,-9,-106,-105,0,3,rust)
+		s.box(9,125,-106,-105,0,3,rust)
+	else:
+		s.box(-125,125,-106,-105,0,3,rust)
 	# A net below the surface and low floating booms keep the far shore in view.
 	s.box(-125,125,104,105,-2,0.1,tar)
-	s.trim(-180,180,185,236,-2,1.0,tar)
+	if not highway: s.trim(-180,180,185,236,-2,1.0,tar)
 	for x in range(-120,125,8): drum(s,Vector3(x,0.35,104),0.24,0.65,0.82,rust)
 	for x in range(-99,100,11):
 		s.trim(x,x+0.65,-85,-73,8,8.2,rust)
@@ -94,7 +103,7 @@ static func build(s) -> Dictionary:
 	route(s,{"ticket":Vector3(67,0,5),"hall":Vector3(67,0,37),"pier":Vector3(67,0,68)})
 	s.chain(["center","ticket","e"])
 	s.chain(["s","pier","se"])
-	_scenery(s,tar,rust,tile,amber)
+	_scenery(s,tar,rust,tile,amber,highway)
 	_station(s,tar,rust,tile,amber,cold)
 	for pt in s.nav.values(): s.spots.append(pt+Vector3.UP*0.8)
 	s.spots.append_array([Vector3(65,0.8,35),Vector3(-90,0.8,45),Vector3(0,8.8,-79),Vector3(-42,0.8,0),Vector3(37,0.8,0)])
@@ -262,7 +271,7 @@ L",Vector3(-25,9,74.7),1.43,Color("ffb567"))
 			s.box(x,x+0.65,z,z+0.65,-1,1.2,tar)
 			s.trim(x,x+0.7,z,z+0.7,1.2,1.38,amber)
 
-static func _scenery(s,tar,rust,tile,amber):
+static func _scenery(s,tar,rust,tile,amber,highway):
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 8721
 	var pine = s.m(Color("142929"))
@@ -272,6 +281,7 @@ static func _scenery(s,tar,rust,tile,amber):
 		var x := rng.randf_range(-148,148) if i%4<2 else d*rng.randf_range(118,146)
 		var z := d*rng.randf_range(101,124) if i%4<2 else rng.randf_range(-96,96)
 		if z>86: z+=94
+		if highway and (absf(z)<17 or absf(z-68)<14 or z>110 or (z < -88 and absf(x)<15)): continue
 		# The houses stand here (fogbound_works.gd): keep the branches out of their rooms.
 		if i%4>=2 and z>6 and z<60 and absf(x)<132: x = d*(132+absf(x)*0.05)
 		var h := rng.randf_range(10,32)

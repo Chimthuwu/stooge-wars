@@ -1,5 +1,7 @@
 extends Node3D
 
+signal map_pickups_replaced
+
 const ArenaBuilder := preload("res://arena_builder.gd")
 const DistrictWeather := preload("res://weather/district_weather.gd")
 const ShadowFog := preload("res://weather/shadow_fog.gd")
@@ -1044,6 +1046,8 @@ func _physics_process(delta: float) -> void:
 			_place_pickups()
 	if game_state != "playing":
 		return
+	if arena_choice == MapCatalog.Z_HOG and arena_info.has("county_bounds"):
+		_county_rescue()
 	shrinking.update(delta)
 	burning.update(delta)
 	if invasion.active:
@@ -1245,6 +1249,26 @@ func _physics_process(delta: float) -> void:
 		if game_state != "playing":
 			return
 
+
+func _county_rescue() -> void:
+	var p := player.global_position
+	var bounds: Rect2 = arena_info.county_bounds
+	if p.y > void_y and bounds.has_point(Vector2(p.x,p.z)): return
+	if riding.riding(): riding.leave_now()
+	var safe: Vector3 = arena_info.open_world_spawn
+	var cost := INF
+	var space := get_world_3d().direct_space_state
+	for at: Vector3 in arena_info.nav_nodes.values():
+		var dist := Vector2(at.x,at.z).distance_squared_to(Vector2(p.x,p.z))
+		if dist >= cost or absf(at.y)>0.3: continue
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at+Vector3.UP*2.1,at-Vector3.UP*0.5,1))
+		if hit.is_empty() or absf(hit.position.y-at.y)>0.22: continue
+		cost = dist
+		safe = at + Vector3.UP*0.3
+	_reset_movement()
+	player.global_position = safe
+	player.velocity = Vector3.ZERO
+	_feedback("BACK ON SOLID GROUND",2.0,2)
 
 # Map teleporters (Facing Worlds' three pads). Bots use the ramps beside them.
 # ---------------------------------------------------------------- vehicles
@@ -2752,6 +2776,7 @@ func _place_pickups() -> void:
 	pickups.clear()
 	pickup_fighters = fighter_count()
 	_spawn_pickups(_with_weapons(arena_info.get("pickups", []), pickup_fighters))
+	map_pickups_replaced.emit()
 
 # The level's pickups plus enough guns: its own weapon specs first, then its
 # arena_info.weapon_spots, then places found beside its other pickups.
@@ -3910,12 +3935,9 @@ var hunting := false        # a solo Invasion is being started or played
 func _vehicles_wanted(index: int) -> bool:
 	return mp.vehicles_on and not (index == MapCatalog.BAYOU and (hunting or (mp.connected() and mp.coop)))
 
-# Whether the arena page's GRAPPLE switch applies to what is being built: an ordinary arena match,
-# or a solo Invasion (the owner asked for the toggle on the invasion page). Races, rooms and the
-# Zombie Apocalypse keep the map's own.
+# Arenas and both swarm setups share the host's grapple switch. Races keep map rules.
 func _grapple_switched() -> bool:
-	return MapCatalog.is_arena(arena_choice) and not mp.zombie and not mp.racing and not mp.coop and not race.armed \
-		and not zombie.active
+	return MapCatalog.is_arena(arena_choice) and not mp.racing and not race.armed and not race.active
 
 func _start_match() -> void:
 	if warming or loading_match:
@@ -3973,8 +3995,8 @@ func _start_match() -> void:
 		await get_tree().physics_frame
 		await get_tree().process_frame
 	if mp.zombie: mp.refresh()
-	# The arena page's GRAPPLE switch holds on every arena; races and the swarms keep the map's own.
-	if not racing and not invading and not mp.zombie and not zombie.active and MapCatalog.is_arena(target):
+	# Reapply the room setting even on a replay that reuses the arena.
+	if not racing and MapCatalog.is_arena(target):
 		grapple_unlocked = mp.park_grapple and bool(arena_info.get("grapple", true))
 		_release_grapple()
 	if target == MapCatalog.JURASSIC:
@@ -5213,6 +5235,7 @@ func _show_result() -> void:
 		draw = not zombie.overrun
 		won = false
 		summary = ("OVERRUN ON WAVE %d" % zombie.wave) if zombie.overrun else "OUTBREAK ENDED BY HOST"
+		if zombie.county and zombie.overrun: summary = "LOST IN THE COUNTY"
 		summary += "    /    %d KILLS    /    %s SURVIVED" % [int(zombie.kills.get(mp.me(), 0)), _clock_text(zombie.elapsed)]
 	elif mp.surviving():
 		won = mp.park_losses < mp.ParkRules.LIVES and mp.match_clock >= mp.ParkRules.DURATION
@@ -5250,6 +5273,8 @@ func _update_pickups(delta: float) -> void:
 		for node in pickup_nodes:
 			node.visible = false
 		return
+	var phase := Time.get_ticks_msec() * 0.002
+	var eye := player.global_position
 	for i in range(pickups.size()):
 		var data: Dictionary = pickups[i]
 		if data.timer > 0.0:
@@ -5259,25 +5284,26 @@ func _update_pickups(delta: float) -> void:
 			pickups[i] = data
 			continue
 
-		if not pickup_nodes[i].visible:
+		var item := pickup_nodes[i]
+		if not item.visible:
 			continue
-		# Far ones are only a light: nothing to move or to take.
-		if arena_choice >= SKY and player.global_position.distance_squared_to(data.origin) > 12100.0:
+		var distance_sq := eye.distance_squared_to(item.global_position)
+		if distance_sq > 110.0 * 110.0:
 			continue
-		# Animate only the artwork; the pickup's collection origin stays fixed.
-		var phase := Time.get_ticks_msec() * 0.001
-		for child in pickup_nodes[i].get_children():
-			# The label is read, not admired: it never spins or bobs, so the hunt's
-			# shift of it can be handed back exactly (and not re-captured as its origin).
-			if child is Label3D or not (child is Node3D) or child == pickup_nodes[i].get_child(0) or child == pickup_nodes[i].get_child(1):
+		# The first two children are fixed. Keep labels still so the hunt
+		# can restore their original positions. Only the artwork moves.
+		var bob := sin(phase + float(i)) * 0.09
+		for j in range(2, item.get_child_count()):
+			var child := item.get_child(j)
+			if child is Label3D or not (child is Node3D):
 				continue
 			if not child.has_meta("art_origin"):
 				child.set_meta("art_origin", child.position)
 			var art_origin: Vector3 = child.get_meta("art_origin")
 			child.rotation.y += delta * 0.7
-			child.position.y = art_origin.y + sin(phase * 2.0 + float(i)) * 0.09
+			child.position.y = art_origin.y + bob
 
-		if not laid_low() and player.global_position.distance_to(pickup_nodes[i].global_position) < 1.6:
+		if distance_sq < 1.6 * 1.6 and not laid_low():
 			if WEAPON_KINDS.has(data.kind):
 				if not give_weapon(WEAPON_KINDS[data.kind]):
 					continue
@@ -5321,7 +5347,7 @@ func _update_pickups(delta: float) -> void:
 func _take_pickup(i: int) -> void:
 	var data: Dictionary = pickups[i]
 	data.timer = WEAPON_RESPAWN if WEAPON_KINDS.has(data.kind) else (PORTAL_RESPAWN if data.kind == "portal" else (INF if data.kind in ["sigil", "hook"] else 8.0))
-	if zombie.active: data.timer = zombie.GUN_WAIT if WEAPON_KINDS.has(data.kind) else INF    # the rest comes back between waves
+	if zombie.active and not zombie.county: data.timer = zombie.GUN_WAIT if WEAPON_KINDS.has(data.kind) else INF    # the rest comes back between waves
 	pickup_nodes[i].visible = false
 	pickups[i] = data
 	_play_cue_3d("pickup", pickup_nodes[i].global_position)

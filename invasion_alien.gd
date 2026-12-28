@@ -5,6 +5,7 @@ extends CharacterBody3D
 # maps use, so every hitscan gun, flak pellet and bot bolt already works on it (game.gd `_is_enemy`).
 
 const HogFolk := preload("res://swarm/hog_folk.gd")
+const Pursuit := preload("res://swarm/pursuit.gd")
 const HogCharge := preload("res://swarm/hog_charge.gd")
 var charge: HogCharge
 
@@ -440,7 +441,22 @@ func _pick_route(target: Vector3) -> void:
 	var flat := Vector2(target.x - here.x, target.z - here.z).length()
 	if flat < 4.0 and absf(target.y - here.y) < 2.0 and director.can_see(here + Vector3.UP * 0.8, target):
 		return
-	route_to = director.path_step(here, target, target_id)
+	if not kind.get("hover", false):
+		var landing := Pursuit.drop_point(self, target, maxf(director.game.void_y, director.game.arena_info.get("toxic_y", -INF)))
+		if landing.is_finite():
+			route_to = landing
+			return
+	# Use the pack's existing left/right bias for the approach. Route
+	# around cover normally, and close the last few metres on the victim.
+	var destination := target
+	if flat > 4.0 and flat < 35.0 and absf(here.y - target.y) < 1.5:
+		var body = director.game.mp.body_of(target_id) if target_id != 0 else director.game.player
+		if body is CharacterBody3D:
+			var ahead := Pursuit.intercept(here, target, body.velocity, roundi(flank * 2.0))
+			if ahead != target and director.can_see(target + Vector3.UP, ahead):
+				var ground := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ahead + Vector3.UP, ahead + Vector3.DOWN, 1))
+				if not ground.is_empty() and ground.normal.y > 0.75: destination = ground.position
+	route_to = director.path_step(here, destination, target_id)
 
 # ---- the client's copy: follow the host's word, and never think
 
@@ -541,6 +557,9 @@ func coast(delta: float) -> void:
 	idle_since += delta
 	position += Vector3(velocity.x, 0.0, velocity.z) * delta
 
+func charge_hit() -> void:
+	director.hit_player(self, int(kind.damage) + 5)
+
 func _move(wish: Vector2, delta: float) -> void:
 	if wish != Vector2.ZERO:
 		var push: Vector3 = director.separation(self)
@@ -570,6 +589,9 @@ func _fall_hurt() -> void:
 		return
 	var weight := 0.45 if kind.get("heavy", false) or float(kind.height) >= 2.5 else 1.0
 	civilian_hurt((drop - 3.5) * 9.0 * weight, global_position, false)
+	if alive:
+		hit_left = maxf(hit_left, 0.8 if weight < 1.0 else 0.32)
+		cooldown = maxf(cooldown, hit_left)
 
 # A collision sweep every tick for every body is more than a crowd can afford. On open ground, feel
 # for the floor ahead and step onto it; a wall, a drop or a kerb too tall hands the tick to the physics.

@@ -126,6 +126,7 @@ func open(next_page: String, message: String = "", title: String = "") -> void:
 			_main_page()
 			_watching_eye()
 		"swarms": _swarms_page()
+		"outbreak_modes": _outbreak_modes_page()
 		"zombie": _zombie_page()
 		"invasion": _invasion_page()
 		"racing": _race_page()
@@ -197,7 +198,8 @@ func still_showing() -> bool:
 
 func _backdrop() -> void:
 	still = null
-	if game.game_state == "title" and not game.menu_city and not page in ["play", "invasion", "pause", "finished", "match"] and DisplayServer.get_name() != "headless":
+	var outbreak := page in ["outbreak_modes", "zombie"]
+	if not outbreak and game.game_state == "title" and not game.menu_city and not page in ["play", "invasion", "pause", "finished", "match"] and DisplayServer.get_name() != "headless":
 		still = TextureRect.new()
 		still.texture = load("res://art/menu_city.jpg")
 		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -207,9 +209,13 @@ func _backdrop() -> void:
 		add_child(still)
 	# The play page over a map that is chosen but not built yet (browsing never builds):
 	# the map's own picture stands in for the live arena behind the shade.
-	if DisplayServer.get_name() != "headless" and (page == "invasion" or (page == "play" and not is_world(selection()))):
+	if DisplayServer.get_name() != "headless" and (outbreak or page == "invasion" or (page == "play" and not is_world(selection()))):
 		still = TextureRect.new()
-		still.texture = _picture(MapCatalog.FOGBOUND if page == "invasion" else selection())
+		if outbreak:
+			still.texture = _picture(MapCatalog.Z_HOG)
+			still.modulate = Color(1.0, 0.78, 0.74)
+		else:
+			still.texture = _picture(MapCatalog.FOGBOUND if page == "invasion" else selection())
 		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		still.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -220,7 +226,7 @@ func _backdrop() -> void:
 				_picture(_step_map(selection(), step))
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0, 0, 0, 0.22 if page == "main" else (0.38 if is_instance_valid(game.flyover) and game.flyover.active else 0.62))
+	shade.color = Color(0, 0, 0, 0.22 if page == "main" or outbreak else (0.38 if is_instance_valid(game.flyover) and game.flyover.active else 0.62))
 	add_child(shade)
 	var width := _left_width()
 	var gradient := Gradient.new()
@@ -441,6 +447,7 @@ func _step_map(index: int, step: int) -> int:
 # The next or previous arena the swarm knows, for co-op rooms.
 func _step_inv_map(index: int, step: int) -> int:
 	var list: Array = InvasionDirector.MAPS.keys()
+	list.erase(MapCatalog.BAYOU)
 	return list[posmod(list.find(index) + step, list.size())]
 
 func _remembered(world: bool) -> int:
@@ -656,8 +663,8 @@ func _main_page() -> void:
 	var journey := _entry("JOURNEY", "ALONE", func(): _launch("JOURNEY", _start_journey), ACID)
 	journey.visible = false  # hidden from the menu (owner's call); its routing and code stay
 	var arena_single := _entry("ARENA", "AGAINST BOTS", _singleplayer_arena, ACID)
-	# SWARMS holds both wave modes, Zombie Apocalypse and Alien Invasion, alone or (under MULTIPLAYER) together.
-	var swarms := _entry("SWARMS", "ZOMBIES OR ALIENS  •  ALONE", func():
+	# Both Swarms entries use the same size selection for solo games and rooms.
+	var swarms := _entry("SWARMS", "HOGS OR ALIENS  •  ALONE", func():
 		if game.mp.connected():
 			game.mp.leave()
 		swarm_online = false
@@ -672,7 +679,7 @@ func _main_page() -> void:
 	_entry("ARENA", "FRIENDS AND BOTS  •  TEAMS", func():
 		mp_kind = "arena"
 		open("multiplayer"), ARENA)
-	var swarms_room := _entry("SWARMS", "ZOMBIES OR ALIENS  •  1-6 PLAYERS", func():
+	var swarms_room := _entry("SWARMS", "HOGS OR ALIENS  •  1-6 PLAYERS", func():
 		swarm_online = true
 		open("swarms"), ARENA)
 	swarms_room.name = "SWARMS_ONLINE"
@@ -710,15 +717,9 @@ func _main_page() -> void:
 func _swarms_page() -> void:
 	_title("SWARMS", 54, "Together: one room, 1-6 players. Pick the swarm." if swarm_online else "Alone. Hold out for as long as you can.", ACID if not swarm_online else ARENA)
 	var accent := ARENA if swarm_online else ACID
-	var hordes := _entry("ZOMBIE HOGPOCALYPSE", "FOGBOUND, THE CITY, THE BUTCHERY", func():
-		if swarm_online:
-			mp_kind = "zombie"
-			open("multiplayer")
-		else:
-			zombie_map_id = "hogpocalypse"
-			open("zombie"), accent)
+	var hordes := _entry("ZOMBIE HOGPOCALYPSE", "UNDEAD", func(): open("outbreak_modes"), accent)
 	hordes.name = "HORDES_ONLINE" if swarm_online else "HOGPOCALYPSE"
-	var aliens := _entry("ALIEN INVASION", "FOUR MAPS", func():
+	var aliens := _entry("INVASION", "ALIENS", func():
 		if swarm_online:
 			if new_map == MapCatalog.BAYOU:
 				new_map = -1
@@ -730,6 +731,25 @@ func _swarms_page() -> void:
 	_gap(8)
 	_button(column, "BACK", func(): open("main"), 36, 17)
 	hordes.grab_focus()
+
+func _outbreak_modes_page() -> void:
+	var accent := ARENA if swarm_online else ACID
+	_title("ZOMBIE HOGPOCALYPSE", 36, "Choose where to hold out.", accent)
+	var level := _entry("SINGLE LEVEL", "SMALLER MAPS", _open_outbreak.bind("fogbound"), accent)
+	level.name = "hog_level"
+	_entry("HOGPOCALYPSE NOW", "OPEN WORLD", _open_outbreak.bind("hogpocalypse"), accent).name = "hog_world"
+	_label(column, "Travel between Fogbound, Downtown and Bayou Butchery in one continuous world.", 16, BONE, true)
+	_gap(8)
+	_button(column, "BACK", func(): open("swarms"), 36, 17)
+	level.grab_focus()
+
+func _open_outbreak(id: String) -> void:
+	zombie_map_id = id
+	if swarm_online:
+		mp_kind = "zombie"
+		open("multiplayer")
+	else:
+		open("zombie")
 
 # Something over the city, looking at whoever is at the menu.
 func _watching_eye() -> void:
@@ -1832,7 +1852,7 @@ func _start_journey() -> void:
 
 func _invasion_page() -> void:
 	var mp = game.mp
-	_title("ALIEN INVASION", 54, "SOLO SURVIVAL", ACID)
+	_title("INVASION", 54, "SOLO SURVIVAL", ACID)
 	_label(column, "Clear each wave. If you fall, you return after 30 seconds.", 16, DIM)
 	_choice("inv_difficulty", "DIFFICULTY", ["STANDARD", "HARD", "BRUTAL"][game.settings.invasion_difficulty], func(step):
 		game.settings.invasion_difficulty = posmod(game.settings.invasion_difficulty + step, 3)
@@ -1961,12 +1981,12 @@ func _shown_look() -> Array:
 
 # The grapple switch, on every arena alike (it was Jurassic Island's alone). Jurassic's survival rules and
 # park roles are off the menu (owner's call: confusing, and no other map had them); their code stays.
-func _grapple_option(host: bool) -> void:
+func _grapple_option(host: bool, destination := "play") -> void:
 	var mp = game.mp
 	_choice("grapple", "GRAPPLE", "ON" if mp.park_grapple else "OFF", func(_step):
 		mp.set_park_rules(false, not mp.park_grapple)
 		game.settings.save()
-		open("play"), host)
+		open(destination), host)
 
 # The map is picked on its own card, with the arrows either side of it at the top of the page, so the
 # rows under it can come and go (vehicles, weather) without the arrows moving under the pointer.
@@ -1992,17 +2012,27 @@ func _map_picker(index: int, host: bool) -> void:
 	forward.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	forward.disabled = back.disabled
 
+# Preserve the map id on the wire. A connected room keeps its host's map.
+func _outbreak_picker(locked: bool) -> void:
+	var maps := preload("res://zombie_maps.gd")
+	if zombie_map_id == "hogpocalypse":
+		_label(column, "HOGPOCALYPSE NOW   /   OPEN WORLD", 17, ACID)
+		return
+	var ids := ["fogbound", "bayou_butchery"]
+	for id in maps.enabled_ids():
+		if id != "hogpocalypse" and not id in ids: ids.append(id)
+	var index: int = maps.provider_for(zombie_map_id).catalog_index
+	_choice("outbreak", "MAP", MapCatalog.NAMES[index], func(step):
+		zombie_map_id = ids[posmod(ids.find(zombie_map_id) + step, ids.size())]
+		open(page), not locked)
+
 func _zombie_page() -> void:
-	var maps = preload("zombie_maps.gd")
-	var ids = maps.enabled_ids()
 	var mp = game.mp
 	if mp.connected(): zombie_map_id = mp.zombie_id
-	if not zombie_map_id in ids: zombie_map_id = ids[0]
-	var provider = maps.provider_for(zombie_map_id)
-	_title("ZOMBIE HOGPOCALYPSE", 38, "One world: the town, the city, the butchery. Hold out.", ACID)
-	_choice("outbreak","MAP",MapCatalog.NAMES[provider.catalog_index],func(step):
-		zombie_map_id = ids[posmod(ids.find(zombie_map_id)+step,ids.size())]
-		open(page),ids.size()>1 and not mp.connected())
+	if not preload("res://zombie_maps.gd").supports(zombie_map_id): zombie_map_id = "hogpocalypse"
+	_title("ZOMBIE HOGPOCALYPSE", 36, "Survive the night. Listen for the supper bell.", ACID)
+	_outbreak_picker(mp.connected())
+	_grapple_option(mp.authority(), page)
 	_choice("outbreak_level","DIFFICULTY",["STANDARD","HARD","BRUTAL"][clampi(mp.difficulty,0,2)],func(step):
 		mp.set_difficulty(posmod(mp.difficulty+step,3))
 		open(page),mp.authority())
@@ -2017,7 +2047,7 @@ func _zombie_page() -> void:
 		game.settings.zombie_dread=posmod(game.settings.zombie_dread+step,3)
 		game.settings.save()
 		open(page))
-	_label(column,"Guns run dry here, and what you take is not back until the wave is over: keep moving. Heads end them, legs only slow them. Each wave leaves an errand on the map [%s] that pays in light, supplies or a life. The group shares its lives, and anyone who falls can be helped back up." % game.settings.key_name("map"),16,BONE,true)
+	_label(column, ("Explore at your own pace. Check [%s] for supplies and stations. Cleared streets stay clear." if zombie_map_id == "hogpocalypse" else "Ammo runs dry. Resupply between waves. Check the map [%s] for errands and help fallen teammates.") % game.settings.key_name("map"), 16, BONE, true)
 	_primary("ENTER OUTBREAK",func(): game.zombie.start(zombie_map_id)).name="enter_outbreak"
 	_button(column,"LEAVE ROOM" if mp.connected() else "BACK",func():
 		var was_room: bool = mp.connected()
@@ -2026,7 +2056,7 @@ func _zombie_page() -> void:
 			open("main")
 		else:
 			swarm_online = false
-			open("swarms"),36,17)
+			open("outbreak_modes"),36,17)
 
 func _play_page() -> void:
 	if game.mp.connected() and game.mp.zombie:
@@ -2156,7 +2186,7 @@ func _coop_play_page() -> void:
 	if mp.connected():
 		_title("ROOM " + mp.room.to_upper(), 34, "%d %s HERE  •  %s" % [mp.player_count(), "PLAYER" if mp.player_count() == 1 else "PLAYERS", "YOU HOST" if host else "THE HOST SETS THE MATCH"], ACID)
 	else:
-		_title("HOGPOCALYPSE NOW!" if index == MapCatalog.BAYOU else "ALIEN INVASION", 40, "Survive the waves together.", ACID)
+		_title("ZOMBIE HOGPOCALYPSE" if index == MapCatalog.BAYOU else "INVASION", 40, "Survive the waves together.", ACID)
 	if not note.is_empty():
 		_label(column, note, 16, ARENA)
 	_label(column, "INVASION CO-OP  •  WAVES THAT ONLY GROW  •  DOWN 30 SECONDS", 15, ACID.lightened(0.2), true)
@@ -2169,6 +2199,7 @@ func _coop_play_page() -> void:
 		mp.set_difficulty(posmod(mp.difficulty + step, names.size()))
 		game.settings.save()
 		open("play"), host)
+	_grapple_option(host)
 	_label(column, "EVERYONE NEEDS THE SAME BUILD  •  HOLD OUT TOGETHER", 13, DIM)
 	_gap(2)
 	var go := _primary("START MATCH", game._start_match, ACID)
@@ -2187,14 +2218,14 @@ func _multiplayer_page() -> void:
 	var roam: bool = mp_kind == "roam"
 	var cooping: bool = mp_kind == "coop"
 	var racing: bool = mp_kind == "race"
-	_title("RACING" if racing else "ZOMBIE APOCALYPSE" if mp_kind=="zombie" else "ALIEN INVASION" if cooping else ("FREE ROAM" if roam else "MULTIPLAYER ARENA"), 40,
-		"Race with friends. Up to 6 players, plus computer racers." if racing else "Survive the waves together. Up to 6 players." if cooping else "Hold out against the dead together. Up to 6 players." if mp_kind == "zombie" else ("The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players."),
+	_title("RACING" if racing else "ZOMBIE HOGPOCALYPSE" if mp_kind=="zombie" else "INVASION" if cooping else ("FREE ROAM" if roam else "MULTIPLAYER ARENA"), 40,
+		"Race with friends. Up to 6 players, plus computer racers." if racing else "Survive the waves together. Up to 6 players." if cooping else "Explore the county together. Up to 6 players." if mp_kind == "zombie" and zombie_map_id == "hogpocalypse" else "Hold out against the dead together. Up to 6 players." if mp_kind == "zombie" else ("The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players."),
 		ACID if cooping else kind_color(roam))
 	if not game.mp.problem.is_empty():
 		_label(column, game.mp.problem, 16, ARENA, true)
 	_label(column, "ROOMS OPEN NOW", 14, DIM, true)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size.y = 150
+	scroll.custom_minimum_size.y = 115 if mp_kind == "zombie" else 150
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	column.add_child(scroll)
@@ -2230,8 +2261,8 @@ func _multiplayer_page() -> void:
 		new_map = RaceTracks.entry(int(game.race.config.track)).map
 		_label(column, "REDLINE CITY  +  MIDNIGHT INTERCHANGE  +  JURASSIC ISLAND  •  THE HOST PICKS THE TRACK", 15, ACID)
 	elif mp_kind=="zombie":
-		new_map=preload("zombie_maps.gd").provider_for(zombie_map_id).catalog_index
-		_label(column,MapCatalog.NAMES[new_map],17,ACID)
+		_outbreak_picker(false)
+		new_map = preload("zombie_maps.gd").provider_for(zombie_map_id).catalog_index
 	elif cooping:
 		_choice("new_map", "MAP", map_info(new_map).name, func(step):
 			new_map = _step_inv_map(new_map, step)
@@ -2247,7 +2278,7 @@ func _multiplayer_page() -> void:
 		# A swarm's rooms were reached through MULTIPLAYER > SWARMS: go back to that choice.
 		if mp_kind in ["zombie", "coop"]:
 			swarm_online = true
-			open("swarms")
+			open("outbreak_modes" if mp_kind == "zombie" else "swarms")
 		else:
 			open("main"), 36, 17)
 	room_input.grab_focus()
@@ -2307,7 +2338,9 @@ func show_rooms(rooms) -> void:
 			if kind >= 0 and (is_world(kind) != (mp_kind == "roam") or kind >= JOURNEY):
 				continue
 			# Invasion co-op rooms are their own list, and stay out of the arena and roam lists.
-			if (str(entry.get("zm",""))!="") != (mp_kind=="zombie"): continue
+			var outbreak := str(entry.get("zm", ""))
+			if (outbreak != "") != (mp_kind == "zombie"): continue
+			if mp_kind == "zombie" and (outbreak == "hogpocalypse") != (zombie_map_id == "hogpocalypse"): continue
 			if (int(entry.get("iv", 0)) == 2) != (mp_kind == "race"):
 				continue
 			var room_coop := int(entry.get("iv", 0)) == 1

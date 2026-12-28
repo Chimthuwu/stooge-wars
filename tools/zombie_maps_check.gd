@@ -84,7 +84,7 @@ func run() -> void:
 		g.mp.zombie_id = id
 		z.begin()
 		for i in 3: await physics_frame
-		check(z.active and z.phase == "opening", "%s: the outbreak starts" % id)
+		check(z.active and z.phase == ("explore" if index==MapCatalog.Z_HOG else "opening"), "%s: the outbreak starts" % id)
 		if not z.active: continue
 		check(z.entries.size() >= 8, "%s: %d entries" % [id, z.entries.size()])
 		# The opening ring.
@@ -93,7 +93,7 @@ func run() -> void:
 		var sides := {}
 		var unreachable := 0
 		for a in z.actors.values():
-			if a.origin != "wave": continue
+			if a.origin != ("ambient" if index==MapCatalog.Z_HOG else "wave"): continue
 			var d: Vector3 = a.global_position - me
 			near = minf(near, Vector2(d.x, d.z).length())
 			sides[posmod(roundi(atan2(d.z, d.x) / (PI / 4.0)), 8)] = true
@@ -101,7 +101,7 @@ func run() -> void:
 				unreachable += 1
 				var nn = z.Nav.nearest_node(z.nav.nodes, a.global_position)
 				print("  unreachable ", a.global_position, " nearest node ", nn, " at ", z.nav.nodes.get(nn), " piece ", z.parts.get(nn), " player piece ", z.parts.get(z.Nav.nearest_node(z.nav.nodes, me)))
-		check(z.actors.size() > 0 and near >= 8.0, "%s: opening ring, nearest %.1f m" % [id, near])
+		check(z.actors.size() > 0 and near >= 8.0, "%s: initial population, nearest %.1f m" % [id, near])
 		# As many sides as the map has ground for round the rally point (a corridor map has two).
 		var open := {}
 		for e in z.entries:

@@ -122,6 +122,7 @@ func _bloom() -> void:
 	var step := maxi(1, lamps.size() / BLOOMS)
 	for i in range(0, lamps.size(), step):
 		var lamp: OmniLight3D = lamps[i]
+		if not lamp.is_visible_in_tree() or lamp.light_energy <= 0.0 or lamp.has_meta("own_halo"): continue
 		var at: Vector3 = lamp.global_position
 		if placed.size() >= BLOOMS or _moves(lamp) or placed.any(func(p): return p.distance_to(at) < 5.0):
 			continue
@@ -137,6 +138,8 @@ func _bloom() -> void:
 		quad.size = Vector2.ONE * clampf(lamp.omni_range * 0.45, 2.0, 7.0)
 		var halo := MeshInstance3D.new()
 		halo.mesh = quad
+		halo.visibility_range_begin = 3.0
+		halo.visibility_range_end = 85.0
 		halo.material_override = material
 		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		blooms.add_child(halo)

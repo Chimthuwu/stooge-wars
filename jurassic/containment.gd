@@ -8,7 +8,7 @@ const SITES=[
 	["EastMeadow",76,-507,21],["WestMarsh",-189,-510,22],
 	["ForestQuarantine",-310,-100,20],["Aviary",-750,-280,37]]
 const PACKS=[
-	[Vector3(-4,32.2,36),Vector3(3,32.2,31),Vector3(0,33.4,14)],
+	[Vector3(-4,32.2,36),Vector3(3,32.2,31),Vector3(5,33.4,14)],
 	[Vector3(526,48.2,510),Vector3(526,48.2,523),Vector3(526,48.2,545)],
 	[Vector3(540,32.2,64),Vector3(555,32.2,60),Vector3(584,32.2,68)],
 	[Vector3(-306,32,-100),Vector3(-311,32,-98),Vector3(-316,32,-103)]]

@@ -37,6 +37,14 @@ func _run() -> void:
 	for i in 12:
 		await physics_frame
 	check(live.hunt.visible and g.camera.environment == live.hunt_air and not live.pickup_tags.is_empty(), "hunt changes spawn, air and pickup labels")
+	# Exercise a relayout even if the opening one finished before the hunt.
+	var old_pickup = g.pickup_nodes[0]
+	g._place_pickups()
+	for i in 3: await physics_frame
+	check(not is_instance_valid(old_pickup) and live.pickup_tags.keys().all(func(t): return is_instance_valid(t)), "replacement labels are tracked")
+	var rally_gun = inv.armoury.nodes[0]
+	var nameplate = rally_gun.find_children("*", "Label3D", false, false)[0]
+	check(nameplate.pixel_size < 0.004 and nameplate.position.y < 0.6, "rally labels leave the silhouettes clear")
 	var original = live.previous_air
 	var tag = live.pickup_tags.keys()[0]
 	var saved: Array = live.pickup_tags[tag]
@@ -55,7 +63,7 @@ func _run() -> void:
 	for i in 30:
 		await physics_frame
 	check(a.charge.stage == a.HogCharge.BRACE and inv.charger == a, "audible windup before movement")
-	check(live.toll_wave == 3 and live.alarm > 0 and live.bell != null, "supper bell and alarm")
+	check(live.hunt.toll_wave == 3 and live.alarm > 0 and live.hunt.bell != null, "supper bell and alarm")
 	var packet: Dictionary = inv._bundle()
 	check(packet.l[0].size() == 6 and packet.l[0][4] & a.HogCharge.BRACE != 0, "charge tell in host snapshot")
 	var replica = inv._add(inv.kind_of("hog_feral"), at + Vector3.BACK * 2, 1, 1, 0)
@@ -70,7 +78,7 @@ func _run() -> void:
 	for i in 90:
 		await physics_frame
 	check(g.health == hp and a.position.x < home.x, "sidestep evades a committed lane")
-	check(a.charge.stage == a.HogCharge.STUN and live.doubled, "miss leaves an opening and stampede tolls twice")
+	check(a.charge.stage == a.HogCharge.STUN and live.hunt.doubled, "miss leaves an opening and stampede tolls twice")
 	var before: float = a.health
 	a.civilian_hurt(10.0, g.player.position)
 	check(is_equal_approx(before - a.health, 15.0), "exposed boar takes bonus damage")
@@ -104,9 +112,10 @@ func _run() -> void:
 	inv.stop()
 	await process_frame
 	await process_frame
-	check(live.alarm == 0 and live.toll_wave == 0 and not live.bell.playing, "stop silences bell and restores lights")
+	check(live.alarm == 0 and live.hunt.toll_wave == 0 and not live.hunt.bell.playing, "stop silences bell and restores lights")
 	check(not live.hunt.visible and g.camera.environment == original and live.lamps[0][0].light_color == live.lamps[0][5], "ordinary Bayou gets its own lighting back")
 	check(tag.pixel_size == saved[0] and tag.position.y == saved[1] and tag.modulate == saved[2], "pickup size, position and colour restored")
+	check(not is_instance_valid(rally_gun) and not is_instance_valid(nameplate), "rally guns and labels retire together")
 	var dressing = live.hunt
 	inv.begin()
 	check(live.hunt == dressing and live.hunt.visible and g.camera.environment == live.hunt_air, "restarting reuses one set of props")

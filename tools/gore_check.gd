@@ -42,12 +42,14 @@ func _process(_delta: float) -> bool:
 	if wait > 0:
 		wait -= 1
 		return false
+	if phase == 6:
+		_finish()
+		return true
 	var riding = game.riding
 	var mp = game.mp
 	match phase:
 		0:
 			game.arena_choice = MapCatalog.QUARRY
-			game._build_arena()
 			mp.vehicles_on = true
 			mp.configure(false, 1, 0, false)
 			game._build_arena()
@@ -67,6 +69,8 @@ func _process(_delta: float) -> bool:
 			phase = 2
 		2:
 			_check("a wound bleeds onto the map (%d stains)" % (riding.gore.stain_count - laid), riding.gore.stain_count > laid)
+			var stains: MultiMesh = riding.gore._stains.multimesh
+			_check("the stain draw stops at the last painted slot", stains.visible_instance_count == riding.gore.stain_count)
 			# Into the driver's seat, then straight at the bot.
 			riding.manager.occupy(car.vid, 0, mp.me())
 			riding._occupancy_changed(false)
@@ -111,6 +115,19 @@ func _process(_delta: float) -> bool:
 			game._build_arena()
 			_check("headless bodies go with the map", riding.gore.corpses.is_empty())
 			_check("a new map starts clean", riding.gore.stain_count == 0)
-			_finish()
-			return true
+			var gore = riding.gore
+			for pool in [gore._stains, gore._drops, gore._puffs, gore._chunks]:
+				_check("%s has no submitted instances after reset" % pool.name, pool.multimesh.visible_instance_count == 0)
+			gore.stain(Vector3.ZERO, Vector3.UP, 1.0)
+			gore.puff(Vector3.ZERO, 1.0)
+			_check("fresh effects reuse slot zero", gore._stains.multimesh.visible_instance_count == 1 and gore._puffs.multimesh.visible_instance_count == 1)
+			gore._fade(0.3)
+			_check("expired mist leaves the draw", gore._puffs.multimesh.visible_instance_count == 0)
+			# Let the deferred arena change finish before destroying the tree.
+			phase = 5
+			wait = 5
+		5:
+			game.queue_free()
+			phase = 6
+			wait = 2
 	return false

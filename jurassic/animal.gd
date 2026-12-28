@@ -42,7 +42,9 @@ func setup(d,id,k,p):
 	director=d
 	number=id
 	kind=k
-	spec=TYPES[k]
+	spec=TYPES[k].duplicate()
+	# Keep the skeleton, trunk colliders and bite distance in proportion.
+	for slot in [1,2,7]: spec[slot] *= 1.09
 	home=p
 	rng.seed=747+number
 	model=load("res://jurassic/"+spec[0]+".glb").instantiate()
@@ -136,6 +138,7 @@ func die():
 	velocity=Vector3.ZERO
 
 func pose():
+	if not anim.active: return
 	for pair in hit_parts:
 		pair[0].global_transform=(skeleton.global_transform*skeleton.get_bone_global_pose(pair[1])).orthonormalized()
 
@@ -149,11 +152,16 @@ func notice(p):
 		memory=5.
 		anger=4.
 
+func pursuing_fighter() -> bool:
+	return kind == 0 and is_instance_valid(target) and not target.is_in_group("dinosaurs")
+
 func select_target():
 	if director.game.race.active:
 		target=null
 		return
 	var best=spec[6]
+	var tracking := pursuing_fighter()
+	var previous = target
 	target=null
 	var hunt=spec[10]=="hunt"
 	var guard=spec[10]=="guard"
@@ -165,7 +173,12 @@ func select_target():
 			if not hunt and other.spec[10]!="hunt": continue
 			if kind==1 and other.kind in [0,2]: continue
 		var d=position.distance_to(other.global_position)
-		if d>=best: continue
+		# A visible runner outranks nearby grazers. Give a fleeing vehicle
+		# room to break contact once it outruns the original sight radius.
+		if kind == 0 and not animal:
+			var reach: float = 165.0 if tracking and other == previous else spec[6]
+			if d >= reach or (pursuing_fighter() and d >= best): continue
+		elif d >= best or pursuing_fighter(): continue
 		if not animal and not hunt and anger<=0 and d>9: continue
 		var a=position+Vector3.UP*spec[2]
 		var b=other.global_position+Vector3.UP*(other.spec[2] if animal else 1.)
@@ -182,6 +195,7 @@ func select_target():
 			target=null
 		else: goal=target.global_position
 		memory=8. if kind==0 else 4.
+	if pursuing_fighter(): return
 	if herd.centre.distance_to(position)>herd.radius*.89:
 		goal=herd.centre
 		target=null
@@ -224,7 +238,7 @@ func step(dt):
 		rotation.y=lerp_angle(rotation.y,net_yaw,minf(1,dt*14))
 		pose()
 		return
-	if not position.is_finite() or position.y < -3 or position.distance_to(home)>320:
+	if not position.is_finite() or position.y < -3 or (kind != 0 and position.distance_to(home)>320):
 		position=home
 		die()
 		respawn=50.

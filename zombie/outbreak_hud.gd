@@ -11,9 +11,15 @@ static func draw(hud, z) -> void:
 	var middle: float = hud.size.x * 0.5
 	var me: int = hud.game.mp.me()
 	var half := 170.0
+	var bayou: bool = hud.game.arena_choice == MapCatalog.Z_HOG
+	if bayou and not z.down:
+		hud._draw_charge(z.charger)
 	match z.phase:
+		"explore":
+			var district := preload("res://vault/hog_county.gd").district(hud.game.player.global_position)
+			hud._text(Vector2(middle, 34), district, 18, BONE, 1)
 		"opening":
-			hud._text(Vector2(middle, 36), "THEY ARE COMING", 22, BLOOD, 1)
+			hud._text(Vector2(middle, 36), "THE BELL CALLS THEM TO FEED" if bayou else "THEY ARE COMING", 22, BLOOD, 1)
 		"prep":
 			hud._text(Vector2(middle, 34), "WAVE %d SURVIVED" % z.wave, 18, BONE, 1)
 			_bar(hud, middle, 44, half, clampf(z.phase_left / z.prep, 0.0, 1.0), Color(BONE, 0.85))
@@ -24,8 +30,9 @@ static func draw(hud, z) -> void:
 			hud._text(Vector2(middle, 70), line, 13, Color(BONE, 0.8), 1)
 		_:
 			var title := "WAVE %d" % z.wave
-			if z.mood != "": title += "    —    " + str(z.Kinds.MOODS[z.mood].call)
-			hud._text(Vector2(middle, 34), title, 20, BLOOD if z.mood != "" or z.hunting else ACID, 1)
+			if z.stampede(): title += "    —    STAMPEDE"
+			elif z.mood != "": title += "    —    " + str(z.Kinds.MOODS[z.mood].call)
+			hud._text(Vector2(middle, 34), title, 20, BLOOD if z.mood != "" or z.hunting or z.stampede() else (hud.IVORY if bayou else ACID), 1)
 			_bar(hud, middle, 44, half, float(z.wave_left()) / maxf(1.0, z.wave_total), BLOOD)
 			hud._text(Vector2(middle, 70), "THE LAST %d ARE COMING FOR YOU" % z.wave_left() if z.hunting else "%d LEFT" % z.wave_left(), 13, Color(BONE, 0.85), 1)
 	# Lives as marks, then what you have done.

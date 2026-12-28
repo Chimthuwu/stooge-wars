@@ -225,6 +225,41 @@ static func _placed(rng: RandomNumberGenerator, at: Vector3, low: float, high: f
 	var size := rng.randf_range(low, high)
 	return Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), at)
 
+# Narrow, flooded banks on the Hogpocalypse causeway. The trunks have
+# the same collision as the bayou trees. Leave the levee and its ends open.
+static func causeway(root: Node3D, water: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3019
+	var banks := StaticBody3D.new()
+	banks.name = "FloodedBanks"
+	banks.set_meta("no_eyes", true)
+	root.add_child(banks)
+	var trees := []
+	var snags := []
+	var reeds := []
+	var trunk := CylinderShape3D.new()
+	trunk.radius = 0.55
+	trunk.height = 6.0
+	for side in [-1, 1]:
+		for i in 20:
+			var z := -317.0 - i * 6.5 + rng.randf_range(-2.0, 2.0)
+			var near := Vector3(side * rng.randf_range(11.0, 22.0), water, z)
+			snags.append(_placed(rng, near, 0.75, 1.6))
+			for j in 5:
+				var offset := Vector3(side * rng.randf_range(-1.0, 3.0), -0.1, rng.randf_range(-3.0, 3.0))
+				reeds.append(_placed(rng, near + offset, 0.7, 1.5))
+			for row in 2:
+				var at := Vector3(side * rng.randf_range(16.0, 36.0), water, z)
+				at.x += side * row * 23.0
+				trees.append(_placed(rng, at, 0.72, 1.42))
+				var shape := CollisionShape3D.new()
+				shape.shape = trunk
+				shape.position = at + Vector3.UP * 3.0
+				banks.add_child(shape)
+	_scatter(banks, "Cypress", _cypress(1), trees, 170.0)
+	_scatter(banks, "Snag", _snag(), snags, 138.0)
+	_scatter(banks, "Reed", _tuft(Color("7b7541"), 2.2, 5), reeds, 104.0)
+
 # `dry.call(x, z)` is how far a spot is from any path, yard or building (negative inside one), and
 # `height.call(x, z)` the ground there.
 static func grow(s, half_x: float, half_z: float, water: float, dry: Callable, height: Callable) -> void:

@@ -614,7 +614,7 @@ func _draw_charge(hog) -> void:
 	if not is_instance_valid(hog) or not hog.alive or hog.charge.stage == 0:
 		return
 	if game.mp.connected():
-		var mine: int = 0 if game.mp.authority() else game.mp.me()
+		var mine: int = 0 if game.mp.authority() and not game.zombie.active else game.mp.me()
 		if hog.charge.victim != mine:
 			return
 	if hog.charge.stage == hog.HogCharge.STUN:

@@ -444,7 +444,7 @@ func frame(delta: float) -> void:
 	if is_instance_valid(rig):
 		rig.visible = third_person
 		rig.global_transform = ride.seat_transform(seat)
-		_pose(ride, rig_parts)
+		_pose(ride, rig_parts, seat)
 
 func _update_hint(delta: float) -> void:
 	hint_wait -= delta
@@ -651,7 +651,7 @@ func _place_seated() -> void:
 			body.collision_layer = 1 if vehicle.kind == "bike" else 0
 		var parts = _parts_of(id)
 		if parts is Dictionary and not parts.is_empty():
-			_pose(vehicle, parts)
+			_pose(vehicle, parts, int(entry[1]))
 	for id in seated_peers.keys():
 		if still.has(id):
 			continue
@@ -666,11 +666,17 @@ func _place_seated() -> void:
 			body.rotation = Vector3(0, body.rotation.y, 0)
 		seated_peers.erase(id)
 
-func _pose(vehicle, parts: Dictionary) -> void:
+func _pose(vehicle, parts: Dictionary, seat_index: int) -> void:
 	if vehicle.has_method("pose_seated"):
 		vehicle.pose_seated(parts, vehicle.kind == "bike")
 	elif manager.has_method("pose_seated"):
 		manager.pose_seated(parts, vehicle.kind == "bike")
+	# Front occupants sit below the canopy. The exposed rear gunner,
+	# gameplay capsule, exit anchors and first-person camera stay put.
+	if vehicle.kind == "car" and seat_index < 2:
+		var tall: float = maxf(0.5, parts.hips.get_parent().scale.y)
+		parts.torso.position.y -= (0.29 + maxf(0.0, tall - 1.0) * 1.05) / tall
+		parts.torso.rotation.x = 0.24
 
 # The vehicle a fighter sits in, for rays that must not stop on it.
 func seat_rids(id: int) -> Array:

@@ -1,7 +1,7 @@
 extends SceneTree
 # Pictures of HOGPOCALYPSE's enemies, made by the game's own spawn code and lit by the bayou.
 #   godot_console --path . --screen 1 --resolution 1280x720 --script res://tools/hog_art_shot.gd -- <folder> <tag> [part]
-# part: faces, sheet, range, fog or all.
+# part: faces, sheet, range, fog, menu or all.
 
 var g
 var inv
@@ -77,7 +77,7 @@ func run() -> void:
 	while g.warming or g.game_state != "title":
 		await process_frame
 	inv = g.invasion
-	g.screen._start_invasion(18)
+	g.screen._start_invasion(MapCatalog.BAYOU)
 	while g.loading_match or g.game_state == "title" or not inv.active:
 		await process_frame
 	await frames(90)
@@ -97,6 +97,25 @@ func run() -> void:
 	fill.omni_range = 14.0
 	fill.light_color = Color(1.0, 0.93, 0.82)
 	root.add_child(fill)
+	if part == "menu":
+		# Leave the left half of the frame for the game controls.
+		var rim := OmniLight3D.new()
+		rim.light_color = Color("ff3216")
+		rim.omni_range = 5.5
+		rim.light_energy = 6.8
+		rim.position = home + Vector3(1.8, 1.75, -1.55)
+		root.add_child(rim)
+		fill.light_color = Color("8dcfd0")
+		make("hog_butcher", 3.2, -0.95, -0.6, 2)
+		make("hog_walker", 2.85, 1.35, -0.16, 4)
+		make("hog_feral", 0.0, 0, -0.28, 0)
+		await frames(35)
+		view(home + Vector3(-1.1, 0.62, 3.5), home + Vector3(-1.2, 0.98, 0), 44, 1.8)
+		await frames(5)
+		await shot("menu")
+		view(home + Vector3(-0.91, 1.04, 2.5), home + Vector3(-0.97, 0.99, 0), 46, 2.5)
+		await frames(5)
+		await shot("close")
 	if part in ["all", "faces"]:
 		for entry in [["hog_walker", 1.75], ["hog_squealer", 1.4], ["hog_butcher", 2.0], ["hog_feral", 0.9], ["hog_tusker", 1.6], ["hog_raider", 2.0], ["hog_lantern", 2.0], ["hog_boss_rider", 2.2]]:
 			var name: String = entry[0]

@@ -256,6 +256,12 @@ func run() -> void:
 		var rig: Skeleton3D = one_dying[1].find_children("*", "Skeleton3D", true, false)[0]
 		var high := -9.0
 		for bone in ["Hips", "Neck"]: high = maxf(high, (rig.global_transform * rig.get_bone_global_pose(rig.find_bone("mixamorig_" + bone))).origin.y - one_dying[0].position.y)
+		# Measure the giant in model space. A prone double-size torso is
+		# thicker than 48 cm. Its neck must still be level with its hips.
+		if one_dying[0].kind_name == "giant":
+			var neck: Vector3 = one_dying[0].body.at_bone("Neck")
+			var hips: Vector3 = one_dying[0].body.at_bone("Hips")
+			high = maxf(high, absf(neck.y - hips.y)) / one_dying[0].size
 		if one_dying[0].alive or high > 0.48: upright.append("%s %.2f" % [one_dying[2], high])
 	check(upright.is_empty(), "nothing dead is left standing %s" % [upright])
 	# ---- the burning dead light the living, not their own horde

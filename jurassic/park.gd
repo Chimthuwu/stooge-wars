@@ -332,6 +332,25 @@ func centre():
 			for i in 3:
 				box(c+Vector3(-39+i*4,1.2,12.9),Vector3(3,1.1,1.0),ink,true)
 				box(c+Vector3(-39+i*4,1.8,12.9),Vector3(2.8,.12,.9),gold)
+	# A fossil arch frames the entrance above the full width of the steps.
+	var arch_mark := Props.begin(r)
+	for side in [-1,1]:
+		var pier = c + Vector3(side*10.8,0,23.6)
+		tube(pier+Vector3.UP*3.55,.54,.82,7.1,stone)
+		for y in [0.55,5.65,6.8]:
+			tube(pier+Vector3.UP*y,.85,.85,.26,gold)
+		box(pier+Vector3(0,3.2,.77),Vector3(1.14,4.42,.11),red)
+		for j in 3:
+			rod(pier+Vector3(-.45,4.5-j*.82,.86),pier+Vector3(.45,3.8-j*.82,.86),.105,ivory)
+		var last = pier+Vector3.UP*6.8
+		for j in 9:
+			var t = (j+1)/9.0
+			var bone = c+Vector3(side*10.8*(1-t),6.8+3.8*sin(t*PI*.5),23.6)
+			rod(last,bone,.36,ivory)
+			rod(bone,bone+Vector3(-side*.34,-.72,.16),.17,ivory)
+			last = bone
+		rod(pier+Vector3.UP*6.8,c+Vector3(side*5.9,7.6,23.65),.38,wood)
+	Props.end(arch_mark, "entrance", [], true)
 	sign_at(c+Vector3(0,7.6,24.2),"VISITOR CENTRE",1.3)
 	var credits=Site.Facade.new(r,c+Vector3(-32,3.1,-12.6))
 	credits.sign_text("FIELD COLLECTION   /   MODELS BY VINISH.DEV\nvinish.dev/free-3d-models/dinosaurs\nCC BY 4.0   /   adapted rigs and animation\ncreativecommons.org/licenses/by/4.0/",Vector3.ZERO,.31,Color.WHITE)
@@ -352,17 +371,20 @@ func _palm(at,h):
 	var mark := Props.begin(r)
 	var leaf=site.m(Color("2f6b33"),0,.86)
 	var leaf2=site.m(Color("24532a"),0,.88)
-	var base=at
+	var base: Vector3 = at
 	for i in 4:
-		var a=base+Vector3.UP*(i*h/4)
-		var b=base+Vector3(i*.13,h/4+i*.05,i*.08)+Vector3.UP*(h/4)
-		tube((a+b)/2,.22-i*.028,.27-i*.028,h/4,wood)
-		base=b
+		var u := (i + 1) * 0.25
+		var tip: Vector3 = at + Vector3(0.62*u*u, h*u, 0.39*u*u)
+		var axis := tip - base
+		var trunk = tube((base+tip)*0.5, .235-i*.032, .267-i*.032, axis.length()+.04, wood)
+		trunk.basis = Basis(Quaternion(Vector3.UP, axis.normalized()))
+		base = tip
 	var top=base
 	for j in 7:
 		var dir=Vector3.RIGHT.rotated(Vector3.UP,j*TAU/7)
-		rod(top,top+dir*3.4+Vector3.DOWN*.9,.28,leaf)
-		rod(top,top+dir*2.6+Vector3.DOWN*1.55,.2,leaf2)
+		var arch = top + dir*1.45 + Vector3.UP*(.37 if j%2 else .12)
+		rod(top,arch,.32,leaf)
+		rod(arch,top+dir*3.25+Vector3.DOWN*(.7+.24*(j%3)),.23,leaf2 if j%2 else leaf)
 	tube(top,.12,.2,.34,wood)
 	Props.end(mark, "tree", [], true)
 

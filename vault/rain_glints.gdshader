@@ -19,5 +19,5 @@ void fragment(){
 	float shine = pow(max(0.,h.y-abs(noise.r-0.46)*0.03),48.);
 	float spread = pow(max(0.,h.y),7.);
 	ALBEDO = light_tint * (0.17+mask*0.48+noise.r*0.35);
-	ALPHA = pool*(0.34+spread*0.76+shine*4.);
+	ALPHA = min(0.85, pool*(0.28+spread*0.62+shine*2.6)) * smoothstep(0.08, 0.55, cam.y-world.y);
 }

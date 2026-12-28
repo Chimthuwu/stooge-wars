@@ -58,6 +58,9 @@ var legs: Array = []        # [hip, knee, phase, rear]
 var stride := 0.0
 var clock := 0.0
 var tossing := 0.0
+# Layer a committed charge over the stride, after the physics step.
+var pitch_bias := 0.0
+var roll_bias := 0.0
 var variant := 0      # 0 the hellhog, with fire in its hide; 1 up, the bayou's (BOAR and the rest)
 var saddled := false
 var struck := 0.0
@@ -120,10 +123,10 @@ func _process(delta: float) -> void:
 		jerk = randf_range(-0.5, 0.5)
 	jerk = move_toward(jerk, 0.0, delta * 0.8)
 	var still := 1.0 - run
-	rotation.z = sin(struck * 42.0) * struck * 0.55 + sin(clock * 0.6) * 0.02 * still
+	rotation.z = roll_bias + sin(struck * 42.0) * struck * 0.55 + sin(clock * 0.6) * 0.02 * still
 	position.y = absf(sin(stride)) * 0.11 * run + sin(clock * 2.3) * 0.014
 	# Head down and weight forward when it charges.
-	rotation.x = sin(stride) * 0.09 * run - 0.05 * run
+	rotation.x = pitch_bias + sin(stride) * 0.09 * run - 0.05 * run
 	var toss_now := sin(PI * (1.0 - tossing / 0.45)) if tossing > 0.0 else 0.0
 	head.rotation.x = -0.36 * run + struck * 1.4 + toss_now * 0.95 + sin(clock * 1.7) * 0.05 * still
 	head.rotation.y = (sin(clock * 0.9) * 0.14 + jerk) * still

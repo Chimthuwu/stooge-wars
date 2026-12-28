@@ -43,21 +43,21 @@ func _change(hog, next: int) -> void:
 			left = 1.35
 			hog.director.game._play_cue_3d("impact", hog.global_position)
 		_:
-			hog.model.rotation.x = 0.0
-			hog.model.rotation.z = 0.0
+			hog.model.pitch_bias = 0.0
+			hog.model.roll_bias = 0.0
 
 func _pose(hog) -> void:
 	if stage == BRACE:
 		var tension := clampf(1.0 - left / WARNING, 0.0, 1.0)
-		hog.model.rotation.x = -0.23 * tension
-		hog.model.rotation.z = sin(left * 32.0) * 0.04 * tension
+		hog.model.pitch_bias = -0.23 * tension
+		hog.model.roll_bias = sin(left * 32.0) * 0.04 * tension
 		if is_instance_valid(glow):
 			glow.light_energy = 1.0 + 4.0 * tension
 	elif stage == RUSH:
-		hog.model.rotation.x = -0.12
-		hog.model.rotation.z = 0.0
+		hog.model.pitch_bias = -0.12
+		hog.model.roll_bias = 0.0
 	elif stage == STUN:
-		hog.model.rotation.z = 0.34 * smoothstep(0.0, 0.45, left)
+		hog.model.roll_bias = 0.34 * smoothstep(0.0, 0.45, left)
 
 func mirror(hog, delta: float) -> void:
 	var next: int = hog.net_flags & MASK
@@ -76,13 +76,22 @@ func step(hog, target: Vector3, delta: float) -> bool:
 			return false
 		if not inv.can_see(hog.global_position + Vector3.UP * 0.75, target):
 			return false
-		lane = target - hog.global_position
-		lane.y = 0
-		lane = lane.normalized()
-		victim = hog.target_id
-		hog.rotation.y = atan2(-lane.x, -lane.z)
-		inv.charge_wait = 3.1 if inv.stampede() else 5.0
-		_change(hog, BRACE)
+		start(hog, target, hog.target_id)
+	advance(hog, target if victim == hog.target_id else Vector3.INF, delta)
+	if stage == 0:
+		hog.cooldown = 0.35
+	return true
+
+func start(hog, target: Vector3, id: int) -> void:
+	lane = target - hog.global_position
+	lane.y = 0
+	lane = lane.normalized()
+	victim = id
+	hog.rotation.y = atan2(-lane.x, -lane.z)
+	hog.director.charge_wait = 3.1 if hog.director.stampede() else 5.0
+	_change(hog, BRACE)
+
+func advance(hog, target: Vector3, delta: float) -> void:
 	left -= delta
 	if stage == RUSH:
 		# No steering or separation during the rush. A real body sweep stops
@@ -91,24 +100,23 @@ func step(hog, target: Vector3, delta: float) -> bool:
 		hog.velocity = lane * SPEED + Vector3.UP * (hog.velocity.y - hog.GRAVITY * delta)
 		hog.move_and_slide()
 		var hit := false
-		if target.is_finite() and victim == hog.target_id:
+		if target.is_finite():
 			var closest := Geometry3D.get_closest_point_to_segment(target, before, hog.global_position)
 			hit = closest.distance_to(target) < float(hog.kind.radius) + 0.8
 		if hit:
-			inv.hit_player(hog, int(hog.kind.damage) + 5)
+			hog.charge_hit()
 			_change(hog, STUN)
 		elif left <= 0.0 or hog.is_on_wall():
 			_change(hog, STUN)
 	else:
 		hog.velocity.x = 0.0
 		hog.velocity.z = 0.0
-		hog._move(Vector2.ZERO, delta)
+		hog.velocity.y -= hog.GRAVITY * delta
+		hog.move_and_slide()
 		if left <= 0.0:
 			if stage == BRACE:
 				_change(hog, RUSH)
 			else:
 				_change(hog, 0)
-				hog.cooldown = 0.35
 				hog.think = 0.0
 	_pose(hog)
-	return true

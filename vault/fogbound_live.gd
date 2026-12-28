@@ -86,10 +86,14 @@ func _physics_process(_delta):
 		for item in silhouettes: item.visible = phase==1
 		warning.text = "BOARDING CLOSED" if phase==0 else "LAST CALL"
 		for item in lamps:
+			# Keep the ferry schedule, but never flash every shop lamp
+			# during a swarm. Shadow Fog owns its own atmosphere.
+			if game.invasion.active or game.zombie.active: break
 			item[0].light_color = item[1] if phase==0 else Color("89bbd4") if item[1].r>0.8 else Color("ff8447")
 			item[2].modulate = Color(item[0].light_color,0.74)
 			item[3].set_shader_parameter("light_tint",item[0].light_color)
-		game.world_environment.environment.fog_light_color = Color("354954") if phase==0 else Color("53413b")
+		if not game.invasion.active and not game.zombie.active and game.mp.env_weather != preload("res://weather/forecast.gd").SHADOW:
+			game.world_environment.environment.fog_light_color = Color("354954") if phase==0 else Color("53413b")
 	for i in screens.size():
 		var prev := maxi(0,int((t-i*3-2)/30))%2
 		screens[i].text = "LIVE  /  32 C\nCLEAR SKIES" if prev==0 else "BELOW ZERO\nHEAVY SNOW"
@@ -102,6 +106,7 @@ static func grade() -> Dictionary:
 
 func lamp(p: Vector3, tint: Color, radius: float, power: float):
 	var light := OmniLight3D.new()
+	light.set_meta("own_halo", true)
 	light.light_color = tint
 	light.omni_range = radius
 	light.light_energy = power*1.6
@@ -114,7 +119,9 @@ func lamp(p: Vector3, tint: Color, radius: float, power: float):
 	var glow := Sprite3D.new()
 	glow.texture = halo
 	glow.position = p
-	glow.pixel_size = 0.134
+	glow.pixel_size = 0.086
+	glow.visibility_range_begin = 2.25
+	glow.visibility_range_end = 60.0
 	glow.modulate = Color(tint,0.54)
 	glow.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(glow)

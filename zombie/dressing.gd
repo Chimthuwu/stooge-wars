@@ -775,6 +775,14 @@ func _wreck(at: Vector3, yaw: float, blood: Array) -> void:
 		var blue := _lamp(at + Vector3.UP * 2.2 + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.6), Color(0.15, 0.3, 1.0), 3.0, 11.0, "police")
 		if blue: _flicker[_flicker.size() - 1][3] = 0.5
 
+# Each street prop keeps its own bounds. Join its rigid parts by material
+# before attaching any imported models, lamps or animated pieces.
+static func batch_prop(prop: Node3D) -> void:
+	preload("res://arena_site.gd").join_static(prop)
+	for part in prop.get_children():
+		if part is MeshInstance3D:
+			part.visibility_range_end = 115.0
+
 func _barricade(at: Vector3, yaw: float) -> void:
 	var unit := Node3D.new()
 	unit.name = "Barricade"
@@ -800,6 +808,7 @@ func _barricade(at: Vector3, yaw: float) -> void:
 			for side in [-0.8, 0.8]:
 				Builder.add_detail(unit, "Leg", Vector3(x + side, 0.48, 0), Vector3(0.06, 0.96, 0.5), leg, Vector3(0.4 if side > 0 else -0.4, 0, 0))
 		_solid(unit, at + Vector3.UP * 0.6, Vector3(3.8, 1.2, 0.5), basis)
+	batch_prop(unit)
 	for k in rng.randi_range(2, 4):
 		var cone := _model(PROPS + "cone.glb")
 		if cone:
@@ -809,11 +818,15 @@ func _barricade(at: Vector3, yaw: float) -> void:
 			if rng.randf() < 0.35: cone.rotation.x = PI * 0.5
 			for mi: MeshInstance3D in cone.find_children("*", "MeshInstance3D", true, false):
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.visibility_range_end = 90.0
 	var beacon := MeshInstance3D.new()
 	beacon.mesh = CylinderMesh.new()
 	beacon.mesh.top_radius = 0.09
 	beacon.mesh.bottom_radius = 0.11
 	beacon.mesh.height = 0.18
+	beacon.mesh.radial_segments = 12
+	beacon.mesh.rings = 0
+	beacon.visibility_range_end = 115.0
 	beacon.mesh.material = _glow_mat(Color(1.0, 0.45, 0.05), 4.0)
 	beacon.position = Vector3(1.6, 1.15, 0)
 	unit.add_child(beacon)
@@ -988,4 +1001,5 @@ func _mist() -> void:
 			sheet.rotation.y = rng.randf() * TAU
 			sheet.scale = Vector3.ONE * rng.randf_range(0.8, 1.4)
 			sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sheet.visibility_range_end = 125.0
 			add_child(sheet)
