@@ -76,6 +76,7 @@ var side := 1.0              # which way round it is feeling
 var dodge := 0.0
 var climb_from := Vector3.ZERO
 var climb_to := Vector3.ZERO
+static var _climb_balls := {}  # climb radius -> one shared SphereShape3D
 var climb_t := 0.0
 var idle_left := 0.0         # until it next groans
 var stumble := 0.0
@@ -643,8 +644,14 @@ func try_climb(way: Vector3, most: float) -> bool:
 	var up: float = top.position.y - position.y
 	if up < 0.3 or up > most: return false
 	var room := PhysicsShapeQueryParameters3D.new()
-	var ball := SphereShape3D.new()
-	ball.radius = float(kind.radius) * 0.9
+	# The ball is shared, not allocated per probe: every wedged actor used to
+	# mint a fresh SphereShape3D each time it looked for a ledge to climb.
+	var radius: float = float(kind.radius) * 0.9
+	var ball: SphereShape3D = _climb_balls.get(radius)
+	if ball == null:
+		ball = SphereShape3D.new()
+		ball.radius = radius
+		_climb_balls[radius] = ball
 	room.shape = ball
 	room.transform.origin = top.position + Vector3.UP * (ball.radius + 0.15)
 	room.collision_mask = 1

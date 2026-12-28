@@ -715,3 +715,21 @@ owner thought it was "kind of cool"; no change made.
   (6) de-hitch the flashlight toggle, (7) trim the 9.6 s menu boot.
 - Methodology lesson recorded: headless frame times serialise rendering and
   read 2-6x worse than windowed play - headless is for pass/fail checks only.
+
+## Perf fixes landed, 28 December (findings 2 and 5 from the audit)
+
+- dressing._process was measured at 0.281 ms/call headless bench; its three
+  per-frame loops (map lamps, labels, flicker lamps) now round-robin a few
+  steps per frame like the burner loop already did, and label brightness is
+  quantised to a tenth so the mesh-rebuild dedupe actually bites. Bench after:
+  0.062 ms/call - a 4.5x cut on the node the audit found at half the frame.
+- The dressing spread multiplier is capped at 2.0 (was 4.0) so future giant
+  worlds cannot dress themselves into a slideshow.
+- try_climb's SphereShape3D is now shared per radius (static cache) instead of
+  minted per wedged actor per probe.
+- Checks: zombie_maps_check 166/166, vault_check failed=0.
+- Measurement honesty: windowed single-run horde frames swing 34-57 fps on
+  identical setups (event spikes land in the window); the clean evidence is the
+  same-script A/B bench and the steady "no dressing" floor at 7.0-7.4 ms.
+- Next: finding 1, Vice District's statics merge (draw-call bound, 2372 draws
+  empty, 19 fps horde).

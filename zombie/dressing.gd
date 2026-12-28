@@ -54,6 +54,9 @@ var _omen := 0.0
 var _lit := {}               # label -> how lit it was last drawn
 var _burners := []           # [particles, metres they are drawn to]
 var _burner := 0
+var _lights_cursor := 0      # round-robin cursors: a few of each list per frame
+var _labels_cursor := 0
+var _flicker_cursor := 0
 var _out := 0.0              # a power cut, seconds left
 var _dim := 1.0
 var _labels := []        # [Label3D, modulate, outline modulate, mode, phase]
@@ -187,8 +190,12 @@ func _process(delta: float) -> void:
 		var p: CPUParticles3D = _burners[_burner][0]
 		p.visible = p.global_position.distance_to(eye) < _burners[_burner][1]
 		p.set_process_internal(p.visible)
-	# The map's own lamps.
-	for row in _lights:
+	# The map's own lamps, round-robined like the burners above: with a hundred
+	# lights on a big map, touching every one every frame was half the cost of
+	# the dressing node. Each list walks a few steps per frame instead.
+	for i in mini(8, _lights.size()):
+		_lights_cursor = (_lights_cursor + 1) % _lights.size()
+		var row = _lights[_lights_cursor]
 		if not is_instance_valid(row[0]): continue
 		var lamp: Light3D = row[0]
 		if absf(lamp.light_energy - row[3]) > 0.001:
@@ -202,19 +209,26 @@ func _process(delta: float) -> void:
 		if absf(e - lamp.light_energy) > 0.003:
 			lamp.light_energy = e
 			row[3] = e
-	for row in _labels:
+	for i in mini(8, _labels.size()):
+		_labels_cursor = (_labels_cursor + 1) % _labels.size()
+		var row = _labels[_labels_cursor]
 		if not is_instance_valid(row[0]): continue
 		var label: Label3D = row[0]
 		var lit := 0.0 if row[3] == 0 else (_flick(row[4], 11.0) * 0.7 if row[3] == 1 else 0.45)
 		lit *= _dim
 		# Writing to a label rebuilds its mesh: only when it has really changed.
+		# Quantised to a tenth so the stutter steps of _flick dedupe for good -
+		# the eye reads the same flicker, the mesh is rebuilt a fraction as often.
+		lit = roundf(lit * 10.0) / 10.0
 		if _lit.has(label) and absf(float(_lit[label]) - lit) < 0.05: continue
 		if _lit.has(label) and row[3] == 1 and label.global_position.distance_squared_to(eye) > 4900.0: continue
 		_lit[label] = lit
 		var base: Color = row[1]
 		label.modulate = Color(base.r * lit + 0.05 * (1.0 - lit), base.g * lit + 0.05 * (1.0 - lit), base.b * lit + 0.05 * (1.0 - lit), base.a)
 		label.outline_modulate = Color(row[2], (row[2] as Color).a * maxf(lit, 0.2))
-	for row in _flicker:
+	for i in mini(6, _flicker.size()):
+		_flicker_cursor = (_flicker_cursor + 1) % _flicker.size()
+		var row = _flicker[_flicker_cursor]
 		if not is_instance_valid(row[0]): continue
 		var lamp: Light3D = row[0]
 		match row[4]:
@@ -670,7 +684,9 @@ func _stains(rows: Array) -> void:
 
 func _street() -> void:
 	# The counts in a profile are for a small arena; a district gets more, with the ground it has.
-	var spread := clampf(_points.size() / 1100.0, 1.0, 4.0)
+	# A giant map's nav points used to scale the whole dressing budget past 3x;
+	# 2.0 keeps huge worlds from dressing themselves into a slideshow.
+	var spread := clampf(_points.size() / 1100.0, 1.0, 2.0)
 	stats.spread = spread
 	var count := func(key: String, fallback: int) -> int: return int(round(float(profile.get(key, fallback)) * float(profile.get("density", 1.0)) * spread))
 	var blood := []
