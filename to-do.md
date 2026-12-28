@@ -733,3 +733,27 @@ owner thought it was "kind of cool"; no change made.
   same-script A/B bench and the steady "no dressing" floor at 7.0-7.4 ms.
 - Next: finding 1, Vice District's statics merge (draw-call bound, 2372 draws
   empty, 19 fps horde).
+
+## Perf round two, 28 December: one fix landed, one fix measured dead
+
+- LANDED: the fryer-shack loot bug arena_check caught - the health pickup at
+  (-56, 0.8, -460) and the spot at (-57, 0.8, -462) were placed INSIDE the
+  solid fryer shack block from the merge session. Moved outside its south door;
+  arena_check 396/396 (the previously failing check now passes).
+- MEASURED DEAD (do not re-try blind): extending join_static. Two attempts, both
+  made Vice dramatically worse:
+  - Batching meshes by their own surface material (no override): Vice horde
+    draws 1,709 -> 10,539. Kit pieces carry unique per-piece materials, so this
+    made one full-map batch per piece - and a full-map AABB is never frustum
+    culled, where the individual pieces were.
+  - Carrying vertex colour in the join (to move Undercity before it): same
+    explosion, 10,539 draws - same mechanism, the kit's per-piece materials and
+    prop records.
+  Both reverted; baseline re-verified (horde 20 fps, 1,370 draws, tunnel shot
+  pixel-identical). LESSON: joining more geometry only wins when materials are
+  shared; the win must beat the loss of per-piece frustum culling. Any future
+  Vice draw work should target the Label3D signage population (2,472 of them)
+  or reduce unique kit materials - not the join.
+- Note: single windowed runs swing hugely (the same setup measured 34-57 fps on
+  the merged world); always A/B with the same harness and treat single windows
+  as noise until repeated.

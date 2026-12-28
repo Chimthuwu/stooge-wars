@@ -224,11 +224,11 @@ static func build(s) -> Dictionary:
 	s.chain(["gate", "yard", "pits"])
 	s.chain(["barn", "pens"])
 	s.spawns.append_array([Vector3(0, 0.2, -500), Vector3(-45, 0.2, -474), Vector3(40, 0.2, -530)])
-	s.spots.append_array([Vector3(-18, 0.8, -494), Vector3(45, 0.8, -508), Vector3(-57, 0.8, -462)])
+	s.spots.append_array([Vector3(-18, 0.8, -494), Vector3(45, 0.8, -508), Vector3(-57, 0.8, -450)])
 	s.pickups.append_array([
 		{"pos": Vector3(-14, 0.8, -500), "kind": "health"},
 		{"pos": Vector3(20, 0.8, -512), "kind": "sniper", "fixed": true},
-		{"pos": Vector3(-56, 0.8, -460), "kind": "health"}])
+		{"pos": Vector3(-57, 0.8, -452), "kind": "health"}])
 
 	# ---------------- the world's edges
 	for d in [-1, 1]:
