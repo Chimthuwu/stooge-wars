@@ -46,6 +46,34 @@ func _run() -> void:
 	check(z.actors.size()>0 and z.actors.size()<=60 and z.actors.values().all(func(a): return a.origin=="ambient"),"local residents only")
 	check(z.rally==g.arena_info.open_world_spawn and z.rally.distance_to(g.player.global_position)<2,"fixed downtown start")
 	check(z.snapshot().zw[0]==3 and z.snapshot().zw[1]==0,"room snapshot carries exploration")
+	var chart = z.chart
+	var central := Vector3(-44, chart.County.DECK, chart.County.TRACK + 4.5)
+	var far_tile = chart._tile(Vector3(-44, 0, -610))
+	check(not chart.explored.has(far_tile), "distant refinery road starts uncharted")
+	chart._station_survey(central, 2.0)
+	chart._station_survey(central - Vector3.UP * chart.County.DECK, 3.0)
+	chart._station_survey(central, 1.5)
+	check(chart.surveyed.is_empty() and chart.tuning == 1.5, "street below the platform interrupts survey")
+	chart._station_survey(Vector3(central.x, central.y, chart.County.TRACK), 4.0)
+	check(chart.tuning == 0 and chart.surveyed.is_empty(), "riding the train does not survey a platform")
+	g.player.global_position = central + Vector3.UP * 0.12
+	g.player.velocity = Vector3.ZERO
+	for i in 10: await physics_frame
+	check(chart.station == -44 and chart.tuning > 0, "standing on the actual platform starts mapping")
+	chart.open = true
+	await process_frame
+	await process_frame
+	chart.open = false
+	chart._station_survey(central, 3.0)
+	check(chart.surveyed.size() == 1 and chart.explored.has(far_tile) and chart._nearest_stop(-44, true) != -44, "Central reveals its strip and advances the guide")
+	check(not chart.explored.has(chart._tile(Vector3(390, 0, -610))), "Eastgate stays uncharted")
+	for x in chart.County.STOPS:
+		chart._station_survey(Vector3(x, central.y, central.z), 3.0)
+	var covered := true
+	for x in ceili(chart.wide * chart.step / chart.TILE):
+		for y in ceili(chart.tall * chart.step / chart.TILE):
+			covered = covered and chart.explored.has(Vector2i(x, y))
+	check(covered and chart.surveyed.size() == 5 and chart._nearest_stop(0, true) == 0, "all five stops complete the county without duplicate credit")
 	z.county.wait = 999.0
 	z.county.guard_wait = 999.0
 	for a in z.actors.values(): a.queue_free()
