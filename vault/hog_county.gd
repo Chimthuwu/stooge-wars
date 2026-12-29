@@ -92,6 +92,7 @@ static func build(s) -> Dictionary:
 	s.node("lake_road",Vector3(27,0,186))
 	s.node("lake_pier",Vector3(27,0,68))
 	s.chain(["s","lake_pier","lake_road",_id(160,186)])
+	_lake_motor_pool(s, asphalt, cement, brick, glass, lamps)
 	_viaduct(s,cement,brick,lamps)
 	_treeline(s)
 	s.vspawns.append({"kind":"bike","pos":Vector3(12,0,-226),"yaw":PI*0.5})
@@ -104,6 +105,28 @@ static func build(s) -> Dictionary:
 	return {"large":true,"road_only":false,"portal_spot":Vector3(0,0.8,81),
 		"open_world_spawn":SPAWN,"county_bounds":BOUNDS,"districts":DISTRICTS,
 		"civil_traffic":_traffic(),"void_y":-12.0}
+
+# A roadside refuge north of Fogbound, with working vehicles and a clear exit
+# onto Lake Road. The repair bay and stores give the northern shore a reason to visit.
+static func _lake_motor_pool(s, asphalt, cement, brick, glass, lamps) -> void:
+	var steel = s.m(Color("343a3b"))
+	s.box(27,106,202,214,-0.4,0.015,asphalt)
+	s.box(64,110,214,251,-0.4,0.02,asphalt)
+	s.box(27,33,186,214,-0.4,0.02,asphalt)
+	s.node("lake_pool_turn",Vector3(30,0,208))
+	s.node("lake_pool",Vector3(82,0,208))
+	s.chain(["lake_road","lake_pool_turn","lake_pool"])
+	s.vnode("lake_road",Vector3(27,0,186))
+	s.vnode("lake_pool_turn",Vector3(30,0,208))
+	s.vnode("lake_pool",Vector3(82,0,208))
+	s.vchain([_id(160,186),"lake_road","lake_pool_turn","lake_pool"])
+	_depot(s,Vector3(88,0,236),"LAKE ROAD MOTOR POOL",brick,steel,glass,lamps,2)
+	s.node("lake_pool_bay",Vector3(88,0,236))
+	s.chain(["lake_pool","lake_pool_bay"])
+	s.pickups.append({"kind":"health","pos":Vector3(82,0.9,236)})
+	s.pickups.append({"kind":"ammo","pos":Vector3(94,0.9,236),"fixed":true})
+	s.vspawns.append({"kind":"car","pos":Vector3(74,0,218),"yaw":PI})
+	s.vspawns.append({"kind":"bike","pos":Vector3(82,0,218),"yaw":PI})
 
 static func _id(x: int,z: int) -> String:
 	return "county_%d_%d" % [x,z]

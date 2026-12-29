@@ -31,6 +31,8 @@ func _run() -> void:
 		await physics_frame
 	var z = g.zombie
 	check(z.active and g.arena_choice == MapCatalog.Z_HOG and z.supper != null, "merged outbreak and meat rails")
+	var pool_vehicles: Array = g.arena_info.get("vehicle_spawns", []).filter(func(v): return v.pos.z > 215 and v.pos.z < 221 and v.pos.x > 70 and v.pos.x < 85)
+	check(pool_vehicles.size() == 2 and pool_vehicles.any(func(v): return v.kind == "car") and pool_vehicles.any(func(v): return v.kind == "bike"), "Lake Road motor pool has a car and a bike")
 	for i in 10: await physics_frame
 	check(not z._models.is_empty() and not z._foot_cells.is_empty(), "opening uses the model cache and local navigation cells")
 	check(z.supper.slick != null if g.settings.effects > 0 else z.supper.slick == null, "rain reflections follow effects quality")
