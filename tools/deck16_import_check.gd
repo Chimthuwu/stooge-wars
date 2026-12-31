@@ -148,7 +148,7 @@ func _run() -> void:
 	menu.open("main")
 	_button_named(menu, "ARENA_ONLINE").pressed.emit()
 	_check("multiplayer ARENA opens the room page", menu.page == "multiplayer" and menu.mp_kind == "arena")
-	_check("the arena room list offers six maps, DECK 16 included", menu.maps_of(false).size() == MapCatalog.ARENA_COUNT and menu.maps_of(false).has(MapCatalog.DECK16))
+	_check("the arena room list offers every arena, DECK 16 included, and not the big city", menu.maps_of(false).size() == MapCatalog.ARENA_COUNT - 1 and menu.maps_of(false).has(MapCatalog.DECK16) and not menu.maps_of(false).has(MapCatalog.METRO))
 	var mp_steps := 0
 	while menu.new_map != MapCatalog.DECK16 and mp_steps < 12:
 		var forward: Button = _button_named(menu, "new_map_forward")

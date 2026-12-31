@@ -398,8 +398,8 @@ func physics(delta: float) -> bool:
 		var trick: bool = down and not lift   # the vehicle flips only on a fresh press in mid-air
 		var brake: bool = Input.is_action_pressed("jump") or (down and not lift and ride.grounded)
 		ride.drive(delta, input, Input.is_action_pressed("sprint"), brake, lift, -1.0 if down else 1.0, trick)
-		if not riding():      # it was wrecked under you by that very step
-			return false
+	if not riding():      # it was wrecked under you by that very step, whoever was driving
+		return false
 	var player: CharacterBody3D = game.player
 	var at: Transform3D = ride.seat_transform(seat)
 	player.global_position = at.origin
