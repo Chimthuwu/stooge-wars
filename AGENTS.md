@@ -504,5 +504,6 @@ The owner plays the Windows build from the persistent desktop shortcut `C:\Users
 
 - `portal_edge.gd` is the one edge every portal wears, the gun's (`portals.gd`) and the fixed ones (`dream/gates.gd`): a clean hard line with colours running round it. Change it there and both change.
 - `dream/gates.gd` is a fixed portal of any shape and size: seen through, momentum kept, one way or two. `dream/parts.gd` puts them in the streets; `dream/play.gd` has the irises in the paving, the momentum loop, the endless fall and the belts.
+- Every upright gate has a back (`Gate.back`, made by `gate()`): seen from behind and walked through from there, to the same place (owner, 2027-01-01). Wells, ceilings and seams have one side. Loops over `gates.gates` that mean fronts only must skip `g.front`.
 - Owner's rules: a portal leads to somewhere else in the open, never into a sealed room; no portal lets you out above the foot of the cloud wall; going up has to be earned (the loop), going down is free. The look is realistic: photographed, weathered surfaces (`weathered()` in `sky/base.gd`), no toy props.
 - `tools/dream_gates_check.gd` plays all of it with real key presses.

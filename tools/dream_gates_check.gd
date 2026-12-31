@@ -162,4 +162,28 @@ func _play() -> void:
 		if w.gates.passed > before and p.is_on_floor() and p.global_position.y < high_ + 1.0: let += 1
 		else: print("INFO door %d left you at %s" % [i, p.global_position])
 	_check(let == w.parts.doors.size(), "every plaza's portal lets you out in the open, no higher: %d of %d" % [let, w.parts.doors.size()])
+	# And from behind: seen there, and the same way through (owner, 2027-01-01: "if you walk behind the portal, you can't see it").
+	var upright: Array = w.gates.gates.filter(func(g): return not g.front and not g.seam and absf(g.frame.basis.z.y) < 0.7)
+	_check(not upright.is_empty() and upright.all(func(g): return g.back and g.back.node.visible == g.node.visible and g.back.goal() == g.to), "every upright portal has another side: %d" % upright.size())
+	var streets: Array = upright.filter(func(g): return g.to and g.to.to == g and is_equal_approx(g.half.x, 4.2))
+	var behind := 0
+	var tried: Array = w.parts.doors + streets
+	for g in tried:
+		var n: Vector3 = g.frame.basis.z
+		# The paving moves by the clock, and may be on its way when you set off: up to three goes at it.
+		for go in 3:
+			await _put(g.frame.origin - n * 2.4 - Vector3(0, g.half.y - 0.15, 0), n)
+			w.gates._process(0.0)
+			var shown: bool = g.back.view >= 0
+			var before: int = w.gates.passed
+			Input.action_press("move_forward")
+			var gone: bool = await _until(func(): return w.gates.passed > before, 80)
+			_let_go()
+			await _ticks(3)
+			if shown and gone and w.gates.passed == before + 1 and p.global_position.distance_to(g.to.frame.origin) < 12.0:
+				behind += 1
+				break
+			print("INFO from behind %s, go %d: shown %s, gone %s, %d times, now %s from it, on the floor %s" % [g.frame.origin, go, shown, gone, w.gates.passed - before, g.back.frame.affine_inverse() * p.global_position, p.is_on_floor()])
+			await _ticks(240)
+	_check(behind == tried.size() and not streets.is_empty(), "portals are seen and walked through from behind: %d of %d" % [behind, tried.size()])
 	_check(not w.gates.gates.any(func(g): return g.to and absf(g.to.frame.origin.x) > 1500.0), "no portal leads out of the world into a room")

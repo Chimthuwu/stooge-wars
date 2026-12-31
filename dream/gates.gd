@@ -7,6 +7,8 @@ extends Node3D
 # A gate's frame: x to the right as you face it, y up it, z out of it towards you; its origin is its middle.
 # You go through when you cross its plane from the front, inside its opening; nothing stops or slows you, so
 # what is behind a gate must be empty for a metre (for a well: two).
+# One that stands upright is a door from behind as well (`back`): the same opening turned about, leading to
+# the same place. Wells, ceilings and seams have only the one side.
 
 const Edge := preload("res://portal_edge.gd")
 const LAYER := 1 << 18         # as the gun's: the view through one leaves them all out
@@ -98,6 +100,11 @@ class Gate:
 	var through := Callable()     # told when somebody goes in: func(gate)
 	var view := -1                # which picture it holds
 	var name := ""
+	var back: Gate = null         # its other side
+	var front: Gate = null        # and on that one, the gate it is the other side of
+
+	# Where it leads. The other side always leads where the front does, whatever that is by now.
+	func goal() -> Gate: return front.to if front else to
 
 static var _shader: Shader
 static var _halo: Shader
@@ -105,6 +112,7 @@ static var _halo: Shader
 var world
 var game
 var gates: Array = []
+var pairs := 0                    # gates made, not counting their other sides: whose turn it is for which colours
 var pictures: Array = []          # {screen, eye, gate, age}
 var last := Vector3.INF           # where your feet were
 var passed := 0                   # how many times you have been through one
@@ -139,17 +147,25 @@ func gate(frame: Transform3D, half: Vector2, shape := RECT, _warm := Color.WHITE
 		_shader.code = "shader_type spatial;\nrender_mode unshaded, cull_back, fog_disabled, shadows_disabled;\n" + Edge.CODE + SHAPES + LOOK
 		_halo = Shader.new()
 		_halo.code = Edge.HALO + Edge.CODE + SHAPES + GLOW
+	var made := _face(frame, half, shape, rim <= 0.0)
+	if not made.seam and absf(frame.basis.z.y) < 0.7:
+		made.back = _face(frame * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO), half, shape, false)
+		made.back.front = made
+	pairs += 1
+	return made
+
+func _face(frame: Transform3D, half: Vector2, shape: int, seam: bool) -> Gate:
 	var made := Gate.new()
 	made.frame = frame
 	made.half = half
 	made.shape = shape
-	made.seam = rim <= 0.0
+	made.seam = seam
 	made.look = ShaderMaterial.new()
 	made.look.shader = _shader
 	var margin := 0.0 if made.seam else 0.9
 	for pair in [["half_size", half], ["margin", margin], ["shape", shape], ["seam", made.seam], ["seeing", 0.0]]: made.look.set_shader_parameter(pair[0], pair[1])
 	# The two ends of a pair are made one after the other, and wear two different sets of colours.
-	Edge.dress(made.look, gates.size())
+	Edge.dress(made.look, pairs)
 	var quad := QuadMesh.new()
 	quad.size = (half + Vector2.ONE * margin) * 2.0
 	made.node = MeshInstance3D.new()
@@ -164,7 +180,7 @@ func gate(frame: Transform3D, half: Vector2, shape := RECT, _warm := Color.WHITE
 		var glow := ShaderMaterial.new()
 		glow.shader = _halo
 		for pair in [["half_size", half], ["margin", margin], ["shape", shape]]: glow.set_shader_parameter(pair[0], pair[1])
-		Edge.dress(glow, gates.size())
+		Edge.dress(glow, pairs)
 		var halo := MeshInstance3D.new()
 		halo.mesh = quad
 		halo.material_override = glow
@@ -180,8 +196,10 @@ static func join(a: Gate, b: Gate) -> void:
 	b.to = a
 
 func switch(which: Gate, on: bool) -> void:
-	which.on = on
-	which.node.visible = on
+	for side: Gate in [which, which.back]:
+		if side == null: continue
+		side.on = on
+		side.node.visible = on
 
 # From the space in front of one gate to the space behind the other, at the other's scale.
 static func across(a: Gate, b: Gate) -> Transform3D:
@@ -202,7 +220,7 @@ func update(delta: float, player: CharacterBody3D) -> void:
 	speed_was = player.velocity
 	if from == Vector3.INF or from.distance_to(feet) > 6.0: return
 	for g: Gate in gates:
-		if not g.on or g.to == null: continue
+		if not g.on or g.goal() == null: continue
 		var level := absf(g.frame.basis.z.y) > 0.7
 		# By the middle of you through a door, by the soles through a floor.
 		var up := Vector3.UP * (0.0 if g.frame.basis.z.y > 0.7 else (1.8 if level else 0.9))
@@ -221,7 +239,7 @@ func update(delta: float, player: CharacterBody3D) -> void:
 		return
 
 func _go(g: Gate, player: CharacterBody3D, feet: Vector3) -> void:
-	var out: Gate = g.to
+	var out: Gate = g.goal()
 	var whole := across(g, out)
 	var turn := out.frame.basis * Basis(Vector3.UP, PI) * g.frame.basis.inverse()
 	var speed: Vector3 = turn * player.velocity
@@ -268,7 +286,8 @@ func _go(g: Gate, player: CharacterBody3D, feet: Vector3) -> void:
 		game._play_cue("portal_through")
 	since = 0.0
 	passed += 1
-	if g.through.is_valid(): g.through.call(g)
+	var told: Gate = g.front if g.front else g
+	if told.through.is_valid(): told.through.call(told)
 	# Take the first step now, or the game still thinks you are on the floor you left and stops you there.
 	if player.is_on_floor(): player.move_and_slide()
 	world.peak = player.global_position.y
@@ -283,7 +302,7 @@ func _process(_delta: float) -> void:
 	var planes := camera.get_frustum()
 	var wanted: Array = []
 	for g: Gate in gates:
-		if not g.on or g.to == null or not g.node.is_visible_in_tree(): continue
+		if not g.on or g.goal() == null or not g.node.is_visible_in_tree(): continue
 		var away := from.distance_to(g.frame.origin)
 		if away > SIGHT + g.half.length(): continue
 		var ahead := (from - g.frame.origin).dot(g.frame.basis.z)
@@ -324,7 +343,7 @@ func _process(_delta: float) -> void:
 
 func _draw(p: Dictionary, camera: Camera3D) -> void:
 	var g: Gate = p.gate
-	var out: Gate = g.to
+	var out: Gate = g.goal()
 	var s := out.half.y / g.half.y
 	var local := Basis(Vector3.UP, PI) * (g.frame.affine_inverse() * camera.global_position) * s
 	var depth := maxf(0.03, -local.z)

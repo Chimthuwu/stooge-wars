@@ -159,6 +159,7 @@ func _streets() -> void:
 	var ways := 0
 	for f in streets:
 		for gate in w.gates.gates:
+			if gate.front: continue      # these stand against a wall
 			var at: Vector3 = f.back * gate.frame.origin
 			if absf(at.y - Weave.HALL - 2.5) > 0.6 or Vector2(at.x, at.z).length() < 140.0 or Vector2(at.x, at.z).length() > 150.0: continue
 			if not f.has("seen"): f.seen = true
@@ -252,6 +253,7 @@ func _doors() -> void:
 	for c in weave.crypts:
 		var top: float = c.at.y - Weave.CRYPT
 		for gate in w.gates.gates if "gates" in w.gates else []:
+			if gate.front: continue
 			var from: Vector3 = gate.frame.origin
 			if from.distance_to(c.at) > 31.0 or from.y > c.at.y + 6.0: continue
 			var normal: Vector3 = gate.frame.basis.z.normalized()
