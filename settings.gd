@@ -463,7 +463,9 @@ func load_match() -> void:
 			saved_last_world = MapCatalog.migrate(saved_last_world, schema)
 	game.arena_choice = saved_map if (MapCatalog.is_arena(saved_map) or MapCatalog.is_open_world(saved_map)) else MapCatalog.BRIDGEWORKS
 	last_arena = saved_last_arena if MapCatalog.is_arena(saved_last_arena) else MapCatalog.BRIDGEWORKS
-	last_world = saved_last_world if (saved_last_world == -1 or MapCatalog.is_open_world(saved_last_world)) else MapCatalog.CITY_TO_MOON
+	last_world = saved_last_world if (saved_last_world == -1 or MapCatalog.is_open_world(saved_last_world)) else MapCatalog.OPEN_WORLD
+	game.arena_choice = MapCatalog.current(game.arena_choice)
+	last_world = MapCatalog.current(last_world)
 	_note_arena()
 	# Write the migrated values straight back, so a second run has nothing to migrate.
 	if schema < MapCatalog.VERSION:
@@ -476,7 +478,7 @@ func _preferred_map() -> int:
 
 func _note_arena() -> void:
 	var chosen := _preferred_map()
-	if chosen >= game.SKY:
+	if MapCatalog.is_open_world(chosen):
 		last_world = chosen
 	else:
 		last_arena = chosen

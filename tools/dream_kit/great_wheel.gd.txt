@@ -1,0 +1,22 @@
+extends Node3D
+# Turns the rim, and keeps every car level while it goes round. The axle is this node's x.
+## Off: nothing moves until you call step(now) yourself, with your own clock.
+@export var by_itself := true
+@export var radius := 26.0
+@export var spin := 0.095             # radians a second
+var cars: Array = []
+
+func _ready() -> void:
+	cars = get_children().filter(func(c): return str(c.name).begins_with("Car"))
+	cars.sort_custom(func(a, b): return str(a.name).naturalnocasecmp_to(str(b.name)) < 0)
+
+func _physics_process(_delta: float) -> void:
+	if by_itself: step(fposmod(Time.get_unix_time_from_system(), 86400.0))
+
+func step(now: float) -> void:
+	# The wall clock, so it is in the same place for everybody in a room.
+	var t := now * spin
+	$Rim.transform.basis = Basis(Vector3.RIGHT, t)
+	for k in cars.size():
+		var a := TAU * k / cars.size() + t
+		cars[k].position = Vector3(0, cos(a) * radius, sin(a) * radius)

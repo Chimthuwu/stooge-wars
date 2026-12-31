@@ -597,8 +597,16 @@ class HoverVehicle extends CharacterBody3D:
 		_asleep = false
 		_sleep = 0.0
 
+	var _owed := 0.0
+	var _watched := true
+
 	func _physics_process(delta: float) -> void:
 		_time += delta
+		if _asleep and alive and local_control and not _watched:
+			var beat := Engine.get_physics_frames() + vid
+			if beat % 16 != 0 and beat % 30 != 0:
+				_owed += delta
+				return
 		_bump_wait = maxf(0.0, _bump_wait - delta)
 		if not alive:
 			_wreck_tick(delta)
@@ -606,9 +614,17 @@ class HoverVehicle extends CharacterBody3D:
 			_follow(delta)
 		elif _step_frame != Engine.get_physics_frames():
 			coast(delta)
+		# Parked and still: its idle sway is worth a look now and then, not sixty times a second.
+		_owed += delta
+		if _asleep and alive and local_control and (Engine.get_physics_frames() + vid) % (4 if _watched else 16) != 0:
+			return
+		if _asleep:
+			var eye := get_viewport().get_camera_3d()
+			_watched = eye != null and eye.global_position.distance_squared_to(global_position) < 1600.0
 		_damage_fx()
-		_contact_fx(delta)
-		_look(delta)
+		_contact_fx(_owed)
+		_look(_owed)
+		_owed = 0.0
 
 	func _step(dt: float, throttle: float, steer: float, burst: bool, brake: bool, driven: bool, lift: bool = false, altitude := 1.0) -> void:
 		_step_frame = Engine.get_physics_frames()

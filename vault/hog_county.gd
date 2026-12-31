@@ -17,8 +17,7 @@ const DISTRICTS := {
 	"THE LEVEE": Vector2(0, -385), "BAYOU BUTCHERY": Vector2(0, -510),
 	"ASH MILL": Vector2(-324, -418), "EASTGATE": Vector2(370, -402),
 	"LAKE ROAD": Vector2(0, 190), "SALT FLATS": Vector2(0, -647)}
-const SHOPS := ["MERCY RX", "LAST CALL", "PAWN", "AM RADIO", "FISH & ICE", "HUSH MOTEL", "OPEN 24H", "GUN REPAIR", "HOT PLATES"]
-const COLOURS := [Color("ce5331"), Color("6a948d"), Color("c29a54"), Color("476781"), Color("904945")]
+const Lines := preload("res://vault/hog_lines.gd")
 
 static func district(at: Vector3) -> String:
 	var best := INF
@@ -94,6 +93,7 @@ static func build(s) -> Dictionary:
 	s.chain(["s","lake_pier","lake_road",_id(160,186)])
 	_lake_motor_pool(s, asphalt, cement, brick, glass, lamps)
 	_viaduct(s,cement,brick,lamps)
+	Lines.build(s,cement,s.m(Color("4a3a34"),0.3,0.75))
 	_treeline(s)
 	s.vspawns.append({"kind":"bike","pos":Vector3(12,0,-226),"yaw":PI*0.5})
 	s.vspawns.append({"kind":"car","pos":Vector3(-15,0,-226),"yaw":PI*0.5})
@@ -162,32 +162,18 @@ static func _traffic() -> Dictionary:
 				crossings.append([Vector3(x*side,0,z),13.0])
 	return {"routes":routes,"crossings":crossings,"cars":32,"speed":13.0,"night":0.86}
 
+# Pavements, the depots behind them and the ways in. What stands on the lots is hog_blocks.gd's.
 static func _blocks(s,d: int,cement,brick,glass,lamps) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 811 + d
-	var walls := [surface("building_02.jpg","a1a4ac"),surface("building_04.jpg","b7aba1"),surface("building.jpg","a7aaa4")]
 	var steel = s.m(Color("262931"))
 	for col in 3:
 		var x := d*(210+100*col)
 		for i in range(AVENUES.size()-1):
 			var lo: int = AVENUES[i]
 			var hi: int = AVENUES[i+1]
-			var mid := (lo+hi)*0.5
-			var gap := hi-lo
-			# Pavements and service lanes behind the shopfronts.
 			s.box(x-41,x+41,lo+9,hi-9,-0.3,0.08,cement)
-			if hi == -100: mid += 7
-			if gap < 50:
-				# The rail corridor sits immediately behind these blocks.
-				_tower(s,x,mid,31,8,rng.randf_range(23,71),walls[(i+col)%3],steel,lamps)
-				continue
-			if hi == -190: continue
-			var yard := lo < -300 or hi == 186
-			if not yard:
-				shop_row(s,Vector3(x-32,0.08,hi-15),0,4,SHOPS,COLOURS,posmod(i+col+d,9))
-				_tower(s,x-17,lo+25,13,11,rng.randf_range(38,89),walls[col],steel,lamps)
-				_tower(s,x+17,lo+26,13,12,rng.randf_range(19,51),walls[(col+1)%3],steel,lamps)
-				continue
+			var yard := i < 3
+			_way_in(s,d,col,i,x,lo,hi)
+			if not yard and (hi != 186 or col == 0): continue
 			var shed := Vector3(x,0,hi-23)
 			var name: String = ["SALT PACKING","RENDERING","ICE WORKS","LAKE PATROL"][i if i<3 else 3]
 			if d > 0: name = ["COUNTY FEED","LIVESTOCK","COLD STORE","MARINA"][i if i<3 else 3]
@@ -201,27 +187,6 @@ static func _blocks(s,d: int,cement,brick,glass,lamps) -> void:
 			s.chain([entry,entry+"steps",entry+"roof"])
 			s.pickups.append({"kind":"ammo","pos":shed+Vector3(6,0.9,0),"fixed":true})
 			s.spots.append(shed+Vector3(5,7.8,-4))
-			if hi == 186: continue
-			if (col+i)%2 == 0:
-				# Silos, service ladders and obstruction lights over the mill.
-				for j in 3:
-					var px := x-24+j*21
-					var h := 22+5*col
-					B.add_box(s.root,"Silo",Vector3(px,h*0.5,lo+28),Vector3(10,h,10),steel).get_child(0).visible = false
-					drum(s,Vector3(px,h*0.5,lo+28),7.2,7.2,h,cement)
-					for y in [3,h-4,h]: drum(s,Vector3(px,y,lo+28),7.4,7.4,0.4,brick)
-					drum(s,Vector3(px,h+1.3,lo+28),0.2,7.3,2.6,steel)
-					drum(s,Vector3(px,h+2.7,lo+28),0.3,0.3,0.65,lamps)
-			else:
-				for j in 4:
-					var px := x-34+j*18
-					for k in 1+(j+col)%3:
-						s.box(px,px+12,lo+18,lo+24,k*3,k*3+3,brick if (k+j)%2 else steel)
-					s.box(px,px+12,lo+34,lo+40,0,3,cement)
-	# The rail district is dense but leaves a straight walk beneath the line.
-	for i in 5:
-		var x := d*(186+i*59)
-		_tower(s,x,-128,17,13,rng.randf_range(30,83),walls[i%3],steel,lamps)
 	# Fences end at a flood shelter and a marked road, not a wall.
 	var post := 129*d
 	for z in [-10,10]:
@@ -231,19 +196,31 @@ static func _blocks(s,d: int,cement,brick,glass,lamps) -> void:
 	signboard(s,"DRY DOCK   /   ST JUDE" if d<0 else "MERCY ROW   /   EASTGATE",Vector3(post-0.29*d,6,0),0.82,Color("ffd693"),-d*PI/2)
 	signboard(s,"FOGBOUND   /   FERRY",Vector3(post+0.29*d,6,0),0.84,Color("b5efe0"),d*PI/2)
 
-static func _tower(s,x: float,z: float,w: float,r: float,h: float,wall,steel,lamps) -> void:
-	s.box(x-w,x+w,z-r,z+r,0,h,steel)
-	for j in ceili(h/13.0):
-		var y := 13.0*j
-		for d in [-1,1]:
-			s.trim(x-w,x+w,z+r*d,z+(r+0.12)*d,y,minf(y+12.85,h),wall)
-			s.trim(x+w*d,x+(w+0.12)*d,z-r,z+r,y,minf(y+12.85,h),wall)
-			if y+6<h:
-				s.trim(x-w*0.78,x-w*0.4,z+(r+0.13)*d,z+(r+0.16)*d,y+4.5,y+5.8,lamps)
-	s.box(x-w,x+w,z-r,z+r,h,h+0.36,steel)
-	s.box(x-3,x+3,z-3,z+3,h,h+4,steel)
-	drum(s,Vector3(x,h+8,z),0.09,0.23,8,steel)
-	drum(s,Vector3(x,h+12,z),0.25,0.25,0.48,lamps)
+# One walk into the middle of every block that has a middle, off the avenue it opens on.
+static func _way_in(s,d: int,col: int,i: int,x: float,lo: float,hi: float) -> void:
+	if i in [3,4]: return
+	var gate := Vector3(x+(20.0 if col==0 else 1.3 if col==2 else 0.0),0.1,lo)
+	if d < 0 and col == 2 and i == 2: gate.x = x-5.5
+	var inside := Vector3(gate.x,0.12,(lo+13+hi-38)*0.5)
+	if i == 5:
+		gate = Vector3(x+12.25,0.1,hi)
+		inside = Vector3(x+12.25,0.12,-132.4)
+	elif i == 6:
+		gate = Vector3(x+(0.0 if col==1 else 12.25),0.1,hi)
+		inside = Vector3(gate.x,0.12,-40.0 if col==1 else -40.0)
+	elif i == 7:
+		gate = Vector3(x+12.25,0.1,lo)
+		inside = Vector3(gate.x,0.12,40.0)
+	elif i == 8:
+		if col > 0: return
+		inside = Vector3(gate.x,0.12,118.0) if d < 0 else Vector3(x,0.12,118.0)
+		if d > 0: gate.x = x
+	var id := "way_%d_%d" % [x,lo]
+	s.node(id,gate)
+	s.node(id+"in",inside)
+	s.chain([_id(d*(160+col*100),int(gate.z)),id,id+"in"])
+	s.chain([id,_id(d*(260+col*100),int(gate.z))])
+	if col != 1 or i in [0,2,6]: s.spots.append(inside+Vector3.UP*0.7)
 
 static func _depot(s,p: Vector3,title: String,wall,steel,glass,lamps,style: int) -> void:
 	var x := p.x
@@ -289,7 +266,7 @@ static func _viaduct(s,cement,steel,lamps) -> void:
 		s.pickups.append({"kind":"health","pos":Vector3(x-8,DECK+0.9,TRACK+4)})
 		signboard(s,STOPS[x]+"   /   RAIL",Vector3(x,DECK-0.5,TRACK+7.1),0.61,Color("ffe6aa"))
 
-static func railway(parent,game):
+static func railway(parent,game) -> void:
 	var cfg: Dictionary = Rail.KICKFLIP.duplicate(true)
 	cfg.merge({"name":"county","y":DECK,"z":TRACK,"turn":[-476.0,476.0],"track":[-508.0,508.0],
 		"ends":["DRY DOCK","EASTGATE"],"stops":[],"stations":[],"vmax":34.0,"dwell":12.0},true)
@@ -299,7 +276,8 @@ static func railway(parent,game):
 		cfg.stops.append({"x":float(x),"name":STOPS[x],"side":1})
 		cfg.stations.append({"x0":x-26,"x1":x+26,"edge":TRACK+2.02,"back":TRACK+7,"side":1,
 			"canopy":true,"benches":true,"wall":false,"room":false,"machines_x":x+16,"accent":Color("b54b27"),"sign":Color("ffce76"),"line":"COUNTY LINE"})
-	return Rail.install_config(parent,game,cfg)
+	Lines.settle(Rail.install_config(parent,game,cfg))
+	Lines.railway(parent,game)
 
 static func _treeline(s) -> void:
 	# Group the forest into independently culled stands. No per-tree process or light.

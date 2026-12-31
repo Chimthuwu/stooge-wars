@@ -209,7 +209,7 @@ func setup(owner_game) -> Dictionary:
 	ground_skin_batch.multimesh.mesh = Biomes.skin_mesh()
 	add_child(ground_skin_batch)
 	paths = Paths.new() if uses_paths() else null
-	depths = Depths.new()
+	depths = new_depths()
 	space = Space.new() if uses_space() else null
 	for layer in [paths, depths, space]:
 		if layer:
@@ -275,6 +275,8 @@ func add_loot(at: Vector3, kind: String, fixed: bool = false) -> void:
 	loot_positions[key] = true
 	loot_made += 1
 	loot.append({"pos": at, "kind": kind, "fixed": true} if fixed else {"pos": at, "kind": kind})
+
+func new_depths(): return Depths.new()
 
 # The layer that rules a place: depths, space, or null for the open sky.
 func layer_at(at: Vector3):
@@ -355,12 +357,21 @@ func stop_ride() -> void:
 
 # The platform number at a height. The home platform is 100, the ground is 0, and
 # below it the numbers run negative, closer together.
+# The open world hangs its platform 0 lower (dream/dream_world.gd): zero_y and deep_height are its.
+static var zero_y := 0.0
+static var deep_height := DEEP_HEIGHT
+
+func _init() -> void:
+	zero_y = 0.0
+	deep_height = DEEP_HEIGHT
+
 static func number_at(height: float) -> int:
-	return floori(height / (FLOOR_HEIGHT if height >= 0.0 else DEEP_HEIGHT) + 0.25)
+	height -= zero_y
+	return floori(height / (FLOOR_HEIGHT if height >= 0.0 else deep_height) + 0.25)
 
 # The height of the top of a numbered platform.
 static func height_of(platform: int) -> float:
-	return platform * (FLOOR_HEIGHT if platform >= 0 else DEEP_HEIGHT)
+	return zero_y + platform * (FLOOR_HEIGHT if platform >= 0 else deep_height)
 
 static func glow(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -418,6 +429,21 @@ func _aim_pad(entry: Dictionary, gravity: float) -> void:
 		gravity *= Climb.thinness(entry.pos.y)
 	entry.impulse = sqrt(2.0 * gravity * Climb.PAD_HEIGHT)
 
+# The look of the air for a biome, how much colour a place has, and where a fall comes back in:
+# a world may answer differently (dream/dream_world.gd).
+func air_data(shown: int) -> Dictionary:
+	return Biomes.DATA[shown]
+
+func vivid_at(eye: Vector3, earned: bool) -> float:
+	return Journey.vivid(eye, home, earned)
+
+func drop_point(usual: Vector3) -> Vector3:
+	return usual
+
+# Where the light on a platform 0 takes you.
+func way_up() -> Vector3:
+	return home + Vector3(0, 1.2, 5)
+
 func _near_moon(at: Vector3) -> bool:
 	return at.y > moon.y - 45.0 and at.y < moon.y + 120.0 and Vector2(at.x - moon.x, at.z - moon.z).length() < Moon.RADIUS + 12.0
 
@@ -426,7 +452,7 @@ func _blend_air(delta: float) -> void:
 	if own_air.is_empty():
 		own_air = [air.fog_light_color, air.ambient_light_color]
 	var shown := 0 if on_moon else biome
-	var data: Dictionary = Biomes.DATA[shown]
+	var data: Dictionary = air_data(shown)
 	var look: Dictionary = Air.LOOKS[look_index]
 	var layer = null if on_moon else layer_at(game.camera.global_position)
 	var over: Dictionary = {} if layer == null else layer.air(game.camera.global_position)
@@ -453,7 +479,7 @@ func _blend_air(delta: float) -> void:
 	# 1 buries the sky in the fog colour, for caverns.
 	air.fog_sky_affect = lerpf(air.fog_sky_affect, over.get("sky_cover", 0.0), step)
 	game.camera.far = over.get("far", _camera_far())
-	var vivid := Journey.vivid(eye, home, on_moon or (layer != null and layer == space))
+	var vivid := vivid_at(eye, on_moon or (layer != null and layer == space))
 	var sky: ShaderMaterial = Air.sky_material(look_index)
 	sky.set_shader_parameter("wild", vivid)
 	sky.set_shader_parameter("open_sky", open)
@@ -781,7 +807,7 @@ func _process(_delta: float) -> void:
 			# it. Drop in from the sky above the world instead, somewhere over the middle.
 			var turn := randf() * TAU
 			spawn = Vector3(moon.x + cos(turn) * DROP_RADIUS, DROP_HEIGHT, moon.z + sin(turn) * DROP_RADIUS)
-		player.position = back if back != Vector3.INF else spawn
+		player.position = back if back != Vector3.INF else drop_point(spawn)
 		player.velocity = Vector3(0, -20, 0)
 		peak = player.position.y
 		dropping = true
@@ -1312,3 +1338,15 @@ func _spring_mesh(radius: float) -> ArrayMesh:
 			for point in [points[i], points[i + 1], points[i] + up, points[i] + up, points[i + 1], points[i + 1] + up]:
 				tool.add_vertex(point)
 	return tool.commit()
+
+# A plain colour that has been rained on for years.
+static func weathered(made: StandardMaterial3D) -> StandardMaterial3D:
+	made.albedo_color = Color(made.albedo_color.r * 2.7, made.albedo_color.g * 2.7, made.albedo_color.b * 2.7)
+	made.albedo_texture = load("res://art/surface/concrete_floor_worn_001_a.jpg")
+	made.normal_enabled = true
+	made.normal_texture = load("res://art/surface/concrete_floor_worn_001_n.jpg")
+	made.roughness = 0.8
+	made.uv1_triplanar = true
+	made.uv1_world_triplanar = true
+	made.uv1_scale = Vector3.ONE * 0.35
+	return made

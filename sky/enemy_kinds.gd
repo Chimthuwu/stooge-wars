@@ -83,6 +83,8 @@ const KINDS := {
 	"mourner": {"rank": 2, "act": "lurk", "rig": "mourner", "size": 1.3, "hp": 12, "hurt": 14, "speed": 0.8, "one": Color(0.06, 0.05, 0.07), "two": Color(0.8, 0.12, 0.05)},
 	"priest": {"rank": 3, "act": "gob", "rig": "priest", "size": 1.3, "hp": 14, "hurt": 10, "speed": 0.9, "one": Color(0.3, 0.04, 0.05), "two": Color(1.0, 0.4, 0.05)},
 	"archfiend": {"rank": 4, "act": "boss", "rig": "archfiend", "size": 5.5, "hp": 190, "hurt": 13, "brood": "skitter", "title": "THE MOTHER OF EYES", "moves": ["rain", "charge", "ring", "summon", "slam"], "one": Color(0.25, 0.0, 0.0), "two": Color(1.0, 0.55, 0.0)},
+	# The Hive's own (dream/foes.gd): the mantis, as big as a house.
+	"queen": {"rank": 3, "act": "still", "rig": "mantis", "size": 2.9, "big": 2.6, "hp": 62, "hurt": 20, "speed": 1.0, "steady": true, "title": "THE QUEEN", "one": Color(0.08, 0.06, 0.12), "two": Color(1.0, 0.7, 0.2)},
 	"jester": {"rank": 2, "act": "ride", "shape": "jester", "size": 1.35, "hp": 7, "hurt": 6, "one": Color(0.31,0.16,0.18), "two": Color(0.55,0.46,0.27)},
 }
 

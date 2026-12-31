@@ -136,7 +136,7 @@ func frag_limit() -> int:
 
 # Seconds left, or -1 when there is no time limit.
 func time_left() -> float:
-	if time_cap <= 0:
+	if time_cap <= 0 or MapCatalog.is_open_world(game.arena_choice):
 		return -1.0
 	return maxf(0.0, time_cap * 60.0 - match_clock)
 
@@ -297,7 +297,7 @@ func tick_match(delta: float) -> void:
 	if surviving():
 		if match_clock >= ParkRules.DURATION: game._check_end()
 		return
-	if zombie: return
+	if zombie or MapCatalog.is_open_world(game.arena_choice): return      # nobody calls time on a walk round the city
 	if time_cap > 0 and match_clock >= time_cap * 60.0:
 		game._check_end(true)
 
@@ -452,7 +452,7 @@ func refresh() -> void:
 		for i in range(MAX_BOTS):
 			var id := FIRST_BOT + i
 			# Bots cannot find their way round the open sky yet.
-			if i >= bot_count or game.arena_choice >= game.SKY:
+			if i >= bot_count or MapCatalog.is_open_world(game.arena_choice):
 				if bots.has(id):
 					bots[id].free_body()
 					bots.erase(id)
@@ -496,6 +496,8 @@ func after_start() -> void:
 
 # The spot farthest from enemies, leaning towards your team's end.
 func spawn_point(id: int) -> Vector3:
+	if is_instance_valid(game.sky_world) and game.sky_world.has_method("waking"):
+		return game.sky_world.waking(id)   # a different place every time
 	if surviving(): return ParkRules.spawn(my_slot if id == me() else int(peers.get(id, {}).get("slot", 0)))
 	if game.arena_info.has("arrival") and not connected() and id == me() and bot_count == 0:
 		return game.arena_info.arrival
@@ -662,7 +664,7 @@ func _record(victim: int, by: int, head: bool = false, at: Vector3 = Vector3.INF
 		headstreaks[victim] = 0
 	game.announcer.on_kill(by if scored else 0, victim, head and scored)
 	# A fifth kill without dying (and every fifth after) sends the hellhogs in.
-	if scored and int(game.announcer.sprees.get(by, 0)) % 5 == 0 and game.arena_choice < game.SKY:
+	if scored and int(game.announcer.sprees.get(by, 0)) % 5 == 0 and not MapCatalog.is_open_world(game.arena_choice):
 		game.hellhogs.on_streak(by)
 	if game.hellhogs.streaker == victim:
 		game.hellhogs.clear()
@@ -789,8 +791,9 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_poll(delta)
-	# The clock stops for a pause alone; online the match carries on, as the bots do.
-	if game.arena_choice < game.SKY and (game.game_state == "playing" or (connected() and game.game_state == "paused")) and not game.warming:
+	# The clock stops for a pause alone; online the match carries on, as the bots do. The big city needs it
+	# too: its rain, its weather and its time of day all run on it.
+	if (game.arena_choice == MapCatalog.METRO or not MapCatalog.is_open_world(game.arena_choice)) and (game.game_state == "playing" or (connected() and game.game_state == "paused")) and not game.warming:
 		tick_match(delta)
 	for id in peers:
 		var p: Dictionary = peers[id]
@@ -921,7 +924,7 @@ func _move_peer(id: int, at: Vector3, yaw: float, playing: bool, stamp: float) -
 	var now := Time.get_ticks_msec() / 1000.0
 	var sent := stamp / 1000.0
 	# Don't glide across the level after a respawn.
-	if playing and (not p.playing or p.position.distance_to(at) > (25.0 if game.arena_choice >= game.SKY else 8.0)):
+	if playing and (not p.playing or p.position.distance_to(at) > (25.0 if MapCatalog.is_open_world(game.arena_choice) else 8.0)):
 		p.body.position = at
 		p.body.rotation.y = yaw
 		p.trail.clear()

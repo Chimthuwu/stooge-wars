@@ -1,13 +1,14 @@
 extends Node3D
-# The portal module's portals. Everyone has their own pair (pale first, rust second)
+# The portal module's portals. Everyone has their own pair (ice first, fire second)
 # and anyone can walk through any complete pair. Only the owner places or clears a pair;
 # mp.gd tells the others. You can see through your own pair.
 
-const COLORS := [Color(0.62, 0.74, 0.66), Color(0.72, 0.34, 0.14)]
-# Bone to sea-green to deep teal; ember to rust to bruised plum.
+const Edge := preload("res://portal_edge.gd")
+const COLORS := [Color(0.15, 0.80, 1.0), Color(1.0, 0.42, 0.12)]
+# Light, middle, deep, for the gun's lamp: ice and fire, as its portals are.
 const FAMILIES := [
-	[Color(0.88, 0.83, 0.69), Color(0.32, 0.63, 0.50), Color(0.03, 0.24, 0.28)],
-	[Color(0.97, 0.55, 0.16), Color(0.60, 0.22, 0.08), Color(0.27, 0.07, 0.25)],
+	[Color(0.62, 0.97, 1.0), Color(0.05, 0.62, 0.95), Color(0.18, 0.10, 0.62)],
+	[Color(1.0, 0.84, 0.40), Color(1.0, 0.36, 0.06), Color(0.62, 0.02, 0.28)],
 ]
 const HALF := Vector2(1.5, 2.1)
 const RANGE := 110.0
@@ -22,74 +23,41 @@ const SIGHT := [45.0, 24.0]   # farthest you see through one: [desktop, web]
 const VIEW := [Vector2i(400, 560), Vector2i(220, 308)]
 
 const SHADER := """
-shader_type spatial;
-render_mode unshaded, cull_back, fog_disabled, shadows_disabled;
-
-uniform vec3 pale;     // the family: lightest, middle, deepest
-uniform vec3 mid;
-uniform vec3 deep;
 uniform sampler2D view : filter_linear, repeat_disable;
 uniform float seeing = 0.0;   // 1 while the view through is being drawn
 uniform float linked = 0.0;   // 0 while it has no partner
 uniform float margin = 1.25;
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-
-// Deep through middle to pale, with the middle bent a little warm or cool.
-vec3 shade(float k) {
-	k = clamp(k, 0.0, 1.0);
-	vec3 c = mix(deep, mid, smoothstep(0.08, 0.55, k));
-	return mix(c, pale, smoothstep(0.5, 0.95, k));
-}
-
+uniform vec2 half_size = vec2(1.5, 2.1);
 void fragment() {
 	vec2 q = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y * 2.0) * margin;
-	float t = TIME * (0.15 + 0.2 * linked);
-	float slow = noise(q * 3.5 + vec2(t, -t));
-	float fine = noise(q * 11.0 - vec2(t * 1.7, t));
-	float r = length(q) + (slow - 0.5) * 0.17 + (fine - 0.5) * 0.09;
-	if (r > 1.13 || (r > 1.02 && noise(q * 7.0 + 3.0) < 0.52)) {
-		discard;
-	}
-	// Two slow layers drifting against each other choose the shade.
-	float turn = atan(q.y, q.x);
-	vec2 ring = vec2(cos(turn - t * 0.35), sin(turn - t * 0.35));
-	float wash = noise(ring * 1.6 + r * 1.3 + vec2(t * 0.3, 0.0));
-	float drift = noise(q * 2.2 + vec2(-t * 0.5, t * 0.35) + wash * 1.5);
-	float tone = (wash * 0.55 + drift * 0.75 - 0.15) + (fine - 0.5) * 0.22;
-	tone = (tone - 0.5) * 1.8 + 0.5;
-	vec3 rim = shade(tone);
-	vec3 colour;
-	if (r < 0.91) {
-		float swirl = noise(vec2(cos(turn + r * 4.0 - t * 2.0), sin(turn + r * 4.0 - t * 2.0)) * 2.5 + r * 3.0);
-		vec3 depth = shade(swirl * 0.7 + drift * 0.5 - 0.1);
-		if (seeing > 0.5) {
-			float bend = smoothstep(0.55, 0.91, r);
-			vec2 ripple = q * sin(r * 26.0 - TIME * 2.2) * 0.012 * bend;
-			colour = texture(view, vec2(q.x + 1.0, 1.0 - q.y) * 0.5 + ripple).rgb;
-			colour = mix(colour, depth * 0.55, bend * bend * (0.35 + 0.45 * swirl));
-		} else {
-			colour = vec3(0.012, 0.011, 0.012) + depth * (0.04 + (0.08 + linked * 0.4) * swirl * swirl) * smoothstep(0.05, 0.9, r);
-		}
-	} else {
-		// A worn lip, then bands of the deeper shades out to a charred, torn edge.
-		float lip = 1.0 - smoothstep(0.0, 0.075, abs(r - 0.95));
-		float vein = smoothstep(0.5, 0.82, fine);
-		float out_to = smoothstep(0.96, 1.12, r);
-		colour = mix(shade(tone * 0.8 - out_to * 0.45) * (0.55 + 0.3 * vein), deep * 0.22, out_to);
-		colour = mix(colour, shade(tone + 0.22) * (0.8 + 0.35 * slow), lip * (0.45 + 0.55 * linked));
-	}
-	ALBEDO = colour;
+	float r = length(q);
+	float d = (r - 1.0) * min(half_size.x, half_size.y);
+	if (d > 0.055) discard;
+	float turn = atan(q.x, q.y) / 6.28318 + 0.5;
+	float deep = log(max(-d, 0.02) + 0.05);
+	float rings = pow(0.5 + 0.5 * sin(deep * 9.0 - TIME * (0.8 + 1.6 * linked) + turn * 6.28318), 6.0);
+	vec3 well = rim_hue(turn + deep * 0.2 - TIME * 0.05) * (0.02 + (0.08 + 0.26 * linked) * rings);
+	float bend = exp(-max(-d, 0.0) * 6.0);
+	vec2 uv = vec2(q.x + 1.0, 1.0 - q.y) * 0.5;
+	vec2 off = vec2(q.x, -q.y) * bend * 0.035;
+	vec3 through = vec3(texture(view, uv - off * 1.35).r, texture(view, uv - off).g, texture(view, uv - off * 0.65).b);
+	vec4 light = rim_light(d, turn, TIME * (0.4 + 0.6 * linked));
+	ALBEDO = mix(well, through, step(0.5, seeing)) * (1.0 - light.a * 0.75) + light.rgb * (0.6 + 0.4 * linked);
+}
+"""
+const GLOW := """
+uniform float margin = 1.25;
+uniform vec2 half_size = vec2(1.5, 2.1);
+void fragment() {
+	vec2 q = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y * 2.0) * margin;
+	float d = (length(q) - 1.0) * min(half_size.x, half_size.y);
+	float turn = atan(q.x, q.y) / 6.28318 + 0.5;
+	ALBEDO = rim_hue(turn + TIME * 0.10) * (exp(-max(d, 0.0) * 6.0) * 0.4 + exp(-max(d, 0.0) * 15.0) * 0.5) * step(0.0, d) * smoothstep((margin - 1.0) * half_size.x, 0.0, d);
 }
 """
 
 static var shader: Shader
+static var halo: Shader
 static var lamps: Array = []
 
 var game
@@ -140,10 +108,12 @@ static func _paint(slot: int, _solid_paint: bool = true) -> ShaderMaterial:
 static func art(slot: int) -> Node3D:
 	if shader == null:
 		shader = Shader.new()
-		shader.code = SHADER
+		shader.code = "shader_type spatial;\nrender_mode unshaded, cull_back, fog_disabled, shadows_disabled;\n" + Edge.CODE + SHADER
+		halo = Shader.new()
+		halo.code = Edge.HALO + Edge.CODE + GLOW
 	var material := ShaderMaterial.new()
 	material.shader = shader
-	_shades(material, slot)
+	Edge.dress(material, slot)
 	material.set_shader_parameter("margin", MARGIN)
 	var quad := QuadMesh.new()
 	quad.size = HALF * 2.0 * MARGIN
@@ -154,6 +124,16 @@ static func art(slot: int) -> Node3D:
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var root := Node3D.new()
 	root.add_child(visual)
+	var glow := ShaderMaterial.new()
+	glow.shader = halo
+	Edge.dress(glow, slot)
+	var light := MeshInstance3D.new()
+	light.mesh = quad
+	light.material_override = glow
+	light.layers = LAYER
+	light.position.z = 0.012
+	light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(light)
 	return root
 
 # The module clamped beside the barrel: machined housing, emitter and one small lamp,

@@ -70,8 +70,9 @@ func build(owner_game, map_profile: Dictionary, sounds = null) -> void:
 	rng.seed = int(profile.get("seed", game.arena_choice * 7919 + 13))
 	_air()
 	_gather()
-	_materials()
-	_failures()
+	if not game.arena_info.get("ruined", false):      # the big city sees to its own, tile by tile
+		_materials()
+		_failures()
 	_street()
 	stats.points = _points.size()
 	_interiors()
@@ -251,11 +252,15 @@ func _gather() -> void:
 	var nodes: Dictionary = info.get("nav_nodes", {})
 	var edges: Array = info.get("nav_edges", [])
 	var candidates := []
-	for id in nodes: candidates.append(nodes[id])
+	var zone: Rect2 = info.get("dress_zone", Rect2())
+	var inside := func(p: Vector3) -> bool: return not zone.has_area() or (zone.has_point(Vector2(p.x, p.z)) and p.y > -1.0)
+	for id in nodes:
+		if inside.call(nodes[id]): candidates.append(nodes[id])
 	for e in edges:
 		if not (nodes.has(e[0]) and nodes.has(e[1])): continue
 		var a: Vector3 = nodes[e[0]]
 		var b: Vector3 = nodes[e[1]]
+		if not inside.call(a): continue
 		_add_edge(a, b)
 		var n := int(a.distance_to(b) / 7.0)
 		for k in range(1, n + 1):
@@ -451,6 +456,7 @@ func _failures() -> void:
 	# Signs: most of the lettering has lost its power, some of it stutters, the rest is dim.
 	var n := 0
 	for label: Label3D in game.arena_root.find_children("*", "Label3D", true, false):
+		if label.text == "STILL HERE": continue      # the last lit sign in the county (vault/hog_places.gd)
 		n += 1
 		var roll := fposmod(sin(n * 78.233 + game.arena_choice) * 43758.5453, 1.0)
 		var mode := 0 if roll < 0.5 else (1 if roll < 0.7 else 2)

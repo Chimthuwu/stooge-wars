@@ -53,6 +53,9 @@ static func attach(owner_game, root: Node3D, choice: int):
 	made.game = owner_game
 	made.map = choice
 	made.profile = Profiles.of(choice)
+	var info = made.game.get("arena_info") if made.get("game") else null
+	if info is Dictionary and info.get("ruined", false):      # nobody left to fly, sail or light the clouds
+		made.profile = made.profile.merged({"glow": Color(0.05, 0.065, 0.065), "life": {"birds": 40, "flocks": 5, "bird_colour": Color(0.03, 0.03, 0.03), "bird_size": 1.4, "bird_y": [30.0, 90.0], "bird_out": [-900.0, 100.0]}}, true)
 	root.add_child(made)
 	return made
 
@@ -128,7 +131,7 @@ func _measure() -> Dictionary:
 		bz = maxf(bz, maxf(absf(b.position.z - centre.z), absf(b.end.z - centre.z)))
 	var cap: float = profile.get("edge_cap", 1800.0)
 	bx = maxf(minf(bx, cap) + float(profile.get("margin", 20.0)), 30.0)
-	bz = maxf(minf(bz, cap) + float(profile.get("margin", 20.0)), 30.0)
+	bz = maxf(minf(bz, float(profile.get("edge_cap_z", cap))) + float(profile.get("margin", 20.0)), 30.0)
 	stats.edge = Vector2(snappedf(bx, 1.0), snappedf(bz, 1.0))
 	return {"centre": Vector3(centre.x, ground, centre.z), "ground": ground, "half": Vector2(bx, bz),
 		"radius": maxf(bx, bz), "seed": hash(["horizon", map])}
@@ -269,7 +272,7 @@ func _sea(layer: Dictionary) -> void:
 	sea_material = ShaderMaterial.new()
 	sea_material.shader = SEA_SHADER
 	for key in layer:
-		if key in ["type", "out", "reach", "y", "arcs", "under"]:
+		if key in ["type", "out", "reach", "y", "arcs", "under", "bays"]:
 			continue
 		_put(sea_material, key, layer[key])
 	var inner: float = ctx.radius * 0.5 + float(layer.get("out", 0.0))
@@ -278,7 +281,19 @@ func _sea(layer: Dictionary) -> void:
 	var segments := 64
 	var rings := 10
 	var y: float = layer.get("y", 0.0)
-	for j in rings:
+	if layer.has("from_z"):      # a straight shore: everything south of a line
+		for j in rings:
+			var z0 := lerpf(layer.from_z, reach, pow(float(j) / rings, 2.0))
+			var z1 := lerpf(layer.from_z, reach, pow(float(j + 1) / rings, 2.0))
+			for i in 24:
+				var x0 := (i / 12.0 - 1.0) * reach
+				var x1 := ((i + 1) / 12.0 - 1.0) * reach
+				bag.quad(Vector3(x0, y, z1), Vector3(x1, y, z1), Vector3(x1, y, z0), Vector3(x0, y, z0), Color.WHITE, 0.0, Vector2.ZERO, Vector2.ZERO, Vector3.UP)
+		for bay: Rect2 in layer.get("bays", []):      # and where the shore turns inland
+			var p := bay.position
+			var e := bay.end
+			bag.quad(Vector3(p.x, y, e.y), Vector3(e.x, y, e.y), Vector3(e.x, y, p.y), Vector3(p.x, y, p.y), Color.WHITE, 0.0, Vector2.ZERO, Vector2.ZERO, Vector3.UP)
+	else: for j in rings:
 		var r0 := lerpf(inner, reach, pow(float(j) / rings, 2.0))
 		var r1 := lerpf(inner, reach, pow(float(j + 1) / rings, 2.0))
 		for s in segments:

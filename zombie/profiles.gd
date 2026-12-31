@@ -72,8 +72,14 @@ const MAPS := {
 		"tubes": 8, "mist": 22, "litter": 50, "blood": 60, "walls": 16,
 		"calls": ["OUT OF FOGBOUND", "DOWN THE HIGHWAY", "FROM THE CITY", "OUT OF THE SWAMP", "FROM THE BUTCHERY", "EVERYWHERE"],
 		"signs": ["THE HERD IS COMING", "BUTCHERY CLOSED", "DO NOT FEED THEM", "EVAC ROUTE SOUTH", "THEY CAME FROM THE BARN", "NO SURVIVORS"],
-		"grade": {"ambient": Color("758990"), "ambient_mul": 0.94, "fog": Color("304047"), "fog_add": 0.011,
+		"grade": {"ambient": Color("7d8a8c"), "ambient_mul": 1.3, "fog": Color("2c3a40"), "fog_add": 0.008,
 			"exposure": 1.02, "saturation": 0.7, "contrast": 1.06, "key_mul": 0.69, "key_color": Color("a1bbd3"), "glow": 0.5}},
+	# The whole city, fallen (metro/city.gd, metro/ruin.gd). It greys its own walls and kills its own lamps, and
+	# only what is laid down by hand here keeps to the ruined quarter (arena_info.dress_zone).
+	MapCatalog.METRO: {"id": "stooge_city", "folk": ["zombie_office_clerk", "zombie_rotten_suit", "zombie_red_dress", "zombie_cop", "zombie_ragged", "zombie_yellow_hoodie", "zombie_chef", "zombie_red_hoodie", "zombie_green_sweater"], "occult": 1.2, "ash": 0.6,
+		"wrecks": 7, "barricades": 3, "fires": 11, "tubes": 0, "mist": 20, "litter": 30, "blood": 24, "walls": 0, "plumes": 5,
+		"grade": {"ambient": Color("7d8a8c"), "ambient_mul": 1.25, "fog": Color("2c363b"), "fog_add": 0.0065,
+			"exposure": 1.04, "saturation": 0.72, "contrast": 1.08, "key_mul": 0.7, "key_color": Color("a1bbd3"), "glow": 0.55}},
 	MapCatalog.QUARRY: {"id": "stone_quarry", "folk": ["zombie_overalls", "zombie_ragged", "zombie_green_sweater"], "armour": "works", "occult": 1.2, "ambient": 4, "wrecks": 10, "barricades": 5, "fires": 8},
 	MapCatalog.DUSTBOWL: {"grade": {"ambient": Color(0.34, 0.27, 0.22), "ambient_mul": 0.5, "fog": Color(0.17, 0.10, 0.065), "fog_add": 0.008,
 			"exposure": 0.6, "saturation": 0.6, "contrast": 1.14, "key_mul": 0.32, "key_color": Color(0.9, 0.42, 0.24), "glow": 0.5},
@@ -90,6 +96,9 @@ static func of(index: int) -> Dictionary:
 		out[key] = own[key]
 	out.index = index
 	return out
+
+# The Hogpocalypse worlds you explore: a sleeping roster and no waves.
+static func explored(index: int) -> bool: return index in [MapCatalog.Z_HOG, MapCatalog.METRO]
 
 static func ids() -> Array:
 	var out := []

@@ -1,0 +1,14 @@
+extends RefCounted
+# The way in:  var piece := preload("res://up_down_kit/scripts/kit.gd").make("great_wheel")
+# Gives the piece with the script that moves it already on it.
+const HOME := "res://up_down_kit/"
+static func make(piece: String) -> Node3D:
+	var node: Node3D = load(HOME + "pieces/%s.scn" % piece).instantiate()
+	if node.has_meta("script_file"):
+		node.set_script(load(HOME + "scripts/" + str(node.get_meta("script_file"))))
+		for key in ["radius", "speed"]:
+			if node.has_meta(key): node.set(key, node.get_meta(key))
+	return node
+
+static func names() -> Array:
+	return JSON.parse_string(FileAccess.get_file_as_string(HOME + "pieces.json")).map(func(p): return p.piece)

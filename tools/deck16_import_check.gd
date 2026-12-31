@@ -112,15 +112,12 @@ func _run() -> void:
 
 	# ------------------------------------------------------------ singleplayer menu launch
 	menu.open("main")
-	var arena_entries: Array = []
-	for b in _buttons(menu, []):
-		if b.text == "ARENA":
-			arena_entries.append(b)
-	_check("the main menu has both ARENA entries", arena_entries.size() == 2, "found %d" % arena_entries.size())
-	if arena_entries.size() < 2:
+	var solo: Button = _button_named(menu, "ARENA")
+	_check("the main menu has ARENA and its ONLINE button", solo != null and _button_named(menu, "ARENA_ONLINE") != null)
+	if solo == null:
 		_finish()
 		return
-	arena_entries[0].pressed.emit()   # SINGLEPLAYER -> ARENA
+	solo.pressed.emit()
 	_check("singleplayer ARENA opens the arena setup page", menu.page == "play", "page is " + str(menu.page))
 	var steps := 0
 	while menu.selection() != MapCatalog.DECK16 and steps < MapCatalog.ARENA_COUNT:
@@ -149,11 +146,7 @@ func _run() -> void:
 	game.game_state = "title"
 	game.mp.leave()
 	menu.open("main")
-	var mp_entries: Array = []
-	for b in _buttons(menu, []):
-		if b.text == "ARENA":
-			mp_entries.append(b)
-	mp_entries[1].pressed.emit()   # MULTIPLAYER -> ARENA
+	_button_named(menu, "ARENA_ONLINE").pressed.emit()
 	_check("multiplayer ARENA opens the room page", menu.page == "multiplayer" and menu.mp_kind == "arena")
 	_check("the arena room list offers six maps, DECK 16 included", menu.maps_of(false).size() == MapCatalog.ARENA_COUNT and menu.maps_of(false).has(MapCatalog.DECK16))
 	var mp_steps := 0

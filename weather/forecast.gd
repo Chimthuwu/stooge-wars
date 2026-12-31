@@ -51,6 +51,10 @@ const PROFILES := {
 			[Vector3(321, 18.0, 330), 50.0, 11.0, Color(1.0, 0.75, 0.4), false], [Vector3(-110, 22.0, 338), 40.0, 8.0, Color(1.0, 0.86, 0.66), false],
 			[Vector3(235, 14.0, -150), 40.0, 7.0, Color(1.0, 0.66, 0.38), false],
 		]},
+	# The whole city. Its roof map is coarse, because it covers two kilometres.
+	MapCatalog.METRO: {"id": "metro", "day": 0.86, "glow": Color(0.60, 0.46, 0.54), "start": 16.6, "first": "clear", "haze": 0.00055, "ground": -0.0, "lift": 1.3, "warm": Color(1.0, 0.56, 0.50),
+		"cell": 7.2, "origin": Vector2(-1160.0, -1190.0),
+		"odds": {"clear": 5.0, "partly": 3.0, "overcast": 1.0, "rain": 1.2, "storm": 0.6, "mist": 0.6}},
 	# A bigger district: the roof map is coarser so that it still covers all of it.
 	MapCatalog.REDLINE_CITY: {"id": "redline", "day": 0.86, "glow": Color(0.66, 0.46, 0.52), "start": 19.2, "first": "partly", "haze": 0.0007, "ground": -0.0, "lift": 1.35, "warm": Color(1.0, 0.50, 0.55),
 		"cell": 3.4, "origin": Vector2(-544.0, -476.0),

@@ -63,6 +63,7 @@ func _ready() -> void:
 	add_to_group("civilians")
 
 class Person extends AnimatableBody3D:
+	var hurry := 1.6            # how fast they go back to where they belong
 	var doze := 0      # not looked at before this tick: far off and at peace
 	var crowd
 	var number := 0
@@ -126,6 +127,7 @@ func add(role: String, look: Array, at: Vector3, yaw: float, extra: Dictionary =
 	p.home = at
 	p.facing = yaw
 	p.a = at
+	p.set_meta("look", look)      # what tools/metro_bake.gd needs to put them in the big city
 	p.position = at
 	p.rotation.y = yaw
 	p.sync_to_physics = false
@@ -195,6 +197,7 @@ func sit(look: Array, seat_top: Vector3, yaw: float, drinking := false, stool :=
 		pitch = asin(clampf((stool + lift - 0.4 * tall) / 0.32, 0.0, 0.5))
 	var forward := Vector3(-sin(yaw), 0, -cos(yaw)) * (edge - ahead)
 	var p := add("sit", look, seat_top + forward + Vector3.UP * (lift - HIP), yaw)
+	p.set_meta("sit", [look, seat_top, yaw, drinking, stool, edge])
 	p.seat_height = seat_top.y
 	p.stool = stool
 	p.rise = HIP - stool - lift
@@ -599,7 +602,7 @@ func _return(p: Person, delta: float) -> Vector3:
 	if flat.length() < 0.05:
 		p.strayed = Vector3.ZERO
 		return Vector3.ZERO
-	var back := -flat.normalized() * minf(flat.length(), 1.6 * delta)
+	var back := -flat.normalized() * minf(flat.length(), p.hurry * delta)
 	p.strayed += back
 	if absf(p.strayed.y) > 0.02 or flat.length() > 1.0:
 		var under := Corpse.ground(get_world_3d().direct_space_state, p.global_position + back, STEP, 0.6 + STEP)

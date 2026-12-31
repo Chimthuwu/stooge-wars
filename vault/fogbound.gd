@@ -8,13 +8,14 @@ static func build(s, highway := false) -> Dictionary:
 	var lake = s.m(Color("0b222d"),0.4,0.25)
 	s.box(-125,125,-105,86,-4,0,tar)
 	s.box(-125,125,86,105,-5,-1,lake)
-	for d in [-1,1]:
+	for d in [] if living or unfenced else [-1,1]:      # the flood fences
 		if highway:
 			s.box(d*125,d*126,-105,-14,-1,3,rust)
 			s.box(d*125,d*126,14,58,-1,3,rust)
 			s.box(d*125,d*126,78,105,-1,3,rust)
 		else: s.box(d*125,d*126,-105,105,-1,3,rust)
-	if highway:
+	if living or unfenced: pass
+	elif highway:
 		s.box(-125,-9,-106,-105,0,3,rust)
 		s.box(9,125,-106,-105,0,3,rust)
 	else:
@@ -260,7 +261,7 @@ L",Vector3(-25,9,74.7),1.43,Color("ffb567"))
 		s.trim(x,x+3.5,55,55.5,4.7,5,cold)
 	for x in [45,78]:
 		s.box(x,x+10,32,33,0,3,iron)
-		signboard(s,"NO  SAILINGS",Vector3(x+5,2.1,33.1),0.82,Color("ffa464"))
+		signboard(s,"SAILING  TODAY" if living else "NO  SAILINGS",Vector3(x+5,2.1,33.1),0.82,Color("ffa464"))
 	for x in range(-110,115,5):
 		if x>15 and x<40: continue
 		s.trim(x,x+0.35,84,84.35,-1,1.5,iron)
@@ -276,7 +277,7 @@ static func _scenery(s,tar,rust,tile,amber,highway):
 	rng.seed = 8721
 	var pine = s.m(Color("142929"))
 	var branch = s.m(Color("233733"))
-	for i in 220:
+	for i in 0 if living else 220:
 		var d := -1 if i%2 else 1
 		var x := rng.randf_range(-148,148) if i%4<2 else d*rng.randf_range(118,146)
 		var z := d*rng.randf_range(101,124) if i%4<2 else rng.randf_range(-96,96)

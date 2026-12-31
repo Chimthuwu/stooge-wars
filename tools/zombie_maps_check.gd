@@ -61,6 +61,9 @@ func run() -> void:
 		if index == MapCatalog.DECK16 and not FileAccess.file_exists("res://ut99_imported/dm_deck16/dm_deck16.tscn"):
 			print("SKIP deck16: the UT99 import is local and not present")
 			continue
+		if index == MapCatalog.METRO:
+			print("SKIP stooge_city: it is built already fallen, not dressed over the living one; tools/ruin_check.gd")
+			continue
 		g.mp.zombie = false
 		g.arena_choice = index
 		g.mp.bot_count = 0

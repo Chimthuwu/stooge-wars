@@ -10,6 +10,9 @@ extends Control
 const County := preload("res://vault/hog_county.gd")
 const TILE := 56.0
 var county := false
+const City := preload("res://metro/plan.gd")
+var city := false           # the county map over the big city: its own streets, quarters and stations
+var stops := {}             # the city's stations: number -> [where, name, colour]
 var explored := {}
 const SURVEY_TIME := 3.0
 const RAIL_GOLD := Color("ffbb55")
@@ -64,11 +67,13 @@ func setup(d) -> void:
 	county = director.game.arena_info.has("county_bounds")
 	if county:
 		var bounds: Rect2 = director.game.arena_info.county_bounds
+		city = director.game.arena_info.get("ruined", false)
+		if city: _city_stops()
 		low = bounds.position
 		high = bounds.end
 	low -= Vector2(14, 14)
 	high += Vector2(14, 14)
-	step = maxf(0.8, maxf(high.x - low.x, high.y - low.y) / CELLS)
+	step = maxf(0.8, maxf(high.x - low.x, high.y - low.y) / (CELLS * (2 if city else 1)))
 	origin = low
 	wide = ceili((high.x - low.x) / step)
 	tall = ceili((high.y - low.y) / step)
@@ -96,7 +101,7 @@ func _survey() -> void:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = shape
 	q.collision_mask = 1
-	for n in PER_FRAME:
+	for n in PER_FRAME * (2 if city else 1):
 		if row >= wide * tall:
 			ready_at = true
 			picture.update(plan)
@@ -138,7 +143,35 @@ func _nearest_stop(x: float, unfinished := false) -> int:
 			best = gap
 	return result
 
+func _city_stops() -> void:
+	var lines = load("res://metro/lines.gd")
+	for line: Dictionary in lines.LINES:
+		for stop: Array in line.stops: stops[stops.size() + 1] = [lines.world(line, stop[0], line.y, 4.5), stop[1], line.colour]
+	for stop: Array in lines.BAY: stops[stops.size() + 1] = [Vector3(stop[0], stop[2], lines.BAY_Z + stop[3] * 4.5), stop[1], RAIL_GOLD]
+
+# Three seconds on a platform draws in the streets round it.
+func _city_survey(at: Vector3, dt: float) -> void:
+	var here := 0
+	for i: int in stops:
+		var to: Vector3 = stops[i][0]
+		if absf(at.y - to.y) < 1.6 and Vector2(at.x - to.x, at.z - to.z).length() < 24.0 and not surveyed.has(i): here = i
+	if here != station or director.down: tuning = 0.0
+	station = here
+	if here == 0 or director.down: return
+	tuning += dt
+	if tuning < SURVEY_TIME: return
+	surveyed[here] = true
+	var home := _tile(stops[here][0])
+	for x in range(-6, 7):
+		for y in range(-6, 7):
+			if Vector2(x, y).length() < 6.5: explored[home + Vector2i(x, y)] = true
+	notice = "%s SURVEYED    %d / %d" % [stops[here][1], surveyed.size(), stops.size()]
+	notice_until = clock + 4.0
+	station = 0
+	tuning = 0.0
+
 func _station_survey(at: Vector3, dt: float) -> void:
+	if city: return _city_survey(at, dt)
 	var stop := _nearest_stop(at.x)
 	var edge := at.z - County.TRACK
 	if director.down or surveyed.has(stop) or absf(at.y - County.DECK) > 0.65 \
@@ -327,6 +360,22 @@ func _marks(put: Callable, zoom: float, frame: Rect2, full: bool) -> void:
 		draw_colored_polygon(PackedVector2Array([p + f * 9.0, p - f * 5.0 + s * 5.5, p - f * 2.0, p - f * 5.0 - s * 5.5]), tone)
 		if full and not mine: _word(p + Vector2(0, -12), mp.name_of(id), 12, tone, 1)
 
+func _city_plan(corner: Vector2, zoom: float) -> void:
+	var lines = load("res://metro/lines.gd")
+	for line: Dictionary in lines.LINES:
+		var tone: Color = (line.colour as Color).lightened(0.25)
+		var a: Vector3 = lines.world(line, line.lo, 0, 0)
+		var b: Vector3 = lines.world(line, line.hi, 0, 0)
+		draw_line(corner + (Vector2(a.x, a.z) - origin) * zoom, corner + (Vector2(b.x, b.z) - origin) * zoom, tone, 2)
+	draw_line(corner + (Vector2(lines.BAY_ENDS[0], lines.BAY_Z) - origin) * zoom, corner + (Vector2(lines.BAY_ENDS[1], lines.BAY_Z) - origin) * zoom, RAIL_GOLD, 2)
+	for i: int in stops:
+		var pin := corner + (Vector2(stops[i][0].x, stops[i][0].z) - origin) * zoom
+		draw_circle(pin, 4.4, Color.BLACK)
+		draw_circle(pin, 3.4, TONES.health if surveyed.has(i) else (stops[i][2] as Color).lightened(0.25))
+	_word(corner + (Vector2(170, 0) - origin) * zoom, "DOWNTOWN", 11, BONE, 1)
+	for name: String in City.QUARTERS:
+		if City.QUARTERS[name].distance_to(Vector2(170, 0)) > 330.0: _word(corner + (City.QUARTERS[name] - origin) * zoom, name, 10, BONE, 1)
+
 func _county_plan(corner: Vector2,extent: Vector2,zoom: float) -> void:
 	var span := TILE*zoom
 	for x in ceili(extent.x/span):
@@ -335,6 +384,7 @@ func _county_plan(corner: Vector2,extent: Vector2,zoom: float) -> void:
 			if explored.has(tile): continue
 			var start := Vector2(tile)*span
 			draw_rect(Rect2(corner+start,Vector2.ONE.min((extent-start)/span)*span),Color(0.03,0.06,0.09,0.61))
+	if city: return _city_plan(corner, zoom)
 	var ink := Color(0.77,0.75,0.64,0.45)
 	var gold := RAIL_GOLD
 	for side in [-1,1]:
@@ -345,6 +395,13 @@ func _county_plan(corner: Vector2,extent: Vector2,zoom: float) -> void:
 			draw_line(corner+(Vector2(side*start,z)-origin)*zoom,corner+(Vector2(side*460,z)-origin)*zoom,ink,1.2)
 	draw_line(corner+(Vector2(0,0)-origin)*zoom,corner+(Vector2(0,-610)-origin)*zoom,ink,2)
 	draw_line(corner+(Vector2(-475,County.TRACK)-origin)*zoom,corner+(Vector2(475,County.TRACK)-origin)*zoom,gold,2)
+	for line: Dictionary in County.Lines.LINES:
+		var lay := func(u: float) -> Vector2: return corner+((Vector2(u,line.at) if line.along == "x" else Vector2(line.at,u))-origin)*zoom
+		var tone: Color = (line.colour as Color).lightened(0.25)
+		draw_line(lay.call(line.lo),lay.call(line.hi),tone,2)
+		for stop: Array in line.stops:
+			draw_circle(lay.call(stop[0]),3.6,Color.BLACK)
+			draw_circle(lay.call(stop[0]),2.6,tone)
 	for x in County.STOPS:
 		var pin := corner+(Vector2(x,County.TRACK)-origin)*zoom
 		var tone: Color = TONES.health if surveyed.has(x) else gold
@@ -357,11 +414,11 @@ func _county_plan(corner: Vector2,extent: Vector2,zoom: float) -> void:
 		_word(corner+(at-origin)*zoom,name,11,BONE,1)
 
 func _legend(corner: Vector2, extent: Vector2) -> void:
-	_word(Vector2(size.x * 0.5, corner.y - 14), "HOGPOCALYPSE NOW    /    COUNTY LINE" if county else "%s    —    WAVE %d" % [str(preload("res://map_catalog.gd").NAMES[director.game.arena_choice]).to_upper(), director.wave], 20, BONE, 1)
+	_word(Vector2(size.x * 0.5, corner.y - 14), ("STOOGE CITY    /    FALLEN" if city else "HOGPOCALYPSE NOW    /    COUNTY LINE") if county else "%s    —    WAVE %d" % [str(preload("res://map_catalog.gd").NAMES[director.game.arena_choice]).to_upper(), director.wave], 20, BONE, 1)
 	var y := corner.y + extent.y + 22
 	if county:
-		var hint := "STAND ON EACH PLATFORM FOR 3 SECONDS TO MAP ITS SECTOR    %d / %d" % [surveyed.size(), County.STOPS.size()]
-		if surveyed.size() == County.STOPS.size(): hint = "COUNTY MAP COMPLETE"
+		var hint := "STAND ON A PLATFORM FOR 3 SECONDS TO MAP WHAT IS ROUND IT    %d / %d" % [surveyed.size(), stops.size()] if city else "STAND ON EACH PLATFORM FOR 3 SECONDS TO MAP ITS SECTOR    %d / %d" % [surveyed.size(), County.STOPS.size()]
+		if not city and surveyed.size() == County.STOPS.size(): hint = "COUNTY MAP COMPLETE"
 		_word(Vector2(size.x * 0.5, y + 21), hint, 12, RAIL_GOLD, 1)
 	var items := [["ENEMY", BLOOD], ["HEALTH", TONES.health], ["WEAPON", TONES.gun], ["AMMO", TONES.ammo], ["POWER-UP", TONES.power], ["UNDER A ROOF", Color(0.45, 0.39, 0.32)], ["TOXIC", Color(0.3, 0.55, 0.1)]]
 	var close_hint := "[%s] CLOSE" % director.game.settings.key_name("map")
@@ -428,12 +485,25 @@ func _compass() -> void:
 func _survey_guide(me: Vector3, heading: float, middle: Vector2) -> void:
 	var label := middle + Vector2(0, -44)
 	if station != 0:
-		_word(label, "MAPPING " + County.STOPS[station], 13, RAIL_GOLD, 1)
+		_word(label, "MAPPING " + str(stops[station][1] if city else County.STOPS[station]), 13, RAIL_GOLD, 1)
 		draw_rect(Rect2(label.x - 80, label.y + 4, 160, 3), Color.BLACK)
 		draw_rect(Rect2(label.x - 80, label.y + 4, 160 * tuning / SURVEY_TIME, 3), RAIL_GOLD)
 	elif clock < notice_until:
 		_word(label, notice, 13, TONES.health, 1)
 	else:
+		if city:
+			var best := INF
+			var near := 0
+			for i: int in stops:
+				var off: float = me.distance_squared_to(stops[i][0])
+				if off < best and not surveyed.has(i):
+					best = off
+					near = i
+			if near == 0: return
+			var there := _on_compass(stops[near][0], me, heading, label)
+			_word(there, "%s STATION   %d M" % [stops[near][1], roundi(sqrt(best))], 12, RAIL_GOLD, 1)
+			draw_circle(there + Vector2(0, 6), 3, RAIL_GOLD)
+			return
 		var stop := _nearest_stop(me.x, true)
 		if stop == 0: return
 		var dest := Vector3(stop, County.DECK, County.TRACK + 4.5)

@@ -42,6 +42,8 @@ var doors: Array = []            # {car, x, side, leaves: [{shape, mesh, base}]}
 var boards: Array = []           # Label3D lists the station files register: {label, stop, kind}
 var dest_labels: Array = []      # destination displays inside
 var clock_override := -1.0
+var far_off := false
+var far_turn := 0
 var last_x := 0.0
 var _open_shown := -1.0
 var _side_shown := 0
@@ -87,8 +89,15 @@ func setup(game_ref, config: Dictionary) -> void:
 	seating.attach(game, body, seats, Callable(self, "is_aboard"))
 	body.add_child(seating)
 	var now := state(_clock())
-	body.position = Vector3(now.x, floor_y, track_z)
+	body.position = Vector3(now.x, height(now.x), track_z)
 	last_x = now.x
+
+# The floor's height at x. A line may change level once: cfg.rise = [[x, y], [x, y]].
+func height(x: float) -> float:
+	if not cfg.has("rise"): return floor_y
+	var from: Array = cfg.rise[0]
+	var to: Array = cfg.rise[1]
+	return lerpf(from[1], to[1], smoothstep(from[0], to[0], x))
 
 # ------------------------------------------------------------------ the timetable
 
@@ -200,15 +209,39 @@ func heading_after(t: float, stop: int) -> float:
 func _physics_process(delta: float) -> void:
 	if body == null or game == null:
 		return
+	# Where a train is comes from the clock, so one that nobody is near can miss steps and lose nothing.
+	far_turn += 1
+	if far_off and far_turn % 6 != 0 and clock_override < 0.0:
+		return
 	var now := state(_clock())
+	far_off = _nobody_near(now.x)
 	var step: float = now.x - body.position.x
-	_carry(step, _seated_body())
-	body.position.x = now.x
+	var lift := height(now.x) - body.position.y
+	if cfg.has("rise"):      # on the slope the whole train leans with it, and everyone aboard goes where their bit of floor goes
+		var was: Transform3D = body.global_transform
+		var lean := atan2(height(now.x + 16.0) - height(now.x - 16.0), 32.0)
+		body.transform = Transform3D(Basis(Vector3.BACK, lean), Vector3(now.x, body.position.y + lift, body.position.z))
+		var moved: Transform3D = body.global_transform * was.affine_inverse()
+		if not moved.is_equal_approx(Transform3D()): _carry(step, _seated_body(), lift, moved, was)
+	else:
+		_carry(step, _seated_body(), lift)
+		body.position.x = now.x
+		body.position.y += lift
 	last_x = now.x
 	_doors(now)
 	_sounds(now)
 	_displays(now)
 	_clear_thresholds(now)
+
+const NOTICED := 260.0
+func _nobody_near(x: float) -> bool:
+	var at: Vector3 = body.get_parent().global_transform * Vector3(x, body.position.y, body.position.z)
+	var eye := get_viewport().get_camera_3d()
+	if eye and eye.global_position.distance_squared_to(at) < NOTICED * NOTICED: return false
+	for id in game.mp.fighters():
+		var who = game.mp.body_of(id)
+		if who and who.global_position.distance_squared_to(at) < NOTICED * NOTICED: return false
+	return true
 
 # The bodies this machine moves: you and the bots it runs.
 func _local_bodies() -> Array:
@@ -226,18 +259,23 @@ func _seated_body():
 	return game.player if seated >= 0 else null
 
 func inside(point: Vector3, margin := 0.0) -> bool:
-	var local: Vector3 = point - body.global_position
+	var local: Vector3 = body.to_local(point)
 	return absf(local.x) < length * 0.5 + margin and absf(local.z) < WIDTH * 0.5 + margin * 0.3 and local.y > -0.35 and local.y < HEIGHT + 0.2
 
-func _carry(step: float, skip) -> void:
-	if step == 0.0:
+func _carry(step: float, skip, lift := 0.0, moved = null, was = null) -> void:
+	if step == 0.0 and lift == 0.0:
 		return
 	var any := false
 	for b in _local_bodies():
 		if not is_instance_valid(b) or b == skip:
 			continue
-		if inside(b.global_position, 0.0):
-			b.global_position.x += step
+		if moved != null:
+			var spot: Vector3 = (was as Transform3D).affine_inverse() * b.global_position
+			if absf(spot.x) < length * 0.5 and absf(spot.z) < WIDTH * 0.5 and spot.y > -0.35 and spot.y < HEIGHT + 0.2:
+				b.global_position = (moved as Transform3D) * b.global_position
+				any = true
+		elif inside(b.global_position, 0.0):
+			b.global_position += global_basis.x * step + Vector3.UP * lift      # a line may lie any way round
 			any = true
 	aboard_flag = any or seated >= 0
 
@@ -273,13 +311,13 @@ func _clear_thresholds(now: Dictionary) -> void:
 	for b in _local_bodies():
 		if not is_instance_valid(b) or b == _seated_body():
 			continue
-		var local: Vector3 = b.global_position - body.global_position
+		var local: Vector3 = body.to_local(b.global_position)
 		if local.y < -0.3 or local.y > HEIGHT:
 			continue
 		if absf(local.z - side * (WIDTH * 0.5)) < 0.55:
 			for door in doors:
 				if int(door.side) == int(side) and absf(local.x - door.x) < Car.DOOR_WIDTH * 0.5 + 0.35:
-					b.global_position.z = body.global_position.z + side * (WIDTH * 0.5 + 0.6)
+					b.global_position = body.to_global(Vector3(local.x, local.y, side * (WIDTH * 0.5 + 0.6)))
 					break
 
 # ------------------------------------------------------------------ sound and announcements

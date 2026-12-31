@@ -3,6 +3,7 @@ shader_type spatial;
 // 3 cast concrete with joints, 4 gravel, 5 tiles. COLOR is its tint. (lamp_level is read by the
 // weather, which wets any surface whose shader names it.)
 uniform float lamp_level = 1.0;
+uniform vec3 steep = vec3(1.0);       // the open world soaks a piece in the colours of its city
 uniform sampler2D concrete_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D road_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D walk_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -126,7 +127,7 @@ void fragment() {
 		c *= mix(0.92, 1.0, mod(k.x + k.y, 2.0)) * (1.0 - 0.4 * near * smoothstep(0.46, 0.49, max(j.x, j.y))) * mix(0.85, 1.05, fine);
 		ROUGHNESS = 0.45;
 	}
-	ALBEDO = c;
+	ALBEDO = c * steep;
 	SPECULAR = 0.3;
 	if (sets_bound && facing.y > 0.7) {
 		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(facing + vec3(bend.x, 0.0, -bend.y) * 0.8), 0.0)).xyz);

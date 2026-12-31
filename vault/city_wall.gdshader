@@ -6,6 +6,9 @@ render_mode cull_back;
 // in city_kit.gd (BAYS). lamp_level comes from the weather and rises as the daylight goes.
 
 uniform float lamp_level = 1.0;
+// A town nobody has lived in since the hogs came (vault/hog_kit.gd): soot, boarded and broken windows,
+// blood under the sills, a lamp left on here and there. Nought everywhere else.
+uniform float rot = 0.0;
 uniform sampler2D concrete_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D brick_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D metal_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -75,6 +78,8 @@ float h1(vec3 p) {
 	p += dot(p, p.yzx + 33.33);
 	return fract((p.x + p.y) * p.z);
 }
+
+float k_wob(vec2 p) { return sin(p.x * 12.7 + p.y * 7.9); }
 
 // Stock keeps to a shop's own few colours, with the odd bright packet.
 vec3 shelf_colour(float pick, float shop) {
@@ -239,22 +244,59 @@ void fragment() {
 					if (drop < 0.42 && q.y > hi.y - win.y * (0.25 + drop * 1.7)) room = mix(vec3(0.80, 0.72, 0.60), vec3(0.42, 0.50, 0.56), k3) * (0.62 + 0.18 * step(0.5, fract(q.y * 9.0)) * (1.0 - far));
 					else if (drop > 0.72 && min(q.x - lo.x, hi.x - q.x) < 0.3) room = mix(vec3(0.72, 0.52, 0.42), vec3(0.45, 0.42, 0.55), k2) * (0.7 + 0.3 * sin(q.x * 40.0) * (1.0 - far));
 				}
+				if (rot > 0.0) room = mix(vec3(dot(room, vec3(0.33))), room, 0.5) * vec3(0.75, 0.85, 0.80);
 				float share = st == 5 ? 0.88 : (st == 3 ? mix(0.10, 0.46, smoothstep(0.5, 1.4, lamp_level)) : mix(0.08, 0.52, smoothstep(0.5, 1.4, lamp_level)));
+				share *= 1.0 - rot * (st == 5 ? 0.72 : 0.82);
 				// Offices are lit a floor at a time.
 				float on = step(st == 3 ? mix(k3, h1(vec3(cell.y, seed * 13.0, 4.0)), 0.7) : k3, share);
 				vec3 lampc = mix(vec3(1.0, 0.74, 0.46), vec3(0.86, 0.93, 1.0), step(0.72, k2));
 				float hue = h1(key + 12.0);
 				if (hue > 0.93) lampc = vec3(1.0, 0.30, 0.62); else if (hue > 0.89) lampc = vec3(0.28, 0.80, 1.0);
+				if (rot > 0.0) lampc = hue > 0.72 ? vec3(1.0, 0.09, 0.05) : (hue > 0.45 ? vec3(0.42, 0.86, 0.62) : vec3(1.0, 0.56, 0.22));
+				if (rot > 0.0 && hue > 0.38 && hue < 0.52) lampc *= step(0.25, fract(sin(floor(TIME * 7.0 + seed * 40.0) * 12.9898) * 43758.5453));
 				glow = room * lampc * on * (1.0 - frame) * (st == 5 ? 0.95 : 0.70) * mix(0.55, 1.0, clamp(lamp_level, 0.0, 1.3));
 				vec3 glass = st == 3 ? mix(vec3(0.10, 0.17, 0.22), paint, 0.25) : vec3(0.05, 0.065, 0.08);
 				shade = glass + room * (on > 0.5 ? 0.05 : 0.16);
 				shade = mix(shade, st == 5 ? vec3(0.07, 0.07, 0.09) : (st == 3 ? vec3(0.16, 0.18, 0.21) : vec3(0.52, 0.50, 0.47) * (0.4 + 0.6 * h1(vec3(seed, 3.0, 1.0)))), frame);
 				gloss = 1.0 - frame;
 			}
+			if (rot > 0.0 && far < 0.98) {
+				// Planks across some of them, no two nailed alike; the rest are cracked.
+				float nailed = h1(key + 31.0);
+				if (nailed < 0.40 * rot && !door) {
+					float lean = (h1(key + 33.0) - 0.5) * 0.35;
+					float along_y = (p.y - lo.y + (p.x - W * 0.5) * lean) / 0.36;
+					float plank = floor(along_y);
+					float gap = step(0.16, fract(along_y)) * step(0.22, h1(key + vec3(plank, 0.0, 9.0)));
+					vec3 wood = vec3(0.21, 0.165, 0.125) * (0.55 + 0.7 * h1(key + vec3(plank, 3.0, 0.0))) * (0.8 + 0.3 * sin(p.x * 31.0 + plank * 5.0));
+					shade = mix(shade, wood, gap);
+					glow *= 1.0 - gap;
+					gloss *= 1.0 - gap;
+				} else if (nailed > 0.78) {
+					vec2 c = p - mix(lo, hi, 0.5) - vec2(0.2, 0.1) * k_wob(key.xy);
+					float a = atan(c.y, c.x);
+					float web = step(0.93, abs(sin(a * 4.5 + sin(length(c) * 9.0) * 0.4)));
+					shade = mix(shade, vec3(0.30, 0.34, 0.34), web * smoothstep(0.9, 0.0, length(c)) * 0.8);
+				}
+			}
 			wall = mix(wall, shade, inside);
 			glow *= inside;
 			rough = mix(rough, 0.09, gloss * inside);
 			metal = 0.25 * gloss * inside;
+		}
+	}
+	if (rot > 0.0) {
+		// Black damp down from the roof line, and what ran out from under some of the sills.
+		float damp = texture(concrete_tex, vec2(m.x / 1.7 + seed, m.y / 31.0)).g;
+		wall *= mix(1.0, 0.42, rot * smoothstep(0.35, 0.75, damp) * (1.0 - metal * 3.0));
+		if (win.x > 0.0) {
+			float ran = h1(key + 41.0);
+			float below = lo.y - p.y;
+			if (ran > 0.86 && below > 0.0) {
+				float strand = texture(concrete_tex, vec2(m.x * 1.9, seed)).r;
+				float reach = (0.3 + 1.4 * strand) * lo.y;
+				wall = mix(wall, vec3(0.13, 0.008, 0.006), step(lo.x, p.x) * step(p.x, hi.x) * smoothstep(0.42, 0.55, strand) * (1.0 - smoothstep(reach * 0.6, reach, below)) * 0.92);
+			}
 		}
 	}
 	if (st == 3 && !has) metal = 0.2;

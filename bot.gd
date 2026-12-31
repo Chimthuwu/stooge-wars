@@ -67,6 +67,8 @@ var route_hold := 0.0          # seconds until the cached route is searched agai
 var route_cache: Array = []
 var route_key_cache := ""
 var start_hold_id := ""
+var goal_hold := 0.0
+var goal_hold_id := ""
 var shrink_left := 0.0      # seconds left shrunk by a shrink ray
 var freeze_left := 0.0      # seconds left frozen by a freeze ray
 var frost: MeshInstance3D   # the icy veil shown while frozen
@@ -484,18 +486,33 @@ func _update_bot(delta: float) -> void:
 				stuck_time = 0.0
 			stuck_anchor = bot.global_position
 			stuck_clock = 0.0
+		# A city's graph has thousands of nodes: looked over less often.
+		var big := nodes.size() > 600
 		start_hold -= delta
 		if start_hold <= 0.0 or not nodes.has(start_hold_id):
 			start_hold_id = _start_node(nodes, bot.global_position) if stuck_time > 1.0 else Navigation.nearest_node(nodes, bot.global_position)
-			start_hold = 0.4
+			start_hold = 1.2 if big else 0.4
 		var start_id := start_hold_id
-		var goal_id := Navigation.nearest_node(nodes, player.global_position)
+		goal_hold -= delta
+		if not big or goal_hold <= 0.0 or not nodes.has(goal_hold_id):
+			goal_hold = 0.5
+			goal_hold_id = Navigation.nearest_node(nodes, player.global_position)
+		var goal_id := goal_hold_id
 		# A route is a search over the whole graph (Deck 16 has 251 nodes). It is redone when the
 		# bot's start node changes or after half a second, not on every frame.
 		var route_key := start_id + ">" + goal_id
 		route_hold -= delta
 		var route_ids: Array = []
 		var passed_waypoint := route_cache.size() > 1 and bot.global_position.distance_to(nodes.get(str(route_cache[1]), bot.global_position)) < float(game.arena_info.get("nav_reach", 1.0)) * 1.5
+		if big and passed_waypoint and route_hold > 0.0 and route_key == route_key_cache:
+			# One corner further along the way it already knows.
+			route_cache = route_cache.slice(1)
+			start_id = str(route_cache[0])
+			start_hold_id = start_id
+			start_hold = 1.2
+			route_key = start_id + ">" + goal_id
+			route_key_cache = route_key
+			passed_waypoint = false
 		if route_hold > 0.0 and route_key == route_key_cache and not passed_waypoint:
 			route_ids = route_cache
 		else:
@@ -507,7 +524,7 @@ func _update_bot(delta: float) -> void:
 				route_ids = Navigation.route(nodes, edges, start_id, goal_id)
 			route_cache = route_ids
 			route_key_cache = route_key
-			route_hold = 0.25
+			route_hold = 1.2 if big else 0.25
 		if route_ids.size() > 1:
 			nav_route_ok = true
 			var next_id: String = str(route_ids[1])

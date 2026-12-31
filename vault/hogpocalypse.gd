@@ -24,14 +24,14 @@ static func build(s) -> Dictionary:
 	var tar = surface("Concrete_Barricade_Texture", "64717a", 6.0)
 	var rust = surface("Shed_Corrugated_Texture", "ab7961", 4.0)
 	var tile = surface("Concrete_Floor_Texture", "b8ad95", 5.0)
-	var dirt = s.m(Color("4a4438"), 0.0, 0.96)
-	var grass = s.m(Color("31402c"), 0.0, 0.98)
-	var wood = s.m(Color("5c4632"), 0.0, 0.9)
+	var dirt = s.m(Color("8a7858") if living else Color("4a4438"), 0.0, 0.96)
+	var grass = s.m(Color("56703c") if living else Color("31402c"), 0.0, 0.98)
+	var wood = s.m(Color("8c6d4c") if living else Color("5c4632"), 0.0, 0.9)
 	var dark = s.m(Color("1c2226"), 0.0, 0.9)
 	var cold = s.m(Color("84c8be"), 0.1, 0.6, 0.52)
 	var amber = s.m(Color("ff933b"), 0.1, 0.6, 1.5)
 	var red = s.m(Color("c33b28"), 0.05, 0.7)
-	var swamp = s.m(Color("0e2519"), 0.3, 0.3)
+	var swamp = s.m(Color("2c5648") if living else Color("0e2519"), 0.3, 0.3)
 
 	# The town first: geometry, spawns, nav and loot, exactly as Fogbound has always been.
 	FOG.build(s, true)
@@ -75,6 +75,101 @@ static func build(s) -> Dictionary:
 	s.chain(["road_b", "gas"])
 	s.chain(["road_c", "c_n"])
 
+	if living:
+		s.node("c_n", Vector3(0, 0, -175))
+		s.node("c_s", Vector3(0, 0, -300))
+	else: _city(s, tar, rust, tile, dark, amber, red, wood, grass)
+
+	# ---------------- the causeway through the swamp (z -310 .. -450)
+	s.box(-140, 140, -450, -310, -4.6, -1.8, swamp)            # the water, both sides of the levee
+	s.box(-7, 7, -450, -310, -1.5, 0, dirt)                    # the levee road
+	for side in [-1, 1]:
+		s.box(side * 7, side * 7.8, -450, -310, -1.5, 0.5, wood)  # edges only, no step across the road
+	for z in range(-320, -449, -12):
+		for d in [-1, 1]:
+			s.box(d * 8.2, d * 8.6, z, z + 0.35, 0, 4.4, wood) # the dead pilings
+	preload("res://vault/bayou_flora.gd").causeway(s.root, -1.8)
+	for w in [] if living else [[-4, -330], [5, -368], [-5, -406], [3, -440]]:
+		drum(s, Vector3(w[0], 0.7, w[1]), 1.6, 1.2, 1.2, rust)  # a flooded car's roof, just showing
+	s.node("lev_n", Vector3(0, 0, -310))
+	s.node("lev1", Vector3(0, 0, -345))
+	s.node("lev2", Vector3(0, 0, -390))
+	s.node("lev3", Vector3(0, 0, -430))
+	s.node("lev_s", Vector3(0, 0, -450))
+	s.chain(["c_s", "lev_n", "lev1", "lev2", "lev3", "lev_s"])
+	s.spots.append_array([Vector3(0, 0.8, -352), Vector3(0, 0.8, -412)])
+	s.pickups.append_array([
+		{"pos": Vector3(3, 0.8, -330), "kind": "health"},
+		{"pos": Vector3(-3, 0.8, -400), "kind": "launcher", "fixed": true}])
+
+	# ---------------- Bayou Butchery, relocated (z -450 .. -555)
+	s.box(-140, -70, Z_END, -450, -4.6, -0.6, swamp)           # the swamp shallows round the yard
+	s.box(70, 140, Z_END, -450, -4.6, -0.6, swamp)
+	s.box(-70, 70, Z_END, -450, -4.4, -0.1, dirt)              # the dry yard
+	s.box(-7, 7, Z_END, -450, -0.9, 0, dirt)                   # the road continues to the gate
+	# The barn: big doors facing the road, the killing floor inside, the loft above.
+	B.add_wall(s.root, "BarnFront", "z", -492, -491.4, -26, 26, 0, 9,
+		[{"lo": -8, "hi": 8, "top": 6.0}, {"lo": 14, "hi": 20, "top": 3.2}], wood)
+	s.box(-26, 26, -491.4, -490.9, 6.0, 9, wood)
+	B.add_wall(s.root, "BarnBack", "z", -520, -519.4, -26, 26, 0, 9, [{"lo": -2.5, "hi": 2.5, "top": 4.0}], wood)
+	for d in [-1, 1]:
+		B.add_wall(s.root, "BarnSide", "x", d * 26.3 - 0.3, d * 26.3 + 0.3, -519.4, -491.4, 0, 9, [{"lo": -508, "hi": -503, "top": 3.4}], wood)
+	s.box(-27, 27, -520.6, -490.8, 9, 10.4, rust)              # the roof
+	s.box(-8, -2, -492, -491, 0, 6, dark)                       # the door leaf, half open
+	if not living: s.box(-20, 20, -516, -496, 0, 0.04, red)                   # the killing floor, what it is now
+	preload("res://vault/bayou_kit.gd").say(s, "BAYOU BUTCHERY", Vector3(0, 7.5, -490.75), 0.0)
+	for x in [-22, -17, -12, 11, 23]:
+		s.trim(x, x + 0.34, -491, -490.72, 0, 9.2, rust)
+	s.trim(-20, -19, -516, -496, 0.9, 1.0, tile)               # the gutter, still running
+	# The pens east of the barn: rails and mud, empty since the herd left.
+	for pen in 3:
+		var z0 := -508 + pen * 14
+		for x in [34, 56]:
+			s.box(x, x + 0.3, z0, z0 + 10, 0, 1.4, wood)
+		s.box(34, 56, z0, z0 + 0.3, 0, 1.4, wood)
+		s.box(34, 56, z0 + 10, z0 + 10.3, 0, 1.4, wood)
+		drum(s, Vector3(45, 0.9, z0 + 5), 0.5, 0.45, 1.6, rust)
+	# The fryer shack, and the sign that still hums.
+	s.box(-64, -50, -470, -456, -0.1, 3.6, tile)
+	s.box(-64, -50, -470, -456, 3.6, 3.9, rust)
+	B.add_wall(s.root, "FryerShop", "z", -456, -455.6, -64, -50, 0, 3.6, [{"lo": -60, "hi": -54, "top": 2.4}], tile)
+	preload("res://vault/bayou_kit.gd").say(s, "BAYOU BUTCHERY", Vector3(-57, 5.2, -455.4), 0.0)
+	preload("res://vault/bayou_kit.gd").say(s, "LAST POOPIES STANDING", Vector3(-57, 2.6, -455.4), 0.0)
+	# The pits behind the barn, and the pyre they stopped using.
+	for p in [[-40, -530], [-30, -536], [-20, -531]]:
+		s.box(p[0] - 3, p[0] + 3, p[1] - 3, p[1] + 3, -0.14, -0.02, dark)
+	for d in [[8, -528], [14, -534]]:
+		drum(s, Vector3(d[0], 0.5, d[1]), 0.4, 0.36, 1.0, rust)
+		drum(s, Vector3(d[0], 1.05, d[1]), 0.42, 0.38, 0.1, amber)
+	s.node("gate", Vector3(0, 0, -470))
+	s.node("barn", Vector3(0, 0, -496))
+	s.node("yard", Vector3(-45, 0, -478))
+	s.node("pens", Vector3(45, 0, -498))
+	s.node("back", Vector3(0, 0, -524))
+	s.node("pits", Vector3(-30, 0, -532))
+	s.chain(["lev_s", "gate", "barn", "back"])
+	s.chain(["gate", "yard", "pits"])
+	s.chain(["barn", "pens"])
+	s.spawns.append_array([Vector3(0, 0.2, -500), Vector3(-45, 0.2, -474), Vector3(40, 0.2, -530)])
+	s.spots.append_array([Vector3(-18, 0.8, -494), Vector3(45, 0.8, -508), Vector3(-57, 0.8, -450)])
+	s.pickups.append_array([
+		{"pos": Vector3(-14, 0.8, -500), "kind": "health"},
+		{"pos": Vector3(20, 0.8, -512), "kind": "sniper", "fixed": true},
+		{"pos": Vector3(-57, 0.8, -452), "kind": "health"}])
+
+	preload("res://vault/fogbound_works.gd").extend(s)
+	if living:
+		tile_boxes(s.root)
+		s.join_static(s.root, 90, false)
+		return {}
+	var county := preload("res://vault/hog_county.gd").build(s)
+	tile_boxes(s.root)
+	s.join_static(s.root, 90, false)
+	preload("res://vault/hog_blocks.gd").build(s)      # already in batches, in colours a join would drop
+	return county
+
+
+static func _city(s, tar, rust, tile, dark, amber, red, wood, grass) -> void:
 	# ---------------- the city (z -175 .. -300)
 	s.box(-140, 140, -310, -165, -4.2, -0.03, grass)
 	s.box(-95, 95, -310, -165, -4.05, 0, tar)                  # the city ground: streets and blocks alike
@@ -168,86 +263,3 @@ static func build(s) -> Dictionary:
 		{"pos": Vector3(52, 0.8, -234), "kind": "shotgun", "fixed": true},
 		{"pos": Vector3(-70, 0.8, -266), "kind": "health"},
 		{"pos": Vector3(12, 0.8, -296), "kind": "flak"}])
-
-	# ---------------- the causeway through the swamp (z -310 .. -450)
-	s.box(-140, 140, -450, -310, -4.6, -1.8, swamp)            # the water, both sides of the levee
-	s.box(-7, 7, -450, -310, -1.5, 0, dirt)                    # the levee road
-	for side in [-1, 1]:
-		s.box(side * 7, side * 7.8, -450, -310, -1.5, 0.5, wood)  # edges only, no step across the road
-	for z in range(-320, -449, -12):
-		for d in [-1, 1]:
-			s.box(d * 8.2, d * 8.6, z, z + 0.35, 0, 4.4, wood) # the dead pilings
-	preload("res://vault/bayou_flora.gd").causeway(s.root, -1.8)
-	for w in [[-4, -330], [5, -368], [-5, -406], [3, -440]]:
-		drum(s, Vector3(w[0], 0.7, w[1]), 1.6, 1.2, 1.2, rust)  # a flooded car's roof, just showing
-	s.node("lev_n", Vector3(0, 0, -310))
-	s.node("lev1", Vector3(0, 0, -345))
-	s.node("lev2", Vector3(0, 0, -390))
-	s.node("lev3", Vector3(0, 0, -430))
-	s.node("lev_s", Vector3(0, 0, -450))
-	s.chain(["c_s", "lev_n", "lev1", "lev2", "lev3", "lev_s"])
-	s.spots.append_array([Vector3(0, 0.8, -352), Vector3(0, 0.8, -412)])
-	s.pickups.append_array([
-		{"pos": Vector3(3, 0.8, -330), "kind": "health"},
-		{"pos": Vector3(-3, 0.8, -400), "kind": "launcher", "fixed": true}])
-
-	# ---------------- Bayou Butchery, relocated (z -450 .. -555)
-	s.box(-140, -70, Z_END, -450, -4.6, -0.6, swamp)           # the swamp shallows round the yard
-	s.box(70, 140, Z_END, -450, -4.6, -0.6, swamp)
-	s.box(-70, 70, Z_END, -450, -4.4, -0.1, dirt)              # the dry yard
-	s.box(-7, 7, Z_END, -450, -0.9, 0, dirt)                   # the road continues to the gate
-	# The barn: big doors facing the road, the killing floor inside, the loft above.
-	B.add_wall(s.root, "BarnFront", "z", -492, -491.4, -26, 26, 0, 9,
-		[{"lo": -8, "hi": 8, "top": 6.0}, {"lo": 14, "hi": 20, "top": 3.2}], wood)
-	s.box(-26, 26, -491.4, -490.9, 6.0, 9, wood)
-	B.add_wall(s.root, "BarnBack", "z", -520, -519.4, -26, 26, 0, 9, [{"lo": -2.5, "hi": 2.5, "top": 4.0}], wood)
-	for d in [-1, 1]:
-		B.add_wall(s.root, "BarnSide", "x", d * 26.3 - 0.3, d * 26.3 + 0.3, -519.4, -491.4, 0, 9, [{"lo": -508, "hi": -503, "top": 3.4}], wood)
-	s.box(-27, 27, -520.6, -490.8, 9, 10.4, rust)              # the roof
-	s.box(-8, -2, -492, -491, 0, 6, dark)                       # the door leaf, half open
-	s.box(-20, 20, -516, -496, 0, 0.04, red)                   # the killing floor, what it is now
-	preload("res://vault/bayou_kit.gd").say(s, "BAYOU BUTCHERY", Vector3(0, 7.5, -490.75), 0.0)
-	for x in [-22, -17, -12, 11, 23]:
-		s.trim(x, x + 0.34, -491, -490.72, 0, 9.2, rust)
-	s.trim(-20, -19, -516, -496, 0.9, 1.0, tile)               # the gutter, still running
-	# The pens east of the barn: rails and mud, empty since the herd left.
-	for pen in 3:
-		var z0 := -508 + pen * 14
-		for x in [34, 56]:
-			s.box(x, x + 0.3, z0, z0 + 10, 0, 1.4, wood)
-		s.box(34, 56, z0, z0 + 0.3, 0, 1.4, wood)
-		s.box(34, 56, z0 + 10, z0 + 10.3, 0, 1.4, wood)
-		drum(s, Vector3(45, 0.9, z0 + 5), 0.5, 0.45, 1.6, rust)
-	# The fryer shack, and the sign that still hums.
-	s.box(-64, -50, -470, -456, -0.1, 3.6, tile)
-	s.box(-64, -50, -470, -456, 3.6, 3.9, rust)
-	B.add_wall(s.root, "FryerShop", "z", -456, -455.6, -64, -50, 0, 3.6, [{"lo": -60, "hi": -54, "top": 2.4}], tile)
-	preload("res://vault/bayou_kit.gd").say(s, "BAYOU BUTCHERY", Vector3(-57, 5.2, -455.4), 0.0)
-	preload("res://vault/bayou_kit.gd").say(s, "LAST POOPIES STANDING", Vector3(-57, 2.6, -455.4), 0.0)
-	# The pits behind the barn, and the pyre they stopped using.
-	for p in [[-40, -530], [-30, -536], [-20, -531]]:
-		s.box(p[0] - 3, p[0] + 3, p[1] - 3, p[1] + 3, -0.14, -0.02, dark)
-	for d in [[8, -528], [14, -534]]:
-		drum(s, Vector3(d[0], 0.5, d[1]), 0.4, 0.36, 1.0, rust)
-		drum(s, Vector3(d[0], 1.05, d[1]), 0.42, 0.38, 0.1, amber)
-	s.node("gate", Vector3(0, 0, -470))
-	s.node("barn", Vector3(0, 0, -496))
-	s.node("yard", Vector3(-45, 0, -478))
-	s.node("pens", Vector3(45, 0, -498))
-	s.node("back", Vector3(0, 0, -524))
-	s.node("pits", Vector3(-30, 0, -532))
-	s.chain(["lev_s", "gate", "barn", "back"])
-	s.chain(["gate", "yard", "pits"])
-	s.chain(["barn", "pens"])
-	s.spawns.append_array([Vector3(0, 0.2, -500), Vector3(-45, 0.2, -474), Vector3(40, 0.2, -530)])
-	s.spots.append_array([Vector3(-18, 0.8, -494), Vector3(45, 0.8, -508), Vector3(-57, 0.8, -450)])
-	s.pickups.append_array([
-		{"pos": Vector3(-14, 0.8, -500), "kind": "health"},
-		{"pos": Vector3(20, 0.8, -512), "kind": "sniper", "fixed": true},
-		{"pos": Vector3(-57, 0.8, -452), "kind": "health"}])
-
-	preload("res://vault/fogbound_works.gd").extend(s)
-	var county := preload("res://vault/hog_county.gd").build(s)
-	tile_boxes(s.root)
-	s.join_static(s.root, 90, false)
-	return county

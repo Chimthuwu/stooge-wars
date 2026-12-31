@@ -82,6 +82,72 @@ void fragment() {
 }
 """
 
+# In the open world (dream/) a creature wears the biome it is in: the same body, another animal. By biome:
+# the dark of a shell, the shell, what is pale on it, its eyes and lights, and the light on its edges.
+const COATS := [
+	[Color(0.035, 0.025, 0.015), Color(0.15, 0.085, 0.035), Color(0.42, 0.35, 0.24), Color(0.75, 0.38, 0.06), Color(0.30, 0.24, 0.15)],
+	[Color(0.020, 0.045, 0.010), Color(0.075, 0.16, 0.022), Color(0.30, 0.34, 0.12), Color(0.80, 0.42, 0.03), Color(0.16, 0.26, 0.07)],
+	[Color(0.010, 0.008, 0.016), Color(0.035, 0.030, 0.055), Color(0.70, 0.05, 0.38), Color(0.05, 0.75, 1.00), Color(0.55, 0.05, 0.40)],
+	[Color(0.10, 0.11, 0.11), Color(0.42, 0.45, 0.44), Color(0.72, 0.76, 0.75), Color(0.95, 0.03, 0.12), Color(0.25, 0.30, 0.30)],
+	[Color(0.014, 0.026, 0.034), Color(0.055, 0.085, 0.105), Color(0.26, 0.33, 0.35), Color(0.55, 0.75, 0.35), Color(0.16, 0.24, 0.30)],
+	[Color(0.24, 0.32, 0.42), Color(0.58, 0.66, 0.74), Color(0.82, 0.87, 0.92), Color(0.10, 0.45, 0.95), Color(0.35, 0.50, 0.70)],
+	[Color(0.12, 0.02, 0.14), Color(0.34, 0.12, 0.26), Color(0.55, 0.50, 0.18), Color(0.20, 1.00, 0.55), Color(0.30, 0.30, 0.35)],
+	[Color(0.02, 0.05, 0.16), Color(0.05, 0.14, 0.46), Color(0.75, 0.55, 0.05), Color(1.00, 0.08, 0.08), Color(0.12, 0.25, 0.60)],
+	[Color(0.022, 0.008, 0.007), Color(0.105, 0.016, 0.012), Color(0.40, 0.31, 0.24), Color(1.00, 0.10, 0.02), Color(0.32, 0.06, 0.03)],
+]
+const COAT_CODE := """
+	{
+		float l = dot(COLOR.rgb, vec3(0.333));
+		float grown = sin(spot.x * 2.3 + sin(spot.y * 3.7) * 1.4) * sin(spot.z * 2.9 + spot.y * 1.7);
+		vec3 worn = mix(coat_dark, coat_mid, clamp(smoothstep(0.05, 0.24, l) * 0.75 + 0.35 * smoothstep(-0.2, 0.8, grown), 0.0, 1.0));
+		worn = mix(worn, coat_pale, smoothstep(0.30, 0.55, l));
+		if (coat == 1) {        // a leaf: a midrib, veins off it, brown where it has begun to die
+			float vein = abs(fract(spot.y * 2.6 + abs(spot.x) * 3.4 + spot.z * 1.2) - 0.5);
+			worn = mix(worn, coat_pale * 0.55, smoothstep(0.045, 0.0, vein) * 0.6);
+			worn = mix(worn, vec3(0.15, 0.075, 0.02), smoothstep(0.35, 0.8, -grown) * 0.8);
+		} else if (coat == 3) { // pieces of it have not arrived
+			float r = fract(sin(dot(floor(spot * vec3(5.0, 9.0, 5.0)) + floor(TIME * 3.0) * 0.13, vec3(12.9, 78.2, 37.7))) * 43758.5);
+			worn = r > 0.95 ? coat_eye : (r > 0.82 ? vec3(0.02) : worn);
+		} else if (coat == 5) { // rime on whatever faces up
+			worn = mix(worn, coat_pale, smoothstep(0.1, 0.7, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y) * 0.7);
+		} else if (coat == 6) { // the colours of oil, always on their way somewhere else
+			worn *= 0.55 + 0.9 * (0.5 + 0.5 * cos(6.283 * (grown * 0.6 + spot.y * 0.35 - TIME * 0.12 + vec3(0.0, 0.33, 0.67))));
+		} else if (coat == 7) { // drawn with too few dots
+			float r = fract(sin(dot(floor(spot * 7.0), vec3(12.9, 78.2, 37.7))) * 43758.5);
+			worn *= 0.7 + 0.6 * r;
+		} else if (coat == 8) { // wet with what it has been at
+			worn = mix(worn, vec3(0.16, 0.004, 0.003), smoothstep(0.25, 0.7, grown) * 0.75);
+		}
+		base = id < 0.5 ? coat_eye * clamp(l * 2.2, 0.12, 1.0) : worn;
+	}
+"""
+# The one for that biome, shared by everything that wears it.
+static func coat(kind: int, flashed: bool = false) -> ShaderMaterial:
+	if kind < 0 or kind >= COATS.size(): return material(flashed)
+	var key := "coat %d %s" % [kind, flashed]
+	if not materials.has(key):
+		if not materials.has("coat code"):
+			var shader := Shader.new()
+			shader.code = FLESH_CODE.replace("varying vec3 spot;", "uniform int coat = 0;\nuniform vec3 coat_dark;\nuniform vec3 coat_mid;\nuniform vec3 coat_pale;\nuniform vec3 coat_eye;\nvarying vec3 spot;") \
+				.replace("	base *= 0.86 + 0.22 * grain;", COAT_CODE + "	base *= 0.86 + 0.22 * grain;") \
+				.replace("vec3(0.24, 0.1, 0.5) * edge", "rim_colour * edge").replace("vec3(1.0, 0.55, 0.7) * pow", "mix(vec3(0.8), rim_colour, 0.4) * pow")
+			materials["coat code"] = shader
+		var made := ShaderMaterial.new()
+		made.shader = materials["coat code"]
+		made.set_shader_parameter("flash", 1.0 if flashed else 0.0)
+		made.set_shader_parameter("coat", kind)
+		var names := ["coat_dark", "coat_mid", "coat_pale", "coat_eye", "rim_colour"]
+		for i in 5:
+			var c: Color = COATS[kind][i]
+			made.set_shader_parameter(names[i], Vector3(c.r, c.g, c.b))
+		materials[key] = made
+	return materials[key]
+
+static func dress(parts: Dictionary, kind: int) -> void:
+	if not parts.has("body") or int(parts.body.get_meta("coat", -1)) == kind: return
+	parts.body.set_meta("coat", kind)
+	paint(parts, false)
+
 static func material(flashed: bool = false) -> ShaderMaterial:
 	var key := "flash" if flashed else "flesh"
 	if not materials.has(key):
@@ -1031,7 +1097,7 @@ static func build(look: String, parts: Dictionary) -> MeshInstance3D:
 	return root
 
 static func paint(parts: Dictionary, flashed: bool) -> void:
-	var made := material(flashed)
+	var made := coat(int(parts.body.get_meta("coat", -1)) if parts.has("body") else -1, flashed)
 	for node in parts.values():
 		(node as MeshInstance3D).material_override = made
 

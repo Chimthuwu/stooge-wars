@@ -63,15 +63,30 @@ static func install_config(parent: Node3D, game, cfg: Dictionary, key := "") -> 
 	var track: Array = cfg.get("track", [float(cfg.turn[0]) - 32.0, float(cfg.turn[1]) + 32.0])
 	var lo: float = float(track[0])
 	var hi: float = float(track[1])
-	Station.lay_track(train, lo, hi, float(cfg.y), float(cfg.z), float(cfg.style.get("wear", 0.0)))
-	Station.buffer(train, lo + 4.0, -1.0, float(cfg.y), float(cfg.z))
-	Station.buffer(train, hi - 4.0, 1.0, float(cfg.y), float(cfg.z))
+	var wear := float(cfg.style.get("wear", 0.0))
+	if cfg.has("rise"):      # level, a slope, and level again
+		var a: Array = cfg.rise[0]
+		var b: Array = cfg.rise[1]
+		Station.lay_track(train, lo, a[0], a[1], float(cfg.z), wear)
+		Station.lay_track(train, b[0], hi, b[1], float(cfg.z), wear)
+		for i in 12:
+			var x0 := lerpf(a[0], b[0], i / 12.0)
+			var x1 := lerpf(a[0], b[0], (i + 1) / 12.0)
+			var slope := Node3D.new()
+			slope.name = "Slope%d" % i
+			slope.position = Vector3((x0 + x1) * 0.5, (train.height(x0) + train.height(x1)) * 0.5, 0)
+			slope.rotation.z = atan2(train.height(x1) - train.height(x0), x1 - x0)
+			train.add_child(slope)
+			Station.lay_track(slope, (x0 - x1) * 0.5, (x1 - x0) * 0.5, 0.0, float(cfg.z), wear)
+	else: Station.lay_track(train, lo, hi, float(cfg.y), float(cfg.z), wear)
+	Station.buffer(train, lo + 4.0, -1.0, train.height(lo), float(cfg.z))
+	Station.buffer(train, hi - 4.0, 1.0, train.height(hi), float(cfg.z))
 	var fittings: Array = cfg.get("stations", [])
 	for i in mini(fittings.size(), train.stops.size()):      # stops are in order west to east by now
 		var spec: Dictionary = fittings[i].duplicate()
 		spec.stop = i
 		spec.name = train.stops[i].name
-		spec.y = cfg.y
+		spec.y = train.height(train.stops[i].x)
 		var info: Dictionary = Station.fit(train, train, spec)
 		if train.station_info.is_empty():
 			train.station_info = info

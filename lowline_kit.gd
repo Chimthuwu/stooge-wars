@@ -278,7 +278,9 @@ func _place(path: String, at: Vector3, yaw: float, size: float) -> void:
 	for part: Array in _parts(path):
 		var mesh: Mesh = part[0]
 		for s in mesh.get_surface_count():
-			var mat := _paint(mesh.surface_get_material(s) as BaseMaterial3D)
+			var source := mesh.surface_get_material(s) as BaseMaterial3D
+			if source and source.albedo_color.a < 0.02: continue      # a model's own collision box
+			var mat := _paint(source)
 			var uv := mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_format(s) & Mesh.ARRAY_FORMAT_TEX_UV != 0
 			var key := [mat, cell, uv]
 			if not _tools.has(key):

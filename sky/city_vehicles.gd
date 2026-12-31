@@ -11,7 +11,6 @@ extends Node3D
 
 const CAR_COLOURS := [Color(0.85, 0.12, 0.16), Color(0.95, 0.75, 0.1), Color(0.85, 0.85, 0.88), Color(0.2, 0.7, 0.45), Color(0.6, 0.25, 0.9)]
 const TRUCK_COLOURS := [Color(0.12, 0.45, 0.85), Color(0.9, 0.45, 0.1), Color(0.3, 0.32, 0.35)]
-const GLASS := Color(0.04, 0.06, 0.09)
 const CAR_SIZE := Vector3(2.0, 1.4, 4.4)     # x across, z along: the front is -z
 const TRUCK_SIZE := Vector3(2.5, 2.4, 7.0)
 const REACH := 4.5            # how close you must be to take one
@@ -23,6 +22,8 @@ var drivable: Array = []
 var hint_wait := 0.0
 var hint := ""
 
+const Autos = preload("res://sky/autos.gd")
+
 class Drive extends CharacterBody3D:
 	var truck := false
 	var driver := false
@@ -33,6 +34,7 @@ class Drive extends CharacterBody3D:
 	var brake := 34.0
 	var turn := 2.1
 	var length := 4.4
+	var wide := 2.0
 
 	func _ready() -> void:
 		floor_max_angle = deg_to_rad(40.0)
@@ -92,7 +94,7 @@ class Drive extends CharacterBody3D:
 		var space := get_world_3d().direct_space_state
 		var side: Vector3 = global_transform.basis.x
 		var ahead: Vector3 = -global_transform.basis.z
-		var half_w := (TRUCK_SIZE.x if truck else CAR_SIZE.x) * 0.5
+		var half_w := wide * 0.5
 		var spots := [side * (half_w + 1.2), -side * (half_w + 1.2), -ahead * (length * 0.5 + 1.4), ahead * (length * 0.5 + 1.4)]
 		var capsule := CapsuleShape3D.new()
 		capsule.radius = 0.45
@@ -126,46 +128,11 @@ func setup(owner_world) -> void:
 
 # ---------------------------------------------------------------- models
 
-func _model(parent: Node3D, truck: bool, colour: Color) -> void:
-	var size := TRUCK_SIZE if truck else CAR_SIZE
-	var paint := _mat(colour)
-	var dark := _mat(Color(0.03, 0.03, 0.035))
-	var glass := _mat(GLASS)
-	if truck:
-		# A cab at the front and a box behind it.
-		_part(parent, Vector3(0, 1.1, -size.z * 0.5 + 1.1), Vector3(size.x, 1.6, 2.2), paint)
-		_part(parent, Vector3(0, 1.55, -size.z * 0.5 + 0.35), Vector3(size.x - 0.2, 0.7, 0.1), glass)
-		_part(parent, Vector3(0, 1.5, 1.1), Vector3(size.x, size.y, size.z - 2.4), _mat(colour.lightened(0.35)))
-	else:
-		_part(parent, Vector3(0, 0.6, 0), Vector3(size.x, 0.7, size.z), paint)
-		_part(parent, Vector3(0, 1.15, 0.3), Vector3(size.x - 0.2, 0.55, 2.2), glass)
-	for side in [-1.0, 1.0]:
-		for end in [-1.0, 1.0]:
-			var wheel := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.45
-			cyl.bottom_radius = 0.45
-			cyl.height = 0.35
-			wheel.mesh = cyl
-			wheel.material_override = dark
-			wheel.rotation.z = PI * 0.5
-			wheel.position = Vector3(side * size.x * 0.5, 0.45, end * size.z * 0.32)
-			parent.add_child(wheel)
-	# Head and tail lights, so you can tell which way it faces at night.
-	for side in [-1.0, 1.0]:
-		_part(parent, Vector3(side * (size.x * 0.5 - 0.3), 0.75, -size.z * 0.5 - 0.02), Vector3(0.4, 0.2, 0.05), _glow(Color(1.0, 0.95, 0.75)))
-		_part(parent, Vector3(side * (size.x * 0.5 - 0.3), 0.75, size.z * 0.5 + 0.02), Vector3(0.4, 0.2, 0.05), _glow(Color(1.0, 0.1, 0.1)))
-
-func _part(parent: Node3D, at: Vector3, size: Vector3, mat: Material) -> void:
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = _box_mesh(size)
-	mesh.material_override = mat
-	mesh.position = at
-	parent.add_child(mesh)
-
 # ---------------------------------------------------------------- drivable
 
-func _make_drive(at: Vector3, facing: float, truck: bool, colour: Color) -> Drive:
+# look: which of Autos.LIST it is, -1 for the usual car or truck.
+func _make_drive(at: Vector3, facing: float, truck: bool, colour: Color, look := -1) -> Drive:
+	if look < 0: look = Autos.first(1 if truck else 0)
 	var car := Drive.new()
 	car.truck = truck
 	car.position = at
@@ -173,14 +140,16 @@ func _make_drive(at: Vector3, facing: float, truck: bool, colour: Color) -> Driv
 	car.collision_layer = 1
 	car.collision_mask = 1
 	var size := TRUCK_SIZE if truck else CAR_SIZE
+	if int(Autos.LIST[look][0]) == 2: size.z = Autos.HALF[2] * 1.94
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(size.x, size.y - 0.3, size.z)
 	var col := CollisionShape3D.new()
 	col.shape = shape
 	col.position.y = 0.3 + shape.size.y * 0.5
 	car.add_child(col)
-	_model(car, truck, colour)
+	car.add_child(Autos.single(look, colour))
 	car.length = size.z
+	car.wide = size.x
 	if truck:
 		# Heavier: slower to speed up, slower to stop, wider to turn.
 		car.max_speed = 17.0
@@ -267,7 +236,7 @@ func nearest(at: Vector3):
 func _hijack(taken: Dictionary) -> Drive:
 	var dir: Vector3 = taken.dir
 	var truck: bool = int(taken.kind) > 0
-	var car := _make_drive(taken.pos + Vector3(0, 0.4, 0), atan2(-dir.x, -dir.z), truck, taken.colour)
+	var car := _make_drive(taken.pos + Vector3(0, 0.4, 0), atan2(-dir.x, -dir.z), truck, taken.colour, int(taken.get("look", -1)))
 	# It keeps going at the timetable's pace, so the take-over is smooth; the brake is yours.
 	car.velocity = dir * minf(float(taken.speed), car.max_speed)
 	_tow()
@@ -283,21 +252,3 @@ func _tow() -> void:
 			drivable.erase(car)
 			car.queue_free()
 			return
-
-func _box_mesh(size: Vector3) -> BoxMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	return mesh
-
-func _mat(color: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.5
-	return mat
-
-func _glow(color: Color) -> StandardMaterial3D:
-	var mat := _mat(color)
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 2.0
-	return mat

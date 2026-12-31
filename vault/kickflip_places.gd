@@ -864,17 +864,12 @@ static func plaza(s, kit, crowd) -> void:
 		s.box(spot.x - 1.4, spot.x + 1.4, spot.y - 1.4, spot.y + 1.4, 0, 0.8, trim)
 		s.trim(spot.x - 1.45, spot.x + 1.45, spot.y - 1.45, spot.y + 1.45, 0.8, 0.86, stone)
 		B.add_detail_cylinder(s.root, "Trunk", Vector3(spot.x, 2.6, spot.y), 0.18, 0.3, 3.6, s.m(Color("5b4133")))
+		var clumps: Array = []
 		for k in 5:
-			var leaf := MeshInstance3D.new()
-			var ball := SphereMesh.new()
-			ball.radius = rng.randf_range(1.0, 1.5)
-			ball.height = ball.radius * 1.6
-			ball.radial_segments = 8
-			ball.rings = 5
-			leaf.mesh = ball
-			leaf.material_override = s.m([Color("6f8f45"), Color("8aa34e"), Color("c08a3e")][k % 3], 0.0, 0.9, 0.05)
-			leaf.position = Vector3(spot.x + rng.randf_range(-1.0, 1.0), 4.6 + rng.randf_range(-0.4, 1.0), spot.y + rng.randf_range(-1.0, 1.0))
-			s.root.add_child(leaf)
+			var wide := rng.randf_range(1.0, 1.5)
+			var at := Vector3(spot.x + rng.randf_range(-1.0, 1.0), 4.6 + rng.randf_range(-0.4, 1.0), spot.y + rng.randf_range(-1.0, 1.0))
+			clumps.append([at, wide * 0.9, [Color(0.20, 0.36, 0.12), Color(0.28, 0.42, 0.14), Color(0.46, 0.32, 0.10)][k % 3]])
+		s.root.add_child(load("res://vault/leaves.gd").crown(clumps, Vector3(spot.x, 4.6, spot.y), 2.3))
 	for at in [Vector3(36, 0, 56), Vector3(52, 0, 33), Vector3(76, 0, 52)]:
 		bench(s, kit, at, 0.0)
 	for block in [[52.0, 62.0, 54.0, 55.6, 0.55], [34.0, 35.6, 40.0, 48.0, 0.7], [72.0, 82.0, 44.0, 45.6, 0.5]]:

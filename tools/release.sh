@@ -21,6 +21,9 @@ rm -rf "$tmp"; mkdir -p "$tmp/src" "$tmp/zip/StoogeWars"
 git archive HEAD | tar -x -C "$tmp/src"
 cp -r .godot "$tmp/src/"
 [ -d ut99_imported ] && cp -r ut99_imported "$tmp/src/"
+# The baked big city is not in git either, and the game is broken without it.
+[ -d metro/tiles/blocks ] || { echo "not publishing: metro/tiles is missing, run tools/metro_bake.gd and tools/metro_far.gd"; exit 1; }
+cp -r metro/tiles "$tmp/src/metro/"
 mkdir -p "$tmp/src/music"; cp -rn music/. "$tmp/src/music/" 2>/dev/null || true
 echo "$number" > "$tmp/src/version.txt"
 

@@ -548,6 +548,8 @@ func _giant(name: String, at: Vector3, one: Color, two: Color, scale_by: float =
 	visual.material_override = skin(one, two, haze, 0.0, 0.05, bands, 0.0004)
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(visual)
+	# A body the physics engine keeps in step forgets a place given to it once it is in the world.
+	body.sync_to_physics = false
 	body.position = at
 	body.scale = Vector3.ONE * scale_by
 	giants.append(body)
@@ -694,7 +696,8 @@ func spawn(name: String, at: Vector3, on_wall: bool = false) -> Dictionary:
 	if kind.has("rig"):
 		# A hand-built creature of Hell: a tree of meshes on one shared material (hell_beasts.gd).
 		visual = Beasts.build(kind.rig, parts)
-		material = Beasts.material()
+		if game.sky_world != null and game.sky_world.has_method("coat_at"): Beasts.dress(parts, game.sky_world.coat_at(at))
+		material = visual.material_override
 	else:
 		visual = MeshInstance3D.new()
 		visual.mesh = shape(kind.shape)

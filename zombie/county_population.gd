@@ -8,6 +8,8 @@ const ACTIVE_LIMIT := 60
 const FIRST_ID := 10000
 const TYPES := ["shambler","shambler","runner","shambler","brute","shambler","hog_feral","shambler","runner","shambler","kid","shambler","hog_feral","bloater"]
 var residents := {}
+var most := ACTIVE_LIMIT      # awake at once; the big city's walls cost more to walk along
+var wake := WAKE
 var cells := {}
 var wait := 0.0
 var retired := {}
@@ -21,11 +23,17 @@ func cell(at: Vector3) -> Vector2i:
 func setup(z) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([z.game.mp.match_id, 5661])
+	var city: bool = z.game.arena_info.get("ruined", false)
+	if city:
+		most = 40
+		wake = 92.0
 	var space: PhysicsDirectSpaceState3D = z.game.get_world_3d().direct_space_state
 	for e in z.entries:
 		var at: Vector3 = e.position
-		if at.distance_to(z.rally) < 25.0 or at.y > 9.0: continue
-		if at.y < 0.2 and absf(at.x)>146 and not str(e.zone) == "interior":
+		if at.distance_to(z.rally) < (52.0 if city else 25.0) or at.y > 9.0: continue
+		# The big city's net is close: one in three, and none far under the ground.
+		if city and (at.y < -20.0 or rng.randf() > (0.34 if str(e.node).begins_with("ruin") else 0.5)): continue
+		if not city and at.y < 0.2 and absf(at.x)>146 and not str(e.zone) == "interior":
 			# Keep most of the dead off the middle of the traffic lanes.
 			var toward: Vector3 = e.route - at
 			toward.y = 0
@@ -35,7 +43,7 @@ func setup(z) -> void:
 		at = ground.position + Vector3.UP*0.08
 		var id := FIRST_ID + residents.size()
 		var kind: String = TYPES[rng.randi_range(0,TYPES.size()-1)]
-		if at.z < -440 and id%3 == 0: kind = "hog_feral"
+		if (id%5 == 0 if city else at.z < -440 and id%3 == 0): kind = "hog_feral"
 		if at.distance_to(z.rally)<45: kind = "shambler"
 		if id%71 == 0 and at.distance_to(z.rally)>110: kind = "giant"
 		residents[id] = {"at":at,"home":at,"kind":kind,"hp":-1.0,"lost":0,"dead":false}
@@ -84,7 +92,7 @@ func update(z,dt: float,first := false) -> void:
 		retired[id] = z.elapsed+1.0
 		z.actors.erase(id)
 		a.queue_free()
-	var budget := mini((18 if first else 5),ACTIVE_LIMIT-z.actors.size())
+	var budget := mini((18 if first else 5),most-z.actors.size())
 	if budget <= 0: return
 	var candidates := {}
 	for body in players:
@@ -94,7 +102,7 @@ func update(z,dt: float,first := false) -> void:
 				for id in cells.get(centre+Vector2i(dx,dz),[]):
 					if z.actors.has(id) or residents[id].dead: continue
 					var dist: float = body.global_position.distance_squared_to(residents[id].at)
-					if dist < WAKE*WAKE: candidates[id] = minf(dist,candidates.get(id,INF))
+					if dist < wake*wake: candidates[id] = minf(dist,candidates.get(id,INF))
 	requests.clear()
 	for id in candidates: requests.append([candidates[id],id])
 	requests.sort()

@@ -77,6 +77,7 @@ func material(slot: int) -> StandardMaterial3D:
 		m.emission_enabled = true
 		m.emission = colour
 		m.emission_energy_multiplier = 0.8
+		m.set_meta("own_glow", true)
 		glow[slot] = m
 	return glow[slot]
 

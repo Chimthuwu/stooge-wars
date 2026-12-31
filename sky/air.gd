@@ -172,13 +172,19 @@ float noise(vec2 p) {
 void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 
 void fragment() {
-	vec2 p = at.xz * 0.006 + vec2(TIME * 0.012, at.y);
-	float n = noise(p) * 0.6 + noise(p * 2.7) * 0.28 + noise(p * 7.1) * 0.12;
+	vec2 p = at.xz * 0.0042 + vec2(TIME * 0.008, at.y);
+	// Folded over on itself, so it billows instead of streaking, and lit from one side.
+	vec2 fold = vec2(noise(p * 1.3 + 3.1), noise(p * 1.3 + 17.7)) - 0.5;
+	vec2 b = p + fold * 1.1;
+	float n = noise(b) * 0.52 + noise(b * 2.3 + 5.0) * 0.26 + noise(b * 5.1) * 0.14 + noise(b * 11.0) * 0.08;
+	vec2 l = b + vec2(0.16, 0.11);
+	float toward = noise(l) * 0.52 + noise(l * 2.3 + 5.0) * 0.26 + noise(l * 5.1) * 0.14;
+	float lit = clamp(0.5 + (n - toward) * 2.6, 0.0, 1.0);
 	float away = distance(at.xz, CAMERA_POSITION_WORLD.xz);
 	float fade = smoothstep(900.0, 2600.0, away);
-	ALBEDO = mix(mix(haze * 0.55, haze * 1.7 + band * 0.3, smoothstep(0.5, 0.8, n)), haze, fade);
+	ALBEDO = mix(mix(haze * 0.72, haze * 1.35 + band * 0.42, lit), haze, fade);
 	// Thin out close up, so passing through it is a mist and not a floor.
-	ALPHA = smoothstep(0.45, 0.75, n) * 0.38 * (1.0 - smoothstep(2000.0, 2900.0, away))
+	ALPHA = smoothstep(0.42, 0.68, n) * 0.46 * (1.0 - smoothstep(2000.0, 2900.0, away))
 		* smoothstep(2.0, 40.0, abs(CAMERA_POSITION_WORLD.y - at.y));
 }
 """
@@ -237,7 +243,7 @@ static func cloud_material(world: int) -> ShaderMaterial:
 static func apply(game, choice: int) -> void:
 	var environment: Environment = game.world_environment.environment
 	var up_there: bool = choice >= game.SKY
-	var world: int = clampi(choice - game.SKY, 0, 1)
+	var world: int = 1 if choice - game.SKY == 1 else 0   # Journey has the second look; the others start from the first
 	environment.sky.sky_material = sky_material(world) if up_there else game.arena_sky_material
 	environment.ambient_light_sky_contribution = 0.0 if up_there else 1.0
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if up_there else Environment.REFLECTION_SOURCE_BG

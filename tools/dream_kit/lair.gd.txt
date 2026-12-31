@@ -1,0 +1,11 @@
+extends Node3D
+# The floor round the floor, going slowly by.
+## Off: nothing moves until you call step(now) yourself, with your own clock.
+@export var by_itself := true
+@export var speed := 0.07             # radians a second
+
+func _physics_process(_delta: float) -> void:
+	if by_itself: step(fposmod(Time.get_unix_time_from_system(), 86400.0))
+
+func step(now: float) -> void:
+	$Turning.rotation.y = fposmod(now * speed, TAU)

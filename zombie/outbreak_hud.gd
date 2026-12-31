@@ -11,12 +11,13 @@ static func draw(hud, z) -> void:
 	var middle: float = hud.size.x * 0.5
 	var me: int = hud.game.mp.me()
 	var half := 170.0
-	var bayou: bool = hud.game.arena_choice == MapCatalog.Z_HOG
+	var bayou: bool = hud.game.arena_choice in [MapCatalog.Z_HOG, MapCatalog.METRO]
 	if bayou and not z.down:
 		hud._draw_charge(z.charger)
 	match z.phase:
 		"explore":
-			var district := preload("res://vault/hog_county.gd").district(hud.game.player.global_position)
+			var here: Vector3 = hud.game.player.global_position
+			var district: String = preload("res://metro/plan.gd").district(here) if hud.game.arena_choice == MapCatalog.METRO else preload("res://vault/hog_county.gd").district(here)
 			hud._text(Vector2(middle, 34), district, 18, BONE, 1)
 		"opening":
 			hud._text(Vector2(middle, 36), "THE BELL CALLS THEM TO FEED" if bayou else "THEY ARE COMING", 22, BLOOD, 1)

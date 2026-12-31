@@ -32,6 +32,7 @@ const GAP := 2.6            # left between bumpers
 const SWING := -2.9         # how far out a car pulls to pass something parked in its lane
 const FAR := 120.0          # nobody this near sees a car come or go
 const VOICES := 4
+const CLOSE := 90.0         # a car further than this from everybody is driven every fourth step
 
 # A car. It is solid; shooting it only frightens the driver.
 class Car extends AnimatableBody3D:
@@ -51,6 +52,8 @@ class Car extends AnimatableBody3D:
 	var out := true
 	var braking := false
 	var block: Array = [INF, false]   # what _clear last said, looked at in turns
+	var owed := 0.0          # time it has not been driven for yet, while it is far from everybody
+	var far := false
 	var told := -1.0         # the host's word on `s`
 	var lamps: Array = []    # head, tail, beam
 	func civilian_hurt(_amount: int, _origin: Vector3, _head := false) -> void:
@@ -106,11 +109,25 @@ static func lane(corners: Array, radius: float) -> PackedVector3Array:
 		left -= long
 	return points
 
+const GRID := 32.0
+
 func setup(to_game, settings: Dictionary) -> void:
 	game = to_game
 	config = settings
 	var crossings: Array = config.get("crossings", [])
 	var cruise: float = config.get("speed", 9.0)
+	# Crossings by the square of ground they reach, so a whole city of lanes asks only about its own.
+	var grid := {}
+	for z in crossings.size():
+		var at: Vector3 = crossings[z][0]
+		var reach: float = crossings[z][1]
+		for x in range(floori((at.x - reach) / GRID), floori((at.x + reach) / GRID) + 1):
+			for y in range(floori((at.z - reach) / GRID), floori((at.z + reach) / GRID) + 1):
+				var cell := Vector2i(x, y)
+				if not grid.has(cell): grid[cell] = []
+				grid[cell].append(z)
+	var near: Array = []      # per crossing: lane -> its points inside
+	for z in crossings.size(): near.append({})
 	for points: PackedVector3Array in config.routes:
 		var n := points.size()
 		var limit := PackedFloat32Array()
@@ -124,21 +141,31 @@ func setup(to_game, settings: Dictionary) -> void:
 			for i in range(n - 1, -1, -1):
 				limit[i] = minf(limit[i], sqrt(limit[(i + 1) % n] ** 2 + 2.0 * BRAKE * 0.45 * STEP))
 		var zones: Array = []
-		for z in crossings.size():
-			var inside := func(i: int) -> bool: return points[posmod(i, n)].distance_to(crossings[z][0]) < crossings[z][1]
-			for i in n:
-				if inside.call(i) and not inside.call(i - 1):
+		var hit := {}
+		for i in n:
+			var p := points[i]
+			for z: int in grid.get(Vector2i(floori(p.x / GRID), floori(p.z / GRID)), []):
+				if p.distance_to(crossings[z][0]) < crossings[z][1]:
+					if not hit.has(z): hit[z] = {}
+					hit[z][i] = true
+		var order: Array = hit.keys()
+		order.sort()
+		for z: int in order:
+			var inside: Dictionary = hit[z]
+			near[z][lanes.size()] = inside.keys().map(func(i): return points[i])
+			for i: int in inside:
+				if not inside.has(posmod(i - 1, n)):
 					var j := 0
-					while inside.call(i + j) and j < n:
+					while inside.has((i + j) % n) and j < n:
 						j += 1
 					zones.append([float(i), float(j), z])
 		lanes.append({"points": points, "length": float(n), "limit": limit, "zones": zones})
 	for z in crossings.size():
 		held.append([])
 		clash.append({})
-		for a in lanes.size():
-			for b in range(a + 1, lanes.size()):
-				if _touch(a, b, crossings[z]):
+		for a: int in near[z]:
+			for b: int in near[z]:
+				if b > a and _touch(near[z][a], near[z][b]):
 					clash[z][Vector2i(a, b)] = true
 	_materials()
 	_fill()
@@ -160,12 +187,11 @@ func setup(to_game, settings: Dictionary) -> void:
 		add_child(voice)
 		voices.append(voice)
 
-func _touch(a: int, b: int, crossing: Array) -> bool:
-	for p: Vector3 in lanes[a].points:
-		if p.distance_to(crossing[0]) < crossing[1]:
-			for q: Vector3 in lanes[b].points:
-				if p.distance_squared_to(q) < 7.0:
-					return true
+func _touch(a: Array, b: Array) -> bool:
+	for p: Vector3 in a:
+		for q: Vector3 in b:
+			if p.distance_squared_to(q) < 7.0:
+				return true
 	return false
 
 func _materials() -> void:
@@ -328,15 +354,24 @@ func _physics_process(delta: float) -> void:
 		wait -= delta
 		if wait <= 0.0 and game.mp.connected():
 			wait = 0.4
-			game.mp.send({"t": "ia", "mid": game.mp.match_id, "zt": [], "tc": cars.map(func(car): return [int(car.s * 10.0), int(car.v * 10.0) * (1 if car.out else -1) - (0 if car.out else 1), int(car.pull * 10.0)])})
+			game.mp.send({"t": "ia", "mid": game.mp.match_id, "zt": [], "tc": cars.map(func(car): return [int(car.s * 10.0), int(car.v * 10.0) * (1 if car.out else -1) - (0 if car.out else 1), int(car.pull * 10.0), car.route])})
 	else:
 		_follow(delta)
 
-func _drive_all(delta: float) -> void:
+# Whether a car is driven this step. The ones nobody is near take turns, four steps at a time.
+func _due(car: Car, step: float) -> bool:
+	car.owed += step
+	var turn := (car.number + Engine.get_physics_frames()) % 4 == 0
+	if turn: car.far = _nearest_fighter(car.global_position) > CLOSE
+	return turn or not car.far
+
+func _drive_all(step: float) -> void:
 	var things := _obstacles()
 	for car: Car in cars:
-		if not car.out:
+		if not car.out or not _due(car, step):
 			continue
+		var delta := car.owed
+		car.owed = 0.0
 		var road: Dictionary = lanes[car.route]
 		var i := posmod(int(car.s), road.points.size())
 		var hurry := 1.5 if car.flee > 0.0 else 1.0
@@ -376,25 +411,23 @@ func _drive_all(delta: float) -> void:
 			car.v = maxf(car.v, 1.2) if _clear(car, 5.0, car.pull, things)[0] >= 5.0 else car.v
 		car.s = fposmod(car.s + car.v * delta, road.length)
 		_place(car, delta)
+	if config.has("round"): _gather()
 	_population()
 
-# Everything a driver would stop for: [where, how wide, is it traffic, the car itself].
+# Everything a driver would stop for: [where, how wide, is it traffic, the car itself, middle to end].
 func _obstacles() -> Array:
 	var things: Array = []
 	for car: Car in cars:
 		if car.out:
-			for d in [-0.62, 0.0, 0.62]:
-				things.append([car.global_position + car.global_basis.z * d * car.half, 0.95, true, car])
+			things.append([car.global_position, 0.95, true, car, car.global_basis.z * 0.62 * car.half])
 	if game.riding.manager:
 		for vehicle in game.riding.manager.vehicles:
 			if vehicle.alive and absf(vehicle.global_position.y) < 3.0:
-				var ahead: Vector3 = vehicle.global_basis.z
-				for d in [-1.4, 0.0, 1.4]:
-					things.append([vehicle.global_position + ahead * d, 1.1, false, null])
+				things.append([vehicle.global_position, 1.1, false, null, vehicle.global_basis.z * 1.4])
 	for id in game.mp.fighters():
 		var body = game.mp.body_of(id)
 		if body and body.visible:
-			things.append([body.global_position, 0.5, false, null])
+			things.append([body.global_position, 0.5, false, null, Vector3.ZERO])
 	return things
 
 # How far ahead of its bumper the lane is clear, up to `look`, with the car `side` metres out of it;
@@ -403,9 +436,14 @@ func _clear(car: Car, look: float, side: float, things: Array) -> Array:
 	var best := look
 	var queue := false
 	var near: Array = []
+	var here := car.global_position
+	var reach := pow(look + car.half + 5.0, 2)
 	for thing: Array in things:
-		if thing[3] != car and (thing[0] as Vector3).distance_squared_to(car.global_position) < pow(look + car.half + 3.0, 2):
+		if (thing[0] as Vector3).distance_squared_to(here) < reach and thing[3] != car:
 			near.append(thing)
+			if thing[4] != Vector3.ZERO:
+				near.append([thing[0] + thing[4], thing[1], thing[2], thing[3]])
+				near.append([thing[0] - thing[4], thing[1], thing[2], thing[3]])
 	if near.is_empty():
 		return [best, false]
 	var d := 0.0
@@ -466,6 +504,31 @@ func _elsewhere(car: Car) -> void:
 			car.stuck = 0.0
 			return
 
+# A whole city's lanes and only so many cars: one that has been left behind turns up again on a lane
+# near somebody, out of sight but on its way.
+func _gather() -> void:
+	var reach: float = config.round
+	var car: Car = cars[Engine.get_physics_frames() % cars.size()]
+	if not car.out or _nearest_fighter(car.global_position) < reach * 1.25: return
+	var ids: Array = game.mp.fighters()
+	if ids.is_empty(): return
+	var body = game.mp.body_of(ids[randi() % ids.size()])
+	if body == null: return
+	for k in 14:
+		var route := randi() % lanes.size()
+		var s: float = randf() * lanes[route].length
+		var off: float = spot(route, s).distance_to(body.global_position)
+		if off > reach or off < reach * 0.55 or _nearest_fighter(spot(route, s)) < reach * 0.55: continue
+		var at := spot(route, s)
+		if cars.any(func(c): return c != car and c.out and c.global_position.distance_to(at) < 16.0): continue
+		for list: Array in held: list.erase(car)
+		car.route = route
+		car.s = s
+		car.side = 0.0
+		car.pull = 0.0
+		car.stuck = 0.0
+		return
+
 func _nearest_fighter(at: Vector3) -> float:
 	var best := INF
 	for id in game.mp.fighters():
@@ -508,12 +571,18 @@ func receive(m: Dictionary, from: int) -> void:
 		car.braking = float(word[1]) * 0.1 < car.v - 0.3 or int(word[1]) == 0
 		car.v = clampf(float(word[1]) * 0.1, 0.0, 30.0)
 		car.pull = clampf(float(word[2]) * 0.1, -4.0, 4.0)
+		if word.size() > 3 and int(word[3]) != car.route:
+			car.route = clampi(int(word[3]), 0, lanes.size() - 1)
+			car.s = fposmod(float(word[0]) * 0.1, lanes[car.route].length)
 		car.told = fposmod(float(word[0]) * 0.1, lanes[car.route].length)
+		if absf(car.told - car.s) > 16.0: car.far = false      # put right at once, near or not
 
-func _follow(delta: float) -> void:
+func _follow(step: float) -> void:
 	for car: Car in cars:
-		if not car.out:
+		if not car.out or not _due(car, step):
 			continue
+		var delta := car.owed
+		car.owed = 0.0
 		var length: float = lanes[car.route].length
 		if car.told >= 0.0:
 			car.told = fposmod(car.told + car.v * delta, length)

@@ -307,7 +307,7 @@ func begin():
 	active = true
 	build_graph()
 	rally = _rally_point()
-	if game.arena_choice == MapCatalog.Z_HOG:
+	if preload("res://zombie/profiles.gd").explored(game.arena_choice):
 		county = preload("res://zombie/county_population.gd").new()
 		phase = "explore"
 		phase_left = 0.0
@@ -319,7 +319,7 @@ func begin():
 	_place_player()
 	if county:
 		county.setup(self)
-		game._feedback("DOWNTOWN   /   COUNTY LINE TO THE NORTH", 4.0, 3)
+		game._feedback("UNION SQUARE   /   THE LAST PEOPLE DOWNTOWN" if game.arena_choice == MapCatalog.METRO else "DOWNTOWN   /   COUNTY LINE TO THE NORTH", 4.0, 3)
 		return
 	game._feedback("OUTBREAK — SURVIVE", 4.0, 3)
 	if not game.mp.authority(): return
@@ -397,7 +397,7 @@ func build_graph():
 	var space := get_world_3d().direct_space_state
 	var kept: Array[Dictionary] = []
 	for e in entries:
-		e.node = Nav.nearest_node(nav.nodes, e.position) if not nav.nodes.is_empty() else null
+		if e.get("node") == null: e.node = Nav.nearest_node(nav.nodes, e.position) if not nav.nodes.is_empty() else null
 		if e.node != null:
 			var to: Vector3 = nav.nodes[e.node]
 			if to.distance_to(e.position) > 22.0: continue
@@ -582,13 +582,28 @@ func turn_civilian(i):
 
 # Whether ground at `p` joins the walking graph the players stand on: a node near it, and that node in
 # the same connected piece as the node nearest the first living player.
+# Nav.nearest_node by the cells round it: a big map asks this of thousands of places at once.
+func _near_node(p: Vector3):
+	var best = null
+	var least := FOOTHOLD_RANGE * FOOTHOLD_RANGE
+	var cell := _foot_cell(p)
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			for id in _foot_cells.get(cell + Vector2i(x, z), EMPTY_CELL):
+				var d: Vector3 = nav.nodes[id] - p
+				d.y *= 2.0
+				if d.length_squared() < least:
+					least = d.length_squared()
+					best = id
+	return best if best != null else Nav.nearest_node(nav.nodes, p)
+
 func reachable(p: Vector3) -> bool:
 	if nav.nodes.is_empty(): return true
-	var node = Nav.nearest_node(nav.nodes, p)
+	var node = _near_node(p)
 	if node == null or (nav.nodes[node] as Vector3).distance_to(p) > 24.0: return false
 	var players := _players()
 	if players.is_empty(): return true
-	return parts.get(node, -1) == parts.get(Nav.nearest_node(nav.nodes, players[0].global_position), -2)
+	return parts.get(node, -1) == parts.get(_near_node(players[0].global_position), -2)
 
 # The dead of this place: a map may name who its shamblers and runners were.
 func cast_for(kind: String) -> Array:
@@ -625,7 +640,7 @@ func create(id, p, kind := "shambler", tag := "wave"):
 # round. `zone` prefers entries of that kind (interior, street, underground...).
 func _spawn_spot(focus: Vector3, near: float, far: float, sector: int, allow_seen: bool, zone := "", strict := false):
 	if entries.is_empty(): return null
-	var piece = parts.get(Nav.nearest_node(nav.nodes, focus), -1) if not nav.nodes.is_empty() else -1
+	var piece = parts.get(_near_node(focus), -1) if not nav.nodes.is_empty() else -1
 	var best = null
 	var cost := INF
 	var players := _players()
@@ -935,7 +950,14 @@ func _foothold(p: Vector3):
 # Where `a` should put its feet next to reach `goal`: straight there when it can, otherwise along the
 # graph by its own temper's way, cutting every corner it can see past.
 func way_for(a, goal: Vector3, victim = null) -> Vector3:
-	if star_node.is_empty() or clear_walk(a.position, goal, victim): return goal
+	if star_node.is_empty() or clear_walk(a.position, goal, victim):
+		a.leg = Vector3.INF
+		return goal
+	# A corner that looked open from one step can look shut from the next. It keeps to the one it chose, or
+	# it would stand there changing its mind.
+	if a.leg != Vector3.INF:
+		if elapsed < a.leg_until and a.blocked < 0.4 and Vector2(a.leg.x - a.position.x, a.leg.z - a.position.z).length() > 1.0: return a.leg
+		a.leg = Vector3.INF
 	if a.node_near == null or a.node_wait <= 0.0:
 		a.node_near = _foothold(a.position)
 		a.node_wait = 1.6
@@ -944,7 +966,10 @@ func way_for(a, goal: Vector3, victim = null) -> Vector3:
 	var path := star.get_point_path(star_id[a.node_near], star.get_closest_point(goal))
 	if path.is_empty(): return goal
 	for k in range(mini(3, path.size() - 1), 0, -1):
-		if clear_walk(a.position, path[k]): return path[k]
+		if clear_walk(a.position, path[k]):
+			a.leg = path[k]
+			a.leg_until = elapsed + 4.0
+			return path[k]
 	var first := path[0]
 	if Vector2(first.x - a.position.x, first.z - a.position.z).length() < 0.9:
 		a.node_wait = 0.0
@@ -1712,7 +1737,7 @@ func receive(m, from):
 		seen[id] = true
 		var p = Vector3(row[1], row[2], row[3]) * .01
 		var kind_name: String = Kinds.KINDS.keys()[clampi(int(row[7]), 0, Kinds.KINDS.size() - 1)] if row.size() > 7 else "shambler"
-		if game.arena_choice in [MapCatalog.Z_HOG, MapCatalog.BAYOU] and row.size() >= 13 and row[10] == "hog_feral":
+		if game.arena_choice in [MapCatalog.Z_HOG, MapCatalog.BAYOU, MapCatalog.METRO] and row.size() >= 13 and row[10] == "hog_feral":
 			kind_name = "hog_feral"
 		var a = actors[id] if actors.has(id) else create(id, p, kind_name, ORIGINS[clampi(int(row[8]), 0, 2)] if row.size() > 8 else "wave")
 		if not a.alive: continue

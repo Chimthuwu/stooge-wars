@@ -15,7 +15,7 @@ const Hud := preload("res://hud.gd")
 const SkyWorld := preload("res://sky/base.gd")
 const SkyAir := preload("res://sky/air.gd")
 const Watchers := preload("res://watchers.gd")
-const SKY_WORLDS := [preload("res://sky/city_world.gd"), preload("res://sky/hell_world.gd")]   # City to Moon, on the Tower City generator; Crawling Out of Hell
+const SKY_WORLDS := [preload("res://sky/city_world.gd"), preload("res://sky/hell_world.gd"), preload("res://dream/dream_world.gd")]   # City to Moon, on the Tower City generator; Crawling Out of Hell; the open world
 # Map indices all come from map_catalog.gd, which is the one list of maps in the game. Nothing
 # compares against a bare number any more: `arena_choice < SKY` is "an arena", `>= SKY` a world.
 const BRIDGEWORKS := MapCatalog.BRIDGEWORKS
@@ -318,6 +318,7 @@ var menu_city := true   # false in headless tests, which build the maps they nee
 var hud_detail_level := 2
 
 var arena_choice := 0
+var built_ruined := false
 var built_choice := -1      # the arena_choice whose map arena_root actually holds; -1 before the first build
 var arena_root: Node3D
 var arena_info: Dictionary = {}
@@ -1046,7 +1047,7 @@ func _physics_process(delta: float) -> void:
 			_place_pickups()
 	if game_state != "playing":
 		return
-	if arena_choice == MapCatalog.Z_HOG and arena_info.has("county_bounds"):
+	if arena_choice in [MapCatalog.Z_HOG, MapCatalog.METRO] and arena_info.has("county_bounds"):
 		_county_rescue()
 	shrinking.update(delta)
 	burning.update(delta)
@@ -2669,6 +2670,8 @@ func _build_arena() -> void:
 		arena_info = level.info
 	elif arena_choice == MapCatalog.JURASSIC:
 		arena_info = _build_large(LARGE_MAPS[MapCatalog.JURASSIC])
+	elif arena_choice == MapCatalog.METRO:
+		arena_info = _build_large(LARGE_MAPS[MapCatalog.METRO])
 	elif arena_choice == MapCatalog.QUARRY:
 		arena_info = _build_large(LARGE_MAPS[MapCatalog.QUARRY])
 	elif arena_choice == MapCatalog.DUSTBOWL:
@@ -2688,11 +2691,13 @@ func _build_arena() -> void:
 	Lava.dress(arena_root, arena_choice, ArenaBuilder.quake_material("lava"))
 	
 	if offline_map.is_empty() and DistrictWeather.Forecast.has(arena_choice):
+		BuildClock.begin("weather")
 		DistrictWeather.attach(self, arena_root, arena_choice)
+		BuildClock.end()
 	if offline_map.is_empty() and not MapCatalog.is_open_world(arena_choice):
 		ShadowFog.attach(self, arena_root, arena_choice)
 	# Journey has its own watchers; every other map gets these.
-	if offline_map.is_empty() and not (sky_world and sky_world.has_method("open_the_eye")):
+	if offline_map.is_empty() and arena_choice != MapCatalog.METRO and not (sky_world and sky_world.has_method("open_the_eye")):
 		Watchers.haunt(self, arena_root, arena_choice, arena_choice >= SKY)
 	if arena_choice in [MapCatalog.QUARRY,MapCatalog.LOWLINE,MapCatalog.BLACKWATER_LOCK] and mp.authority():
 		var surface = preload("walk_surface.gd").new()
@@ -2712,11 +2717,15 @@ func _build_arena() -> void:
 	teleports.assign(arena_info.get("teleports", []))
 	teleport_cooldown = 0.0
 	built_vehicles = _vehicles_wanted(arena_choice)
+	BuildClock.begin("riding")
 	riding.build(arena_info)
+	BuildClock.end()
 	destruction = Destruction.new()
 	destruction.name = "Destruction"
 	arena_root.add_child(destruction)
+	BuildClock.begin("destruction")
 	destruction.adopt(self, arena_root)
+	BuildClock.end()
 	# The level's own pickups at once; the guns follow when its floors are solid.
 	pickup_fighters = -1
 	_spawn_pickups(arena_info.get("pickups", []))
@@ -2725,16 +2734,20 @@ func _build_arena() -> void:
 	pickups_wait = 3 if arena_choice < SKY else 0
 	BuildClock.end()
 	built_choice = arena_choice
+	built_ruined = _ruin_wanted(arena_choice)
 	BuildClock.end()
 	BuildClock.report(_arena_name(), Time.get_ticks_usec() - build_started)
 
 # The active arena and the installed geometry must agree.
 func arena_built() -> bool:
-	return arena_choice == built_choice
+	return arena_choice == built_choice and built_ruined == _ruin_wanted(built_choice)
+
+# The big city stands in two states, the living one and the Hogpocalypse's (metro/city.gd).
+func _ruin_wanted(index: int) -> bool: return index == MapCatalog.METRO and mp.zombie
 
 # The large vehicle arenas each live in their own file.
 # The big vehicle maps live in scripts of their own, loaded when first wanted.
-const LARGE_MAPS := {MapCatalog.JURASSIC: "res://jurassic/island.gd", MapCatalog.QUARRY: "res://quarry_expanse.gd", MapCatalog.DUSTBOWL: "res://dustbowl_divide.gd", MapCatalog.LOWLINE: "res://lowline.gd", MapCatalog.BLACKWATER_LOCK: "res://blackwater_lock.gd", MapCatalog.VICE_DISTRICT: "res://vice_district.gd"}
+const LARGE_MAPS := {MapCatalog.METRO: "res://metro/city.gd", MapCatalog.JURASSIC: "res://jurassic/island.gd", MapCatalog.QUARRY: "res://quarry_expanse.gd", MapCatalog.DUSTBOWL: "res://dustbowl_divide.gd", MapCatalog.LOWLINE: "res://lowline.gd", MapCatalog.BLACKWATER_LOCK: "res://blackwater_lock.gd", MapCatalog.VICE_DISTRICT: "res://vice_district.gd"}
 
 func _large_script(choice: int):
 	if not LARGE_MAPS.has(choice) or not ResourceLoader.exists(LARGE_MAPS[choice]):
@@ -3176,6 +3189,7 @@ func _spawn_pickups(pickup_specs: Array) -> void:
 				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pickup_nodes.append(item)
 		pickups.append({"node": item, "kind": spec.kind, "timer": 0.0, "origin": spec.pos})
+		if given.has("ride"): pickups[-1].ride = given.ride      # something that moves carries it (dream/orbit.gd)
 
 const BEACON_CODE := """
 shader_type spatial;
@@ -3972,7 +3986,7 @@ func _start_match() -> void:
 	var asked: bool = mp.vehicles_on
 	var vehicles: bool = _vehicles_wanted(target)
 	var room_id: int = mp.my_id
-	if target != built_choice or (MapCatalog.has_vehicles(target) and vehicles != built_vehicles):
+	if target != built_choice or built_ruined != _ruin_wanted(target) or (MapCatalog.has_vehicles(target) and vehicles != built_vehicles):
 		screen.open("loading", "", MapCatalog.name_of(target))
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -3994,6 +4008,10 @@ func _start_match() -> void:
 		mp.respawn_bots.call_deferred()
 		await get_tree().physics_frame
 		await get_tree().process_frame
+		if is_instance_valid(sky_world) and sky_world.has_method("views") and DisplayServer.get_name() != "headless":
+			warming = true
+			await WarmUp.look(self)
+			warming = false
 	if mp.zombie: mp.refresh()
 	# Reapply the room setting even on a replay that reuses the arena.
 	if not racing and MapCatalog.is_arena(target):
@@ -4986,7 +5004,7 @@ func _warm_flashlight() -> void:
 	var kept := camera.transform
 	flashlight.visible = false
 	# Cover the real draw variants at spawn, including imported multi-surface meshes.
-	if MapCatalog.VAULT.has(arena_choice) or arena_choice == MapCatalog.VICE_DISTRICT:
+	if MapCatalog.VAULT.has(arena_choice) or arena_choice in [MapCatalog.VICE_DISTRICT, MapCatalog.METRO]:
 		flashlight.visible = true
 		for i in 3: await get_tree().process_frame
 		var live := arena_root.get_node_or_null("Vault/Live")

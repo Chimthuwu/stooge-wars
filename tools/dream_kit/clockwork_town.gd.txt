@@ -1,0 +1,56 @@
+extends Node3D
+# A town in three storeys, on the clock: it stands still for STILL seconds, then for TURN seconds every block
+# goes a sixth of the way round and up or down a storey, past the others, and never touches one.
+const STILL := 14.0
+const TURN := 10.0
+const CYCLE := STILL + TURN
+const STOREYS := [-11.5, -19.5, -27.5]
+const WAY := [1, -1, 1]
+const COLUMNS := 6
+const LEVELS := [[0, 2], [1, 2], [0, 2], [0, 1]]
+## Off: nothing moves until you call step(now) yourself, with your own clock.
+@export var by_itself := true
+signal turning                        # the clocks have started: play a bell
+var blocks: Array = []
+var cogs: Array = []
+var dials: Array = []
+var stood := -2
+
+func _ready() -> void: _find(self)
+
+func _find(node: Node) -> void:
+	for c in node.get_children():
+		var name_ := str(c.name)
+		if name_.begins_with("Block_"):
+			var n := name_.split("_")
+			blocks.append([c, int(n[1]), int(n[2]), int(n[3])])
+			continue
+		if c.has_meta("rate"): cogs.append(c)
+		if c is MeshInstance3D and c.material_override is ShaderMaterial and c.material_override.get_shader_parameter("hands") != null and not dials.has(c.material_override): dials.append(c.material_override)
+		_find(c)
+
+static func _ease(x: float) -> float:
+	x = clampf(x, 0.0, 1.0)
+	return x * x * x * (x * (x * 6.0 - 15.0) + 10.0)
+
+func _physics_process(_delta: float) -> void:
+	if by_itself: step(fposmod(Time.get_unix_time_from_system(), 86400.0))
+
+func step(t: float) -> void:
+	var e := floori(t / CYCLE)
+	var into := maxf(0.0, t - e * CYCLE - STILL) / TURN
+	if into > 0.0 or stood != e:
+		if into > 0.0 and stood != -1: turning.emit()
+		stood = e if into <= 0.0 else -1
+		for b in blocks:
+			var round_ := _ease((into - 0.1 * b[1]) / 0.75)
+			var lift := _ease((into - 0.15 - 0.05 * (b[2] % 3)) / 0.6)
+			var k: int = (e + b[2] + b[1] * 2) % 4
+			b[0].transform = Transform3D(Basis(Vector3.UP, (WAY[b[1]] * (e + round_) + b[2]) * TAU / COLUMNS), Vector3(0, lerpf(STOREYS[LEVELS[k][b[3]]], STOREYS[LEVELS[(k + 1) % 4][b[3]]], lift), 0))
+	var gone := e + _ease(into / 0.95)
+	for cog in cogs: cog.basis = (cog.get_meta("rest") as Basis) * Basis(Vector3.BACK, gone * TAU * float(cog.get_meta("rate")))
+	var left := STILL - (t - e * CYCLE)
+	var twitch := 0.004 * sin(t * 40.0) * (3.0 - left) if left > 0.0 and left < 3.0 else 0.0
+	for dial in dials:
+		dial.set_shader_parameter("hands", Vector2(gone / 12.0, gone * 2.0 + 1.0 / 60.0 + twitch))
+		dial.set_shader_parameter("awake", clampf(sin(PI * into) * 1.6, 0.0, 1.0))

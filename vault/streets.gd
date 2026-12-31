@@ -3,7 +3,24 @@ extends "res://vault/layout.gd"
 const Props := preload("res://destruction/props.gd")
 const SOURCE = "res://vault/sources/"
 
+# While the big city borrows Fogbound and the bayou (tools/metro_bake.gd) they are the places they were
+# before the Hogpocalypse: sound walls and fresh paint, no boards, no wrecks, trees in leaf.
+static var living := false
+static var unfenced := false      # the horror as it was, but with a city round it: no flood fences
+const SOUND := {"Concrete_Barricade_Texture": ["asphalt_02", "c4c6c8"], "Shed_Corrugated_Texture": ["corrugated_iron_02", "a9b4ae"], "Concrete_Floor_Texture": ["painted_plaster_wall", "d9cdb6"],
+	"Shed_Plate_Texture": ["corrugated_iron_02", "8a9ea6"], "Pallet-Texture": ["weathered_planks", "c4ab86"]}
+
 static func surface(texture: String, tint: String, metres := 0.0):
+	if living and SOUND.has(texture):
+		var fresh := StandardMaterial3D.new()
+		var kind: Array = SOUND[texture]
+		fresh.albedo_texture = load("res://art/surface/%s_a.jpg" % kind[0])
+		fresh.normal_enabled = true
+		fresh.normal_texture = load("res://art/surface/%s_n.jpg" % kind[0])
+		fresh.albedo_color = Color(kind[1])
+		fresh.roughness = 0.84
+		fresh.set_meta("tile", metres if metres > 0 else 3.0)
+		return fresh
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load(SOURCE+texture+("" if "." in texture else ".png"))
 	m.albedo_color = Color(tint)

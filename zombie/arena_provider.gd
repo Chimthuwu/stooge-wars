@@ -42,7 +42,7 @@ func horde_entries() -> Array[Dictionary]:
 		elif not up.is_empty(): zone = "interior"
 		elif p.y > low + 6.0: zone = "rooftop"
 		var route: Vector3 = nodes[next[id]] if next.has(id) else p
-		out.append({"position": p, "route": route, "weight": 1, "sector": posmod(roundi(atan2(p.z, p.x) * 2 / PI), 4), "zone": zone})
+		out.append({"node": id, "position": p, "route": route, "weight": 1, "sector": posmod(roundi(atan2(p.z, p.x) * 2 / PI), 4), "zone": zone})
 	return out
 
 # The people of the map, if it has any: anyone not riding a train.

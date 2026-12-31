@@ -1,0 +1,63 @@
+extends Node3D
+# Everything in the kit, one piece after another. WASD to fly, mouse to look, Shift for speed, Q and E down and up, N for the
+# next piece, Esc to let go of the mouse.
+const Kit := preload("res://up_down_kit/scripts/kit.gd")
+const Belt := preload("res://up_down_kit/scripts/islet_belt.gd")
+var eye := Camera3D.new()
+var names: Array = []
+var piece: Node3D
+var label := Label.new()
+var stop := -1
+
+func _ready() -> void:
+	var sky := WorldEnvironment.new()
+	sky.environment = Environment.new()
+	sky.environment.background_mode = Environment.BG_COLOR
+	sky.environment.background_color = Color(0.12, 0.10, 0.20)
+	sky.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	sky.environment.ambient_light_color = Color(0.72, 0.70, 0.82)
+	sky.environment.ambient_light_energy = 0.7
+	sky.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	add_child(sky)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.8, 0.6, 0)
+	add_child(sun)
+	add_child(eye)
+	eye.far = 3000.0
+	label.add_theme_font_size_override("font_size", 28)
+	label.position = Vector2(24, 20)
+	add_child(label)
+	names = Kit.names().filter(func(n): return not n.begins_with("islet_")) + ["islet_belt"]
+	next()
+	if DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().has("quiet"): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _wide(n: String) -> float:
+	if n.begins_with("lotus"): return 420.0
+	if n.begins_with("planet") or n == "islet_belt": return 140.0
+	if n.contains("moon") or n == "cloud": return 24.0
+	return 66.0 if n.contains("town") or n.contains("stair") else 90.0
+
+# One at a time: six whole cities at once is more than anybody needs.
+func next() -> void:
+	stop = (stop + 1) % names.size()
+	if piece: piece.free()
+	var n: String = names[stop]
+	piece = Belt.new() if n == "islet_belt" else Kit.make(n)
+	add_child(piece)
+	label.text = "%s   (%d of %d)      N: next   WASD, Q, E, Shift: fly   Esc: let go" % [n, stop + 1, names.size()]
+	var big := _wide(n)
+	var under: float = -20.0 if n.contains("town") or n.begins_with("planet") else 0.0
+	eye.position = Vector3(big * 0.3, big * 0.22 + under * 0.5, big * (-0.55 if n in ["hive", "altar"] else 0.55))
+	eye.look_at(Vector3(0, under, 0))
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		eye.rotation.y -= event.relative.x * 0.003
+		eye.rotation.x = clampf(eye.rotation.x - event.relative.y * 0.003, -1.5, 1.5)
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_N: next()
+		if event.keycode == KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _process(delta: float) -> void:
+	var way := Vector3(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_E)) - float(Input.is_key_pressed(KEY_Q)), float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W)))
+	eye.position += eye.basis * way * delta * (90.0 if Input.is_key_pressed(KEY_SHIFT) else 22.0)

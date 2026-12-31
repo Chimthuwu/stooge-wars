@@ -262,6 +262,24 @@ const MAPS := {
 
 	# The resort city on its bay: the sea runs out south to islands and a lighthouse, ferries and freighters
 	# cross the horizon, the coast climbs to mountains in the north behind a waterfront of towers.
+	# The big city: open sea to the south, its suburbs running out to hills on the other three sides.
+	MapCatalog.METRO: {
+		"clear": 4200.0, "ground_y": 0.0, "edge_cap": 1690.0, "edge_cap_z": 1130.0,
+		"sky": "driven", "skyline": 0.0,
+		"cumulus": 1.0, "alto": 0.5, "cirrus": 0.8, "towers": 0.7, "rays": 0.9, "glow": Color(0.42, 0.22, 0.28),
+		"stars": 1.0, "moon_phase": 0.2, "moon_dir": Vector3(0.7, 0.3, 0.6), "moon_day": 0.4, "seed": 20.0, "far_fog": 0.6, "far": 8000.0,
+		"layers": [
+			{"type": "sea", "y": -1.45, "from_z": 577.0, "bays": [Rect2(1130.6, 240.0, 999.4, 337.0)], "out": -330.0, "deep": Color("0d4e5e"), "shallow": Color("138a94"), "inner_tint": Color("138a94"), "rough": 0.6},
+			{"type": "plain", "y": -1.7, "arcs": [[250.0, 110.0, 4.0]], "colours": [Color("5c6450"), Color("6a6a58"), Color("545c4c")]},
+			{"type": "city", "out": [30.0, 1500.0], "count": 460, "height": [10.0, 90.0], "downtowns": 2, "arcs": [[256.0, 104.0]], "ads": 0.03, "spires": 0.1,
+				"palette": [Color("8a7a72"), Color("7a7480"), Color("a8988c"), Color("6a6a74"), Color("988a90")]},
+			{"type": "ridge", "out": 1300.0, "height": [160.0, 480.0], "foot": Color("3a4a3a"), "top": Color("5a6058"), "depth": 800.0, "arcs": [[250.0, 110.0, 25.0]], "peaks": 1.8},
+			{"type": "islands", "count": 6, "out": [500.0, 3200.0], "size": [120.0, 520.0], "arcs": [[120.0, 240.0]], "lighthouses": 0.6},
+		],
+		"life": {"aircraft": 4, "helicopters": 2, "ships": 6, "sea_arcs": [[120.0, 240.0]], "ship_out": [200.0, 2400.0], "sea_y": -1.5, "searchlights": 2,
+			"search_arcs": [[270.0, 90.0]], "birds": 24, "flocks": 4, "bird_colour": Color(0.85, 0.85, 0.82), "bird_size": 1.2, "bird_y": [20.0, 80.0], "bird_out": [-900.0, 100.0]},
+	},
+
 	MapCatalog.NEON_SHORES: {
 		"shafts": {"count": 12, "power": 0.45, "tint": 0.4},
 		"clear": 3400.0,

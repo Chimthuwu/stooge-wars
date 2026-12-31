@@ -1,0 +1,15 @@
+extends RefCounted
+# Springs that land you somewhere on purpose, even on something that moves.
+#   var Throw := preload("res://up_down_kit/scripts/throw.gd")
+#   velocity = Throw.to(global_position, func(s): return belt.at(3, s).origin, gravity)[0]
+# target: Callable(seconds from now) -> Vector3. over: metres above the higher end. Gives [velocity, seconds].
+static func to(from: Vector3, target: Callable, gravity: float, over := 9.0) -> Array:
+	var time := 3.0
+	var up := 0.0
+	for i in 5:
+		var land: Vector3 = target.call(time)
+		var top := maxf(from.y, land.y) + over
+		up = sqrt(2.0 * gravity * (top - from.y))
+		time = up / gravity + sqrt(2.0 * (top - land.y) / gravity)
+	var goal: Vector3 = target.call(time)
+	return [Vector3((goal.x - from.x) / time, up, (goal.z - from.z) / time), time]

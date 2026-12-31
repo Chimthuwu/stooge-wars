@@ -1,0 +1,32 @@
+extends Node3D
+# A belt of islets going round this node. Put one down, give it a radius, press play.
+const PIECES := "res://up_down_kit/pieces/islet_%d.scn"
+## Off: nothing moves until you call step(now) yourself, with your own clock.
+@export var by_itself := true
+@export var radius := 60.0
+@export var count := 10
+@export var pace := 3.6               # metres a second
+@export var kinds := 10               # how many of the ten to use
+var isles: Array = []
+var clock := 0.0
+
+func _ready() -> void:
+	for k in count:
+		var isle: Node3D = load(PIECES % (k % kinds + 1)).instantiate()
+		add_child(isle)
+		# The body is what has to move: a player is carried by the body they stand on.
+		var body: Node3D = isle.get_child(0)
+		isles.append(body)
+		body.top_level = true
+
+func at(k: int, ahead := 0.0) -> Transform3D:
+	var t := clock + ahead
+	var a := TAU * k / count + t * pace / radius
+	return global_transform * Transform3D(Basis(Vector3.UP, a + t * 0.03 * (1 + k % 3)), Vector3(sin(a) * radius, sin(t * 0.21 + k * 1.7) * 1.6, cos(a) * radius))
+
+func _physics_process(_delta: float) -> void:
+	if by_itself: step(fposmod(Time.get_unix_time_from_system(), 86400.0))
+
+func step(now: float) -> void:
+	clock = now
+	for k in isles.size(): isles[k].global_transform = at(k)

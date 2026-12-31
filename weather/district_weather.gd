@@ -53,6 +53,8 @@ var drips: MultiMeshInstance3D
 var wet_material := ShaderMaterial.new()
 var wet_meshes: Array[GeometryInstance3D] = []
 var overlaid := false
+var lamps_set := -1.0
+var lamp_turn := 0
 var glows: Array = []       # [material, its own energy]
 var lamps: Array = []       # [light, its own energy, under a roof]
 var floods: Array = []      # [light, full power, indoors]
@@ -81,6 +83,8 @@ static func attach(to_game: Node, to_root: Node3D, map_index: int) -> Node3D:
 
 func _ready() -> void:
 	profile = Forecast.PROFILES[map]
+	# The big city after the outbreak: nothing left burning to light the clouds, and a sick haze.
+	if game.arena_info.get("ruined", false): profile = profile.merged({"glow": Color(0.13, 0.17, 0.17), "day": 0.6, "lift": 1.0, "haze": 0.0022, "warm": Color(1.0, 0.5, 0.3), "first": "overcast", "odds": {"overcast": 4.0, "mist": 3.0, "rain": 2.0, "storm": 1.0}}, true)
 	cell = float(profile.get("cell", CELL))
 	origin = profile.get("origin", ORIGIN)
 	process_priority = 50   # after the map's own moving parts
@@ -242,6 +246,7 @@ func _gather() -> void:
 						seen[material] = true
 						if not material.has_meta("own_energy"):
 							material.set_meta("own_energy", material.emission_energy_multiplier)
+						if material.has_meta("own_glow"): continue      # a gun that glows with its own heat
 						glows.append([material, float(material.get_meta("own_energy"))])
 				elif material is ShaderMaterial and not seen.has(material):
 					seen[material] = true
@@ -393,6 +398,12 @@ func _process(delta: float) -> void:
 
 	# Lamps, signs and windows come on as the daylight goes. Indoors they are always on.
 	var glow := lerpf(0.35, 1.3, dark)
+	# Hundreds of them, and the daylight moves slowly: only when it has, or now and then for new ones.
+	lamp_turn += 1
+	if absf(dark - lamps_set) < 0.002 and lamp_turn % 15 != 0:
+		_rest_of_weather(clock, sky, zenith, horizon, night, gloom)
+		return
+	lamps_set = dark
 	for entry: Array in glows:
 		entry[0].emission_energy_multiplier = entry[1] * (1.3 * smoothstep(0.1, 0.75, dark) if entry[0].has_meta("street_light") else glow)
 	for entry: Array in lamps:
@@ -404,6 +415,9 @@ func _process(delta: float) -> void:
 	for skin: ShaderMaterial in art_skins:
 		skin.set_shader_parameter("lamp_level", lerpf(0.18, 1.6, dark))
 
+	_rest_of_weather(clock, sky, zenith, horizon, night, gloom)
+
+func _rest_of_weather(clock: float, sky: Dictionary, zenith: Color, horizon: Color, night: float, gloom: float) -> void:
 	if ready_to_rain:
 		_weather_fx(clock, sky, zenith.lerp(horizon, 0.7), night)
 	_sound(clock, sky)

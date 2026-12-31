@@ -10,3 +10,5 @@ music/
 # Locally converted UT99 assets/scenes (extracted from user's own UT99 install).
 ut99_imported/
 version.txt
+# The big city as baked by tools/metro_bake.gd and tools/metro_far.gd (600+ MB). tools/release.sh copies it in.
+metro/tiles/

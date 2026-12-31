@@ -4,11 +4,11 @@ class_name MapCatalog
 # so removing or reordering a map means editing this file and nothing else.
 #
 # Order of the arena entries is the Arena Match menu order. The open worlds follow them, and
-# Journey is last so `LAST` can be used as the top of the range.
+# OPEN_WORLD was added last, after Journey, so no saved index moved.
 
 # Bumped whenever the numbering below changes. Rooms compare it before they trust a map index
 # from the other end of the connection.
-const VERSION := 17  # Zombie Hogpocalypse: the merged world; the open worlds moved up one again.
+const VERSION := 19  # The big city took 20, so the platformer worlds moved up one.
 
 const BRIDGEWORKS := 0
 const FOUNDRY := 1
@@ -40,12 +40,14 @@ const VAULT := {
 	Z_HOG: "hogpocalypse",
 }
 const JURASSIC := 15
-const CITY_TO_MOON := 20
-const JOURNEY := 21
+const METRO := 20                # metro/city.gd: the whole city, what OPEN WORLD on the menu opens
+const CITY_TO_MOON := 21
+const JOURNEY := 22
+const OPEN_WORLD := 23           # dream/dream_world.gd, the first of the platformers
 
 const ARENA_COUNT := CITY_TO_MOON
 const SKY := CITY_TO_MOON        # the open worlds start here
-const LAST := JOURNEY
+const LAST := OPEN_WORLD
 
 const NAMES := [
 	"BRIDGEWORKS",
@@ -68,8 +70,10 @@ const NAMES := [
 	"MIDNIGHT INTERCHANGE",
 	"BAYOU BUTCHERY",
 	"HOGPOCALYPSE NOW",
+	"STOOGE CITY",
 	"CITY TO MOON",
 	"JOURNEY",
+	"UP AND DOWN FOREVER",
 ]
 
 const ABOUT := [
@@ -93,8 +97,10 @@ const ABOUT := [
 	"A mountain pass, a shrine village and a stacked night expressway. Drift it or fight through it. Vehicles.",
 	"Swine Country: a swamp, a family and the last chicken restaurant standing. Vehicles.",
 	"Fogbound, the city and the butchery far out in the swamplands. One world, one outbreak.",
+	"The whole city: downtown to Hobb County, Fogbound and the bayou, by road and rail. Drive it, ride it, walk it.",
 	"Tower City's dense core, highways, landmarks and train, with a direct climb to the moon.",
 	"You wake at the bottom. Nothing is explained.",
+	"Every place you have been, floating. Up is the moon. Down is worse.",
 ]
 
 # The maps a saved settings file may name, by the index it was written with. Removed arenas point
@@ -112,7 +118,7 @@ const LEGACY_MAPS_V5 := [0, 1, 2, 3, 4, DECK16, QUARRY, DUSTBOWL, CITY_TO_MOON, 
 # Reserved arena slots with no world behind them yet.
 const UPCOMING_ARENAS := []
 # The large arenas, built for the hover car and bike as well as on foot.
-const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE, BLACKWATER_LOCK, VICE_DISTRICT, KICKFLIP_DISTRICT, NEON_SHORES, JURASSIC, REDLINE_CITY, MIDNIGHT, BAYOU, Z_HOG]
+const VEHICLE_MAPS := [QUARRY, DUSTBOWL, LOWLINE, BLACKWATER_LOCK, VICE_DISTRICT, KICKFLIP_DISTRICT, NEON_SHORES, JURASSIC, REDLINE_CITY, MIDNIGHT, BAYOU, Z_HOG, METRO]
 
 # Static captures from tools/arena_shot.gd. Missing art never triggers a build.
 const PREVIEWS := {
@@ -136,6 +142,7 @@ const PREVIEWS := {
 	LOWLINE: "res://art/maps/lowline.jpg",
 	BLACKWATER_LOCK: "res://art/maps/blackwater.jpg",
 	VICE_DISTRICT: "res://art/maps/vice.jpg",
+	METRO: "res://art/maps/big_city.jpg",
 }
 
 
@@ -158,14 +165,20 @@ static func has_vehicles(index: int) -> bool:
 	return index in VEHICLE_MAPS
 
 static func is_arena(index: int) -> bool:
-	return index >= 0 and index < ARENA_COUNT and index not in UPCOMING_ARENAS
+	return index >= 0 and index < ARENA_COUNT and index not in UPCOMING_ARENAS and index != METRO
 
 static func is_open_world(index: int) -> bool:
+	return index == METRO or (index >= SKY and index <= LAST)
+
+# The worlds of platforms, climbed and fallen through: what PLATFORMER on the menu offers.
+static func current(index: int) -> int: return OPEN_WORLD if index == CITY_TO_MOON else index
+
+static func is_platformer(index: int) -> bool:
 	return index >= SKY and index <= LAST
 
 # The open worlds that a room may play. Journey is single-player and is never one of them.
 static func room_worlds() -> Array:
-	return [CITY_TO_MOON]
+	return [METRO, OPEN_WORLD]
 
 # Every index a menu may offer on the arena pages.
 static func arenas() -> Array:
@@ -175,11 +188,10 @@ static func arenas() -> Array:
 			list.append(i)
 	return list
 
+# City to Moon is retired (owner, 2026-12-31): its index stays, because saves count by it and Journey is
+# built on its code, but nothing offers it and a saved choice of it opens Up and Down Forever.
 static func worlds() -> Array:
-	var list: Array = []
-	for i in range(SKY, JOURNEY):
-		list.append(i)
-	return list
+	return [OPEN_WORLD]
 
 static func all() -> Array:
 	var list: Array = []
@@ -245,6 +257,9 @@ static func migrate(old_index: int, from_version: int = 1) -> int:
 		if old_index == 19: return CITY_TO_MOON
 		if old_index == 20: return JOURNEY
 		if old_index > 20: return BRIDGEWORKS
+	# Up to v18 the platformer worlds began at 20.
+	if from_version <= 18 and old_index >= 20:
+		return old_index + 1 if valid(old_index + 1) else BRIDGEWORKS
 	if valid(old_index):
 		return old_index
 	return BRIDGEWORKS

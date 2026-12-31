@@ -161,6 +161,11 @@ func open_named(name: String) -> void:
 		"multiplayer_roam":
 			mp_kind = "roam"
 			open("multiplayer")
+		"multiplayer_city":
+			mp_kind = "city"
+			open("multiplayer")
+		"singleplayer_city":
+			_singleplayer_city()
 		"multiplayer_race":
 			mp_kind = "race"
 			open("multiplayer")
@@ -209,11 +214,13 @@ func _backdrop() -> void:
 		add_child(still)
 	# The play page over a map that is chosen but not built yet (browsing never builds):
 	# the map's own picture stands in for the live arena behind the shade.
-	if DisplayServer.get_name() != "headless" and (outbreak or page == "invasion" or (page == "play" and not is_world(selection()))):
+	if DisplayServer.get_name() != "headless" and (outbreak or page == "invasion" or (page == "play" and (not is_world(selection()) or game.built_choice != selection()))):
 		still = TextureRect.new()
 		if outbreak:
 			still.texture = _picture(MapCatalog.Z_HOG)
 			still.modulate = Color(1.0, 0.78, 0.74)
+		elif page == "play" and is_world(selection()) and MapCatalog.preview_of(selection()).is_empty():
+			still.texture = load("res://art/menu_city.jpg")
 		else:
 			still.texture = _picture(MapCatalog.FOGBOUND if page == "invasion" else selection())
 		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -221,7 +228,7 @@ func _backdrop() -> void:
 		still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		still.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(still)
-		if page == "play":
+		if page == "play" and not is_world(selection()):
 			for step in [-1, 1]:
 				_picture(_step_map(selection(), step))
 	var shade := ColorRect.new()
@@ -416,7 +423,7 @@ func _slider(label: String, low: float, high: float, step: float, value: float, 
 # ---------------------------------------------------------------- arenas and open worlds
 
 func is_world(index: int) -> bool:
-	return index >= game.SKY
+	return MapCatalog.is_open_world(index)
 
 func kind_color(world: bool) -> Color:
 	return WORLD if world else ARENA
@@ -424,24 +431,32 @@ func kind_color(world: bool) -> Color:
 func kind_name(world: bool) -> String:
 	return "OPEN WORLD" if world else "ARENA"
 
+# The city is the open world; the climbs to the moon are the platformers.
+func kind_of(index: int) -> String:
+	return "PLATFORMER" if MapCatalog.is_platformer(index) else kind_name(is_world(index))
+
+# Every map a page showing this one steps through.
+func maps_like(index: int) -> Array:
+	return [MapCatalog.METRO] if index == MapCatalog.METRO else maps_of(is_world(index))
+
 func maps_of(world: bool) -> Array:
 	# Journey is launched from its own entry and is not a place a room can be in.
 	if world:
-		return range(game.SKY, JOURNEY)
+		return MapCatalog.worlds()
 	return MapCatalog.arenas()
 
 func map_info(index: int) -> Dictionary:
 	if MapCatalog.valid(index):
 		return {"name": MapCatalog.name_of(index), "about": MapCatalog.about_of(index)}
-	return {"name": "%s %d" % [kind_name(is_world(index)), index + 1], "about": ""}
+	return {"name": "%s %d" % [kind_of(index), index + 1], "about": ""}
 
 # "OPEN WORLD  •  CITY TO MOON"
 func map_label(index: int) -> String:
-	return "%s  •  %s" % [kind_name(is_world(index)), map_info(index).name]
+	return "%s  •  %s" % [kind_of(index), map_info(index).name]
 
 # The next or previous map of the same kind.
 func _step_map(index: int, step: int) -> int:
-	var list := maps_of(is_world(index))
+	var list := maps_like(index)
 	return list[posmod(list.find(index) + step, list.size())]
 
 # The next or previous arena the swarm knows, for co-op rooms.
@@ -595,6 +610,30 @@ class Preview extends Control:
 					_box(x, top, 0.1, 0.03, accent if i % 2 == 0 else Color(0.2, 0.9, 0.9))
 				_box(0.46, 0.2, 0.08, 0.72, accent)
 				_you(0.5, 0.9)
+			MapCatalog.METRO:  # a skyline, a viaduct with a train on it, the sea
+				_box(0.0, 0.0, 1.0, 0.62, Color(0.36, 0.24, 0.34))
+				draw_circle(Vector2(0.76, 0.40) * size, size.y * 0.13, Color(1.0, 0.72, 0.42))
+				for i in 12:
+					var high := 0.22 + fmod(i * 0.37, 0.34) + (0.22 if i == 5 else 0.0)
+					_box(i * 0.083, 0.74 - high, 0.07, high, Color(0.13, 0.13, 0.20).lightened(fmod(i * 0.21, 0.12)))
+					for j in 4: _box(i * 0.083 + 0.015 + (j % 2) * 0.03, 0.74 - high + 0.05 + (j / 2) * 0.09, 0.012, 0.035, Color(1.0, 0.82, 0.5))
+				_box(0.0, 0.70, 1.0, 0.035, Color(0.5, 0.46, 0.44))
+				for i in 9: _box(0.03 + i * 0.115, 0.735, 0.02, 0.12, Color(0.42, 0.38, 0.37))
+				_box(0.28, 0.645, 0.34, 0.055, accent)
+				_box(0.0, 0.855, 1.0, 0.145, Color(0.08, 0.34, 0.40))
+			MapCatalog.CITY_TO_MOON, MapCatalog.OPEN_WORLD:  # the moon over the city, Hell under it
+				_stars()
+				draw_circle(Vector2(0.5, 0.13) * size, size.y * 0.09, Color(0.85, 0.85, 0.75))
+				for i in 7:
+					var x := 0.06 + i * 0.13
+					var top := 0.38 + (i % 3) * 0.08
+					_box(x, top, 0.1, 0.72 - top, Color(0.2, 0.16, 0.25))
+					_box(x, top, 0.1, 0.03, accent if i % 2 == 0 else Color(0.2, 0.9, 0.9))
+				_box(0.0, 0.86, 1.0, 0.14, Color(0.45, 0.06, 0.08))
+				for i in 9:
+					_box(0.03 + i * 0.11, 0.8 + (i % 2) * 0.03, 0.04, 0.08, Color(0.9, 0.25, 0.08))
+				_line(0.5, 0.24, 0.5, 0.82, Color(accent, 0.8))
+				_you(0.5, 0.56)
 			_:  # one huge tree
 				_stars()
 				_box(0.42, 0.0, 0.16, 1.0, Color(0.3, 0.19, 0.12))
@@ -655,42 +694,45 @@ func _entry(text: String, about: String, action: Callable, accent: Color, enable
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return button
 
+# One row per mode: the name plays it alone, ONLINE beside it opens its rooms. The open world, the big
+# city, stands under them on a card of its own.
 func _main_page() -> void:
 	_title("STOOGE WARS", 58, "", ARENA)
 	if not note.is_empty():
 		_label(column, note, 15, DIM)
-	_section("SINGLEPLAYER", ACID)
 	var journey := _entry("JOURNEY", "ALONE", func(): _launch("JOURNEY", _start_journey), ACID)
 	journey.visible = false  # hidden from the menu (owner's call); its routing and code stay
-	var arena_single := _entry("ARENA", "AGAINST BOTS", _singleplayer_arena, ACID)
-	# Both Swarms entries use the same size selection for solo games and rooms.
-	var swarms := _entry("SWARMS", "HOGS OR ALIENS  •  ALONE", func():
+	_section("MODES", ARENA)
+	var first := _mode_row("ARENA", "AGAINST BOTS", _singleplayer_arena, func():
+		mp_kind = "arena"
+		open("multiplayer"))
+	# Both Swarms buttons use the same size selection for solo games and rooms.
+	_mode_row("SWARMS", "HOGS OR ALIENS", func():
 		if game.mp.connected():
 			game.mp.leave()
 		swarm_online = false
-		open("swarms"), ACID)
-	swarms.name = "SWARMS"
-	var racing := _entry("RACING", "SEVEN TRACKS", func():
+		open("swarms"), func():
+		swarm_online = true
+		open("swarms"))
+	_mode_row("RACING", "COMBAT  •  SEVEN TRACKS", func():
 		if game.mp.connected():
 			game.mp.leave()
-		open("racing"), ACID)
-	racing.name = "RACING"
-	_section("MULTIPLAYER", ARENA)
-	_entry("ARENA", "FRIENDS AND BOTS  •  TEAMS", func():
-		mp_kind = "arena"
-		open("multiplayer"), ARENA)
-	var swarms_room := _entry("SWARMS", "HOGS OR ALIENS  •  1-6 PLAYERS", func():
-		swarm_online = true
-		open("swarms"), ARENA)
-	swarms_room.name = "SWARMS_ONLINE"
-	var race_room := _entry("RACING", "COMBAT RACING  •  WITH FRIENDS", func():
+		open("racing"), func():
 		mp_kind = "race"
-		open("multiplayer"), ARENA)
-	race_room.name = "RACING_ONLINE"
-	var free_roam := _entry("FREE ROAM", "THE CITY  •  TEAMS OR FREE FOR ALL", func():
+		open("multiplayer"))
+	_mode_row("PLATFORMER", "UP AND DOWN FOREVER", _singleplayer_world, func():
 		mp_kind = "roam"
+		open("multiplayer"))
+	_section("OPEN WORLD", WORLD)
+	var world_row := HBoxContainer.new()
+	world_row.add_theme_constant_override("separation", 6)
+	column.add_child(world_row)
+	var world := _card(world_row, "OPEN_WORLD", MapCatalog.METRO, "", MapCatalog.name_of(MapCatalog.METRO),
+		"One huge city. Every district joined up, by road and by rail.", _singleplayer_city, 96)
+	world.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_online_button(world_row, "OPEN_WORLD_ONLINE", 96, func():
+		mp_kind = "city"
 		open("multiplayer"), WORLD)
-	free_roam.visible = false  # the city is hidden from the menu for now (owner's call); its code stays
 	_section("OPTIONS", DIM.lightened(0.2))
 	var options := HBoxContainer.new()
 	options.add_theme_constant_override("separation", 6)
@@ -711,7 +753,29 @@ func _main_page() -> void:
 		_gap(4)
 		var leave := _button(column, "EXIT", func(): open("exit"), 36, 16)
 		leave.name = "EXIT"
-	arena_single.grab_focus()
+	first.grab_focus()
+
+# The square button at the end of a main menu row: the same thing, with other people.
+func _online_button(parent: Control, id: String, height: float, action: Callable, accent: Color = ARENA) -> Button:
+	var button := _button(parent, "ONLINE", action, height, 16)
+	button.name = id
+	button.custom_minimum_size.x = 112
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_stylebox_override("normal", _style(Color(accent, 0.09), Color(accent, 0.7)))
+	for state in ["hover", "focus", "pressed"]:
+		button.add_theme_stylebox_override(state, _lit(Color(accent, 0.2 if state != "pressed" else 0.36), accent))
+	return button
+
+func _mode_row(text: String, about: String, alone: Callable, online: Callable) -> Button:
+	var button := _entry(text, about, alone, ACID)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	column.add_child(row)
+	button.reparent(row, false)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size.y = 46
+	_online_button(row, text + "_ONLINE", 46, online)
+	return button
 
 # SWARMS: the two wave modes. Alone, each opens its own setup; together, the room list for that mode.
 func _swarms_page() -> void:
@@ -738,10 +802,14 @@ func _outbreak_modes_page() -> void:
 	var level := _entry("SINGLE LEVEL", "SMALLER MAPS", _open_outbreak.bind("fogbound"), accent)
 	level.name = "hog_level"
 	_entry("HOGPOCALYPSE NOW", "OPEN WORLD", _open_outbreak.bind("hogpocalypse"), accent).name = "hog_world"
-	_label(column, "Travel between Fogbound, Downtown and Bayou Butchery in one continuous world.", 16, BONE, true)
+	_entry("STOOGE CITY", "DOWNTOWN, FALLEN", _open_outbreak.bind("stooge_city"), accent).name = "hog_city"
+	_label(column, "Travel between Fogbound, Downtown and Bayou Butchery in one continuous world. Or go back to the big city, after the hogs did.", 16, BONE, true)
 	_gap(8)
 	_button(column, "BACK", func(): open("swarms"), 36, 17)
 	level.grab_focus()
+
+# The two worlds you explore list their own rooms; the single levels share one list.
+func _hog_list(id: String) -> String: return id if id in ["hogpocalypse", "stooge_city"] else ""
 
 func _open_outbreak(id: String) -> void:
 	zombie_map_id = id
@@ -1972,6 +2040,17 @@ func _singleplayer_arena() -> void:
 		game.mp.configure(game.mp.teams_mode, 3, game.mp.skill)
 	game._choose_arena(_remembered(false))
 
+# Alone on a platformer or in the open world: its own setup page, with your fighter and ENTER WORLD.
+func _singleplayer_world() -> void:
+	if game.mp.connected():
+		game.mp.leave()
+	game._choose_arena(_remembered(true))
+
+func _singleplayer_city() -> void:
+	if game.mp.connected():
+		game.mp.leave()
+	game._choose_arena(MapCatalog.METRO)
+
 const ParkRules = preload("res://jurassic/rules.gd")
 
 func _shown_look() -> Array:
@@ -1992,7 +2071,12 @@ func _grapple_option(host: bool, destination := "play") -> void:
 # rows under it can come and go (vehicles, weather) without the arrows moving under the pointer.
 func _map_picker(index: int, host: bool) -> void:
 	var world := is_world(index)
-	var maps := maps_of(world)
+	var maps := maps_like(index)
+	# There is one open world to enter, so nothing to step through.
+	if world and maps.size() < 2:
+		_card(column, "map_card", index, kind_of(index), map_info(index).name, map_info(index).about, func(): pass, 106).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		(column.get_node("map_card") as Button).focus_mode = Control.FOCUS_NONE
+		return
 	var pick := HBoxContainer.new()
 	pick.add_theme_constant_override("separation", 4)
 	column.add_child(pick)
@@ -2001,7 +2085,7 @@ func _map_picker(index: int, host: bool) -> void:
 	back.custom_minimum_size.x = 40
 	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.disabled = not host or maps.size() < 2
-	var card := _card(pick, "map_card", index, "%s  •  %d OF %d" % [kind_name(world), maps.find(index) + 1, maps.size()],
+	var card := _card(pick, "map_card", index, "%s  •  %d OF %d" % [kind_of(index), maps.find(index) + 1, maps.size()],
 		map_info(index).name, map_info(index).about, func(): pass, 106)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2018,9 +2102,12 @@ func _outbreak_picker(locked: bool) -> void:
 	if zombie_map_id == "hogpocalypse":
 		_label(column, "HOGPOCALYPSE NOW   /   OPEN WORLD", 17, ACID)
 		return
+	if zombie_map_id == "stooge_city":
+		_label(column, "STOOGE CITY   /   DOWNTOWN, FALLEN", 17, ACID)
+		return
 	var ids := ["fogbound", "bayou_butchery"]
 	for id in maps.enabled_ids():
-		if id != "hogpocalypse" and not id in ids: ids.append(id)
+		if not id in ["hogpocalypse", "stooge_city"] and not id in ids: ids.append(id)
 	var index: int = maps.provider_for(zombie_map_id).catalog_index
 	_choice("outbreak", "MAP", MapCatalog.NAMES[index], func(step):
 		zombie_map_id = ids[posmod(ids.find(zombie_map_id) + step, ids.size())]
@@ -2047,7 +2134,7 @@ func _zombie_page() -> void:
 		game.settings.zombie_dread=posmod(game.settings.zombie_dread+step,3)
 		game.settings.save()
 		open(page))
-	_label(column, ("Explore at your own pace. Check [%s] for supplies and stations. Cleared streets stay clear." if zombie_map_id == "hogpocalypse" else "Ammo runs dry. Resupply between waves. Check the map [%s] for errands and help fallen teammates.") % game.settings.key_name("map"), 16, BONE, true)
+	_label(column, ("Explore at your own pace. Check [%s] for supplies and stations. Cleared streets stay clear." if zombie_map_id in ["hogpocalypse", "stooge_city"] else "Ammo runs dry. Resupply between waves. Check the map [%s] for errands and help fallen teammates.") % game.settings.key_name("map"), 16, BONE, true)
 	_primary("ENTER OUTBREAK",func(): game.zombie.start(zombie_map_id)).name="enter_outbreak"
 	_button(column,"LEAVE ROOM" if mp.connected() else "BACK",func():
 		var was_room: bool = mp.connected()
@@ -2076,10 +2163,10 @@ func _play_page() -> void:
 	var accent := kind_color(world)
 	if mp.connected():
 		_title("ROOM " + mp.room.to_upper(), 34, "%d %s HERE  •  %s" % [mp.player_count(), "PLAYER" if mp.player_count() == 1 else "PLAYERS", "YOU HOST" if host else "THE HOST SETS THE MATCH"], accent)
-		_label(column, "%s  •  UP TO %d PLAYERS" % ["FREE ROAM" if world else "MULTIPLAYER ARENA", 6], 15, accent.lightened(0.2), true)
+		_label(column, "%s  •  UP TO %d PLAYERS" % [kind_of(index) if world else "MULTIPLAYER ARENA", 6], 15, accent.lightened(0.2), true)
 	else:
-		_title("OPEN WORLD" if world else "ARENA", 40,
-			"No finish line. Climb, grapple, glide and see how far it goes." if world else "", accent)
+		_title(kind_of(index), 40, "" if not world else "Walk it, drive it, ride the trains." if index == MapCatalog.METRO
+			else "Climb to the moon or fall into Hell. Grapple, glide, see how far it goes.", accent)
 	if not note.is_empty(): _label(column, note, 16, ARENA)
 	var apply := func(teams: bool, count: int, level: int):
 		mp.configure(teams, count, level)
@@ -2099,7 +2186,7 @@ func _play_page() -> void:
 				game.settings.save()
 				open("play"), true, mp.TEAM_COLORS[mp.my_team])
 	if world:
-		_label(column, "OPEN-WORLD CREATURES.%s" % ("" if mp.connected() else "  Bring friends through Multiplayer."), 14, DIM)
+		_label(column, "NO FINISH LINE.%s" % ("" if mp.connected() else "  Bring friends through ONLINE."), 14, DIM)
 	elif survival:
 		_label(column, ParkRules.objective(), 17, BONE, true)
 		_label(column, "COOPERATIVE    /    NO BOTS    /    VEHICLES " + ("ON" if mp.vehicles_on else "OFF"), 14, DIM, true)
@@ -2215,11 +2302,12 @@ func _coop_play_page() -> void:
 		open("main"), 34, 17)
 
 func _multiplayer_page() -> void:
-	var roam: bool = mp_kind == "roam"
+	var city: bool = mp_kind == "city"
+	var roam: bool = mp_kind == "roam" or city
 	var cooping: bool = mp_kind == "coop"
 	var racing: bool = mp_kind == "race"
-	_title("RACING" if racing else "ZOMBIE HOGPOCALYPSE" if mp_kind=="zombie" else "INVASION" if cooping else ("FREE ROAM" if roam else "MULTIPLAYER ARENA"), 40,
-		"Race with friends. Up to 6 players, plus computer racers." if racing else "Survive the waves together. Up to 6 players." if cooping else "Explore the county together. Up to 6 players." if mp_kind == "zombie" and zombie_map_id == "hogpocalypse" else "Hold out against the dead together. Up to 6 players." if mp_kind == "zombie" else ("The city, together. Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players."),
+	_title("RACING" if racing else "ZOMBIE HOGPOCALYPSE" if mp_kind=="zombie" else "INVASION" if cooping else ("OPEN WORLD" if city else "PLATFORMER" if roam else "MULTIPLAYER ARENA"), 40,
+		"Race with friends. Up to 6 players, plus computer racers." if racing else "Survive the waves together. Up to 6 players." if cooping else "Explore the county together. Up to 6 players." if mp_kind == "zombie" and zombie_map_id == "hogpocalypse" else "Hold out against the dead together. Up to 6 players." if mp_kind == "zombie" else (("The city, together." if city else "Up and Down Forever, together.") + " Teams or free for all. Up to 6 players." if roam else "Friends and bots, in teams or free for all. Up to 6 players."),
 		ACID if cooping else kind_color(roam))
 	if not game.mp.problem.is_empty():
 		_label(column, game.mp.problem, 16, ARENA, true)
@@ -2253,8 +2341,10 @@ func _multiplayer_page() -> void:
 		if not InvasionDirector.MAPS.has(new_map):
 			new_map = InvasionDirector.MAPS.keys()[0]
 	else:
-		if new_map < 0 or new_map >= JOURNEY or is_world(new_map) != roam:
+		if new_map < 0 or new_map == JOURNEY or is_world(new_map) != roam:
 			new_map = _remembered(roam)
+		if city: new_map = MapCatalog.METRO
+		elif new_map == MapCatalog.METRO: new_map = _remembered(true)
 	var world := roam
 	_label(column, "IF YOU ARE MAKING IT, IT PLAYS", 13, DIM, true)
 	if racing:
@@ -2267,10 +2357,12 @@ func _multiplayer_page() -> void:
 		_choice("new_map", "MAP", map_info(new_map).name, func(step):
 			new_map = _step_inv_map(new_map, step)
 			open("multiplayer"), true, ACID.lightened(0.3))
+	elif maps_like(new_map).size() == 1:      # one world of its kind: named, with nothing to step through
+		_label(column, map_info(new_map).name, 22, kind_color(world).lightened(0.3), true).name = "only_map"
 	else:
 		_choice("new_map", "WORLD" if world else "ARENA", map_info(new_map).name, func(step):
 			new_map = _step_map(new_map, step)
-			open("multiplayer"), maps_of(world).size() > 1, kind_color(world).lightened(0.3))
+			open("multiplayer"), maps_like(new_map).size() > 1, kind_color(world).lightened(0.3))
 	_gap(4)
 	_primary("GO", func(): _join(room_input.text))
 	_button(column, "BACK", func():
@@ -2335,12 +2427,12 @@ func show_rooms(rooms) -> void:
 			# This entry's own kind of room only, and never a Journey.
 			var kind := int(entry.get("arena", -1))
 			if int(entry.get("cv", MapCatalog.VERSION)) != MapCatalog.VERSION: continue
-			if kind >= 0 and (is_world(kind) != (mp_kind == "roam") or kind >= JOURNEY):
+			if kind >= 0 and mp_kind != "zombie" and (is_world(kind) != (mp_kind in ["roam", "city"]) or (kind == MapCatalog.METRO) != (mp_kind == "city") or kind == JOURNEY):
 				continue
 			# Invasion co-op rooms are their own list, and stay out of the arena and roam lists.
 			var outbreak := str(entry.get("zm", ""))
 			if (outbreak != "") != (mp_kind == "zombie"): continue
-			if mp_kind == "zombie" and (outbreak == "hogpocalypse") != (zombie_map_id == "hogpocalypse"): continue
+			if mp_kind == "zombie" and _hog_list(outbreak) != _hog_list(zombie_map_id): continue
 			if (int(entry.get("iv", 0)) == 2) != (mp_kind == "race"):
 				continue
 			var room_coop := int(entry.get("iv", 0)) == 1

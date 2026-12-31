@@ -6,6 +6,7 @@ extends "res://yard_kit.gd"
 
 # What a front looks like, and the width of one bay: a wall is stretched to a whole number of them.
 const Places := preload("res://vault/kickflip_places.gd")
+const Leaves := preload("res://vault/leaves.gd")
 
 const FLATS := 0
 const BRICK := 1
@@ -67,7 +68,7 @@ func setup(site, models, people) -> void:
 	ground.set_shader_parameter("walk_tex", load("res://art/tex/walk.jpg"))
 	neon = ShaderMaterial.new()
 	neon.shader = load("res://vault/city_neon.gdshader")
-	skins = {"wall": wall, "ground": ground}
+	skins = {"wall": wall, "ground": ground, "leaves": Leaves.look()}
 	mats.glow = neon
 	mats.paint.metallic = 0.0
 	# Clean cast concrete and painted steel, in place of the yards' boarded and rusted ones.
@@ -505,46 +506,39 @@ func planter(x0: float, x1: float, z0: float, z1: float, y := 0.0) -> void:
 		var f := (i + 0.5) / maxi(2, int(long / 0.9))
 		var p := Vector3(lerpf(x0 + 0.4, x1 - 0.4, f if x1 - x0 >= z1 - z0 else 0.5), y + 0.5, lerpf(z0 + 0.4, z1 - 0.4, f if z1 - z0 > x1 - x0 else 0.5))
 		var green := Color(0.16, 0.36, 0.18).lerp(Color(0.30, 0.46, 0.20), rng.randf())
-		drum("paint", p, 0.34, 0.12, rng.randf_range(0.45, 0.8), green, false, 6)
+		var high := rng.randf_range(0.45, 0.8)
+		Leaves.clump(_sheet("leaves", frame * p), frame * p, high * 1.05, green, frame * p, high, 14, true)
 		if i % 3 == 1:
-			drum("paint", p + Vector3.UP * 0.5, 0.2, 0.08, 0.14, [Color(0.85, 0.25, 0.45), Color(0.92, 0.72, 0.25), Color(0.75, 0.55, 0.85)][i % 3], false, 5)
+			for q in 5:
+				var turn := q * 1.257 + p.x
+				Leaves.clump(_sheet("leaves", frame * p), frame * (p + Vector3(cos(turn) * 0.16, high * 0.75 + 0.05 * (q % 2), sin(turn) * 0.16)), 0.13, [Color(0.85, 0.25, 0.45), Color(0.92, 0.72, 0.25), Color(0.75, 0.55, 0.85)][(i / 3 + int(absf(p.x))) % 3] * 1.3, frame * (p + Vector3.UP * high * 0.6), 0.3, 5)
 	Props.end(mark, "planter")
 
-# A lump of leaves: a ball with its surface pushed about, darker underneath.
-func _clump(centre: Vector3, r: float, col: Color) -> void:
-	var middle := frame * centre
-	var bag := _bag("leaf", middle)
-	var rows: Array = []
-	for i in 5:
-		var ring := PackedVector3Array()
-		var up := PI * (i + 0.35) / 4.7
-		for j in 8:
-			var a := TAU * (j + 0.5 * (i % 2)) / 8.0
-			ring.append(middle + Vector3(sin(up) * cos(a), cos(up) * 0.82, sin(up) * sin(a)) * r * rng.randf_range(0.82, 1.16))
-		rows.append(ring)
-	var top := middle + Vector3.UP * r * 0.9
-	for j in 8:
-		var n := (j + 1) % 8
-		_tri(bag, top, rows[0][j], rows[0][n], col * 1.25, middle)
-		for i in 4:
-			var shade := col * lerpf(1.2, 0.55, i / 3.0) * rng.randf_range(0.9, 1.1)
-			_tri(bag, rows[i][j], rows[i][n], rows[i + 1][j], shade, middle)
-			_tri(bag, rows[i][n], rows[i + 1][n], rows[i + 1][j], shade * 0.94, middle)
+# A clump of leaves (vault/leaves.gd). The dice are thrown as often as when it was a faceted ball, so
+# everything built after a tree stands where it always did.
+func _clump(centre: Vector3, r: float, col: Color, heart := Vector3.INF, crown := 0.0, cards := 14, throws := 72) -> void:
+	if heart == Vector3.INF:      # a clump by itself
+		heart = centre
+		crown = r * 1.4
+	for i in throws: rng.randf()
+	Leaves.clump(_sheet("leaves", frame * heart), frame * centre, r, col, frame * heart, crown, cards)
 
 func tree(where: Vector3, size := 1.0, green := Color(0.17, 0.35, 0.17)) -> void:
 	var mark := Props.begin(self)
 	var tall := 2.5 * size
 	var bark := Color(0.27, 0.20, 0.16)
 	var lean := Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
-	drum("paint", where, 0.26 * size, 0.17 * size, 0.5, bark, false, 7)
-	tube("paint", where, where + Vector3.UP * tall + lean, 0.16 * size, bark, true, 7)
+	var heart := where + lean + Vector3.UP * (tall * 1.2 + 0.55 * size)
+	drum("paint", where, 0.27 * size, 0.17 * size, 0.5, bark, false, 9)
+	tube("paint", where, where + Vector3.UP * tall + lean, 0.14 * size, bark, true, 9)
+	tube("paint", where + Vector3.UP * tall * 0.95 + lean, heart + Vector3.UP * 0.9 * size, 0.08 * size, bark, false, 6)
 	for i in 5:
 		var a := TAU * i / 5.0 + rng.randf() * 0.8
 		var out := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.9, 1.35) * size
 		var tip := where + lean + out + Vector3.UP * (tall * 1.2 + rng.randf_range(-0.2, 0.5) * size)
-		tube("paint", where + lean * 0.8 + Vector3.UP * tall * 0.8, tip, 0.07 * size, bark, false, 5)
-		_clump(tip, rng.randf_range(0.85, 1.15) * size, green * rng.randf_range(0.85, 1.15))
-	_clump(where + lean + Vector3.UP * (tall * 1.2 + 1.0 * size), 1.25 * size, green)
+		tube("paint", where + lean * 0.8 + Vector3.UP * tall * 0.8, tip, 0.06 * size, bark, false, 6)
+		_clump(tip, rng.randf_range(0.85, 1.15) * size, green * rng.randf_range(0.85, 1.15), heart, 2.1 * size, 26)
+	_clump(where + lean + Vector3.UP * (tall * 1.2 + 1.0 * size), 1.25 * size, green, heart, 2.1 * size, 32)
 	Props.end(mark, "tree")
 
 # A hall you go into: walls drawn on both faces, a roof, a ceiling. Each gap is [side, middle, half

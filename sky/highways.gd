@@ -5,6 +5,8 @@ extends RefCounted
 # everyone in a room sees the same ones, and the same ones can run you over.
 
 const Batch = preload("res://sky/batch.gd")
+const Autos = preload("res://sky/autos.gd")
+const RoadDress = preload("res://sky/road_dress.gd")
 
 const WIDTH := 15.0
 const THICK := 1.4
@@ -16,8 +18,7 @@ const CAR_GAP := 80.0           # about this far between cars in a lane
 const PYLON_EVERY := 150.0
 const STATIONS := 110           # points round each loop
 const CLEAR := 3.0              # towers keep this far from the edge of the deck
-const PALETTE := [Color(0.95, 0.16, 0.12), Color(1.0, 0.72, 0.1), Color(0.1, 0.72, 1.0),
-	Color(0.92, 0.92, 0.88), Color(0.62, 0.2, 0.95), Color(0.15, 0.9, 0.45)]
+const LAMP_GAP := 27.0          # about this far between lamps; each loop has a whole number of them
 
 # Tarmac and lane lines come from where on the deck a point is (UV.x along it, UV.y across),
 # so there is no loose paint geometry to flicker against the road.
@@ -26,42 +27,119 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform vec3 tint = vec3(1.0);
 uniform float migration = 0.0;
+uniform float lamp_gap = 27.0;
+uniform vec3 lamp : source_color;
+uniform vec3 belly : source_color;
+uniform vec3 second : source_color;
 uniform sampler2D aggregate : filter_linear_mipmap, repeat_enable;
+uniform sampler2D stone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 facing;
 varying vec2 where;
 void vertex() {
 	facing = NORMAL;
 	where = UV;
 }
+float line(float d, float w) { float f = fwidth(d) + 0.0001; return 1.0 - smoothstep(w, w + f * 1.5, abs(d)); }
 void fragment() {
 	float up = step(0.9, facing.y);
-	float crossroad = abs(where.y);
-	float near_weight = 1.0 - smoothstep(45.0, 185.0, length(VERTEX));
-	float grit = texture(aggregate, where * 0.45).r;
-	float stain = texture(aggregate, where * vec2(0.024, 0.14)).r;
-	float wear = clamp(stain * 0.65 + grit * 0.35, 0.0, 1.0);
-	float dash = step(fract(where.x / 9.0), 0.5);
-	float lane = (1.0 - smoothstep(0.085, 0.12, abs(crossroad - 4.1))) * dash;
-	float edge = 1.0 - smoothstep(0.11, 0.16, abs(crossroad - 6.7));
-	float median = 1.0 - smoothstep(0.07, 0.11, abs(crossroad - 0.82));
-	float paint = max(max(lane, edge), median) * up * (0.48 + 0.52 * smoothstep(0.25, 0.55, wear));
-	// Paired wheel paths follow each lane around the loop. Water sits in the
-	// polished strips, with dust and contact shadow against the concrete.
-	float offset = min(abs(crossroad - 5.4), abs(crossroad - 2.8));
-	float rubber = (1.0 - smoothstep(0.08, 0.36, abs(offset - 0.75 + (stain - 0.5) * 0.2))) * up;
-	float gutter = (1.0 - smoothstep(0.4, 1.25, crossroad)) + smoothstep(6.35, 7.0, crossroad);
-	float joint = (1.0 - smoothstep(0.035, 0.115, abs(fract(where.x / 27.0) - 0.5) * 27.0)) * near_weight;
-	vec3 tarmac = vec3(0.085, 0.089, 0.099) * (0.34 + grit * 0.75 + stain * 0.64);
-	tarmac *= 1.0 - rubber * 0.34 - gutter * 0.45 * up;
-	vec3 stripe = mix(vec3(0.71, 0.70, 0.64), vec3(0.93, 0.55, 0.12), median);
-	ALBEDO = mix(tarmac, stripe, paint) * (1.0 - joint * 0.75) * tint;
-	float verge = smoothstep(4.5,7.2,abs(where.y)+sin(where.x*0.4)*0.58+wear);
-	float tracks = abs(sin(where.y*1.3+sin(where.x*0.14)*0.4));
-	vec3 soil = mix(vec3(0.18,0.082,0.032),vec3(0.37,0.21,0.086),wear*0.46+tracks*0.43);
-	ALBEDO = mix(ALBEDO,mix(soil,vec3(0.066,0.19,0.023),verge),migration);
-	ROUGHNESS = mix(0.91 - rubber * 0.29 - paint * 0.15, 0.92, migration);
-	NORMAL = normalize(NORMAL - vec3(dFdx(grit), dFdy(grit), 0.0) * near_weight * up * 0.36);
-	EMISSION = stripe * paint * 0.12 * tint * (1.0-migration);
+	float across = abs(where.y);
+	float far = length(VERTEX);
+	if (facing.y < -0.5) {
+		// From underneath: coffers between the ribs, each with a flower in it.
+		vec2 c = vec2(fract(where.x / 4.5) - 0.5, fract(where.y / 3.75) - 0.5);
+		float edge = max(abs(c.x), abs(c.y));
+		float a = atan(c.x, c.y);
+		float flower = length(c) - 0.26 - 0.1 * cos(a * 6.0);
+		vec3 col = mix(belly * 0.75, belly * 0.4, smoothstep(0.40, 0.43, edge));
+		col = mix(col, second, 1.0 - smoothstep(0.0, 0.02 + fwidth(flower), flower));
+		ALBEDO = col * tint;
+		EMISSION = lamp * (1.0 - smoothstep(0.06, 0.09, length(c))) * 0.7 * tint;
+		ROUGHNESS = 0.9;
+	} else {
+		float stain = texture(aggregate, where * vec2(0.024, 0.14)).r;
+		float grit = texture(aggregate, where * 0.45).r;
+		vec3 tar = texture(stone, where * 0.24).rgb;
+		// A second, larger look at the same stone, so it does not repeat down the road.
+		tar = mix(tar, texture(stone, where * 0.071 + 0.37).rgb, 0.4);
+		float wear = clamp(stain * 0.65 + grit * 0.35, 0.0, 1.0);
+		float dash = step(fract(where.x / 9.0), 0.42);
+		float lane = line(across - 4.1, 0.075) * dash;
+		float edge = line(across - 6.62, 0.08);
+		float median = max(line(across - 0.98, 0.05), line(across - 1.22, 0.05));
+		float worn = 0.5 + 0.5 * smoothstep(0.22, 0.5, wear);
+		// Arrows, one to a lane, every hundred metres or so, pointing the way it runs.
+		vec2 q = vec2(mod(where.x, 108.0) - 54.0, abs(across - 4.1) - 1.3);
+		if (where.y < 0.0) q.x = -q.x;
+		float shaft = step(abs(q.y), 0.09) * step(abs(q.x + 0.8), 1.4);
+		float head = step(abs(q.y), (2.2 - q.x) * 0.26) * step(0.6, q.x) * step(q.x, 2.2);
+		float arrow = max(shaft, head);
+		// Cat's eyes on the lane line, awake when somebody looks along them.
+		float eye = (1.0 - smoothstep(0.05, 0.10, length(vec2((fract(where.x / 9.0 + 0.29) - 0.5) * 9.0, across - 4.1))));
+		float paint = max(max(max(lane, edge), median), arrow) * up * worn;
+		float offset = min(abs(across - 5.4), abs(across - 2.8));
+		float rubber = (1.0 - smoothstep(0.08, 0.42, abs(offset - 0.75 + (stain - 0.5) * 0.2))) * up;
+		float gutter = (1.0 - smoothstep(0.4, 1.0, across)) + smoothstep(6.6, 7.2, across);
+		float near = 1.0 - smoothstep(45.0, 185.0, far);
+		float joint = (1.0 - smoothstep(0.03, 0.08, abs(fract(where.x / 27.0) - 0.5) * 27.0)) * near;
+		// Tar run into the cracks.
+		float crack = (1.0 - smoothstep(0.0, 0.035, abs(texture(aggregate, where * vec2(0.021, 0.047) + 0.3).r - 0.5))) * near * step(0.52, stain);
+		vec3 tarmac = tar * vec3(0.36, 0.37, 0.42) * (0.62 + stain * 0.7);
+		tarmac *= (1.0 - rubber * 0.32) * (1.0 - gutter * 0.4 * up) * (1.0 - crack * 0.6);
+		vec3 stripe = mix(vec3(0.80, 0.79, 0.74), vec3(0.96, 0.58, 0.10), median);
+		vec3 col = mix(tarmac, stripe, paint * 0.9) * (1.0 - joint * 0.7);
+		// The light each lamp lays on it.
+		float s = (fract(where.x / lamp_gap) - 0.5) * lamp_gap;
+		float pool = exp(-(s * s / 46.0 + (across - 3.6) * (across - 3.6) / 11.0)) * up;
+		float verge = smoothstep(4.5, 7.2, across + sin(where.x * 0.4) * 0.58 + wear);
+		float tracks = abs(sin(where.y * 1.3 + sin(where.x * 0.14) * 0.4));
+		vec3 soil = mix(vec3(0.18, 0.082, 0.032), vec3(0.37, 0.21, 0.086), wear * 0.46 + tracks * 0.43);
+		col = mix(col, mix(soil, vec3(0.066, 0.19, 0.023), verge), migration);
+		ALBEDO = col * tint;
+		vec3 bump = texture(relief, where * 0.24).xyz * 2.0 - 1.0;
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(bump.x, 0.0, bump.y, 0.0)).xyz * near * up * 0.55);
+		ROUGHNESS = mix(0.78 - rubber * 0.3 - paint * 0.2, 0.95, migration);
+		EMISSION = (col * 1.5 + 0.02) * lamp * pool * 1.05 + (stripe * paint * 0.08 + lamp * eye * up * 0.9) * (1.0 - migration);
+	}
+}
+"""
+
+# The walls along it: panels with a row of petals on them, a coping, and a seam of light at the foot.
+const WALL_CODE := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 tint = vec3(1.0);
+uniform vec3 base : source_color;
+uniform vec3 second : source_color;
+uniform vec3 trim : source_color;
+uniform vec3 lamp : source_color;
+uniform sampler2D aggregate : filter_linear_mipmap, repeat_enable;
+varying vec3 facing;
+varying vec2 where;
+void vertex() { facing = NORMAL; where = UV; }
+void fragment() {
+	float grit = texture(aggregate, where * vec2(0.3, 0.5)).r * 0.5 + texture(aggregate, where * vec2(0.03, 0.2)).r * 0.5;
+	float tone = 0.62 + 0.66 * grit;
+	vec3 col = trim * 0.85;
+	float lit = 0.0;
+	if (abs(facing.y) < 0.5) {
+		float v = (where.y - 0.7) / 1.1;
+		float u = abs(fract(where.x / 1.5) * 2.0 - 1.0);
+		float leaf = (1.0 - (v - 0.18) / 0.62) - pow(u, 1.7);
+		float inside = step(0.18, v) * step(v, 0.80);
+		float f = fwidth(leaf) + 0.001;
+		col = base;
+		col = mix(col, second, smoothstep(0.0, f * 1.5, leaf) * inside);
+		col = mix(col, trim, (1.0 - smoothstep(0.04, 0.04 + f, abs(leaf - 0.4))) * inside);
+		col = mix(col, trim, step(0.84, v));
+		// A pier every fourth petal.
+		col = mix(col, trim * 0.8, step(abs(fract(where.x / 6.0) - 0.5) * 6.0, 0.16));
+		lit = step(0.06, v) * step(v, 0.13);
+		tone *= mix(0.6, 1.0, smoothstep(0.0, 0.45, v));
+	}
+	ALBEDO = col * tone * tint;
+	EMISSION = lamp * lit * 0.85 * tint;
+	ROUGHNESS = 0.85;
 }
 """
 
@@ -162,19 +240,17 @@ var world
 var cars: Array = []            # per loop: every car, {lane, offset, pace, forward, mm, i, pos}
 static var aggregate: ImageTexture
 var road_material: ShaderMaterial
+var road_materials: Array = []   # the tarmac and the walls of every loop
 var clock := 0.0
 var cooldown := 0.0
-var verges: MultiMeshInstance3D
+var verges: Node3D               # the long grass a Jungle grows along the walls
 var herd := false                # the Jungle look has turned the traffic into animals
 var animal_meshes: Array = []    # 0 boar, 1 deer, 2 ox
+var gallop := false              # the herd bounds along (a world that brings its own animals)
 
 func build(owner_world) -> void:
 	world = owner_world
 	_make_loops()
-	var shader := Shader.new()
-	shader.code = ROAD_CODE
-	road_material = ShaderMaterial.new()
-	road_material.shader = shader
 	if not aggregate:
 		var noise := FastNoiseLite.new()
 		noise.seed = 433
@@ -183,27 +259,47 @@ func build(owner_world) -> void:
 		var grain := noise.get_seamless_image(128, 128)
 		grain.generate_mipmaps()
 		aggregate = ImageTexture.create_from_image(grain)
-	road_material.set_shader_parameter("aggregate", aggregate)
-	var wall: StandardMaterial3D = world.matte(world.concrete.albedo_color)
-	wall.albedo_texture = Batch.grain()
-	wall.uv1_triplanar = true
-	wall.uv1_world_triplanar = true
-	wall.uv1_scale = Vector3.ONE * 0.125
-	if world.has_method("_note_tint"):
-		world._note_tint(wall)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90210
 	for r in loops.size():
-		_build_road(loops[r], r, wall)
+		var theme := _theme(r)
+		var gap: float = float(loops[r].total) / roundf(float(loops[r].total) / LAMP_GAP)
+		var tarmac := _surface(ROAD_CODE, theme)
+		tarmac.set_shader_parameter("lamp_gap", gap)
+		tarmac.set_shader_parameter("stone", load("res://art/surface/asphalt_02_a.jpg"))
+		tarmac.set_shader_parameter("relief", load("res://art/surface/asphalt_02_n.jpg"))
+		if r == 0: road_material = tarmac
+		_build_road(loops[r], r, tarmac, _surface(WALL_CODE, theme))
 		cars.append(_build_traffic(loops[r], rng))
+		RoadDress.new().build(world, loops[r], r, theme, gap, bays.any(func(b): return b[0] == r))
 	_build_verges()
+
+# What a road is made of. A world can give each loop its own (road_theme).
+func _theme(index: int) -> Dictionary:
+	if world.has_method("road_theme"): return world.road_theme(index)
+	return [{"base": Color("3b4660"), "second": Color("a8506a"), "trim": Color("dccba6"), "light": Color("ffc88a"), "leaf": [Color("3f7a48"), Color("6a9a4a"), Color("e88aa8")],
+			"signs": ["THE MOON\nSTRAIGHT UP", "CITY\nALL LANES", "HELL\nEXIT BELOW", "HOME ROOF\nYOU KNOW THE WAY"]},
+		{"base": Color("4a3a5c"), "second": Color("3f8a8c"), "trim": Color("e6d2b8"), "light": Color("9fe0ff"), "leaf": [Color("2f6a5a"), Color("b06ad0"), Color("4a8a6a")],
+			"signs": ["RING ROAD\nAGAIN", "NO STOPPING\nTHERE IS NO REASON TO", "ORBIT\nKEEP CLIMBING", "SKY HARBOUR\nNEXT LEFT"]}][index % 2]
+
+static var _codes := {}
+func _surface(code: String, theme: Dictionary) -> ShaderMaterial:
+	if not _codes.has(code):
+		var shader := Shader.new()
+		shader.code = code
+		_codes[code] = shader
+	var made := ShaderMaterial.new()
+	made.shader = _codes[code]
+	made.set_shader_parameter("aggregate", aggregate)
+	for pair in [["base", "base"], ["belly", "base"], ["second", "second"], ["trim", "trim"], ["lamp", "light"]]:
+		made.set_shader_parameter(pair[0], theme[pair[1]])
+	road_materials.append(made)
+	return made
 
 func _build_verges() -> void:
 	var grass := MultiMesh.new()
 	grass.transform_format = MultiMesh.TRANSFORM_3D
-	var blade := PrismMesh.new()
-	blade.material = world.matte(Color("57853a"))
-	grass.mesh = blade
+	grass.mesh = RoadDress.grass()
 	grass.instance_count = loops.size()*800
 	var index := 0
 	for loop in loops:
@@ -213,13 +309,19 @@ func _build_verges() -> void:
 				var at: Vector2 = mark.at+mark.side*side*7.28
 				var size := 1.6+sin(i*1.72)*0.68
 				var rot := Basis(Vector3.UP,atan2(-mark.dir.y,mark.dir.x))*Basis(Vector3.RIGHT,side*0.32)
-				grass.set_instance_transform(index,Transform3D(rot*Basis.from_scale(Vector3(3.8,size,0.7)),Vector3(at.x,loop.y+size*0.45,at.y)))
+				grass.set_instance_transform(index,Transform3D(rot*Basis.from_scale(Vector3(2.2,size,1.1)),Vector3(at.x,loop.y+THICK*0.5,at.y)))
 				index+=1
-	verges = MultiMeshInstance3D.new()
-	verges.multimesh = grass
+	var shown := MultiMeshInstance3D.new()
+	shown.multimesh = grass
+	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Hidden inside a holder of its own: the worlds show and hide their direct children as you move.
+	var holder := Node3D.new()
+	holder.set_meta("whole", true)
+	world.add_child(holder)
+	verges = Node3D.new()
 	verges.visible = false
-	verges.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(verges)
+	verges.add_child(shown)
+	holder.add_child(verges)
 
 # One station's cross-section point in the world.
 static func _at(loop: Dictionary, k: int, across: float, up: float) -> Vector3:
@@ -253,7 +355,7 @@ static func _beam(tool: SurfaceTool, loop: Dictionary, k: int, s0: float, s1: fl
 		_quad(tool, _at(loop, k, across0, y0), _at(loop, j, across0, y0), _at(loop, j, across1, y0), _at(loop, k, across1, y0), -up,
 			[Vector2(s0, across0), Vector2(s1, across0), Vector2(s1, across1), Vector2(s0, across1)])
 
-func _build_road(loop: Dictionary, index: int, wall_material: Material) -> void:
+func _build_road(loop: Dictionary, index: int, tarmac: Material, wall_material: Material) -> void:
 	var deck := SurfaceTool.new()
 	deck.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var walls := SurfaceTool.new()
@@ -315,7 +417,7 @@ func _build_road(loop: Dictionary, index: int, wall_material: Material) -> void:
 	var mesh := ArrayMesh.new()
 	deck.commit(mesh)
 	walls.commit(mesh)
-	mesh.surface_set_material(0, road_material)
+	mesh.surface_set_material(0, tarmac)
 	mesh.surface_set_material(1, wall_material)
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
@@ -324,6 +426,7 @@ func _build_road(loop: Dictionary, index: int, wall_material: Material) -> void:
 	visual.custom_aabb = AABB(Vector3(-1200, -10, -1200), Vector3(2400, 40, 2400))
 	body.add_child(visual)
 	world.add_child(body)
+	if world.has_method("floating_roads"): return   # the open world's roads stand on nothing
 	# Piers down to the ground, spaced far apart: strong shapes, not a forest of them.
 	var drop: float = float(loop.y) - THICK * 0.5
 	var s := PYLON_EVERY * 0.5
@@ -351,117 +454,46 @@ func _pier_ok(at: Vector2, index: int) -> bool:
 
 # ---------------------------------------------------------------- traffic
 
-# One car: a body (the colour of its batch), a dark cabin, white lamps in front, red behind.
-# kind 0 car, 1 lorry, 2 bus. Every one faces +x; the lamps are at its ends.
-func _car_mesh(body_material: Material, glass: Material, front: Material, back: Material, kind := 0, trailer: Material = null) -> ArrayMesh:
-	var mesh := ArrayMesh.new()
-	if kind != 0:
-		var shapes: Array
-		var mats: Array
-		if kind == 1:
-			shapes = [
-				[[Vector3(4.2, 1.55, 0), Vector3(2.7, 2.7, 2.5)]],
-				[[Vector3(5.52, 2.0, 0), Vector3(0.12, 1.0, 2.1)]],
-				[[Vector3(5.58, 0.95, -0.85), Vector3(0.12, 0.3, 0.5)], [Vector3(5.58, 0.95, 0.85), Vector3(0.12, 0.3, 0.5)]],
-				[[Vector3(-6.18, 0.95, -0.85), Vector3(0.12, 0.3, 0.5)], [Vector3(-6.18, 0.95, 0.85), Vector3(0.12, 0.3, 0.5)]],
-				[[Vector3(-1.5, 2.05, 0), Vector3(9.4, 3.1, 2.6)], [Vector3(-0.2, 0.55, 0), Vector3(11.6, 0.5, 2.2)]],
-			]
-			mats = [body_material, glass, front, back, trailer if trailer else body_material]
-		else:
-			shapes = [
-				[[Vector3(0, 1.85, 0), Vector3(10.8, 2.9, 2.5)]],
-				[[Vector3(0, 2.55, 0), Vector3(9.9, 0.85, 2.56)], [Vector3(5.42, 2.3, 0), Vector3(0.1, 1.3, 2.2)]],
-				[[Vector3(5.45, 0.8, -0.85), Vector3(0.12, 0.3, 0.5)], [Vector3(5.45, 0.8, 0.85), Vector3(0.12, 0.3, 0.5)]],
-				[[Vector3(-5.45, 0.8, -0.85), Vector3(0.12, 0.3, 0.5)], [Vector3(-5.45, 0.8, 0.85), Vector3(0.12, 0.3, 0.5)]],
-			]
-			mats = [body_material, glass, front, back]
-		for i in shapes.size():
-			var big := SurfaceTool.new()
-			big.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for box in shapes[i]:
-				_box(big, box[0], box[1])
-			big.generate_normals()
-			big.commit(mesh)
-			mesh.surface_set_material(i, mats[i])
-		return mesh
-	var parts := [
-		[[Vector3(0, 0.85, 0), Vector3(4.4, 0.9, 1.9)]],
-		[[Vector3(-0.35, 1.6, 0), Vector3(2.3, 0.65, 1.6)]],
-		[[Vector3(2.2, 0.9, -0.65), Vector3(0.12, 0.28, 0.5)], [Vector3(2.2, 0.9, 0.65), Vector3(0.12, 0.28, 0.5)]],
-		[[Vector3(-2.2, 0.9, -0.65), Vector3(0.12, 0.28, 0.5)], [Vector3(-2.2, 0.9, 0.65), Vector3(0.12, 0.28, 0.5)]],
-	]
-	var materials := [body_material, glass, front, back]
-	for i in parts.size():
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for box in parts[i]:
-			_box(tool, box[0], box[1])
-		tool.generate_normals()
-		tool.commit(mesh)
-		mesh.surface_set_material(i, materials[i])
-	return mesh
-
-static func _box(tool: SurfaceTool, centre: Vector3, size: Vector3) -> void:
-	var half := size * 0.5
-	tool.set_smooth_group(-1)
-	var corners: Array[Vector3] = []
-	for i in 8:
-		corners.append(centre + Vector3(half.x * (1.0 if i & 1 else -1.0), half.y * (1.0 if i & 2 else -1.0), half.z * (1.0 if i & 4 else -1.0)))
-	for face in [[0, 1, 3, 2], [4, 6, 7, 5], [0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6]]:
-		for t in [0, 1, 2, 0, 2, 3]:
-			tool.add_vertex(corners[face[t]])
-
-func _lit(colour: Color, strength: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = colour
-	material.emission_enabled = true
-	material.emission = colour
-	material.emission_energy_multiplier = strength
-	material.roughness = 0.5
-	return material
-
+# Every vehicle is one of Autos.LIST, all of a sort in one batch, each with its own paint.
 func _build_traffic(loop: Dictionary, rng: RandomNumberGenerator) -> Array:
-	var glass := _lit(Color(0.05, 0.08, 0.12), 0.2)
-	var front := _lit(Color(1.0, 0.92, 0.7), 2.0)
-	var back := _lit(Color(1.0, 0.1, 0.06), 2.0)
 	var batches: Array = []
 	var list: Array = []
 	var per_lane := maxi(4, roundi(float(loop.total) / CAR_GAP))
+	var counts: Array = []
+	counts.resize(Autos.LIST.size())
+	counts.fill(0)
 	for l in LANES.size():
 		for k in per_lane:
-			# Most are cars; about one in five is a lorry and one in eight a bus.
+			# Most are cars; about one in five is a truck and one in eight a bus.
 			var roll := rng.randf()
 			var kind := 0 if roll < 0.67 else (1 if roll < 0.87 else 2)
+			var look := Autos.pick(rng, kind)
 			list.append({"migration": (k - k % 4) * float(loop.total) / per_lane + (k % 4)*10.5 + l*4.5, "lane": LANES[l], "offset": (k + rng.randf_range(0.1, 0.9)) * float(loop.total) / per_lane,
-				"seg": 0, "pace": PACES[l], "forward": LANES[l] > 0.0, "colour": rng.randi() % PALETTE.size(), "pos": Vector3.ZERO,
-				"kind": kind, "half": [2.4, 6.3, 5.7][kind]})
-	var counts: Array = []
-	counts.resize(PALETTE.size() * 3)
-	counts.fill(0)
-	var trailer := _lit(Color(0.7, 0.72, 0.76), 0.2)
-	for car in list:
-		car.slot = car.kind * PALETTE.size() + car.colour
-		car.i = counts[car.slot]
-		counts[car.slot] += 1
+				"seg": 0, "pace": PACES[l], "forward": LANES[l] > 0.0, "colour": Autos.PAINTS[rng.randi() % Autos.PAINTS.size()], "pos": Vector3.ZERO,
+				"kind": kind, "look": look, "half": Autos.HALF[kind], "i": counts[look]})
+			counts[look] += 1
 	for c in counts.size():
 		if counts[c] == 0:
 			batches.append(null)
 			continue
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
-		many.mesh = _car_mesh(_lit(PALETTE[c % PALETTE.size()], 0.6), glass, front, back, c / PALETTE.size(), trailer)
+		many.use_colors = true          # white; without it this renderer hands the shader black
+		many.use_custom_data = true
+		many.mesh = Autos.mesh(c)
 		many.instance_count = counts[c]
 		var holder := MultiMeshInstance3D.new()
 		holder.multimesh = many
 		holder.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holder.custom_aabb = AABB(Vector3(-1200, 500, -1200), Vector3(2400, 120, 2400))
+		holder.custom_aabb = AABB(Vector3(-1200, float(loop.y) - 10.0, -1200), Vector3(2400, 30, 2400))
 		world.add_child(holder)
 		batches.append(many)
 	for car in list:
-		car.mm = batches[car.slot]
+		car.mm = batches[car.look]
 		# Remembered so the same instances can be turned into animals and back again.
-		car.mesh = (batches[car.slot] as MultiMesh).mesh
-		car.half = [2.4, 6.3, 5.7][int(car.kind)]
+		car.mesh = car.mm.mesh
+		car.mm.set_instance_color(car.i, Color.WHITE)
+		car.mm.set_instance_custom_data(car.i, Autos.custom(car.colour))
 	return list
 
 # ---------------------------------------------------------------- the stampede
@@ -539,6 +571,9 @@ func _dress_traffic(as_herd: bool) -> void:
 	herd = as_herd
 	if verges:
 		verges.visible = herd
+	if animal_meshes.is_empty() and world.has_method("herd_meshes"):
+		animal_meshes = world.herd_meshes()
+		gallop = true
 	if animal_meshes.is_empty():
 		for kind in 3:
 			animal_meshes.append(_animal_mesh(kind))
@@ -548,7 +583,7 @@ func _dress_traffic(as_herd: bool) -> void:
 			if many == null:
 				continue
 			many.mesh = animal_meshes[int(car.kind)] if as_herd else car.mesh
-			car.half = [2.8, 3.4, 3.8][int(car.kind)] if as_herd else [2.4, 6.3, 5.7][int(car.kind)]
+			car.half = [2.8, 3.4, 3.8][int(car.kind)] if as_herd else Autos.HALF[int(car.kind)]
 
 # ---------------------------------------------------------------- every frame
 
@@ -558,12 +593,12 @@ func update(delta: float, game) -> void:
 	# meshes change, so driving, hijacking and the bay are untouched.
 	if world:
 		var jungle: float = float(world.get("look_mix").x) if world.get("look_mix") != null else 0.0
-		road_material.set_shader_parameter("migration",jungle)
+		for made in road_materials: made.set_shader_parameter("migration", jungle)
 		if (jungle > (0.32 if herd else 0.44)) != herd:
 			_dress_traffic(jungle > 0.45)
 	if world and "tint_now" in world:
 		var tint: Color = world.tint_now
-		road_material.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+		for made in road_materials: made.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 	cooldown = maxf(0.0, cooldown - delta)
 	var feet := Vector3.INF
 	var playing: bool = game != null and game.player != null and game.game_state == "playing" and cooldown <= 0.0 and game.get("driving") == null
@@ -581,7 +616,7 @@ func update(delta: float, game) -> void:
 		var cum: PackedFloat32Array = loop.cum
 		var lpts: PackedVector2Array = loop.pts
 		var lnorms: PackedVector2Array = loop.norms
-		var deck_y: float = float(loop.y) + THICK * 0.5 - 0.4
+		var deck_y: float = float(loop.y) + THICK * 0.5
 		for car in cars[r]:
 			if float(car.get("gone", 0.0)) > 0.0:
 				car.gone = float(car.gone) - delta
@@ -607,7 +642,7 @@ func update(delta: float, game) -> void:
 			if not fwd:
 				dir = -dir
 			var ground: Vector2 = a + ab * t + side * float(car.lane)
-			var pos := Vector3(ground.x, deck_y, ground.y)
+			var pos := Vector3(ground.x, deck_y - (0.4 if herd else 0.0), ground.y)
 			car.pos = pos
 			car.dir = Vector3(dir.x, 0.0, dir.y)
 			# Timetabled traffic cannot brake, so where a drivable car stands in its lane it
@@ -616,6 +651,10 @@ func update(delta: float, game) -> void:
 			for body in drives:
 				if absf(body.y - pos.y) < 3.0 and Vector2(body.x - pos.x, body.z - pos.z).length() < float(car.half) + 3.0:
 					basis = basis.scaled(Vector3.ZERO)
+			if herd and gallop:
+				var beat: float = clock * (7.0 if int(car.kind) else 10.0) + car.i * 1.7
+				pos.y += absf(sin(beat)) * 0.55
+				basis = basis * Basis(Vector3.RIGHT, cos(beat) * 0.09)
 			(car.mm as MultiMesh).set_instance_transform(car.i, Transform3D(basis, pos))
 			var rel := Vector2(feet.x, feet.z) - ground
 			if near_deck and absf(rel.dot(dir)) < float(car.half) and absf(rel.dot(Vector2(-dir.y, dir.x))) < 2.0:
@@ -633,7 +672,7 @@ func take_near(at: Vector3, within: float, away_for: float) -> Dictionary:
 	if best.is_empty():
 		return {}
 	best.gone = away_for
-	return {"pos": best.pos, "dir": best.dir, "kind": best.kind, "colour": PALETTE[best.colour], "speed": SPEED * float(best.pace)}
+	return {"pos": best.pos, "dir": best.dir, "kind": best.kind, "colour": best.colour, "look": best.look, "speed": SPEED * float(best.pace)}
 
 # The prompt and the actual handoff must agree, including during Jungle.
 func near(at: Vector3, within: float) -> Dictionary:

@@ -390,3 +390,34 @@ static func _keep(node: Node) -> void:
 			kept[material.get_instance_id()] = material
 	for child in node.get_children(true):
 		_keep(child)
+
+# The first frame of a big world uploads all of it, and stands still for a second or more. So it is looked at
+# from the spots in `sky_world.views()` behind the loading screen, and is ready when you first see it.
+static func look(game) -> void:
+	var views: Array = game.sky_world.views()
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	var cover := ColorRect.new()
+	cover.color = Color(0.025, 0.022, 0.02)
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(cover)
+	var label := Label.new()
+	label.text = "LOADING…"
+	label.add_theme_font_size_override("font_size", 32)
+	label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	cover.add_child(label)
+	game.add_child(layer)
+	var stood: Transform3D = game.player.transform
+	game.set_physics_process(false)
+	game.sky_world.set_physics_process(false)
+	for view in views:
+		game.player.global_position = view[0]
+		game.player.rotation.y = view[1]
+		for i in 2: await game.get_tree().process_frame
+	game.player.transform = stood
+	game.player.velocity = Vector3.ZERO
+	game.player.reset_physics_interpolation()
+	game.sky_world.set_physics_process(true)
+	game.set_physics_process(true)
+	await game.get_tree().process_frame
+	layer.queue_free()

@@ -91,8 +91,47 @@ func _ready() -> void:
 	super._ready()
 	preload("res://vault/hog_county.gd").railway(self,game)
 	_survivors()
+	_holdouts()
 	_city()
-	if game.settings.effects > 0: _mist()
+	if game.settings.effects > 0:
+		_mist()
+		_stacks()
+
+# The last people in the county (vault/hog_places.gd holdouts): round the fire, on the gate, asleep on
+# their feet. Added after the others, so nobody's number changes.
+func _holdouts() -> void:
+	var crowd = get_node("MistLakeCivilians")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90211
+	var places = preload("res://vault/kickflip_places.gd")
+	var fire := Vector3(310, 0.1, -330)
+	for i in 5:
+		var a := i * 1.25
+		var at := fire + Vector3(cos(a) * 3.9, 0, sin(a) * 3.9)
+		places.person(null, crowd, rng, ["talk", "smoke", "idle"][i % 3], at, atan2(at.x - fire.x, at.z - fire.z))
+	for side in [-1, 1]:
+		var guard = crowd.add("idle", places.face(rng, false, false), Vector3(310 + side * 5.2, 0.1, -350), PI)
+		guard.set_meta("watch", true)
+		guard.parts.gun.visible = true
+
+# Something is still being burned.
+func _stacks() -> void:
+	for at in [Vector3(-319.5, 40, -551), Vector3(-300.5, 32, -551)]:
+		var smoke := CPUParticles3D.new()
+		smoke.amount = 26
+		smoke.lifetime = 9.0
+		smoke.preprocess = 9.0
+		smoke.mesh = _plume(Vector2(1.0, 1.0))
+		smoke.direction = Vector3(0.4, 1, 0.1)
+		smoke.spread = 9.0
+		smoke.gravity = Vector3(0.35, 0.05, 0)
+		smoke.initial_velocity_min = 2.4
+		smoke.initial_velocity_max = 3.8
+		smoke.scale_amount_min = 4.0
+		smoke.scale_amount_max = 9.0
+		smoke.color = Color(0.10, 0.075, 0.07, 0.42)
+		smoke.position = at
+		add_child(smoke)
 
 # Reuse Fogbound's crowd and its stable person numbers for room sync.
 # The two debug settings affect the whole local session. Keep room rosters identical.

@@ -85,6 +85,8 @@ var lake: MeshInstance3D
 var embers: Node3D
 var echoes: Array[MeshInstance3D] = []
 var opened := false
+var thread := 260.0            # how tall the light over a platform 0 stands
+var gate_from := 6             # how much of the way down exists before the Black Gate shows
 var hell_mode := false         # Crawling Out of Hell (sky/hell_world.gd): the fire sends you back to hell_start
 var hell_start := Vector3.INF
 const CLIMB_FLOOR := -2900.0   # a checkpoint above this is on the climb, not in the crypt or the Expanse
@@ -135,10 +137,11 @@ func setup(owner_world) -> void:
 # ---------------------------------------------------------------- the plan
 
 func _zone_of(number: int) -> Dictionary:
-	for zone in ZONES:
+	var zones: Array = world.depth_zones() if world.has_method("depth_zones") else ZONES
+	for zone in zones:
 		if number >= zone.below:
 			return zone
-	return ZONES[-1]
+	return zones[-1]
 
 func _zone(at: Vector3) -> Dictionary:
 	return _zone_of(floori(at.y / world.DEEP_HEIGHT + 0.25))
@@ -207,7 +210,7 @@ func _build_ground() -> void:
 		var turn := Basis(Vector3.UP, START)
 		tile.slabs.append(Transform3D(turn, at + Vector3(0, -0.5, 0)))
 		tile.numbers.append(Transform3D(turn * Basis(Vector3.RIGHT, -PI * 0.5), at + Vector3(0, 0.03, 0)))
-		tile.lights.append([at + Vector3(0, 130.0, 0), Vector3(0.25, 260.0, 0.25), faint])
+		tile.lights.append([at + Vector3(0, thread * 0.5, 0), Vector3(0.25, thread, 0.25), faint])
 		_edges(tile.lights, at, DECK * 0.5, START, faint)
 		var way := _altar_at(at)
 		tile.pools.append(Transform3D(Basis(Vector3.UP, PI * 0.25), way + Vector3(0, 0.06, 0)))
@@ -252,7 +255,9 @@ func _instances(parent: Node3D, mesh: Mesh, material: Material, spots: Array, ra
 # Always the same, so it is the same for everyone. Any other world has the one.
 func _scatter() -> void:
 	zeros = [zero]
-	if world.look_index == 0 and world.has_method("tower"):
+	if world.has_method("zero_spots"):
+		zeros.append_array(world.zero_spots())
+	elif world.look_index == 0 and world.has_method("tower"):
 		var piers := _piers()
 		for family in ROWS.size():
 			var every: int = ROWS[family][0]
@@ -714,6 +719,8 @@ func fill_chunk(root: Node3D, corner: Vector3, _key: Vector3i, rng: RandomNumber
 	# Nothing in the way of a station, or of the face at the bottom.
 	if (centre.y < -2850.0 and out < 170.0) or route.any(func(s): return s.station >= 0 and centre.distance_to(_at(s)) < 50.0):
 		return
+	if world.has_method("deep_blocked") and world.deep_blocked(centre - shift):
+		return
 	# Crawling Out of Hell is built by hand (sky/hell_level.gd): no random scenery over it.
 	if hell_mode and hell_start != Vector3.INF and Vector2(centre.x - hell_start.x, centre.z - hell_start.z).length() < 340.0 and centre.y > -3060.0 and centre.y < -2880.0:
 		return
@@ -862,7 +869,7 @@ func update(delta: float, player_at: Vector3) -> void:
 			echo.visible = echo.global_position.distance_to(player_at) > 4.0
 	for part in sections:
 		part[0].visible = (opened or part[2] >= 0.0) and eye < part[1] + 320.0 and eye > part[2] - under
-	gate.visible = gate.visible and unlocked > 5
+	gate.visible = gate.visible and unlocked >= gate_from
 	# The shaft under the decks is City to Moon's; Crawling Out of Hell has its own dark.
 	shaft.visible = not hell_mode
 	for k in batches.size():
@@ -883,13 +890,13 @@ func update(delta: float, player_at: Vector3) -> void:
 		return
 	var player: CharacterBody3D = game.player
 	burn_wait = maxf(0.0, burn_wait - delta)
-	if player_at.y < LAKE + 1.5 and burn_wait <= 0.0:
+	if player_at.y < LAKE + 1.5 and burn_wait <= 0.0 and not world.has_method("zero_spots"):
 		burn_wait = 1.0
 		game._narrate("YOU WOKE AGAIN" if hell_mode else "HELLFIRE — BACK TO THE TOP", 2.5, 3)
 		game._player_damage(100)
 		return
 	var down := player.is_on_floor()
-	if down and player_at.y < 1.2:
+	if down and player_at.y < zero.y + 1.2:
 		var below_before := below
 		below = true
 		# Landing on any platform 0 from the sky: the way down starts from there.
@@ -897,14 +904,7 @@ func update(delta: float, player_at: Vector3) -> void:
 		if not below_before and deck != Vector3.INF:
 			unharmed = true
 			_anchor(deck)
-		if unlocked == 0 and deck != Vector3.INF:
-			_unlock()
-		for step in route:
-			if step.station >= 0 and step.batch < unlocked and absf(player_at.y - _at(step).y) < 1.5 and player_at.distance_to(_at(step)) < step.half * 1.5:
-				if step.station > reached:
-					_arrive(step)
-				if step.station == unlocked - 1:
-					_unlock()
+		_landing(player_at, deck)
 	var standing := down and opened and not hell_mode and _in_light(player_at)
 	if standing:
 		if held == 0.0:
@@ -912,21 +912,32 @@ func update(delta: float, player_at: Vector3) -> void:
 		held += delta
 		if held >= HOLD:
 			held = 0.0
-			player.position = world.home + Vector3(0, 1.2, 5)
+			player.position = world.way_up()
 			player.velocity = Vector3.ZERO
 			world.peak = player.position.y
 			world._stream(player.position, 10000)
-			game._narrate("UP. PLATFORM 100", 2.5, 3)
+			game._narrate("UP. PLATFORM %d" % world.number_at(player.position.y), 2.5, 3)
 	else:
 		held = 0.0
 	# The sign over the way up sits on whichever platform 0 is near.
 	label_wait -= delta
 	if label_wait <= 0.0:
 		label_wait = 0.4
-		var near := deck_near(player_at, 70.0) if opened and player_at.y < 40.0 else Vector3.INF
+		var near := deck_near(player_at, 70.0) if opened and player_at.y < zero.y + 40.0 else Vector3.INF
 		zero_label.visible = near != Vector3.INF
 		if near != Vector3.INF:
 			zero_label.position = _altar_at(near) + Vector3(0, 3.6, 0)
+
+# Stood on something down here: what that makes appear. deck: the platform 0 underfoot, or INF.
+func _landing(player_at: Vector3, deck: Vector3) -> void:
+	if unlocked == 0 and deck != Vector3.INF:
+		_unlock()
+	for step in route:
+		if step.station >= 0 and step.batch < unlocked and absf(player_at.y - _at(step).y) < 1.5 and player_at.distance_to(_at(step)) < step.half * 1.5:
+			if step.station > reached:
+				_arrive(step)
+			if step.station == unlocked - 1:
+				_unlock()
 
 # Where a step of the route is now: the route is planned round the first platform 0,
 # and the whole of it moves to start from whichever one you landed on last.
@@ -984,11 +995,11 @@ func reverses(at: Vector3) -> bool:
 
 func rules(at: Vector3) -> Dictionary:
 	# Crawling Out of Hell is a climb of authored throws: its physics are the same all the way.
-	var gravity: float = 1.0 if (at.y > -3.0 or hell_mode) else _zone(at).gravity
+	var gravity: float = 1.0 if (at.y > zero.y - 3.0 or hell_mode) else _zone(at).gravity
 	return {"gravity": gravity, "jump": 1.0, "air_jump": 1.0}
 
 func biome_at(at: Vector3) -> int:
-	return 0 if not opened or at.y > -3.0 or hell_mode else _zone(at).biome
+	return 0 if not opened or at.y > zero.y - 3.0 or hell_mode else _zone(at).biome
 
 # How hard you are looking down, 0 level .. 1 straight down, held with hysteresis so tilting past the
 # edge does not pump the fog.
@@ -1002,7 +1013,7 @@ func down_look() -> float:
 	return clampf((-pitch - 0.35) / 0.5, 0.0, 1.0) if looking_down else 0.0
 
 func air(at: Vector3) -> Dictionary:
-	var under := smoothstep(8.0, -30.0, at.y)
+	var under := smoothstep(8.0, minf(-30.0, zero.y + 20.0), at.y)
 	if under <= 0.0:
 		return {}
 	var down := down_look()
@@ -1029,12 +1040,12 @@ func air(at: Vector3) -> Dictionary:
 	return found
 
 func region_name(at: Vector3) -> String:
-	if not opened or at.y > -3.0:
+	if not opened or at.y > zero.y - 3.0:
 		return ""
 	return _zone(at).name
 
 func creature_pool(at: Vector3):
-	return null if not opened or at.y > -6.0 else _zone(at).pool
+	return null if not opened or at.y > zero.y - 6.0 else _zone(at).pool
 
 # No falling past what has been made: miss the last of it and you come round again.
 func fall_loops(at: Vector3, _fallen: float) -> int:
@@ -1050,11 +1061,11 @@ func fall_loops(at: Vector3, _fallen: float) -> int:
 				and is_instance_valid(game) and is_instance_valid(game.player) and game.player.velocity.y < -40.0:
 			return 1
 		return 0
-	if at.y >= 0.0:
+	if at.y >= zero.y:
 		return -1
 	# Nothing opened yet: the way down starts from a platform 0, so a fall past the sky's floor starts again.
 	if unlocked == 0:
-		return 1 if at.y < -10.0 else 0
+		return 1 if at.y < zero.y - 10.0 else 0
 	# Opened: the Depths' scenery is solid (mushrooms, pipes, skulls, shards, spires) and is footing
 	# wherever it stands, below the unlocked batches as much as beside them. The numbered platforms
 	# are the route and where the rewards are, not the floor of what can be explored: so no recovery
@@ -1066,7 +1077,7 @@ func fall_loops(at: Vector3, _fallen: float) -> int:
 func loop_to(_at: Vector3) -> Vector3:
 	if hell_mode:
 		return hell_start
-	if not below or _at.y < LAKE + 1.5:
+	if not below or _at.y < LAKE + 1.5 or world.has_method("zero_spots"):
 		return Vector3.INF
 	for step in route:
 		if reached >= 0 and step.station == reached:

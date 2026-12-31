@@ -76,6 +76,8 @@ var size := 1.0
 var body := Anatomy.new()
 var hull: LowHull
 var settling := 0.0       # what is left of a blend into the clip being played
+var leg := Vector3.INF       # the corner it is cutting to, kept to until it is there
+var leg_until := 0.0
 var node_near = null         # nav node it last stood by (the director's routing)
 var node_wait := 0.0
 var blocked := 0.0           # seconds of trying to walk and not moving
@@ -135,7 +137,7 @@ func _set_kind(kind_id: String) -> void:
 func _build_model(id: int, h: float) -> void:
 	var pool: Array = director.cast_for(kind_name) if director.has_method("cast_for") else kind.models
 	var pick: String = pool[(id * 5 + int(h * 97.0)) % pool.size()]
-	if director.game.arena_choice in [MapCatalog.Z_HOG, MapCatalog.BAYOU] and kind_name == "shambler" and id % 3 == 1:
+	if director.game.arena_choice in [MapCatalog.Z_HOG, MapCatalog.BAYOU, MapCatalog.METRO] and kind_name == "shambler" and id % 3 == 1:
 		family_face = "grinner" if id % 2 == 0 else "cletus"
 		pick = "zombie_" + Family.Mutant.CAST[family_face].body
 	model = director.new_model(pick)
