@@ -436,7 +436,9 @@ static func _market(s, crowd: Node3D, plan, rng: RandomNumberGenerator) -> void:
 		var at := Life._at(c,f,x,0)
 		var rib := Architecture.Site.Facade.new(s.root,Vector3(at.x,0,at.y),Life._yaw(f)+PI/2)
 		for side: float in [-1,1]:
-			rib.panel(side*2.84,6.23,0,6.06,0.29,0.23,dark_wood,-side*0.36)
+			# The arch halves must cross the ridge line, not meet it: 3.03*cos(0.36) is 4 mm short
+			# of 2.84, which left an 8 mm sky slit at every rib apex over the open ridge slot.
+			rib.panel(side*2.94,6.23,0,6.06,0.29,0.23,dark_wood,-side*0.36)
 			rib.panel(side*2.84,6.04,0,5.96,0.062,0.08,warm,-side*0.36)
 			if i<8:
 				rib.panel(side*3.52,6.17,2,4.53,0.12,3.99,canopies[(i/2)%6],-side*0.36)
