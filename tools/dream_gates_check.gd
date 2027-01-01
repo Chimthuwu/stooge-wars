@@ -98,8 +98,8 @@ func _play() -> void:
 	var play = w.play
 	var high := -INF
 	for g in w.gates.gates:
-		if g.to and g.to.frame.origin.x < 2500.0: high = maxf(high, g.to.frame.origin.y)
-	_check(high < Plan.WALL_FROM + 60.0 and high > 0.0, "no portal lets out above the wall's foot: the highest is at %.0f" % high)
+		if g.to and g.to.frame.origin.x < 2500.0 and g.to.frame.origin.y < 1450.0: high = maxf(high, g.to.frame.origin.y)
+	_check(high < Plan.WALL_FROM + 60.0 and high > 0.0, "no portal under the moon lets out above the wall's foot: the highest is at %.0f" % high)
 	# The loop: hands off, it throws you higher each time round.
 	for which in [0, 2]:
 		var l: Dictionary = play.loops[which]
@@ -186,4 +186,4 @@ func _play() -> void:
 			print("INFO from behind %s, go %d: shown %s, gone %s, %d times, now %s from it, on the floor %s" % [g.frame.origin, go, shown, gone, w.gates.passed - before, g.back.frame.affine_inverse() * p.global_position, p.is_on_floor()])
 			await _ticks(240)
 	_check(behind == tried.size() and not streets.is_empty(), "portals are seen and walked through from behind: %d of %d" % [behind, tried.size()])
-	_check(not w.gates.gates.any(func(g): return g.to and absf(g.to.frame.origin.x) > 1500.0), "no portal leads out of the world into a room")
+	_check(not w.gates.gates.any(func(g): return g.to and absf(g.to.frame.origin.x) > 1500.0 and g.to.frame.origin.y < 1450.0), "no portal leads out of the world into a room")

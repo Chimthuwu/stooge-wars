@@ -78,10 +78,12 @@ float fbm(vec2 p) {
 	return v;
 }
 
+uniform float seam_lift = 0.0;           // metres this stands proud of what lies in the same plane (seams.gd)
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vtint = COLOR.rgb;
+	VERTEX += NORMAL * (seam_lift / max(length(mat3(MODEL_MATRIX) * NORMAL), 0.0001));
 }
 
 // One plane of a set: colour, the normal in the plane's own terms (x along u, y up the image) and the

@@ -171,6 +171,21 @@ func become(which: String) -> void:
 			for mesh in model.find_children("*", "MeshInstance3D", true, false): mesh.visibility_range_end = 320.0
 	_play("idle")
 
+# On its feet again, somewhere else (the hordes of dream/foes.gd).
+func rouse(at: Vector3) -> void:
+	position = at
+	last_at = at
+	velocity = Vector3.ZERO
+	health = float(spec[7])
+	alive = true
+	anger = 0.0
+	bite = 0.0
+	gone = 0.0
+	think = 0.0
+	collision_layer = 1 << 11
+	reset_physics_interpolation()
+	_play("idle")
+
 func _play(key: String, rate := 1.0) -> void:
 	if anim == null: return
 	var clip: String = clips.get(key, "")
@@ -191,6 +206,7 @@ func civilian_hurt(amount: int, _origin: Vector3, _head := false) -> void:
 	if model.has_method("die"): model.die()
 	_play("death")
 
+var skipped := randi() % 3
 func _physics_process(delta: float) -> void:
 	if game == null or not is_instance_valid(game.player): return
 	var to: Vector3 = game.player.global_position - global_position
@@ -199,7 +215,7 @@ func _physics_process(delta: float) -> void:
 		gone += delta
 		if not parts.is_empty(): Rigs.collapse(RIG.get(kind, kind), parts, minf(1.0, gone * 1.4))
 		if gone > 6.0: visible = false
-		if gone > 70.0 and far > 90.0:
+		if gone > 70.0 and far > 90.0 and not has_meta("horde"):
 			alive = true
 			visible = true
 			position = home + Vector3.UP * 0.4
@@ -213,6 +229,11 @@ func _physics_process(delta: float) -> void:
 		model.visible = not asleep
 		model.process_mode = Node.PROCESS_MODE_DISABLED if asleep else Node.PROCESS_MODE_INHERIT
 	if asleep: return
+	# Out of reach and not after you: one tick in three.
+	if far > 32.0 and anger <= 0.0 and is_on_floor():
+		skipped += 1
+		if skipped % 3: return
+		delta *= 3.0
 	age += delta
 	anger = maxf(0.0, anger - delta)
 	bite = maxf(0.0, bite - delta)

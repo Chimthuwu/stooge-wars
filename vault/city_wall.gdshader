@@ -89,11 +89,13 @@ vec3 shelf_colour(float pick, float shop) {
 	return mix(vec3(dot(c, vec3(0.33))), c, 0.62) * (0.30 + 0.45 * fract(pick * 13.0));
 }
 
+uniform float seam_lift = 0.0;           // metres this stands proud of what lies in the same plane (seams.gd)
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	facing = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	seed = UV2.x;
 	style = UV2.y;
+	VERTEX += NORMAL * (seam_lift / max(length(mat3(MODEL_MATRIX) * NORMAL), 0.0001));
 }
 
 void fragment() {

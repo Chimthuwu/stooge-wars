@@ -6,7 +6,11 @@ uniform sampler2D skin : source_color, filter_nearest_mipmap;
 uniform vec3 body : source_color;
 varying vec4 paint;
 
-void vertex() { paint = COLOR; }
+uniform float seam_lift = 0.0;           // metres this stands proud of what lies in the same plane (seams.gd)
+void vertex() {
+ paint = COLOR;
+	VERTEX += NORMAL * (seam_lift / max(length(mat3(MODEL_MATRIX) * NORMAL), 0.0001));
+}
 
 void fragment() {
 	vec3 t = texture(skin, UV).rgb;

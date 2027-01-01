@@ -27,7 +27,7 @@ float rings(vec2 p, float offset) {
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	facing = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	VERTEX += NORMAL * 0.004;
+	VERTEX += NORMAL * (0.007 / max(length(mat3(MODEL_MATRIX) * NORMAL), 0.0001));      // over any surface seams.gd has raised
 }
 void fragment() {
 	float level = smoothstep(0.75, 0.97, facing.y);

@@ -66,8 +66,8 @@ func build(world, on: Dictionary, index: int, look: Dictionary, gap: float, has_
 			if has_bay and side > 0.0 and _in_bay(total * i / posts):
 				last = Vector3.INF
 				continue
-			d.rod(foot, head, 0.09, iron)
-			if i % 2 == 0: d.put("ball", head + Vector3(0, 0.1, 0), Vector3.ONE * 0.24, light, 0.0, true)
+			if i < posts: d.rod(foot, head, 0.09, iron)        # the last is the first again
+			if i % 2 == 0 and i < posts: d.put("ball", head + Vector3(0, 0.1, 0), Vector3.ONE * 0.24, light, 0.0, true)
 			if last != Vector3.INF: d.rod(last, head, 0.1, trim * 0.9, false, true)
 			last = head
 	# Underneath: ribs like a boat's, and a keel.
@@ -76,7 +76,7 @@ func build(world, on: Dictionary, index: int, look: Dictionary, gap: float, has_
 	for i in ribs + 1:
 		var f := _frame(total * i / ribs)
 		var low := f * Vector3(0, -3.1, 0)
-		for side in [-1.0, 1.0]:
+		for side in ([-1.0, 1.0] if i < ribs else []):
 			var edge := f * Vector3(0, -0.75, side * HALF)
 			var knee := f * Vector3(0, -2.2, side * 3.6)
 			d.rod(edge, knee, 0.42, theme.base * 0.8, false, true)

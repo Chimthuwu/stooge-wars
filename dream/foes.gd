@@ -23,8 +23,10 @@ const CAST := [
 	{"walk": ["cultist"], "fly": ["harvestman"], "lead": "cultist"},
 ]
 const SOFT := 0.5                  # a hooded one was made for Journey's first guns: half of it is enough here
-const WAKE := 40.0
-const AT_ONCE := 7                 # of ours, alive
+const WAKE := 52.0
+const AT_ONCE := 24                # of ours, alive: the far ones think one tick in three (sky/critters.gd)
+const HORDE := 18                  # of the dead, up at once
+const HORDES := 46.0               # and how near you come before they are
 const GIFTS := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17, 18, 20, 21]     # guns, by number
 const LAIRS := [
 	{"name": "THE HIVE", "height": 262.0, "fate": 1, "waves": [["skitter", "skitter", "skitter", "deathmoth", "deathmoth", "skitter"], ["mantis", "centipede", "harvestman", "deathmoth"], ["queen", "skitter", "skitter"]],
@@ -44,6 +46,9 @@ var camps: Array = []              # {at, half, slots, wait, live, met}
 var lairs: Array = []              # {spec, at, wave, live, wait, busy}
 var tick := 0.0
 var biome := 0
+var hordes: Array = []            # {at, spots, half, wait}: where the dead walk, whatever the world is wearing
+var dead: Array = []              # the same eighteen, sent to whichever is nearest
+var walking = null                # the horde that is up
 var changing: Array = []           # [seconds, entry, camp, slot]
 var rng := RandomNumberGenerator.new()
 
@@ -63,29 +68,66 @@ func ready_() -> void:
 
 func _camps() -> void:
 	var plan = world.plan
-	var calm: Callable = func(at: Vector3) -> bool: return plan.stones.any(func(s): return s.at.distance_to(at) < 34.0)
-	for r in plan.routes.size():
-		var n: int = r % 2
-		for step in plan.routes[r].steps:
-			if step.kind != "rest": continue
-			n += 1
-			if n % 2 or calm.call(step.at): continue
-			var high: bool = step.at.y > 380.0
-			var slots := [["walk", rng.randi() % 4], ["fly", rng.randi() % 4]]
-			if high and n % 4 == 0: slots.append(["walk", rng.randi() % 4])
-			camps.append({"at": step.at, "half": 3.0, "slots": slots})
+	_rests(0)
 	for island in plan.islands:
 		if island.spots.is_empty() or island.piece == "#cloud": continue
-		var lots: Array = [8, 15, 21] if island.piece == "#lotus" else [2]
+		# In a city, all the way along every street, and half of them round the plaza.
+		var lots: Array = range(18) + [19, 21, 23] if island.piece == "#lotus" else [2, 6]
 		for k in lots:
 			if k >= island.spots.size(): continue
 			var at: Vector3 = island.spots[k]
-			var slots := [["walk", rng.randi() % 4], ["walk", rng.randi() % 4], ["fly", rng.randi() % 4]]
+			if _calm(at): continue
+			var slots := _band(5 if island.piece == "#lotus" else 4, 1 + k % 2)
 			if k == 15 or island.band == "space": slots.append(["lead", 0])
 			camps.append({"at": at, "half": 5.0 if island.piece == "#lotus" else 4.0, "slots": slots})
 	for i in world.weave.crofts.size():
-		if i % 2: camps.append({"at": world.weave.crofts[i], "half": 3.0, "low": true, "slots": [["walk", rng.randi() % 4], ["walk", rng.randi() % 4]]})
-	for camp in camps: camp.merge({"wait": 0.0, "live": 0, "won": false})
+		if i % 2: camps.append({"at": world.weave.crofts[i], "half": 3.0, "low": true, "slots": _band(4, 0)})
+	# The dead: two crowds to a city, in the blocks, away from where you wake.
+	for block in plan.blocks:
+		if block.flip or block.spots.size() < 5 or int(block.id) % 3 == 2: continue
+		hordes.append({"at": block.at, "spots": block.spots, "half": float(block.half), "wait": 0.0})
+	for camp in camps: _fresh(camp)
+	_quiet()
+
+# So many on foot and so many over them.
+func _band(walk: int, fly: int) -> Array:
+	var out: Array = []
+	for k in walk: out.append(["walk", rng.randi() % 4])
+	for k in fly: out.append(["fly", rng.randi() % 4])
+	return out
+
+func _calm(at: Vector3) -> bool: return world.plan.stones.any(func(s): return s.at.distance_to(at) < 34.0)
+
+# Two resting steps in three, on every way from the `first` on.
+func _rests(first: int) -> void:
+	var plan = world.plan
+	for r in range(first, plan.routes.size()):
+		var n: int = r % 3
+		for step in plan.routes[r].steps:
+			if step.kind != "rest": continue
+			n += 1
+			if n % 3 == 0 or _calm(step.at): continue
+			camps.append(_fresh({"at": step.at, "half": 3.0, "slots": _band(3 if step.at.y < 380.0 else 4, 1 + n % 2)}))
+
+func _fresh(camp: Dictionary) -> Dictionary:
+	camp.merge({"wait": 0.0, "live": 0, "won": false})
+	return camp
+
+# Whoever is on what was laid later (dream_world.gd _more()).
+func crowd(first: int) -> void:
+	_rests(first)
+	for at in world.more.spots: camps.append(_fresh({"at": at, "half": 3.4, "slots": _band(4, 2)}))
+	for line in world.haul.lines:
+		for dock in line.docks: camps.append(_fresh({"at": dock.at + line.frame.basis * Vector3(1.0, 0, -4.0), "half": 3.4, "slots": _band(6, 2)}))
+	for place in world.outer.places:
+		for k in [1, 4, 7, 11, 14]:
+			if k >= place.spots.size(): continue
+			camps.append(_fresh({"at": place.spots[k], "half": 4.0, "slots": _band(5, 2) + ([["lead", 0]] if k == 7 else [])}))
+		if place.spots.size() > 6: hordes.append({"at": place.at, "spots": place.spots, "half": float(place.half), "wait": 0.0})
+	_quiet()
+
+# Nobody waits where you wake up.
+func _quiet() -> void: camps = camps.filter(func(c): return not _calm(c.at))
 
 static func who(kind: int, slot: Array) -> String:
 	var cast: Dictionary = CAST[kind]
@@ -114,17 +156,40 @@ func _stand(name_: String, at: Vector3) -> Vector3:
 	return at + Vector3(0, {"deathmoth": 3.5, "harvestman": 5.5, "archfiend": 15.0}.get(name_, float(kind.size) + 0.15), 0)
 
 func _wake(camp: Dictionary) -> void:
-	camp.wait = 150.0
 	camp.live = 0
+	# A city is solid only near you, and a moment after you come: nobody is stood where there is nothing yet, or in a wall.
+	var spots: Array = []
 	for i in camp.slots.size():
-		var a: float = TAU * (i + 0.3) / camp.slots.size()
+		var spot := _footing(camp, TAU * (i + 0.3) / camp.slots.size())
+		if spot.is_finite(): spots.append(spot)
+	if spots.size() * 2 < camp.slots.size():
+		camp.wait = 0.4
+		return
+	camp.wait = 150.0
+	for i in camp.slots.size():
 		var name_ := who(biome, camp.slots[i])
-		var made: Dictionary = world.request_creature(name_, _stand(name_, camp.at + Vector3(sin(a), 0, cos(a)) * camp.half * 0.6))
+		var made: Dictionary = world.request_creature(name_, _stand(name_, spots[i % spots.size()] + Vector3(0, 0, 0.5) * float(i / spots.size())))
 		if made.is_empty(): continue
 		_soften(made)
 		made.camp = camp
 		made.slot = camp.slots[i]
 		camp.live += 1
+
+func _footing(camp: Dictionary, a: float) -> Vector3:
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	for turn in [0.0, 0.5, -0.5, 1.1, -1.1]:
+		for far in [0.6, 0.35]:
+			var at: Vector3 = camp.at + Vector3(sin(a + turn), 0, cos(a + turn)) * float(camp.half) * far
+			# The stones of a street are solid only under somebody: ask the rule that moves them.
+			var stone: int = world.weave.firm(at)
+			if stone == 0: continue
+			var ask := PhysicsRayQueryParameters3D.create(at + Vector3(0, 1.5, 0), at - Vector3(0, 2.5, 0), 3)
+			ask.hit_from_inside = true
+			var hit := space.intersect_ray(ask)
+			if stone == 1:
+				if not hit or hit.normal != Vector3.ZERO: return at
+			elif hit and hit.normal.y > 0.6: return at
+	return Vector3.INF
 
 func _fell(entry: Dictionary) -> void:
 	if entry.has("camp"):
@@ -177,8 +242,9 @@ func update(delta: float, player: CharacterBody3D) -> void:
 	if world.biome != biome: change(world.biome)
 	var here := player.global_position
 	for lair in lairs: _run(lair, here)
+	_dead(here, player)
 	# Never on top of you, never while you are only falling past, and not too many.
-	if critters.alive.size() >= AT_ONCE or world.falling_in or world.on_moon or player.velocity.y < -14.0: return
+	if critters.alive.size() + (dead.size() / 2 if walking != null else 0) >= AT_ONCE or world.falling_in or world.on_moon or player.velocity.y < -14.0: return
 	for camp in camps:
 		if camp.wait > 0.0:
 			camp.wait -= 0.25
@@ -190,6 +256,65 @@ func update(delta: float, player: CharacterBody3D) -> void:
 			continue
 		_wake(camp)
 		return
+
+# ---------------------------------------------------------------- the dead
+
+# One crowd at a time, always the same bodies: a new one costs most of a frame, so they are made one a beat.
+func _dead(here: Vector3, player: CharacterBody3D) -> void:
+	if walking != null:
+		if here.distance_to(walking.at) < walking.half + HORDES * 1.8:
+			var up := 0
+			for one in dead: if one.alive: up += 1
+			if dead.size() < HORDE and not walking.done: _rise(here)
+			elif up == 0:
+				walking.wait = 200.0
+				critters._drop(here + Vector3(0, 1.0, 0), "ammo", GIFTS[randi() % GIFTS.size()])
+				critters._drop(here + Vector3(0, 1.6, 0), "health", 50)
+				_lie()
+			return
+		walking.wait = 30.0
+		_lie()
+	for horde in hordes: horde.wait = maxf(0.0, horde.wait - 0.25)
+	if world.falling_in or world.on_moon or player.velocity.y < -14.0: return
+	for horde in hordes:
+		if horde.wait > 0.0 or absf(horde.at.y - here.y) > 14.0 or here.distance_to(horde.at) > horde.half + HORDES or _calm(here): continue
+		walking = horde
+		walking.done = dead.size() >= HORDE
+		for i in dead.size(): _send(dead[i], i, here)
+		return
+
+func _rise(here: Vector3) -> void:
+	var one = world.Beast.new()
+	one.set_meta("whole", true)
+	one.set_meta("horde", true)
+	world.add_child(one)
+	one.setup(game, "dead" if dead.size() % 6 else "drowned", walking.at, walking.spots, walking.half)
+	world.beasts.append(one)
+	dead.append(one)
+	_send(one, dead.size() - 1, here)
+	if dead.size() >= HORDE: walking.done = true
+
+func _send(one, i: int, here: Vector3) -> void:
+	# Never on top of you, and not two in one place.
+	var from: Array = walking.spots.filter(func(s): return s.distance_to(here) > 11.0)
+	if from.is_empty(): from = walking.spots
+	var spot: Vector3 = from[(i * 3) % from.size()]
+	one.spots = walking.spots
+	one.ground = walking.half + 12.0
+	one.home = spot
+	one.goal = spot
+	one.visible = true
+	one.process_mode = Node.PROCESS_MODE_INHERIT
+	one.rouse(spot + Vector3(sin(i * 2.4), 0.4, cos(i * 2.4)) * Vector3(1.6, 1, 1.6))
+
+func _lie() -> void:
+	for one in dead:
+		one.alive = false
+		one.visible = false
+		one.collision_layer = 0
+		one.gone = 0.0
+		one.process_mode = Node.PROCESS_MODE_DISABLED
+	walking = null
 
 # ---------------------------------------------------------------- the two lairs
 

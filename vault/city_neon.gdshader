@@ -6,7 +6,11 @@ uniform float level = 1.0;
 uniform float dead = 0.0;       // as in metro/glow.gdshader
 varying vec3 stood;
 varying flat float seed;
-void vertex() { seed = UV2.x; stood = VERTEX; }
+uniform float seam_lift = 0.0;           // metres this stands proud of what lies in the same plane (seams.gd)
+void vertex() {
+ seed = UV2.x; stood = VERTEX;
+	VERTEX += NORMAL * (seam_lift / max(length(mat3(MODEL_MATRIX) * NORMAL), 0.0001));
+}
 void fragment() {
 	float beat = 1.0;
 	if (seed > 0.5) beat = step(0.12, fract(sin(floor(TIME * 9.0 + seed * 13.0) * 12.9898) * 43758.5453));

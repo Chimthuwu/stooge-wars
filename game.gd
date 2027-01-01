@@ -2726,6 +2726,9 @@ func _build_arena() -> void:
 	BuildClock.begin("destruction")
 	destruction.adopt(self, arena_root)
 	BuildClock.end()
+	BuildClock.begin("seams")
+	preload("res://seams.gd").apply(arena_root, arena_choice)
+	BuildClock.end()
 	# The level's own pickups at once; the guns follow when its floors are solid.
 	pickup_fighters = -1
 	_spawn_pickups(arena_info.get("pickups", []))

@@ -24,6 +24,9 @@ const Folds := preload("res://dream/folds.gd")
 const Down := preload("res://dream/down.gd")
 const Orbit := preload("res://dream/orbit.gd")
 const Foes := preload("res://dream/foes.gd")
+const Haul := preload("res://dream/haul.gd")
+const More := preload("res://dream/more.gd")
+const Outward := preload("res://dream/far.gd")
 const Skies := preload("res://dream/skies.gd")
 const Lotus := preload("res://dream/lotus.gd")
 const Highways := preload("res://sky/highways.gd")
@@ -56,6 +59,9 @@ var visions
 var folds                         # places put together by portals and biomes (dream/folds.gd)
 var orbit                         # belts of islands, great wheels, small moons (dream/orbit.gd)
 var foes                          # who is in the way (dream/foes.gd)
+var haul                          # the long belts, their trains and portals (dream/haul.gd)
+var more                          # what fills the sky between the cities (dream/more.gd)
+var outer                         # the way out from the moon (dream/far.gd)
 var moves
 var concrete: StandardMaterial3D
 var solids: Node3D                # everything built here, drawn as it is
@@ -199,6 +205,7 @@ func build_landmark() -> void:
 	foes.set_meta("whole", true)
 	add_child(foes)
 	foes.setup(self, orbit)
+	if not OS.has_environment("DREAM_BARE"): _more()      # tools/dream_more.gd looks for room without them
 	thin(orbit, 520.0)
 	thin(foes, 520.0)
 	kit._leafy().set_shader_parameter("turned", LEAVES[0])
@@ -267,6 +274,7 @@ func setup(owner_game) -> Dictionary:
 	_build_deep()
 	critters.authored = true          # nothing wanders in by itself: see _wildlife
 	foes.ready_()
+	_still(self)
 	for i in critters.whales.size():  # they swim round the outside of everything
 		if critters.whales[i][1] > 0.0: critters.whales[i][1] = [640.0, 560.0][i % 2]
 	info.pickups = info.pickups.filter(func(p): return (p.pos as Vector3).distance_to(home) > 25.0 and absf((p.pos as Vector3).y - 5000.0) > 1500.0)
@@ -741,11 +749,41 @@ func _own_step(cells: Dictionary, body: StaticBody3D, at: Vector3, turn: float, 
 	cells[cell][0].append([Transform3D(basis * Basis.from_scale(size), body.position), OWN[kind][1] * tone])
 	cells[cell][1].append([Transform3D(basis * Basis.from_scale(Vector3(size.x + 0.07, 0.07, size.z + 0.07)), at - Vector3(0, 0.13, 0)), OWN[kind][4]])
 
-func _routes() -> void:
+# Everything laid over the first plan. It comes last, so nothing measured without it has to move for it.
+# What is built never looks for anything to bump into: whoever moves looks for it. Left at the default, the engine
+# pairs every moving platform, car and paving stone with all the scenery it lies across, every tick: 5000 pairs, and
+# 20 ms of a city street.
+func _still(node: Node) -> void:
+	if node is StaticBody3D: node.collision_mask = 0         # (an AnimatableBody3D is one too)
+	for child in node.get_children(): _still(child)
+
+func _more() -> void:
+	more = More.new()
+	more.set_meta("whole", true)
+	add_child(more)
+	more.read()
+	if not more.saved.shafts.is_empty(): plan.shafts = more.saved.shafts     # the rest have something in them now
+	var first: int = plan.routes.size()
+	plan.routes.append_array(more.saved.routes)
+	_routes(first)
+	more.setup(self)
+	haul = Haul.new()
+	haul.set_meta("whole", true)
+	add_child(haul)
+	haul.setup(self, more.saved.hauls)
+	outer = Outward.new()
+	outer.set_meta("whole", true)
+	add_child(outer)
+	outer.setup(self)
+	foes.crowd(first)
+	thin(more, 420.0)
+	thin(outer, 900.0)
+
+func _routes(first := 0) -> void:
 	var cells: Dictionary = {}     # what stands still, by 160 m cell and band: [decks, rims]
 	var roll := RandomNumberGenerator.new()
-	roll.seed = hash([SEED, "fates"])
-	for r in plan.routes.size():
+	roll.seed = hash([SEED, "fates"] if first == 0 else [SEED, "fates", first])
+	for r in range(first, plan.routes.size()):
 		var route: Dictionary = plan.routes[r]
 		var last: Vector3 = route.start
 		var last_half: float = maxf(route.start_half, 1.5)
@@ -981,7 +1019,7 @@ func _biome_step(step: Dictionary, kind: int) -> void:
 	shown.visibility_range_end = 380.0
 	var beam: ShaderMaterial = _shared(["beam", kind], func():
 		var shader := Shader.new()
-		shader.code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;\nuniform vec3 tint;\nvoid fragment() { ALBEDO = tint * (1.0 - UV.y * 2.0) * step(UV.y, 0.5) * 0.0 + tint; ALPHA = 0.16 * pow(clamp(1.0 - abs(UV.y - 0.25) * 4.0, 0.0, 1.0), 0.7); }"
+		shader.code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;\nuniform vec3 tint;\nvoid fragment() { float soft = smoothstep(0.05, 0.75, abs(dot(normalize(NORMAL), normalize(VIEW)))) * smoothstep(1.5, 9.0, length(VERTEX)); ALBEDO = tint; ALPHA = 0.13 * soft * pow(clamp(1.0 - abs(UV.y - 0.25) * 4.0, 0.0, 1.0), 0.7); }"
 		var made := ShaderMaterial.new()
 		made.shader = shader
 		made.set_shader_parameter("tint", Vector3(colour.r, colour.g, colour.b))
@@ -996,6 +1034,7 @@ func _biome_step(step: Dictionary, kind: int) -> void:
 	var column := decoration(solids, at + Vector3(0, 17.0, 0), tube, beam)
 	column.visibility_range_end = 150.0
 
+# Soft at its sides and gone close up: you stand inside it, and a flat wall across the eye was all you saw.
 # Warm air: stand in it and it takes you up to the step it was put there for.
 func _lift(foot: Vector3, top: Vector3) -> void:
 	var tall := top.y - foot.y + 3.0
@@ -1003,7 +1042,7 @@ func _lift(foot: Vector3, top: Vector3) -> void:
 	var shader: ShaderMaterial = _shared(["lift"], func():
 		var made := ShaderMaterial.new()
 		made.shader = Shader.new()
-		made.shader.code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;\nvoid fragment() { float s = step(0.86, fract(UV.y * 10.0 + TIME * 0.9 + sin(UV.x * 25.13) * 0.12)); ALBEDO = vec3(0.45, 0.95, 1.0); ALPHA = 0.05 + 0.24 * s; }"
+		made.shader.code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;\nvoid fragment() { float s = step(0.86, fract(UV.y * 10.0 + TIME * 0.9 + sin(UV.x * 25.13) * 0.12)); float soft = smoothstep(0.05, 0.75, abs(dot(normalize(NORMAL), normalize(VIEW)))) * smoothstep(1.5, 9.0, length(VERTEX)); float ends = smoothstep(0.0, 0.03, UV.y) * smoothstep(0.5, 0.44, UV.y); ALBEDO = vec3(0.45, 0.95, 1.0); ALPHA = (0.05 + 0.24 * s) * soft * ends; }"
 		return made)
 	var tube: CylinderMesh = _shared(["lift tube", snappedf(tall, 1.0)], func():
 		var made := CylinderMesh.new()
@@ -1337,6 +1376,8 @@ func waking(id: int) -> Vector3:
 		if not there.is_empty():
 			var step: Dictionary = there[randi() % there.size()]
 			return step.at + depths.shift + Vector3.UP * 1.3
+	# Out among the planets, you wake at the last one you reached.
+	if outer and died != Vector3.INF and outer.out_there(died): return outer.safe + Vector3.UP * 1.2
 	var pick := -1
 	if not me or (game.mp.connected() and died == Vector3.INF):
 		# A room starts together: the same stone for everyone, side by side.
@@ -1473,6 +1514,8 @@ func _loot() -> Array:
 			out.append({"pos": step.at + Vector3(1.6, 0.7, 0), "kind": gift if gift != "gun" else guns[(n * 7 + plan.routes.find(route) * 3) % guns.size()], "fixed": true})
 	out.append_array(orbit.loot(guns))
 	out.append_array(foes.loot())
+	for place in [haul, more, outer]:
+		if place: out.append_array(place.loot(guns))
 	return out
 
 # Places that wake when you come near, and the depths, which send something every so often.
@@ -1864,6 +1907,9 @@ func _physics_process(delta: float) -> void:
 	if tick % 6 == 0: _change_people()
 	_move(delta, player)
 	if game.game_state != "playing": return
+	if more: more.update(player)
+	if haul: haul.update(delta, player)           # moves the portals that move: before anyone goes through one
+	if outer: outer.update(delta, player)
 	gates.update(delta, player)
 	play.update(delta, player)
 	weave.update(delta, player)
@@ -1884,7 +1930,7 @@ func _physics_process(delta: float) -> void:
 		if player.global_position.y > Plan.WALL_FROM - 100.0 and not on_moon: player.velocity.y = minf(player.velocity.y, FASTEST_UP)
 	if on_moon: left_moon = true
 	elif player.global_position.y < Plan.SPACE_FROM + 100.0 or (player.is_on_floor() and player.global_position.y < Plan.SPACE_LINE): left_moon = false
-	if player.global_position.y > Plan.SPACE_LINE and not on_moon and not falling_in and not left_moon: _take(player)
+	if player.global_position.y > Plan.SPACE_LINE and not on_moon and not falling_in and not left_moon and not (outer and outer.out_there(player.global_position)): _take(player)
 
 func _move(delta: float, player: CharacterBody3D) -> void:
 	var now := fmod(Time.get_unix_time_from_system(), 10000.0)

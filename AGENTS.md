@@ -296,6 +296,17 @@ Owner, 2026-12-30: built from scratch out of pieces of every level; City to Moon
 - **`tools/dream_kit.gd`:** packs 45 pieces of this world as `up_down_kit/` for DinoMadness (ACID RAPTOR). Its scripts and guide are in `tools/dream_kit/`; the `.gd.txt` ones lose the `.txt`. Run windowed, into an empty folder.
 - Test: `tools/dream_biome_check.gd`, with `PART=floor | under | doors | ruin | biome` to run the parts side by side.
 
+#### Long lines, fuller sides, further out (owner, 2027-01-01)
+
+- **`dream/haul.gd`:** five lines of 420 m: long conveyor belts, a railway whose trains go through portals, and portals that slide or run along. `dream/gates.gd` moves a gate and carries you with it (`was`).
+- **`dream/more.gd`, saved in `dream/more.res`:** ways round and between the cities, belts, trampoline fields, mills, beams, and flights (a row of portals whose throw carries you up). `tools/dream_more.gd` searches for free space (about 40 s) and must be run again after a new layout. `DROP=2,5,b0` takes out a flight or belt by its number without a new search.
+- **`dream/far.gd`:** past the moon the way is horizontal: nine places out to other planets.
+- **Crowds** (`dream/foes.gd`): hordes in the streets and on the side places, `AT_ONCE` 24. Nobody appears where the floor is not solid yet (`_footing`, `Weave.firm`).
+- **Speed:** the world's `_still()` switches off the collision mask of everything that stands still; far beasts and critters think one tick in three. If a physics tick passes 16.7 ms the engine runs up to eight a frame and the game crawls: time a crowded street after adding anything that thinks.
+- **Looks:** the city hung under each city is greyed (`Lotus.hush`) so that it does not read as the way on; only a tile about to go has a bright rim; lift and biome light is soft at its sides and fades close up.
+- **Tests:** `tools/dream_haul_check.gd` (`PART=haul|more|fly|far|cross|crowd`, `WAY=0..2` for cross). A city is solid only about half a second after the player arrives: wait for the floor before testing a plate, a pad or a camp there.
+- **Known:** a turning block in the undercity can shake you off your feet for half a second and slide you up to 3 m (`dream_undercity_check.gd PART=2` fails now and then for it).
+
 ### Platformer: City to Moon
 
 - `sky/city_world.gd` extends `sky/tower_city.gd`: the bounded Tower City generator.
@@ -477,6 +488,13 @@ Run one: `godot --headless --path . --script res://tools/<name>.gd`. A test that
 Jungle city cost (RX 6600, 1280x720, `tools/city_perf.gd`, this build): start roof 74 fps plain / 84 jungle (draw calls 592 / 572); dense core 108 / 115, psychosis 98, hellscape 106 (draws 487 / 415 / 515 / 515); hall interior 71 / 83; looking down 41 / 41 at 1088 / 1607 draws. The look-down view is the one where every chunk's trees are on screen: 658 tree batches at two per chunk, where a chunk used to carry up to six (2291 draws in the run recorded in `f367688`). Trees are one bark and one leaf-card material per chunk; see `BIOME_TRANSFORMATIONS.md` for the table. Frame rates move a few fps between runs, and a different chunk count moves the plain column with it, so compare the columns of one run. The plain city's triangles are unchanged (the tree-shaped far mesh is only used while Jungle is on). The web build has not been measured.
 
 There is no measured cost for the five-arena roster yet: the last arena measurement was Moon Ascent, which has been removed. `tools/arena_check.gd` reports node and body counts per map; a frame-rate figure still has to be taken.
+
+## Surfaces in one plane (z-fighting)
+
+`seams.gd` raises each material that shares a plane with another by 1 to 6 mm, by its rank in `seams.json` (one list per map); nothing solid moves. Coats (rain, biome skins) lie at 7 mm, over all of them.
+
+- After changing a map, **or a shader or material it uses** (a material without a file is known by its shader's code and its colours): `bash tools/seams.sh <map> ...`. It opens a window on the second screen. What it prints as "still level" needs a hand: move one of the two.
+- A new shader for map surfaces needs no code for this: one that lacks `seam_lift` is given it. `SEAMS_OFF=1` switches it off, to compare.
 
 ## Releases and self-update
 

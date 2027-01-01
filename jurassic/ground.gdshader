@@ -5,9 +5,11 @@ uniform sampler2D loam_tex : source_color,repeat_enable,filter_linear_mipmap;
 uniform sampler2D cliff_tex : source_color,repeat_enable,filter_linear_mipmap;
 varying vec3 p;
 varying float slope;
+uniform float seam_lift = 0.0;           // metres this stands proud of what lies in the same plane (seams.gd)
 void vertex(){
 	p=VERTEX;
 	slope=NORMAL.y;
+	VERTEX += NORMAL * (seam_lift / max(length(mat3(MODEL_MATRIX) * NORMAL), 0.0001));
 }
 void fragment(){
 	vec2 q=p.xz+p.y*vec2(.33,.8);

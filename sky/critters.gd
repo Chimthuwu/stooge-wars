@@ -1000,6 +1000,7 @@ func _call_boss(chest: Vector3) -> void:
 		return
 	boss = spawn(Kinds.BOSS[_sky_zone(chest) if here == "sky" else here], at)
 
+var turn_ := 0
 func step(delta: float, biome: int) -> void:
 	age += delta
 	shift_wait = maxf(0.0, shift_wait - delta)
@@ -1045,9 +1046,13 @@ func step(delta: float, biome: int) -> void:
 		if boss_wait <= 0.0:
 			boss_wait = 5.0
 			_call_boss(chest)
+	turn_ += 1
 	for entry in alive.duplicate():
 		if not entry.node.is_queued_for_deletion():
-			_behave(entry, delta, chest)
+			# In a world that keeps its own crowds (authored), whoever is far off thinks one tick in three.
+			if authored and entry.rank < 4 and entry.node.position.distance_squared_to(chest) > 400.0:
+				if (turn_ + int(entry.id)) % 3 == 0: _behave(entry, delta * 3.0, chest)
+			else: _behave(entry, delta, chest)
 		if game.game_state != "playing":
 			return
 	_update_orbs(delta, chest)

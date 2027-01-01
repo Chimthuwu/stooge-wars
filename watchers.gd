@@ -97,7 +97,11 @@ func _ready() -> void:
 	sky.visible = not no_sky
 	add_child(sky)
 
+var odd := false
 func _physics_process(delta: float) -> void:
+	odd = not odd
+	if odd: return          # nobody sees an eye move at 30 a second
+	delta *= 2.0
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return

@@ -62,10 +62,13 @@ static func fills(n: int, at: Vector3, half: float) -> bool:
 
 static func title(which: int) -> String: return LOOKS[which % LOOKS.size()].name
 
+var hush := 0.0          # how far the one that hangs is greyed: it is background, and must not read as way on
 func colour(key: String, i := 0) -> Color:
 	var v = look[key]
 	var c := v[posmod(i, v.size())] as String if v is Array else v as String
-	return Color(c) if key == "light" else real(c, 0.42 if key == "leaf" else 0.34)
+	var out := Color(c) if key == "light" else real(c, 0.42 if key == "leaf" else 0.34)
+	var grey := out.get_luminance() * 0.72
+	return out.lerp(Color(grey * 0.97, grey, grey * 1.06), hush)
 
 # A colour as it is after thirty years outdoors: greyer, and a little darker.
 static func real(c, how := 0.34) -> Color:
@@ -707,6 +710,7 @@ func _petals() -> void:
 
 # Its reflection: a second city, upside down and shorter towards the rim, lit.
 func _beneath() -> void:
+	hush = 0.62
 	var down := Basis(Vector3.RIGHT, PI)
 	for ring in range(1, 7):      # inside these hang the halls: dream/weave.gd
 		var r := 16.0 + ring * 24.0
@@ -719,6 +723,7 @@ func _beneath() -> void:
 			size.y *= 0.65
 			tower(out_at(angle, r, -12.6), Basis(Vector3.UP, angle) * down, size, ring + k % 2, fposmod(ring * 0.31, 1.0), 0.55, ring > 4)
 			crown(out_at(angle, r, -12.6), Basis(Vector3.UP, angle) * down, size, 1 if k % 2 else 0)
+	hush = 0.0
 
 # The back of the one that hangs: gardens on somebody's foundations.
 func _back() -> void:
@@ -780,9 +785,13 @@ func _avenues() -> void:
 				# Lights across the street from lamp to lamp.
 				var from := out_at(angle, r, 5.3) + b * Vector3(-6.9, 0, 0)
 				var to := out_at(angle, r, 5.3) + b * Vector3(6.9, 0, 0)
+				for j in 6:      # the wire they hang on
+					var t0 := j / 6.0
+					var t1 := (j + 1) / 6.0
+					dress.rod(from.lerp(to, t0) - Vector3(0, sin(t0 * PI) * 1.1 - 0.12, 0), from.lerp(to, t1) - Vector3(0, sin(t1 * PI) * 1.1 - 0.12, 0), 0.025, Color(0.1, 0.1, 0.1), false, true)
 				for j in 9:
 					var t := (j + 0.5) / 9.0
-					dress.put("ball", from.lerp(to, t) - Vector3(0, sin(t * PI) * 1.1, 0), Vector3.ONE * 0.26, colour("light") if j % 2 else colour("trim"), 0.0, true)
+					dress.put("ball", from.lerp(to, t) - Vector3(0, sin(t * PI) * 1.1, 0), Vector3.ONE * 0.19, colour("light") if j % 2 else colour("trim"), 0.0, true)
 			n += 1
 			r += 8.5
 		# The gate at the end: two posts and an arch.

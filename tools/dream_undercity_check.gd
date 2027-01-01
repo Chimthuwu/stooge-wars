@@ -43,6 +43,7 @@ func _run() -> void:
 	while game.game_state != "playing" or game.warming: await process_frame
 	w = game.sky_world
 	Weave.held = 480.0
+	w.foes.tick = 1e9        # the blocks, not who shoves you off them
 	p = game.player
 	var part := OS.get_environment("PART")
 	for i in w.weave.town.towns.size():

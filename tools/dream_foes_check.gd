@@ -65,15 +65,24 @@ func _camps() -> void:
 	for k in range(5, foes.camps.size(), 14):
 		await _clear()
 		var camp: Dictionary = foes.camps[k]
+		for i in 40: await _put(camp.at + Vector3(0, 20, 0))      # until the floor there is solid
+		await _clear()
 		foes._wake(camp)
+		# Over a hole in the street: they come when it closes.
+		for i in 40:
+			if camp.live > 0: break
+			for q in 15: await _put(camp.at + Vector3(0, 20, 0))
+			if camp.live <= 0: foes._wake(camp)
 		if camp.live > 0: woke += 1
 		await _put(camp.at + Vector3(0, 25, 0))
 		for i in 70:
 			await _put(camp.at + Vector3(0, 20, 0))
 		for e in w.critters.alive:
-			if not e.has("camp"): continue
+			if not e.has("camp") or not is_same(e.camp, camp): continue      # the next one along may be up too
 			made += 1
-			if e.node.position.y < camp.at.y - 6.0: fell += 1
+			if e.node.position.y < camp.at.y - 6.0:
+				fell += 1
+				print("INFO fell: ", e.name, " camp ", k, " ", camp.at.round(), " half ", camp.half, " of ", camp.slots.size(), " by ", (e.node.position - camp.at).round())
 	var all := range(5, foes.camps.size(), 14).size()
 	_check(woke == all, "%d of %d camps wake" % [woke, all])
 	_check(fell <= 1, "%d of %d creatures fell off where they stand" % [fell, made])
@@ -148,6 +157,10 @@ func _fly(from: Vector3, what: String, goal: Callable) -> bool:
 	w.orbit.flight = {}
 	w.falling_in = false
 	for q in w.orbit.plates: q.wait = 0.0
+	# A city is solid only once you have been near it for half a second: nobody walks there faster than that, but a test does.
+	for i in 120:
+		await _put(from + Vector3(0, 1.5, 0))
+		if i > 5 and w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from + Vector3(0, 1, 0), from - Vector3(0, 1, 0))): break
 	await _put(from + Vector3(0, 0.15, 0))
 	var flown := false
 	var up := false

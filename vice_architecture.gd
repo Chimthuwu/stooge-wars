@@ -56,9 +56,11 @@ uniform float pitch;
 uniform float module;
 uniform float phase;
 float rnd(vec2 p){return fract(sin(dot(p,vec2(41.31,73.73)))*1431.782);}
+uniform float seam_lift = 0.0;           // metres this stands proud of what lies in the same plane (seams.gd)
 void vertex(){
 	world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	face=MODEL_NORMAL_MATRIX*NORMAL;
+	VERTEX += NORMAL * (seam_lift / max(length(mat3(MODEL_MATRIX) * NORMAL), 0.0001));
 }
 void fragment(){
 	vec2 p=vec2(abs(face.x)>0.5?world.z:world.x,world.y);

@@ -307,5 +307,5 @@ static func _graphs(s, kit) -> void:
 		s.spots.append(at)
 	s.spots.append_array(kit.spots)
 	for spec in [["car", Vector3(-24, 1.0, 22), PI / 2], ["car", Vector3(58, 1.0, 40), -PI / 2], ["bike", Vector3(24, 1.0, 30), 0.0],
-			["car", Vector3(-54, 1.0, -67), 0.0], ["bike", Vector3(62, 1.0, 52), 0.0], ["car", Vector3(0, 1.0, -67), PI], ["bike", Vector3(-40, 6.0, -92), PI / 2], ["car", Vector3(108, 1.0, 40), PI / 2]]:
+			["car", Vector3(-54, 1.0, -67), 0.0], ["bike", Vector3(62, 1.0, 52), 0.0], ["car", Vector3(0, 1.0, -60), PI], ["bike", Vector3(-40, 6.0, -92), PI / 2], ["car", Vector3(101, 1.0, 40), PI / 2]]:
 		s.vspawns.append({"kind": spec[0], "pos": spec[1], "yaw": spec[2]})

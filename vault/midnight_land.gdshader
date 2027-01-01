@@ -54,9 +54,11 @@ vec3 sample_set(sampler2D sa, sampler2D sn, sampler2D sr, vec3 mean, float ao, v
 }
 float lum3(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
+uniform float seam_lift = 0.0;           // metres this stands proud of what lies in the same plane (seams.gd)
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	up = NORMAL;
+	VERTEX += NORMAL * (seam_lift / max(length(mat3(MODEL_MATRIX) * NORMAL), 0.0001));
 }
 void fragment() {
 	vec2 g = place.xz;

@@ -88,7 +88,10 @@ void fragment() {
 
 class Gate:
 	var frame: Transform3D
+	var was: Transform3D          # where it stood a tick ago: only a moving one differs (move())
 	var half: Vector2
+	var sight := SIGHT
+	var far := FAR
 	var shape := 0
 	var to: Gate = null
 	var on := true
@@ -157,6 +160,7 @@ func gate(frame: Transform3D, half: Vector2, shape := RECT, _warm := Color.WHITE
 func _face(frame: Transform3D, half: Vector2, shape: int, seam: bool) -> Gate:
 	var made := Gate.new()
 	made.frame = frame
+	made.was = frame
 	made.half = half
 	made.shape = shape
 	made.seam = seam
@@ -195,6 +199,16 @@ static func join(a: Gate, b: Gate) -> void:
 	a.to = b
 	b.to = a
 
+# For one that travels: call it every physics tick, before update(), even while it stands still. A gate
+# that sweeps over you takes you as surely as one you walk into.
+func move(which: Gate, frame: Transform3D, jump := false) -> void:
+	for side: Gate in [which, which.back]:
+		if side == null: continue
+		var to := frame if side == which else frame * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+		side.was = to if jump else side.frame
+		side.frame = to
+		side.node.transform = to
+
 func switch(which: Gate, on: bool) -> void:
 	for side: Gate in [which, which.back]:
 		if side == null: continue
@@ -220,12 +234,12 @@ func update(delta: float, player: CharacterBody3D) -> void:
 	speed_was = player.velocity
 	if from == Vector3.INF or from.distance_to(feet) > 6.0: return
 	for g: Gate in gates:
-		if not g.on or g.goal() == null: continue
+		if not g.on or g.goal() == null or feet.distance_squared_to(g.frame.origin) > pow(g.half.length() + 9.0, 2.0): continue
 		var level := absf(g.frame.basis.z.y) > 0.7
 		# By the middle of you through a door, by the soles through a floor.
 		var up := Vector3.UP * (0.0 if g.frame.basis.z.y > 0.7 else (1.8 if level else 0.9))
 		var back := g.frame.affine_inverse()
-		var a := back * (from + up) - Vector3(0, 0, g.skin)
+		var a := g.was.affine_inverse() * (from + up) - Vector3(0, 0, g.skin)
 		var b := back * (feet + up) - Vector3(0, 0, g.skin)
 		var hit := b
 		if g.wet and since > 0.35 and b.z > -0.4 and b.z < 0.12 and Vector2(b.x / g.half.x, b.y / g.half.y).length() < 0.86 and player.velocity.y < 1.0: pass
@@ -268,7 +282,10 @@ func _go(g: Gate, player: CharacterBody3D, feet: Vector3) -> void:
 		var was := g.frame.basis * Vector3.BACK if absf(n.y) < 0.7 else -player.global_basis.z
 		var now := turn * was
 		player.rotation.y += wrapf(atan2(now.x, now.z) - atan2(was.x, was.z), -PI, PI)
-		if not g.seam: speed += n * maxf(0.0, (3.0 if n.y > -0.7 else 0.0) - speed.dot(n))
+		if not g.seam:
+			speed += n * maxf(0.0, (3.0 if n.y > -0.7 else 0.0) - speed.dot(n))
+			# Well clear of it: a belt you were on still pushes you its own way for a moment, which may be back in.
+			if absf(n.y) < 0.7: to += n * 0.3
 	speed = speed.limit_length(FASTEST)
 	if game.grapple_attached: game._release_grapple(false)
 	player.global_position = to
@@ -304,7 +321,7 @@ func _process(_delta: float) -> void:
 	for g: Gate in gates:
 		if not g.on or g.goal() == null or not g.node.is_visible_in_tree(): continue
 		var away := from.distance_to(g.frame.origin)
-		if away > SIGHT + g.half.length(): continue
+		if away > g.sight + g.half.length(): continue
 		var ahead := (from - g.frame.origin).dot(g.frame.basis.z)
 		if ahead < 0.01 or not _seen(planes, g): continue
 		wanted.append([g.half.length_squared() * ahead / maxf(away * away * away, 0.01) * (4.0 if g.seam else 1.0), g])
@@ -350,7 +367,7 @@ func _draw(p: Dictionary, camera: Camera3D) -> void:
 	var b := out.frame.basis
 	# Square on to the opening, with what stands between the eye and the far gate cut away.
 	p.eye.global_transform = Transform3D(Basis(-b.x, b.y, -b.z), out.frame * Vector3(local.x, local.y, -depth))
-	p.eye.set_frustum(out.half.y * 2.0, Vector2(local.x, -local.y), depth, depth + FAR)
+	p.eye.set_frustum(out.half.y * 2.0, Vector2(local.x, -local.y), depth, depth + g.far)
 	p.eye.current = true
 	p.screen.render_target_update_mode = SubViewport.UPDATE_ONCE
 	g.look.set_shader_parameter("view", p.screen.get_texture())

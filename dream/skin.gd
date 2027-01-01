@@ -18,6 +18,7 @@ varying vec3 up;
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	VERTEX += NORMAL * (0.007 / max(length(mat3(MODEL_MATRIX) * NORMAL), 0.0001));      // over any surface seams.gd has raised
 }
 float h(vec3 p) { p = fract(p * 0.3183 + vec3(0.1, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float n(vec3 p) {

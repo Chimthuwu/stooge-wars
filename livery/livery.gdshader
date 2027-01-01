@@ -30,10 +30,12 @@ varying vec3 lpos;
 varying vec3 lnorm;
 varying vec4 vcol;
 
+uniform float seam_lift = 0.0;           // metres this stands proud of what lies in the same plane (seams.gd)
 void vertex() {
 	lpos = VERTEX;
 	lnorm = NORMAL;
 	vcol = COLOR;
+	VERTEX += NORMAL * (seam_lift / max(length(mat3(MODEL_MATRIX) * NORMAL), 0.0001));
 }
 
 float near(vec3 a, vec3 b) {

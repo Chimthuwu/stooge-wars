@@ -19,7 +19,8 @@ const OUTER := 30.6                # to here
 const HALL := Under.STOREYS[0]      # the top storey of the city under it, and the gallery round that
 const CRYPT := -36.0
 const HALL_OUT := 27.7
-const SOLID := 96                  # tiles that can be stood on at once, by you and by what is after you
+const YOURS := 76                  # and of those, yours
+const SOLID := 260                 # tiles that can be stood on at once, by you and by what is after you
 
 enum { SPIRAL, RINGS, STRIPS, PETALS, THREAD, WHOLE, WILD, CALM }
 # How far down each floor of a city is, from its streets: the streets under those, and the lace under them.
@@ -335,7 +336,8 @@ func _lay(frame: Transform3D, cells: Dictionary, list: Array, city: Dictionary, 
 		col = mix(mix(vec3(0.05), vec3(0.42, 0.33, 0.18) * (0.5 + g_big), metal), laid, in_);
 		ours = smoothstep(0.900, 0.915, edge_) * (1.0 - smoothstep(0.962, 0.972, edge_));
 		glow = 0.0;
-		own_glow = own_rim[fate] * (ours * (1.1 + 0.4 * sin(now * 1.8 + hex_at.x)) + in_ * 0.05);
+		// Quiet: a bright rim is for one that is about to go.
+		own_glow = own_rim[fate] * (ours * (0.34 + 0.06 * sin(now * 1.8 + hex_at.x)) + in_ * 0.03);
 	}
 	float beat = 0.5 + 0.5 * sin(now * 11.0);
 	float ring_ = smoothstep(0.80, 0.97, edge_) * step(0.3, top_);
@@ -352,7 +354,7 @@ func _lay(frame: Transform3D, cells: Dictionary, list: Array, city: Dictionary, 
 	for key in ["slab", "slab_n", "small", "small_n", "tar", "a", "b", "c", "trim", "light", "n"]: look.set_shader_parameter(key, paint.get_shader_parameter(key))
 	look.set_shader_parameter("folds", float(city.fold))
 	look.set_shader_parameter("makes", _makes())
-	look.set_shader_parameter("own_tint", range(9).map(func(i): return Vector4(world.OWN[i][1].r, world.OWN[i][1].g, world.OWN[i][1].b, 1.0) * (1.25 if i in [1, 2, 7] else 1.0)))
+	look.set_shader_parameter("own_tint", range(9).map(func(i): return Vector4(world.OWN[i][1].r, world.OWN[i][1].g, world.OWN[i][1].b, 1.0) * (1.25 if i in [1, 2, 7] else (0.62 if i == 0 else 1.0))))
 	look.set_shader_parameter("own_rim", PackedVector3Array(range(9).map(func(i): return Vector3(world.OWN[i][4].r, world.OWN[i][4].g, world.OWN[i][4].b))))
 	if bed != "":
 		look.set_shader_parameter("paved", 1.0)
@@ -849,22 +851,33 @@ func update(delta: float, player: CharacterBody3D) -> void:
 			game._feedback("NOW", 0.8, 2)
 		used = _under_foot(f, cell_at(Vector2(at.x + player.velocity.x * 0.03, at.z + player.velocity.z * 0.03)), 2, t, used)
 	# And for whoever is after you: they are not let through the paving that you see under them.
-	for who in _others(here):
-		for f in floors:
-			var at: Vector3 = f.back * who
-			if at.y > -2.0 and at.y < 5.0 and Vector2(at.x, at.z).length() < Lotus.LOOSE_TO + 4.0: used = _under_foot(f, cell_at(Vector2(at.x, at.z)), 1, t, used)
+	# Theirs are laid anew one tick in three, from YOURS on, and no stone twice: a crowd stands close together.
+	turn_ += 1
+	if turn_ % 3 == 0 or delta == 0.0:
+		var theirs := YOURS
+		laid.clear()
+		for who in _others(here):
+			for f in floors:
+				var at: Vector3 = f.back * who
+				if at.y > -2.0 and at.y < 5.0 and Vector2(at.x, at.z).length() < Lotus.LOOSE_TO + 4.0: theirs = _under_foot(f, cell_at(Vector2(at.x, at.z)), 1, t, theirs, true)
+		for k in range(theirs, SOLID):
+			if pool[k].position.y > -8000.0: pool[k].position = Vector3(0, -9000 - k * 5, 0)
 	_mind(t, here)
-	for k in range(used, SOLID):
+	for k in range(used, YOURS):
 		if pool[k].position.y > -8000.0: pool[k].position = Vector3(0, -9000 - k * 5, 0)
 	town.update(player)
 	for crypt in crypts:
 		crypt.wait = maxf(0.0, crypt.wait - delta)
 
-func _under_foot(f: Dictionary, middle: Vector2i, reach: int, t: float, used: int) -> int:
+func _under_foot(f: Dictionary, middle: Vector2i, reach: int, t: float, used: int, once := false) -> int:
 	for q in range(-reach, reach + 1):
 		for r in range(maxi(-reach, -q - reach), mini(reach, -q + reach) + 1):
 			var cell := middle + Vector2i(q, r)
-			if used >= SOLID or not f.cells.has(cell): continue
+			if used >= (SOLID if once else YOURS) or not f.cells.has(cell): continue
+			if once:
+				var key := Vector4i(cell.x, cell.y, f.city, hash(f.name))
+				if laid.has(key): continue
+				laid[key] = true
 			var p: Vector2 = f.cells[cell]
 			var open := open_at(f, p, t)
 			if open > 0.45: continue
@@ -878,6 +891,8 @@ func _under_foot(f: Dictionary, middle: Vector2i, reach: int, t: float, used: in
 # The people of a city stand on the same paving as you. When theirs is about to go they walk to one that is
 # going to stay a while; if it goes all the same, down they go.
 var minded := 0
+var turn_ := 0
+var laid := {}                     # the stones somebody already stands on
 func _mind(t: float, here: Vector3) -> void:
 	if world.folk == null or world.folk.people.is_empty(): return
 	var all: Array = world.folk.people
@@ -955,7 +970,19 @@ func _others(here: Vector3) -> Array:
 	if world.critters:
 		for entry in world.critters.alive:
 			if is_instance_valid(entry.node) and entry.node.position.distance_to(here) < 70.0: out.append(entry.node.position)
-	return out.slice(0, 10)
+	if out.size() > 32:
+		out.sort_custom(func(a, b): return a.distance_squared_to(here) < b.distance_squared_to(here))
+		out.resize(32)
+	return out
+
+# What the paving is doing there: 1 a stone that stays for a while, 0 a hole or about to be one, -1 no loose paving.
+func firm(at: Vector3) -> int:
+	for f in floors:
+		var on: Vector3 = f.back * at
+		if absf(on.y) > 1.5: continue
+		var cell := cell_at(Vector2(on.x, on.z))
+		if f.cells.has(cell): return 1 if _stays(f, f.cells[cell], clock(), 4.0) else 0
+	return -1
 
 # The tiles take the biome with everything else.
 const COATS := [Vector4(1, 1, 1, 0), Vector4(0.13, 0.17, 0.07, 0.8), Vector4(0.055, 0.05, 0.085, 0.80), Vector4(0.25, 0.29, 0.30, 0.55), Vector4(0.06, 0.08, 0.09, 0.7), Vector4(0.80, 0.86, 0.94, 0.88), Vector4(0.15, 0.085, 0.15, 0.82), Vector4(0.055, 0.060, 0.085, 0.82), Vector4(0.19, 0.17, 0.165, 0.9)]

@@ -292,6 +292,7 @@ func _half_barrel(r: float, long: float) -> ArrayMesh:
 
 func _strip(node: Node3D, at: Vector3, wide: float, long: float, speed: float, hue: Color, thick := 0.9) -> StaticBody3D:
 	var body: StaticBody3D = parts._block(node, at - Vector3(0, thick * 0.5, 0), Vector3(wide, thick, long), parts._stone(Color(0.16, 0.16, 0.17), "rusty_metal_02", 0.5))
+	body.collision_layer = 3          # only what is on layer 2 carries you (sky/base.gd)
 	body.constant_linear_velocity = node.global_basis * Vector3(0, 0, speed) if node.is_inside_tree() else node.basis * Vector3(0, 0, speed)
 	var look := _shader("freight belt", BELT)
 	look.set_shader_parameter("tint", hue)

@@ -78,10 +78,12 @@ vec3 sample_set(sampler2D sa, sampler2D sn, sampler2D sr, vec3 mean, vec2 uv, bo
 	ar = r.rg;
 	return clamp(c / max(mean, vec3(0.02)), vec3(0.0), vec3(3.0));
 }
+uniform float seam_lift = 0.0;           // metres this stands proud of what lies in the same plane (seams.gd)
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	piece_tint = vec3(UV.x, UV.y, UV2.x);
+	VERTEX += NORMAL * (seam_lift / max(length(mat3(MODEL_MATRIX) * NORMAL), 0.0001));
 }
 void fragment() {
 	vec3 T = tint_vertex ? piece_tint : tint;
