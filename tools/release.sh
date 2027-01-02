@@ -9,7 +9,7 @@ set -e
 notes="${1:?say what changed: bash tools/release.sh \"notes\"}"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 out="$(cd "$repo/../Arena PewPew builds" && pwd)"
-tmp="$repo/../sw-release-tmp"
+tmp="/z/Temp/sw-release-tmp" # never beside the project: the top of Z:\GITHUB stays clean
 cd "$repo"
 git fetch -q origin
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "push or pull first: HEAD is not origin/main"; exit 1; }
